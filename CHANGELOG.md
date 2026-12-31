@@ -40,6 +40,10 @@ The newest version is first. No version has had a test in a headset.
 - If a shape touches more than one solid, the table of the feature has the row "Solid that it changes". Push it and select the solid.
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
 - Core: a sketch plane can have an angle, or go through three points.
+- Import: the Files panel adds STEP, IGES, BREP, 3MF, STL, OBJ, PLY and DXF files to the part. You can change the scale, the direction and the position later. For a file without a unit, the app asks for the unit.
+- Export: the Files panel makes STEP, STL, 3MF, IGES, BREP, OBJ, PLY, GLB and DXF files.
+- The table of a box, a cylinder, a sphere, a cone, a torus or an import can change its position.
+- The app asks before an export replaces a file that it did not make since the start.
 - Pull a face: select a flat or round face and pull its arrow. The app changes the size, the dimension or the variable that controls the face.
 - Correction: a cut with a box, a cylinder or a cone on a top face becomes deeper when its height changes.
 - Correction: the selection in a sketch stays after a command from the wheel or the hand panel.

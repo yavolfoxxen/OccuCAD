@@ -185,8 +185,13 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 			doc = {"next": doc["next"], "active": 0, "sketches": {}, "features": [], "variables": [], "bodies": {}}
 			if k == "load":
 				doc["variables"].append({"name": str(c["path"]).get_file().get_basename(), "expr": "1", "value": 1.0})
-		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.suppress", "save", "export_stl", "export_step", "export_3mf":
+		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.suppress", "save", "export":
 			return {"ok": true, "ids": []}
+		"import":
+			if str(c["path"]).get_extension() == "dxf":
+				return {"ok": true, "sketch": doc["active"]}
+			doc["features"].append({"id": _id(), "type": "import", "name": str(c["path"]).get_file().get_basename(), "op": "new", "error": "", "suppressed": false})
+			return {"ok": true, "feature": doc["features"][-1]["id"]}
 		"history.marker":
 			doc["marker"] = c["feature"]
 		"feature.add":

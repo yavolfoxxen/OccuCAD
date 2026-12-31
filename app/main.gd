@@ -50,6 +50,7 @@ func _ready() -> void:
 		vr.call("setup", cad, voice)
 		_vr = vr
 		vr.connect("part_saved", _save_name)
+		vr.connect("save_needed", _autosave)
 		if not _lost.is_empty():
 			vr.call("recover", _lost[0], _lost[1])
 		elif FileAccess.file_exists(AUTOSAVE) and FileAccess.file_exists(AUTOSAVE_NAME):
@@ -144,6 +145,10 @@ func _notification(what: int) -> void:
 
 
 func _autosave() -> void:
+	# A file from a different program can stop the app. Keep the part before the import until the file is read.
+	if _vr != null and _vr.get("importing") != 0:
+		_save_timer = AUTOSAVE_DELAY
+		return
 	var r: Dictionary = cad.exec({"cmd": "save", "path": ProjectSettings.globalize_path(AUTOSAVE)})
 	if not r.ok:
 		push_warning("Autosave: " + str(r.error))

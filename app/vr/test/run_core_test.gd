@@ -669,6 +669,7 @@ func run() -> void:
 	await pull_faces()
 	await names()
 	tool_during_pull()
+	await files()
 	await letters()
 	await lesson()
 	await marker()
@@ -975,6 +976,94 @@ func tool_during_pull() -> void:
 	ui.action("undo")
 	check(ui.sketch.view.lines.size() == n + 1, "undo removes only the last circle: %d of %d" % [ui.sketch.view.lines.size(), n + 2])
 	ui.action("finish_sketch")
+
+## Export and import of files (#27). Each file goes out and comes back.
+func files() -> void:
+	ui.keypad.visible = false
+	ui.files_dir = OS.get_user_data_dir().path_join("core_files_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(ui.files_dir)
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new"})
+	await solid("box for the files")
+	ui._save_as("cube")
+	var saves := [0]
+	ui.save_needed.connect(func() -> void: saves[0] += 1)
+	for t: String in ["step", "iges", "brep", "3mf", "stl", "obj", "ply", "glb"]:
+		ui._show_table("exports")
+		if t == "glb":
+			aim(ui.table.global_position)
+			stick(Vector2(0, -1))
+			stick(Vector2(0, -1))
+		press_item(ui.table, "export:" + t)
+		check(FileAccess.file_exists(ui.files_dir.path_join("cube." + t)), "export of " + t)
+	check(ui._files().size() == 1, "a PLY file with triangles is not a scan: %s" % [ui._files()])
+	for t: String in ["step", "iges", "brep", "3mf", "stl", "obj", "ply"]:
+		ui.exec({"cmd": "new"})
+		ui.action("files")
+		press_item(ui.table, "imports")
+		press_item(ui.table, "import:cube." + t)
+		check(ui.importing != 0, "the app reads the %s file" % t)
+		for i in 300:
+			await process_frame
+			if ui.importing == 0:
+				break
+		check(ui.importing == 0 and absf(volume() - 6000.0) < 1.0, "import of %s: %f" % [t, volume()])
+		check((ui.table.visible and ui._table_kind == "message") == ui.MESHES.has(t), "a question about the unit only for a mesh: " + t)
+	check(saves[0] == 7, "the app saves the part before each import")
+	await shot("import_unit")
+	press_item(ui.table, "answer:1")
+	await solid_any()
+	check(absf(volume() / 6000.0 - pow(25.4, 3)) < 1.0, "inch: %f" % volume())
+	frames(60)
+	check(ui.view.mm() * 762.0 < 0.4, "the view shows the full part after a new unit: %f" % ui.view.mm())
+	var id: int = st()["features"][-1]["id"]
+	ui._shown = id
+	ui._show_table("feature")
+	frames(2)
+	await shot("import_table")
+	press_item(ui.table, "size:scale")
+	type("1")
+	await solid_any()
+	check(absf(volume() - 6000.0) < 1.0, "a new scale: %f" % volume())
+	ui._show_table("feature")
+	press_item(ui.table, "place:0")
+	type("50")
+	await solid_any()
+	check(absf(ui.part.bounds().get_center().x - 50.0) < 0.1, "a new position: %s" % ui.part.bounds())
+	# A file that is not correct.
+	var f := FileAccess.open(ui.files_dir.path_join("bad.stl"), FileAccess.WRITE)
+	f.store_string("solid bad")
+	f.close()
+	var n: int = st()["features"].size()
+	ui._import("bad.stl")
+	for i in 300:
+		await process_frame
+		if ui.importing == 0:
+			break
+	check(ui._table_kind == "message" and ui.table.visible and st()["features"].size() == n + 1, "a message for a bad file")
+	print("  message: ", ui._message["text"])
+	await shot("import_error")
+	press_item(ui.table, "answer:0")
+	check(st()["features"].size() == n, "remove the bad import")
+	# The curves of a sketch.
+	ui.exec({"cmd": "new"})
+	open_sketch()
+	ui.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [30, 20]]})
+	ui._show_table("exports")
+	press_item(ui.table, "export:dxf")
+	var dxf := ""
+	for x in DirAccess.get_files_at(ui.files_dir):
+		if x.get_extension() == "dxf":
+			dxf = x
+	check(dxf != "", "export of the sketch")
+	ui.exec({"cmd": "new"})
+	ui._import(dxf)
+	check(ui.active != 0 and ui.sketch.view.lines.size() == 4, "import of a DXF file makes a sketch: %d" % ui.sketch.view.lines.size())
+	ui._import("cube.step")
+	check(ui.importing == 0, "a solid cannot come into an open sketch")
+	ui.action("finish_sketch")
+	for x in DirAccess.get_files_at(ui.files_dir):
+		DirAccess.remove_absolute(ui.files_dir.path_join(x))
 
 func names() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("core_names_%d" % OS.get_process_id())
