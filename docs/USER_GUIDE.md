@@ -268,7 +268,7 @@ The list shows a picture and the date of each part. The newest part is first. Se
 
 | Button | Function |
 |---|---|
-| More | Renames, copies or deletes the file. The app asks before it deletes a file. |
+| More | Renames, copies or deletes the file. A scan has no copy function. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file |
 | Make STL | Makes a file for a 3D printer. It contains all solids. |
 | Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
@@ -291,7 +291,7 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 
 1. Copy the file to the folder of the parts on the headset. See [Files](#files).
 2. Open the Files panel. Select the scan. The app hides the part while the scan is open.
-3. Push "Clean" on the hand panel. The app selects bad points and shows them in red. Examine them.
+3. Push "Clean" on the hand panel. The app selects bad points and shows them in red. Examine them. In an aerial survey, these points can be trees.
 4. Push "Delete points". X brings them back.
 5. To select points with your hand, hold the trigger and move the sphere. Move the thumbstick up or down to change its size. Push A to remove points from the selection.
 6. To measure, select the points of a hole or a pin, and push "Fit cylinder". "Make variable" gives the diameter to your part.

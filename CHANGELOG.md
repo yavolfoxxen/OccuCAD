@@ -9,7 +9,7 @@ The newest version is first. No version has had a test in a headset.
 - Core: a sketch plane can have an angle, or go through three points.
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
-- Scans: open a point cloud from the Files panel, clean it, measure it and save it. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
+- Scans: open a point cloud from the Files panel, clean it, measure it and save it. You can rename and delete scan files in the panel. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
 
 ## 0.4.0 (2026-12-31)
 
