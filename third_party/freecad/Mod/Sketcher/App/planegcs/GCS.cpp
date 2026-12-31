@@ -2185,7 +2185,15 @@ SolveStatus System::solve_LM(SubSystem* subsys, bool isRedundantsolving)
             }
 
             // solve augmented functions A*h=-g
-            h = A.fullPivLu().solve(g);
+            // OccuCAD: A is symmetric, and the added mu makes it positive definite. Thus the Cholesky method gives
+            // the same result in much less time. If it fails, use the initial method.
+            Eigen::LLT<Eigen::MatrixXd> llt(A);
+            if (llt.info() == Eigen::Success) {
+                h = llt.solve(g);
+            }
+            if (llt.info() != Eigen::Success || !((A * h - g).norm() < 1e-9 * g.norm())) {
+                h = A.fullPivLu().solve(g);
+            }
             double rel_error = (A * h - g).norm() / g.norm();
 
             // check if solving works

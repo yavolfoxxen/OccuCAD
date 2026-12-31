@@ -150,7 +150,7 @@ const WHEEL_PART := [
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", "shell", "draft"]],
-	["Combine", "join", ["join", "", "subtract", "", "move_solid", "solids", "common", ""]],
+	["Combine", "join", ["join", "", "subtract", "hide_solid", "move_solid", "solids", "common", "print_side"]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "angle_sketch", "points_sketch"]], "edit_sketch", "delete", "help"]],
 ]
@@ -177,13 +177,13 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"round corner": "corner", "make longer": "extend", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "tangent edges": "smooth_edges", "edge chain": "smooth_edges", "select all edges": "all_edges", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "copy corner": "project", "parallel copy": "offset", "letters": "text", "engrave": "text", "change text": "edit_text", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
-	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "move": "move_solid", "turn solid": "move_solid", "rotate solid": "move_solid", "duplicate": "copy_solid", "duplicate solid": "copy_solid", "copy": "copy_solid", "list solids": "solids", "color": "solids", "isolate": "only_solid", "show everything": "show_solids", "bed side": "print_side", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap", "solid snap": "solid_snap", "fit scan": "fit_scan", "find shape": "fit_scan",
+	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "move": "move_solid", "rotate": "move_solid", "turn solid": "move_solid", "rotate solid": "move_solid", "duplicate": "copy_solid", "duplicate solid": "copy_solid", "copy": "copy_solid", "list solids": "solids", "color": "solids", "isolate": "only_solid", "show everything": "show_solids", "bed side": "print_side", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap", "solid snap": "solid_snap", "fit scan": "fit_scan", "find shape": "fit_scan", "fit to the scan": "fit_scan",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "save", "save file": "save", "save part": "save", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
-	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
-	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
+	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer tool": "select",
+	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "magnify": "magnifier", "show larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
 	"make a thread": "thread", "select areas": "areas", "choose shapes": "areas", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
-	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
+	"passthrough": "real_room", "pass through": "real_room", "show the room": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 
 ## Words that have this function only in a sketch.
 const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d"}

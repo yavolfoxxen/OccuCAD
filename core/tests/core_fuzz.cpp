@@ -2,6 +2,7 @@
 // Sends random commands to the core. It finds crashes, slow commands and incorrect undo steps.
 // Usage: core_fuzz <first seed> <number of seeds>
 #include "session.h"
+#include <BRepCheck_Analyzer.hxx>
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
@@ -75,11 +76,36 @@ int main(int n, char** a) {
             if (k == 38) s.exec({{"cmd", "feature.show_before"}, {"feature", 0}});
             if (ms > worst) { worst = ms; if (ms > 1500) std::printf("slow: seed %d step %d %.0f ms %s\n", seed, i, ms, c.dump().c_str()); }
             if (q["ok"] == false && before != s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump()) { json z = s.state(); if (before.size() != (z["features"].dump() + z["variables"].dump() + z["sketches"].dump()).size()) { ++bad; std::printf("changed by an error: seed %d step %d %s\n", seed, i, c.dump().c_str()); } }
+            auto fault = [&](const std::string& what) { ++bad; std::printf("%s: seed %d step %d %s\n", what.c_str(), seed, i, c.dump().substr(0, 400).c_str()); };
+            if (getenv("DEEP") && k != 38 && !(q["ok"] == false)) {   // Slow: examines each solid, and compares it with a new calculation of the saved part and with undo and redo
+                for (auto& [id, b] : res->bodies) {
+                    const double v = volume(b.shape); if (!BRepCheck_Analyzer(b.shape).IsValid()) fault("not valid: body " + std::to_string(id)); if (!(v > 0)) fault("no volume: body " + std::to_string(id));
+                    double m = 0; auto& P = b.mesh->pos; auto at = [&](int n, int x) { return (double)P[3 * (size_t)n + (size_t)x]; };
+                    for (size_t j = 0; j + 2 < b.mesh->tri.size(); j += 3) { int a0 = b.mesh->tri[j], a1 = b.mesh->tri[j + 1], a2 = b.mesh->tri[j + 2]; m += (at(a0, 0) * (at(a1, 1) * at(a2, 2) - at(a1, 2) * at(a2, 1)) - at(a0, 1) * (at(a1, 0) * at(a2, 2) - at(a1, 2) * at(a2, 0)) + at(a0, 2) * (at(a1, 0) * at(a2, 1) - at(a1, 1) * at(a2, 0))) / 6; }
+                    if (std::fabs(m - v) > 0.05 * v + 0.5 && std::fabs(m - exactVolume(b.shape)) > 0.05 * v + 0.5) fault("mesh volume " + std::to_string(m) + " solid " + std::to_string(v) + " body " + std::to_string(id));
+                }
+                auto same = [&](const Result& x, const Result& y) {
+                    if (x.errors != y.errors) { for (auto* z : {&x, &y}) { std::printf("  errors:"); for (auto& [n, e] : z->errors) std::printf(" %d %s;", n, e.c_str()); std::printf("\n"); } return std::string("errors"); }
+                    if (x.bodies.size() != y.bodies.size()) return std::string("number of bodies");
+                    for (auto& [n, b] : x.bodies) { auto it = y.bodies.find(n); if (it == y.bodies.end()) return std::string("body id"); const double v = volume(b.shape), w = volume(it->second.shape); if (std::fabs(v - w) > 1e-3 * (1 + std::fabs(v))) return "volume of " + std::to_string(n) + ": " + std::to_string(v) + " " + std::to_string(w); }
+                    return std::string();
+                };
+                if (!R(3)) { s.exec({{"cmd", "group.end"}}); auto now = s.wait(); s.state(); std::string path = "/tmp/deep" + std::to_string(first) + ".vrcad"; s.exec({{"cmd", "save"}, {"path", path}}); Session n; if (n.exec({{"cmd", "load"}, {"path", path}})["ok"] != true) fault("load failed"); else if (auto e = same(*now, *n.wait()); !e.empty()) fault("different after load, " + e); }
+                if (!R(3)) { s.exec({{"cmd", "group.end"}}); auto now = s.wait(); int n = 1 + R(3), m = 0; for (int j = 0; j < n; ++j) m += s.exec({{"cmd", "undo"}})["ok"] == true; if (R(2)) s.wait(); for (int j = 0; j < m; ++j) s.exec({{"cmd", "redo"}}); if (auto e = same(*now, *s.wait()); !e.empty()) fault("different after redo, " + e); }
+            }
             for (auto& [id, b] : res->bodies) if (b.mesh->tri.empty()) { ++bad; std::printf("empty mesh: seed %d step %d %s\n", seed, i, c.dump().c_str()); }
         }
         s.exec({{"cmd", "group.end"}});   // The solids wait during a drag. This is the end of the drag.
         // Save, load, and undo all steps.
         std::string path = "/tmp/fuzz" + std::to_string(first) + ".vrcad"; s.exec({{"cmd", "save"}, {"path", path}}); Session b; if (b.exec({{"cmd", "load"}, {"path", path}})["ok"] != true) { ++bad; std::printf("load failed: seed %d\n", seed); }
+        if (getenv("DEEP")) for (const char* f : {"step", "brep", "iges", "stl", "3mf", "obj"}) for (auto& [id, x] : b.wait()->bodies) {   // Each solid in each file format, and then its import
+            const std::string file = "/tmp/deep" + std::to_string(first) + "." + f; auto say = [&](const std::string& what) { ++bad; std::printf("%s: seed %d body %d: %s\n", f, seed, id, what.c_str()); };
+            auto t = std::chrono::steady_clock::now(); json e = b.exec({{"cmd", "export"}, {"path", file}, {"body", id}}); if (e["ok"] != true) { if (e.dump().find("print side") == std::string::npos) say("export: " + e.dump()); continue; }
+            Session n; e = n.exec({{"cmd", "import"}, {"path", file}}); if (e["ok"] != true) { say("import: " + e.dump()); continue; }
+            auto r = n.wait(); double v = volume(x.shape), w = 0; for (auto& [j, y] : r->bodies) w += volume(y.shape); for (auto& [j, y] : r->errors) say(y);
+            const bool mesh = f[0] != 'b' && std::string(f) != "step" && std::string(f) != "iges"; if (r->errors.empty() && std::fabs(v - w) > (mesh ? 0.03 : 1e-3) * v + 0.1) say("volume " + std::to_string(v) + " file " + std::to_string(w));
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); if (ms > 5000) std::printf("slow file %s: seed %d body %d %.0f ms\n", f, seed, id, ms);
+        }
         double va = 0, vb = 0; for (auto& [i, x] : s.wait()->bodies) va += volume(x.shape); for (auto& [i, x] : b.wait()->bodies) vb += volume(x.shape);
         if (std::fabs(va - vb) > 1e-4 * (1 + std::fabs(va))) { ++bad; std::printf("different after load: seed %d %g %g\n", seed, va, vb); }
         while (s.exec({{"cmd", "undo"}})["ok"] == true) {} if (!s.state()["features"].empty()) { ++bad; std::printf("undo failed: seed %d\n", seed); }
