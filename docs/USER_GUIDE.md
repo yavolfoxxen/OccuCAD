@@ -24,7 +24,7 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 |---|---|
 | Grip, hold | Move and turn the model |
 | Grip of the two hands, hold | Change the size of the view |
-| Thumbstick | Up or down: size of the view. Left or right: turn. |
+| Thumbstick | Up or down: size of the view. Left or right, in a free view: turn by 15 degrees. Left or right, in a locked view: lock the direction of the next line. |
 | Thumbstick, push in | Lock or unlock the view |
 | X, Y | Undo, redo |
 | Trigger, hold | Speak |
@@ -101,6 +101,19 @@ Before the first point, move the thumbstick left or right to change between simi
 
 The two elements can be on different solids. The tools on the hand panel use the last element.
 
+## Size after a shape
+
+After a line, a circle, an arc or a box, a number pad opens at the side. It shows the size of the shape.
+
+- To set the size, type it and push OK. As an alternative, hold the trigger of the second hand and say "size twenty".
+- To ignore the pad, continue to draw. The pad closes.
+
+## Straight lines and a level model
+
+In a sketch, move the thumbstick of the second hand left or right. The direction changes between free, horizontal and vertical. The next line stays in this direction. A point that you pull also stays in this direction. Points at the side still give the length.
+
+In a free view, the same thumbstick turns the model by 15 degrees. When you release the model and it is almost level, it becomes level and turns to the nearest step of 15 degrees.
+
 ## Snap and constraints
 
 The pointer goes to near points automatically. To stop this, push "Auto snap" on the hand panel.
@@ -156,7 +169,8 @@ The headset asks for permission to use the microphone the first time. If voice d
 | The letter pad is open | A name: "wall thickness" |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
-| No pad is open | A variable: "set wall thickness to two point four" |
+| No pad is open | A variable: "set wall thickness to two point four". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
+| The pad for the size of a new shape is open | A size: "size twenty". Also all commands. |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
 
 Look at each value before you accept it. [The voice document](../app/voice/README.md) has more examples and the test results.

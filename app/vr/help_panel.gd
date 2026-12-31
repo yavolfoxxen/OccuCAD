@@ -16,7 +16,7 @@ const CONTROLS := [
 	["Grip, hold", "Slow, accurate pointer."],
 	["Second hand: grip", "Move and turn the model."],
 	["Two grips", "Change the size of the model."],
-	["Second hand: thumbstick", "Change the size, or turn the model."],
+	["Second hand: thumbstick", "Size and turn. In a sketch: lock the direction."],
 	["Second hand: push in", "Lock or unlock the view."],
 	["Second hand: X, Y", "Undo, redo."],
 	["Second hand: trigger", "Hold and speak a value or a command."],
