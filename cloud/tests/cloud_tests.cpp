@@ -3,6 +3,7 @@
 // Use: cloud_tests                 all tests
 //      cloud_tests <file> [...]    read real files and show the times
 #include "../src/cloud.h"
+#include <map>
 #include <Alembic/AbcCoreOgawa/All.h>
 #include <Alembic/AbcGeom/All.h>
 #include <chrono>
@@ -975,6 +976,75 @@ static void test_fit_at() {
     t.stop = true; CHECK(fails_with([&] { c.fitAt("cylinder", {24, 25, 3}, 0, t); }).find("stopped") != std::string::npos);
 }
 
+// A closed surface, also where the scan has no points
+static void test_surface() {
+    std::mt19937 r(5);
+    std::uniform_real_distribution<double> u(0, 1);
+    std::normal_distribution<double> g(0, 0.05);
+    const double pi = 3.14159265358979;
+    // Each edge must have exactly two triangles, with opposite directions.
+    const auto closed = [](const Skin& s) {
+        std::map<std::pair<uint32_t, uint32_t>, int> e;
+        for (size_t i = 0; i < s.tri.size(); i += 3) for (size_t k = 0; k < 3; ++k) ++e[{s.tri[i + k], s.tri[i + (k + 1) % 3]}];
+        for (const auto& q : e) { const auto o = e.find({q.first.second, q.first.first}); if (q.second != 1 || o == e.end() || o->second != 1) return false; }
+        return !e.empty();
+    };
+    const auto ball = [&](size_t n, double cut) {
+        std::vector<V3> p;
+        while (p.size() < n) { const double z = 2 * u(r) - 1, a = 2 * pi * u(r), k = std::sqrt(1 - z * z); if (z > cut) p.push_back(D3(40 * k * std::cos(a) + g(r) + 7, 40 * k * std::sin(a) + g(r), 40 * z + g(r)).f()); }
+        return p;
+    };
+    Cloud c; Task t; t.threads = 2;
+    SurfaceOptions o;
+    const double full = 4 * pi / 3 * 64000;
+    c.set(ball(60000, -2), {}, t);
+    Clock k;
+    Skin s = c.surface(o, t);
+    std::printf("surface: %zu triangles, step %.2f, volume %.4f, empty %.3f, %.2f s, %zu MB\n", s.tri.size() / 3, s.step, s.volume / full, s.empty / s.area, k.s(), s.memory >> 20);
+    CHECK(closed(s)); CHECK(close(s.volume / full, 1, 0.01)); CHECK(s.pieces == 1); CHECK(s.empty == 0); CHECK(close(s.area, 4 * pi * 1600, 200));
+    CHECK(s.away.size() == s.pos.size() && s.normals().size() == s.pos.size());
+    double worst = 0;
+    for (const V3& p : s.pos) worst = std::max(worst, std::fabs(length(D3(p) - D3(7, 0, 0)) - 40));
+    CHECK(worst < 0.3);
+    // A ball that stood on a table: the bottom has no points. The app shows this area.
+    c.set(ball(60000, -0.6), {}, t);
+    s = c.surface(o, t);
+    CHECK(closed(s)); CHECK(s.pieces == 1); CHECK(s.empty / s.area > 0.08 && s.empty / s.area < 0.25);
+    for (size_t i = 0; i < s.pos.size(); ++i) if (s.away[i] > s.limit) CHECK(s.pos[i].z < -20);
+    o.flat = true;
+    const Skin f = c.surface(o, t);
+    float low = 0; for (const V3& p : f.pos) low = std::min(low, p.z);
+    std::printf("flat: volume %.0f, bottom %.2f\n", f.volume, low);
+    CHECK(closed(f)); CHECK(close(low, -24, 0.4)); CHECK(f.volume < s.volume); CHECK(close(f.volume, pi * 64 * 64 * (120 - 64) / 3, 5000));
+    o.flat = false;
+    // A box with thin walls that is open at the top: the inside must stay empty.
+    std::vector<V3> p;
+    const auto wall = [&](double x0, double x1, double y0, double y1, double z0, double z1) {
+        const D3 d(x1 - x0, y1 - y0, z1 - z0);
+        for (int i = 0; i < int((d.x * d.y + d.y * d.z + d.x * d.z) * 6); ++i) p.push_back(D3(x0 + d.x * u(r), y0 + d.y * u(r), z0 + d.z * u(r)).f());
+    };
+    wall(0, 60, 0, 40, 0, 0); wall(3, 57, 3, 37, 3, 3);
+    for (const double x : {0.0, 60.0}) wall(x, x, 0, 40, 0, 30);
+    for (const double y : {0.0, 40.0}) wall(0, 60, y, y, 0, 30);
+    for (const double x : {3.0, 57.0}) wall(x, x, 3, 37, 3, 30);
+    for (const double y : {3.0, 37.0}) wall(3, 57, y, y, 3, 30);
+    wall(0, 3, 0, 40, 30, 30); wall(57, 60, 0, 40, 30, 30); wall(3, 57, 0, 3, 30, 30); wall(3, 57, 37, 40, 30, 30);
+    c.set(p, {}, t);
+    s = c.surface(o, t);
+    const double box = 60 * 40 * 30 - 54 * 34 * 27;
+    std::printf("open box: volume %.3f, %zu pieces, empty %.3f\n", s.volume / box, s.pieces, s.empty / s.area);
+    CHECK(closed(s)); CHECK(s.pieces == 1); CHECK(close(s.volume / box, 1, 0.05));
+    // Few points, a small area of the memory, an open sheet, and errors
+    c.set(ball(500, -2), {}, t); s = c.surface(o, t); CHECK(closed(s)); CHECK(close(s.volume / full, 1, 0.08)); CHECK(s.step > 2);
+    c.set(ball(200000, -2), {}, t); o.detail = 512; s = c.surface(o, t); CHECK(s.memory <= 200u << 20); CHECK(closed(s)); CHECK(close(s.volume / full, 1, 0.01));
+    o.detail = 64; p.clear();
+    for (int i = 0; i < 20000; ++i) { const double x = 80 * u(r), y = 80 * u(r); p.push_back(D3(x, y, 4 * std::sin(x / 10)).f()); }
+    c.set(p, {}, t); s = c.surface(o, t); CHECK(closed(s)); CHECK(s.volume > 0);
+    c.set(ball(50, -2), {}, t); CHECK(!fails_with([&] { c.surface(o, t); }).empty());
+    c.set(std::vector<V3>(500, V3{1, 2, 3}), {}, t); CHECK(!fails_with([&] { c.surface(o, t); }).empty());
+    c.set(ball(5000, -2), {}, t); t.stop = true; CHECK(fails_with([&] { c.surface(o, t); }).find("stopped") != std::string::npos);
+}
+
 int main(int n, char** a) {
     if (n > 1) {
         for (int i = 1; i < n; ++i) try { show(a[i]); } catch (const Error& e) { std::printf("%s\n  ERROR: %s\n", a[i], e.what()); }
@@ -983,7 +1053,7 @@ int main(int n, char** a) {
     char d[] = "/tmp/cloud_testsXXXXXX";
     if (!mkdtemp(d)) return 1;
     dir = std::string(d) + "/";
-    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_area(); test_review(); test_compare(); test_front(); test_flat(); test_fit_at(); }
+    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_area(); test_review(); test_compare(); test_front(); test_flat(); test_fit_at(); test_surface(); }
     catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
     std::printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;

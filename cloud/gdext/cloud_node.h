@@ -52,6 +52,7 @@ private:
     bool busy_ = false, changed_ = false;
     String job_name_, path_;
     Dictionary result_;
+    PackedVector3Array faces_;          // The triangles of the last surface, three corners for each one, counterclockwise from outside
     std::string error_;
     float told_ = -1;
     Ref<Shader> shader_;
