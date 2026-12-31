@@ -9,10 +9,11 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `3` if there is a `path_pattern`, an inclined sketch plane or a copied corner. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
+| `marker` | The last visible feature. This key is not in the file if all features are visible. An old app does not read it, and shows the full part. |
 
 ## Feature
 
@@ -36,6 +37,10 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `now` | The newest data of the faces and edges above, with the same keys, and the `body` that the core selected. If you make a file, do not write it. |
 | `to_sig`, `to_body` | A pad or a pocket stops at this face. `to_body` is the body of the face. |
 | `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |
+| `points` | A sketch plane through three fixed points |
+| `corners`, `corner_body` | A sketch plane through three corners of this body |
+| `edge_sig`, `edge_body` | A sketch plane that turns around this edge |
+| `start` | The first position of such a plane, in the format of `frame`. The app shows it until the solids are ready. |
 | `cap`, `cap_end` | The sketch is on an end of the pad `cap`. `cap_end` is `true` for the end in the direction of the normal. |
 
 ### Faces and edges
@@ -68,6 +73,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `ts`, `te` | Only for a spline, optional: the derivative `[x, y]` at the start and at the end. Without it, the points give the direction. |
 | `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
 | `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs` |
+| `xb`, `xc` | Only for a copied corner: the body, and the corner. A corner is `{"a": edge, "b": edge, "p": [x, y, z]}`: two edges that end there, and the last position. |
 
 | `t` | Type | `v` |
 |---|---|---|
