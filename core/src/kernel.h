@@ -37,6 +37,14 @@ bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the tw
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
+// Moves a profile along a helix around an axis. The profile and the axis are on one plane.
+TopoDS_Shape helixSweep(const TopoDS_Shape& face, const gp_Ax1& axis, double pitch, double turns, bool left);
+// The material that a thread removes from a cylinder (an outer thread) or from the wall of a hole (an inner thread). It has the ISO shape with 60 degrees.
+// length 0: the full face. The thread starts at an open end. "other" starts at the other end.
+TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double length, bool left, bool other);
+// Tilts faces. The section at the neutral plane stays. "neutral" is the number of a flat face, or 0 for the bottom of the solid.
+// A positive angle makes the solid narrower away from the neutral plane.
+TopoDS_Shape draft(const TopoDS_Shape& s, const std::vector<int>& faces, int neutral, double degrees);
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);
 TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z);
 TopoDS_Shape makeCylinder(const gp_Ax3& p, double r, double h);
@@ -60,6 +68,8 @@ bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i);
 Corner cornerNear(const TopoDS_Shape& s, Vec3 p);          // The corner that is nearest to a point
 bool findCorner(const TopoDS_Shape& s, Corner& c);         // Finds the corner again, and replaces its data. Gives false if it is gone.
 Geometry projectCorner(const Corner& c, const gp_Ax3& plane);
+// A point on a face near its middle, and the direction out of the solid there. For a cylinder, the direction goes away from its axis.
+void facePull(const TopoDS_Shape& s, int face, Vec3& at, Vec3& dir);
 // Direction out of the solid at the middle of an edge.
 Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.
