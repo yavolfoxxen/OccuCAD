@@ -315,7 +315,12 @@ static void cache() {   // state() keeps the data of sketches that did not chang
     ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", last}, {"pos", 0}}}, {"expr", "w"}});
     auto len = [&] { auto q = sk(s, k)["geos"][2]["points"]; return std::hypot(q[0]["p"][0].get<double>() - q[1]["p"][0].get<double>(), q[0]["p"][1].get<double>() - q[1]["p"][1].get<double>()); };
     NEAR(len(), 9, 1e-6); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "11"}}); NEAR(len(), 11, 1e-6); ok(s, {{"cmd", "undo"}}); NEAR(len(), 9, 1e-6);
-    std::map<int, std::shared_ptr<const json>> a, b; s.state(&a); s.state(&b); CHECK(a.size() == 1 && a[k] == b[k]); CHECK(*a[k] == sk(s, k));
+    std::map<int, SketchShown> a, b; s.state(&a); CHECK(s.state(&b)["sketches"].empty()); CHECK(a.size() == 1 && a[k].sketch == b[k].sketch);
+    json all = sk(s, k), g = json::array(), c = json::array();   // The parts must give the same data as the complete state.
+    for (auto& x : a[k].sketch->geos) g.push_back(geoState(x, std::count(a[k].free.begin(), a[k].free.end(), x.id) > 0));
+    for (auto& x : a[k].sketch->cons) c.push_back(conState(x));
+    CHECK(all["geos"] == g); CHECK(all["constraints"] == c); json head = sketchHead(a[k]); for (auto& [n, x] : head.items()) CHECK(all[n] == x); CHECK(all.size() == head.size() + 2);
+    Geometry u = a[k].sketch->geos[0], w = u; CHECK(sameGeo(u, w)); w.v[0] += 1; CHECK(!sameGeo(u, w)); w = u; w.construction = true; CHECK(!sameGeo(u, w));
 }
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;

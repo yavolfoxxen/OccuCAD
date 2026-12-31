@@ -771,14 +771,39 @@ json Session::featureCmd(const std::string& op, const json& c) {
     bad("Unknown command: feature." + op);
 }
 
-json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
+json sketchHead(const SketchShown& s) {
+    const gp_Ax3& a = s.plane;
+    return {{"closed", s.closed}, {"origin", jv(a.Location().XYZ())}, {"xdir", jv(a.XDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())}, {"dof", s.dof}, {"conflicts", s.conflicts}, {"redundant", s.redundant}};
+}
+json geoState(const Geometry& g, bool free) {
+    json l = json::array(), p = json::array(); for (V2 k : g.polyline()) l.push_back(jp(k));
+    auto add = [&](int pos) { p.push_back({{"pos", pos}, {"p", jp(g.at(pos))}}); };
+    if (g.type == Geo::Point) add(Start); else if (g.type == Geo::Line) { add(Start); add(End); } else if (g.type == Geo::Circle) add(Center);
+    else if (g.type == Geo::Arc) { add(Start); add(End); add(Center); }
+    else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
+    json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", free}, {"line", l}, {"points", p}};
+    if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
+    return o;
+}
+// These are the fields that geoState reads. If geoState reads a new field, add it here.
+bool sameGeo(const Geometry& a, const Geometry& b) {
+    if (a.id != b.id || a.type != b.type || a.construction != b.construction || a.pts.size() != b.pts.size()) return false;
+    for (int i = 0; i < 5; ++i) if (a.v[i] != b.v[i]) return false;
+    for (size_t i = 0; i < a.pts.size(); ++i) if (a.pts[i].x != b.pts[i].x || a.pts[i].y != b.pts[i].y) return false;
+    return true;
+}
+json conState(const Constraint& k) { return {{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}}; }
+bool sameCon(const Constraint& a, const Constraint& b) {
+    auto ref = [](Ref x, Ref y) { return x.geo == y.geo && x.pos == y.pos; };
+    return a.id == b.id && a.type == b.type && ref(a.a, b.a) && ref(a.b, b.b) && ref(a.c, b.c) && a.expr == b.expr && a.value == b.value;
+}
+json Session::state(std::map<int, SketchShown>* sketches) {
     absorb();
     auto r = result(); json vs = json::array(), fs = json::array(), ss = json::object(), bs = json::array();
     std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e);
     for (auto& x : doc_.vars) vs.push_back({{"name", x.name}, {"expr", x.expr}, {"value", v.count(x.name) ? v[x.name] : 0.0}});
     for (auto& [id, b] : r->bodies) bs.push_back(id);
     std::map<int, gp_Ax3> planes; std::map<int, Shown> kept;
-    auto same = [](const gp_Ax3& a, const gp_Ax3& b) { return a.Location().XYZ().IsEqual(b.Location().XYZ(), 0) && a.Direction().XYZ().IsEqual(b.Direction().XYZ(), 0) && a.XDirection().XYZ().IsEqual(b.XDirection().XYZ(), 0); };
     for (auto& f : doc_.features) {
         json o = f.p; for (auto* k : {"edge_sigs", "frame", "face_sig", "now"}) o.erase(k); if (f.p.contains("face_sigs")) { o["face_count"] = f.p["face_sigs"].size(); o.erase("face_sigs"); } if (o.erase("to_sig")) o["to_face"] = true; if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
         o["id"] = f.id; o["type"] = f.type; o["name"] = f.name; o["suppressed"] = f.suppressed; o["error"] = r->errors.count(f.id) ? r->errors.at(f.id) : "";
@@ -790,27 +815,13 @@ json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
         if (face) a = planes[f.id] = r->planes.count(f.id) ? r->planes.at(f.id) : fromFrame(f.p.at("frame"));
         else try { a = sketchPlane(doc_, f, v, planes, none, now); planes[f.id] = a; } catch (const KernelError&) {}
         Shown& w = kept[f.id] = std::move(shown_[f.id]);
-        const bool test = w.tested != f.sketch && !(dragging_ && w.tested);
-        const bool old = w.sketch == f.sketch && !test;
-        w.sketch = f.sketch;
-        if (test) { w.tested = f.sketch; try { sketchFace(*f.sketch, basePlane("XY")); w.closed = true; } catch (const KernelError&) { w.closed = false; } }
-        if (old && w.out && same(w.plane, a)) { if (sketches) (*sketches)[f.id] = w.out; else ss[std::to_string(f.id)] = *w.out; continue; }
-        const SolveResult& q = solved(f, v); json gs = json::array(), cs = json::array();
-        for (auto& g : f.sketch->geos) {
-            json l = json::array(), p = json::array(); for (V2 k : g.polyline()) l.push_back(jp(k));
-            auto add = [&](int pos) { p.push_back({{"pos", pos}, {"p", jp(g.at(pos))}}); };
-            if (g.type == Geo::Point) add(Start); else if (g.type == Geo::Line) { add(Start); add(End); } else if (g.type == Geo::Circle) add(Center);
-            else if (g.type == Geo::Arc) { add(Start); add(End); add(Center); }
-            else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
-            json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", std::count(q.freeGeos.begin(), q.freeGeos.end(), g.id) > 0}, {"line", l}, {"points", p}};
-            if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
-            gs.push_back(o);
-        }
-        for (auto& k : f.sketch->cons) cs.push_back({{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}});
-        w.plane = a;
-        w.out = std::make_shared<const json>(json{{"closed", w.closed}, {"origin", jv(a.Location().XYZ())}, {"xdir", jv(a.XDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())},
-            {"dof", q.dof}, {"conflicts", q.conflicting}, {"redundant", q.redundant}, {"geos", std::move(gs)}, {"constraints", std::move(cs)}});
-        if (sketches) (*sketches)[f.id] = w.out; else ss[std::to_string(f.id)] = *w.out;
+        if (w.tested != f.sketch && !(dragging_ && w.tested)) { w.tested = f.sketch; try { sketchFace(*f.sketch, basePlane("XY")); w.closed = true; } catch (const KernelError&) { w.closed = false; } }
+        const SolveResult& q = solved(f, v); SketchShown x{f.sketch, a, w.closed, q.dof, q.conflicting, q.redundant, q.freeGeos};
+        if (sketches) { (*sketches)[f.id] = std::move(x); continue; }   // The caller makes its data only for the curves that changed.
+        json all = sketchHead(x), gs = json::array(), cs = json::array();
+        for (auto& g : f.sketch->geos) gs.push_back(geoState(g, std::count(x.free.begin(), x.free.end(), g.id) > 0));
+        for (auto& k : f.sketch->cons) cs.push_back(conState(k));
+        all["geos"] = std::move(gs); all["constraints"] = std::move(cs); ss[std::to_string(f.id)] = std::move(all);
     }
     shown_ = std::move(kept);
     return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"active_sketch", active_}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
