@@ -135,7 +135,7 @@ To stop a tool, push B or say "cancel".
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
 | Fillet | Makes edges round. | Select the edges, or a face for all its edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
-| Chamfer | Cuts edges at an angle. | Select the edges, or a face for all its edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
+| Chamfer | Cuts edges at an angle. It has one size, two sizes, or a size and an angle. | Select the edges, or a face for all its edges. Push A. The purple key changes the type. Type the size, or say "chamfer two by three". In the table of the chamfer, "Change the two faces" exchanges the sizes. | Edges > Chamfer | "chamfer", "bevel" |
 | Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Faces > Shell | "shell", "hollow" |
 | Move faces | Moves flat faces, or gives round faces a new radius. It also operates on an imported solid. | Select the faces. Push A. Pull the arrow, or push the thumbstick in to type the size. | Edges > Faces > Move faces | "move faces", "move face", "push pull", "change radius" |
 | Remove faces | Removes a hole, a round edge or a text, and closes the solid. It also operates on an imported solid. | Select all faces of the hole, the edge or the text. Push A. | Edges > Faces > Remove faces | "remove faces", "delete faces", "remove hole", "remove fillet", "fill hole" |
