@@ -111,6 +111,7 @@ private:
         std::vector<Flip> flips;
         std::vector<uint32_t> moved; std::vector<V3> old_pos;
         bool turned = false; Affine back; D3 old_origin; std::string old_unit;
+        bool spacing_changed = false; double old_spacing = 0;  // For downsample so Undo restores the previous spacing.
         size_t bytes() const;
     };
     void build(std::vector<uint8_t>* raw_state, Task& t);                 // Makes the blocks after a load.
