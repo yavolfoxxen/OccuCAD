@@ -22,13 +22,14 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. | Line | "line" |
 | Centre circle | Draws a circle from its centre. | Set the centre. Set the radius, or push the thumbstick in to type the diameter. | Circle > Centre circle | "centre circle", "circle" |
+| Ellipse | Draws an ellipse from its centre. | Set the centre. Set the end of the first axis. Set the size of the second axis. Push the thumbstick in after this to type the two radii. | Circle > Ellipse | "ellipse", "oval" |
 | 3-point circle | Draws a circle through three points. | Set three points. | Circle > 3-point circle | "three point circle" |
 | Corner box | Draws a box from two corners. | Set two opposite corners, or push the thumbstick in to type the width and the height. | Box > Corner box | "corner box", "box", "rectangle", "square", "make a box" |
 | Centre box | Draws a box around its centre. | Set the centre and a corner. | Box > Centre box | "centre box", "centre rectangle" |
 | Polygon | Draws a shape with 3 to 24 equal sides. | Move the thumbstick up or down for the number of sides. Set the centre and a corner. | Box > Polygon | "polygon" |
 | Slot | Draws a long hole with round ends. | Set the two centres. Then set the width. | Box > Slot | "slot" |
 | 3-point arc | Draws an arc through three points. | Set the start, the end and a point on the arc. | Curve > 3-point arc | "three point arc", "arc" |
-| Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. | Curve > Centre arc | "centre arc" |
+| Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. | Circle > Centre arc or Curve > Centre arc | "centre arc" |
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
 
@@ -41,10 +42,10 @@ To stop a tool, push B or say "cancel".
 | Vertical | Makes a line vertical, or puts one point above the other. | Select a line or two points. | Constrain > Vertical | "vertical" |
 | Parallel | Gives two lines the same direction. | Select two lines. | Constrain > Parallel | "parallel" |
 | Perpendicular | Puts two lines at 90 degrees. | Select two lines. | Constrain > Perpendicular | "perpendicular" |
-| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle, two circles, or two end points. For a spline, select its end point. | Constrain > Tangent | "tangent" |
-| Equal | Makes two lines or two circles the same size. | Select two lines or two circles. | Constrain > Equal | "equal", "same length" |
+| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle or an ellipse, two circles, or two end points. For a spline, select its end point. | Constrain > Tangent | "tangent" |
+| Equal | Makes two lines, two circles or two ellipses the same size. | Select two elements of the same type. | Constrain > Equal | "equal", "same length" |
 | Same point | Connects two points. | Select two points. | Constrain > More > Same point | "same point", "join points" |
-| Point on line | Keeps a point on a line, a circle or a spline. | Select a point, and a line, a circle or a spline. | Constrain > More > Point on line | "point on line" |
+| Point on line | Keeps a point on a line, a circle, a spline or an ellipse. | Select a point and a curve. | Constrain > More > Point on line | "point on line" |
 | Middle | Keeps a point at the middle of a line. | Select a point and a line. | Constrain > More > Middle | "middle" |
 | Symmetric | Keeps two points at equal distances from a line or a point. | Select two points. Then select the mirror line or the centre point. | Constrain > More > Symmetric | "symmetric", "symmetry" |
 | Lock position | Stops the movement of a point. | Select a point. | Constrain > More > Lock position | "lock position" |
@@ -166,12 +167,13 @@ To stop a tool, push B or say "cancel".
 | Turn the model by steps | Turns the model by 15 degrees. | Move the thumbstick of the second hand left or right in a free view | |
 | Make the model level | Turns the model to a level position and to the nearest step of 15 degrees. | Release the grip when the model is almost level | |
 | Lock the direction | Keeps the next line, or a point that you pull, horizontal or vertical. | Move the thumbstick of the second hand left or right in a sketch with a locked view | |
-| Size after a shape | Shows the size of a new line, circle, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
+| Size after a shape | Shows the size of a new line, circle, ellipse, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
 | Move a point | Changes the shape of a sketch. | Pull a point or a circle with the trigger | |
 | Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
+| Name a dimension | Gives a name to a dimension of a sketch. Other sizes can use the name. If the dimension has a name, this changes the name in all sizes. | Select one dimension in the sketch. Push "Make variable" on the hand panel. Type the name, and push OK. | "name dimension", "make variable" |
 | Standard views | Turns the model to show the front, back, left, right, top, bottom or a corner. | Point to a side or a corner of the small cube above the hand panel. Pull the trigger. | "front view", "back view", "left view", "right view", "top view", "bottom view", "corner view" |
 | Variable from the number pad | Makes a variable while you type a size. | Type a name that does not exist, and push "Make". As an alternative, type a number and push "Name this value". | |
 | Set a variable | Makes or changes a variable. The app shows a spoken value, and you accept it. | Hand panel: "Variables" | "set width to forty" |
