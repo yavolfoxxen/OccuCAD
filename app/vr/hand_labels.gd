@@ -113,9 +113,15 @@ func main_lines() -> PackedStringArray:
 				l.append("Thumbstick up or down: type of head")
 			else:
 				l.append("%s, hold: stop at a face" % a)
+		elif w == "place?":
+			l.append("Trigger: select a second pair")
+			l.append("Thumbstick up or down: turn over")
+			l.append("Thumbstick left or right: turn by 90°")
+			l.append("Thumbstick, push in: type the distance")
+			l.append("%s: accept" % a)
 		else:
 			l.append("Trigger: select")
-			if w in ["face?", "edge?", "body", "body2"]:
+			if w in ["face?", "edge?", "body", "body2", "own", "other"]:
 				l.append("Thumbstick left or right: items behind")
 			if w.ends_with("?"):
 				l.append("%s: continue" % a)

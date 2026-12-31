@@ -38,6 +38,8 @@ func exec(c: Dictionary) -> Dictionary:
 	if k == "feature.handle":
 		for f: Dictionary in doc["features"]:
 			if f["id"] == c["feature"] and f["type"] == "pad" and f.has("length"):
+				if int(c.get("side", 1)) == 2:
+					return {"ok": true, "origin": [0, 0, 0], "direction": [0, 0, -1], "value": 0.0, "field": "length2"}
 				return {"ok": true, "origin": [0, 0, 0], "direction": [0, 0, 1], "value": _eval(f["length"])["value"], "field": "length"}
 		return {"ok": false, "error": "This feature has no handle"}
 	if k == "part_info":
