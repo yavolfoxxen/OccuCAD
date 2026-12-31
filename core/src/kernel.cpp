@@ -102,7 +102,19 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
         edges->Append(m.Edge());
     }
     if (edges->IsEmpty()) fail("The sketch has no curves");
-    ShapeAnalysis_FreeBounds::ConnectEdgesToWires(edges, 1e-4, false, wires);
+    // A closed curve, for example a circle, is already a wire. If its seam vertex is near the end of another curve,
+    // ConnectEdgesToWires joins them into one wire. Then a hole that touches the outer line becomes solid.
+    Handle(TopTools_HSequenceOfShape) open = new TopTools_HSequenceOfShape;
+    for (int i = 1; i <= edges->Length(); ++i) {
+        TopoDS_Edge e = TopoDS::Edge(edges->Value(i));
+        if (BRep_Tool::IsClosed(e)) { BRepBuilderAPI_MakeWire w(e); if (w.IsDone()) { wires->Append(w.Wire()); continue; } }
+        open->Append(e);
+    }
+    if (!open->IsEmpty()) {
+        Handle(TopTools_HSequenceOfShape) joined = new TopTools_HSequenceOfShape;
+        ShapeAnalysis_FreeBounds::ConnectEdgesToWires(open, 1e-4, false, joined);
+        for (int i = 1; i <= joined->Length(); ++i) wires->Append(joined->Value(i));
+    }
     return wires;
 }
 double area(const TopoDS_Shape& f) { GProp_GProps g; BRepGProp::SurfaceProperties(f, g); return std::fabs(g.Mass()); }
