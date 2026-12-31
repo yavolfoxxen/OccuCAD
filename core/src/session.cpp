@@ -798,7 +798,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         }
         keep[id] = {s, m}; r.bodies[id] = {s, m};
     }
-    meshes_ = keep;
+    if (newest && newest->load() != mine) keep.insert(meshes_.begin(), meshes_.end());   // A newer document stopped this run. The next run needs the other meshes.
+    meshes_ = std::move(keep);
     r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return r;
 }

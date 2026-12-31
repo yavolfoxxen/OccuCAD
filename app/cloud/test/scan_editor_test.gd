@@ -70,6 +70,8 @@ func run() -> void:
 	await _close()
 	await _position()
 	await _area()
+	await _stopped()
+	await _noise()
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	print("scan_editor_test: %d checks, %d failures" % [count, fails])
@@ -411,6 +413,86 @@ func _area() -> void:
 	check(scan.link().get("file", "") == "field_clean.ply", "link: %s" % scan.link())
 	scan.action("scan_close")
 	check(not scan.active, "close the area")
+
+## The headset stops the app: a scan that is too large, and changes that the user did not save.
+func _stopped() -> void:
+	var path := dir.path_join("block.xyz")
+	var f := FileAccess.open(Scan.MARK, FileAccess.WRITE)
+	f.store_string(path)
+	f.close()
+	scan.saved = ""
+	scan.attach(path, {})
+	check(not scan.state.get("busy", false) and not scan.shown and ui._toast.contains("stopped the app"), "a scan that stopped the app does not open again: " + ui._toast)
+	check(scan.open(path), "the user can try again")
+	check(FileAccess.get_file_as_string(Scan.MARK) == path, "the mark exists during the load")
+	await finish()
+	check(not FileAccess.file_exists(Scan.MARK), "no mark after the load")
+	scan.keep_copy()
+	check(not scan.state.get("busy", false), "no copy without changes")
+	scan._exec({"cmd": "select.half", "point": scan.bounds().get_center(), "normal": Vector3.RIGHT})
+	scan.action("scan_delete")
+	var n: int = scan.state["alive"]
+	scan.keep_copy()
+	await finish()
+	var copy := dir.path_join("block_unsaved.ply")
+	check(FileAccess.file_exists(copy) and not scan._saved and scan.saved == "", "a copy of the changes")
+	scan.keep_copy()
+	check(not scan.state.get("busy", false), "one copy is sufficient")
+	# The next start: the user opens the original file, and then the copy.
+	scan._saved = true
+	scan._copy = ""
+	scan.open(path)
+	await finish()
+	check(ui._toast.contains("block_unsaved.ply"), "the app tells the user about the copy: " + ui._toast)
+	scan.open(copy)
+	await finish()
+	check(scan.state["alive"] == n and FileAccess.file_exists(copy), "the copy has the changes")
+	check(scan._free_name().get_file().begins_with("block_clean"), "name: " + scan._free_name())
+	# After a save, the copy is not necessary.
+	scan.open(path)
+	await finish()
+	scan.action("scan_invert")
+	scan._exec({"cmd": "select.half", "point": scan.bounds().get_center(), "normal": Vector3.RIGHT, "mode": "replace"})
+	scan.action("scan_delete")
+	scan.keep_copy()
+	await finish()
+	scan.action("scan_save")
+	await finish()
+	check(not FileAccess.file_exists(copy) and scan._saved, "the save removes the copy")
+	scan.action("scan_close")
+
+## A lidar file (LAS 1.2) in which the survey marks 3 of 100 points as noise (class 7)
+func _noise() -> void:
+	var b := PackedByteArray()
+	b.resize(227 + 100 * 20)
+	for i in 4:
+		b[i] = "LASF".unicode_at(i)
+	b[24] = 1
+	b[25] = 2
+	b.encode_u16(94, 227)
+	b.encode_u32(96, 227)
+	b.encode_u16(105, 20)
+	b.encode_u32(107, 100)
+	for k in 3:
+		b.encode_double(131 + 8 * k, 0.001)
+		b.encode_double(179 + 16 * k, 10.0)   # Maximum. The minimum is 0.
+	for i in 100:
+		var at := 227 + 20 * i
+		b.encode_s32(at, (i % 10) * 1000)
+		b.encode_s32(at + 4, (i / 10) * 1000)
+		b[at + 15] = 7 if i < 3 else 2
+	var f := FileAccess.open(dir.path_join("survey.las"), FileAccess.WRITE)
+	f.store_buffer(b)
+	f.close()
+	check(scan.open(dir.path_join("survey.las")), "open the lidar file")
+	await finish()
+	check(int(scan.state["alive"]) == 100 and int(scan.state["selected"]) == 3, "the noise is selected: %s" % [scan.state])
+	check(ui._toast.contains("Red points: 3."), "the message tells about the noise: %s" % ui._toast)
+	scan.action("scan_smooth")
+	check(ui.keypad.title.contains("red points only"), "the pad tells that only the red points move: %s" % ui.keypad.title)
+	ui.keypad.key("cancel")
+	scan.action("scan_delete")
+	check(int(scan.state["alive"]) == 97, "without the noise")
 
 func _close() -> void:
 	scan.action("scan_close")

@@ -54,6 +54,36 @@ Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFAC
 | 30 | Ellipse, and constraints on splines | GK: FreeCAD | **In the app** | M |
 | 31 | Passthrough: see the part on the real table at full size | GK | **In the app** | M |
 
+## Second list: functions of FreeCAD that are missing
+
+On 2026-12-31, we compared `docs/TOOLS.md` and the source of the core with the commands of Part Design, Sketcher and Part in FreeCAD 26.3. All ideas of the first three levels are in the app. This list has the missing functions that help most to model real parts. The most useful is first. Each issue has the necessary function, the source and the license.
+
+| # | Function | Why it helps | Source | State | Owner |
+|---|---|---|---|---|---|
+| 32 | Pad, Pocket and Revolve in two directions, with two sizes | This is one of the most frequent options in Part Design. A sketch on a main plane can then make a shape that is not symmetrical, with one step in the history. | FreeCAD 26.3 | [Issue 228](https://github.com/yavolfoxxen/OccuCAD/issues/228) | Core, VR |
+| 33 | Show a size in a sketch without setting it (reference dimension) | The user can examine a wall or a gap while the sketch changes. Other sizes can use the result, for example the length of an inclined line. | FreeCAD 26.3 | [Issue 229](https://github.com/yavolfoxxen/OccuCAD/issues/229) | Core, VR |
+| 34 | Put a solid on a different solid: face on face, axis on axis | An imported part, a saved part or a copy must often sit on a face or in a hole. In VR, the user points to two faces, and no number is necessary. | FreeCAD 26.3 | [Issue 230](https://github.com/yavolfoxxen/OccuCAD/issues/230) | Core, VR |
+| 35 | Split a solid with a plane, a face or a sketch | A large part must often be divided to fit on a 3D printer. A box and its lid can come from one solid. | FreeCAD 26.3 | [Issue 231](https://github.com/yavolfoxxen/OccuCAD/issues/231) | Core, VR |
+| 36 | Put a sketch on a different plane or face, and copy a sketch | This repairs a part after a large change. It also lets the user draw a shape one time and use it in two places, for example for a loft. | FreeCAD 26.3 | [Issue 232](https://github.com/yavolfoxxen/OccuCAD/issues/232) | Core, VR |
+| 37 | Make walls and ribs from an open line (thin pad) | Brackets, boxes, clips and ribs are frequent in printed parts. One line and one thickness are enough. | GK: Fusion, SolidWorks | [Issue 233](https://github.com/yavolfoxxen/OccuCAD/issues/233) | Core, VR |
+| 38 | Remove or move faces of an imported solid | Many users start with a STEP file from a different person. A small change must not need a new model. | FreeCAD 26.3 | [Issue 234](https://github.com/yavolfoxxen/OccuCAD/issues/234) | Core, VR |
+| 39 | Hole: pockets for nuts, and holes for heat-set inserts | Printed parts frequently use nuts and inserts, because printed threads are weak. | GK | [Issue 235](https://github.com/yavolfoxxen/OccuCAD/issues/235) | Core, VR |
+| 40 | Show where two solids overlap | Parts that must fit together, such as a lid and a box, need this test before the user prints them. | GK | [Issue 236](https://github.com/yavolfoxxen/OccuCAD/issues/236) | Core, VR |
+| 41 | Cut the model at the plane of an open sketch | In VR, the user looks at the sketch from near. Material in front of the sketch is a larger problem than on a flat screen. | FreeCAD 26.3 | [Issue 237](https://github.com/yavolfoxxen/OccuCAD/issues/237) | Core, VR |
+| 42 | Pad and Pocket with inclined sides | One angle makes a part for a mold, a funnel, or a raised letter. | FreeCAD 26.3 | [Issue 238](https://github.com/yavolfoxxen/OccuCAD/issues/238) | Core, VR |
+| 43 | Loft through more than two sketches, or to a point | Handles, bottles, ducts and hulls need more sections. A loft to a point makes a tip. | FreeCAD 26.3 | [Issue 239](https://github.com/yavolfoxxen/OccuCAD/issues/239) | Core, VR |
+| 44 | Sweep along the edges of a solid, with twist and a changing size | A groove for a seal, a decorative edge, a handle or a pipe in three dimensions needs a path that is not flat. | FreeCAD 26.3 | [Issue 240](https://github.com/yavolfoxxen/OccuCAD/issues/240) | Core, VR |
+| 45 | Sketch plane between two faces, on a round face, or across a line | A middle plane keeps a hole and a mirror in the centre when a size changes. A round face needs a tangent plane for a hole or a text. A sweep needs a plane across the start of its path. | FreeCAD 26.3 | [Issue 241](https://github.com/yavolfoxxen/OccuCAD/issues/241) | Core, VR |
+| 46 | Chamfer with two sizes, or with a size and an angle | Lead-in edges for bearings and pins, and printed parts without supports, need different sizes. | FreeCAD 26.3 | [Issue 242](https://github.com/yavolfoxxen/OccuCAD/issues/242) | Core, VR |
+| 47 | Copy a feature to each point of a sketch | Bosses, pins and pockets at irregular positions need one step for each position now. | FreeCAD 26.3 | [Issue 243](https://github.com/yavolfoxxen/OccuCAD/issues/243) | Core, VR |
+| 48 | More shapes in a sketch: box at an angle, curved slot, closed spline | Each of these needs many constraints now, or is not possible. | FreeCAD 26.3 | [Issue 244](https://github.com/yavolfoxxen/OccuCAD/issues/244) | Core, VR |
+| 49 | Change the scale of a solid | The user can correct the shrinkage of a print or a casting, and make a model at a different scale. | FreeCAD 26.3 | [Issue 245](https://github.com/yavolfoxxen/OccuCAD/issues/245) | Core, VR |
+| 50 | Show the weight and the centre of gravity | The user can estimate the material for a print, and see if a part stands or falls. | FreeCAD 26.3 | [Issue 246](https://github.com/yavolfoxxen/OccuCAD/issues/246) | Core, VR |
+| 51 | Show the faces that need support on a 3D printer | The user can turn the part or change an angle before the print. In VR, the user can look below the part easily. | GK: 3D print programs | [Issue 247](https://github.com/yavolfoxxen/OccuCAD/issues/247) | VR |
+| 52 | Make a gear | Gears are frequent in printed machines, and a correct tooth is difficult to draw. | FreeCAD 26.3 | [Issue 248](https://github.com/yavolfoxxen/OccuCAD/issues/248) | Core, VR |
+
+**Not in the list.** We made no issue for these commands, because few parts need them, or because the app already has a different way: tools for the knots and the degree of a B-spline, parabola and hyperbola, the refraction constraint (Snell's law), ruled surfaces, cross sections, the shaft wizard, the sprocket, compounds and mesh conversion.
+
 ## Rules for comfort
 
 1. Trigger selects. Grip holds. A or X accepts. B or Y goes back. The thumbstick moves in menus. Source: [Meta controllers](https://developers.meta.com/horizon/design/controllers/).

@@ -13,6 +13,7 @@ void walk(const G::IObject& o, const Imath::M44d& parent, Sink& s, Task& t, int 
     if (G::IXform::matches(o.getHeader())) {
         G::XformSample x;
         G::IXform(o, G::kWrapExisting).getSchema().get(x);
+        for (size_t i = 0; i < x.getNumOps(); ++i) if (x[i].getNumChannels() == 0) throw Error("The file is damaged.");   // A type that Alembic does not know
         m = x.getInheritsXforms() ? x.getMatrix() * parent : x.getMatrix();
     } else if (G::IPoints::matches(o.getHeader())) {
         G::IPointsSchema q = G::IPoints(o, G::kWrapExisting).getSchema();

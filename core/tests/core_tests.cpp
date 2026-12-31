@@ -894,6 +894,16 @@ static void faceDxf() {   // The file of a face, read again as a sketch, gives t
     }
     CHECK(tested >= 6); CHECK(!s.exec({{"cmd", "export"}, {"path", "/tmp/face.dxf"}, {"body", 9}, {"face", 1}})["ok"].get<bool>());
 }
+// A new command stops the calculation of the last one. The meshes of the solids that did not change must stay, or the app loses the selection.
+static void keepMeshes() {
+    Session s; std::vector<int> b;
+    for (int i = 0; i < 12; ++i) b.push_back(ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"radius", "10"}, {"radius2", "2"}, {"at", {i * 30, 0, 0}}, {"op", "new"}})["feature"]);
+    noErrors(s); std::map<int, const Mesh*> was; for (auto& [id, x] : s.wait()->bodies) was[id] = x.mesh.get();
+    CHECK(was.size() == 12);
+    for (int i = 0; i < 300; ++i) { ok(s, {{"cmd", "solid.set"}, {"body", b[i % 12]}, {"name", "n" + std::to_string(i)}}); std::this_thread::sleep_for(std::chrono::microseconds(i * 7 % 400)); }
+    int lost = 0; for (auto& [id, x] : s.wait()->bodies) lost += was[id] != x.mesh.get();
+    CHECK(lost == 0);
+}
 static void touchingMesh() {   // Two boxes that touch only along one edge, and a ring that touches itself. Each file format must read them again.
     for (const char* f : {"stl", "3mf", "obj", "ply"}) for (bool ring : {false, true}) {
         Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}})["feature"]; auto more = [&](double x, double y, const char* w) { ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"at", {x, y, 0}}, {"x", w}, {"y", "10"}, {"z", "10"}, {"op", "add"}, {"body", a}}); };
@@ -1288,9 +1298,10 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     auto missing = e.run(d); CHECK(missing.errors.count(4)); CHECK(!missing.bodies.count(3));
     d.features[2].suppressed = false;
     auto restored = e.run(d); CHECK(restored.errors.empty()); CHECK(!restored.bodies.count(3));
-    d.marker = 2; e.run(d); d.marker = 0; CHECK(e.run(d).cached == 8);
+    d.marker = 2; e.run(d); d.marker = 0; auto all = e.run(d); CHECK(all.cached == 8);
     std::atomic<uint64_t> newest{2}; e.run(d, &newest, 1);
     auto afterStop = e.run(d); CHECK(afterStop.errors.empty()); CHECK(afterStop.cached == 8);   // Nothing changed before the stop.
+    for (auto& [id, b] : afterStop.bodies) CHECK(b.mesh == all.bodies.at(id).mesh);   // The same triangles: the interface keeps the selection.
 
     d.features.clear();
     box(1, 0, 10); box(2, 20, 10); box(3, 40, 10);
@@ -2209,6 +2220,14 @@ static void sketchCopies() {   // Issue 200: extend, line pattern, copy and turn
     ok(s, {{"cmd", "sketch.turn"}, {"ids", {a}}, {"center", {0, 0}}, {"angle", "45"}}); good(); CHECK(count("coincident") == 1); is(a, 2, std::sqrt(50), std::sqrt(50)); is(b, 1, 10, 0); is(d, 1, 0, 0);
     ok(s, {{"cmd", "undo"}}); CHECK(count("coincident") == 2 && s.state()["redo_name"] == "Turn");
 }
+static void draftBesideSurface() {   // An edge that is parallel to the new surface stopped the program in OpenCASCADE. See scripts/patches/occt-parallel-draft.patch.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "text"}, {"points", {{-13.558, 0}, {10, -35}}}, {"text", "D"}, {"outline", {{{0, 0}, {1, 0}, {1, 0.5}, {0, 0.5}}, {{0.25, 0.125}, {0.75, 0.125}, {0.5, 0.6, 0.25, 0.375}}}}}); ok(s, {{"cmd", "sketch.close"}});
+    const int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "-4"}})["feature"];
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "12"}, {"z", "12"}, {"at", {-1, -19, 0}}, {"op", "add"}}); noErrors(s); const double v = vol(s);
+    for (int face = 1; face <= 8; ++face) { s.exec({{"cmd", "feature.add"}, {"type", "draft"}, {"body", b}, {"faces", {face}}, {"angle", "3.5"}}); s.wait(); ok(s, {{"cmd", "undo"}}); }
+    noErrors(s); NEAR(vol(s), v, 1e-6);
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -2239,7 +2258,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
@@ -2249,7 +2268,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"wishes", wishes},
         {"splines", splines},
         {"ellipses", ellipses},
-        {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
+        {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"draft beside a surface", draftBesideSurface}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},

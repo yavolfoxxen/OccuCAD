@@ -614,6 +614,28 @@ static void test_files() {
     for (size_t k : {size_t(0), size_t(3), size_t(100), ply.size() / 2, ply.size() - 1}) CHECK(!fails_with([&] { load("cut.ply", ply.substr(0, k), c); }).empty());
     CHECK(!fails_with([&] { load("huge.ply", "ply\nformat binary_little_endian 1.0\nelement vertex 99999999999\nproperty float x\nproperty float y\nproperty float z\nend_header\n", c); }).empty());
     CHECK(!fails_with([&] { load("text.xyz", "hello\nworld\n", c); }).empty());
+    CHECK(!fails_with([&] { load("count.pcd", "VERSION 0.7\nFIELDS x y z a\nSIZE 4 4 4 4\nTYPE F F F F\nCOUNT 1 1 0 0\nWIDTH 2\nHEIGHT 1\nPOINTS 2\nDATA ascii\n1 2\n3 4\n", c); }).empty());
+    CHECK(!fails_with([&] { load("far.xyz", "1e30 0 0\n2e30 1 1\n", c); }).empty());      // Numbers that are too large
+    // Random changes in small LAZ files. Some files open, and the others give an error.
+    for (const int format : {1, 7}) {
+        lazperf::writer::named_file::config cfg(lazperf::vector3(0.01, 0.01, 0.01), lazperf::vector3(0, 0, 0), 300);
+        cfg.pdrf = format; cfg.minor_version = format > 5 ? 4 : 2;
+        {
+            lazperf::writer::named_file w(dir + "small.laz", cfg);
+            for (int k = 0; k < 900; ++k) { char p[36] = {}; const int32_t v[3] = {k % 30 * 100 + k * 37 % 11, k / 30 * 100, k * 53 % 97}; std::memcpy(p, v, 12); p[14] = 0x11; p[20] = char(k * 31); p[23] = char(k * 17); w.writePoint(p); }
+            w.close();
+        }
+        std::ifstream in(dir + "small.laz", std::ios::binary);
+        const std::string whole((std::istreambuf_iterator<char>(in)), {});
+        uint32_t r = 7;
+        size_t opened = 0;
+        for (int k = 0; k < 400; ++k) {
+            std::string part = whole;
+            for (int j = 0; j < 3; ++j) { r = r * 1664525u + 1013904223u; part[(r >> 4) % part.size()] = char(r >> 24); }
+            opened += fails_with([&] { load("random.laz", part, c); }).empty();
+        }
+        CHECK(opened > 0 && opened < 400);
+    }
     CHECK(!fails_with([&] { c.load(dir + "missing.ply", {}, t); }).empty());
     CHECK(!fails_with([&] { c.load(dir + "missing.laz", {}, t); }).empty());
 }

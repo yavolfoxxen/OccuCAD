@@ -349,9 +349,13 @@ func body_mesh(b: int) -> ArrayMesh:
 	return s.commit()
 
 func body_edges(b: int) -> ArrayMesh:
+	return bodies_edges([b])
+
+func bodies_edges(all: PackedInt32Array) -> ArrayMesh:
 	var v := PackedVector3Array()
-	for e in range(1, 13):
-		v.append_array(edge_points(b, e))
+	for b in all:
+		for e in range(1, 13):
+			v.append_array(edge_points(b, e))
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = v

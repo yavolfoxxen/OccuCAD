@@ -33,7 +33,7 @@ The module writes `.ply`, `.xyz` and `.pcd`. It does not change the original fil
 - **Map coordinates.** The module keeps large coordinates as a 64-bit origin. The saved file has them again. A turn or a change to the true size removes them.
 - **Large files.** The module keeps a maximum of 5 million points. From a larger file, it uses one point of 2, 3 or more. It tells the user.
 - **One area of a large file.** "Open area" reads the file again and keeps all points in a box. If the box also has more than 5 million points, the module uses one point of 2, 4, 8 or more. For `.las` and `.laz` files, the first load keeps the limits of each part of the file. The module then reads only the parts that touch the box. This is quick if near points are near in the file. A box in a lidar file has no limit for the height. The module cannot open one area of a `.usda` file.
-- **USGS noise.** Points that the survey marks as noise are selected after the load. The user can delete them immediately.
+- **USGS noise.** Points that the survey marks as noise are selected after the load, and the message tells the user. The user can delete them immediately. "Smooth" changes only the selected points, and its number pad says so.
 - LAZ point formats 4, 5, 9 and 10 contain waveforms. The module cannot read them.
 
 ## Commands
@@ -87,6 +87,12 @@ The commands in the first table are slow. They give `started` and operate on a s
 The properties `budget` (points on the display) and `point_scale` change the display. `set_brush(center, radius, color)` shows the sphere tool.
 
 `origin` is an Array of three 64-bit numbers in millimetres. The position on the map is `origin` plus the position in the scan. Without `origin`, `load` selects one. The same points in a different sequence can then get a different origin. To open a saved scan at the same position again, give the `origin` and the `unit` from `get_state()`. The points must be near this origin, because positions far from it are not accurate.
+
+## Damaged files
+
+A damaged file gives an error, not a crash. `cloud/build.sh` applies two corrections for this from `scripts/patches/`: one for laz-perf and one for Alembic. The tests make random changes in small LAZ files. After a change of a reader, test it with more random changes and with `-fsanitize=address,undefined`.
+
+While the scan mode reads a file, `user://scan.mark` contains its path. If this file exists at the next start, the scan stopped the app. Then the app does not open the scan of the part automatically.
 
 ## Known limits
 
