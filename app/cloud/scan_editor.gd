@@ -51,11 +51,7 @@ const WHEEL_SCAN := [
 ## More words that a user can say in the scan mode.
 const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
 	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
-<<<<<<< HEAD
-	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range",
-=======
 	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range", "show largest difference": "scan_mark", "next difference": "scan_mark",
->>>>>>> origin/main
 	"area": "scan_area", "load area": "scan_area", "show all points": "scan_area", "full file": "scan_area",
 	"solid": "scan_solid", "make a solid": "scan_solid", "sketch": "scan_sketch", "new sketch": "scan_sketch",
 	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
@@ -590,17 +586,10 @@ func can(id: String) -> bool:
 			return _fit.get("radius", 0.0) > 0.0
 		"scan_sketch":
 			return not _fit.is_empty() or state.get("clip", false)
-<<<<<<< HEAD
-		"scan_solid":
-			return _fit.get("shape", "") in ["cylinder", "sphere"]
-		"scan_area":
-			return int(state.get("step", 1)) > 1 or state.get("area", false)
-=======
 		"scan_area":
 			return int(state.get("step", 1)) > 1 or state.get("area", false)
 		"scan_solid":
 			return _fit.get("shape", "") in ["cylinder", "sphere"]
->>>>>>> origin/main
 		"scan_zero":
 			return n > 0 or _fit.get("shape", "plane") != "plane"
 	return LIST.has(id)
@@ -1114,11 +1103,7 @@ func suggestions() -> Array[String]:
 		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder", "scan_zero"])
 	else:
 		if state.get("compared", false):
-<<<<<<< HEAD
-			out.append_array(["scan_compare", "scan_range"])
-=======
 			out.append_array(["scan_mark", "scan_range", "scan_compare"])
->>>>>>> origin/main
 		if state.get("clip", false):
 			out.append("scan_sketch")
 		out.append("scan_area")
