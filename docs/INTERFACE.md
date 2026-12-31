@@ -465,6 +465,7 @@ An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `
 | `LIST` | The tools: id, and then `label`, `icon` and `hint`. Start each id with the name of the mode, for example `scan_clean`. |
 | `WHEEL` | The wheel. The form is in `actions.gd`. |
 | `END` | The id of the tool that ends the mode. If there are changes that are not saved, this tool tells the user, and it ends the mode at the second push. |
+| `ALSO` | Optional: more commands of the app that operate in this mode, for example `["save"]`. |
 | `active` | True while the mode is open. |
 | `reach` | The length of the pointer in metres. |
 | `can(id)`, `action(id)` | Tells if a tool can start. Starts it. |

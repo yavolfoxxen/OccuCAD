@@ -316,6 +316,7 @@ func t_find_tools() -> void:
 	push("low", ui.left)
 	ui.action("pad")
 	check(mode.log_ == ["clay_smooth", "undo"] and ui._toast.contains("Close clay"), "the added mode gets the tools and Undo: %s %s" % [mode.log_, ui._toast])
+	check("save" in ui._also() and not "save" in ui.IN_MODES, "a command of the app that this mode also has")
 	flick([[2, 4]])
 	check(not mode.active and ui.mode_name() == "part", "the bottom of the wheel ends the mode")
 	frames(2)

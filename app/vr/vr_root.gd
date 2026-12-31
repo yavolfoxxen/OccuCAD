@@ -466,6 +466,11 @@ func editor() -> Object:
 	var m := added_mode()
 	return m if m != null else sketch if active != 0 else part
 
+## The commands of the app that operate in the open added mode
+func _also() -> Array:
+	var more: Variant = added_mode().get("ALSO")
+	return IN_MODES if more == null else IN_MODES + more
+
 func mode_name() -> String:
 	var m := added_mode()
 	return m.NAME if m != null else "sketch" if active != 0 else "part"
@@ -513,7 +518,7 @@ func action(id: String) -> void:
 	var mode := mode_name()
 	if can(id) and id in Actions.leaves(_wheel_of(mode)):
 		mine.used(mode, id)
-	if added_mode() != null and not id in IN_MODES and not ViewCube.SIDES.has(id):
+	if added_mode() != null and not id in _also() and not ViewCube.SIDES.has(id):
 		_mode_action(added_mode(), id)
 		return
 	match id:
@@ -710,7 +715,7 @@ func _phrases() -> Dictionary:
 	var out := Actions.phrases(active != 0)
 	if added_mode() != null:   # The words of the mode have priority. Commands for the part are not necessary.
 		for k: String in out.keys():
-			if not out[k] in IN_MODES and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
+			if not out[k] in _also() and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
 				out.erase(k)
 		out.merge(added_mode().phrases(), true)
 	elif scan.colored() and active == 0:

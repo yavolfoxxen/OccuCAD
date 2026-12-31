@@ -4,6 +4,7 @@ extends RefCounted
 
 const NAME := "clay"
 const END := "clay_close"
+const ALSO := ["save"]
 const LIST := {
 	"clay_add": {"label": "Add clay", "icon": [["c", 4,4,3]], "hint": "Adds material."},
 	"clay_smooth": {"label": "Smooth clay", "icon": [["l", 1,4, 7,4]], "hint": "Makes the surface smooth."},
