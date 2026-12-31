@@ -623,6 +623,13 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         } else if (kind == "arc_center") {
             need(3); one(s.addArc(P[0], std::hypot(P[1].x - P[0].x, P[1].y - P[0].y), std::atan2(P[1].y - P[0].y, P[1].x - P[0].x), std::atan2(P[2].y - P[0].y, P[2].x - P[0].x)));
             at[0] = {ids[0], Center}; at[1] = {ids[0], Start}; at[2] = {ids[0], End};
+        } else if (kind == "arc_tangent") {   // Continues the line or arc in refs[0] with a tangent arc to points[1].
+            need(2); Ref from{};
+            if (c.contains("refs") && c["refs"].is_array() && !c["refs"].empty() && c["refs"][0].is_object()) from = {num(c["refs"][0], "geo"), num(c["refs"][0], "pos")};
+            if (!from.geo || !s.geo(from.geo)) bad("The tangent arc needs the end of the last line or arc");
+            one(s.addTangentArc(from, P[1])); V2 b = s.geo(ids[0])->at(Start);
+            bool fwd = std::hypot(b.x - P[0].x, b.y - P[0].y) < std::hypot(b.x - P[1].x, b.y - P[1].y);
+            at[0] = {ids[0], fwd ? Start : End}; at[1] = {ids[0], fwd ? End : Start};
         } else if (kind == "spline") { need(2); one(s.addSpline(P)); if (s.geo(ids[0])->pts.size() == P.size()) for (size_t i = 0; i < P.size(); ++i) at[i] = {ids[0], i == 0 ? Start : i + 1 == P.size() ? End : Knot + (int)i}; }
         else if (kind == "polygon") { need(2); ids = s.addPolygon(P[0], P[1], num(c, "sides", 6)); if (ids.empty()) bad("Use 3 to 64 sides"); at[0] = {ids.back(), Center}; at[1] = {ids[0], Start}; }
         else if (kind == "slot") { need(2); ids = s.addSlot(P[0], P[1], radius); if (ids.empty()) bad("The slot is too small"); at[0] = {ids[3], Center}; at[1] = {ids[1], Center}; }
@@ -633,6 +640,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (!R[i].is_object() || !at[i].geo) continue;
             Ref r{num(R[i], "geo"), num(R[i], "pos")}; int k = num(R[i], "kind"), g2 = num(R[i], "geo2");
             if (!r.geo || (r.geo > 0 && !s.geo(r.geo))) continue;
+            if (kind == "arc_tangent" && i == 0) continue;
             const Geometry* target = r.geo > 0 ? s.geo(r.geo) : nullptr;
             if (at[i].pos == Edge) { if (r.pos != Edge) soft(Con::PointOnObject, r, at[i]); else if (k == SnapTangent || k == SnapQuadrant) soft(Con::Tangent, r, at[i]); continue; }
             if (r.pos != Edge) soft(Con::Coincident, at[i], r);
