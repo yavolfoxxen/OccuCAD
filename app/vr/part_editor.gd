@@ -412,7 +412,7 @@ func action(t: String) -> void:
 			else:
 				ui.toast("Select a sketch or a face of the feature first.", true)
 			return
-		"hide_solid", "only_solid", "show_solids", "print_side":
+		"hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit":
 			_solid_action(t)
 			return
 		"copy_feature":
@@ -463,6 +463,19 @@ func _solid_action(t: String) -> void:
 		var off := is_print_side()
 		if ui.exec({"cmd": "solid.set", "body": body, "print_face": 0 if off else int(sel[0]["n"])}).get("ok", false):
 			ui.toast("The print side of %s is removed." % solid_name(body) if off else "Print side: STL, 3MF and OBJ files have this face at the bottom. The model does not move.")
+	elif t == "supports":
+		if not ui.supports.on and ui.supports.solids().is_empty() and can("print_side"):
+			_solid_action("print_side")
+		ui.supports.on = not ui.supports.on
+		ui.toast("Orange faces need support on a 3D printer. Look at the part from below." if ui.supports.on else "The support faces have their normal color.")
+	elif t == "support_limit":
+		ui.ask("A face needs support below this angle", U.num(ui.supports.limit), func(e: String) -> void:
+			var v: Dictionary = ui.cad.exec({"cmd": "eval", "expr": e})
+			if not v.get("ok", false) or float(v["value"]) <= 0.0 or float(v["value"]) > 90.0:
+				ui.toast("Type an angle from 1 to 90 degrees.", true)
+				return
+			ui.supports.limit = float(v["value"])
+			ui.supports.on = true, "\u00b0")
 	elif l.is_empty():
 		ui.toast("Select a face of the solid first.", true)
 	elif t == "only_solid":
@@ -584,6 +597,8 @@ func can(t: String) -> bool:
 			return not selected_solids().is_empty()
 		"show_solids":
 			return hidden_solids() > 0
+		"supports":
+			return ui.supports.on or not ui.supports.solids().is_empty() or can("print_side")
 		"print_side":
 			return tool == "select" and sel.size() == 1 and sel[0]["kind"] == "face" and _is_flat(sel[0]["body"], sel[0]["n"])
 		"edit_edges", "edit_faces":
@@ -598,6 +613,8 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if tool == "select" and sel.is_empty() and ui.section.on:
 		out.append("section")
+	if tool == "select" and ui.supports.on and sel.is_empty():
+		out.append_array(["supports", "support_limit"])
 	if want() == "edge?":
 		out.append_array(["all_edges"] if picks.is_empty() else ["smooth_edges", "all_edges"])
 	if tool == "areas" and not data.has("feature") and not picks.is_empty():
@@ -632,6 +649,11 @@ func suggestions() -> Array[String]:
 	for t: String in ["shell", "hole", "make_variable"]:   # The panel has 7 places. The wheel or the voice also has these tools.
 		if out.size() > 7:
 			out.erase(t)
+	if is_print_side():   # The user prepares a print.
+		out.push_front("supports")
+		for t: String in ["hide_feature", "copy_feature", "edit_faces"]:
+			if out.size() > 7:
+				out.erase(t)
 	for t: String in ["hide_solid", "print_side"]:   # Only if there is a free place.
 		if out.size() < 7 and can(t) and (t != "hide_solid" or bodies.size() > 1):
 			out.append(t)

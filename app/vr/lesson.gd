@@ -20,7 +20,7 @@ func start() -> void:
 	if ui.active != 0 and not ui.exec({"cmd": "sketch.close"}).get("ok", false):
 		return
 	var before := {}
-	if not ui.state.get("features", []).is_empty() or not ui.state.get("variables", []).is_empty():
+	if not ui.state.get("features", []).is_empty() or not ui.state.get("variables", []).is_empty() or not (ui.state.get("scan", {}) as Dictionary).is_empty():
 		var n: String = ui.part_name()
 		before = {"name": n, "dirty": ui._dirty or n == "", "path": ui._path(n + ".vrcad"), "copy": ""}
 		if before["dirty"]:   # Keep the changes in a file. Thus the part is safe also if the app stops.
@@ -71,6 +71,19 @@ func undone(switch_: Dictionary) -> void:
 
 ## The user renamed (or deleted: to is "") a file in the Files panel during the lesson.
 func renamed(from: String, to: String) -> void:
+	# The copy contains the changes that are not saved. The original file is a different file.
+	if from != "" and str(_before.get("copy", "")) != "":
+		if from == _before["copy"]:
+			if to == "":
+				_before = {}
+			else:
+				_before["copy"] = to
+				_before["path"] = ui._path(to + ".vrcad")
+		elif from == _before["name"]:
+			_before["name"] = to
+			if to == "":
+				_before["dirty"] = true
+		return
 	for k: String in ["name", "copy"]:
 		if from != "" and _before.get(k, "") == from:
 			if to == "":

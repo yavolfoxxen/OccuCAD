@@ -351,6 +351,9 @@ func body_mesh(b: int) -> ArrayMesh:
 func body_edges(b: int) -> ArrayMesh:
 	return bodies_edges([b])
 
+func support_faces(_b: int, _f: int, _limit: float) -> Dictionary:
+	return {"area": 0.0, "triangles": PackedVector3Array()}
+
 func bodies_edges(all: PackedInt32Array) -> ArrayMesh:
 	var v := PackedVector3Array()
 	for b in all:
