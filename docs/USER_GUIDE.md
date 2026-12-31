@@ -88,8 +88,8 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Thread, Chamfer, Shell, Draft |
-| Combine | Join, Subtract, Move solid, Keep common |
-| Copy | Mirror, Round pattern, Path pattern, Line pattern |
+| Combine | Join, Subtract, Move solid, Solids, Keep common |
+| Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
@@ -107,8 +107,9 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Subtract:** the first solid stays. The app removes the second solid from it.
 - **Position of a solid:** the pointer finds corners, the middle of an edge, and the centre of a face or of a round edge. A text shows which one. At all other places, the solid goes to the grid. The table of the solid in the history has the position X, Y and Z. You can type variables there.
 - **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, push A and do not select a new position. Holes and fillets that you add later stay on the solid.
+- **Copy solid:** it operates as "Move solid", but the first solid stays and the copy is a new solid. If you change the first solid, the copy also changes. Features that you add later to one of them do not change the other.
 - **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
-- **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it.
+- **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it. The copies join the solid. To make a new solid from them, move the thumbstick up or down until you see "New solid". You can change this later in the row "Copies" of the table. The copies of one pattern are one solid, also if they do not touch.
 - **Sketch at distance:** select a base plane. Then type the distance.
 - **Sketch at angle:** select a base plane or a flat face. Select the line that the plane turns about. This is an axis or a straight edge. Then type the angle. You can change the angle in the history.
 - **Sketch through points:** select three corners of a solid.
@@ -130,6 +131,21 @@ The variable is a number. It does not change when the part changes. The two elem
 4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
+
+## Hide, name and color the solids
+
+If the part has more than one solid, for example a housing and a lid, you can hide the lid to work on the inside.
+
+1. Select a face of the solid. Push "Hide solid" on the hand panel, or say "hide solid".
+2. To show all solids again, push "Show all solids" on the hand panel. You see this button when nothing is selected.
+
+For more functions, open the wheel and select "Combine", then "Solids". Each row is one solid:
+
+- Push the name to change it. Exported files and the other tables use this name.
+- "Color" opens a group of nine colors.
+- "Hide" and "Show" change one solid. "Only" hides all other solids.
+
+A hidden solid does not stop the pointer. Its features continue to operate, and the exported files contain it. The part file keeps the name, the color and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
 
 ## Look from the front, the top or a corner
 
@@ -325,9 +341,9 @@ If the name is in use by a different part, the app asks before it replaces the f
 | OBJ | Triangles, for 3D programs |
 | PLY | Triangles, for scan programs |
 | GLB | Triangles, for viewers and web pages |
-| DXF | The lines of one sketch, for a laser cutter. Open or select the sketch first. |
+| DXF | The lines of one sketch, or the outline and the holes of one flat face, for a laser cutter. Select the sketch or the face first. |
 
-The list shows seven types. Move the thumbstick down to see the others. If a sketch is open, the list shows only DXF.
+The list shows seven types. Move the thumbstick down to see the others. If a sketch is open, the list shows only DXF. If a flat face is selected, DXF is the first type.
 
 If the part has more than one solid, the table has a button for the solids. Push it to change the type of export:
 
@@ -338,6 +354,8 @@ If the part has more than one solid, the table has a button for the solids. Push
 At the bottom, the table shows the full size of the part and the number of separate solids. More than one solid is usually an error for a 3D print. The app tells you, and you can continue.
 
 If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
+
+**Print side:** a solid does not always have the best position for the 3D printer. Select the flat face that goes on the printer. Then open "Combine", "Solids" on the wheel, and push "Print side: selected face". You can also say "print side". STL, 3MF and OBJ files then have this face at the bottom, at Z = 0. The model in the app does not move. If a file contains more than one solid, they are in a line. To remove the print side, push "Print side: off". If a later change removes the face, the button shows "Print side lost". Push it, and select a new face.
 
 ### Import
 
@@ -354,6 +372,8 @@ The import is a row in the history. Select the row to change the scale, the dire
 - A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch. A message tells you if the app cannot read some curves.
 - A PLY file that has only points is a scan. Open it from the first list of the Files panel.
 - If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
+- The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature. Its variables do not come with it, so your variables do not change. The table then opens, and you can type its position.
+- If the file changed, select the import in the history and push "Read again". The later features stay. The file must be in the same folder.
 - The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
 
 The app also saves the current part automatically and opens it at the next start.

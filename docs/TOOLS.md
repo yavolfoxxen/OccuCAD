@@ -136,6 +136,7 @@ To stop a tool, push B or say "cancel".
 | Subtract | Removes the second solid from the first. | Select the solid to keep. Then select the solid to remove. | Combine > Subtract | "subtract", "remove" |
 | Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move solid | "move solid", "move", "turn solid", "rotate solid" |
 | Keep common | Keeps only the volume that is in the two solids. | Select the two solids. | Combine > Keep common | "keep common", "intersect" |
+| Solids | Shows a list of all solids. It hides a solid, shows only one solid, and changes the name and the color. It also sets the print side. | Push the name to change it. Push "Color", "Hide" or "Only". "Show all" shows all solids again. | Combine > Solids | "solids", "list solids", "color" |
 
 ### Copy
 
@@ -145,6 +146,7 @@ To stop a tool, push B or say "cancel".
 | Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis, an edge or a round face, for example a hole. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
 | Line pattern | Makes copies in a line. | Select an axis or a straight edge. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
 | Path pattern | Makes copies along a path. The copies use the full path and turn with it. | Select the sketch of the path. Type the number of copies. The history can set a distance between the copies, start at the other end, or stop the turn of the copies. | Copy > Path pattern | "path pattern", "pattern along path", "copy along path" |
+| Copy solid | Makes a new solid from a solid. The copy follows the changes of the first solid. | Select a point of the solid. Then select its new position. To type the distances, push A. | Copy > Copy solid | "copy solid", "copy", "duplicate", "duplicate solid" |
 
 ### Data and view
 
@@ -164,6 +166,8 @@ To stop a tool, push B or say "cancel".
 "Save" and "Save as" are buttons of the Files panel and also spoken words ("save", "save file", "save part", "save as"). "Save" writes the file immediately if the part has a name.
 
 "Mirror", "Round pattern", "Line pattern" and "Path pattern" copy the full last solid. To copy only one feature or more, select a face of each feature first. The app then asks what to copy. The table of a feature also has buttons for this.
+
+The copies join the solid. To make a new solid from them, move the thumbstick up or down before the last step, or change the row "Copies" in the table of the feature.
 
 ## Controls and functions
 
@@ -207,6 +211,11 @@ To stop a tool, push B or say "cancel".
 | Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft or a thread. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
 | Copy feature | Copies the features that made the selected faces with a mirror or a pattern. | Select one face or more. Push "Copy feature" on the hand panel. Select the type of copy. | "copy feature" |
 | Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | "hide feature" |
+| Hide solid | Hides the solids of the selected faces. The part and its features do not change. | Select a face. Push "Hide solid" on the hand panel, or say it. The table "Solids" also has this button. | "hide solid" |
+| Only this solid | Hides all other solids. | Select a face of the solid and say the words. Or push "Only" in the table "Solids". | "only this solid", "isolate" |
+| Show all solids | Shows the hidden solids again. | Without a selection, push "Show all solids" on the hand panel. | "show all solids", "show everything" |
+| Print side | Selects the flat face that goes on the 3D printer. STL, 3MF and OBJ files have this face at the bottom. The model does not move. | Select a flat face. Push "Print side" in the table "Solids", or say it. Do it again to remove the print side. | "print side", "bed side" |
+| Read again | Reads the file of an import again after a change of the file. | Open the table of the import in the history. Push "Read again". | |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
 | Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |
 | Inches | Shows and reads sizes in inches. | Push the menu button, then "Show sizes in inches". | |

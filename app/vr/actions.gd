@@ -81,6 +81,12 @@ const LIST := {
 	"helix": {"label": "Helix", "icon": [["l", 1.4,1.4, 6.6,2.4, 1.4,3.6, 6.6,4.6, 1.4,5.8, 6.6,6.8]]},
 	"path3d": {"label": "Path pattern", "icon": [["l", 1.4,6.4, 2.4,4.2, 4,3.6, 5.6,3, 6.6,1.4], ["c", 1.4,6.4,0.9], ["c", 4,3.6,0.9], ["c", 6.6,1.4,0.9]]},
 	"move_solid": {"label": "Move solid", "icon": [["l", 4,0.8, 4,7.2], ["l", 0.8,4, 7.2,4], ["l", 3,1.8, 4,0.8, 5,1.8], ["l", 6.2,3, 7.2,4, 6.2,5]]},
+	"copy_solid": {"label": "Copy solid", "icon": [["l", 1,3.4, 4.6,3.4, 4.6,7, 1,7, 1,3.4], ["l", 3.2,2.2, 3.2,1, 7,1, 7,4.8, 5.8,4.8], ["l", 1,3.4, 2,2.4], ["l", 4.6,3.4, 5.6,2.4]]},
+	"solids": {"label": "Solids", "icon": [["l", 1,1, 3,1, 3,3, 1,3, 1,1], ["l", 4.4,2, 7.2,2], ["l", 1,5, 3,5, 3,7, 1,7, 1,5], ["l", 4.4,6, 7.2,6]]},
+	"hide_solid": {"label": "Hide solid", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,7.2, 7,1]]},
+	"only_solid": {"label": "Only this solid", "icon": [["l", 2.4,3, 4,2.2, 5.6,3, 5.6,5, 4,5.8, 2.4,5, 2.4,3], ["l", 0.8,2.4, 0.8,0.8, 2.4,0.8], ["l", 5.6,7.2, 7.2,7.2, 7.2,5.6]]},
+	"show_solids": {"label": "Show all solids", "icon": [["l", 0.7,4, 2.4,2.2, 5.6,2.2, 7.3,4, 5.6,5.8, 2.4,5.8, 0.7,4], ["l", 3,3.2, 5,3.2, 5,4.8, 3,4.8, 3,3.2]]},
+	"print_side": {"label": "Print side", "icon": [["l", 0.8,7, 7.2,7], ["l", 2,5.8, 2,3.4, 6,3.4, 6,5.8, 2,5.8], ["l", 4,0.6, 4,2.6], ["l", 3.2,1.8, 4,2.6, 4.8,1.8]]},
 	"linear3d": {"label": "Line pattern", "icon": [["c", 1.4,4,0.9], ["c", 4,4,0.9], ["c", 6.6,4,0.9]]},
 	# Panels and view
 	"variables": {"label": "Variables", "icon": [["l", 1,2, 4,6.5], ["l", 4,2, 1,6.5], ["l", 5.4,3.6, 7.2,3.6], ["l", 5.4,5.2, 7.2,5.2]]},
@@ -143,8 +149,8 @@ const WHEEL_PART := [
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", "shell", "draft"]],
-	["Combine", "join", ["join", "subtract", "move_solid", "common"]],
-	["Copy", "polar3d", ["mirror3d", "polar3d", "path3d", "linear3d"]],
+	["Combine", "join", ["join", "", "subtract", "", "move_solid", "solids", "common", ""]],
+	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "angle_sketch", "points_sketch"]], "edit_sketch", "delete", "help"]],
 ]
 
@@ -170,7 +176,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"round corner": "corner", "make longer": "extend", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "tangent edges": "smooth_edges", "edge chain": "smooth_edges", "select all edges": "all_edges", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "copy corner": "project", "parallel copy": "offset", "letters": "text", "engrave": "text", "change text": "edit_text", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
-	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "move": "move_solid", "turn solid": "move_solid", "rotate solid": "move_solid", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap", "solid snap": "solid_snap", "fit scan": "fit_scan", "find shape": "fit_scan",
+	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "move": "move_solid", "turn solid": "move_solid", "rotate solid": "move_solid", "duplicate": "copy_solid", "duplicate solid": "copy_solid", "copy": "copy_solid", "list solids": "solids", "color": "solids", "isolate": "only_solid", "show everything": "show_solids", "bed side": "print_side", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap", "solid snap": "solid_snap", "fit scan": "fit_scan", "find shape": "fit_scan",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "save", "save file": "save", "save part": "save", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
@@ -179,7 +185,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 
 ## Words that have this function only in a sketch.
-const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d"}
+const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:

@@ -687,6 +687,8 @@ func run() -> void:
 	await many_edges()
 	await positions()
 	await pattern_axes()
+	await solid_looks()
+	await saved_part()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -2156,3 +2158,175 @@ func pattern_axes() -> void:
 	aim3(Vector3(0, 0, ui.part._axis_length() * 0.7))
 	check(ui.part.hover != null and ui.part.hover["kind"] == "axis", "the Z axis: %s" % [ui.part.hover])
 	ui.action("cancel")
+
+func box_of(id: int) -> AABB:
+	return ui.part.bodies[id]["mesh"].get_aabb()
+
+## Hide, name, color, copy, print side and the export of a flat face.
+func solid_looks() -> void:
+	ui.table.visible = false
+	ui.action("select")
+	ui.files_dir = OS.get_user_data_dir().path_join("look_files_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(ui.files_dir)
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "10", "op": "new", "at": [0, 0, 0]})
+	var a := int(st()["features"][-1]["id"])
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "op": "new", "at": [0, 0, 10]})
+	var b := int(st()["features"][-1]["id"])
+	await solid("two boxes")
+	side_view()
+	var part: RefCounted = ui.part
+	aim3(Vector3(2, -2.5, 20))
+	check(part.hover != null and part.hover.get("body", 0) == b, "the small box is in front: %s" % [part.hover])
+	pull()
+	frames()
+	check(part.suggestions().has("hide_solid"), "the panel can hide the solid: %s" % [part.suggestions()])
+	ui.action("hide_solid")
+	frames()
+	check(part.is_hidden(b) and not part.bodies[b]["node"].visible and part.sel.is_empty(), "the small box is hidden")
+	check(part.bounds().is_equal_approx(box_of(a)), "the view uses the visible solids only")
+	aim3(Vector3(2, -2.5, 10))
+	check(part.hover != null and part.hover["body"] == a, "a hidden solid does not stop the pointer: %s" % [part.hover])
+	check(part.suggestions()[0] == "show_solids", "the panel can show the solids: %s" % [part.suggestions()])
+	pull()
+	ui.action("only_solid")
+	check(part.hidden_solids() == 1 and not part.is_hidden(a), "only the plate")
+	ui.action("show_solids")
+	frames()
+	check(part.hidden_solids() == 0 and part.bodies[b]["node"].visible, "all solids")
+	cad.exec({"cmd": "undo"})
+	frames()
+	check(part.is_hidden(b) and not part.bodies[b]["node"].visible, "undo hides it again")
+	# The table: name, color, show
+	ui.action("solids")
+	press_item(ui.table, "bhide:%d" % b)
+	check(part.hidden_solids() == 0, "Show in the table")
+	press_item(ui.table, "bname:%d" % b)
+	ui.keypad.text = "lid"
+	ui.keypad.key("ok")
+	press_item(ui.table, "bcolor:%d" % b)
+	await shot("solid_colors")
+	press_item(ui.table, "color:Red")
+	frames()
+	check(part.solid_name(b) == "lid" and part.color_of(b).is_equal_approx(part.COLORS["Red"]) and part.color_of(a) == part.SOLID_COLOR, "a name and a color")
+	check(part.bodies[b]["node"].material_override.albedo_color.is_equal_approx(part.COLORS["Red"]) and part.bodies[a]["node"].material_override != part.bodies[b]["node"].material_override, "the color is on the solid")
+	check(ui._table_kind == "solids" and ui.table.find("bname:%d" % b)["text"] == "lid", "the table has the name")
+	await shot("solids_table")
+	ui.action("section")
+	frames(2)
+	check(part.bodies[b]["node"].material_override.get_shader_parameter("color").is_equal_approx(part.COLORS["Red"]), "the section view keeps the color")
+	ui.section.stop()
+	frames(2)
+	check(part.bodies[b]["node"].material_override is StandardMaterial3D, "the color after the section view")
+	# Print side of the plate: its side face at y = -20
+	ui.table.visible = false
+	part.sel.clear()
+	aim3(Vector3(9, -20, 5))
+	pull()
+	check(part.can("print_side"), "a flat face: %s" % [part.sel])
+	ui.action("print_side")
+	await solid("the print side")
+	check(int(part.look(a).get("print_face", 0)) == int(part.sel[0]["n"]) and box_of(a).size.is_equal_approx(Vector3(40, 40, 10)), "the print side: %s" % [part.look(a)])
+	ui._show_table("exports")
+	check(ui.table.find("export:dxf").get("off", true) == false, "a flat face can be a DXF file")
+	await shot("export_face")
+	ui._file = "plate"
+	press_item(ui.table, "export:dxf")
+	check(FileAccess.get_file_as_string(ui.files_dir.path_join("plate.dxf")).count("LINE") >= 4, "the DXF file has the outline")
+	ui._show_table("exports")
+	ui._which = 1
+	press_item(ui.table, "export:stl")
+	var made := DirAccess.get_files_at(ui.files_dir)
+	check(made.size() == 2, "the STL file: %s" % [made])
+	for f in made:
+		if f.ends_with(".stl"):
+			var bytes := FileAccess.get_file_as_bytes(ui.files_dir.path_join(f))
+			var low := INF
+			var high := -INF
+			for i in bytes.decode_u32(80):
+				for j in 3:
+					var z := bytes.decode_float(84 + i * 50 + 12 + j * 12 + 8)
+					low = minf(low, z)
+					high = maxf(high, z)
+			check(absf(low) < 1e-3 and absf(high - 40.0) < 1e-3, "the plate stands on its side: %s to %s" % [low, high])
+	ui._which = 0
+	ui._show_table("solids")
+	press_item(ui.table, "bprint:%d" % a)
+	check(not part.look(a).has("print_face"), "no print side")
+	ui.table.visible = false
+	# Copy solid: the lid beside the plate. The copy follows the first solid.
+	part.sel.clear()
+	ui.action("copy_solid")
+	aim3(Vector3(5, 5, 20))
+	pull()
+	aim3(Vector3(20, 20, 10))
+	check(part.want() == "to" and part._ghost.visible, "the lines show the copy")
+	pull()
+	await solid("a copied solid")
+	var c := int(st()["features"][-1]["id"])
+	check(st()["features"][-1]["type"] == "copy" and part.bodies.size() == 3 and box_of(c).position.is_equal_approx(Vector3(10, 10, 0)) and ui.table.visible, "the copy: %s" % box_of(c))
+	ui.exec({"cmd": "feature.edit", "feature": b, "x": "12"})
+	await solid("a new size")
+	check(is_equal_approx(box_of(c).size.x, 12.0), "the copy follows the first solid: %s" % box_of(c))
+	ui.table.visible = false
+	# A line pattern as a new solid, with the thumbstick
+	part.sel.clear()
+	ui.action("linear3d")
+	check(part.op == "add" and part.prompt().contains("Join"), "a pattern joins its copies: %s" % part.prompt())
+	ui.action("select")
+	ui.exec({"cmd": "feature.add", "type": "linear", "body": b, "axis": "Z", "count": "3", "step": "20", "op": "new"})
+	await solid("a pattern as a new solid")
+	var l := int(st()["features"][-1]["id"])
+	check(part.bodies.has(l) and part.bodies.size() == 4, "the copies are a new solid: %s" % [part.bodies.keys()])
+	ui._shown = l
+	ui._show_table("feature")
+	check(ui.table.find("join_copies")["text"] == "New solid", "the table tells it")
+	press_item(ui.table, "join_copies")
+	await solid("a joined pattern")
+	check(not part.bodies.has(l) and part.bodies.size() == 3, "Join: %s" % [part.bodies.keys()])
+	press_item(ui.table, "join_copies")
+	await solid("new solid again")
+	check(part.bodies.has(l), "New solid")
+	ui.table.visible = false
+
+## A saved part in the open part.
+func saved_part() -> void:
+	ui.exec({"cmd": "new"})
+	ui._file = ""
+	ui.exec({"cmd": "var.set", "name": "h", "expr": "8"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "h", "op": "new"})
+	await solid("a part for the library")
+	ui._save_as("knob")
+	ui.exec({"cmd": "new"})
+	ui._file = ""
+	ui.exec({"cmd": "var.set", "name": "h", "expr": "3"})
+	ui._show_table("imports")
+	check(ui.table.find("import:knob.vrcad").get("text", "") == "knob", "the list has the saved part")
+	await shot("imports")
+	press_item(ui.table, "import:knob.vrcad")
+	await solid("the saved part")
+	frames(2)
+	var id := int(st()["features"][-1]["id"])
+	check(st()["features"].size() == 1 and ui.part.bodies.has(id) and is_equal_approx(box_of(id).size.z, 8.0), "one feature with the solid")
+	check(st()["variables"].size() == 1 and is_equal_approx(st()["variables"][0]["value"], 3.0), "the variable of the open part does not change")
+	check(ui.table.visible and ui._table_kind == "feature" and not ui.table.find("place:0").is_empty() and not ui.table.find("reload").is_empty(), "the table has the position and \"Read again\"")
+	await shot("saved_part")
+	# The saved part changes.
+	ui._save_as("open_one")
+	ui._open_part("knob")
+	ui.exec({"cmd": "var.set", "name": "h", "expr": "15"})
+	ui._save_as("knob")
+	ui._open_part("open_one")
+	await solid("the open part again")
+	check(is_equal_approx(box_of(id).size.z, 8.0), "the open part keeps the old solid")
+	ui._shown = id
+	ui._show_table("feature")
+	press_item(ui.table, "reload")
+	await solid("read again")
+	check(is_equal_approx(box_of(id).size.z, 15.0), "the new solid: %s" % box_of(id))
+	DirAccess.remove_absolute(ui.files_dir.path_join("knob.vrcad"))
+	press_item(ui.table, "reload")
+	check(ui._toast_bad, "a lost file gives a message")
+	ui._show_table("imports")
+	check(ui.table.find("import:open_one.vrcad").is_empty(), "the open part is not in the list")
+	ui.table.visible = false

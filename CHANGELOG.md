@@ -6,12 +6,12 @@ The newest version is first. No version has had a test in a headset.
 
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
-- New in the core, the interface comes later:
-  - The outline and the holes of a flat face as a DXF file (#204).
-  - A print side for each solid. STL, 3MF and OBJ files have this side down (#198).
-  - A copy of a solid as a new solid, and "New solids" for mirror and patterns (#195).
-  - A name, a color and "hidden" for each solid. 3MF, GLB and STEP files keep the colors (#194).
-  - The import of a saved part, and "Read again" for an import (#199).
+- "Solids" on the wheel "Combine" shows a list of all solids. You can hide a solid, show only one solid, and change the name and the color. A hidden solid does not stop the pointer. 3MF, GLB and STEP files keep the colors.
+- "Copy solid" makes a new solid at a position that you select. The copy follows the first solid. The copies of a mirror or a pattern can also be a new solid.
+- "Print side": select the face that goes on the 3D printer. STL, 3MF and OBJ files have this face at the bottom. The model does not move.
+- Export of a flat face as DXF, with its outline and its holes. A sketch is not necessary.
+- The import list shows your saved parts. A saved part comes in as one feature. "Read again" reads the file of an import again.
+- An older app cannot open a part that has a copied solid or copies that are a new solid.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
 - "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
