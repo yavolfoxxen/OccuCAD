@@ -8,7 +8,7 @@ struct SplineCurve {
     std::vector<V2> p, m;       // The points, and the derivative at each point.
     explicit SplineCurve(const Geometry& g);
     bool ok() const { return !m.empty(); }            // False if two points have the same position.
-    double end() const { return t.back(); }
+    double end() const { return t.empty() ? 0 : t.back(); }
     V2 at(double u) const;      // Before the start and after the end, the curve continues as a straight line.
     V2 d1(double u) const;
     // The parameter of the nearest point. With beyond, this point can be on the straight continuation.
