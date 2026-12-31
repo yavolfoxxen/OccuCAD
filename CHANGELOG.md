@@ -20,6 +20,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: more types of damaged part files give an error and do not stop the app. The largest size is 1,000,000 mm.
 - Correction: a quick pull in a sketch could move curves many kilometres away. Now the sketch stays near the hand.
 - A solid that is larger than 5 m needs fewer triangles, so the app shows it much sooner.
+- Correction: while the cut plane is on, Delete, Keep only these, Fewer points and Smooth do not change hidden points.
 - Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
 - Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
 - Correction: PLY files with an unknown unit in a comment open. The app estimates the unit.

@@ -318,6 +318,101 @@ static void test_change() {
         if (c.pos[i].x < b.lo.x || c.pos[i].x > b.hi.x || c.pos[i].z < b.lo.z || c.pos[i].z > b.hi.z) { CHECK(false); return; }
 }
 
+static void test_hidden() {
+    Task t;
+    t.threads = 2;
+    std::vector<V3> points;
+    for (int x = 0; x <= 20; ++x)
+        for (int y = 0; y <= 10; ++y)
+            points.push_back({float(x), float(y), float(((x + y) % 2) ? 0.2 : -0.2)});
+    auto same = [](const V3& a, const V3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+    auto hid = [](const V3& p) { return p.x > 10; };       // Points on the cut plane stay visible.
+    // 0: delete, 1: keep, 2: downsample, 3: smooth.
+    // Selections: 0 all points, 1 only hidden points, 2 no points, 3 visible points and hidden points.
+    for (int op = 0; op < 4; ++op) for (int selection = 0; selection < 4; ++selection) {
+        Cloud c;
+        c.set(points, std::vector<Color>(points.size()), t);
+        c.half({18.5, 0, 0}, {1, 0, 0}, Mode::Replace);
+        c.erase();
+        c.clearSelection();
+        if (selection == 0) c.half({-1, 0, 0}, {1, 0, 0}, Mode::Add);
+        if (selection == 1) c.half({12.5, 0, 0}, {1, 0, 0}, Mode::Add);
+        if (selection == 3) {
+            c.half({4.5, 0, 0}, {-1, 0, 0}, Mode::Add);
+            c.half({12.5, 0, 0}, {1, 0, 0}, Mode::Add);
+        }
+        c.clip(true, {10, 0, 0}, {1, 0, 0});
+        const std::vector<uint8_t> before = c.state;
+        const std::vector<V3> old = c.pos;
+        const size_t alive = c.alive();
+        size_t result = 0;
+        std::string error;
+        try {
+            if (op == 0) result = c.erase();
+            if (op == 1) result = c.keep();
+            if (op == 2) result = c.downsample(5, t);
+            if (op == 3) c.smooth(3, t);
+        } catch (const Error& e) { error = e.what(); }
+        size_t hidden_changes = 0, visible_changes = 0, deleted = 0;
+        for (size_t i = 0; i < c.size(); ++i) {
+            const bool changed = c.state[i] != before[i] || !same(c.pos[i], old[i]);
+            if (hid(old[i])) hidden_changes += changed;
+            else visible_changes += changed;
+            deleted += !(before[i] & kDeleted) && (c.state[i] & kDeleted);
+        }
+        CHECK(hidden_changes == 0);
+        CHECK(c.alive() == alive - deleted);
+        if (op < 3) CHECK(result == deleted);
+        if (op == 1 && (selection == 1 || selection == 2)) {
+            CHECK(!error.empty());
+            CHECK(c.state == before);
+        } else CHECK(error.empty());
+        bool expected = true;
+        if (op == 0) expected = selection == 0 || selection == 3;
+        if (op == 1) expected = selection == 0 || selection == 3;
+        if (op == 3) expected = selection != 1;
+        if (expected) CHECK(visible_changes > 0);
+        else CHECK(visible_changes == 0);
+        if (op == 0 || op == 1) for (size_t i = 0; i < c.size(); ++i) {
+            if (hid(old[i]) || (before[i] & kDeleted)) continue;
+            const bool remove = expected && (op == 0 ? before[i] == kSelected : before[i] == 0);
+            CHECK(((c.state[i] & kDeleted) != 0) == remove);
+        }
+        const std::vector<uint8_t> after = c.state;
+        const std::vector<V3> moved = c.pos;
+        if (visible_changes > 0) {
+            CHECK(c.undo());
+            CHECK(c.state == before);
+            bool restored = true;
+            for (size_t i = 0; i < c.size(); ++i) restored &= same(c.pos[i], old[i]);
+            CHECK(restored);
+            CHECK(c.redo());
+            CHECK(c.state == after);
+            bool repeated = true;
+            for (size_t i = 0; i < c.size(); ++i) repeated &= same(c.pos[i], moved[i]);
+            CHECK(repeated);
+        }
+    }
+    // All points are hidden: no command changes them.
+    {
+        Cloud c;
+        c.set(points, std::vector<Color>(points.size()), t);
+        c.half({-1, 0, 0}, {1, 0, 0}, Mode::Add);
+        c.clip(true, {-1, 0, 0}, {1, 0, 0});
+        const std::vector<uint8_t> before = c.state;
+        const double spacing = c.spacing();
+        CHECK(c.erase() == 0);
+        CHECK(!fails_with([&] { c.keep(); }).empty());
+        CHECK(c.downsample(5, t) == 0);
+        c.smooth(3, t);
+        CHECK(c.state == before);
+        CHECK(c.spacing() == spacing);
+        // Without the cut plane, the same points can change again.
+        c.clip(false);
+        CHECK(c.downsample(5, t) > 0);
+    }
+}
+
 static void write(const std::string& name, const std::string& text) { std::ofstream(dir + name, std::ios::binary) << text; }
 
 static void test_files() {
@@ -619,7 +714,7 @@ int main(int n, char** a) {
     char d[] = "/tmp/cloud_testsXXXXXX";
     if (!mkdtemp(d)) return 1;
     dir = std::string(d) + "/";
-    try { test_filters(); test_select(); test_fit(); test_change(); test_files(); test_review(); test_compare(); }
+    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_review(); test_compare(); }
     catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
     std::printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;
