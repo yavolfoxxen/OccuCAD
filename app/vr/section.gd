@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # The section view. It hides the solids on one side of a plane. The second hand moves the plane.
+# In a sketch, the plane is the sketch plane, and the side near the user is hidden ("Cut at sketch").
 extends RefCounted
 
 const U := preload("util.gd")
 const Shaders := preload("shaders.gd")
 const SNAP := 8.0        # Degrees. A plane near an axis of the model goes to the axis.
+const INSIDE := Color("e09c61")          # The cut surface
+const INSIDE_SKETCH := Color("8b98a8")   # In a sketch. The lines and the points must be clear on it.
+const GAP := 0.01        # A face on the sketch plane must stay visible.
 const FREE := Vector4(0, 0, 0, -1)
 
 var ui: Node3D
 var on := false
+var in_sketch := false   # The cut at the sketch plane. It stops when the sketch closes.
 var moving := false      # The plane follows the second hand.
 var at := Vector3.ZERO   # Point of the plane, in the model.
 var normal := Vector3.UP # In the model. The side in this direction is hidden.
@@ -20,6 +25,8 @@ var _line: ShaderMaterial
 var _flat: ShaderMaterial
 var _mesh := ArrayMesh.new()
 var _shown := false
+var _side := 0.0         # Side of the sketch plane where the eye is
+var _kept: Array = []    # Point and normal of the section view of the part, during a sketch
 
 func setup() -> void:
 	var m := MeshInstance3D.new()
@@ -69,9 +76,35 @@ func _snap(limit: float) -> void:
 	if rad_to_deg(_free.angle_to(a)) < limit:
 		normal = a
 
-## The section operates in the part only. A sketch shows the full solid.
+## The section view operates in the part. A sketch has its own cut.
 func active() -> bool:
-	return on and ui.active == 0
+	return on if ui.active == 0 else in_sketch
+
+## Shows or hides the material in front of the sketch plane.
+func toggle_sketch() -> void:
+	in_sketch = not in_sketch
+	_side = 0.0
+	update()
+
+## True if a visible solid is in front of the sketch plane.
+func in_front() -> bool:
+	if ui.active == 0:
+		return false
+	var p: Transform3D = ui.view.plane
+	var n := p.basis.z * _eye_side()
+	for id: int in ui.part.bodies:
+		if ui.part.bodies[id]["solid"]:
+			var b: AABB = ui.part.bodies[id]["mesh"].get_aabb()
+			if (b.get_support(n) - p.origin).dot(n) > 0.05:
+				return true
+	return false
+
+## 1.0 if the eye is on the side of the Z axis of the sketch, if not -1.0.
+func _eye_side() -> float:
+	var h: float = (ui.view.plane.affine_inverse() * (ui.model.global_transform.affine_inverse() * ui.eye())).z * ui.view.mm()
+	if _side == 0.0 or h * _side < -0.02:   # Not a quick change when the eye is almost on the plane.
+		_side = 1.0 if h >= 0.0 else -1.0
+	return _side
 
 func hides(p: Vector3) -> bool:
 	return active() and (p - at).dot(normal) > 0.0
@@ -94,6 +127,18 @@ func plane() -> Vector4:
 func update() -> void:
 	if ui.part.bodies.is_empty():
 		stop()
+		in_sketch = false
+	if ui.active == 0:
+		in_sketch = false
+		if not _kept.is_empty():
+			at = _kept[0]
+			normal = _kept[1]
+			_kept = []
+	elif in_sketch:
+		if _kept.is_empty():
+			_kept = [at, normal]
+		normal = ui.view.plane.basis.z * _eye_side()
+		at = ui.view.plane.origin + normal * GAP
 	if not active():
 		if _shown:
 			_shown = false
@@ -111,6 +156,8 @@ func update() -> void:
 			_solids[c].set_shader_parameter("color", c)
 	_shown = true
 	var p := plane()
+	for m: ShaderMaterial in _solids.values():
+		m.set_shader_parameter("inside", INSIDE if ui.active == 0 else INSIDE_SKETCH)
 	for m: ShaderMaterial in _solids.values() + [_line, _flat]:
 		m.set_shader_parameter("cut", p)
 	ui.part.use_materials(_solids, _line, _flat)

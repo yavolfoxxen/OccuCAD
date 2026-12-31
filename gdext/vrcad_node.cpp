@@ -43,6 +43,7 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("edge_points", "body", "edge"), &VrCad::edge_points);
     ClassDB::bind_method(D_METHOD("pick_face", "body", "triangle"), &VrCad::pick_face);
     ClassDB::bind_method(D_METHOD("pick_edge", "body", "point", "radius"), &VrCad::pick_edge);
+    ClassDB::bind_method(D_METHOD("support_faces", "body", "print_face", "limit"), &VrCad::support_faces);
     ClassDB::bind_method(D_METHOD("pick_ray", "body", "from", "dir"), &VrCad::pick_ray);
     ClassDB::bind_method(D_METHOD("pick_edge_ray", "body", "from", "dir", "angle"), &VrCad::pick_edge_ray);
     ClassDB::bind_method(D_METHOD("face_triangles", "body", "face"), &VrCad::face_triangles);
@@ -158,6 +159,24 @@ static PackedVector3Array points(const std::vector<float>& v) {
 }
 PackedVector3Array VrCad::edge_points(int body, int edge) { return points(session_->edgePoints(body, edge)); }
 PackedVector3Array VrCad::face_triangles(int body, int face) { return points(session_->faceTriangles(body, face)); }
+// The triangles that hang in the air on a 3D printer. The print face is at the bottom. "limit" is the angle between a face and the printer, in degrees.
+Dictionary VrCad::support_faces(int body, int face, double limit) {
+    Dictionary r; PackedVector3Array out; double area = 0; r["area"] = 0.0; r["triangles"] = out;
+    PackedVector3Array bed = points(session_->faceTriangles(body, face)), all = points(session_->faceTriangles(body, 0)); Vector3 down;
+    if (face <= 0 || bed.size() < 3) return r;
+    for (int64_t i = 0; i + 2 < bed.size(); i += 3) down += (bed[i + 1] - bed[i]).cross(bed[i + 2] - bed[i]);
+    if (down.length() == 0) return r;
+    down.normalize(); const double most = std::cos(std::max(limit - 1, 0.0) * 3.14159265358979323846 / 180);   // The triangles of a round face are up to 1 degree flatter than the face.
+    const Vector3 *p = all.ptr();
+    for (int64_t i = 0; i + 2 < all.size(); i += 3) {
+        Vector3 n = (p[i + 1] - p[i]).cross(p[i + 2] - p[i]); const double a = n.length(); if (a == 0) continue;
+        n /= a; if (n.dot(down) < most) continue;
+        double high = 0; for (int k = 0; k < 3; ++k) high = std::max(high, (double)(bed[0] - p[i + k]).dot(down));
+        if (high < 0.01) continue;   // This triangle is on the printer.
+        area += a / 2; for (int k = 0; k < 3; ++k) out.push_back(p[i + k] + n * 0.02);   // In front of the face, so that the color is visible.
+    }
+    r["area"] = area; r["triangles"] = out; return r;
+}
 Dictionary VrCad::pick_ray(int body, const Vector3& o, const Vector3& d) {
     auto h = session_->pickRay(body, {o.x, o.y, o.z}, {d.x, d.y, d.z}); Dictionary r; if (h.tri < 0) return r;
     r["position"] = Vector3(h.p.x, h.p.y, h.p.z); r["normal"] = Vector3(h.n.x, h.n.y, h.n.z); r["triangle"] = h.tri; r["face"] = session_->pickFace(body, h.tri);
