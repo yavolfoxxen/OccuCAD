@@ -4,6 +4,15 @@
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <TopoDS.hxx>
+#include <BRep_Builder.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <TopoDS_Compound.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -534,6 +543,29 @@ static void drafts() {   // Tilted faces
         Session z; int c = ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "10"}, {"height", "10"}})["feature"]; z.wait(); int side = 0; for (int i = 1; i <= 3; ++i) if (!faceInfo(z.wait()->bodies.at(c).shape, i).planar) side = i;
         ok(z, {{"cmd", "feature.add"}, {"type", "draft"}, {"body", c}, {"faces", {side}}, {"angle", "5"}}); noErrors(z); NEAR(vol(z), PI * 10 * (100 + (10 - t) * (10 - t) + 10 * (10 - t)) / 3, 1e-2);
     }
+}
+// Many tools that touch each other: the core joins them in groups (#249).
+static void manyTools() {
+    TopoDS_Compound row, holes; BRep_Builder b; b.MakeCompound(row); b.MakeCompound(holes);
+    for (int i = 0; i < 70; ++i) b.Add(row, BRepPrimAPI_MakeBox(gp_Pnt(6 * i, 0, 0), 8, 10, 5).Shape());   // Each box goes 2 mm into the next one
+    for (int i = 0; i < 40; ++i) b.Add(holes, BRepPrimAPI_MakeBox(gp_Pnt(3 * i, 2, -1), 4, 2, 10).Shape());
+    const double one = 69 * 6 + 8; const TopoDS_Shape base = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, -5), one, 10, 5).Shape();
+    const TopoDS_Shape sum = boolean(base, row, '+'), cut = boolean(base, holes, '-');
+    CHECK(std::fabs(volume(sum) - one * 10 * 10) < 1e-3); CHECK(BRepCheck_Analyzer(sum).IsValid());
+    CHECK(std::fabs(volume(cut) - (one * 10 * 5 - (39 * 3 + 4) * 2 * 1)) < 1e-3);
+}
+// A face with a closed line of four internal edges. Without our patch, OpenCASCADE used all the memory (#249).
+static void internalLine() {
+    const TopoDS_Edge common = BRepBuilderAPI_MakeEdge(gp_Pnt(10, 0, 0), gp_Pnt(10, 10, 0)); BRep_Builder b; TopoDS_Compound two; b.MakeCompound(two);
+    auto face = [&](double x) {
+        auto line = [&](double ax, double ay, double bx, double by) { return BRepBuilderAPI_MakeEdge(gp_Pnt(ax, ay, 0), gp_Pnt(bx, by, 0)).Edge(); };
+        BRepBuilderAPI_MakeWire w(common, line(10, 10, x, 10), line(x, 10, x, 0), line(x, 0, 10, 0)); return BRepBuilderAPI_MakeFace(gp_Pln(gp_Ax3(gp::XOY())), w.Wire()).Face();
+    };
+    TopoDS_Face left = face(0); BRepBuilderAPI_MakePolygon in(gp_Pnt(2, 2, 0), gp_Pnt(6, 2, 0), gp_Pnt(6, 6, 0), gp_Pnt(2, 6, 0), true);
+    b.Add(left, in.Wire().Oriented(TopAbs_INTERNAL)); b.Add(two, left); b.Add(two, face(20));
+    ShapeUpgrade_UnifySameDomain u(two, true, true, false); u.Build();
+    int faces = 0; for (TopExp_Explorer e(u.Shape(), TopAbs_FACE); e.More(); e.Next()) ++faces;
+    CHECK(faces == 1);
 }
 static void directEdits() {   // Remove faces and move faces, also of an imported solid (#234)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
@@ -2631,6 +2663,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"corners and planes", cornersAndPlanes},
         {"drafts", drafts},
         {"direct edits", directEdits},
+        {"many tools", manyTools},
+        {"internal line", internalLine},
         {"helixes", helixes},
         {"pulls", pulls},
         {"reports", reports},

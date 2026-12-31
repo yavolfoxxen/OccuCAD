@@ -160,6 +160,7 @@ bool enclose(const TopoDS_Shape& s, const Solid& m, const std::set<int>& on, con
 }
 // The offset of OpenCASCADE for the full solid. If two faces continue smoothly somewhere, it can give an incorrect solid without an error.
 TopoDS_Shape offset(const TopoDS_Shape& s, const Solid& m, const std::map<int, double>& by, const char* text) {
+    for (auto& x : by) if (std::fabs(x.second) > 0.5 * diagonal(s)) fail(text);   // Almost never a correct solid, and OpenCASCADE can need many seconds to find that.
     for (int i = 1; i <= m.faces.Extent(); ++i) m.around(i, [&](const TopoDS_Edge& e, int k) { const gp_Vec x = outsideAt(e, m.face(i)), y = outsideAt(e, m.face(k)); if (x.Magnitude() < 0.5 || y.Magnitude() < 0.5 || x.Angle(y) < 1e-3) fail(text); });
     BRepOffset_MakeOffset o; o.Initialize(s, 0, 1e-4, BRepOffset_Skin, false, false, GeomAbs_Intersection);
     for (auto& [i, d] : by) o.SetOffsetOnFace(m.face(i), d);

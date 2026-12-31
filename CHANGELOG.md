@@ -28,6 +28,11 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a pull on a face of an imported solid does not change the scale of the full solid now.
 - Correction: rarely, the join of coplanar faces also changed an edge of an adjacent face, and the solid was not correct after that.
 - Correction: a sweep that gives an open shell shows an error. Before, it made a solid that is not correct.
+- New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
+- Correction: a hole through a solid that is not correct could use all the memory and stop the app. Now it is quick (#249).
+- A pattern of many copies that touch each other uses less than half of the memory.
+- Correction: rarely, a fillet stopped the app. Now it gives an error.
+- "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
 
 ## 0.7.0 (2026-12-31)
 
