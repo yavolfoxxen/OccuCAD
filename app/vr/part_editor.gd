@@ -187,7 +187,10 @@ func load_state(st: Dictionary) -> void:
 	if changing() and int(st.get("show_before", 0)) != int(data["feature"]):   # Undo or a new part stopped the change.
 		cancel()
 
+## active: the open sketch, 0 for the part, or -1 to hide the full part.
 func show_mode(active: int) -> void:
+	for id: int in bodies:
+		bodies[id]["node"].visible = active != -1
 	for id: int in sketches:
 		sketches[id].visible = id == active or (active == 0 and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id))
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if active != 0 else BaseMaterial3D.TRANSPARENCY_DISABLED

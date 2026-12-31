@@ -4,6 +4,7 @@ extends RefCounted
 
 ## Icon parts on a field of 0 to 8, with y down: ["l", x,y, x,y, ...] line, ["c", x,y,r] circle,
 ## ["a", x,y,r, start degrees, end degrees] arc, ["d", x,y] point.
+const ScanEditor := preload("res://cloud/scan_editor.gd")
 const LIST := {
 	# Sketch: draw
 	"line": {"label": "Line", "icon": [["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]]},
@@ -124,14 +125,21 @@ const WHEEL_PART := [
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], "far_sketch", "edit_sketch", "delete", "help"]],
 ]
 
+## The tools of the scan mode are in their own file.
+static func _entry(id: String) -> Dictionary:
+	return LIST[id] if LIST.has(id) else ScanEditor.LIST.get(id, {})
+
 static func label(id: String) -> String:
-	return LIST[id]["label"] if LIST.has(id) else id
+	return _entry(id).get("label", id)
+
+static func icon(id: String) -> Array:
+	return _entry(id).get("icon", [])
 
 static func item_label(it: Variant) -> String:
 	return label(it) if it is String else it[0]
 
 static func item_icon(it: Variant) -> Array:
-	return LIST[it if it is String else it[1]]["icon"]
+	return icon(it if it is String else it[1])
 
 ## More words that a user can say. The labels of the commands are also in the list.
 const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "oval": "ellipse", "centre rectangle": "rect_center",

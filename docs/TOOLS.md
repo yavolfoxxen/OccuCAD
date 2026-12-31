@@ -190,3 +190,34 @@ To stop a tool, push B or say "cancel".
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
 | Automatic save | Saves the part, and opens it again at the next start. | Automatic | |
 | Drawing hand | Changes the hand that draws. | Menu button, then "Draw with the left hand" | |
+
+## Tools for a scan
+
+These tools are on the wheel while a scan is open. To open a scan, select it in the Files panel.
+
+| Tool | Function | On the wheel | Spoken words |
+|---|---|---|---|
+| Sphere tool | Selects the points in a sphere. Push A to change between add and remove. The thumbstick changes the size and the distance. | Sphere tool | "sphere tool", "sphere" |
+| Box select | Selects the points in a box. Hold the trigger at one corner, and release it at the opposite corner. | Select > Box select | "box select", "box" |
+| Touching points | Selects all points that touch the point below the pointer. | Select > Touching points | "touching points" |
+| Cut plane | Hides the points on one side of a plane. The other tools do not change hidden points. Select it again to show all points. | Cut plane | "cut plane", "cut", "section" |
+| Clean | Selects bad points: small groups and single points. | Clean > Clean | "clean", "clean scan" |
+| Small groups | Selects small groups that do not touch the part. | Clean > Small groups | "small groups" |
+| Single points | Selects points that are far from the other points. | Clean > Single points | "single points" |
+| Find table | Selects the largest plane, such as a table. | Clean > Find table | "find table", "remove table", "find the table" |
+| Fewer points | Keeps one point in each small cube, so that the scan has fewer points. | Clean > Fewer points | "fewer points" |
+| Smooth | Moves the points to a smooth surface. | Clean > Smooth | "smooth" |
+| Delete points | Deletes the selected points. | Delete points | "delete points", "delete" |
+| Keep only these | Deletes all points that are not selected. | Keep only these | "keep only these", "keep", "keep selection" |
+| Invert selection | Selects the points that are not selected. | Select > Invert selection | "invert selection", "invert" |
+| Clear selection | Removes the selection. | Select > Clear selection | "clear selection", "select nothing" |
+| Fit plane | Finds a plane in the selection. It shows the angle. | Measure > Fit plane | "fit plane" |
+| Fit cylinder | Finds a cylinder in the selection. It shows the diameter and the length. | Measure > Fit cylinder | "fit cylinder" |
+| Fit sphere | Finds a sphere in the selection. It shows the diameter. | Measure > Fit sphere | "fit sphere" |
+| Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Measure > Set as bottom | "set as bottom", "bottom" |
+| Set true size | Changes the size of the scan. Select two points and type their true distance. | Measure > Set true size | "set true size", "true size" |
+| Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Measure > Change unit | "change unit", "unit" |
+| Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
+| Ground points | Selects the points that a survey marks as ground. | Select > Ground points | "ground points" |
+| Save scan | Saves the scan in a new file with `_clean` in its name. The original file does not change. | Scan > Save scan | "save scan", "save" |
+| Close scan | Closes the scan and shows the part. | Scan > Close scan | "close scan", "close", "finish", "done" |

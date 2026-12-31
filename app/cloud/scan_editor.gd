@@ -248,7 +248,7 @@ func action(id: String) -> void:
 		"scan_variable":
 			var v := _text(_fit["radius"] * 2.0)
 			ui.ask("Name for the diameter %s" % v, "diameter_1", func(n: String) -> void:
-				var r: Dictionary = ui.cad.exec({"cmd": "var.set", "name": n, "expr": v})
+				var r: Dictionary = ui.exec({"cmd": "var.set", "name": n, "expr": v})
 				ui.toast("%s = %s" % [n, v] if r.get("ok", false) else str(r.get("error", "")), not r.get("ok", false)), "", Callable(), true)
 		"scan_save":
 			_exec({"cmd": "save", "path": ProjectSettings.globalize_path(_free_name())})

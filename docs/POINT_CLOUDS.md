@@ -2,7 +2,7 @@
 
 This document describes the point cloud module: the files that it reads, the commands and the limits. The reasons and the sources are in [the research](research/POINT_CLOUDS.md).
 
-No person has tested the module in a headset. The limits for the Quest 2 are estimates. The tools are not on the wheel yet.
+No person has tested the module in a headset. The limits for the Quest 2 are estimates. The [user guide](USER_GUIDE.md#scans) tells you how to use the tools.
 
 ## Parts
 

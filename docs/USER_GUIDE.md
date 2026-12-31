@@ -285,6 +285,23 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 
 **CAUTION: If you remove the app, the headset also removes your parts. Copy them to a PC first.** An update of the app keeps the parts.
 
+## Scans
+
+A scan is a point cloud from a 3D scanner, from photographs or from an aerial survey. The app can open `.ply`, `.pcd`, `.xyz`, `.pts`, `.las` and `.laz` files, and the files from COLMAP and Meshroom. See [Point clouds](POINT_CLOUDS.md) for the full list and the limits.
+
+1. Copy the file to the folder of the parts on the headset. See [Files](#files).
+2. Open the Files panel. Select the scan. The app hides the part while the scan is open.
+3. Push "Clean" on the hand panel. The app selects bad points and shows them in red. Examine them.
+4. Push "Delete points". X brings them back.
+5. To select points with your hand, hold the trigger and move the sphere. Move the thumbstick up or down to change its size. Push A to remove points from the selection.
+6. To measure, select the points of a hole or a pin, and push "Fit cylinder". "Make variable" gives the diameter to your part.
+7. Push "Save scan". The app makes a new file and does not change the original.
+8. Push "Close scan". The part comes back.
+
+If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
+
+While a scan is open, the wheel, the spoken words, X and Y are for the scan. [The list of tools](TOOLS.md#tools-for-a-scan) has all scan tools.
+
 ## If something is wrong
 
 | Problem | What to do |
