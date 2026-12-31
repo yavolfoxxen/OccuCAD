@@ -5,10 +5,12 @@
 namespace occuvoice {
 namespace {
 // Limits for Heard::loss. They come from the tests in test/. A larger limit accepts more words, but gives more errors.
-constexpr double kMaxLoss = 8, kMaxLossTool = 10, kMaxLossAction = 5, kMaxLossOk = 3, kMaxLossName = 6;
+constexpr double kMaxLoss = 8, kMaxLossTool = 10, kMaxLossAction = 7, kMaxLossStrict = 3, kMaxLossName = 6;
 }
 bool isAction(const std::string& id) {
-    static const std::vector<std::string> v = {"undo", "redo", "ok", "cancel", "save", "delete"};
+    static const std::vector<std::string> v = {
+        "undo", "redo", "ok", "cancel", "save", "files", "delete", "help", "history", "variables", "select", "sketch.close",
+        "finish_sketch", "view.lock", "view.unlock", "lock_view", "unlock_view", "fit_view", "auto_snap"};
     return std::find(v.begin(), v.end(), id) != v.end();
 }
 Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& vars, const Commands& commands) {
@@ -25,9 +27,9 @@ Understood understand(Mode mode, const Heard& h, const std::vector<std::string>&
     if (mode == Mode::Number) {
         u.ok = !h.words.empty() && h.loss <= kMaxLoss && wordsToExpr(h.words, vars, u.text);
     } else if (!h.words.empty() && wordsToCommand(h.words, vars, commands, u.command)) {
-        // A noise can sound like "okay". The user can easily undo an incorrect tool, so its limit is larger.
+        // A noise can sound like "okay", and "delete" removes work. The user can easily undo an incorrect tool, so its limit is larger.
         const std::string& id = u.command.id;
-        u.ok = h.loss <= (id == "ok" ? kMaxLossOk : isAction(id) ? kMaxLossAction : u.command.expr.empty() ? kMaxLossTool : kMaxLoss);
+        u.ok = h.loss <= (id == "ok" || id == "delete" ? kMaxLossStrict : isAction(id) ? kMaxLossAction : u.command.expr.empty() ? kMaxLossTool : kMaxLoss);
         u.text = h.words;
     }
     if (!u.ok) { u.words = h.free; u.text.clear(); }

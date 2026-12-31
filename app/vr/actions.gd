@@ -94,11 +94,11 @@ const WHEEL_PART := [
 	"new_sketch",
 	["Add", "pad", ["pad", "revolve", "sweep", "loft"]],
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
-	["More", "box", ["box", "cylinder", "sphere", "cone", "torus", "far_sketch"]],
+	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
 	["Edges", "fillet", ["fillet", "chamfer", "shell"]],
 	["Combine", "join", ["join", "subtract", "common"]],
 	["Copy", "polar3d", ["mirror3d", "polar3d", "linear3d"]],
-	["Data", "variables", ["variables", "history", "files", "fit_view", "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", "fit_view", "far_sketch", "edit_sketch", "delete", "help"]],
 ]
 
 static func label(id: String) -> String:

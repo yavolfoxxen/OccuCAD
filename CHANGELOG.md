@@ -1,0 +1,34 @@
+# Changes
+
+The newest version is first. No version has had a test in a headset.
+
+## Not released
+
+- Documents: a user guide, the file format, this list, and a script that finds old documentation.
+- Voice: better recognition of tool names. The microphone stops later, so that the last word is not lost.
+- Voice: the app shows when the microphone is ready, and shows the volume. A pause does not stop the microphone while you hold the trigger. If voice does not work, the app shows the reason.
+- History: a table shows all sizes and options of a feature. It can copy one feature with a mirror or a pattern.
+- New tools: Cone, Ring and Sketch at distance.
+- The number pad has buttons for all variables.
+- The help panel has a page for voice.
+
+## 0.2.0 (2026-12-31)
+
+- Voice entry for values, names, tools and variables. It does not use the internet.
+- Holes: plain, counterbore and countersink.
+- Model edges in a sketch. They follow changes of the model.
+- Offset of sketch curves.
+- Guides for parallel and perpendicular lines.
+- Different colors for sketch lines that can move and lines that cannot move.
+- "Up" and "Down" in the history.
+- STEP export.
+- The hand panel shows the length of an edge and the area of a face.
+- The help panel shows all license texts.
+
+## 0.1.0 (2026-12-31)
+
+- First version for the Quest 2.
+- Sketches with constraints, dimensions, snap and named variables.
+- Pad, pocket, revolve, sweep, loft, fillet, chamfer, shell, booleans, mirror and patterns.
+- Tool wheels, hand panel, number pad, history, undo and redo.
+- Save, automatic save and STL export.

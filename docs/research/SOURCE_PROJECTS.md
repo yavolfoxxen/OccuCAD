@@ -12,7 +12,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. |
 | Delabella (in OpenCASCADE) | in 7.9.3 | MIT | Triangles for the display | Include the notice. |
 | [Eigen](https://gitlab.com/libeigen/eigen) | 3.4.0 | MPL-2.0. Some files are BSD, MINPACK or LGPL. | Matrix calculations for the solver | Include the notices. Tell the user where the source is. Set `EIGEN_MPL2_ONLY` in the build. |
-| [Boost](https://github.com/boostorg/boost) | not recorded | BSL-1.0 | Headers for the solver | Keep the notice in the source. The license does not require a notice with only a binary. Record the version in `BUILD.md`. |
+| [Boost](https://github.com/boostorg/boost) | 1.83, from the system package | BSL-1.0 | Headers for the solver | Keep the notice in the source. The license does not require a notice with only a binary. |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Save files | Include the notice. |
 | [Godot](https://github.com/godotengine/godot) | 4.8 | MIT. It contains more than 100 parts with other permissive licenses. | The 3D engine | Include `Godot-MIT.txt` and `Godot-COPYRIGHT.txt`. |
 | [godot-cpp](https://github.com/godotengine/godot-cpp) | 10.0.1 | MIT | The connection from C++ to Godot | Include the notice. |
@@ -20,7 +20,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) | 1.1.63, from the Godot 4.8 build settings | Apache-2.0 | The connection to the headset | Include the license text. |
 | AndroidX libraries | from the Godot build | Apache-2.0 (license not read) | Android start screen and app parts | Include the license text. |
 
-The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Sketcher/SketcherGlobal.h` is different from the FreeCAD file. It is a short replacement of two lines, and it must have a comment that says this.
+The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Sketcher/SketcherGlobal.h` is different from the FreeCAD file. It is a short replacement of two lines, and it has a comment that says this.
 
 **Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` are the same as the files in the FreeCAD tag 26.3.
 

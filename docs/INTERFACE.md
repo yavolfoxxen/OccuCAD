@@ -1,6 +1,6 @@
 # Interface of the OccuCAD core
 
-Version 1. The CAD core thread owns this file. Tell that thread if you need a change.
+Version 1. The CAD core thread owns the interface. Tell that thread if you need a change. [FILE_FORMAT.md](FILE_FORMAT.md) has the format of the saved files.
 
 ## Choices
 
@@ -10,7 +10,7 @@ Version 1. The CAD core thread owns this file. Tell that thread if you need a ch
 | Engine | Godot 4.8 stable, Compatibility renderer (OpenGL ES 3) |
 | Headset plug-in | Godot OpenXR Vendors 5.2.1 |
 | Language of the interface and voice modules | GDScript with static types |
-| Language of the CAD core | C++17, supplied to Godot as a GDExtension |
+| Language of the CAD core | C++23, supplied to Godot as a GDExtension |
 | Solver | planegcs from FreeCAD 26.3 |
 | Geometry engine | OpenCASCADE 7.9.3 |
 | Processor type | arm64-v8a, Android API 29 or higher |
@@ -24,7 +24,7 @@ Version 1. The CAD core thread owns this file. Tell that thread if you need a ch
 | `app/` | CAD core | Godot project, start scene, export settings |
 | `app/vr/` | VR interface | Controllers, wheels, panels, sketch view, model view |
 | `app/voice/` | Voice | Microphone, speech to text, number parser |
-| `docs/` | CAD core | Design, build steps, decisions |
+| `docs/` | Documentation | User guide, design, build steps, decisions. The CAD core thread also changes the documents of the core. |
 | `docs/research/`, `app/licenses/` | Research | Feature ideas, source projects, license texts (they go into the APK) |
 
 The source is in the OccuCAD repository. Change files only in your own folder.
@@ -48,7 +48,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `get_state() -> Dictionary` | Gives the document. See "State". |
 | `body_mesh(body: int) -> ArrayMesh` | Surface 0 has triangles with normals. |
 | `body_edges(body: int) -> ArrayMesh` | Surface 0 has lines (`PRIMITIVE_LINES`). |
-| `pick_face(body: int, triangle: int) -> int` | Changes a triangle number to a face number. |
+| `pick_face(body: int, triangle: int) -> int` | Changes a triangle number to a face number. Gives 0 if there is no face. |
 | `pick_edge(body: int, point: Vector3, radius: float) -> int` | Gives the nearest edge number, or 0. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
 | signal `state_changed(state: Dictionary)` | The document changed. The core sends it one time in each frame, at most. |
@@ -61,8 +61,10 @@ Sketch commands are immediate.
 Geometry -1 is the X axis. Its start is the origin. Geometry -2 is the Y axis.
 
 `expr` is a text such as `"12.5"`, `"width/2 + 3 mm"`, `"1 in"` or `"30"`. It can use variables.
+The units are `mm`, `cm`, `m`, `in` and `deg`. Put a unit only after a number. The functions are `sin`, `cos`, `tan` (degrees), `sqrt` and `abs`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
 
 Add `"live": true` to a command that repeats while the user moves a hand. The core then keeps one undo step for the full movement.
+The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 
 ### Document commands
 
@@ -75,7 +77,7 @@ Add `"live": true` to a command that repeats while the user moves a hand. The co
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |
-| `measure` | `body` | `volume`, `min`, `max` |
+| `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `face_info` | `body`, `face` | `planar`, `kind`, `area`, `origin`, `normal` |
 | `edge_info` | `body`, `edge` | `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
@@ -91,9 +93,9 @@ Add `"live": true` to a command that repeats while the user moves a hand. The co
 | `sketch.delete` | `ids` | |
 | `sketch.construction` | `ids`, `on` | |
 | `sketch.trim` | `geo`, `point` | |
-| `sketch.fillet` | `a`, `b`, `radius` | `ids` |
+| `sketch.fillet` | `a`, `b` (line ids), `radius` | `ids` |
 | `sketch.mirror` | `ids`, `axis` (Ref) | `ids` |
-| `sketch.polar` | `ids`, `center`, `count`, `angle` | `ids` |
+| `sketch.polar` | `ids`, `center` (`[x, y]`), `count`, `angle` (360 if you do not give it) | `ids` |
 | `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids` |
 | `sketch.project` | `body`, `edges`, `solid` (optional) | `ids`. Copies model edges into the sketch. They are locked. They follow later changes of the model. |
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
@@ -130,7 +132,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `cmd` | Fields | Result |
 |---|---|---|
 | `feature.add` | `type` and the fields below | `feature` |
-| `feature.edit` | `feature` and the fields to change | |
+| `feature.edit` | `feature` and the fields to change | It cannot change `edges`. Delete the feature and add it again. |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
 | `feature.suppress` | `feature`, `on` | |
@@ -139,8 +141,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `type` | Fields |
 |---|---|
 | `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket) |
-| `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` |
-| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. One hole at each point or circle center of the sketch. |
+| `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed` |
+| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. One hole at each point or circle center of the sketch. The core ignores construction circles. |
 | `sweep` | `sketch`, `path` (a second sketch) |
 | `loft` | `sketch`, `sketch2` |
 | `box` | `plane`, `x`, `y`, `z`, `at` |
@@ -148,10 +150,10 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `sphere` | `radius`, `at` |
 | `cone` | `plane`, `radius`, `radius2`, `height`, `at` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
-| `boolean` | `op`, `body`, `body2` |
+| `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers), `radius` |
 | `shell` | `body`, `faces`, `thickness` |
-| `mirror` | `source` (feature id, or 0 for the full body), `plane` |
+| `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane) |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), `count`, `angle` |
 | `linear` | `source`, `axis`, `count`, `step` |
 
@@ -167,6 +169,8 @@ If you do not give `body`, the core uses the last body.
   "active_sketch": int,                      # 0 if no sketch is open
   "variables": [{"name", "expr", "value"}],
   "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],
+                                             # A fillet or a chamfer has "edge_count", not "edges".
+                                             # A sketch has "plane", "offset" or "cap".
   "bodies": [int],
   "sketches": {"<id>": {
       "origin": [x,y,z], "xdir": [x,y,z], "normal": [x,y,z],
@@ -194,5 +198,7 @@ Voice: `app/voice/voice_input.tscn`, root script with:
 - signal `partial(text: String)`
 - signal `result(mode: String, text: String, value: Variant)`. For `number`, `text` is an `expr` text for the core.
 - signal `failed(reason: String)`
+
+`app/voice/README.md` has the other functions, for example `set_variables` and `set_commands`.
 
 If the voice module needs a native library, supply the arm64 `.so` files, the `.gdextension` file, the source code and the license.

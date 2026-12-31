@@ -9,9 +9,10 @@ This module changes speech to numbers, variable names and commands. All the work
 3. A speech model (28 MB) calculates the probability of each word part. ONNX Runtime runs the model.
 4. A grammar permits only phrases that the app can use (`src/grammar.cpp`). Thus "for" cannot replace "four".
 5. The library compares the permitted phrase with the free phrase. If the difference is large, the module refuses the phrase.
-6. `src/phrases.cpp` changes the words to text for the CAD core.
+6. For a command, the grammar permits a short sound after the last word. The model frequently hears "sweeper" for "sweep".
+7. `src/phrases.cpp` changes the words to text for the CAD core.
 
-The library uses one worker thread with a low priority, so that the headset keeps its frame rate.
+The library uses one worker thread. ONNX Runtime uses two threads for the model (`threads`). All of them have a low priority, so that the headset keeps its frame rate.
 
 ## Interface
 
@@ -19,17 +20,17 @@ The library uses one worker thread with a low priority, so that the headset keep
 |---|---|
 | `is_available() -> bool` | True when the model is ready. The signal `ready_to_listen` also tells you. |
 | `start_listening(mode: String)` | Starts the microphone. Modes: `number`, `name`, `command`. |
-| `stop_listening()` | Stops the microphone and calculates the result. |
+| `stop_listening()` | Stops the microphone after 0.25 seconds and calculates the result. |
 | `cancel()` | Stops the microphone. There is no result. |
 | `is_listening() -> bool` | True while the microphone is on. |
 | `set_variables(names: PackedStringArray)` | Gives the variable names that the user can say. The module does this automatically if `/root/Main/Cad` exists. |
 | `set_commands(phrases: Dictionary)` | Replaces the command list. Key: spoken phrase in lower case, without digits. Value: command id. |
-| `auto_stop: bool` | If true, a pause of 1.2 seconds stops the microphone. Set it to false if the user holds a button to speak. |
+| `auto_stop: bool` | If true, a pause of 1.2 seconds stops the microphone. Set it to false if the user holds a button to speak. The VR interface does not set it, so a pause stops the microphone there too. |
 | signal `partial(text)` | The words up to now. |
 | signal `result(mode, text, value)` | See the table below. |
 | signal `failed(reason)` | A text for the user. |
 | signal `level(value)` | The volume, 0 to 1. |
-| signal `listening_changed(listening)` | The microphone started or stopped. |
+| signal `listening_changed(listening)` | True when the first sound arrives. Show "Speak now" at that time, or the first word can be lost. False when the microphone stops. |
 
 | Mode | `text` | `value` |
 |---|---|---|
@@ -53,7 +54,7 @@ Show the result to the user before you use it. Short words can sound almost the 
 | "extrude ten millimeters" | id `pad`, expr `10 mm` |
 | "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
 
-`model/commands.txt` has the initial command list.
+`model/commands.txt` has the initial command list. In the app, the VR interface replaces it with the list in `app/vr/actions.gd`.
 A new name in a command must use the words in `nameWords()` in `src/phrases.cpp`. The `name` mode also accepts other words.
 
 ## Build
@@ -72,15 +73,17 @@ The export must include `*.onnx` and `voice/model/*.txt`. The app must have the 
 
 Results on 2026-12-31. The sound came from text to speech, with added noise. There was no test with a person or on a Quest 2.
 
-| Voices | Noise | Correct | Refused | Incorrect |
+| Test | Noise | Correct | Refused | Incorrect |
 |---|---|---|---|---|
-| Kokoro (clear voices), 132 phrases | low | 128 | 3 | 1 |
-| Kokoro (clear voices), 132 phrases | high | 122 | 6 | 4 |
-| VCTK and LibriTTS (unclear voices), 176 phrases | low | 122 | 41 | 13 |
-| VCTK and LibriTTS (unclear voices), 176 phrases | high | 117 | 36 | 23 |
+| Numbers, names and commands, clear voices (Kokoro), 132 clips | low | 129 | 2 | 1 |
+| Numbers, names and commands, clear voices (Kokoro), 132 clips | high | 125 | 2 | 5 |
+| Numbers, names and commands, unclear voices (VCTK, LibriTTS), 176 clips | low | 122 | 41 | 13 |
+| All 113 phrases in the list of the VR interface for parts, clear voices, 226 clips | low | 207 | 15 | 4 |
+| All 112 phrases in the list of the VR interface for sketches, clear voices, 224 clips | low | 205 | 15 | 4 |
 
 We adjusted the limits in `src/understand.cpp` with the same phrases. Thus the results for a person can be worse.
-"Arc", "sweep" and "cancel" are the most difficult words.
+These words were the most difficult: "sweep", "sphere", "loft", "delete", "save" and "curve".
+A phrase with two words or more is usually better than a short word. Prefer long phrases when you add a command.
 
 One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. Measure the time on the Quest 2. `take_result()` gives it as `ms`.
 

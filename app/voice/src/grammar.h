@@ -13,6 +13,7 @@ public:
     struct Piece { int from, to, id; };
     std::vector<Piece> pieces(const std::string& lowerCaseWord) const;  // All tokens that are in the word.
     std::string decode(const std::vector<int>& ids) const;                // Lower-case text.
+    std::vector<int> shortTokens() const;                                 // Tokens with one or two letters.
     int size() const { return int(text_.size()); }
 private:
     std::vector<std::string> text_;
@@ -32,7 +33,11 @@ public:
     Part opt(Part p);
     Part repeat(Part p);                 // One time or more.
     Part chain(Part item, Part joiner);  // item (joiner item)*
+    Part noise();                        // One or two short tokens that are not part of the phrase.
     void finish(Part p);
+
+    // This value in a token number shows that the token is noise. The decoder removes the token from the words.
+    static constexpr int kNoise = 1 << 20;
 
     // The decoder uses these functions. Each state is a set of nodes, made when it is necessary.
     int start() const { return 0; }

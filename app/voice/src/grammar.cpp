@@ -40,9 +40,18 @@ std::vector<Tokenizer::Piece> Tokenizer::pieces(const std::string& word) const {
         }
     return out;
 }
+std::vector<int> Tokenizer::shortTokens() const {
+    std::vector<int> out;
+    for (size_t i = 3; i < text_.size(); ++i) {
+        const std::string& t = text_[i];
+        const size_t letters = t.size() - (t.compare(0, kSpace.size(), kSpace) == 0 ? kSpace.size() : 0);
+        if (t[0] != '#' && letters >= 1 && letters <= 2) out.push_back(int(i));
+    }
+    return out;
+}
 std::string Tokenizer::decode(const std::vector<int>& ids) const {
     std::string s;
-    for (int i : ids) s += text_[i];
+    for (int i : ids) if (i < Grammar::kNoise) s += text_[i];
     for (size_t p; (p = s.find(kSpace)) != std::string::npos;) s.replace(p, kSpace.size(), " ");
     for (auto& c : s) c = char(std::tolower((unsigned char)c));
     return !s.empty() && s[0] == ' ' ? s.substr(1) : s;
@@ -90,6 +99,16 @@ Grammar::Part Grammar::chain(Part item, Part joiner) {
     const Part r = alt({item});
     nodes_[item.out].eps.push_back(joiner.in);
     nodes_[joiner.out].eps.push_back(item.in);
+    return r;
+}
+Grammar::Part Grammar::noise() {
+    const Part r{node(), node()};
+    const int middle = node();
+    for (int id : tok_.shortTokens()) {
+        nodes_[r.in].arcs.push_back({id | kNoise, middle});
+        nodes_[middle].arcs.push_back({id | kNoise, r.out});
+    }
+    nodes_[middle].eps.push_back(r.out);
     return r;
 }
 int Grammar::intern(std::vector<int> v) {
@@ -224,15 +243,15 @@ void buildName(Grammar& g) { g.finish(newName(g)); }
 void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vector<std::pair<std::string, std::string>>& commands) {
     std::vector<P> all, plain, tool;
     for (const auto& c : commands) {
+        if (c.first == "ok" || c.first == "okay") plain.push_back(g.phrase("o k"));  // The model hears two letters.
         // An action, such as "undo" or "view.lock", has no value and no verb.
-        const bool action = c.second.find('.') != std::string::npos || isAction(c.second);
-        const bool constraint = c.second.compare(0, 10, "constrain.") == 0;
-        (action && !constraint ? plain : tool).push_back(g.phrase(c.first));
+        (isAction(c.second) ? plain : tool).push_back(g.phrase(c.first));
     }
-    if (!plain.empty()) all.push_back(g.alt(plain));
+    // The model frequently adds a short sound after a single word: "sweep" becomes "sweeper". noise() permits this.
+    if (!plain.empty()) all.push_back(g.seq({g.alt(plain), g.opt(g.noise())}));
     if (!tool.empty())
         all.push_back(g.seq({g.opt(g.seq({g.any(kVerbs), g.opt(g.any({"a", "an", "the"}))})), g.alt(tool), g.opt(g.word("tool")),
-                             g.opt(expression(g, v))}));
+                             g.opt(g.alt({expression(g, v), g.noise()}))}));
     const P target = v.empty() ? newName(g) : g.alt({variable(g, v), newName(g)});
     all.push_back(g.seq({g.opt(g.any({"set", "make", "new variable", "variable"})), target,
                          g.any({"equals", "equal to", "to", "is"}), expression(g, v)}));

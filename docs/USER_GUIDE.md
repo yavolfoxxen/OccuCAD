@@ -1,0 +1,194 @@
+# User guide
+
+This guide tells you how to make a part with OccuCAD 0.2.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+
+No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
+
+## The controllers
+
+The first hand draws. The second hand holds the model. The first hand is the right hand. To change this, push the menu button and select "Draw with the left hand".
+
+Buttons A and B are on the first hand. Buttons X and Y are on the second hand. If you draw with the left hand, X and Y do the work of A and B, and A and B do the work of X and Y.
+
+| Control of the first hand | Function |
+|---|---|
+| Trigger | Set a point, select, or push a key on a panel |
+| B, hold | Open the tool wheel. Move the hand to a tool. Release B. |
+| B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
+| A, hold | In a sketch: snap |
+| A, push | In the part: continue to the next step |
+| Grip, hold | Slow, accurate pointer |
+| Thumbstick, push in | Type a size, or complete a spline |
+
+| Control of the second hand | Function |
+|---|---|
+| Grip, hold | Move and turn the model |
+| Grip of the two hands, hold | Change the size of the view |
+| Thumbstick | Up or down: size of the view. Left or right: turn. |
+| Thumbstick, push in | Lock or unlock the view |
+| X, Y | Undo, redo |
+| Trigger, hold | Speak |
+
+The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
+
+## Your first part
+
+This procedure makes a plate with a hole.
+
+1. Hold B. Move the hand up to "New sketch". Release B.
+2. Point to a plane. Pull the trigger. The view turns to you and locks.
+3. Open the wheel. Select "Box", then "Corner box".
+4. Pull the trigger to set the first corner.
+5. Push the thumbstick in. Type the width and push OK. Type the height and push OK.
+6. Open the wheel. Select "Finish sketch". The app selects the sketch.
+7. Push "Pad" on the hand panel.
+8. Move the hand to pull the plate to its length. Pull the trigger to accept. As an alternative, push the thumbstick in and type the length.
+9. Open the wheel. Select "New sketch". Point to the top face and pull the trigger.
+10. Open the wheel. Select "Curve", then "Point". Set a point on the face.
+11. Select "Finish sketch". Then push "Hole" on the hand panel.
+12. Type the diameter and push OK. Pull the trigger to accept the hole through the full part.
+
+If a step is wrong, push X to undo it.
+
+## The tool wheel
+
+An item always has the same direction. After some practice, a fast flick is sufficient. To open a group, move the hand farther.
+
+### In a sketch
+
+| Item | Tools |
+|---|---|
+| Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
+| Circle | Centre circle, 3-point circle |
+| Box | Corner box, Centre box, Polygon, Slot |
+| Curve | 3-point arc, Spline, Centre arc, Point |
+| Dimension | Length, distance, diameter, radius or angle |
+| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position. |
+| Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
+| Finish sketch | Closes the sketch |
+
+Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides.
+
+### In the part
+
+| Item | Tools |
+|---|---|
+| New sketch | Select a plane or a flat face |
+| Add | Pad, Revolve, Sweep, Loft |
+| Cut | Pocket, Hole, Revolve cut, Sweep cut |
+| Solid | Box, Cylinder, Sphere, Cone, Ring |
+| Edges | Fillet, Chamfer, Shell |
+| Combine | Join, Subtract, Keep common |
+
+| Copy | Mirror, Round pattern, Line pattern |
+| Data | Variables, History, Files, Fit view, Sketch at distance, Edit sketch, Delete, Help |
+
+- **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
+- **Hole:** move the thumbstick up or down for plain, counterbore or countersink.
+- **Sweep:** select the shape first. Then select a second sketch that contains the path.
+- **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
+- **Subtract:** the first solid stays. The app removes the second solid from it.
+- **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
+- **Sketch at distance:** select a base plane. Then type the distance.
+
+## Snap and constraints
+
+The pointer goes to near points automatically. To stop this, push "Auto snap" on the hand panel.
+
+1. Hold A to select a snap yourself. The app shows all the possible points.
+2. Move the thumbstick left or right to go to the next point.
+3. Move the thumbstick up or down to change the type: all, point, tangent, line or grid.
+4. Pull the trigger to set the point.
+
+A snap also makes the correct constraint. Thus the shape stays correct when a size changes.
+
+| Color | Meaning |
+|---|---|
+| Blue line | The line can move. |
+| Green line | The line cannot move. |
+| Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. |
+
+- To move a point, pull it with the trigger.
+- To change a dimension, select it. Then select it again.
+- To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
+
+## Values and variables
+
+Each size can be a number or an expression.
+
+| Item | Examples |
+|---|---|
+| Units | `12`, `12 mm`, `1.2 cm`, `0.5 m`, `1 in`, `30 deg` |
+| Calculation | `+`, `-`, `*`, `/`, `^` and `( )` |
+| Functions | `sin(30)`, `cos(30)`, `tan(30)`, `sqrt(2)`, `abs(-5)`. Angles are in degrees. |
+| Constant | `pi` |
+| Variables | `width / 2 + 3 mm` |
+
+- A number without a unit is in millimetres, or in degrees for an angle.
+- Put a unit only after a number. `(2 + 3) mm` is not correct.
+- A name can contain letters, numbers and `_`. It cannot start with a number. `Width` and `width` are different names.
+
+To make a variable, push "Variables" on the hand panel, then "New variable". The number pad has buttons for the variables. If there are more than four, push "More" to see the next ones.
+
+When you change a variable, all sizes that use it change.
+
+## Voice
+
+1. Hold the trigger of the second hand.
+2. Wait for the text "Speak now". Then speak. A green bar shows the volume.
+3. Release the trigger.
+
+The headset asks for permission to use the microphone the first time. If voice does not work, the app shows the reason. Short words can sound the same. Longer words are better, for example "sweep along path", "make a sphere" and "delete selection". The help panel shows more examples.
+
+| When | Say |
+|---|---|
+| The number pad is open | A value: "twelve point five", "one and three eighths inches", "width divided by two". Then push OK. |
+| The letter pad is open | A name: "wall thickness" |
+| No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
+| No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
+| No pad is open | A variable: "set wall thickness to two point four" |
+| No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
+
+Look at each value before you accept it. [The voice document](../app/voice/README.md) has more examples and the test results.
+
+## History
+
+Push "History" on the hand panel. The list shows each feature of the part.
+
+- Select the name to change it.
+- Select the size to open the table of the feature. The table shows all sizes, and options such as "Through all" or "Two sides". Select a value to change it. The buttons below the table copy only this feature.
+- For a sketch, select "Edit" to open it.
+- "Up" and "Down" change the sequence.
+- "Hide" stops the feature. "Show" starts it again.
+- "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
+- A red name shows that the feature has an error.
+
+## Files
+
+Open the wheel. Select "Data", then "Files".
+
+| Button | Function |
+|---|---|
+| Save | Saves the part as a `.vrcad` file |
+| Make STL | Makes a file for a 3D printer. It contains all solids. |
+| Make STEP | Makes a file for other CAD programs. It contains all solids. |
+| New part | Removes the current part. Undo brings it back. |
+
+The app also saves the current part automatically and opens it at the next start.
+
+To copy the files to a PC, connect the USB cable. Open the folder `Android/data/io.github.occucad/files/parts` on the headset. You can also use `adb`:
+
+`adb pull /sdcard/Android/data/io.github.occucad/files/parts`
+
+**CAUTION: If you remove the app, the headset also removes your parts. Copy them to a PC first.** An update of the app keeps the parts.
+
+## If something is wrong
+
+| Problem | What to do |
+|---|---|
+| "Pad" and "Pocket" are not on the hand panel after you select a sketch | The shape is not closed, or lines cross. Select "Edit sketch" and connect the ends. |
+| You cannot find the model | Open the wheel. Select "Data", then "Fit view". |
+| A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
+| The app does not hear you | Give the microphone permission in the headset settings. |
+| The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |
+| The last part does not open at the start | The part stopped the app before. Open the last file that you saved. |
