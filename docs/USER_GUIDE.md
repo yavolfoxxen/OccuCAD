@@ -94,7 +94,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Shell, Draft |
 | Combine | Join, Subtract, Hide solid, Move solid, Solids, Keep common, Print side |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
@@ -118,6 +118,9 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Sketch at distance:** select a base plane. Then type the distance.
 - **Sketch at angle:** select a base plane or a flat face. Select the line that the plane turns about. This is an axis or a straight edge. Then type the angle. You can change the angle in the history.
 - **Sketch through points:** select three corners of a solid.
+- **Change plane:** select a finished sketch. The model then shows the part before this sketch. Select a base plane or a flat face. The features that use the sketch follow it. A table opens. There you can type a distance and an angle, turn the sketch by 90 degrees, and turn it over. In the history, push "Plane" to open the same table.
+- **A sketch that lost its face:** the hand panel shows "Change plane". Start the tool and select a new plane. It is not necessary to draw again.
+- **Copy sketch:** select a sketch, and then a plane or a flat face. Move the thumbstick up or down to select the type of copy. An independent copy does not change with the first sketch. A copy that follows gets each change of the first sketch. "Edit sketch" on this copy opens the first sketch. To stop this, push "Make independent" in its table.
 
 ## Measure
 
