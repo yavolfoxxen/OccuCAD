@@ -1051,6 +1051,22 @@ static void drawings() {
     NEAR(draw("0\nLWPOLYLINE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n42\n1\n10\n2\n20\n2\n10\n0\n20\n2\n"), (4 + PI / 2) * 25.4 * 25.4, 1e-3);
     // A spline of degree 1 is a line through its points.
     NEAR(draw("0\nCIRCLE\n10\n1\n20\n1\n40\n0.5\n0\nTEXT\n10\n0\n20\n0\n1\nABC\n"), PI / 4 * 25.4 * 25.4, 1e-3); CHECK(draw("0\nTEXT\n10\n0\n20\n0\n1\nABC\n") == -1); CHECK(draw("") == -1); CHECK(draw("0\nCIRCLE\n10\n1e30\n20\n1\n40\n0.5\n") == -1); CHECK(draw("0\nLINE\n10\n0\n") < 0);
+    // Ellipses, mirrored curves and blocks (issue 156). The unit is the inch.
+    const double in = 25.4 * 25.4; const std::string ring = "0\nCIRCLE\n10\n1\n20\n1\n40\n0.5\n";
+    auto file = [&](const std::string& blocks, const std::string& d) { std::ofstream f("/tmp/d.dxf"); f << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n" << blocks << "0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" << d << "0\nENDSEC\n0\nEOF\n"; };
+    auto area = [&](Session& y) { noErrors(y); int i = y.state()["features"][0]["id"]; ok(y, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", i}, {"length", "1"}}); noErrors(y); return vol(y) / in; };
+    NEAR(draw("0\nELLIPSE\n10\n1\n20\n1\n11\n3\n21\n1\n40\n0.5\n41\n0\n42\n6.283185307179586\n") / in, PI * 5, 1e-6);
+    NEAR(draw("0\nELLIPSE\n11\n4\n21\n0\n40\n0.5\n41\n0\n42\n3.141592653589793\n0\nLINE\n10\n-4\n20\n0\n11\n4\n21\n0\n") / in, PI * 4, 1e-4);   // Half of an ellipse
+    NEAR(draw("0\nELLIPSE\n11\n4\n21\n0\n40\n0.5\n41\n0\n42\n1.5707963267948966\n230\n-1\n0\nLINE\n10\n0\n20\n0\n11\n4\n21\n0\n0\nLINE\n10\n0\n20\n0\n11\n0\n21\n-2\n") / in, PI * 2, 1e-4);
+    NEAR(draw("0\nARC\n10\n-1\n20\n0\n40\n2\n50\n0\n51\n90\n230\n-1\n0\nLINE\n10\n1\n20\n0\n11\n-1\n21\n0\n0\nLINE\n10\n1\n20\n0\n11\n1\n21\n2\n") / in, PI, 1e-6);   // The back of an arc
+    // A spline of degree 3 with one inner knot is the same curve in the sketch. The area comes from the formula for a B-spline.
+    NEAR(draw("0\nSPLINE\n70\n8\n71\n3\n40\n0\n40\n0\n40\n0\n40\n0\n40\n1\n40\n1\n40\n1\n40\n1\n10\n0\n20\n0\n10\n0\n20\n4\n10\n6\n20\n4\n10\n6\n20\n0\n0\nLINE\n10\n0\n20\n0\n11\n6\n21\n0\n") / in, 14.4, 1e-6);
+    file("0\nBLOCK\n2\nHole\n70\n0\n10\n1\n20\n1\n" + ring + "0\nENDBLK\n0\nBLOCK\n2\nTwo\n70\n0\n10\n0\n20\n0\n0\nINSERT\n2\nHOLE\n10\n0\n20\n0\n0\nINSERT\n2\nhole\n10\n3\n20\n0\n41\n2\n42\n2\n0\nENDBLK\n",
+        "0\nINSERT\n2\nTwo\n10\n10\n20\n0\n50\n90\n0\nINSERT\n2\nTwo\n10\n20\n20\n0\n41\n-1\n0\nINSERT\n2\nHole\n10\n40\n20\n0\n41\n2\n42\n1\n70\n3\n71\n2\n44\n5\n45\n4\n");
+    { Session y; json r = ok(y, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}}); CHECK(!r.contains("skipped")); CHECK(sk(y, r["sketch"])["geos"].size() == 10); NEAR(area(y), PI * (2 * 0.25 + 2 * 1 + 6 * 0.5), 1e-5); }
+    file("0\nBLOCK\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nENDBLK\n", ring + "0\nINSERT\n2\nNothing\n0\n3DFACE\n10\n0\n0\nTEXT\n1\nA\n0\nCIRCLE\n10\n0\n20\n0\n40\n1\n210\n1\n220\n0\n230\n0\n");
+    { Session y; json r = ok(y, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}}); CHECK(r["skipped"] == 3); NEAR(area(y), PI / 4, 1e-6); }
+    file("0\nBLOCK\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nENDBLK\n", ring + "0\nINSERT\n2\nLoop\n"); { Session y; CHECK(y.exec({{"cmd", "import"}, {"path", "/tmp/d.dxf"}}).contains("ok")); }   // It must end.
     err(z, {{"cmd", "export"}, {"path", "/tmp/d.dxf"}}); std::remove("/tmp/d.dxf");
 }
 // The sketch tools must keep the shape and the sizes (issues 110 to 114).
