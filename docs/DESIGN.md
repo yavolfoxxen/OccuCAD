@@ -119,6 +119,10 @@ A thread cuts a groove from the solid. The groove is less wide than the pitch, b
 
 The core does not add a distance between a bolt and its nut. The user makes the cylinder smaller or the hole larger.
 
+## Colors in STEP files
+
+`colorStep` in `kernel.cpp` adds the colors as text at the end of the file, after OpenCASCADE wrote it. The color module of OpenCASCADE (`TKXCAF`) needs its viewer libraries, and they make the app larger. The module read the file correctly in a test on the PC.
+
 ## Closed shapes of a sketch
 
 `sketchFace` in `kernel.cpp` makes the flat faces for a solid.
