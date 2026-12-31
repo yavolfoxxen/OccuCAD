@@ -776,6 +776,21 @@ static void largeChanges() {   // Issue 68: a line keeps its direction when only
     Sketch x; int c = x.addLine({0, 0}, {10, 0}); x.addConstraint(Con::Coincident, {c, Start}, {kAxisX, Start}); x.addConstraint(Con::Horizontal, {c, Edge}); x.addConstraint(Con::DistanceX, {c, Edge}, {}, {}, "a");
     CHECK(x.solve({{"a", -30}}).ok); NEAR(x.geo(c)->v[2], -30, 1e-6);
 }
+static void tightSweeps() {   // A path that turns too tightly for the profile gives an error, not a solid that cuts itself.
+    auto run = [](json profile, std::vector<json> path) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; profile["cmd"] = "sketch.add"; ok(s, profile);
+        int p = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; json last;
+        for (auto& c : path) { c["cmd"] = "sketch.add"; if (!last.is_null()) c["refs"] = {{{"geo", last}, {"pos", 2}, {"kind", 1}}, nullptr}; last = ok(s, c)["ids"][0]; }
+        ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"sketch", k}, {"path", p}}); auto r = s.wait(); return r->errors.empty() ? vol(s) : -1.0;
+    };
+    auto circle = [](double r) { return json{{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", std::to_string(r)}}; };
+    auto rect = [](double a, double b) { return json{{"kind", "rect"}, {"points", {{a, -1}, {b, 1}}}}; };
+    auto line = [](double a, double b, double c, double d) { return json{{"kind", "line"}, {"points", {{a, b}, {c, d}}}}; };
+    const double h = 3 * std::sqrt(0.5); const json arc = {{"kind", "arc3"}, {"points", {{0, 0}, {3 - h, h}, {3, 3}}}};
+    NEAR(run(circle(2.9), {arc}), PI * 2.9 * 2.9 * 3 * PI / 2, 1e-3); NEAR(run(circle(6), {arc}), -1, 0);
+    NEAR(run(rect(-9, 1), {arc}), 20 * 7 * PI / 2, 1e-3); NEAR(run(rect(-1, 9), {arc}), -1, 0);   // Only the inner side has a limit.
+    NEAR(run(circle(5), {line(0, 0, 0, 20), line(0, 20, 12, 20), line(12, 20, 12, 0)}), PI * 25 * 52, 1e-3); NEAR(run(circle(5), {line(0, 0, 0, 20), line(0, 20, 6, 20), line(6, 20, 6, 0)}), -1, 0);
+}
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
     for (int i = 0; i < 8; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 30, 0}, {i * 30 + 20, 10}}}})["ids"][0];
@@ -850,6 +865,7 @@ int main() {
         {"change edges", changeEdges},
         {"marker", marker},
         {"no area", noArea},
+        {"tight sweeps", tightSweeps},
         {"speed", speed},
     };
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
