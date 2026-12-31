@@ -17,7 +17,9 @@ set_source_files_properties(third_party/freecad/Mod/Sketcher/App/planegcs/GCS.cp
 target_compile_definitions(planegcs PUBLIC EIGEN_MPL2_ONLY)
 find_package(OpenCASCADE REQUIRED CONFIG PATHS "${OCCT_DIR}/lib/cmake/opencascade" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_package(Threads REQUIRED)
+add_subdirectory(mesh)   # The tools for points, edges and faces of a mesh
 add_library(vrcad_core STATIC   # One file on each line. This prevents git conflicts.
+    core/src/cage.cpp
     core/src/direct.cpp
     core/src/expr.cpp
     core/src/sketch.cpp
@@ -45,7 +47,7 @@ if(TARGET TKDEIGES)
   target_compile_definitions(vrcad_core PUBLIC VRCAD_IGES)
   list(PREPEND TK TKDEIGES)
 endif()
-target_link_libraries(vrcad_core PUBLIC planegcs -Wl,--start-group ${TK} -Wl,--end-group Threads::Threads)
+target_link_libraries(vrcad_core PUBLIC mesh_core planegcs -Wl,--start-group ${TK} -Wl,--end-group Threads::Threads)
 target_compile_options(vrcad_core PRIVATE -Wall -Wextra)
 option(VRCAD_TESTS "Build the tests" ON)
 if(VRCAD_TESTS)
@@ -66,7 +68,10 @@ if(VRCAD_GODOT)
   set(GODOTCPP_API_VERSION "4.8" CACHE STRING "")
   set(GODOTCPP_BUILD_PROFILE "${CMAKE_SOURCE_DIR}/gdext/build_profile.json" CACHE FILEPATH "")
   add_subdirectory("${DEPS}/src/godot-cpp" godot-cpp EXCLUDE_FROM_ALL)
-  add_library(vrcad SHARED gdext/vrcad_node.cpp)
+  add_library(vrcad SHARED
+    gdext/vrcad_node.cpp
+    mesh/gdext/mesh_node.cpp
+  )
   target_link_libraries(vrcad PRIVATE vrcad_core godot::cpp)
   target_link_options(vrcad PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384 -Wl,-s)
   if(ANDROID)
