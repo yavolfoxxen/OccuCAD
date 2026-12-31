@@ -8,15 +8,24 @@ const AUTOSAVE := "user://autosave.vrcad"
 const AUTOSAVE_DELAY := 2.0
 ## This file exists while the app calculates the restored document. If it exists at the start, that document stopped the app.
 const RESTORE_MARK := "user://restore.mark"
+const LOG_TIME := 30.0
+const LOG_SIZE := 500000
 
 @onready var cad: Node = $Cad
 var _xr: XRInterface
 var _save_timer := 0.0
 var _changed := false
+## The log stays on the headset. The app does not send it.
+var _log_path := "user://log.txt"
+var _frames := 0
+var _slow := 0
+var _log_time := 0.0
+var _longest := 0.0
 
 
 func _ready() -> void:
 	_start_xr()
+	(func() -> void: note("Start of version %s on %s, OpenXR %s" % [ProjectSettings.get_setting("application/config/version"), OS.get_model_name(), "on" if get_viewport().use_xr else "off"])).call_deferred()
 	_restore()
 	cad.model_changed.connect(_on_model_changed)
 	cad.state_changed.connect(func(_s: Dictionary) -> void: _changed = true)
@@ -32,6 +41,7 @@ func _ready() -> void:
 			var dir := "/storage/emulated/0/Android/data/io.github.occucad/files/parts"
 			if DirAccess.make_dir_recursive_absolute(dir) == OK:
 				vr.set("files_dir", dir)
+				_log_path = dir.get_base_dir() + "/log.txt"
 		add_child(vr)
 		vr.call("setup", cad, voice)
 	else:
@@ -56,7 +66,9 @@ func _restore() -> void:
 
 
 ## The solids are ready, so the document is safe. Save it only now.
-func _on_model_changed(_r: Dictionary) -> void:
+func _on_model_changed(r: Dictionary) -> void:
+	if float(r.get("ms", 0.0)) > 300.0:
+		note("Solids: %d ms" % int(r.ms))
 	DirAccess.remove_absolute(RESTORE_MARK)
 	if _changed:
 		_changed = false
@@ -76,7 +88,35 @@ func _start_xr() -> void:
 	Engine.physics_ticks_per_second = 72
 
 
+## Writes one line to the log. Each module can use it: get_node("/root/Main").note("text")
+func note(text: String) -> void:
+	var f := FileAccess.open(_log_path, FileAccess.READ_WRITE if FileAccess.file_exists(_log_path) else FileAccess.WRITE)
+	if f == null:
+		return
+	if f.get_length() > LOG_SIZE:   # Start again. An old log has no value.
+		f = FileAccess.open(_log_path, FileAccess.WRITE)
+	f.seek_end()
+	f.store_line(Time.get_datetime_string_from_system() + "  " + text)
+
+
+## Frame times for the log. The headset needs 72 frames each second.
+func _measure(delta: float) -> void:
+	_frames += 1
+	_log_time += delta
+	_longest = maxf(_longest, delta)
+	if delta > 0.018:
+		_slow += 1
+	if _log_time >= LOG_TIME:
+		note("%d frames per second, %d slow frames of %d, longest %d ms, %d draw calls, %d MB" % [roundi(_frames / _log_time), _slow, _frames, int(_longest * 1000.0),
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)])
+		_frames = 0
+		_slow = 0
+		_log_time = 0.0
+		_longest = 0.0
+
+
 func _process(delta: float) -> void:
+	_measure(delta)
 	if _save_timer > 0.0:
 		_save_timer -= delta
 		if _save_timer <= 0.0:

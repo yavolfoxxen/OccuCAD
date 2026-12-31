@@ -124,11 +124,9 @@ TopoDS_Shape compound(const std::vector<TopoDS_Shape>& v) {
 }
 std::vector<TopoDS_Edge> findEdges(const TopoDS_Shape& s, const std::vector<EdgeSig>& sig) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-    std::vector<TopoDS_Edge> out;
-    for (auto& e : sig) {
-        int best = findEdge(s, e);
-        if (!best) fail("An edge was not found");
-        TopoDS_Edge t = TopoDS::Edge(m(best));
+    std::vector<TopoDS_Edge> out; auto now = sig; if (!findItems(s, now, false)) fail("An edge was not found. Delete this feature and select the edges again");
+    for (auto& e : now) {
+        TopoDS_Edge t = TopoDS::Edge(m(e.index));
         if (std::none_of(out.begin(), out.end(), [&](auto& o) { return o.IsSame(t); })) out.push_back(t);
     }
     if (out.empty()) fail("Select one edge or more");
@@ -373,11 +371,9 @@ Mesh tessellate(const TopoDS_Shape& s, double defl) {
         return m;
     });
 }
-FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
-    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+static FaceInfo infoOf(const TopoDS_Face& f) {
     return guard("Face", [&] {
-        TopoDS_Face f = TopoDS::Face(m(i)); FaceInfo r; BRepAdaptor_Surface a(f);
+        FaceInfo r; BRepAdaptor_Surface a(f);
         GProp_GProps g; BRepGProp::SurfaceProperties(f, g); r.area = g.Mass(); r.origin = v3(g.CentreOfMass().XYZ());
         switch (a.GetType()) { case GeomAbs_Plane: r.kind = "plane"; break; case GeomAbs_Cylinder: r.kind = "cylinder"; break; case GeomAbs_Sphere: r.kind = "sphere"; break; case GeomAbs_Cone: r.kind = "cone"; break; default: r.kind = "surface"; }
         if (a.GetType() == GeomAbs_Plane) {
@@ -390,6 +386,11 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
         }
         return r;
     });
+}
+FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+    return infoOf(TopoDS::Face(m(i)));
 }
 Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);

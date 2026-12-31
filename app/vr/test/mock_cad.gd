@@ -299,5 +299,19 @@ func pick_edge(b: int, p: Vector3, r: float) -> int:
 			return e
 	return 0
 
+func pick_edge_ray(b: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary:
+	var out := {"edge": 0, "point": Vector3.ZERO, "angle": angle}
+	for e in range(1, 13):
+		var l := edge_points(b, e)
+		var c := Geometry3D.get_closest_points_between_segments(from, from + dir * 1.0e4, l[0], l[1])
+		var k := c[0].distance_to(c[1]) / maxf(c[1].distance_to(from), 1.0)
+		if k < out["angle"]:
+			out = {"edge": e, "point": c[1], "angle": k}
+	return out
+
+func face_triangles(b: int, face: int) -> PackedVector3Array:
+	var t := body_mesh(b).get_faces()
+	return t if face == 0 else t.slice((face - 1) * 6, face * 6)
+
 func pick_face(_b: int, t: int) -> int:
 	return t / 2 + 1

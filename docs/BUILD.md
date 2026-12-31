@@ -26,8 +26,9 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 2. Run `scripts/build_core.sh host`. It also runs the core tests.
 3. Run `godot --headless --path app -s tests/cad_node_test.gd`.
 4. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.
-5. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
-6. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
+5. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. Compare the times before and after a change on the same PC.
+6. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
+7. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
 
 ## Build for the headset
 

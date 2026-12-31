@@ -5,14 +5,12 @@
 extends "run_tests.gd"
 
 var errors := {}
-var done := false
 
 func make() -> void:
 	cad = ClassDB.instantiate("VrCad")
 	root.add_child(cad)
 	cad.connect("model_changed", func(r: Dictionary) -> void: 
-		errors = r.get("errors", {})
-		done = true)
+		errors = r.get("errors", {}))
 	ui = load("res://vr/vr_root.tscn").instantiate()
 	ui.simulated = true
 	root.add_child(ui)
@@ -42,14 +40,13 @@ func open_sketch() -> void:
 func st() -> Dictionary:
 	return cad.get_state()
 
-## Waits for the second thread of the core.
+## Waits for the second thread of the core. An export starts only after the last calculation.
 func solid(what: String) -> void:
-	var t := Time.get_ticks_msec()
-	while not done and Time.get_ticks_msec() - t < 5000:
-		await create_timer(0.02).timeout
-	# The core can send more than one result.
-	await create_timer(0.15).timeout
-	done = false
+	var file := OS.get_user_data_dir().path_join("core_test_%d.stl" % OS.get_process_id())
+	cad.exec({"cmd": "export_stl", "path": file})
+	DirAccess.remove_absolute(file)
+	for i in 4:   # The core sends its result in the next frame.
+		await process_frame
 	frames(2)
 	check(errors.is_empty(), "%s: %s" % [what, errors])
 
@@ -214,6 +211,7 @@ func run() -> void:
 	aim3(Vector3(-20, 0, 10))
 	pull()
 	ui.action("new_sketch")
+	await solid("sketch for the holes")   # The core knows the plane of the sketch only after its calculation.
 	ui.view.finish()
 	frames(2)
 	ui.sketch.action("project")

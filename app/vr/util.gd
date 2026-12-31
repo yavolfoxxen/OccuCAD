@@ -71,6 +71,23 @@ static func circle3(a: Vector2, b: Vector2, c: Vector2) -> Dictionary:
 	var k := Vector2(v.y * u.length_squared() - u.y * v.length_squared(), u.x * v.length_squared() - v.x * u.length_squared()) / d
 	return {"c": a + k, "r": k.length()}
 
+## Distance from p to the line. Gives INF if the distance is more than limit. box is the box around the line.
+static func near(line: PackedVector2Array, box: Rect2, p: Vector2, limit: float) -> float:
+	if p.x < box.position.x - limit or p.y < box.position.y - limit or p.x > box.end.x + limit or p.y > box.end.y + limit:
+		return INF
+	var d := poly_nearest(line, p).distance_to(p)
+	return d if d <= limit else INF
+
+static func box_of(line: PackedVector2Array) -> Rect2:
+	if line.is_empty():
+		return Rect2()
+	var lo := line[0]
+	var hi := lo
+	for p in line:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	return Rect2(lo, hi - lo)
+
 static func arc_points(c: Vector2, r: float, a0: float, sweep: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	var n := maxi(6, ceili(absf(sweep) / TAU * 64.0))
@@ -123,10 +140,24 @@ class Ribbons:
 	var v := PackedVector3Array()
 	var c := PackedColorArray()
 
+	# These functions operate in each frame. Thus they do not make temporary arrays.
 	func quad(a: Vector2, b: Vector2, d: Vector2, e: Vector2, col: Color, z: float) -> void:
-		for p: Vector2 in [a, b, d, a, d, e]:
-			v.append(Vector3(p.x, p.y, z))
-			c.append(col)
+		four(Vector3(a.x, a.y, z), Vector3(b.x, b.y, z), Vector3(d.x, d.y, z), Vector3(e.x, e.y, z), col)
+
+	func four(a: Vector3, b: Vector3, d: Vector3, e: Vector3, col: Color) -> void:
+		v.append(a)
+		v.append(b)
+		v.append(d)
+		v.append(a)
+		v.append(d)
+		v.append(e)
+		_color(6, col)
+
+	func _color(n: int, col: Color) -> void:
+		var k := c.size()
+		c.resize(k + n)
+		for i in range(k, k + n):
+			c[i] = col
 
 	func seg(a: Vector2, b: Vector2, w: float, col: Color, z: float = 0.0) -> void:
 		var d := (b - a).normalized() * w * 0.5
@@ -134,20 +165,54 @@ class Ribbons:
 		quad(a - s - d * 0.5, b - s + d * 0.5, b + s + d * 0.5, a + s - d * 0.5, col, z)
 
 	func path(p: PackedVector2Array, w: float, col: Color, z: float = 0.0, dashed: bool = false) -> void:
+		if not dashed:
+			_solid(p, w, col, z)
+			return
 		for i in range(1, p.size()):
-			if not dashed:
-				seg(p[i - 1], p[i], w, col, z)
-				continue
 			var l := p[i - 1].distance_to(p[i])
 			var n := clampi(ceili(l / (w * 7.0)), 1, 400)
 			for k in n:
 				seg(p[i - 1].lerp(p[i], (k + 0.2) / n), p[i - 1].lerp(p[i], (k + 0.8) / n), w, col, z)
 
+	## The same result as seg() for each part of the line.
+	func _solid(p: PackedVector2Array, w: float, col: Color, z: float) -> void:
+		var n := p.size() - 1
+		if n < 1:
+			return
+		var k := v.size()
+		v.resize(k + n * 6)
+		var fill := PackedColorArray()
+		fill.resize(n * 6)
+		fill.fill(col)
+		c.append_array(fill)
+		var a := p[0]
+		for i in range(1, n + 1):
+			var b := p[i]
+			var d := (b - a).normalized() * w * 0.5
+			var s := Vector3(-d.y, d.x, 0)
+			var e := Vector3(d.x * 0.5, d.y * 0.5, 0)
+			var a3 := Vector3(a.x, a.y, z) - e
+			var b3 := Vector3(b.x, b.y, z) + e
+			v[k] = a3 - s
+			v[k + 1] = b3 - s
+			v[k + 2] = b3 + s
+			v[k + 3] = v[k]
+			v[k + 4] = v[k + 2]
+			v[k + 5] = a3 + s
+			k += 6
+			a = b
+
 	func dot(p: Vector2, r: float, col: Color, z: float = 0.0, sides: int = 10) -> void:
-		for i in sides:
-			for q: Vector2 in [p, p + Vector2.from_angle(TAU * i / sides) * r, p + Vector2.from_angle(TAU * (i + 1) / sides) * r]:
-				v.append(Vector3(q.x, q.y, z))
-				c.append(col)
+		var m := Vector3(p.x, p.y, z)
+		var last := m + Vector3(r, 0, 0)
+		for i in range(1, sides + 1):
+			var q := Vector2.from_angle(TAU * i / sides) * r
+			var next := m + Vector3(q.x, q.y, 0)
+			v.append(m)
+			v.append(last)
+			v.append(next)
+			last = next
+		_color(sides * 3, col)
 
 	func ring(p: Vector2, r: float, w: float, col: Color, z: float = 0.0) -> void:
 		var q := PackedVector2Array()
@@ -173,18 +238,14 @@ class Ribbons3 extends Ribbons:
 		var s := (b - a).cross(eye - (a + b) * 0.5).normalized()
 		var sa := s * (eye.distance_to(a) * w * 0.5)
 		var sb := s * (eye.distance_to(b) * w * 0.5)
-		for p: Vector3 in [a - sa, b - sb, b + sb, a - sa, b + sb, a + sa]:
-			v.append(p)
-			c.append(col)
+		four(a - sa, b - sb, b + sb, a + sa, col)
 
 	func path3(p: PackedVector3Array, w: float, col: Color) -> void:
 		for i in range(1, p.size()):
 			seg3(p[i - 1], p[i], w, col)
 
 	func quad3(a: Vector3, b: Vector3, d: Vector3, e: Vector3, col: Color) -> void:
-		for p: Vector3 in [a, b, d, a, d, e]:
-			v.append(p)
-			c.append(col)
+		four(a, b, d, e, col)
 
 	func dot3(p: Vector3, w: float, col: Color) -> void:
 		var z := (eye - p).normalized()

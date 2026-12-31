@@ -37,6 +37,7 @@ struct Result {
     std::map<int, json> now;               // feature id to the newest data of its faces and edges
     // Sketches that moved because a projected edge moved: the old sketch and the new sketch.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
+    std::vector<std::pair<int, std::map<int, TopoDS_Shape>>> steps;   // The bodies after each feature
     double ms = 0;
     uint64_t serial = 0;
     int cached = 0;                        // number of features that the evaluator did not calculate again
@@ -57,20 +58,30 @@ public:
     Session();
     ~Session();
     json exec(const json& cmd);            // Does not throw.
-    json state();
+    // The document for the interface. If "sketches" is not null, the function puts the sketches there and not in the result.
+    // It gives the same pointer again if a sketch did not change.
+    json state(std::map<int, std::shared_ptr<const json>>* sketches = nullptr);
     std::shared_ptr<const Result> result();      // The newest finished result.
     std::shared_ptr<const Result> wait();        // Waits for the calculation. For tests and export.
     int pickFace(int body, int triangle);
+    std::vector<float> faceTriangles(int body, int face);   // x y z for each corner. Face 0 is the full body.
     std::vector<float> edgePoints(int body, int edge);   // x y z for each point
     int pickEdge(int body, Vec3 p, double radius);
+    // Finds the edge that is nearest to a ray. "angle" is the largest distance, divided by the distance from the start of the ray.
+    struct RayHit { int edge = 0; Vec3 p; double angle = 0; };
+    RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
 private:
     struct Undo { Document doc; int active; std::string liveKey; };
     Document doc_;
     int active_ = 0;                       // The open sketch.
     std::vector<Undo> undo_, redo_;
     std::string liveKey_;
-    std::map<int, SolveResult> solve_;
-    std::map<int, std::pair<std::shared_ptr<const Sketch>, bool>> closed_;   // Sketches that can make a solid.
+    // Results for one version of a sketch. A sketch does not change after it is made, so its pointer tells the version.
+    struct Solved { std::shared_ptr<const Sketch> sketch; SolveResult r; };
+    struct Shown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; std::shared_ptr<const json> out; };
+    std::map<int, Solved> solve_;
+    std::map<int, Shown> shown_;
+    const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;
     // Worker thread
     std::thread worker_;
