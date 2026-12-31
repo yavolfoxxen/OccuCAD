@@ -1,7 +1,9 @@
 #!/bin/bash
-# usage: build_occt.sh host|arm64
+# Builds the static OpenCASCADE libraries.
+# Usage: scripts/build_occt.sh host|arm64
+# With EXTRA_TK=";TKDESTEP" the build includes STEP export. This adds about 2000 files.
 set -e
-T=$1; R=/home/user
+T=$1; R=$(cd "$(dirname "$0")/../.." && pwd)
 X=()
 [ $T = arm64 ] && X=(-DCMAKE_TOOLCHAIN_FILE=$R/tools/sdk/ndk/29.0.14206865/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static)
 OFF=(); for m in FoundationClasses ModelingData ModelingAlgorithms Visualization ApplicationFramework DataExchange Draw DETools; do OFF+=(-DBUILD_MODULE_$m=OFF); done

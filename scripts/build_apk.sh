@@ -1,0 +1,21 @@
+#!/bin/bash
+# Makes the APK. Usage: scripts/build_apk.sh <keystore> <password> <output.apk>
+# The alias of the key is "occucad". All versions must use the same key, or the headset refuses the update.
+set -euo pipefail
+KEY=$(realpath "$1"); PASS=$2; OUT=$(realpath -m "$3")
+REPO=$(cd "$(dirname "$0")/.." && pwd); R=$(dirname "$REPO"); G="$R/tools/godot/godot"; V=$("$G" --version | grep -oE '^[0-9]+\.[0-9]+(\.[0-9]+)?')
+JAVA=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")
+mkdir -p ~/.config/godot
+cat > ~/.config/godot/editor_settings-${V%.*}.${V##*.}.tres <<S
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/java_sdk_path = "$JAVA"
+export/android/android_sdk_path = "$R/tools/sdk"
+S
+export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEY" GODOT_ANDROID_KEYSTORE_RELEASE_USER=occucad GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PASS"
+cd "$REPO/app"
+"$G" --headless --import >/dev/null 2>&1 || true
+mkdir -p "$(dirname "$OUT")"
+"$G" --headless --install-android-build-template --export-release "Quest 2" "$OUT"
+ls -la "$OUT"

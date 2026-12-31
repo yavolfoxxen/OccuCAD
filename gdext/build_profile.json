@@ -1,0 +1,3 @@
+{
+  "enabled_classes": ["Node", "ArrayMesh", "Mesh", "OS", "Engine", "ClassDBSingleton", "WorkerThreadPool", "FileAccess", "Image", "XMLParser", "Semaphore"]
+}
