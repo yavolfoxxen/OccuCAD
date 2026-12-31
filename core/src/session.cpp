@@ -580,12 +580,42 @@ static std::vector<int> facesMadeBy(const Result& r, int body) {
 
 // ---------------------------------------------------------------- Session
 Session::Session() { worker_ = std::thread([this] { loop(); }); }
-Session::~Session() { { std::lock_guard<std::mutex> l(m_); stop_ = true; ++newest_; } cv_.notify_all(); worker_.join(); }
-void Session::loop() {
+Session::~Session() {
+    if (writer_.joinable()) { { std::lock_guard<std::mutex> l(writeLock_); writeStop_ = true; } writeCv_.notify_all(); writer_.join(); }   // It completes the last file first.
+    { std::lock_guard<std::mutex> l(m_); stop_ = true; ++newest_; } cv_.notify_all(); worker_.join();
+}
+namespace {
+void lowPriority() {   // The other threads use all processors. A low priority keeps the frame rate of the headset.
 #ifdef __linux__
-    // The calculation uses all processors. A low priority keeps the frame rate of the headset.
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
 #endif
+}
+void writeDocument(const Document& d, const std::string& path) {   // A file that is not complete never replaces the old file.
+    const std::string tmp = path + ".tmp";
+    { std::ofstream f(tmp, std::ios::binary); f << documentToJson(d).dump(); f.flush(); if (!f) bad("The app cannot write the file"); }
+    if (std::rename(tmp.c_str(), path.c_str())) bad("The app cannot write the file");
+}
+}
+void Session::writeLoop() {
+    lowPriority(); std::unique_lock<std::mutex> l(writeLock_);
+    for (;;) {
+        writeCv_.wait(l, [&] { return writeStop_ || writeJob_; });
+        if (!writeJob_) return;
+        auto job = std::move(*writeJob_); writeJob_.reset(); writing_ = true; l.unlock();
+        std::string error; try { writeDocument(job.first, job.second); } catch (const KernelError& e) { error = e.text; } catch (const std::exception&) { error = "The app cannot write the file"; }
+        l.lock(); writing_ = false; if (!error.empty()) writeError_ = error;
+        writeCv_.notify_all();
+    }
+}
+void Session::writeLater(const std::string& path) {
+    std::unique_lock<std::mutex> l(writeLock_);
+    writeCv_.wait(l, [&] { return !writeJob_ || writeJob_->second == path; });   // A newer part replaces a part that waits for the same file.
+    writeJob_.emplace(doc_, path); if (!writer_.joinable()) writer_ = std::thread([this] { writeLoop(); });
+    writeCv_.notify_all();
+}
+void Session::writeEnd() { std::unique_lock<std::mutex> l(writeLock_); writeCv_.wait(l, [&] { return !writeJob_ && !writing_; }); }
+void Session::loop() {
+    lowPriority();
     OSD_ThreadPool::DefaultPool();   // OpenCASCADE makes its threads here. They get the priority of this thread.
     Evaluator ev;
     for (;;) {
@@ -804,12 +834,13 @@ json Session::dispatch(const json& c) {
     if (cmd == "new") { doc_ = Document(); active_ = 0; solve_.clear(); solvedBefore_.clear(); return json::object(); }
     if (cmd == "eval") { double v; std::string e; if (!evalExpr(text(c, "expr"), vars(), v, e)) bad(e); return {{"value", v}}; }
     if (cmd == "save") {
-        std::string path = text(c, "path"), tmp = path + ".tmp";
-        { std::ofstream f(tmp, std::ios::binary); f << documentToJson(doc_).dump(); f.flush(); if (!f) bad("The app cannot write the file"); }
-        if (std::rename(tmp.c_str(), path.c_str())) bad("The app cannot write the file");
-        return json::object();
+        const std::string path = text(c, "path");
+        if (!flag(c, "background")) { writeEnd(); writeDocument(doc_, path); return json::object(); }
+        std::string before; { std::lock_guard<std::mutex> l(writeLock_); before.swap(writeError_); }
+        writeLater(path); return {{"last_error", before}};
     }
     if (cmd == "load") {
+        writeEnd();   // The file can be one that the app still writes.
         std::ifstream f(text(c, "path"), std::ios::binary); if (!f) bad("The app cannot read the file");
         json j = json::parse(f, nullptr, false); if (j.is_discarded()) bad("The file is damaged");
         try { doc_ = documentFromJson(j); } catch (const std::exception&) { bad("The file is damaged"); }

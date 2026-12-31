@@ -1032,6 +1032,24 @@ static void limits() {
     ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "1000000"}}); auto r = s.wait(); CHECK(r->errors.empty() && r->bodies.at(p).mesh->tri.size() < 30000); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "5"}});
     ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"at", {1e300, 0, 0}}}); CHECK(s.wait()->errors.count(b)); std::remove(path.c_str());
 }
+// "save" with "background" does not stop the picture, and the file is always complete (#157).
+static void background() {
+    const std::string path = "/tmp/background.vrcad", mesh = "/tmp/background.stl"; Session s; auto now = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+    { std::ofstream f(mesh); f << "solid a\n"; const int n = 70, m = 70;   // A ball with approximately 9,700 triangles
+        auto p = [&](int i, int j) { double u = PI * i / n, v = 2 * PI * j / m; char b[90]; std::snprintf(b, sizeof b, "vertex %.6f %.6f %.6f\n", i % n ? 20 * std::sin(u) * std::cos(v) : 0.0, i % n && j % m ? 20 * std::sin(u) * std::sin(v) : 0.0, 20 * std::cos(u)); return std::string(b); };
+        auto tri = [&](std::string a, std::string b, std::string c) { f << "facet normal 0 0 0\nouter loop\n" << a << b << c << "endloop\nendfacet\n"; };
+        for (int i = 0; i < n; ++i) for (int j = 0; j < m; ++j) { if (i) tri(p(i, j), p(i + 1, j), p(i, j + 1)); if (i + 1 < n) tri(p(i, j + 1), p(i + 1, j), p(i + 1, j + 1)); }
+        f << "endsolid a\n"; }
+    ok(s, {{"cmd", "import"}, {"path", mesh}}); noErrors(s); const double v = vol(s); double t = now(); ok(s, {{"cmd", "save"}, {"path", path}}); const double direct = now() - t; double worst = 0;
+    for (int i = 0; i < 5; ++i) { ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", std::to_string(i)}}); t = now(); json r = ok(s, {{"cmd", "save"}, {"path", path}, {"background", true}}); worst = std::max(worst, now() - t); CHECK(r["last_error"] == ""); }
+    std::printf("  save %.1f ms, with background %.2f ms\n", direct, worst); CHECK(worst < direct / 2);
+    ok(s, {{"cmd", "load"}, {"path", path}}); CHECK(s.state()["variables"][0]["expr"] == "4"); NEAR(vol(s), v, 1e-6);   // "load" waits for the newest part.
+    ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "7"}}); ok(s, {{"cmd", "save"}, {"path", path}, {"background", true}}); ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "8"}}); ok(s, {{"cmd", "save"}, {"path", path}});
+    { Session z; ok(z, {{"cmd", "load"}, {"path", path}}); CHECK(z.state()["variables"][0]["expr"] == "8"); ok(z, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "9"}}); ok(z, {{"cmd", "save"}, {"path", path}, {"background", true}}); }   // The end of the app completes the file.
+    ok(s, {{"cmd", "load"}, {"path", path}}); CHECK(s.state()["variables"][0]["expr"] == "9");
+    ok(s, {{"cmd", "save"}, {"path", "/no_folder/a.vrcad"}, {"background", true}}); err(s, {{"cmd", "save"}, {"path", "/no_folder/a.vrcad"}}); CHECK(ok(s, {{"cmd", "save"}, {"path", path}, {"background", true}})["last_error"] == "The app cannot write the file"); CHECK(ok(s, {{"cmd", "save"}, {"path", path}, {"background", true}})["last_error"] == "");
+    ok(s, {{"cmd", "save"}, {"path", path}}); std::remove(path.c_str()); std::remove(mesh.c_str());
+}
 // The solver can find a correct position that is very far away. A pull must not go there (#160).
 static void farPull() {
     unsigned seed = 7; auto U = [&](int a, int b) { seed = seed * 1103515245u + 12345u; return a + (int)((seed >> 8) % (unsigned)(b - a + 1)); };
@@ -1366,6 +1384,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"limits", limits},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
+        {"background", background},
         {"large changes", largeChanges},
         {"no area", noArea},
         {"tight sweeps", tightSweeps},

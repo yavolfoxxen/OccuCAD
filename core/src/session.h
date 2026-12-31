@@ -120,6 +120,16 @@ private:
     bool stop_ = false;
     std::shared_ptr<const Result> result_ = std::make_shared<Result>();
     uint64_t absorbed_ = 0;
+    // Writes the part for "save" with "background". It starts with the first such command.
+    std::thread writer_;
+    std::mutex writeLock_;
+    std::condition_variable writeCv_;
+    std::optional<std::pair<Document, std::string>> writeJob_;
+    bool writing_ = false, writeStop_ = false;
+    std::string writeError_;
+    void writeLoop();
+    void writeLater(const std::string& path);
+    void writeEnd();                       // Waits until all files are complete.
     void absorb();                         // Puts the moved sketches of the result into the document.
     void loop();
     void submit();

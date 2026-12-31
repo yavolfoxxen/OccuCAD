@@ -74,7 +74,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `cmd` | Fields | Result |
 |---|---|---|
 | `new`, `undo`, `redo` | | |
-| `save`, `load` | `path` | |
+| `save`, `load` | `path`. For `save`, also `background` (bool, optional) | With `background`, a different thread writes the file, and the command does not wait. The result then has `last_error`: the error of an earlier save of this type, or "". A later `save` without `background`, a `load` and the end of the app wait until the file is complete. |
 | `export` | `path`, `body` (optional, for one solid), `sketch` (for DXF) | The end of `path` selects the format. See "Files of other programs". |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
 | `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`, and possibly `skipped`. |
