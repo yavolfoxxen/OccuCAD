@@ -23,12 +23,21 @@ struct LoadOptions {
     size_t max_points = 5000000;   // A larger file is thinned.
     bool has_origin = false;       // Use this origin. Without it, the load selects one, and it can be different for the same points in a different sequence.
     D3 origin;                     // In millimetres
+    bool has_area = false;         // Read only the points in this box. The numbers are the coordinates in the file.
+    D3 area_lo, area_hi;
 };
 struct LoadInfo {
     std::string format, unit;
     bool unit_known = false;       // false: the file does not tell its unit. The app must ask the user.
     size_t in_file = 0, step = 1;  // The app keeps one point in `step` points.
     std::string note;
+    bool area = false;             // The app read only one area of the file.
+};
+// The box around each part of a LAS or LAZ file. The first load writes it. Then the app reads one area without the other parts.
+struct FileIndex {
+    std::string path;
+    int64_t bytes = 0, time = 0;
+    std::vector<std::array<int32_t, 4>> boxes;   // The smallest x and y, then the largest x and y, as in the file
 };
 struct FitResult {
     std::string shape;
@@ -60,6 +69,8 @@ public:
 
     // Files
     LoadInfo load(const std::string& path, const LoadOptions& o, Task& t);
+    // Reads all points of the file in this box of the scan. `path` is the open file. In a lidar file, the height of the box has no effect.
+    LoadInfo loadArea(const std::string& path, D3 lo, D3 hi, size_t max_points, Task& t);
     void save(const std::string& path, Task& t);                          // PLY, XYZ or PCD, from the extension.
     static const std::vector<std::string>& extensions();
     void set(std::vector<V3> pos, std::vector<Color> rgb, Task& t);        // For the tests and for artificial data.
@@ -161,6 +172,8 @@ private:
 
     size_t alive_ = 0, selected_ = 0, at_ = 0;
     double spacing_ = 1, range_ = 1;
+    Affine to_file_;                                                      // From a position in the scan to the coordinates in the file
+    FileIndex index_;
     std::vector<float> away_;                                             // The distance of each point to the solid, or empty
     bool clip_ = false; D3 clip_p_, clip_n_;
     std::deque<Step> steps_;

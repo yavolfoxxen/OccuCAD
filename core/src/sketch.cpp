@@ -437,11 +437,20 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     *this = result; return direct;   // The small steps did not help.
 }
 static void turnCurve(const Geometry& a, V2 c, double t, Geometry& n);
+static void shiftCurve(const Geometry& a, V2 d, Geometry& n) { turnCurve(a, {0, 0}, 0, n); if (n.type != Geo::Spline) { n.v[0] += d.x; n.v[1] += d.y; } if (n.type == Geo::Line || n.type == Geo::Ellipse) { n.v[2] += d.x; n.v[3] += d.y; } for (V2& p : n.pts) p = {p.x + d.x, p.y + d.y}; }
 SolveResult Sketch::solveOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
+    // A new distance in a line pattern moves the free end of its guide line. Otherwise the solver also changes the size of the initial curves.
+    std::set<int> guides; for (auto& k : cons) if (k.type == Con::Shifted) guides.insert(k.c.geo);
+    if (!guides.empty() && pulls.empty()) for (auto& k : cons) if (k.type == Con::Distance && k.a.pos == Edge && !k.b.geo && guides.count(k.a.geo)) {
+        double to = 0; std::string e; Geometry* g = geo(k.a.geo); if (!g || k.expr.empty() || !evalExpr(k.expr, vars, to, e)) continue;
+        if (fixed) if (auto it = fixed->find(k.id); it != fixed->end()) to = it->second;
+        const double x = g->v[2] - g->v[0], y = g->v[3] - g->v[1], l = std::hypot(x, y);
+        if (l > 1e-9 && to > 0) { g->v[2] = g->v[0] + x * to / l; g->v[3] = g->v[1] + y * to / l; }
+    }
     // The solver does not need a turned copy that has no other constraint. Calculate it from the initial curve after the solver.
     std::map<int, int> uses; for (auto& k : cons) for (int id : {k.a.geo, k.b.geo, k.c.geo}) ++uses[id];
     std::map<int, const Constraint*> turned;
-    for (auto& k : cons) if (k.type == Con::Rotated && uses[k.b.geo] == 1 && std::none_of(pulls.begin(), pulls.end(), [&](const Pull& p) { return p.r.geo == k.b.geo; })) {
+    for (auto& k : cons) if ((k.type == Con::Rotated || k.type == Con::Shifted) && uses[k.b.geo] == 1 && std::none_of(pulls.begin(), pulls.end(), [&](const Pull& p) { return p.r.geo == k.b.geo; })) {
         const Geometry *a = geo(k.a.geo), *b = geo(k.b.geo); if (a && b && a->type == b->type && (k.c.geo == kAxisX || geo(k.c.geo))) turned[k.b.geo] = &k;
     }
     if (!turned.empty()) {
@@ -452,7 +461,8 @@ SolveResult Sketch::solveOnce(const std::map<std::string, double>& vars, const P
         for (auto& [id, k] : turned) if (open.count(k->a.geo) || open.count(k->c.geo)) r.freeGeos.push_back(id);
         std::sort(r.freeGeos.begin(), r.freeGeos.end()); if (!r.ok) return r;
         size_t n = 0; for (auto& g : geos) if (!turned.count(g.id)) g = std::move(few.geos[n++]);
-        for (auto& [id, k] : turned) { const Geometry* c = geo(k->c.geo); turnCurve(*geo(k->a.geo), c ? c->at(k->c.pos) : V2{0, 0}, k->value * kPi / 180, *geo(id)); }
+        for (auto& [id, k] : turned) if (k->type == Con::Shifted) { const Geometry* c = geo(k->c.geo); shiftCurve(*geo(k->a.geo), {k->value * (c->v[2] - c->v[0]), k->value * (c->v[3] - c->v[1])}, *geo(id)); }
+        else { const Geometry* c = geo(k->c.geo); turnCurve(*geo(k->a.geo), c ? c->at(k->c.pos) : V2{0, 0}, k->value * kPi / 180, *geo(id)); }
         n = 0; for (auto& k : cons) if (!turned.count(k.b.geo)) k.value = few.cons[n++].value;
         return r;
     }
@@ -794,10 +804,16 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
                 else ok = false; break;
             case Con::Lock:
                 if ((ok = pa)) { sys.addConstraintCoordinateX(*pa, fixedP(*pa->x), tag); sys.addConstraintCoordinateY(*pa, fixedP(*pa->y), tag); } break;
-            case Con::Rotated: {
-                Geometry *g = geo(k.a.geo), *h = geo(k.b.geo); if (!(ok = g && h && pc && g->type == h->type && g != h)) break;
-                const double t = k.value * kPi / 180, co = std::cos(t), si = std::sin(t);
+            case Con::Rotated: case Con::Shifted: {
+                const bool shift = k.type == Con::Shifted; GCS::Line* step = shift ? line(k.c) : nullptr;
+                Geometry *g = geo(k.a.geo), *h = geo(k.b.geo); if (!(ok = g && h && (shift ? step != nullptr : pc != nullptr) && g->type == h->type && g != h)) break;
+                const double t = shift ? 0 : k.value * kPi / 180, co = std::cos(t), si = std::sin(t), f = k.value;
                 auto turned = [&](GCS::Point& p, GCS::Point& q) {
+                    if (shift) {
+                        equation({p, q, step->p1, step->p2}, {}, tag, [f](const double* v) { return v[2] - v[0] - f * (v[6] - v[4]); });
+                        equation({p, q, step->p1, step->p2}, {}, tag, [f](const double* v) { return v[3] - v[1] - f * (v[7] - v[5]); });
+                        return;
+                    }
                     equation({p, q, *pc}, {}, tag, [co, si](const double* v) { return v[2] - v[4] - co * (v[0] - v[4]) + si * (v[1] - v[5]); });
                     equation({p, q, *pc}, {}, tag, [co, si](const double* v) { return v[3] - v[5] - si * (v[0] - v[4]) - co * (v[1] - v[5]); });
                 };
@@ -903,8 +919,8 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         double dx = *l->p2.x - *l->p1.x, dy = *l->p2.y - *l->p1.y, n = dx * dx + dy * dy; if (n < 1e-18) continue;
         V2 t = (ta ? a : b)->tan[e]; double m = 2 * (t.x * dx + t.y * dy) / n; (ta ? b : a)->tan[e] = {m * dx - t.x, m * dy - t.y};
     }
-    for (auto& k : cons) if (k.type == Con::Rotated) if (Geometry *a = geo(k.a.geo), *b = geo(k.b.geo); a && b && a->type == Geo::Spline) {   // The end directions of a turned copy
-        const double t = k.value * kPi / 180, co = std::cos(t), si = std::sin(t);
+    for (auto& k : cons) if (k.type == Con::Rotated || k.type == Con::Shifted) if (Geometry *a = geo(k.a.geo), *b = geo(k.b.geo); a && b && a->type == Geo::Spline) {   // The end directions of a turned copy
+        const double t = k.type == Con::Shifted ? 0 : k.value * kPi / 180, co = std::cos(t), si = std::sin(t);
         for (int e : {0, 1}) if (!slot[b->id].turns[e]) b->tan[e] = {a->tan[e].x * co - a->tan[e].y * si, a->tan[e].x * si + a->tan[e].y * co};
     }
     for (size_t i = 0; i < cons.size(); ++i) cons[i].value = newValue[i];
@@ -1146,7 +1162,7 @@ int Sketch::addFillet(int ia, int ib, double r, const std::string& text) {
         } else if (!c.b.geo && c.a.pos == Edge && (c.a.geo == ia || c.a.geo == ib) && (c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY)) {
             const int id = c.a.geo, e = id == ia ? ea : eb; const Ref far{id, 3 - e};
             c.a = e == Start ? K : far; c.b = e == Start ? far : K;
-        } else if ((c.type == Con::Equal || c.type == Con::Rotated) && ga && gb && ga->type == Geo::Line) {
+        } else if ((c.type == Con::Equal || c.type == Con::Rotated || c.type == Con::Shifted) && ga && gb && ga->type == Geo::Line) {
             for (Ref* q : {&c.a, &c.b}) for (int i : {0, 1}) if (q->geo == (i ? ib : ia)) {
                 if (!guide[i]) {
                     const int id = q->geo, e = i ? eb : ea; const Ref far{id, 3 - e}; const V2 f = i ? pb : pa;
@@ -1231,8 +1247,8 @@ bool Sketch::trimSpline(const Geometry& o, V2 p) {
         for (int e : {Start, End}) if (const Geometry* g = geo(other); g->type != Geo::Circle && g->type != Geo::Ellipse && dist(geo(gid)->at(pos), g->at(e)) < 1e-6) { addConstraint(Con::Coincident, {gid, pos}, {other, e}); return; }
         addConstraint(Con::PointOnObject, {gid, pos}, {other, Edge});
     };
-    if (lo) touch(o.id, End, l.second);
-    if (hi) touch(keep.back().g.id, Start, h.second);
+    if (lo) connectEnd(o.id, End, l.second);
+    if (hi) connectEnd(keep.back().g.id, Start, h.second);
     return true;
 }
 // A copy does not follow the edge of the solid. It follows the curve that it copies.
@@ -1274,8 +1290,35 @@ void Sketch::reconnect(const std::vector<int>& ids, Wish& wish) const {
 }
 std::vector<int> Sketch::copiesOf(int id) const {
     std::vector<int> v;
-    for (auto& c : cons) if (c.type == Con::Rotated || (c.type == Con::Symmetric && c.c.pos == Edge)) for (auto [m, n] : {std::pair{c.a.geo, c.b.geo}, {c.b.geo, c.a.geo}}) if (m == id && n != id && n > 0) v.push_back(n);
+    for (auto& c : cons) if (c.type == Con::Rotated || c.type == Con::Shifted || (c.type == Con::Symmetric && c.c.pos == Edge)) for (auto [m, n] : {std::pair{c.a.geo, c.b.geo}, {c.b.geo, c.a.geo}}) if (m == id && n != id && n > 0) v.push_back(n);
     return v;
+}
+void Sketch::connectEnd(int gid, int pos, int other) {
+    // The other curve can end here. Then connect the two ends.
+    const Geometry* k = geo(other); const V2 q = geo(gid)->at(pos);
+    if (k->type == Geo::Line || k->type == Geo::Arc || k->type == Geo::Spline) for (int e : {Start, End}) if (dist(k->at(e), q) < 1e-6) {
+        for (auto& c : cons) for (auto [m, n] : {std::pair{&c.a, &c.b}, {&c.b, &c.a}}) if (m->geo == other && m->pos == e && n->geo == gid) {
+            if (n->pos == pos && (c.type == Con::Coincident || c.type == Con::Tangent)) return;
+            if (n->pos == Edge && c.type == Con::Tangent) { n->pos = pos; return; }
+            if (n->pos == Edge && c.type == Con::PointOnObject) { n->pos = pos; c.type = Con::Coincident; return; }
+        }
+        addConstraint(Con::Coincident, {gid, pos}, {other, e}); return;
+    }
+    addConstraint(Con::PointOnObject, {gid, pos}, {other, Edge});
+}
+void Sketch::freeEnd(int id, int pos, bool copies) {
+    const Geometry* g = geo(id); if (!g) return;
+    const bool line = g->type == Geo::Line;
+    auto level = [&](Con t) { return std::any_of(cons.begin(), cons.end(), [&](const Constraint& c) { return c.type == t && c.a.geo == id && !c.b.geo; }); };
+    const bool flat = level(Con::Horizontal), up = level(Con::Vertical);
+    cons.erase(std::remove_if(cons.begin(), cons.end(), [&](const Constraint& c) {
+        if (copies && c.type == Con::Symmetric && c.c.pos == Edge) return false;
+        // The height of a horizontal line is the same at the new end.
+        if (c.b.geo && c.a.geo != c.b.geo && ((c.type == Con::DistanceY && flat) || (c.type == Con::DistanceX && up))) return false;
+        for (Ref r : {c.a, c.b, c.c}) if (r.geo == id && r.pos == pos) return true;
+        if (c.type == Con::Equal && line) return c.a.geo == id || c.b.geo == id;   // The line has a different length now.
+        return c.a.geo == id && !c.b.geo && (c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY);
+    }), cons.end());
 }
 bool Sketch::trim(int id, V2 p, Wish* wish) {
     const Geometry* g = geo(id);
@@ -1307,19 +1350,6 @@ bool Sketch::trim(int id, V2 p, Wish* wish) {
     double t = par(p);
     const std::pair<double, int>*lo = nullptr, *hi = nullptr;
     for (auto& c : cut) { if (c.first <= t) lo = &c; else if (!hi) hi = &c; }
-    auto touch = [&](int gid, int pos, int other) {
-        // The other curve can end here. Then connect the two ends.
-        const Geometry* k = geo(other); const V2 q = geo(gid)->at(pos);
-        if (k->type == Geo::Line || k->type == Geo::Arc || k->type == Geo::Spline) for (int e : {Start, End}) if (dist(k->at(e), q) < 1e-6) {
-            for (auto& c : cons) for (auto [m, n] : {std::pair{&c.a, &c.b}, {&c.b, &c.a}}) if (m->geo == other && m->pos == e && n->geo == gid) {
-                if (n->pos == pos && (c.type == Con::Coincident || c.type == Con::Tangent)) return;
-                if (n->pos == Edge && c.type == Con::Tangent) { n->pos = pos; return; }
-                if (n->pos == Edge && c.type == Con::PointOnObject) { n->pos = pos; c.type = Con::Coincident; return; }
-            }
-            addConstraint(Con::Coincident, {gid, pos}, {other, e}); return;
-        }
-        addConstraint(Con::PointOnObject, {gid, pos}, {other, Edge});
-    };
     auto lerp = [&](double k) { return V2{o.v[0] + k * (o.v[2] - o.v[0]), o.v[1] + k * (o.v[3] - o.v[1])}; };
     if (o.type == Geo::Circle) {
         if (!lo) lo = &cut.back();
@@ -1329,37 +1359,26 @@ bool Sketch::trim(int id, V2 p, Wish* wish) {
         Geometry* m = geo(id);   // The arc keeps the id, and thus the center, the size and the other constraints.
         m->type = Geo::Arc; m->v[3] = h.first; m->v[4] = h.first + norm2pi(l.first - h.first);
         if (m->extBody) { m->cut = 3; lockEdge(id); }
-        touch(id, Start, h.second); touch(id, End, l.second);
+        connectEnd(id, Start, h.second); connectEnd(id, End, l.second);
         return true;
     }
     if (o.type == Geo::Line && o.extBody && !o.cut) geo(id)->pts = {o.at(Start), o.at(End)};
-    auto level = [&](Con t) { return std::any_of(cons.begin(), cons.end(), [&](const Constraint& c) { return c.type == t && c.a.geo == id && !c.b.geo; }); };
-    const bool flat = level(Con::Horizontal), up = level(Con::Vertical);
-    auto dropAt = [&](int pos) {
-        cons.erase(std::remove_if(cons.begin(), cons.end(), [&](const Constraint& c) {
-            // The height of a horizontal line is the same at the new end.
-            if (c.b.geo && c.a.geo != c.b.geo && ((c.type == Con::DistanceY && flat) || (c.type == Con::DistanceX && up))) return false;
-            for (Ref r : {c.a, c.b, c.c}) if (r.geo == id && r.pos == pos) return true;
-            if (c.type == Con::Equal && o.type == Geo::Line) return c.a.geo == id || c.b.geo == id;   // The line has a different length now.
-            return c.a.geo == id && !c.b.geo && (c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY);
-        }), cons.end());
-    };
     auto l = lo ? *lo : std::pair<double, int>{0, 0}, h = hi ? *hi : std::pair<double, int>{full, 0};
     Geometry* m = geo(id);
     if (!lo) {         // The start part goes away.
-        dropAt(Start);
+        freeEnd(id, Start, false);
         if (o.type == Geo::Line) { V2 q = lerp(h.first); m->v[0] = q.x; m->v[1] = q.y; } else m->v[3] = base + h.first;
         if (o.extBody) { m->cut |= 1; lockEdge(id); }
-        touch(id, Start, h.second);
+        connectEnd(id, Start, h.second);
     } else if (!hi) {  // The end part goes away.
-        dropAt(End);
+        freeEnd(id, End, false);
         if (o.type == Geo::Line) { V2 q = lerp(l.first); m->v[2] = q.x; m->v[3] = q.y; } else m->v[4] = base + l.first;
         if (o.extBody) { m->cut |= 2; lockEdge(id); }
-        touch(id, End, l.second);
+        connectEnd(id, End, l.second);
     } else {           // The middle part goes away. The end part becomes a new curve.
         std::vector<Constraint> moved;
         for (auto& c : cons) for (Ref r : {c.a, c.b, c.c}) if (r.geo == id && r.pos == End) { moved.push_back(c); break; }
-        dropAt(End);
+        freeEnd(id, End, false);
         m = geo(id);
         int n;
         if (o.type == Geo::Line) {
@@ -1379,7 +1398,7 @@ bool Sketch::trim(int id, V2 p, Wish* wish) {
             for (Ref* r : {&c.a, &c.b, &c.c}) if (r->geo == id) r->geo = n;
             addConstraint(c.type, c.a, c.b, c.c, c.expr);
         }
-        touch(id, End, l.second); touch(n, Start, h.second);
+        connectEnd(id, End, l.second); connectEnd(n, Start, h.second);
     }
     return true;
 }
@@ -1488,6 +1507,12 @@ static void turnCurve(const Geometry& a, V2 c, double t, Geometry& n) {
     n.pts = a.pts; n.pace = a.pace; for (V2& p : n.pts) p = r(p);
     for (int e : {0, 1}) n.tan[e] = {a.tan[e].x * cs - a.tan[e].y * sn, a.tan[e].x * sn + a.tan[e].y * cs};
 }
+// If a copy touches the initial curves, the shapes make one chain. The ends must stay connected.
+static void chain(const std::vector<Geometry>& from, const std::vector<Geometry>& first, const V2* center, Sketch::Wish* wish) {
+    auto open = [](const Geometry& g) { return g.type == Geo::Line || g.type == Geo::Arc || g.type == Geo::Spline; };
+    if (wish) for (auto& a : from) for (auto& b : first) if (open(a) && open(b)) for (int e : {Start, End}) for (int f : {Start, End})
+        if (dist(a.at(e), b.at(f)) < 1e-6 && (!center || dist(a.at(e), *center) > 1e-6)) wish->push_back(wished(Con::Coincident, {a.id, e}, {b.id, f}));
+}
 std::vector<int> Sketch::polar(const std::vector<int>& ids, V2 c, int count, double total, Wish* wish) {
     std::vector<int> out;
     if (count < 2 || count > 360) return out;
@@ -1511,11 +1536,115 @@ std::vector<int> Sketch::polar(const std::vector<int>& ids, V2 c, int count, dou
             if (i == 1) first.push_back(n);
         }
     }
-    // If the first copy touches the initial curves, the shapes make one chain. The ends must stay connected.
-    auto open = [](const Geometry& g) { return g.type == Geo::Line || g.type == Geo::Arc || g.type == Geo::Spline; };
-    if (wish) for (auto& a : from) for (auto& b : first) if (open(a) && open(b)) for (int e : {Start, End}) for (int f : {Start, End})
-        if (dist(a.at(e), b.at(f)) < 1e-6 && dist(a.at(e), c) > 1e-6) wish->push_back(wished(Con::Coincident, {a.id, e}, {b.id, f}));
+    chain(from, first, &c, wish);
     return out;
+}
+std::vector<int> Sketch::linear(const std::vector<int>& ids, V2 d, int count, const std::string& text, Wish* wish) {
+    std::vector<int> out; const double length = std::hypot(d.x, d.y);
+    std::vector<Geometry> from; for (int id : ids) if (const Geometry* g = geo(id)) from.push_back(*g);
+    if (count < 2 || count > 360 || length < 1e-6 || from.empty()) return out;
+    // The guide line starts at the first curve, and thus it moves with this curve.
+    const Geometry& g0 = from[0]; const int at = g0.type == Geo::Circle || g0.type == Geo::Ellipse ? Center : Start; const V2 p = g0.at(at);
+    const int guide = addLine(p, {p.x + d.x, p.y + d.y}); geo(guide)->construction = true;
+    addConstraint(Con::Coincident, {guide, Start}, {g0.id, at});
+    if (std::fabs(d.y) < 1e-6 * length) addConstraint(Con::Horizontal, {guide, Edge}); else if (std::fabs(d.x) < 1e-6 * length) addConstraint(Con::Vertical, {guide, Edge});
+    if (!text.empty()) addConstraint(Con::Distance, {guide, Edge}, {}, {}, text);
+    std::vector<Geometry> first;
+    for (int i = 1; i < count; ++i) for (const Geometry& g : from) {
+        Geometry n = copyOf(g, nextId++); shiftCurve(copyOf(g, 0), {d.x * i, d.y * i}, n); geos.push_back(n); out.push_back(n.id);
+        addConstraint(Con::Shifted, {g.id, Edge}, {n.id, Edge}, {guide, Edge}); cons.back().value = i;
+        if (i == 1) first.push_back(n);
+    }
+    chain(from, first, nullptr, wish);
+    return out;
+}
+std::vector<int> Sketch::copy(const std::vector<int>& ids, V2 d, std::map<int, int>* made) {
+    std::vector<int> out; std::map<int, int> to; std::vector<Geometry> from; std::set<int> fixed;
+    for (int id : ids) if (const Geometry* g = geo(id); g && !to.count(id)) { from.push_back(*g); if (g->extBody) fixed.insert(id); to[id] = 0; }
+    for (const Geometry& g : from) { Geometry n = copyOf(g, nextId++); shiftCurve(copyOf(g, 0), d, n); geos.push_back(n); out.push_back(n.id); to[g.id] = n.id; }
+    const std::vector<Constraint> old = cons;
+    for (auto& c : old) {
+        if (c.type == Con::Lock || !to.count(c.a.geo) || (c.type == Con::Radius && fixed.count(c.a.geo))) continue;   // A copy can move, also the copy of a projected edge.
+        if ((c.b.geo && !to.count(c.b.geo)) || (c.c.geo && !to.count(c.c.geo))) continue;
+        auto m = [&](Ref r) { return r.geo ? Ref{to[r.geo], r.pos} : r; };
+        addConstraint(c.type, m(c.a), m(c.b), m(c.c), c.expr); cons.back().value = c.value;
+    }
+    if (made) *made = to;
+    return out;
+}
+bool Sketch::turn(const std::vector<int>& ids, V2 center, double deg) {
+    std::set<int> in; for (int id : ids) if (const Geometry* g = geo(id); g && !g->extBody) in.insert(id);
+    if (in.empty()) return false;
+    const double t = deg * kPi / 180; for (int id : in) { const Geometry a = *geo(id); turnCurve(a, center, t, *geo(id)); }
+    const int quarter = std::fabs(std::remainder(deg, 90)) < 1e-9 ? int(std::lround(deg / 90) % 4 + 4) % 4 : -1; const bool odd = quarter == 1 || quarter == 3;
+    auto near = [&](Ref a, Ref b) { auto at = [&](Ref r) { const Geometry* g = geo(r.geo); return g ? g->at(r.pos) : V2{0, 0}; }; return dist(at(a), at(b)) < 1e-6; };
+    char number[40]; std::snprintf(number, sizeof number, "%.12g", deg);
+    std::vector<Constraint> keep; int level = 0; bool levelFlat = false;   // The first horizontal or vertical line gives the direction of the others.
+    for (Constraint c : cons) {
+        int inside = 0, outside = 0; for (Ref r : {c.a, c.b, c.c}) if (r.geo) ++(in.count(r.geo) ? inside : outside);
+        if (!inside) { keep.push_back(c); continue; }
+        if (outside) {
+            const bool copyFollows = (c.type == Con::Rotated || c.type == Con::Shifted) && in.count(c.a.geo) && !in.count(c.b.geo);
+            const bool points = (c.type == Con::Coincident || c.type == Con::Tangent) && c.a.pos != Edge && c.b.pos != Edge;
+            if (points && near(c.a, c.b)) { c.type = Con::Coincident; keep.push_back(c); }
+            else if (c.type == Con::Equal || copyFollows) keep.push_back(c);
+            continue;
+        }
+        const Geometry* g = geo(c.a.geo); const bool line = c.a.pos == Edge && g->type == Geo::Line && !c.b.geo;
+        if (c.type == Con::Horizontal || c.type == Con::Vertical) {
+            const bool flat = c.type == Con::Horizontal;
+            if (quarter >= 0) { if (odd) c.type = flat ? Con::Vertical : Con::Horizontal; }
+            else if (!line) continue;
+            else if (!level) {
+                level = c.a.geo; levelFlat = flat; c.type = Con::Angle; double w = std::atan2(g->v[3] - g->v[1], g->v[2] - g->v[0]) * 180 / kPi; if (w < 0) w += 360;
+                std::snprintf(number, sizeof number, "%.9g", w); c.expr = number; c.value = w; std::snprintf(number, sizeof number, "%.12g", deg);
+            } else { c.type = flat == levelFlat ? Con::Parallel : Con::Perpendicular; c.b = {level, Edge}; }
+        } else if (c.type == Con::DistanceX || c.type == Con::DistanceY) {
+            if (quarter < 0) continue;
+            if (line) { c.a = {g->id, Start}; c.b = {g->id, End}; }
+            if (quarter == 2 || (quarter == 1) == (c.type == Con::DistanceY)) std::swap(c.a, c.b);   // The distance has a direction.
+            if (odd) c.type = c.type == Con::DistanceX ? Con::DistanceY : Con::DistanceX;
+        } else if (c.type == Con::Angle && line) c.expr = "(" + c.expr + ")+" + (deg < 0 ? "(" + std::string(number) + ")" : number);
+        keep.push_back(c);
+    }
+    cons = std::move(keep); return true;
+}
+Sketch::Extension Sketch::extension(int id, V2 p) const {
+    Extension e; const Geometry* g = geo(id); if (!g || !g->outline.empty() || (g->type != Geo::Line && g->type != Geo::Arc)) return e;
+    for (auto& c : cons) if ((c.type == Con::Rotated || c.type == Con::Shifted) && c.b.geo == id) return e;   // A copy has the size of its initial curve.
+    e.pos = dist(p, g->at(Start)) < dist(p, g->at(End)) ? Start : End; const V2 end = g->at(e.pos);
+    double size = 1; for (auto& k : geos) for (V2 q : k.polyline(8)) size = std::max(size, dist(q, end));
+    Geometry& w = e.part; w.type = g->type; double x = 0, y = 0;
+    if (g->type == Geo::Line) {
+        const V2 far = g->at(3 - e.pos); const double n = std::max(1e-12, dist(far, end)); x = (end.x - far.x) / n; y = (end.y - far.y) / n;
+        w.v[0] = end.x; w.v[1] = end.y; w.v[2] = end.x + 2 * size * x; w.v[3] = end.y + 2 * size * y;
+    } else {   // The part of the circle that the arc does not use
+        for (int i = 0; i < 3; ++i) w.v[i] = g->v[i];
+        w.v[3] = norm2pi(g->v[4]); w.v[4] = w.v[3] + 2 * kPi - norm2pi(g->v[4] - g->v[3]);
+    }
+    auto along = [&](V2 q) {
+        if (g->type == Geo::Line) return (q.x - end.x) * x + (q.y - end.y) * y;
+        const double t = std::atan2(q.y - g->v[1], q.x - g->v[0]); return g->v[2] * (e.pos == End ? norm2pi(t - g->v[4]) : norm2pi(g->v[3] - t));
+    };
+    const double most = g->type == Geo::Line ? 1e300 : g->v[2] * (w.v[4] - w.v[3]) - 1e-5; double best = most;
+    for (auto& k : geos) if (k.id != id && k.type != Geo::Point) {
+        std::vector<V2> hits; intersect(w, k, hits);
+        for (V2 q : hits) if (const double d = along(q); d > 1e-5 && d < best) { best = d; e.to = q; e.other = k.id; e.found = true; }
+    }
+    if (!e.found) return e;
+    if (g->type == Geo::Line) { w.v[2] = e.to.x; w.v[3] = e.to.y; }
+    else { const double t = std::atan2(e.to.y - g->v[1], e.to.x - g->v[0]); if (e.pos == End) w.v[4] = w.v[3] + norm2pi(t - w.v[3]); else { w.v[3] = norm2pi(t); w.v[4] = w.v[3] + norm2pi(g->v[3] - t); } }
+    return e;
+}
+bool Sketch::extend(int id, V2 p) {
+    const Extension e = extension(id, p); if (!e.found) return false;
+    Geometry* g = geo(id); if (g->type == Geo::Line && g->extBody && !g->cut) g->pts = {g->at(Start), g->at(End)};
+    freeEnd(id, e.pos, true); g = geo(id);
+    if (g->type == Geo::Line) { g->v[e.pos == Start ? 0 : 2] = e.to.x; g->v[e.pos == Start ? 1 : 3] = e.to.y; }
+    else if (e.pos == End) g->v[4] = g->v[3] + norm2pi(e.part.v[4] - g->v[3]);
+    else { const double end = g->v[4]; g->v[3] = e.part.v[3]; g->v[4] = g->v[3] + norm2pi(end - g->v[3]); }
+    if (g->extBody) { g->cut |= e.pos; lockEdge(id); }
+    connectEnd(id, e.pos, e.other); return true;
 }
 
 Sketch::Guide Sketch::guide(V2 a, V2 b, double tolDeg, const std::vector<int>& near) const {
