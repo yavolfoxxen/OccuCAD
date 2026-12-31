@@ -11,6 +11,10 @@ The newest version is first. No version has had a test in a headset.
 - Correction: "Tangent" between the end of a spline and the center of a circle stopped the app. It now shows an error.
 - Correction: a dimension between a point and a line showed no text if the constraints made the line very short.
 - "Reference" in a sketch shows a size in parentheses, and does not control it. If the sketch already sets a size, the app adds a reference and does not refuse the dimension. A reference can have a name, and later sketches and features can use it. An older app cannot open a part with a reference.
+- "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
+- "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
+- Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
+- Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
 
 ## 0.7.0 (2026-12-31)
 
