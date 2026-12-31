@@ -11,6 +11,7 @@ const CONTROLS := [
 	["", "Thumbstick up or down: point, tangent, line, grid."],
 	["", "In a pad or a pocket: stop at a flat face."],
 	["A, in the part", "Continue, or start the last tool again."],
+	["Thumbstick, in the part", "Left or right: select items behind other items."],
 	["B, push", "Go back one step."],
 	["B, hold", "Open the wheel. Move the hand. Release B."],
 	["Thumbstick, push in", "Type the size. Complete a spline. Repeat the last sketch tool."],

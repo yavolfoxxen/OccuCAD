@@ -13,6 +13,7 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: Ellipse. It is on the wheel in "Circle", and you can say "ellipse" or "oval". You can type its two radii. The 3-point circle keeps its direction on the wheel.
 - Sketch: give a name to a dimension, and use the name in other sizes. Select the dimension and push "Make variable".
 - Correction: Trim does not give a script error when it removes a full line.
+- Select an item that is behind other items: move the thumbstick left or right in the part.
 
 ## 0.4.0 (2026-12-31)
 
