@@ -41,6 +41,7 @@ Each stroke is one undo step. It keeps only the blocks that changed.
 | `data` | | `data`: the clay as text for the part file. `version`: see `get_state()`. |
 | `load` | `data` | Reads this text again |
 | `write` | `path`, `most` | Writes a PLY file with triangles. `most` is the largest number of triangles. If it is necessary, the file gets a lower resolution. |
+| `mesh` | `most` | Gives the surface as `points` (each point one time), `sizes` (the number of corners of each face, always 3) and `corners` (the point numbers, counterclockwise from outside) |
 | `combine` | `parts` (Array of `id`, `path`, `solid`, `how`), `folder`, `show` | The final combination, see below |
 | `undo`, `redo` | | The clay has its own list of steps |
 | `cancel` | | Stops the slow command. The clay is then as before. |
