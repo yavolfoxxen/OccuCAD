@@ -2,6 +2,7 @@
 #include "session.h"
 #include "spline.h"
 #include <random>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -430,6 +431,33 @@ static void cache() {   // state() keeps the data of sketches that did not chang
     NEAR(len(), 9, 1e-6); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "11"}}); NEAR(len(), 11, 1e-6); ok(s, {{"cmd", "undo"}}); NEAR(len(), 9, 1e-6);
     std::map<int, std::shared_ptr<const json>> a, b; s.state(&a); s.state(&b); CHECK(a.size() == 1 && a[k] == b[k]); CHECK(*a[k] == sk(s, k));
 }
+static void largeChanges() {   // Issue 68: a line keeps its direction when only the value of a dimension changes.
+    Session s; for (auto [n, e] : {std::pair{"w", "60"}, {"t", "6"}, {"h", "w*2/3"}}) ok(s, {{"cmd", "var.set"}, {"name", n}, {"expr", e}});
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; std::vector<int> l; const double P[7][2] = {{0, 0}, {60, 0}, {60, 6}, {6, 6}, {6, 40}, {0, 40}, {0, 0}};
+    for (int i = 0; i < 6; ++i) l.push_back(ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{P[i][0], P[i][1]}, {P[i + 1][0], P[i + 1][1]}}},
+        {"refs", {{{"geo", i ? l.back() : -1}, {"pos", i ? 2 : 1}, {"kind", 1}}, i == 5 ? json{{"geo", l[0]}, {"pos", 1}, {"kind", 1}} : json(nullptr)}}})["ids"][0]);
+    for (auto [i, e] : {std::pair{0, "w"}, {1, "t"}, {5, "h"}}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", l[i]}, {"pos", 0}}}, {"expr", e}});
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "equal"}, {"a", {{"geo", l[1]}, {"pos", 0}}}, {"b", {{"geo", l[4]}, {"pos", 0}}}}); CHECK(sk(s, k)["dof"] == 0);
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "40"}});
+    for (double w : {60., 30., 60., 45., 80., 200., 60., 20., 500., 12., 60.}) {
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(w)}}); NEAR(vol(s), 40 * (w * 6 + (w * 2 / 3 - 6) * 6), 1e-3); noErrors(s);
+        const json g = sk(s, k)["geos"]; NEAR(g[3]["points"][0]["p"][0], 6, 1e-6); for (auto& c : sk(s, k)["constraints"]) if (c["type"] == "distance") CHECK(c["expr"] == "w" || c["expr"] == "t" || c["expr"] == "h");
+    }
+    // The height becomes less than the thickness. Line 5 must turn, but the other lines keep their directions, and the L comes back.
+    ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "7"}}); NEAR(sk(s, k)["geos"][3]["points"][0]["p"][0], 6, 1e-6);
+    ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}}); NEAR(vol(s), 22560, 1e-3); noErrors(s);
+    // The size of a hand-drawn shape can be very different from the first dimension.
+    Sketch z; auto o = z.addRect({0, 0}, {100, 60}), i = z.addRect({10, 10}, {90, 50}); z.addConstraint(Con::Coincident, {o[0], Start}, {kAxisX, Start});
+    z.addConstraint(Con::Distance, {o[0], Edge}, {}, {}, "w"); z.addConstraint(Con::Distance, {o[1], Edge}, {}, {}, "h");
+    for (int q : {0, 3}) z.addConstraint(Con::Distance, {i[0], Start}, {o[q], Edge}, {}, "t");
+    for (int q : {1, 2}) z.addConstraint(Con::Distance, {i[1], End}, {o[q], Edge}, {}, "t");
+    for (auto [w, h, d] : {std::array{25., 25., 10.}, {300., 200., 3.}, {30., 30., 12.}, {100., 60., 25.}, {12., 12., 1.}}) {
+        CHECK(z.solve({{"w", w}, {"h", h}, {"t", d}}).ok); V2 a = z.geo(i[0])->at(Start), b = z.geo(i[1])->at(End); NEAR(a.x, d, 1e-6); NEAR(a.y, d, 1e-6); NEAR(b.x, w - d, 1e-6); NEAR(b.y, h - d, 1e-6);
+    }
+    // A signed distance that changes its sign must turn the line.
+    Sketch x; int c = x.addLine({0, 0}, {10, 0}); x.addConstraint(Con::Coincident, {c, Start}, {kAxisX, Start}); x.addConstraint(Con::Horizontal, {c, Edge}); x.addConstraint(Con::DistanceX, {c, Edge}, {}, {}, "a");
+    CHECK(x.solve({{"a", -30}}).ok); NEAR(x.geo(c)->v[2], -30, 1e-6);
+}
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
     for (int i = 0; i < 8; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 30, 0}, {i * 30 + 20, 10}}}})["ids"][0];
@@ -439,7 +467,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"shapes", shapes}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"shapes", shapes}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"large changes", largeChanges}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
