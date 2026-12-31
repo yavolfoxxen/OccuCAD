@@ -17,7 +17,7 @@ func run() -> void:
 	ex({"cmd": "feature.add", "type": "box", "x": "10", "y": "8", "z": "30", "op": "add"})
 	ex({"cmd": "feature.add", "type": "cylinder", "radius": "3", "height": "60", "op": "cut"})
 	await solid("a part with four features")
-	ex({"cmd": "feature.add", "type": "fillet", "body": int(ui.part.bodies.keys()[0]), "edges": [1], "radius": "1"})
+	ex({"cmd": "feature.add", "type": "fillet", "body": int(ui.part.bodies.keys()[0]), "edges": [1], "radius": "0.5"})
 	await solid("the fillet")
 	for f: Dictionary in st()["features"]:
 		for k: String in ui.SIZES:

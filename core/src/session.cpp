@@ -1155,6 +1155,7 @@ bool sameCon(const Constraint& a, const Constraint& b) {
 static bool openEnd(const Sketch& s) {
     struct Tip { V2 p; int geo; }; std::vector<Tip> ends; bool any = false;
     for (auto& g : s.geos) {
+        if (!g.outline.empty()) { any = true; continue; }   // The letters of a text are closed.
         if (g.construction || g.type == Geo::Point) continue;
         any = true; if (g.type == Geo::Circle || g.type == Geo::Ellipse || (g.type == Geo::Spline && g.pts.empty())) continue;
         V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
