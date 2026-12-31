@@ -46,8 +46,9 @@ TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connecte
 std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed);
 TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, double to);
 // Extrudes along +d or -d until the flat face "target" stops it. The plane of the face can be inclined.
-TopoDS_Shape extrudeTo(const TopoDS_Shape& face, const gp_Dir& d, const FaceInfo& target);
-TopoDS_Shape revolve(const TopoDS_Shape& face, const gp_Ax1& axis, double deg);
+// The solid between the sketch and a flat face. "gap" is the distance that stays before the face. "end" gets the signed distance along d.
+TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t, double gap = 0, double* end = nullptr);
+TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double degrees, double back = 0);   // "back" is a second angle in the opposite direction.
 TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path);
 TopoDS_Shape loft(const TopoDS_Shape& faceA, const TopoDS_Shape& faceB);
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'

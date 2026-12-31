@@ -6,6 +6,8 @@ The newest version is first. No version has had a test in a headset.
 
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
+- New in the core, the interface comes later:
+  - Pad, Pocket, Revolve and Groove in two directions, with a size for each. An end at a face can keep a distance from it (#228).
 - Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
 - Correction: a boolean uses the divided faces if the join of these faces gives a face that is not correct.
 - Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
