@@ -100,11 +100,11 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.add` | `kind`, `points`, `refs` (optional, one Ref or null for each point), `radius`, `sides`, `construction` | `ids` |
 | `sketch.delete` | `ids` | |
 | `sketch.construction` | `ids`, `on` | |
-| `sketch.trim` | `geo`, `point` | A circle becomes an arc with the same id. If the curve has copies (mirror, round pattern), the full curve stays as a guide line. |
+| `sketch.trim` | `geo`, `point` | A circle becomes an arc with the same id. If the curve has copies (mirror, round pattern), the full curve stays as a guide line. A horizontal line keeps its `distance_y`, and a vertical line keeps its `distance_x`. |
 | `sketch.fillet` | `a`, `b` (line ids), `radius` (expr) | `ids`. The arc gets a `radius` constraint. A guide point at the old corner keeps the constraints and the dimensions. |
 | `sketch.mirror` | `ids`, `axis` (Ref) | `ids`. A point on the mirror line is connected to its copy. A curve that is its own copy gives no new curve. |
 | `sketch.polar` | `ids`, `center` (`[x, y]`), `count`, `angle` (360 if you do not give it) | `ids`. Each copy follows its initial curve with one `rotated` constraint. If there is no point at the center, the core adds a locked guide point. |
-| `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids`. Each copy gets the distance as a dimension, if the dimension is not redundant. |
+| `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids`. Each copy gets the distance as a dimension, if the dimension is not redundant. Where the initial curves are `tangent`, the copies are also `tangent`. |
 | `sketch.project` | `body`, `edges` or `corners` (or both), `solid` (optional) | `ids`. Copies model edges and corners into the sketch. `corners` is an Array of `[x, y, z]`. The core uses the corner of the body that is nearest to each point. A corner becomes a point. They are locked. They follow later changes of the model. The edge must be in the solid before the sketch in the history. If not, the command gives an error. |
 | `sketch.text` | `geo`, `text`, `outline` | Changes the letters of a text. The base line and its constraints stay. |
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |

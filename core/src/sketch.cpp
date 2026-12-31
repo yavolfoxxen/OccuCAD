@@ -1152,8 +1152,12 @@ bool Sketch::trim(int id, V2 p, Wish* wish) {
         return true;
     }
     if (o.type == Geo::Line && o.extBody && !o.cut) geo(id)->pts = {o.at(Start), o.at(End)};
+    auto level = [&](Con t) { return std::any_of(cons.begin(), cons.end(), [&](const Constraint& c) { return c.type == t && c.a.geo == id && !c.b.geo; }); };
+    const bool flat = level(Con::Horizontal), up = level(Con::Vertical);
     auto dropAt = [&](int pos) {
         cons.erase(std::remove_if(cons.begin(), cons.end(), [&](const Constraint& c) {
+            // The height of a horizontal line is the same at the new end.
+            if (c.b.geo && c.a.geo != c.b.geo && ((c.type == Con::DistanceY && flat) || (c.type == Con::DistanceX && up))) return false;
             for (Ref r : {c.a, c.b, c.c}) if (r.geo == id && r.pos == pos) return true;
             if (c.type == Con::Equal && o.type == Geo::Line) return c.a.geo == id || c.b.geo == id;   // The line has a different length now.
             return c.a.geo == id && !c.b.geo && (c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY);
@@ -1402,15 +1406,24 @@ std::vector<int> Sketch::offset(const std::vector<int>& ids, double d, const std
             if (dist(e, f) < 1e-6) p = e; else if (!meet(mv[i], mv[j], old, p)) return {};
             setEnd(mv[i], ch[i].rev ? Start : End, p); setEnd(mv[j], ch[j].rev ? End : Start, p);
         }
-        std::vector<int> made;
+        std::vector<int> made; std::vector<bool> turns(n);
         for (size_t i = 0; i < n; ++i) {   // A curve that changes its direction is too small for this offset.
             if (mv[i].type == Geo::Line && (mv[i].v[2] - mv[i].v[0]) * (ch[i].g.v[2] - ch[i].g.v[0]) + (mv[i].v[3] - mv[i].v[1]) * (ch[i].g.v[3] - ch[i].g.v[1]) <= 0) return {};
             mv[i].id = nextId++; mv[i].construction = false; geos.push_back(mv[i]); made.push_back(mv[i].id);
-            if (mv[i].type == Geo::Line) addConstraint(Con::Parallel, {ch[i].g.id, Edge}, {mv[i].id, Edge});
-            else addConstraint(Con::Coincident, {ch[i].g.id, Center}, {mv[i].id, Center});
-            size({mv[i].id, mv[i].type == Geo::Line ? (int)Start : (int)Edge}, ch[i].g.id);
+            if (mv[i].type != Geo::Line) { addConstraint(Con::Coincident, {ch[i].g.id, Center}, {mv[i].id, Center}); size({mv[i].id, Edge}, ch[i].g.id); }
         }
-        for (size_t i = 0; i + (closed ? 0 : 1) < n; ++i) { size_t j = (i + 1) % n; addConstraint(Con::Coincident, {made[i], ch[i].rev ? Start : End}, {made[j], ch[j].rev ? End : Start}); }
+        for (size_t i = 0; i + (closed ? 0 : 1) < n; ++i) {
+            const size_t j = (i + 1) % n; const int e = ch[i].rev ? Start : End, f = ch[j].rev ? End : Start;
+            // Two curves that touch smoothly need "tangent". With "coincident", the solver cannot calculate this position.
+            const Ref a{ch[i].g.id, e}, b{ch[j].g.id, f}; auto same = [](Ref x, Ref y) { return x.geo == y.geo && x.pos == y.pos; };
+            const bool smooth = std::any_of(cons.begin(), cons.end(), [&](const Constraint& c) { return c.type == Con::Tangent && ((same(c.a, a) && same(c.b, b)) || (same(c.a, b) && same(c.b, a))); });
+            if (smooth) turns[i] = turns[j] = true;
+            addConstraint(smooth ? Con::Tangent : Con::Coincident, {made[i], e}, {made[j], f});
+        }
+        for (size_t i = 0; i < n; ++i) if (mv[i].type == Geo::Line) {   // With "tangent", the direction of the line is possibly redundant.
+            if (turns[i] && wish) wish->push_back(wished(Con::Parallel, {ch[i].g.id, Edge}, {made[i], Edge})); else addConstraint(Con::Parallel, {ch[i].g.id, Edge}, {made[i], Edge});
+            size({made[i], Start}, ch[i].g.id);
+        }
         out.insert(out.end(), made.begin(), made.end());
     }
     return out;
