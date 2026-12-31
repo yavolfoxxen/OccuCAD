@@ -71,8 +71,12 @@ static void checkIges(const std::string& d) {
 std::string extensionOf(const std::string& p) { size_t i = p.find_last_of("./"); std::string e = i == std::string::npos || p[i] == '/' ? "" : p.substr(i + 1); for (auto& c : e) c = (char)std::tolower((unsigned char)c); return e == "stp" ? "step" : e == "igs" ? "iges" : e == "brp" ? "brep" : e; }
 std::string readFile(const std::string& p) { std::ifstream f(p, std::ios::binary | std::ios::ate); if (!f || f.tellg() < 0) fail("The app cannot read the file"); if (f.tellg() > (200 << 20)) fail("The file is too large"); std::string s((size_t)f.tellg(), 0); f.seekg(0); f.read(s.data(), (std::streamsize)s.size()); if (!f) fail("The app cannot read the file"); return s; }
 void writeFile(const std::string& p, const std::string& d) { std::ofstream f(p, std::ios::binary); f.write(d.data(), (std::streamsize)d.size()); f.flush(); if (!f) fail("The app cannot write the file"); }
+std::string escaped(const std::string& s, bool json) {
+    std::string o; for (char c : s) { if ((unsigned char)c < 32) o += ' '; else if (json) { if (c == '"' || c == '\\') o += '\\'; o += c; } else if (c == '&') o += "&amp;"; else if (c == '<') o += "&lt;"; else if (c == '>') o += "&gt;"; else if (c == '"') o += "&quot;"; else o += c; }
+    return o;
+}
 bool canImport(const std::string& e) {
-    static const std::set<std::string> k = {"stl", "obj", "ply", "3mf", "brep",
+    static const std::set<std::string> k = {"stl", "obj", "ply", "3mf", "brep", "vrcad",
 #ifdef VRCAD_STEP
         "step",
 #endif
@@ -94,6 +98,7 @@ TopoDS_Shape readSolids(const std::string& path) {
     const std::string e = extensionOf(path);
     try {
         if (e == "stl" || e == "obj" || e == "ply" || e == "3mf") { std::vector<TopoDS_Shape> v; for (auto& m : readMesh(readFile(path), e)) v.push_back(meshSolid(m)); return compound(v); }
+        if (e == "vrcad") return readPart(path);
         if (e == "brep") { return solidsOf(readBrep(readFile(path))); }
         readFile(path);   // Checks the size and the access.
 #ifdef VRCAD_STEP
@@ -111,13 +116,13 @@ TopoDS_Shape readSolids(const std::string& path) {
     } catch (const Standard_Failure&) { fail("The app cannot read this file"); } catch (const std::exception&) { fail("The app cannot read this file"); }
     fail("The app cannot import this type of file");
 }
-void writeSolids(const Named& v, const std::string& f, const std::string& path) {
+void writeSolids(const Named& v, const std::string& f, const std::string& path, const Colors& colors) {
     bool ok = true;
     try {
         if (f == "stl") { std::vector<TopoDS_Shape> all; for (auto& x : v) all.push_back(x.second); ok = writeStl(compound(all), path, 0.02); }
-        else if (f == "step") ok = writeStep(v, path);
-        else if (f == "3mf") ok = write3mf(v, path, 0.02);
-        else if (f == "obj" || f == "ply" || f == "glb") writeMesh(v, f, path);
+        else if (f == "step") ok = writeStep(v, path, colors);
+        else if (f == "3mf") ok = write3mf(v, path, 0.02, colors);
+        else if (f == "obj" || f == "ply" || f == "glb") writeMesh(v, f, path, colors);
         else if (f == "brep") { std::vector<TopoDS_Shape> all; for (auto& x : v) all.push_back(x.second); std::ostringstream o; BRepTools::Write(compound(all), o, false, false, TopTools_FormatVersion_CURRENT); writeFile(path, o.str()); }
 #ifdef VRCAD_IGES
         else if (f == "iges") { IGESControl_Controller::Init(); IGESControl_Writer w("MM", 1); for (auto& x : v) w.AddShape(x.second); w.ComputeModel(); ok = w.Write(path.c_str()); }
