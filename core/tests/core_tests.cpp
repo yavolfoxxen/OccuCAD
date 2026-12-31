@@ -2024,6 +2024,14 @@ static void sketchCopies() {   // Issue 200: extend, line pattern, copy and turn
     ok(s, {{"cmd", "sketch.turn"}, {"ids", {a}}, {"center", {0, 0}}, {"angle", "45"}}); good(); CHECK(count("coincident") == 1); is(a, 2, std::sqrt(50), std::sqrt(50)); is(b, 1, 10, 0); is(d, 1, 0, 0);
     ok(s, {{"cmd", "undo"}}); CHECK(count("coincident") == 2 && s.state()["redo_name"] == "Turn");
 }
+static void draftBesideSurface() {   // An edge that is parallel to the new surface stopped the program in OpenCASCADE. See scripts/patches/occt-parallel-draft.patch.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "text"}, {"points", {{-13.558, 0}, {10, -35}}}, {"text", "D"}, {"outline", {{{0, 0}, {1, 0}, {1, 0.5}, {0, 0.5}}, {{0.25, 0.125}, {0.75, 0.125}, {0.5, 0.6, 0.25, 0.375}}}}}); ok(s, {{"cmd", "sketch.close"}});
+    const int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "-4"}})["feature"];
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "12"}, {"z", "12"}, {"at", {-1, -19, 0}}, {"op", "add"}}); noErrors(s); const double v = vol(s);
+    for (int face = 1; face <= 8; ++face) { s.exec({{"cmd", "feature.add"}, {"type", "draft"}, {"body", b}, {"faces", {face}}, {"angle", "3.5"}}); s.wait(); ok(s, {{"cmd", "undo"}}); }
+    noErrors(s); NEAR(vol(s), v, 1e-6);
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -2064,7 +2072,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"wishes", wishes},
         {"splines", splines},
         {"ellipses", ellipses},
-        {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
+        {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"draft beside a surface", draftBesideSurface}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},

@@ -9,7 +9,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
 | [FreeCAD](https://github.com/FreeCAD/FreeCAD) | 26.3 | LGPL-2.1-or-later | The sketch solver `planegcs` (11 files) and `boost_graph_adjacency_list.hpp` | Obey the LGPL steps in `LICENSE_RULES.md`. Keep the notices of Konstantinos Poulios and Victor Titov. |
-| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, and STEP, IGES and BREP files, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. We change two files (2026-12-31): `scripts/patches/occt-empty-curve.patch` and `occt-empty-shape.patch` give an error for an empty curve or an empty shape. The license of the patches is the same as for OpenCASCADE. |
+| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, and STEP, IGES and BREP files, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. We change three files (2026-12-31): `scripts/patches/occt-empty-curve.patch`, `occt-empty-shape.patch` and `occt-parallel-draft.patch` give an error for an empty curve, an empty shape, or a draft beside a parallel edge. The license of the patches is the same as for OpenCASCADE. |
 | Delabella (in OpenCASCADE) | in 7.9.3 | MIT | A part of the OpenCASCADE library. The app does not use it. | Include the notice. |
 | [earcut.hpp](https://github.com/mapbox/earcut.hpp) | 2.2.4 | ISC | Triangles for flat faces (`third_party/earcut/`, one file, no change) | Include the notice (`app/licenses/earcut-ISC.txt`). |
 | [Eigen](https://gitlab.com/libeigen/eigen) | 3.4.0 | MPL-2.0. Some files are BSD, MINPACK or LGPL. | Matrix calculations for the solver | Include the notices. Tell the user where the source is. Set `EIGEN_MPL2_ONLY` in the build. |
@@ -27,7 +27,7 @@ The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Ske
 
 `CMakeLists.txt` includes `third_party/shims/small_qr.h` before `GCS.cpp`. This stops the start of a thread for a small sketch. The FreeCAD file does not change.
 
-**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` are the same as the files in the FreeCAD tag 26.3.
+**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` were the same as the files in the FreeCAD tag 26.3. After that check, we changed `GCS.cpp` in two functions. [DESIGN.md](../DESIGN.md) gives the changes.
 
 **Note A: the official Godot OpenXR Vendors binary.** The build script of that project gets preview headers from the Meta OpenXR SDK. The release contains the file `LICENSE-SDK`, which refers to the Meta SDK license. That license is not a FOSS license. [Section 1.2.8](https://developers.meta.com/horizon/licenses/oculussdk/) does not let you put the SDK below an open source license.
 - The plug-in is a separate `.so` file, and the license lets you distribute it in an app for Meta headsets. Thus we found no conflict with the LGPL parts.
