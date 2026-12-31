@@ -54,7 +54,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **One plane for all faces of a sketch.** Each edge keeps its 2D curve on this plane. If not, OpenCASCADE calculates that curve again for each test.
 - **Loops over many triangles or edges are in C++**, not in GDScript.
 - **The worker thread prepares the pointer search.** It makes a tree of boxes around the triangles of each solid (`core/src/pick.cpp`). `pick_ray` uses this tree. Before, the main thread made a `TriangleMesh` for each new solid, and the picture stopped for that time.
-- **Triangles with the Delabella method.** For the same number of triangles, this method of OpenCASCADE uses a third of the time of the default method. It makes no triangles for some surfaces, for example the side of an ellipse solid. Thus `tessellate` uses it only for planes, cylinders, cones, spheres and rings. The default method does the other faces.
+- **No Delabella method for the triangles.** On a PC, this method of OpenCASCADE uses a third of the time of the default method. But it calculates with `long double`. An ARM64 processor has no such numbers, so software calculates them, and that is slow. Also, the method stopped the app on ARM64 for a box with changed fillets. Thus `tessellate` uses the default method. A measurement on a PC is not sufficient for such a change: run the ARM tests also.
 - **One command for the features of all faces.** `face_features` goes through the history one time. `face_info` for each face was slow for a solid with many faces.
 - **One body in memory for the search for faces and edges.** `refs.cpp` keeps the data of the last body of each thread. Many calls for one body read its faces and edges one time.
 

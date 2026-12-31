@@ -742,20 +742,9 @@ double diagonal(const TopoDS_Shape& s) { Vec3 a, b; bounds(s, a, b); return std:
 double volume(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); }
 Mesh tessellate(const TopoDS_Shape& s, double defl) {
     return guard("Display", [&] {
-        // The Delabella method of OpenCASCADE gives the same number of triangles as the default method in a third of the time.
-        // But it makes no triangles for some surfaces, for example the side of an ellipse solid. Thus it does only the simple surfaces.
-        // The default method then does all faces that have no triangles. It uses the points that are already on the edges.
+        // Do not use the Delabella method. It is fast on a PC, but it stopped the app on ARM64 (docs/DESIGN.md).
         IMeshTools_Parameters par; par.Deflection = defl; par.Angle = 0.35; par.InParallel = true;
-        {
-            TopoDS_Compound simple; BRep_Builder b; b.MakeCompound(simple); bool any = false, other = false;
-            for (TopExp_Explorer e(s, TopAbs_FACE); e.More(); e.Next()) {
-                const GeomAbs_SurfaceType t = BRepAdaptor_Surface(TopoDS::Face(e.Current()), false).GetType();
-                if (t == GeomAbs_Plane || t == GeomAbs_Cylinder || t == GeomAbs_Cone || t == GeomAbs_Sphere || t == GeomAbs_Torus) { b.Add(simple, e.Current()); any = true; } else other = true;
-            }
-            IMeshTools_Parameters fast = par; fast.MeshAlgo = IMeshTools_MeshAlgoType_Delabella;
-            if (any) BRepMesh_IncrementalMesh first(simple, fast);
-            if (other || !any) BRepMesh_IncrementalMesh rest(s, par);
-        }
+        BRepMesh_IncrementalMesh mesh(s, par);
         Mesh m;
         TopTools_IndexedMapOfShape faces; TopExp::MapShapes(s, TopAbs_FACE, faces);
         TopTools_IndexedDataMapOfShapeListOfShape edges; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, edges);
