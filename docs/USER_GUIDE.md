@@ -360,6 +360,13 @@ To draw on a scan:
 
 The part file keeps the name of the scan, but not its points. Thus copy the two files together. When you open the part, the app also opens the scan. If you changed the scan, push "Save scan", so that the part uses the new file. "Remove" in the row of the scan removes the scan from the part, and does not delete its file. If you turn the scan or change its size, the sketches do not move with it.
 
+To see where the part and the scan are different:
+
+1. Make the part on the scan, as in the steps above. Then open the scan tools again.
+2. Open the wheel. Select "Scan", then "Compare with part". Each point gets a color. Green points are on the part. Yellow and pink points are outside. Blue points are inside.
+3. The display shows the usual difference and the largest difference. To see smaller differences, push "Color range" and type a smaller distance.
+4. Select "Compare with part" again to see the normal colors.
+
 If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
 
 While a scan is open, the wheel, the spoken words, X and Y are for the scan. [The list of tools](TOOLS.md#tools-for-a-scan) has all scan tools.

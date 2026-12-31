@@ -36,6 +36,13 @@ struct FitResult {
     double radius = 0, rms = 0, length = 0;
     size_t used = 0, given = 0;
 };
+struct Comparison {                // Distances to a solid. More than 0: outside.
+    size_t count = 0;
+    double outside = 0, inside = 0; // The largest and the smallest distance, and their positions
+    D3 outside_at, inside_at;
+    double usual = 0, mean = 0;    // The median of the absolute distances, and the mean of the distances
+    double range = 1;              // The distance with the full color
+};
 struct Tree;  // Search structure for near points.
 
 class Cloud {
@@ -77,6 +84,13 @@ public:
     // Measurement
     FitResult fit(const std::string& shape, double tolerance, Task& t) const;
     std::vector<V3> slice(D3 point, D3 normal, double thickness, size_t max_points) const;
+    // Three corners for each triangle, counterclockwise from outside. The display shows the distances as colors until the points move.
+    Comparison compare(const std::vector<V3>& triangles, Task& t);
+    void compareRange(double range);                                      // The distance with the full color
+    void compareOff();
+    bool compared() const { return !away_.empty(); }
+    double compareRange() const { return range_; }
+    Color shown(size_t i) const;                                          // The color on the display
     bool pick(D3 from, D3 dir, double angle, D3& hit) const;              // Nearest point in a narrow cone.
 
     // Undo. All changes between begin() and end() are one step.
@@ -127,10 +141,12 @@ private:
     std::vector<uint32_t> living() const;
     const Tree& tree(Task& t) const;
     void estimateSpacing();
+    void recolor();
     std::vector<uint32_t> chosen() const;                                 // Selected points, or all if none is selected.
 
     size_t alive_ = 0, selected_ = 0, at_ = 0;
-    double spacing_ = 1;
+    double spacing_ = 1, range_ = 1;
+    std::vector<float> away_;                                             // The distance of each point to the solid, or empty
     bool clip_ = false; D3 clip_p_, clip_n_;
     std::deque<Step> steps_;
     int depth_ = 0; Step open_;

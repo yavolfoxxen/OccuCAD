@@ -470,6 +470,52 @@ static void test_review() {
     few.grow({0, 0, 0}, 2, Mode::Replace, t); CHECK(few.selected() == 3);
 }
 
+// Distances to a cube with 20 mm sides. The correct value comes from a formula.
+static std::vector<V3> cube(float r, int n) {   // n x n squares on each side
+    std::vector<V3> out;
+    for (int side = 0; side < 6; ++side) for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) {
+        const auto at = [&](int a, int b) { const float u = -r + 2 * r * float(a) / float(n), v = -r + 2 * r * float(b) / float(n), w = side % 2 ? r : -r; const float x = side % 2 ? u : v, y = side % 2 ? v : u; return side / 2 == 0 ? V3{w, x, y} : side / 2 == 1 ? V3{y, w, x} : V3{x, y, w}; };
+        for (const V3& p : {at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1)}) out.push_back(p);
+    }
+    return out;
+}
+static void test_compare() {
+    Task t; t.threads = 4;
+    std::mt19937 r(3);
+    std::uniform_real_distribution<float> u(-16, 16);
+    std::vector<V3> p;
+    for (int i = 0; i < 20000; ++i) p.push_back({u(r), u(r), u(r)});
+    for (float k : {10.f, 10.5f, 9.5f}) { p.push_back({k, k, k}); p.push_back({k, k, 0}); p.push_back({k, 0, 0}); }   // Corners, edges and faces
+    const auto exact = [](const V3& q) {
+        const double x = std::fabs(q.x) - 10, y = std::fabs(q.y) - 10, z = std::fabs(q.z) - 10, a = std::max(x, 0.0), b = std::max(y, 0.0), c = std::max(z, 0.0);
+        return std::sqrt(a * a + b * b + c * c) + std::min(0.0, std::max({x, y, z}));
+    };
+    const auto color = [](double d) { Cloud e; Task k; e.set({{float(10 + d), 0, 0}, {0, 0, 0}}, {}, k); e.compare(cube(10, 1), k); e.compareRange(1); return e.shown(e.pos[0].x > 5 ? 0 : 1); };
+    for (int n : {1, 9}) {
+        Cloud c;
+        c.set(p, {}, t);
+        const Comparison m = c.compare(cube(10, n), t);
+        double hi = -99, lo = 99, sum = 0;
+        for (const V3& q : c.pos) { const double d = exact(q); hi = std::max(hi, d); lo = std::min(lo, d); sum += d; }
+        CHECK(m.count == p.size()); CHECK(close(m.outside, hi, 1e-4)); CHECK(close(m.inside, lo, 1e-4)); CHECK(close(m.mean, sum / double(p.size()), 1e-3));
+        CHECK(close(exact(m.outside_at.f()), hi, 1e-4)); CHECK(close(exact(m.inside_at.f()), lo, 1e-4)); CHECK(m.range == 5 || m.range == 10);
+        c.compareRange(4);
+        int bad = 0;   // The color tells the side and the size of each distance.
+        for (size_t i = 0; i < c.size(); ++i) { const double d = exact(c.pos[i]); const Color s = c.shown(i); if (d > 0.1 && !(s.r > 60 && s.r > s.b - 21)) ++bad; if (d < -0.1 && !(s.b > 80 && s.r <= 60)) ++bad; }
+        CHECK(bad == 0);
+        c.half({0, 0, 0}, {1, 0, 0}, Mode::Replace); c.erase(); CHECK(c.compared()); CHECK(c.undo()); CHECK(c.compared());
+        c.setUnit("cm"); CHECK(!c.compared()); CHECK(c.shown(0).r == c.rgb[0].r);   // The points moved.
+        c.compare(cube(10, n), t); c.smooth(3, t); CHECK(!c.compared());
+        c.compareOff();
+        bool refused = false;
+        try { c.compareRange(1); } catch (const Error&) { refused = true; }
+        CHECK(refused); refused = false;
+        try { c.compare({{0, 0, 0}, {1, 0, 0}, {2, 0, 0}}, t); } catch (const Error&) { refused = true; }   // No area
+        CHECK(refused);
+    }
+    CHECK(color(0).g == 200 && color(0).r == 60); CHECK(color(3).r == 235); CHECK(color(-3).b == 255);
+}
+
 int main(int n, char** a) {
     if (n > 1) {
         for (int i = 1; i < n; ++i) try { show(a[i]); } catch (const Error& e) { std::printf("%s\n  ERROR: %s\n", a[i], e.what()); }
@@ -478,7 +524,7 @@ int main(int n, char** a) {
     char d[] = "/tmp/cloud_testsXXXXXX";
     if (!mkdtemp(d)) return 1;
     dir = std::string(d) + "/";
-    try { test_filters(); test_select(); test_fit(); test_change(); test_files(); test_review(); }
+    try { test_filters(); test_select(); test_fit(); test_change(); test_files(); test_review(); test_compare(); }
     catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
     std::printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;

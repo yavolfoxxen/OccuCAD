@@ -230,5 +230,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Sketch on plane | Makes a sketch on the plane that "Fit plane" found. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
 | Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
 | Ground points | Selects the points that a survey marks as ground. | Select > Ground points | "ground points" |
+| Compare with part | Colors each point by its distance from the part. Green: on the surface. Yellow and pink: outside. Light and dark blue: inside. Select it again to show the normal colors. | Scan > Compare with part | "compare with part", "compare", "compare with solid", "show differences" |
+| Color range | Changes the distance that has the full color. | Scan > Color range | "color range", "colour range" |
 | Save scan | Saves the scan in a new file with `_clean` in its name. The original file does not change. | Scan > Save scan | "save scan", "save" |
 | Close scan | Closes the scan and shows the part. | Scan > Close scan | "close scan", "close", "finish", "done" |

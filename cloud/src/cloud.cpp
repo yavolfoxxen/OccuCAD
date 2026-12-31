@@ -99,7 +99,7 @@ void Cloud::build(std::vector<uint8_t>* raw, Task& t) {
     selected_ = size_t(std::count(state.begin(), state.end(), uint8_t(kSelected)));
     dirty.assign(blocks.size(), kShapeChanged);
     steps_.clear(); at_ = 0; depth_ = 0; open_ = {}; clip_ = false;
-    tree_.reset();
+    tree_.reset(); away_.clear();
     estimateSpacing();
     t.at(0.85f);
     if (!has_color) { rgb.assign(n, {}); shade(t); }
@@ -331,6 +331,7 @@ void Cloud::swapStep(Step& s) {
     }
     if (!s.moved.empty()) {
         for (size_t i = 0; i < s.moved.size(); ++i) std::swap(pos[s.moved[i]], s.old_pos[i]);
+        compareOff();
         for (size_t b = 0; b < blocks.size(); ++b) boxes(b);
         tree_.reset();
     }
@@ -382,6 +383,7 @@ void Cloud::place(const Affine& a) {
     for (V3& p : pos) p = a(p).f();
     for (size_t b = 0; b < blocks.size(); ++b) boxes(b);
     spacing_ *= length(a.m[0]);
+    compareOff();
     clip_ = false;
     tree_.reset();
 }

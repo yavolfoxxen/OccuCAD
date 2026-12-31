@@ -54,6 +54,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `downsample` | `cell` | Keeps one point in each cube |
 | `smooth` | `radius` | Moves the points to a smooth surface |
 | `fit` | `shape` ("plane", "cylinder", "sphere"), `tolerance` | `point`, `direction`, `radius`, `length`, `rms`. It uses the selection, or all points. |
+| `compare` | `faces` (from `Mesh.get_faces()`) | Colors each point by its distance to these triangles. `outside`, `inside` (less than 0), `outside_at`, `inside_at`, `usual` (median), `mean`, `range` |
 | `level` | | Turns the scan. The selected plane becomes Z = 0. |
 | `test.make` | `count` | An artificial scan for tests. It ends as `load`. |
 
@@ -67,6 +68,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `select.half` | `point`, `normal`, `mode` | Selects one side of a plane |
 | `select.class` | `classes`, `mode` | Selects classes of a lidar file. 2 is the ground. |
 | `select.invert`, `select.clear` | | Changes the selection |
+| `compare.range`, `compare.off` | `range` | Changes the distance with the full color, or shows the normal colors |
 | `delete`, `keep` | | Deletes the selection, or all other points |
 | `transform` | `transform` | Moves, turns or scales the scan |
 | `unit` | `unit` | Changes the unit of the file, and thus the size |
@@ -75,7 +77,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `pick` | `from`, `direction`, `angle` | Gives the first point along a ray |
 | `bounds`, `classes` | | Gives the box of the scan, or the number of points in each class |
 
-`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `format`, `unit`, `unit_known`, `in_file`, `step`, `note` and `origin`. The signal `changed` tells you to read it again.
+`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `format`, `unit`, `unit_known`, `in_file`, `step`, `note`, `compared`, `range` and `origin`. The signal `changed` tells you to read it again.
 
 The properties `budget` (points on the display) and `point_scale` change the display. `set_brush(center, radius, color)` shows the sphere tool.
 
@@ -86,6 +88,7 @@ The properties `budget` (points on the display) and `point_scale` change the dis
 - The display shows 500 000 points at the same time. This number is an estimate. [Issue 37](https://github.com/yavolfoxxen/OccuCAD/issues/37) measures it.
 - "Clean" is for scans of objects. In an aerial lidar file it can also select trees. Examine the red points before you delete them.
 - A point that is very far from the scan does not stop the scan tools. "Clean" selects it. "Fewer points" keeps it.
+- "Compare with part" uses the triangles of the display. On a round face, they are a small distance from the exact surface. A movement of the scan removes the colors. The saved file has the normal colors.
 - The list of undo steps uses a maximum of 200 MB. Then the module removes the oldest steps.
 - The `.vrcad` file contains only the name, the unit and the origin of the scan (`scan.set` in [INTERFACE.md](INTERFACE.md)). The user must copy the scan file too.
 - A sketch shows a maximum of 6000 points of the scan. "Sketch on plane" makes a plane exactly parallel to a main plane if the angle is less than 0.5 degrees.

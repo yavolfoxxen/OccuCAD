@@ -27,6 +27,8 @@ const LIST := {
 	"scan_unit": {"label": "Change unit", "icon": [["l", 0.8,2.8, 7.2,2.8, 7.2,5.6, 0.8,5.6, 0.8,2.8], ["l", 2.4,2.8, 2.4,4.2], ["l", 4,2.8, 4,4.8], ["l", 5.6,2.8, 5.6,4.2]]},
 	"scan_variable": {"label": "Make variable", "icon": [["l", 1,2, 4,6.5], ["l", 4,2, 1,6.5], ["l", 5.4,3.6, 7.2,3.6], ["l", 5.4,5.2, 7.2,5.2]]},
 	"scan_ground": {"label": "Ground points", "icon": [["l", 0.8,6, 2.4,4.6, 4,5.6, 5.6,4, 7.2,5.2], ["l", 0.8,7.2, 7.2,7.2]]},
+	"scan_compare": {"label": "Compare with part", "icon": [["l", 1,6.6, 1,3, 4,1.4, 7,3, 7,6.6, 1,6.6], ["d", 1.8,2], ["d", 4,0.6], ["d", 6.2,2], ["d", 4,4.4]]},
+	"scan_range": {"label": "Color range", "icon": [["l", 0.8,3, 7.2,3, 7.2,5, 0.8,5, 0.8,3], ["l", 2.4,3, 2.4,5], ["l", 4,2.2, 4,5.8], ["l", 5.6,3, 5.6,5]]},
 	"scan_save": {"label": "Save scan", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"scan_close": {"label": "Close scan", "icon": [["l", 1,1, 1,7, 4.4,7], ["l", 1,1, 4.4,1], ["l", 3,4, 7,4], ["l", 5.6,2.6, 7,4, 5.6,5.4]]},
 }
@@ -35,7 +37,7 @@ const WHEEL_SCAN := [
 	["Clean", "scan_clean", ["scan_clean", "scan_groups", "scan_outliers", "scan_table", "scan_thin", "scan_smooth"]],
 	"scan_keep",
 	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_level", "scan_scale", "scan_unit", "scan_variable", "scan_sketch"]],
-	["Scan", "scan_save", ["scan_save", "scan_close"]],
+	["Scan", "scan_save", ["scan_save", "scan_compare", "scan_range", "scan_close"]],
 	"scan_cut",
 	"scan_delete",
 	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground"]],
@@ -43,10 +45,11 @@ const WHEEL_SCAN := [
 ## More words that a user can say in the scan mode.
 const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
 	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level",
+	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range",
 	"sketch": "scan_sketch", "new sketch": "scan_sketch",
 	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
 const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
-	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan"}
+	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan", "compare": "Compare the scan with the part"}
 const UNITS := ["mm", "cm", "m", "in", "ft"]
 const C_ADD := Color("ffb22e")
 const C_REMOVE := Color("6db6ff")
@@ -78,6 +81,7 @@ var _slow_from: Variant = null # Position of the hand at the start of the slow m
 var _from: Variant = null      # First corner of the box, or first point of a distance
 var _helper: MeshInstance3D    # Box, plane, cylinder or ball
 var _fit := {}
+var _diff := {}                # The result of the last comparison with the part
 var _before := {}              # The scan before the load that operates now: {file, saved, active, shown}
 var _slice: MeshInstance3D     # The points in `near`
 var _slice_for: Variant = null # Plane of `near`, or null
@@ -279,6 +283,9 @@ func _sketch() -> void:
 func close() -> void:
 	if state.get("busy", false):
 		node.call("exec", {"cmd": "cancel"})
+	elif state.get("compared", false):   # The part can change now.
+		node.call("exec", {"cmd": "compare.off"})
+		_read()
 	active = false
 	_forget()
 	_end_stroke()
@@ -342,6 +349,10 @@ func can(id: String) -> bool:
 	match id:
 		"scan_delete", "scan_keep", "scan_clear":
 			return n > 0
+		"scan_compare":
+			return state.get("compared", false) or not ui.part.bodies.is_empty()
+		"scan_range":
+			return state.get("compared", false)
 		"scan_ground":
 			return state.get("has_classes", false)
 		"scan_variable":
@@ -406,6 +417,13 @@ func action(id: String) -> void:
 			_sketch()
 		"scan_level":
 			_exec({"cmd": "level"})
+		"scan_compare":
+			if state.get("compared", false):
+				_exec({"cmd": "compare.off"})
+			else:
+				_compare()
+		"scan_range":
+			_ask("Difference with the full color", _text(float(state["range"])), func(v: float) -> void: _exec({"cmd": "compare.range", "range": v}))
 		"scan_unit":
 			var u: String = UNITS[(UNITS.find(state.get("unit", "mm")) + 1) % UNITS.size()]
 			if _exec({"cmd": "unit", "unit": u}).get("ok", false):
@@ -427,6 +445,17 @@ func action(id: String) -> void:
 				_saved = true
 				_sure = false
 				close()
+
+## Colors the points by their distance from the solids of the part.
+func _compare() -> void:
+	var faces := PackedVector3Array()
+	for b: Dictionary in ui.part.bodies.values():
+		if b.get("solid", false):
+			faces.append_array((b["mesh"] as Mesh).get_faces())
+	if faces.is_empty():
+		ui.toast("Make a solid first. Then compare it with the scan.", true)
+		return
+	_exec({"cmd": "compare", "faces": faces})
 
 ## Never changes the original file: part.ply, part_clean.ply, part_clean_2.ply
 func _free_name() -> String:
@@ -501,6 +530,9 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 			ui.toast("The bottom of the scan is now at Z = 0." + _stay())
 		"fit":
 			_show_fit(r)
+		"compare":
+			_diff = r
+			ui.toast("Usual difference: %s mm. Largest: %s mm outside, %s mm inside." % [_text(r["usual"]), _text(maxf(0.0, r["outside"])), _text(maxf(0.0, -float(r["inside"])))])
 
 func _show_fit(r: Dictionary) -> void:
 	_fit = r
@@ -728,6 +760,9 @@ func prompt() -> String:
 	var n: int = state.get("selected", 0)
 	if n > 0:
 		return "%s of %s points selected. A: %s." % [_many(n), _many(state["alive"]), "add" if remove else "remove"]
+	if state.get("compared", false):
+		var k := _text(state["range"])
+		return "Green: on the part. Pink: %s mm outside. Blue: %s mm inside. Largest: %s and %s mm." % [k, k, _text(maxf(0.0, _diff.get("outside", 0.0))), _text(maxf(0.0, -float(_diff.get("inside", 0.0))))]
 	return "Hold the trigger and move the sphere through bad points. Or select Clean."
 
 func suggestions() -> Array[String]:
@@ -739,6 +774,8 @@ func suggestions() -> Array[String]:
 	elif state.get("selected", 0) > 0:
 		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder"])
 	else:
+		if state.get("compared", false):
+			out.append_array(["scan_compare", "scan_range"])
 		out.append_array(["scan_clean", "scan_table", "scan_box", "scan_cut", "scan_level", "scan_save", "scan_close"])
 	return out.filter(func(t: String) -> bool: return can(t))
 

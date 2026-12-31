@@ -149,6 +149,18 @@ Dictionary VrCloud::exec(const Dictionary& c) {
         if (cmd == "downsample") { const double q = num("cell", 0); return slow([=](Cloud& a, Task& t) { return a.downsample(q, t); }); }
         if (cmd == "smooth") { const double q = num("radius", 0); return slow([=](Cloud& a, Task& t) { a.smooth(q, t); return a.alive(); }); }
         if (cmd == "select.grow") { const D3 p = d3(c.get("point", Vector3())); const double q = num("distance", 0); const Mode m = modeOf(c, "add"); return slow([=](Cloud& a, Task& t) { a.grow(p, q, m, t); return a.selected(); }); }
+        if (cmd == "compare") {        // Godot has the corners of a triangle in the opposite sequence.
+            const PackedVector3Array f = c.get("faces", PackedVector3Array());
+            std::vector<V3> p(size_t(f.size()));
+            for (int64_t i = 0; i < f.size(); ++i) { const int64_t j = i % 3 == 1 ? i + 1 : i % 3 == 2 ? i - 1 : i; const Vector3 v = f[std::min(j, int64_t(f.size()) - 1)]; p[size_t(i)] = {float(v.x), float(v.y), float(v.z)}; }
+            return start(cmd, [p = std::move(p)](Cloud& a, Task& t) {
+                const occucloud::Comparison r = a.compare(p, t);
+                Dictionary d = found(r.count);
+                d["outside"] = r.outside; d["inside"] = r.inside; d["outside_at"] = v3(r.outside_at); d["inside_at"] = v3(r.inside_at);
+                d["usual"] = r.usual; d["mean"] = r.mean; d["range"] = r.range;
+                return d;
+            });
+        }
         if (cmd == "level") return start(cmd, [](Cloud& a, Task& t) { return fitted(a.level(t)); });
         if (cmd == "fit") { const std::string s = String(c.get("shape", "plane")).utf8().get_data(); const double q = num("tolerance", 0); return start(cmd, [=](Cloud& a, Task& t) { return fitted(a.fit(s, q, t)); }); }
 
@@ -156,6 +168,8 @@ Dictionary VrCloud::exec(const Dictionary& c) {
         changed_ = true;
         if (cmd == "group.begin") { cloud_.begin(); return good(); }
         if (cmd == "group.end") { cloud_.end(); return good(); }
+        if (cmd == "compare.range") { cloud_.compareRange(num("range", 0)); return good(); }
+        if (cmd == "compare.off") { cloud_.compareOff(); return good(); }
         if (cmd == "undo") return cloud_.undo() ? good() : fail("There is no step to undo.");
         if (cmd == "redo") return cloud_.redo() ? good() : fail("There is no step to do again.");
         if (cmd == "select.sphere") {
@@ -236,6 +250,7 @@ Dictionary VrCloud::get_state() const {
     d["spacing"] = cloud_.spacing(); d["color"] = cloud_.has_color; d["has_classes"] = !cloud_.cls.empty(); d["clip"] = clip_;
     d["format"] = text(cloud_.info.format); d["unit"] = text(cloud_.info.unit); d["unit_known"] = cloud_.info.unit_known;
     d["in_file"] = int64_t(cloud_.info.in_file); d["step"] = int64_t(cloud_.info.step); d["note"] = text(cloud_.info.note);
+    d["compared"] = cloud_.compared(); d["range"] = cloud_.compareRange();
     Array o;                  // An Array keeps 64-bit numbers. A Vector3 does not.
     o.push_back(cloud_.origin.x); o.push_back(cloud_.origin.y); o.push_back(cloud_.origin.z);
     d["origin"] = o;
@@ -272,7 +287,7 @@ PackedByteArray VrCloud::colors(const View& v, const Level& l) const {
     uint8_t* w = a.ptrw();
     for (uint32_t i = 0; i < l.count; ++i, w += 4) {
         const uint32_t k = v.shown[l.first + i];
-        const occucloud::Color c = cloud_.rgb[k];
+        const occucloud::Color c = cloud_.shown(k);
         const uint8_t s = cloud_.state[k];
         w[0] = c.r; w[1] = c.g; w[2] = c.b;
         w[3] = s & occucloud::kDeleted ? 0 : s & occucloud::kSelected ? 128 : 255;
