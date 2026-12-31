@@ -936,6 +936,78 @@ static void cache() {   // state() keeps the data of sketches that did not chang
     CHECK(all["geos"] == g); CHECK(all["constraints"] == c); json head = sketchHead(a[k]); for (auto& [n, x] : head.items()) CHECK(all[n] == x); CHECK(all.size() == head.size() + 2);
     Geometry u = a[k].sketch->geos[0], w = u; CHECK(sameGeo(u, w)); w.v[0] += 1; CHECK(!sameGeo(u, w)); w = u; w.construction = true; CHECK(!sameGeo(u, w));
 }
+static void featureCache() {   // Issue 141: keep independent results after an earlier change.
+    Document d;
+    auto box = [&](int id, double x, int size) {
+        Feature f; f.id = id; f.name = "Box"; f.type = "box";
+        f.p = {{"op", "new"}, {"x", size}, {"y", size}, {"z", size}, {"at", {x, 0, 0}}}; d.features.push_back(f);
+    };
+    auto boolean = [&](int id, int a, int b, bool keep) {
+        Feature f; f.id = id; f.name = "Boolean"; f.type = "boolean";
+        f.p = {{"op", "cut"}, {"body", a}, {"body2", b}, {"keep", keep}}; d.features.push_back(f);
+    };
+    box(1, 0, 10); box(2, 100, 10); box(3, 105, 5); boolean(4, 2, 3, false);
+    box(5, 200, 10); box(6, 205, 5); boolean(7, 5, 6, true);
+    boolean(8, 1, 2, true);
+    Evaluator e; auto first = e.run(d); CHECK(first.errors.empty()); CHECK(first.cached == 0);
+    d.features[0].p["x"] = 20;
+    auto changed = e.run(d); CHECK(changed.errors.empty()); CHECK(changed.cached == 6);
+    CHECK(changed.steps[3].second.at(2).IsEqual(first.steps[3].second.at(2)));
+    CHECK(changed.steps[6].second.at(5).IsEqual(first.steps[6].second.at(5)));
+    CHECK(!changed.steps[7].second.at(1).IsEqual(first.steps[7].second.at(1)));
+    CHECK(!changed.bodies.count(3)); CHECK(changed.bodies.count(6));
+    NEAR(volume(changed.bodies.at(1).shape), 2000, 1e-6);
+    auto fresh = Evaluator().run(d); CHECK(fresh.errors == changed.errors);
+    for (auto& [id, b] : fresh.bodies) NEAR(volume(changed.bodies.at(id).shape), volume(b.shape), 1e-6);
+    d.features[1].p["x"] = 12;
+    auto dependent = e.run(d); CHECK(dependent.errors.empty()); CHECK(dependent.cached == 5);
+    CHECK(!dependent.steps[3].second.at(2).IsEqual(changed.steps[3].second.at(2)));
+    fresh = Evaluator().run(d); for (auto& [id, b] : fresh.bodies) NEAR(volume(dependent.bodies.at(id).shape), volume(b.shape), 1e-6);
+    d.features[2].suppressed = true;
+    auto missing = e.run(d); CHECK(missing.errors.count(4)); CHECK(!missing.bodies.count(3));
+    d.features[2].suppressed = false;
+    auto restored = e.run(d); CHECK(restored.errors.empty()); CHECK(!restored.bodies.count(3));
+    d.marker = 2; e.run(d); d.marker = 0; CHECK(e.run(d).cached == 8);
+    std::atomic<uint64_t> newest{2}; e.run(d, &newest, 1);
+    auto afterStop = e.run(d); CHECK(afterStop.errors.empty()); CHECK(afterStop.cached == 0);
+
+    d.features.clear();
+    box(1, 0, 10); box(2, 20, 10); box(3, 40, 10);
+    boolean(4, 0, 1, true);
+    Evaluator select; auto before = select.run(d); CHECK(before.errors.empty());
+    d.features[2].suppressed = true;
+    auto after = select.run(d); CHECK(after.errors.empty());
+    CHECK(!after.bodies.count(3)); CHECK(after.bodies.count(2));
+    fresh = Evaluator().run(d); CHECK(fresh.errors == after.errors);
+    for (auto& [id, b] : fresh.bodies) NEAR(volume(after.bodies.at(id).shape), volume(b.shape), 1e-6);
+
+    d.features.clear(); box(1, 0, 10); box(2, 100, 10);
+    Feature cut; cut.id = 3; cut.name = "Cut"; cut.type = "cylinder";
+    cut.p = {{"op", "cut"}, {"body", 2}, {"radius", 1}, {"height", 10}, {"at", {102, 2, 0}}}; d.features.push_back(cut);
+    Feature pattern; pattern.id = 4; pattern.name = "Pattern"; pattern.type = "linear";
+    pattern.p = {{"source", 3}, {"count", 2}, {"step", 5}}; d.features.push_back(pattern);
+    Evaluator tools; before = tools.run(d); CHECK(before.errors.empty());
+    d.features[0].p["x"] = 20;
+    after = tools.run(d); CHECK(after.errors.empty()); CHECK(after.cached == 2);
+    CHECK(after.steps[2].second.at(2).IsEqual(before.steps[2].second.at(2)));
+    NEAR(volume(after.bodies.at(2).shape), 1000 - 20 * PI, 1e-4);
+    fresh = Evaluator().run(d); NEAR(volume(after.bodies.at(2).shape), volume(fresh.bodies.at(2).shape), 1e-6);
+
+    d.features.clear(); box(1, 0, 10);
+    Feature sketch; sketch.id = 2; sketch.name = "Sketch"; sketch.type = "sketch";
+    Sketch circle; circle.addCircle({100, 0}, 5); sketch.sketch = std::make_shared<Sketch>(circle); d.features.push_back(sketch);
+    Feature pad; pad.id = 3; pad.name = "Pad"; pad.type = "pad";
+    pad.p = {{"op", "new"}, {"sketch", 2}, {"length", 10}}; d.features.push_back(pad);
+    Evaluator sketches; before = sketches.run(d); CHECK(before.errors.empty());
+    d.features[0].p["x"] = 20;
+    after = sketches.run(d); CHECK(after.errors.empty()); CHECK(after.cached == 1);
+    CHECK(after.bodies.at(3).shape.IsEqual(before.bodies.at(3).shape));
+    Sketch changedCircle; changedCircle.addCircle({100, 0}, 4);
+    d.features[1].sketch = std::make_shared<Sketch>(changedCircle);
+    auto newPad = sketches.run(d); CHECK(newPad.errors.empty());
+    CHECK(!newPad.bodies.at(3).shape.IsEqual(after.bodies.at(3).shape));
+    NEAR(volume(newPad.bodies.at(3).shape), 160 * PI, 1e-4);
+}
 static void largeChanges() {   // Issue 68: a line keeps its direction when only the value of a dimension changes.
     Session s; for (auto [n, e] : {std::pair{"w", "60"}, {"t", "6"}, {"h", "w*2/3"}}) ok(s, {{"cmd", "var.set"}, {"name", n}, {"expr", e}});
     int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; std::vector<int> l; const double P[7][2] = {{0, 0}, {60, 0}, {60, 6}, {6, 6}, {6, 40}, {0, 40}, {0, 0}};
@@ -1424,6 +1496,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"quick drag", quickDrag},
         {"cache", cache},
+        {"feature cache", featureCache},
         {"splines", splines},
         {"ellipses", ellipses},
         {"texts", texts},
