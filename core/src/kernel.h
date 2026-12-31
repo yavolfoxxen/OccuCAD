@@ -30,6 +30,8 @@ TopoDS_Shape revolve(const TopoDS_Shape& face, const gp_Ax1& axis, double deg);
 TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path);
 TopoDS_Shape loft(const TopoDS_Shape& faceA, const TopoDS_Shape& faceB);
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'
+bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the two solids have a common volume.
+bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);

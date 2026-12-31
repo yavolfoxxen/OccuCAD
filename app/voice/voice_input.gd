@@ -244,7 +244,7 @@ func _read_results() -> void:
 			return
 		var value: Variant = null
 		if _mode == "command":
-			value = {"id": r.command, "name": r.name, "expr": r.expr}
+			value = {"id": r.command, "name": r.name, "expr": r.expr, "expr2": r.expr2}
 		elif _mode == "number":
 			value = _evaluate(r.text)
 		result.emit(_mode, r.text, value)
