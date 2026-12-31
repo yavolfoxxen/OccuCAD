@@ -73,6 +73,7 @@ var hits: Array[Dictionary] = []
 var hover: Variant = null
 var sides := 6
 var auto_snap := true
+var solid_snap := true          # The snap also finds the edges, corners and hole centers of the solid.
 var group := "All"
 
 const SPOKEN_SIZE := ["line", "circle", "rect", "rect_center", "slot"]   # These shapes can use a spoken size.
@@ -322,7 +323,7 @@ func _same(k: Dictionary) -> int:
 func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	var r := _radius() * (3.0 if wide else 1.0)
 	var a: Variant = anchor()
-	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step}
+	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step, "solid": solid_snap}
 	if a != null:
 		cmd["anchor"] = U.arr(a)
 	if _pulls_point():
@@ -336,9 +337,12 @@ func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 		if (a != null and q.distance_to(a) < 1e-6) or (_arc and q.distance_to(placed[-1]["p"]) < 1e-6):
 			continue
 		var ref: Variant = h.get("ref")
-		if ref is Dictionary and int(ref.get("geo", 0)) == 0:
+		if ref is Dictionary and int(ref.get("geo", 0)) == 0 and not ref.has("body"):
 			ref = null
-		(grid if k == GRID else curve if k == ON else exact).append({"p": q, "ref": ref, "kind": k})
+		var hit := {"p": q, "ref": ref, "kind": k}
+		if h.has("line"):   # An edge of the solid. The sketch gets a copy if the user sets a point here.
+			hit["line"] = h["line"]
+		(grid if k == GRID else curve if k == ON else exact).append(hit)
 	var s: Variant = ui.scan.snap(p, r)
 	if s != null and (a == null or (s as Vector2).distance_to(a) > 1e-6):
 		grid.push_front({"p": s, "ref": null, "kind": SCAN})
@@ -1552,6 +1556,8 @@ func _draw_snaps(r: U.Ribbons, _at: Vector2) -> void:
 			r.ring(h["p"], _w * 2.6, _w * 0.7, Color(U.C_SNAP, 0.6))
 	if c != null and cursor.has("guide") and view.lines.has(int(cursor["guide"].get("geo", 0))):
 		r.path(view.lines[int(cursor["guide"]["geo"])], _w * 1.6, Color(U.C_SNAP, 0.55))
+	if cursor.has("line"):
+		r.path(PackedVector2Array(cursor["line"].map(U.v2)), _w * 1.6, Color(U.C_SNAP, 0.55))
 	if k in [HORIZONTAL, VERTICAL, PARALLEL, SQUARE] and anchor() != null:
 		var a: Vector2 = anchor()
 		var d := (c - a).normalized()

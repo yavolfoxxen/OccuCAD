@@ -106,6 +106,10 @@ private:
     std::deque<Solved> solvedBefore_;   // Results of earlier versions, for undo and redo.
     void keep(int id, std::shared_ptr<const Sketch> s, SolveResult r, bool old = true);
     std::map<int, Shown> shown_;
+    // The edges of the solids before the open sketch, on its plane. The snap uses them.
+    struct SolidEdges { int sketch = 0; gp_Ax3 plane; std::map<int, TopoDS_Shape> bodies; std::vector<Geometry> geos; std::vector<std::pair<int, int>> source; };
+    SolidEdges solidEdges_;
+    const SolidEdges& solidEdges();
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;

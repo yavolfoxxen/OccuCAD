@@ -996,7 +996,9 @@ void intersect(const Geometry& a, const Geometry& b, std::vector<V2>& out) {
     }
 }
 }
-std::vector<SnapHit> Sketch::snap(V2 p, double radius, int mask, double grid, const V2* anchor) const {
+std::vector<SnapHit> Sketch::snap(V2 p, double radius, int mask, double grid, const V2* anchor, const std::vector<const Geometry*>* only) const {
+    std::vector<const Geometry*> all; if (!only) for (auto& g : geos) all.push_back(&g);
+    const auto& list = only ? *only : all;
     std::vector<SnapHit> hits;
     auto add = [&](int kind, V2 q, Ref r, int geo2 = 0) {
         double d = dist(p, q);
@@ -1005,20 +1007,23 @@ std::vector<SnapHit> Sketch::snap(V2 p, double radius, int mask, double grid, co
         hits.push_back({kind, q, r, d, geo2});
     };
     add(SnapPoint, {0, 0}, {kAxisX, Start});
-    for (auto& g : geos) {
+    for (auto* item : list) {
+        const Geometry& g = *item;
         if (g.type == Geo::Point) add(SnapPoint, g.at(Start), {g.id, Start});
         if (g.type == Geo::Line || g.type == Geo::Arc) { add(SnapPoint, g.at(Start), {g.id, Start}); add(SnapPoint, g.at(End), {g.id, End}); }
         if (g.type == Geo::Ellipse) for (int e : {Start, End}) add(SnapPoint, g.at(e), {g.id, e});
         if (g.type == Geo::Spline) for (size_t i = 0; i < g.pts.size(); ++i) add(SnapPoint, g.pts[i], {g.id, i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i});
     }
-    for (auto& g : geos) {
+    for (auto* item : list) {
+        const Geometry& g = *item;
         if (g.type == Geo::Circle || g.type == Geo::Arc || g.type == Geo::Ellipse) add(SnapCenter, g.at(Center), {g.id, Center});
         if (g.type == Geo::Line) add(SnapMid, g.at(Center), {g.id, Edge});
         if (g.type == Geo::Arc) { double m = g.v[3] + norm2pi(g.v[4] - g.v[3]) / 2; add(SnapMid, {g.v[0] + g.v[2] * std::cos(m), g.v[1] + g.v[2] * std::sin(m)}, {g.id, Edge}); }
     }
     // A long sketch has many pairs. Test only the curves that are near p.
     std::vector<std::pair<const Geometry*, V2>> close;
-    for (auto& g : geos) {
+    for (auto* item : list) {
+        const Geometry& g = *item;
         if (g.type == Geo::Point) continue;
         V2 q;
         if (g.type == Geo::Spline) { SplineCurve c(g); if (!c.ok()) continue; q = c.at(c.nearest(p)); }

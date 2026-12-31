@@ -132,6 +132,6 @@ struct Sketch {
     // Finds a direction that the user possibly wants: horizontal, vertical, parallel or perpendicular.
     struct Guide { Con type = Con::Horizontal; int geo = 0; V2 p; bool found = false; };
     Guide guide(V2 from, V2 to, double toleranceDeg, const std::vector<int>& near) const;
-    std::vector<SnapHit> snap(V2 p, double radius, int mask, double grid, const V2* anchor = nullptr) const;
+    std::vector<SnapHit> snap(V2 p, double radius, int mask, double grid, const V2* anchor = nullptr, const std::vector<const Geometry*>* only = nullptr) const;   // only: use this list and not geos
 };
 }

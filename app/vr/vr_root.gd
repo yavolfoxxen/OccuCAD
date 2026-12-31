@@ -405,7 +405,7 @@ func action(id: String) -> void:
 	tick(0.5)
 	sketch.drop()   # A command during a pull is a different undo step.
 	# A new command stops the number pad, because its value is for the last command.
-	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
+	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
 	if scan.active and not id in IN_SCAN and not ViewCube.SIDES.has(id):
 		_scan_action(id)
@@ -421,6 +421,9 @@ func action(id: String) -> void:
 		"auto_snap":
 			sketch.auto_snap = not sketch.auto_snap
 			toast("Automatic snap is on." if sketch.auto_snap else "Automatic snap is off. Hold A to snap.")
+		"solid_snap":
+			sketch.solid_snap = not sketch.solid_snap
+			toast("The snap finds the edges of the solid." if sketch.solid_snap else "The snap finds only the sketch.")
 		"variables":
 			_show_table("variables")
 		"history":
@@ -1792,13 +1795,13 @@ func _show_prompt(dt: float) -> void:
 	if importing != 0 and _toast_t <= 0.0:
 		t = "The app reads the file. This can take some time."
 		bad = false
-	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "magnifier": magnifier.on,
+	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "solid_snap": sketch.solid_snap, "magnifier": magnifier.on,
 		"no_undo": not (scan.can_undo if scan.active else state.get("can_undo", false)), "no_redo": not (scan.can_redo if scan.active else state.get("can_redo", false))}
 	if int(state.get("marker", 0)) != 0 and active == 0 and not scan.active:
 		flags["note"] = "Later features are hidden. Open the history to show them."
 	var wrong: int = state.get("features", []).filter(func(f: Dictionary) -> bool: return str(f.get("error", "")) != "").size()
 	if scan.active:   # These commands are for the part.
-		for id: String in ["auto_snap", "history", "magnifier"]:
+		for id: String in ["auto_snap", "solid_snap", "history", "magnifier"]:
 			flags["no_" + id] = true
 	elif wrong > 0 and active == 0 and part.tool == "select":
 		flags["alert"] = "1 feature has an error. Open the history." if wrong == 1 else "%d features have an error. Open the history." % wrong

@@ -673,6 +673,7 @@ func run() -> void:
 	await letters()
 	await arcs_in_chain()
 	await pull_elements()
+	await snap_to_solid()
 	await lesson()
 	await marker()
 	await draft_and_thread()
@@ -811,6 +812,53 @@ func pull_elements() -> void:
 	ui.right.trigger = 0.0
 	frames(2)
 	check((at.call(d, 1) as Vector2).distance_to(Vector2(0, -40)) < 0.3, "the line comes back with the hand: %s" % at.call(d, 1))
+
+## The snap finds the edges of the solid, and a point there makes a guide line (issue 54).
+func snap_to_solid() -> void:
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "60", "y": "40", "z": "10", "at": [30, 20, -10], "op": "new"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[20, 20], [25, 20]]})
+	cad.exec({"cmd": "feature.add", "type": "pocket", "sketch": int(cad.get_state()["active_sketch"]), "through": true})
+	var box: int = cad.get_state()["features"][0]["id"]
+	await solid("a box with a hole")
+	var top := 0
+	for n in 20:
+		var f: Dictionary = cad.exec({"cmd": "face_info", "body": box, "face": n + 1})
+		if f.get("ok", false) and f.get("type", "") == "plane" and U.v3(f["normal"]).z > 0.9:
+			top = n + 1
+	ui.sync()
+	ui.exec({"cmd": "sketch.begin", "body": box, "face": top})
+	await solid("a sketch on the box")
+	ui.sync()
+	ui.view.finish()
+	frames(2)
+	var sk: RefCounted = ui.sketch
+	var plane := func(p: Vector3) -> Vector2:
+		var l: Vector3 = sk.view.transform.affine_inverse() * p
+		return Vector2(l.x, l.y)
+	var corner: Vector2 = plane.call(Vector3(60, 40, 0))
+	var hole: Vector2 = plane.call(Vector3(20, 20, 0))
+	sk.set_tool("line")
+	aim2(corner + Vector2(0.4, 0.3))
+	frames(2)
+	check(sk.cursor["p"].distance_to(corner) < 1e-4 and sk.cursor.has("line"), "the pointer goes to the corner of the solid: %s, %s" % [sk.cursor, corner])
+	await shot("snap_solid")
+	pull()
+	aim2(hole + Vector2(0.3, 0.4))
+	frames(2)
+	check(sk.cursor["p"].distance_to(hole) < 1e-4, "the pointer goes to the center of the hole: %s" % sk.cursor)
+	check(geos().is_empty(), "the pointer does not change the sketch")
+	pull()
+	check(geos().size() == 3 and cons("coincident").size() == 2, "the line and two guide lines")
+	ui.action("undo")
+	check(geos().is_empty(), "the line and the guide lines are one undo step")
+	ui.action("solid_snap")
+	sk.set_tool("line")
+	aim2(corner + Vector2(0.4, 0.3))
+	frames(2)
+	check(not sk.cursor.has("line"), "Solid snap is off")
+	ui.action("solid_snap")
 
 ## Text: solid letters, an engraving, a named height, and a mirrored copy (issue 28).
 func letters() -> void:

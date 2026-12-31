@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## 0.5.1 (2026-12-31)
 
 - Correction: if you open a different part during an import, the app does not ask for the unit of the file.
+- The snap in a sketch also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. "Solid snap" on the hand panel turns it off.
 - Pull a line to move it. If more than one element is selected, all of them move. A pulled point snaps to points and lines, and connects when you release it. One undo removes the movement and the constraint. The edge of an arc changes its radius.
 - Tangent arc: in a chain of lines, move the thumbstick left or right. The next part is an arc that is tangent to the last line or arc, and the core adds the tangent constraint. After the arc, the chain continues with a line.
 - "Compare with part" colors the points of a scan by their distance from the part. It shows the usual and the largest difference.
