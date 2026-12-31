@@ -130,6 +130,7 @@ To stop a tool, push B or say "cancel".
 | Mirror | Makes a symmetrical copy. | Select a base plane. | Copy > Mirror | "mirror" |
 | Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
 | Line pattern | Makes copies in a line. | Select an axis. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
+| Path pattern | Makes copies along a path. The copies use the full path and turn with it. | Select the sketch of the path. Type the number of copies. The history can set a distance between the copies, start at the other end, or stop the turn of the copies. | Copy > Path pattern | "path pattern", "pattern along path", "copy along path" |
 
 ### Data and view
 
@@ -146,7 +147,7 @@ To stop a tool, push B or say "cancel".
 | Delete | Removes the selected sketch. To remove a different feature, use the history. | Select the sketch first. Start the tool. | Data > Delete | "delete", "delete selection" |
 | Help | Shows the controls, examples for voice, and the licenses. It also starts the lesson for the first part. | Start the tool. | Data > Help | "help" |
 
-"Mirror", "Round pattern" and "Line pattern" copy the full last solid. To copy only one feature, open the history, select the size of the feature, and push the button below the table.
+"Mirror", "Round pattern", "Line pattern" and "Path pattern" copy the full last solid. To copy only one feature, open the history, select the size of the feature, and push the button below the table.
 
 ## Controls and functions
 
