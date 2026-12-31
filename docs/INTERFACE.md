@@ -173,7 +173,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
 | `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
-| `feature.handle` | `feature` | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length` or `radius`). It gives the arrow that changes a pad, a pocket, a fillet or a chamfer. A symmetric pad extends half of `value` in each direction. Other features give an error, also a feature with `through` or `to_face`. |
+| `feature.handle` | `feature` | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. A symmetric pad extends half of `value` in each direction. Other features give an error, also a feature with `through` or `to_face`. |
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
 | `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
@@ -204,6 +204,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `shell` | `body`, `faces`, `thickness` |
 | `thread` | `body`, `faces` (cylinders or round holes), `pitch`, `length` (optional), `left`, `reversed`. See "Threads". |
 | `draft` | `body`, `faces`, `angle` (0.01 to 60, or negative), `neutral_face` (a flat face number, or 0). It tilts flat faces, cylinders and cones. The section at the neutral face stays the same. With 0, this is the bottom of the solid. A positive angle makes the solid narrower away from the neutral face. |
+| `remove_faces` | `body`, `faces`. It removes the faces and closes the solid with the adjacent faces. See "Change a solid without sizes". |
+| `move_faces` | `body`, `faces`, and `distance` or `radius`. See "Change a solid without sizes". |
 | `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane), or `plane_body` and `plane_face` (a flat face) |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), or `axis_body` with `axis_edge` or `axis_face` (see below), `count`, `angle` |
 | `linear` | `source`, `axis`, or `axis_body` with `axis_edge` or `axis_face`, `count`, `step` |
@@ -258,7 +260,17 @@ The triangles of a mesh become a solid only if the mesh is closed. The maximum i
 
 A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE can stop the app if a complete file has incorrect data. Thus the interface must save the part before it sends `import`.
 
-**Change the edges of a feature.** `feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell, draft, thread). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
+**Change the edges of a feature.** `feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell, draft, thread, `remove_faces`, `move_faces`). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
+
+**Change a solid without sizes.** `remove_faces` and `move_faces` operate on each solid, also on an import.
+
+- `remove_faces`: select all faces of a hole, a round edge or a text. If a different program wrote a round hole as two halves, one half is sufficient. If the adjacent faces cannot close the solid, the feature has an error, and the solid does not change.
+- `move_faces` with `distance`: each face moves out of the solid, or into it if the value is negative. The adjacent faces become longer or shorter. Round edges at the face move with it. A cylinder or a ball gets a larger or a smaller radius. 0 is permitted and changes nothing.
+- `move_faces` with `radius`: all selected faces must be cylinders, round holes or balls. They get this radius.
+- `feature.edit` with `radius` removes `distance`, and the opposite.
+- Some faces cannot move, for example a face that touches a chamfered hole and also a round edge. The feature then has an error, and the solid does not change.
+
+If `face.handle` gives an error because no size moves the face, the interface can offer `move_faces`. Send `feature.add` with `distance` = 0 for a flat face, or with the present radius for a round face. Then get the arrow with `feature.handle`, and send `feature.edit` with `live` during the movement. After that, `face.handle` finds the new size itself.
 
 **Pull a face.** `face.handle` finds the size that moves a flat face, a cylinder or a sphere. The result has `feature`, `origin`, `direction` (a unit vector), `value` (the present size), `expr` (its text), `scale`, `edit` and `field`. If the user pulls the face by `d` mm in `direction`, the new size is `value + scale * d`. To change it, send `edit` with the new size in `field`. Add `"live": true` during the movement. The size can be a field of the feature, a dimension in its sketch, or a variable. If `expr` contains a formula, the new size replaces it, so ask the user first. If no size moves the face, the command gives an error with the reason.
 
