@@ -675,7 +675,7 @@ func action(id: String) -> void:
 		"scan_thin":
 			_ask("Smallest distance between points", _text(float(state["spacing"]) * 2.0), func(v: float) -> void: _exec({"cmd": "downsample", "cell": v}))
 		"scan_smooth":
-			_ask("Radius for the smooth function", _text(float(state["spacing"]) * 3.0), func(v: float) -> void: _exec({"cmd": "smooth", "radius": v}))
+			_ask("Radius for the smooth function" if int(state.get("selected", 0)) == 0 else "Radius for the smooth function (red points only)", _text(float(state["spacing"]) * 3.0), func(v: float) -> void: _exec({"cmd": "smooth", "radius": v}))
 		"scan_delete":
 			var r := _exec({"cmd": "delete"})
 			if r.get("ok", false):
@@ -857,6 +857,8 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 				t = "The file has %s points. The app uses 1 of %d. To see all points of one area, select Open area." % [_many(r["in_file"]), r["step"]]
 			elif not r.get("unit_known", true):
 				t += " If the size is wrong, select Change unit."
+			if int(state.get("selected", 0)) > 0:
+				t += " Red points: %s. The survey marks them as noise. To remove them, select Delete points." % _many(state["selected"])
 			if FileAccess.file_exists(_copy_name()) and file != _copy_name():
 				t += " The file %s has changes that you did not save." % _copy_name().get_file()
 			ui.toast(t)

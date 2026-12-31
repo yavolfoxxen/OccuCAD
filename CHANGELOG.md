@@ -8,6 +8,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: if a scan stops the app, the app does not open this scan again automatically at the next start. You can open it from the Files panel.
 - When you take the headset off, the app writes the scan changes that you did not save to a file with `_unsaved` in its name.
 - "Smooth" is up to two times quicker.
+- After the load of a lidar file with noise points, the message tells you that the red points are noise and how to remove them. "Smooth" tells you when it changes only the red points.
 - Correction: two quick commands, for example an undo and then a selection, could remove the selection of a face. The app also calculated the triangles of all solids again (#223).
 - "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
 - New app icon: an octopus in a gear, with 4 soft arms and 4 mechanical arms.
