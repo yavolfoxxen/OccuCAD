@@ -14,6 +14,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
 | `marker` | The last visible feature. This key is not in the file if all features are visible. An old app does not read it, and shows the full part. |
+| `scan` | The link to a scan: `file` (a name without a folder), `unit` and `origin` (three numbers). This key is not in the file if there is no link. An old app does not read it, and removes it when it saves the part. |
 
 ## Feature
 

@@ -137,6 +137,8 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
             wires->Append(w.Wire()); any = true;
         }
         if (g.construction || g.type == Geo::Point) continue;
+        auto check = [](V2 p) { if (!(std::fabs(p.x) <= 2e6 && std::fabs(p.y) <= 2e6)) fail("The sketch is too large"); };   // The center of an arc can be far away.
+        if (g.type == Geo::Spline) for (V2 p : g.pts) check(p); else if (g.type == Geo::Circle) { check(g.at(Center)); check({g.v[2], 0}); } else { check(g.at(Start)); check(g.at(End)); }
         BRepBuilderAPI_MakeEdge m;
         if (g.type == Geo::Line) m = BRepBuilderAPI_MakeEdge(P(g.at(Start)), P(g.at(End)));
         else if (g.type == Geo::Spline) {
@@ -962,6 +964,8 @@ int slowMeshCount() { return slowMeshes; }
 Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
     return guard("Display", [&] {
         // Do not use the Delabella method. It is fast on a PC, but it stopped the app on ARM64 (docs/DESIGN.md).
+        // An export of a solid that is larger than 2 m gets less accurate triangles. If not, the calculation can need many minutes.
+        defl = std::max(defl, diagonal(s) * 1e-5);
         IMeshTools_Parameters par; par.Deflection = defl; par.Angle = 0.35; par.InParallel = true;
         TopTools_IndexedMapOfShape faces; TopExp::MapShapes(s, TopAbs_FACE, faces);
         TopTools_IndexedDataMapOfShapeListOfShape edges; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, edges);

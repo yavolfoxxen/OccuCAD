@@ -31,6 +31,7 @@ struct Document {
     std::vector<Feature> features;
     int nextId = 1;
     int marker = 0;               // The last visible feature. 0: all features are visible.
+    json scan = json::object();   // The link to a scan: file, unit, origin. The core only keeps it.
     size_t visible() const;       // The number of visible features
     void show(size_t n);          // Puts the marker after n features
     void insert(const Feature& f);   // Puts a new feature at the marker
@@ -108,6 +109,8 @@ private:
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;
+    std::vector<Undo> groupRedo_;          // For group.cancel: the Redo steps, the open sketch and the view at group.begin
+    int groupActive_ = 0, groupView_ = 0;
     // Worker thread
     std::thread worker_;
     std::mutex m_;
