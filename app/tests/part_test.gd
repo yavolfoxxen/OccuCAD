@@ -5,7 +5,7 @@ extends SceneTree
 
 const DIR := "user://part_test"
 ## Bugs that have an open issue. They do not stop the test. Remove the number here when the bug is corrected.
-const KNOWN: Array[int] = []
+const KNOWN: Array[int] = [135]
 
 var cad: Node
 var fails := 0
@@ -31,7 +31,7 @@ func run() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(DIR)
 	for t: String in ["bracket", "flange", "shaft", "enclosure", "pipe", "two_solids", "plate_with_holes", "undo_all", "files", "variables",
-			"incorrect_input", "large_change", "overlap", "loft_hole", "thick_shell", "history_order", "quick_changes", "damaged_file"]:
+			"incorrect_input", "large_change", "overlap", "same_shape", "ellipse", "loft_hole", "thick_shell", "history_order", "quick_changes", "damaged_file"]:
 		if cad != null:
 			cad.free()
 		cad = ClassDB.instantiate("VrCad")
@@ -433,7 +433,32 @@ func t_overlap() -> void:
 	shape("rect", [[0, 0], [10, 10]])
 	shape("rect", [[5, 5], [15, 15]])
 	feature("pad", {"sketch": s, "length": "1"})
-	check(not errors().is_empty() or absf(volume() - 175.0) < 0.01, "overlapping shapes: volume %f" % volume(), 69)
+	near(volume(), 175.0, "two boxes that overlap", 69)
+
+
+func t_same_shape() -> void:
+	for kind: String in ["rect", "circle"]:
+		ok("new")
+		var s := sketch()
+		for i in 2:
+			shape(kind, [[0, 0], [10, 0 if kind == "circle" else 10]])
+		feature("pad", {"sketch": s, "length": "1"})
+		near(volume(), PI * 100.0 if kind == "circle" else 100.0, "the same %s two times" % kind, 135)
+
+
+func t_ellipse() -> void:
+	variable("a", "15")
+	var s := sketch()
+	shape("rect", [[-40, -40], [40, 40]])
+	var e: int = shape("ellipse", [[0, 0], [20, 0], [0, 10]])[0]
+	constrain("distance", [e, 3], [e, 1], "a")
+	constrain("distance", [e, 3], [e, 2], "a / 3")
+	feature("pad", {"sketch": s, "length": "10"})
+	near(volume(), 64000.0 - PI * 750.0, "plate with an elliptical hole")
+	variable("a", "30")
+	near(volume(), 64000.0 - PI * 3000.0, "plate with a larger elliptical hole")
+	check(not variable("a", "0").ok, "an ellipse without a size gives an error")
+	near(volume(), 64000.0 - PI * 3000.0, "the plate stays after the error")
 
 
 func t_loft_hole() -> void:
@@ -443,7 +468,7 @@ func t_loft_hole() -> void:
 		shape("circle", [[0, 0]], {"radius": "10"})
 		shape("circle", [[0, 0]], {"radius": "4"})
 	feature("loft", {"sketch": ids[0], "sketch2": ids[1]})
-	check(not errors().is_empty() or absf(volume() - PI * 1680.0) < 1.0, "loft with a hole: volume %f" % volume(), 70)
+	near(volume(), PI * 1680.0, "loft with a hole", 70)
 
 
 func t_thick_shell() -> void:

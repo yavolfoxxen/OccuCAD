@@ -27,6 +27,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 3. Run `godot --headless --path app --import` one time after you get the source. Without this step, Godot does not find the core library, and the tests do not work. Godot 4.8 can stop with "Segmentation fault" at the end of the first import. This is an error in Godot. Run the command again.
 4. Run `godot --headless --path app -s tests/cad_node_test.gd`. Then run `tests/part_test.gd` in the same way. It makes complete parts and compares their volumes with calculated values.
    For a test with random hand movements, run `godot --headless --path app -s res://tests/random_hand_test.gd -- 1`. The number selects the movements. Examine the output for `SCRIPT ERROR`.
+   `tests/number_pad_test.gd` changes each size with the number pad. Cancel must bring back the same part, and OK must make one undo step.
 5. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.
 6. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. Compare the times before and after a change on the same PC.
 7. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
