@@ -708,6 +708,8 @@ func run() -> void:
 	await two_directions()
 	await nuts()
 	await put_on()
+	await split_solid()
+	await cut_lines()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -3140,6 +3142,79 @@ func put_on() -> void:
 	await solid("the table turns it over")
 	check(st()["features"][-1]["flips"] == [true], "the table turns the pair over")
 	ui.action("select")
+
+## One solid becomes two (issue 231).
+func split_solid() -> void:
+	var part: RefCounted = ui.part
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "20", "z": "10", "op": "new", "at": [0, 0, 0]})
+	await solid("a box")
+	side_view()
+	var id: int = part.bodies.keys()[0]
+	ui.action("split")
+	check(part.want() == "knife" and part.op == "both", "there is only one solid, so the plane is next: %s" % part.want())
+	stick(Vector2(0, -1))
+	check(part.op == "front", "the thumbstick selects the sides: %s" % part.op)
+	stick(Vector2(0, 1))
+	part._take({"kind": "plane", "plane": "YZ", "p": Vector3.ZERO})
+	await solid("two solids")
+	check(part.bodies.size() == 2 and absf(volume() - 8000.0) < 0.1, "the box is two solids: %s %s" % [part.bodies.size(), volume()])
+	check(part.handle.valid and part.handle._field == "distance" and part.prompt().begins_with("Split"), "the arrow moves the plane: %s" % part.prompt())
+	var f := int(st()["features"][-1]["id"])
+	push("click")
+	ui.keypad.text = "10"
+	ui.keypad.key("ok")
+	await solid("the plane moves")
+	check(absf(minf(box_of(id).size.x, box_of(f).size.x) - 10.0) < 1e-3, "one side is 10 mm: %s" % box_of(f))
+	push("high")
+	check(part._pulled == 0 and st()["features"].size() == 2, "B keeps the split")
+	ui._shown = f
+	press_table("keep")
+	await solid("one side")
+	check(part.bodies.size() == 1 and st()["features"][-1]["keep"] == "front", "the table keeps the front")
+	ui.table.visible = false
+	ui.exec({"cmd": "feature.delete", "feature": f})
+	await solid("one box again")
+	# A face of the solid: the plane starts in the middle of the solid.
+	for i in range(1, 7):
+		if U.v3(ui.cad.exec({"cmd": "face_info", "body": id, "face": i})["normal"]).z > 0.9:
+			ui.action("split")
+			part._take({"kind": "face", "body": id, "n": i, "p": Vector3(0, 0, 10)})
+			break
+	await solid("two solids from a face")
+	check(part.bodies.size() == 2 and str(st()["features"][-1]["distance"]) == "-5", "the plane is in the middle: %s" % [st()["features"][-1]])
+	push("click")
+	ui.keypad.text = "50"
+	ui.keypad.key("ok")
+	await solid_any()
+	check(str(st()["features"][-1].get("error", "")) != "", "the plane does not touch the solid")
+	push("high")
+	errors.clear()
+	await solid("B removes the error")
+	check(str(st()["features"][-1].get("error", "")) == "", "no error stays: %s" % [st()["features"][-1]])
+	ui.action("select")
+
+## The lines where the sketch plane cuts the solid (issue 237).
+func cut_lines() -> void:
+	ui.exec({"cmd": "new"})
+	for x in [0, 60]:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "20", "z": "10", "op": "new", "at": [x, 0, 0]})
+	await solid("two boxes")
+	cad.exec({"cmd": "sketch.begin", "plane": "XY", "offset": "4"})
+	ui.sync()
+	frames(2)
+	ui.action("cut_lines")
+	check(ui.sketch.view.lines.size() == 8, "four lines from each box: %d" % ui.sketch.view.lines.size())
+	ui.action("undo")
+	check(ui.sketch.view.lines.size() == 0, "one undo step")
+	ui.exec({"cmd": "sketch.close"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XY", "offset": "50"})
+	ui.sync()
+	frames(2)
+	ui.action("cut_lines")
+	check(ui.sketch.view.lines.size() == 0 and ui._toast_bad, "the plane does not cut a solid: %s" % ui._toast)
+	ui.exec({"cmd": "sketch.close"})
 
 func full_task() -> void:
 	var part: RefCounted = ui.part

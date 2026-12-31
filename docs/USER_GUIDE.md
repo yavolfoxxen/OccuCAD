@@ -74,7 +74,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
-| Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
+| Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
 | Finish sketch | Closes the sketch |
 
 Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and back.
@@ -92,7 +92,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Put on solid. In "Print": Print side, Support faces |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Put on solid. In "Print": Print side, Support faces |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -121,6 +121,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - Select a second pair, for example a second hole of each solid. This stops the free rotation. You can also select a third pair.
   - Push A to accept. Push B to put the solid back.
   - The table of the feature changes the distance, the angle and the position along the face. The solid follows when one of the two solids changes.
+- **Split solid:** use this to print a large part in two pieces, or to make a box and its lid from one solid. If there is more than one solid, select it first. Then select what divides it: a base plane, a flat face, or a line of a sketch. A line of a sketch must go fully through the solid, and all its parts must connect. A closed shape divides the solid into its inner and outer part. With a plane or a face, pull the arrow to move the plane, or push the thumbstick in to type the distance. Before you select the plane, move the thumbstick up or down to keep only one side. The table of the feature changes this later.
 - **Copy solid:** it operates as "Move solid", but the first solid stays and the copy is a new solid. If you change the first solid, the copy also changes. Features that you add later to one of them do not change the other.
 - **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
 - **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it. The copies join the solid. To make a new solid from them, move the thumbstick up or down until you see "New solid". You can change this later in the row "Copies" of the table. The copies of one pattern are one solid, also if they do not touch.
@@ -148,6 +149,8 @@ The variable is a number. It does not change when the part changes. The two elem
 4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
 
 In a sketch, a solid can hide the lines. Push "Cut at sketch" on the hand panel. The app hides the material between you and the sketch plane. Push the button again to see the full solid. The full solid also comes back when you complete the sketch.
+
+To draw on the inner side of a solid, push "Cut lines". The app copies the lines where the sketch plane cuts the visible solids. The lines follow the solids, and "Undo" removes them in one step.
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
 

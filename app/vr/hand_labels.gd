@@ -125,6 +125,8 @@ func main_lines() -> PackedStringArray:
 				l.append("Thumbstick left or right: items behind")
 			if w.ends_with("?"):
 				l.append("%s: continue" % a)
+		if w == "knife":
+			l.append("Thumbstick up or down: %s" % (PartEditor.KEEP[p.op] as String).to_lower())
 		if p.tool in PartEditor.SHAPES and not p.bodies.is_empty():
 			l.append("Thumbstick up or down: %s" % (PartEditor.OP_NAME[p.op] as String).to_lower())
 	l.append("%s: go back. Hold: tools" % b)
