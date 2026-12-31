@@ -235,6 +235,13 @@ func _clean() -> void:
 	check(scan.state["selected"] == 60, "small group: %d" % scan.state["selected"])
 	scan.action("scan_delete")
 	scan.action("scan_cylinder")
+	check(scan.tool == "scan_cylinder" and scan._fit.is_empty() and scan.prompt().contains("Pull the trigger"), "without a selection, the user points to the surface: " + scan.prompt())
+	aim_scan(Vector3(0, -15, 30))
+	await finish()
+	check(scan._at != null and absf(scan._fit.get("radius", 0.0) - 15.0) < 0.05 and scan.tool == "scan_cylinder", "the shape below the pointer: " + str(scan._fit))
+	check(scan.back() and scan.tool == "scan_cylinder" and scan.back() and scan.tool == "scan_sphere", "B removes the shape, then stops the tool")
+	scan.action("scan_cylinder")
+	scan.next()
 	await finish()
 	check(scan._fit.get("shape", "") == "cylinder" and absf(scan._fit.get("radius", 0.0) - 15.0) < 0.02, "cylinder: " + str(scan._fit))
 	check(scan.prompt().contains("Diameter 30"), "text: " + scan.prompt())
@@ -310,6 +317,8 @@ func _position() -> void:
 	await finish()
 	check(scan.can_undo and scan.saved == "", "the scan has changes")
 	scan.action("scan_plane")
+	if scan._fit.is_empty() and not scan.state["busy"]:
+		scan.next()
 	await finish()
 	var n: Vector3 = scan._fit["direction"]
 	check(absf(rad_to_deg(atan2(n.x, absf(n.y)))) < 0.1, "the front is parallel to the main plane: %s" % n)

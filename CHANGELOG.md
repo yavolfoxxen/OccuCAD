@@ -6,6 +6,8 @@ The newest version is first. No version has had a test in a headset.
 
 - "Save" writes the file immediately if the part has a name. "Save as" asks for a name. The spoken words "save" and "save as" do the same.
 - "New part" and "Open" ask you to save the changes first.
+- Scans: "Fit plane", "Fit cylinder" and "Fit sphere" find the shape below the pointer. A selection is not necessary.
+- Scans: "Make solid" makes a cylinder or a sphere from the shape. "Sketch on plane" also operates on a cylinder, a sphere and the cut plane.
 - The hand panel shows the first steps when nothing is selected: a new sketch, a solid, "Open" and "Import", or the commands for the last feature.
 - Mirror and patterns can copy the feature of the selected face. The app asks: "This feature" or "Full solid". One pattern can copy more than one feature, for example a boss and its hole. An older app cannot open a part with such a pattern.
 - Export asks first if a feature has an error, and it can show this feature. The table shows the size of the part and the number of separate solids.
