@@ -65,6 +65,8 @@ const LIST := {
 	"common": {"label": "Keep common", "icon": [["c", 2.8,4,2.2], ["c", 5.2,4,2.2], ["d", 4,4]]},
 	"mirror3d": {"label": "Mirror", "icon": [["l", 4,0.8, 4,7.2], ["l", 3,2, 0.8,6, 3,6, 3,2], ["l", 5,2, 7.2,6, 5,6, 5,2]]},
 	"polar3d": {"label": "Round pattern", "icon": [["c", 4,1.5,0.9], ["c", 6.3,5.4,0.9], ["c", 1.7,5.4,0.9], ["d", 4,4]]},
+	"smooth_edges": {"label": "Smooth edges", "icon": [["a", 2,6,2, 180,270], ["l", 2,4, 2,1], ["l", 4,6, 7,6]]},
+	"all_edges": {"label": "All edges", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1]]},
 	"linear3d": {"label": "Line pattern", "icon": [["c", 1.4,4,0.9], ["c", 4,4,0.9], ["c", 6.6,4,0.9]]},
 	# Panels and view
 	"variables": {"label": "Variables", "icon": [["l", 1,2, 4,6.5], ["l", 4,2, 1,6.5], ["l", 5.4,3.6, 7.2,3.6], ["l", 5.4,5.2, 7.2,5.2]]},
@@ -120,7 +122,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
-	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "unlock view": "unlock_view", "snap": "auto_snap",
+	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "tangent edges": "smooth_edges", "edge chain": "smooth_edges", "select all edges": "all_edges", "unlock view": "unlock_view", "snap": "auto_snap",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",

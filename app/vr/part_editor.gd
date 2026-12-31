@@ -24,7 +24,7 @@ const HOW := {
 	"points": "Select a sketch with points or circles. Each one becomes a hole.",
 	"pull": "Pull to the length. Pull the trigger to accept. Push the thumbstick in to type a value.",
 	"line": "Select the axis: a line of the sketch, or the red or green axis.",
-	"at": "Set the position.", "edge?": "Select the edges. Then push A.", "face?": "Select the faces to open. Then push A.",
+	"at": "Set the position.", "edge?": "Select edges or a face. Then push A.", "face?": "Select the faces to open. Then push A.",
 	"body": "Select the first solid.", "body2": "Select the second solid.",
 	"plane": "Select a plane or a flat face.", "axis": "Select the X, Y or Z axis.",
 }
@@ -50,6 +50,7 @@ var tool := "select"
 var step := 0
 var data := {}               # Values of the command that is in work.
 var picks: Array[Dictionary] = []
+var face_picks: Array[int] = []   # Faces whose edges are in picks, for a fillet or a chamfer.
 var hover: Variant = null
 var length := 10.0
 var side := 0
@@ -216,6 +217,9 @@ func action(t: String) -> void:
 			else:
 				ui.toast("To delete a feature, open the history.", true)
 			return
+	if t == "smooth_edges" or t == "all_edges":
+		_more_edges(t)
+		return
 	tool = t
 	step = 0
 	data = {}
@@ -227,9 +231,12 @@ func action(t: String) -> void:
 	if first in ["sketch", "points"] and _selected_sketch() != 0:
 		_take({"kind": "sketch", "id": _selected_sketch()})
 	elif first == "edge?" or first == "face?":
+		face_picks.clear()
 		for s in _group():
 			if s["kind"] == first.left(-1) and (picks.is_empty() or picks[0]["body"] == s["body"]):
 				picks.append(s)
+			elif first == "edge?" and s["kind"] == "face" and tool in ["fillet", "chamfer"] and (picks.is_empty() or picks[0]["body"] == s["body"]):
+				_add_face_edges(s)   # A selected face gives all its edges.
 		if not picks.is_empty():
 			next()
 	elif first == "plane":
@@ -257,6 +264,13 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if tool == "select" and sel.is_empty() and ui.section.on:
 		out.append("section")
+	if want() == "edge?":   # Fillet and chamfer: more edges from the selection.
+		if not picks.is_empty():
+			out.append("smooth_edges")
+		out.append("all_edges")
+		return out
+	if tool == "select" and not sel.is_empty() and sel[-1]["kind"] == "edge":
+		out.append_array(["smooth_edges", "all_edges"])
 	if tool != "select" or sel.is_empty():
 		return out
 	match sel[-1]["kind"]:
@@ -307,6 +321,8 @@ func next() -> void:
 				return
 			data["body"] = picks[0]["body"]
 			data["edges" if want() == "edge?" else "faces"] = picks.map(func(p: Dictionary) -> int: return p["n"])
+			if want() == "edge?" and not face_picks.is_empty():
+				data["faces"] = face_picks.duplicate()   # The fillet or the chamfer follows these faces.
 			_advance()
 		"pull":
 			ui.ask("Length", U.num(absf(length)), func(e: String) -> void:
@@ -533,8 +549,13 @@ func _click() -> void:
 		return
 	if hover == null:
 		return
-	if want().ends_with("?"):
+	if want() == "edge?" and hover["kind"] == "face":
+		if picks.is_empty() or picks[0]["body"] == hover["body"]:
+			_add_face_edges(hover)
+		ui.tick(0.4)
+	elif want().ends_with("?"):
 		_flip(picks, hover)
+		face_picks.clear()   # The user changed the edges.
 		ui.tick(0.4)
 	else:
 		_take(hover)
@@ -614,6 +635,55 @@ func _find_end(o: Vector3, d: Vector3) -> Variant:
 	h["length"] = l
 	return h
 
+## Adds all edges of a face, with the edges of its holes, to the selection of a fillet or a chamfer.
+func _add_face_edges(f: Dictionary) -> void:
+	var r: Dictionary = ui.cad.exec({"cmd": "edge_group", "mode": "face", "body": f["body"], "face": f["n"]})
+	if not r.get("ok", false):
+		return
+	if face_picks.has(int(f["n"])):   # A second click removes the face and its edges.
+		face_picks.erase(int(f["n"]))
+		for e: Variant in r["edges"]:
+			picks = picks.filter(func(p: Dictionary) -> bool: return not (p["kind"] == "edge" and int(p["n"]) == int(e)))
+		return
+	face_picks.append(int(f["n"]))
+	_add_edges(int(f["body"]), r["edges"])
+
+func _add_edges(body: int, edges: Array) -> void:
+	for e: Variant in edges:
+		var has := picks.any(func(p: Dictionary) -> bool: return p["kind"] == "edge" and int(p["n"]) == int(e) and int(p["body"]) == body)
+		if not has:
+			picks.append({"kind": "edge", "body": body, "n": int(e), "p": Vector3.ZERO})
+
+## Smooth edges: adds the edges that continue smoothly. All edges: all edges of the solid.
+func _more_edges(t: String) -> void:
+	var list: Array[Dictionary] = picks if want() == "edge?" else sel
+	var edges: Array = []
+	var body := 0
+	for s in list:
+		if s["kind"] == "edge":
+			body = int(s["body"])
+			edges.append(int(s["n"]))
+	if t == "smooth_edges" and edges.is_empty():
+		ui.toast("Select one edge or more.", true)
+		return
+	if body == 0 and not bodies.is_empty():
+		body = int(bodies.keys()[-1])
+	if body == 0:
+		return
+	var cmd := {"cmd": "edge_group", "mode": "tangent" if t == "smooth_edges" else "all", "body": body, "edges": edges}
+	var r: Dictionary = ui.cad.exec(cmd)
+	if not r.get("ok", false):
+		ui.toast(str(r.get("error", "")), true)
+		return
+	if want() == "edge?":
+		_add_edges(body, r["edges"])
+		face_picks.clear()   # The user changed the edges.
+	else:
+		sel.clear()
+		for e: Variant in r["edges"]:
+			sel.append({"kind": "edge", "body": body, "n": int(e), "p": Vector3.ZERO})
+	ui.tick(0.5)
+
 ## Examines all triangles of a face. The result stays until the solid changes.
 func _is_flat(body: int, face: int) -> bool:
 	var b: Dictionary = bodies[body]
@@ -687,7 +757,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		if e != null and not ui.section.hides(e["p"]):
 			return e
 	if w == "edge?":
-		return null
+		return null if hit.is_empty() else _face_of(hit)   # A face gives all its edges.
 	if w == "":
 		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5, true)
 		if s != null:

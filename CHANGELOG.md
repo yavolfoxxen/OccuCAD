@@ -4,7 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.3.1 (2026-12-31)
 
-- Core: `fillet` and `chamfer` accept faces (`faces`) and use all their edges; new command `edge_group` gives the edges of a face, all edges of a solid, or the chain of edges that continue smoothly from an edge.
+- Core: `fillet` and `chamfer` accept faces (`faces`) and use all their edges; new command `edge_group` gives the edges of a face, all edges of a solid, or the chain of edges that continue smoothly from an edge. VR: Fillet and Chamfer accept a face; the buttons Smooth edges and All edges add edges to the selection.
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.

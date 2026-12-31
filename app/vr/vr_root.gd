@@ -324,7 +324,7 @@ func action(id: String) -> void:
 				if id != "select" and id != "delete":
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "smooth_edges", "all_edges"]):
 				if PartEditor.STEPS.has(id):
 					_last["part"] = id
 				part.action(id)
