@@ -39,6 +39,7 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_state"), &VrCad::get_state);
     ClassDB::bind_method(D_METHOD("body_mesh", "body"), &VrCad::body_mesh);
     ClassDB::bind_method(D_METHOD("body_edges", "body"), &VrCad::body_edges);
+    ClassDB::bind_method(D_METHOD("bodies_edges", "bodies"), &VrCad::bodies_edges);
     ClassDB::bind_method(D_METHOD("edge_points", "body", "edge"), &VrCad::edge_points);
     ClassDB::bind_method(D_METHOD("pick_face", "body", "triangle"), &VrCad::pick_face);
     ClassDB::bind_method(D_METHOD("pick_edge", "body", "point", "radius"), &VrCad::pick_edge);
@@ -137,12 +138,15 @@ Ref<ArrayMesh> VrCad::body_mesh(int body) {
     out->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, a);
     return out;
 }
-Ref<ArrayMesh> VrCad::body_edges(int body) {
+Ref<ArrayMesh> VrCad::body_edges(int body) { PackedInt32Array one; one.push_back(body); return bodies_edges(one); }
+Ref<ArrayMesh> VrCad::bodies_edges(const PackedInt32Array& bodies) {
     Ref<ArrayMesh> out; out.instantiate();
-    auto r = session_->result(); auto it = r->bodies.find(body); if (it == r->bodies.end()) return out;
-    PackedVector3Array p;
-    for (auto& e : it->second.mesh->edges) for (size_t i = 0; i + 5 < e.size(); i += 3) { p.push_back(Vector3(e[i], e[i + 1], e[i + 2])); p.push_back(Vector3(e[i + 3], e[i + 4], e[i + 5])); }
-    if (p.is_empty()) return out;
+    auto r = session_->result(); size_t n = 0;
+    auto each = [&](auto f) { for (int k = 0; k < bodies.size(); ++k) { auto it = r->bodies.find(bodies[k]); if (it != r->bodies.end()) for (auto& e : it->second.mesh->edges) f(e); } };
+    each([&](auto& e) { if (e.size() >= 6) n += (e.size() / 3 - 1) * 2; });
+    if (n == 0) return out;
+    PackedVector3Array p; p.resize((int64_t)n); Vector3* q = p.ptrw();
+    each([&](auto& e) { for (size_t i = 0; i + 5 < e.size(); i += 3) { *q++ = Vector3(e[i], e[i + 1], e[i + 2]); *q++ = Vector3(e[i + 3], e[i + 4], e[i + 5]); } });
     Array a; a.resize(Mesh::ARRAY_MAX); a[Mesh::ARRAY_VERTEX] = p;
     out->add_surface_from_arrays(Mesh::PRIMITIVE_LINES, a);
     return out;
