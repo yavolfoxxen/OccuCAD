@@ -18,7 +18,10 @@ const STEPS := {
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"],
 	"new_sketch": ["plane"],
+	"edit_edges": ["edge?"], "edit_faces": ["face?"],
 }
+## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
+const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces"}
 const HOW := {
 	"sketch": "Select a closed sketch.", "sketch2": "Select the second sketch.", "path": "Select the sketch of the path.",
 	"points": "Select a sketch with points or circles. Each one becomes a hole.",
@@ -132,7 +135,11 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 			bodies.erase(id)
 	_face_key = ""
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch")   # Face numbers can change.
-	picks.clear()
+	if changing():   # The numbers are for the solid before the feature. Only the lines are new.
+		for s in picks:
+			s.erase("line")
+	else:
+		picks.clear()
 	_deep = {}
 	handle.refresh()
 
@@ -177,6 +184,8 @@ func load_state(st: Dictionary) -> void:
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or sketches.has(s["id"]))
 	if data.has("sketch") and not sketches.has(int(data["sketch"])):
 		cancel()
+	if changing() and int(st.get("show_before", 0)) != int(data["feature"]):   # Undo or a new part stopped the change.
+		cancel()
 
 func show_mode(active: int) -> void:
 	for id: int in sketches:
@@ -214,7 +223,15 @@ func want() -> String:
 
 func action(t: String) -> void:
 	ui.section.moving = false
+	if changing():
+		cancel()
 	match t:
+		"edit_edges", "edit_faces":
+			if can(t):
+				change_elements(selected_feature())
+			else:
+				ui.toast("Select a face of a fillet, a chamfer or a shell first.", true)
+			return
 		"select":
 			cancel()
 			return
@@ -281,6 +298,8 @@ func can(t: String) -> bool:
 			return _selected_sketch() != 0 or selected_feature() != 0
 		"edit_feature", "hide_feature":
 			return selected_feature() != 0
+		"edit_edges", "edit_faces":
+			return selected_feature() != 0 and EDITS.get(ui._feature(selected_feature()).get("type")) == t
 	return true
 
 func suggestions() -> Array[String]:
@@ -297,7 +316,7 @@ func suggestions() -> Array[String]:
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
-		out.append_array(["edit_feature", "edit_sketch", "hide_feature", "delete"])
+		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sketch", "hide_feature", "delete"])
 	if not measured().is_empty():
 		out.append("make_variable")
 	return out.filter(func(t: String) -> bool: return can(t))
@@ -316,10 +335,34 @@ func _feature_sketch() -> int:
 func _selected_sketch() -> int:
 	return sel[0]["id"] if not sel.is_empty() and sel[0]["kind"] == "sketch" else 0
 
+## True while the user changes the edges or the faces of a finished feature.
+func changing() -> bool:
+	return tool in ["edit_edges", "edit_faces"]
+
+## Shows the solid before the feature, with its edges or faces selected. The user adds or removes some, and pushes A.
+func change_elements(id: int) -> void:
+	var t: String = EDITS.get(ui._feature(id).get("type"), "")
+	if t == "":
+		return
+	cancel()
+	var r: Dictionary = ui.exec({"cmd": "feature.show_before", "feature": id})
+	if not r.get("ok", false):
+		return
+	sel.clear()
+	handle.clear()
+	tool = t
+	step = 0
+	data = {"feature": id, "body": int(r["body"])}
+	for n: Variant in r.get("edges" if t == "edit_edges" else "faces", []):
+		picks.append({"kind": "edge" if t == "edit_edges" else "face", "body": data["body"], "n": int(n), "p": Vector3.ZERO})
+	if int(r.get("lost", 0)) > 0:
+		ui.toast("%d of the %s are not in the model now. Select new ones." % [int(r["lost"]), "edges" if t == "edit_edges" else "faces"], true)
+
 func select_sketch(id: int) -> void:
 	sel = [{"kind": "sketch", "id": id}]
 
 func cancel() -> void:
+	var stop: bool = changing() and int(ui.state.get("show_before", 0)) != 0
 	source = 0
 	spoken = ""
 	spoken2 = ""
@@ -327,6 +370,8 @@ func cancel() -> void:
 	step = 0
 	data = {}
 	picks.clear()
+	if stop:
+		ui.exec({"cmd": "feature.show_before", "feature": 0}, true)
 
 func back() -> bool:
 	if ui.section.moving:
@@ -348,6 +393,12 @@ func next() -> void:
 		"edge?", "face?":
 			if picks.is_empty():
 				ui.toast("Select one element or more.", true)
+				return
+			if changing():
+				# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
+				if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "edges" if want() == "edge?" else "faces": picks.map(func(p: Dictionary) -> int: return p["n"])}).get("ok", false):
+					ui.toast("The feature uses the new selection.")
+					ui.tick(0.6)
 				return
 			data["body"] = picks[0]["body"]
 			data["edges" if want() == "edge?" else "faces"] = picks.map(func(p: Dictionary) -> int: return p["n"])
@@ -603,6 +654,9 @@ func _click() -> void:
 	if hover == null:
 		return
 	if want().ends_with("?"):
+		if changing() and hover["body"] != data["body"]:
+			ui.toast("Select elements of the same solid.", true)
+			return
 		_flip(picks, hover)
 		ui.tick(0.4)
 	else:
