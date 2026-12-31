@@ -88,6 +88,7 @@ std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const
 Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.
 TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone);
+std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int face);   // The centres of the round edges of a flat face
 EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points

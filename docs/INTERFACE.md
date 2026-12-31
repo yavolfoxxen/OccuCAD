@@ -86,7 +86,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `var.delete` | `name` | |
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
-| `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
+| `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal`, `xdir`, `centers`. A sketch on a flat face has its origin at `origin` and its X axis along `xdir`. `centers` has the centers of the round edges of a flat face. |
+| `screw_sizes` | | `sizes`: for each screw `screw` (its name), the diameters `fine`, `normal`, `coarse`, `thread`, and the head diameters `counterbore`, `countersink` |
 | `face_features` | `body` | `features`: for each face of the body, the feature that made it, or 0. The first number is for face 1. Use this for many faces. It is much faster than `face_info` for each face. |
 | `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
@@ -176,7 +177,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 |---|---|
 | `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see below). |
 | `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed` |
-| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. |
+| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse` or `thread`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. |
 | `sweep` | `sketch`, `path` (a second sketch). There is an error if the path turns too tightly for the shape. |
 | `loft` | `sketch`, `sketch2` |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |

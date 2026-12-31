@@ -99,7 +99,7 @@ To stop a tool, push B or say "cancel".
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
 | Pocket | Cuts the shape of a closed sketch out of the solid. | Select a sketch. Pull to the depth, or move the thumbstick left or right for through all. Pull the trigger. | Cut > Pocket | "pocket", "cut", "extrude cut" |
-| Hole | Cuts a hole at each point or circle of a sketch. | Select a sketch. Type the diameter. Move the thumbstick up or down for plain, counterbore or countersink. Pull the trigger. | Cut > Hole | "hole", "drill", "make a hole", "drill a hole" |
+| Hole | Cuts a hole at a point of a flat face, or at each point or circle of a sketch. | Point to a flat face and pull the trigger, or select a sketch. The pointer finds the centre of the face and the centres of round edges. Type the diameter, or push "Screw size" and select a screw. Move the thumbstick up or down for plain, counterbore or countersink. Pull the trigger. | Cut > Hole | "hole", "drill", "make a hole", "drill a hole" |
 | Revolve cut | Turns a closed sketch around an axis to cut the solid. | The same steps as for Revolve. | Cut > Revolve cut | "revolve cut", "groove" |
 | Sweep cut | Moves a closed sketch along a path to cut the solid. | The same steps as for Sweep. | Cut > Sweep cut | "sweep cut" |
 

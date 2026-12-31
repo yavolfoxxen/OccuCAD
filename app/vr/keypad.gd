@@ -26,6 +26,7 @@ var _cancel: Callable
 var _first := 0                # First variable on the buttons.
 var _info := ""
 var _ok := true
+var _extra: Array = []          # One more key: text and function. The function closes the pad.
 var _original := ""            # The value that opened the pad, as the core has it.
 var _first_text := ""          # The same value in the selected unit.
 
@@ -42,6 +43,7 @@ func open(title_: String, value: String, done: Callable, cancel: Callable = Call
 	_first_text = value if name_ else U.pad_value(value, unit_)
 	text = _first_text
 	_done = done
+	_extra = []
 	_cancel = cancel
 	unit = unit_
 	name_mode = name_
@@ -88,6 +90,10 @@ func key(id: String) -> void:
 		"cancel":
 			cancel()
 			return
+		"extra":
+			visible = false
+			(_extra[1] as Callable).call()
+			return
 		"erase":
 			fresh = false
 			text = text.left(-1)
@@ -115,10 +121,15 @@ func key(id: String) -> void:
 				return
 	_layout()
 
+## Adds a key below the numbers.
+func add_extra(label: String, action: Callable) -> void:
+	_extra = [label, action]
+	_layout()
+
 ## Everything that is necessary to open this pad again.
 func keep() -> Dictionary:
 	var d := {"transform": global_transform}
-	for k: String in ["title", "text", "unit", "name_mode", "free", "letters", "optional", "confirm", "_done", "_cancel", "_original", "_first_text"]:
+	for k: String in ["title", "text", "unit", "name_mode", "free", "letters", "optional", "confirm", "_done", "_cancel", "_original", "_first_text", "_extra"]:
 		d[k] = get(k)
 	return d
 
@@ -210,6 +221,9 @@ func _layout() -> void:
 		if U.inches and unit in ["mm", VARIABLE]:   # A length can always have the other unit too.
 			_key(20, y, 194, 60, "unit:in", "in", Color("33415a"), 28)
 			_key(220, y, 194, 60, "unit:mm", "mm", Color("33415a"), 28)
+			y += 66
+		if not _extra.is_empty():
+			_key(20, y, 600, 60, "extra", _extra[0], Color("3b3163"), 28)
 			y += 66
 		_key(432, y0 + 176, 91, 82, "mode", "abc", U.C_KEY, 26)
 		_key(529, y0 + 176, 91, 82, "cancel", "Cancel", Color("4a3340"), 24)

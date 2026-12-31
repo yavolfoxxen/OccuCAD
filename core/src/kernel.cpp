@@ -1079,6 +1079,20 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
     if (i < 1 || i > m.Extent()) fail("The face does not exist");
     return infoOf(TopoDS::Face(m(i)));
 }
+std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int i) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+    return guard("Face", [&] {
+        std::vector<Vec3> out; BRepAdaptor_Surface a(TopoDS::Face(m(i))); if (a.GetType() != GeomAbs_Plane) return out;
+        for (TopExp_Explorer e(m(i), TopAbs_EDGE); e.More(); e.Next()) {
+            if (BRep_Tool::Degenerated(TopoDS::Edge(e.Current()))) continue;
+            BRepAdaptor_Curve c(TopoDS::Edge(e.Current())); if (c.GetType() != GeomAbs_Circle) continue;
+            const Vec3 q = v3(c.Circle().Location().XYZ());
+            if (std::none_of(out.begin(), out.end(), [&](const Vec3& o) { return std::hypot(o.x - q.x, o.y - q.y, o.z - q.z) < 1e-6; })) out.push_back(q);
+        }
+        return out;
+    });
+}
 Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
     if (i < 1 || i > m.Extent()) fail("The edge does not exist");

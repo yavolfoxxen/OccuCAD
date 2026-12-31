@@ -1370,6 +1370,32 @@ static void exactSizes() {   // Issues 107 and 121
     Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "20"}})["feature"]; int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 20)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 0}}}});
     ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"diameter", "4"}, {"length", "15"}, {"head_diameter", "10"}, {"countersink", true}}); noErrors(s); NEAR(vol(s), 32000 - PI * 4 * 12 - PI * 3 / 3 * (25 + 10 + 4), 1e-3);
 }
+static void screws() {   // Issue 13
+    Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}})["feature"], top = faceAt(s, b, {0, 0, 1}, 10);
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", top}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{5, 0}}}});
+    auto cut = [](double d, double h) { return PI * d * d / 4 * h; };
+    auto sizes = ok(s, {{"cmd", "screw_sizes"}})["sizes"]; CHECK(sizes.size() == 8); double last = 0;
+    for (auto& q : sizes) { CHECK(q["thread"] < q["fine"] && q["fine"] < q["normal"] && q["normal"] < q["coarse"] && q["coarse"] < q["counterbore"] && q["coarse"] < q["countersink"] && q["thread"] > last); last = q["thread"]; }
+    int h = ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"screw", "M3"}, {"through", true}})["feature"]; noErrors(s); NEAR(vol(s), 16000 - cut(3.4, 10), 1e-3);
+    auto edit = [&](json c) { c["cmd"] = "feature.edit"; c["feature"] = h; ok(s, c); noErrors(s); return 16000 - vol(s); };
+    NEAR(edit({{"fit", "fine"}}), cut(3.2, 10), 1e-3); NEAR(edit({{"fit", "coarse"}}), cut(3.6, 10), 1e-3); NEAR(edit({{"fit", "thread"}}), cut(2.5, 10), 1e-3);
+    NEAR(edit({{"screw", "M6"}, {"fit", "normal"}}), cut(6.6, 10), 1e-3); ok(s, {{"cmd", "undo"}}); NEAR(16000 - vol(s), cut(2.5, 10), 1e-3); ok(s, {{"cmd", "redo"}});
+    NEAR(edit({{"screw", "M3"}, {"head", "counterbore"}}), cut(3.4, 6.6) + cut(6.5, 3.4), 1e-3);
+    NEAR(edit({{"head", "countersink"}}), cut(3.4, 10 - 1.55) + PI * 1.55 / 3 * (3.25 * 3.25 + 3.25 * 1.7 + 1.7 * 1.7), 1e-3);
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/screw.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/screw.vrcad"}}); noErrors(z); NEAR(vol(z), vol(s), 1e-3); }
+    for (json c : {json{{"screw", "M7"}}, json{{"fit", "wide"}}, json{{"head", "round"}}, json{{"screw", ""}}}) { c["cmd"] = "feature.edit"; c["feature"] = h; err(s, c); }
+    NEAR(edit({{"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"screw", "M4"}}), cut(4.5, 10), 1e-3); NEAR(edit({{"screw", ""}, {"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"head_diameter", "9"}, {"head_depth", "2"}}), cut(5, 8) + cut(9, 2), 1e-3);
+    NEAR(edit({{"screw", "M5"}}), cut(5.5, 10), 1e-3);   // The screw replaces the sizes of the head too.
+}
+static void roundCentres() {   // Issue 44: the centres on a face
+    Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}})["feature"], top = faceAt(s, b, {0, 0, 1}, 10);
+    auto info = ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", top}}); CHECK(info["centers"].empty()); NEAR(info["origin"][2], 10, 1e-9); NEAR(info["xdir"][0], 1, 1e-9);
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", top}})["sketch"]; for (double x : {-8., 8.}) ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{x, 3}}}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"diameter", "4"}, {"through", true}}); noErrors(s);
+    auto c = ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["centers"]; CHECK(c.size() == 2);
+    for (auto& q : c) { NEAR(std::fabs(q[0].get<double>()), 8, 1e-6); NEAR(q[1], 3, 1e-6); NEAR(q[2], 10, 1e-6); }
+    for (int i = 1; i <= 8; ++i) { auto f = ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", i}}); if (f["kind"] == "cylinder") CHECK(f["centers"].empty()); }
+}
 static void trimCircle() {   // Issue 113
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "10"}, {"construction", true}, {"refs", {{{"geo", -1}, {"pos", 1}, {"kind", 1}}}}})["ids"][0];
     ok(s, {{"cmd", "sketch.constrain"}, {"type", "diameter"}, {"a", item(c)}, {"expr", "20"}}); int o = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{50, 0}}}, {"radius", "10"}})["ids"][0]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "equal"}, {"a", item(c)}, {"b", item(o)}});
@@ -1457,6 +1483,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"shared values", sharedValues},
         {"exact sizes", exactSizes},
         {"round pattern", roundPattern},
+        {"screws", screws},
+        {"round centres", roundCentres},
         {"speed", speed},
     };
     for (auto& [name, f] : t) { if (n > 1 && std::string(args[1]) != name) continue; std::printf("%s\n", name); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }

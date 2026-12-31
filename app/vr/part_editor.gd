@@ -26,7 +26,7 @@ const STEPS := {
 const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces"}
 const HOW := {
 	"sketch": "Select a closed sketch.", "sketch2": "Select the second sketch.", "path": "Select the sketch of the path.",
-	"points": "Select a sketch with points or circles. Each one becomes a hole.",
+	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",
 	"pull": "Pull to the length. Pull the trigger to accept. Push the thumbstick in to type a value.",
 	"line": "Select the axis: a line of the sketch, or the red or green axis.",
 	"at": "Set the position.", "edge?": "Select the edges. Then push A.", "face?": "Select the faces. Then push A.",
@@ -56,7 +56,9 @@ const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
 const SHAPES := ["pad", "revolve", "sweep", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus"]
 const HEADS := ["Plain", "Counterbore", "Countersink"]
+const SCREW_HEADS := ["none", "counterbore", "countersink"]   # The same types in the core.
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
+const SPOT := 0              # Id of the temporary sketch for a hole on a face.
 const DEEP_ANGLE := 0.035    # The pointer can move this angle (2 degrees) before it releases an element behind others.
 ## The axes of each base plane in the core: X and Y of the sketch.
 const PLANE_AXES := {"XY": {"X": "X", "Y": "Y"}, "XZ": {"X": "X", "Z": "Y"}, "YZ": {"Y": "X", "Z": "Y"}}
@@ -77,6 +79,8 @@ var hover: Variant = null
 var length := 10.0
 var side := 0
 var _size := 5.0             # Diameter of the hole, for the preview.
+var _screw := {}             # Sizes of the selected screw, or {}.
+var _flat := {}              # The last flat face below the pointer, with the points that a hole can use.
 var marked := 0              # Feature that the pointer shows in the history, or 0.
 var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
@@ -126,6 +130,8 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 	for b: Variant in ids:
 		var id := int(b)
 		keep[id] = true
+		if data.has("spot") and int(data["body"]) == id and changed is Array and changed.has(id):
+			cancel()   # The face for the hole is possibly different.
 		if not bodies.has(id):
 			var n := MeshInstance3D.new()
 			n.material_override = _other[0] if _other[0] != null else _mat
@@ -149,6 +155,9 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		if not keep.has(id):
 			bodies[id]["node"].queue_free()
 			bodies.erase(id)
+	if data.has("spot") and not bodies.has(int(data["body"])):
+		cancel()
+	_flat = {}
 	_face_key = ""
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch")   # Face numbers can change.
 	if changing():   # The numbers are for the solid before the feature. Only the lines are new.
@@ -194,7 +203,7 @@ func load_state(st: Dictionary) -> void:
 			sketches[id].load_sketch(all[k])
 			sketches[id].set_meta("w", 0.0)
 	for id: int in sketches.keys():
-		if not all.has(str(id)) and not all.has(id):
+		if id != SPOT and not all.has(str(id)) and not all.has(id):
 			sketches[id].queue_free()
 			sketches.erase(id)
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or sketches.has(s["id"]))
@@ -317,8 +326,10 @@ func action(t: String) -> void:
 
 func can(t: String) -> bool:
 	match t:
-		"pad", "pocket", "revolve", "groove", "hole", "helix":
+		"pad", "pocket", "revolve", "groove", "helix":
 			return not sketches.is_empty()
+		"hole":
+			return not sketches.is_empty() or not bodies.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
 		"section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "mirror3d", "polar3d", "linear3d", "path3d":
@@ -348,14 +359,17 @@ func suggestions() -> Array[String]:
 			out.append_array(["pad", "pocket", "hole", "revolve", "edit_sketch", "delete"] if (sketches[sel[0]["id"]] as SketchView).closed else ["hole", "edit_sketch", "delete"])
 		"face":
 			facts()
-			out.append_array(["thread", "shell"] if sel[-1].get("round", false) else ["new_sketch", "shell"])
+			out.append_array(["thread", "shell"] if sel[-1].get("round", false) else ["new_sketch", "hole", "shell"])
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
 		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sketch", "hide_feature", "delete"])
 	if not measured().is_empty():
 		out.append("make_variable")
-	return out.filter(func(t: String) -> bool: return can(t))
+	out = out.filter(func(t: String) -> bool: return can(t))
+	if out.size() > 7:   # The panel has 7 places. The wheel also has this tool.
+		out.erase("shell")
+	return out
 
 ## The feature that made the selected face or edge, or 0.
 func selected_feature() -> int:
@@ -407,6 +421,12 @@ func cancel() -> void:
 	step = 0
 	data = {}
 	picks.clear()
+	_screw = {}
+	if sketches.has(SPOT):
+		sketches[SPOT].queue_free()
+		sketches.erase(SPOT)
+	if ui.table.visible and ui._table_kind == "screws":
+		ui.table.visible = false
 	if stop:
 		ui.exec({"cmd": "feature.show_before", "feature": 0}, true)
 
@@ -451,6 +471,15 @@ func next() -> void:
 
 func _take(h: Dictionary) -> void:
 	match want():
+		"points" when h["kind"] == "spot":
+			var v := SketchView.new()
+			ui.model.add_child(v)
+			v.load_sketch({"origin": h["origin"], "normal": h["normal"], "xdir": h["xdir"], "geos": [{"id": 1, "type": "point", "points": [{"pos": 3, "p": h["at"]}]}]})
+			sketches[SPOT] = v
+			data["sketch"] = SPOT
+			data["spot"] = h["at"]
+			data["body"] = h["body"]
+			data["face"] = h["n"]
 		"points":
 			if (sketches[h["id"]] as SketchView).hole_points().is_empty():
 				ui.toast("This sketch has no points and no circles.", true)
@@ -525,7 +554,7 @@ func _advance() -> void:
 		_advance()
 	elif w == "pull":
 		if data.has("diameter"):
-			_size = float(ui.cad.exec({"cmd": "eval", "expr": data["diameter"]}).get("value", 5.0))
+			_size = float(_screw[data["fit"]]) if not _screw.is_empty() else float(ui.cad.exec({"cmd": "eval", "expr": data["diameter"]}).get("value", 5.0))
 		length = 10.0
 		side = 2 if tool == "hole" else 0
 		head = 0
@@ -544,14 +573,35 @@ func _advance() -> void:
 		ui.ask(t, v if tool == "thread" else U.start_value(v, a[2]), func(e: String) -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
+		if w == "diameter":
+			ui.keypad.add_extra("Screw size", ui._show_table.bind("screws"))
+
+## The user selected a screw in the table. The core then sets the diameters. {}: type the diameter.
+func use_screw(size: Dictionary, fit: String) -> void:
+	_screw = size
+	if size.is_empty():
+		step -= 1
+	else:
+		data["diameter"] = ""
+		data["screw"] = size["screw"]
+		data["fit"] = fit
+	_advance()
+
+## Radius of the head of the hole, for the preview.
+func _head_radius() -> float:
+	return _size * (0.9 if head == 1 else 1.0) if _screw.is_empty() else float(_screw[SCREW_HEADS[head]]) * 0.5
 
 ## The standard pitch for a cylinder or a hole. A hole has the inner diameter of the thread.
 func _pitch(body: int, face: int) -> float:
-	var d := 2.0 * float(ui.cad.exec({"cmd": "face_info", "body": body, "face": face}).get("radius", 4.0))
+	var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": body, "face": face})
+	var d := 2.0 * float(r.get("radius", 4.0))
+	var hole: bool = ui._feature(int(r.get("feature", 0))).get("type", "") == "hole"
 	var best := INF
 	var out := 1.0
 	for t: Array in THREADS:
-		var off := minf(absf(t[0] - d), absf(t[0] - 1.0825 * t[1] - d))
+		var off := absf(t[0] - 1.0825 * t[1] - d)
+		if not hole:
+			off = minf(off, absf(t[0] - d))
 		if off < best:
 			best = off
 			out = t[1]
@@ -592,11 +642,18 @@ func _finish() -> void:
 			if one == 2:
 				d["through"] = true
 				d.erase("length")
-			if head > 0:   # The head sizes follow the diameter.
+			if d.has("screw"):
+				d.erase("diameter")
+				d["head"] = SCREW_HEADS[head]
+			elif head > 0:   # The head sizes follow the diameter.
 				d["head_diameter"] = "(%s) * %s" % [d["diameter"], "1.8" if head == 1 else "2"]
-			if head == 1:
+			if head == 1 and not d.has("screw"):
 				d["head_depth"] = "(%s)" % d["diameter"]
-			d["countersink"] = head == 2
+			if not d.has("screw"):
+				d["countersink"] = head == 2
+			if d.has("spot"):
+				_hole_on_face(d)
+				return
 		"revolve", "sweep", "loft", "helix":
 			d["type"] = t
 			d["op"] = op_
@@ -620,6 +677,22 @@ func _finish() -> void:
 			d["type"] = t
 	if ui.exec(d).get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
+		ui.tick(0.6)
+
+## Makes the sketch on the face, its point and the hole. This is one undo step.
+func _hole_on_face(d: Dictionary) -> void:
+	var at: Array = d["spot"]
+	d.erase("spot")
+	ui.exec({"cmd": "group.begin", "name": "Hole"}, true)
+	var r: Dictionary = ui.exec({"cmd": "sketch.begin", "body": d["body"], "face": d["face"]})
+	d.erase("face")
+	d["sketch"] = r.get("sketch", 0)
+	for c: Dictionary in [{"cmd": "sketch.add", "kind": "point", "points": [at]}, {"cmd": "sketch.close"}, d]:
+		if r.get("ok", false):
+			r = ui.exec(c)
+	ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
+	if r.get("ok", false):
+		ui.toast("Hole: complete. To set exact distances, open its sketch.")
 		ui.tick(0.6)
 
 func _option() -> String:
@@ -863,7 +936,9 @@ func _turn_to_side() -> void:
 func _find(o: Vector3, d: Vector3) -> Variant:
 	var w := want()
 	match w:
-		"sketch", "sketch2", "path", "points":
+		"points":
+			return _find_spot(o, d)
+		"sketch", "sketch2", "path":
 			return _find_sketch(o, d, INF, w != "path", w in ["sketch", "sketch2"])
 		"line":
 			return _find_line(o, d)
@@ -919,6 +994,45 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		if s != null:
 			return s
 	return null if hit.is_empty() else _face_of(hit)
+
+## A sketch with points, or a position on a flat face.
+func _find_spot(o: Vector3, d: Vector3) -> Variant:
+	var hit := _find_body(o, d)
+	if hit.is_empty() and _flat.is_empty():
+		return _find_sketch(o, d, INF, true)
+	# A large closed sketch behind the solid must not hide the face. The user can still point to its lines.
+	for near: bool in [true, false]:
+		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5 if near else INF, near)
+		if s != null and not (sketches[s["id"]] as SketchView).hole_points().is_empty():
+			return s
+	if not hit.is_empty():
+		var f := _face_of(hit)
+		if [_flat.get("body"), _flat.get("n")] != [f["body"], f["n"]]:
+			var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": f["body"], "face": f["n"]})
+			if r.get("planar", false):
+				_flat = {"body": f["body"], "n": f["n"], "frame": SketchView.frame(r), "origin": r["origin"], "normal": r["normal"], "xdir": r["xdir"],
+					"centers": r["centers"].map(func(a: Array) -> Vector3: return U.v3(a))}
+	if _flat.is_empty():
+		return null
+	var here: bool = not hit.is_empty() and _flat["body"] == hit["body"] and absf(((_flat["frame"] as Transform3D).affine_inverse() * (hit["p"] as Vector3)).z) < 1e-3
+	# In an existing hole, the pointer does not touch the face. The centre of the hole must be available there too.
+	var p: Variant = hit["p"] if here else U.ray_plane(o, d, _flat["frame"].origin, _flat["frame"].basis.z)
+	if p == null:
+		return null
+	var best: Variant = null
+	var limit := (p as Vector3).distance_to(o) * 0.03
+	for q: Vector3 in _flat["centers"] + [_flat["frame"].origin]:
+		if q.distance_to(p) < limit:
+			limit = q.distance_to(p)
+			best = q
+	if best == null and not here:
+		return null
+	var local: Vector3 = (_flat["frame"] as Transform3D).affine_inverse() * ((best if best != null else p) as Vector3)
+	var at := Vector2(local.x, local.y)
+	if best == null:
+		at = at.snappedf(U.grid_step(ui.view.mm()))
+	return {"kind": "spot", "body": _flat["body"], "n": _flat["n"], "p": _flat["frame"] * Vector3(at.x, at.y, 0), "at": [at.x, at.y], "origin": _flat["origin"], "normal": _flat["normal"], "xdir": _flat["xdir"],
+		"text": "%s, %s" % [U.length(at.x), U.length(at.y)] if best == null else "Centre of the face" if best == _flat["frame"].origin else "Centre of the round edge"}
 
 ## The thumbstick goes through all elements on the ray, also through the elements that the solid hides.
 ## The element stays below the pointer until the pointer moves away from it.
@@ -1324,7 +1438,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			for q in v.hole_points():
 				shapes.append(U.arc_points(q, _size * 0.5, 0, TAU))
 				if head > 0:
-					shapes.append(U.arc_points(q, _size * (0.9 if head == 1 else 1.0), 0, TAU))
+					shapes.append(U.arc_points(q, _head_radius(), 0, TAU))
 		else:
 			for g: int in v.lines:
 				if not v.guides.has(g) and v.lines[g].size() > 1:
@@ -1344,6 +1458,14 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		r.dot3(p1, w * 4.0, Color.WHITE)
 		info = ("Up to this face" if hover != null else "Point to a flat face") if _to_face else _option() if side == 2 else "%s   %s" % [U.length(absf(length)), _option()]
 		at = p1
+	elif w_ == "points" and hover != null and hover["kind"] == "spot":
+		var c: Color = U.C_ACCENT if hover["text"].contains(",") else U.C_SNAP
+		var f := SketchView.frame(hover)
+		for a: Vector3 in [f.basis.x, f.basis.y]:
+			r.seg3(hover["p"] - a * eye.distance_to(hover["p"]) * 0.03, hover["p"] + a * eye.distance_to(hover["p"]) * 0.03, w, c)
+		r.dot3(hover["p"], w * 3.5, c)
+		info = hover["text"]
+		at = hover["p"]
 	elif w_ == "at" and hover != null:
 		var p: Vector3 = hover["p"]
 		r.dot3(p, w * 3.0, U.C_BAD if op == "cut" else U.C_ACCENT)

@@ -179,8 +179,9 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 4: a hole for a screw. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
+    for (auto& f : d.features) if (f.p.contains("screw")) return 4;
     for (auto& f : d.features) {
         if (f.type == "path_pattern" || f.type == "draft" || f.type == "helix" || f.type == "thread" || f.type == "import" || flag(f.p, "down")) return 3;
         if (f.sketch) { if (f.p.contains("angle") || f.p.contains("points") || f.p.contains("corners")) return 3; for (auto& g : f.sketch->geos) if (g.isCorner() || g.cut || !g.outline.empty()) return 3; for (auto& k : f.sketch->cons) if (k.type == Con::Rotated || (k.type == Con::Distance && k.a.geo && k.b.geo && k.a.pos == Edge && k.b.pos == Edge && f.sketch->geo(k.a.geo) && f.sketch->geo(k.a.geo)->type != Geo::Point)) return 3; }
@@ -214,7 +215,7 @@ json scanLink(const json& j) {
 }
 Document documentFromJson(const json& j) {
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 3) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 4) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {
@@ -230,6 +231,26 @@ Document documentFromJson(const json& j) {
     if (j.contains("scan")) d.scan = scanLink(j["scan"]);
     d.marker = j.value("marker", 0); d.show(d.visible());
     return d;
+}
+
+// ---------------------------------------------------------------- Screw sizes
+// Holes for ISO metric screws, in millimetres. docs/research/SCREW_SIZES.md has the sources.
+struct Screw { const char* name; double fine, normal, coarse, thread, bore, boreDepth, sink; };
+const Screw kScrews[] = {
+    {"M2", 2.2, 2.4, 2.6, 1.6, 4.4, 2.4, 4.5}, {"M2.5", 2.7, 2.9, 3.1, 2.05, 5.5, 2.9, 5.6}, {"M3", 3.2, 3.4, 3.6, 2.5, 6.5, 3.4, 6.5}, {"M4", 4.3, 4.5, 4.8, 3.3, 8, 4.4, 9.6},
+    {"M5", 5.3, 5.5, 5.8, 4.2, 10, 5.4, 10.65}, {"M6", 6.4, 6.6, 7, 5, 11, 6.4, 12.85}, {"M8", 8.4, 9, 10, 6.8, 15, 8.6, 17.55}, {"M10", 10.5, 11, 12, 8.5, 18, 10.6, 20.3}};
+struct HoleSize { double d, head, depth; bool cone; };
+// The sizes of a hole with the field "screw". A later change of the screw thus changes all of them.
+HoleSize screwHole(const json& p) {
+    const Screw* s = nullptr; for (auto& q : kScrews) if (text(p, "screw") == q.name) s = &q;
+    if (!s) bad("Unknown screw size: " + text(p, "screw"));
+    const std::string fit = p.contains("fit") ? text(p, "fit") : "normal", head = p.contains("head") ? text(p, "head") : "none";
+    HoleSize h{fit == "fine" ? s->fine : fit == "normal" ? s->normal : fit == "coarse" ? s->coarse : fit == "thread" ? s->thread : 0, 0, 0, false};
+    if (!h.d) bad("Unknown fit: " + fit);
+    if (head == "counterbore") { h.head = s->bore; h.depth = s->boreDepth; }
+    else if (head == "countersink") { h.head = s->sink; h.cone = true; }   // 90 degrees. The kernel calculates the depth.
+    else if (head != "none") bad("Unknown head: " + head);
+    return h;
 }
 
 // ---------------------------------------------------------------- Evaluator
@@ -409,7 +430,8 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         const Sketch& k = sk("sketch"); std::vector<V2> at;
         for (auto& g : k.geos) if ((g.type == Geo::Point && (!g.construction || g.extBody)) || (g.type == Geo::Circle && !g.construction)) at.push_back(g.at(Center));
         double L = flag(p, "through") ? across(plane("sketch").Location()) : value(p, "length", vars);
-        t = holes(at, plane("sketch"), value(p, "diameter", vars), L, p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, p.contains("head_depth") ? value(p, "head_depth", vars) : 0, flag(p, "countersink"));
+        const HoleSize h = p.contains("screw") ? screwHole(p) : HoleSize{value(p, "diameter", vars), p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, p.contains("head_depth") ? value(p, "head_depth", vars) : 0, flag(p, "countersink")};
+        t = holes(at, plane("sketch"), h.d, L, h.head, h.depth, h.cone);
     } else if (f.type == "revolve" || f.type == "groove" || f.type == "helix") {
         const gp_Ax3& a = plane("sketch"); const Sketch& k = sk("sketch"); int ax = p.contains("axis") && p["axis"].is_object() ? num(p["axis"], "geo") : num(p, "axis", kAxisY);
         V2 q{0, 0}, r{1, 0}; if (ax == kAxisY) r = {0, 1};
@@ -687,7 +709,7 @@ json Session::exec(const json& c) {
             r["ok"] = true; return r;
         }
         if (view_ && cmd != "new" && cmd != "load") {   // The numbers of faces and edges are for an earlier solid. Thus only the feature itself can change.
-            static const std::set<std::string> look = {"eval", "save", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
+            static const std::set<std::string> look = {"eval", "save", "face_info", "face_features", "edge_info", "measure", "measure_between", "screw_sizes", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupActive_ = active_; groupView_ = view_; return {{"ok", true}}; }
@@ -699,7 +721,7 @@ json Session::exec(const json& c) {
             return {{"ok", true}};
         }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "screw_sizes", "sketch.snap", "sketch.guide", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -891,7 +913,12 @@ json Session::dispatch(const json& c) {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         FaceInfo f = faceInfo(it->second.shape, num(c, "face"));
         json radius = itemInfo(it->second.shape, {num(c, "face"), 0}).radius;
-        return {{"feature", madeBy(*r, it->first, {num(c, "face"), 0})}, {"radius", radius}, {"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
+        json centers = json::array(); for (auto& q : roundCenters(it->second.shape, num(c, "face"))) centers.push_back({q.x, q.y, q.z});
+        return {{"feature", madeBy(*r, it->first, {num(c, "face"), 0})}, {"radius", radius}, {"centers", centers}, {"xdir", {f.xdir.x, f.xdir.y, f.xdir.z}}, {"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
+    }
+    if (cmd == "screw_sizes") {
+        json a = json::array(); for (auto& s : kScrews) a.push_back({{"screw", s.name}, {"fine", s.fine}, {"normal", s.normal}, {"coarse", s.coarse}, {"thread", s.thread}, {"counterbore", s.bore}, {"countersink", s.sink}});
+        return {{"sizes", a}};
     }
     if (cmd == "face_features") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
@@ -1153,7 +1180,7 @@ void Session::checkFeature(const Feature& f) {
     auto want = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) if (!f.p.contains(k)) bad(std::string("The value is missing: ") + k); };
     if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig")) want({"length"}); if (f.type == "pad" && flag(f.p, "through")) bad("A pad must have a length"); }
     if (f.type == "revolve" || f.type == "groove") want({"sketch"});
-    if (f.type == "hole") { want({"sketch", "diameter"}); if (!flag(f.p, "through")) want({"length"}); }
+    if (f.type == "hole") { want({"sketch"}); if (f.p.contains("screw")) screwHole(f.p); else want({"diameter"}); if (!flag(f.p, "through")) want({"length"}); }
     if (f.type == "shell" && !f.p.contains("faces") && !f.p.contains("face_sigs")) bad("Select one face or more");
     if (f.type == "draft") { want({"angle"}); if (!f.p.contains("face_sigs")) bad("Select one face or more"); }
     if (f.type == "thread") { want({"pitch"}); if (!f.p.contains("face_sigs")) bad("Select a cylinder or a round hole"); }
@@ -1171,6 +1198,10 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (f.type == "thread" && f.p.contains("length") && text(f.p, "length").empty()) f.p.erase("length");   // No length: the full face
         if (f.type == "helix" && c.contains("turns") != c.contains("height")) f.p.erase(c.contains("turns") ? "height" : "turns");
         if (f.type == "path_pattern" && f.p.contains("step") && text(f.p, "step").empty()) f.p.erase("step");   // No step: the copies divide the full path.
+        if (f.type == "hole" && c.contains("screw")) {   // The screw gives the sizes, or the sizes replace the screw.
+            if (text(c, "screw").empty()) for (auto* k : {"screw", "fit", "head"}) f.p.erase(k);
+            else for (auto* k : {"diameter", "head_diameter", "head_depth", "countersink"}) f.p.erase(k);
+        } else if (f.type == "hole" && c.contains("diameter")) for (auto* k : {"screw", "fit", "head"}) f.p.erase(k);
         if (num(c, "body")) f.p.erase("auto_body");
         for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); }   // The user selected a different end.

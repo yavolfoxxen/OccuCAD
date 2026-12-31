@@ -29,6 +29,7 @@ const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "He
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"scale": "Scale", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
+const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread"}
 const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
 	"helix": ["left", "reversed"], "thread": ["left", "reversed"]}
@@ -859,7 +860,15 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
 				rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": str(_feature(int(f.get("body", 0))).get("name", "Select")), "w": 0.5}])
+			if f.get("type") == "hole":
+				var screw: bool = str(f.get("screw", "")) != ""
+				rows.append([{"text": "Screw", "w": 0.5}, {"id": "screws", "text": f["screw"] if screw else "Not used", "w": 0.5}])
+				if screw:
+					rows.append([{"text": "Hole", "w": 0.5}, {"id": "fit", "text": FITS.get(f.get("fit", "normal"), ""), "w": 0.5}])
+					rows.append([{"text": "Head", "w": 0.5}, {"id": "head", "text": PartEditor.HEADS[PartEditor.SCREW_HEADS.find(f.get("head", "none"))], "w": 0.5}])
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
+				if o == "countersink" and str(f.get("screw", "")) != "":
+					continue
 				if f.get("to_face", false) and o != "through":   # The face gives the direction.
 					continue
 				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
@@ -876,6 +885,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread"]:
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
+		"screws":
+			title = "Screw size of the hole"
+			for s: Dictionary in _screws():
+				rows.append([{"text": s["screw"], "w": 0.16}, {"id": "screw:%s:normal" % s["screw"], "text": "Clearance " + U.length(s["normal"]), "w": 0.44},
+					{"id": "screw:%s:thread" % s["screw"], "text": "Thread " + U.length(s["thread"]), "w": 0.4}])
+			foot = [{"id": "screw:", "text": "Type the diameter", "w": 0.4, "align": 1}]
 		"files":
 			title = "Files" if _file == "" else "Files: " + _file
 			if _dirty and not state.get("features", []).is_empty():
@@ -960,6 +975,9 @@ func _move_feature(id: int, up: bool) -> void:
 # --- Files ---
 
 ## A panel with a text that stays until the user pushes a button. Each button: [text, function, color].
+func _screws() -> Array:
+	return cad.exec({"cmd": "screw_sizes"}).get("sizes", [])
+
 func message(title: String, text: String, buttons: Array) -> void:
 	_message = {"title": title, "text": text, "buttons": buttons}
 	_show_table("message")
@@ -1326,6 +1344,30 @@ func _on_table(id: String) -> void:
 	match k:
 		"close":
 			table.visible = false
+			if _table_kind == "screws" and part.want() == "diameter":
+				part.cancel()
+		"screws":
+			_show_table("screws", false)
+		"screw":
+			var name_ := a.get_slice(":", 0)
+			var size: Dictionary = {} if a == "" else _screws().filter(func(s: Dictionary) -> bool: return s["screw"] == name_)[0]
+			if part.want() == "diameter":
+				table.visible = false
+				part.use_screw(size, a.get_slice(":", 1))
+			elif a == "":
+				var hid := _shown
+				ask(SIZES["diameter"], str(_feature(hid).get("diameter", U.start_value("5", "mm"))), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": hid, "diameter": e}))
+				_show_table("feature", false)
+			else:
+				var f := _feature(_shown)
+				var cmd := {"cmd": "feature.edit", "feature": _shown, "screw": name_, "fit": a.get_slice(":", 1)}
+				if str(f.get("screw", "")) == "":   # Keep the type of the head.
+					cmd["head"] = "countersink" if f.get("countersink", false) else "counterbore" if str(f.get("head_diameter", "")) != "" else "none"
+				exec(cmd)
+				_show_table("feature", false)
+		"fit", "head":   # Each push gives the next one.
+			var all: Array = FITS.keys() if k == "fit" else PartEditor.SCREW_HEADS
+			exec({"cmd": "feature.edit", "feature": _shown, k: all[(all.find(_feature(_shown).get(k, "normal" if k == "fit" else "none")) + 1) % all.size()]})
 		"new":
 			ask("Name of the variable", "", func(n: String) -> void:
 				ask("Value of %s" % n, "10", func(e: String) -> void: exec({"cmd": "var.set", "name": n, "expr": e}), Keypad.VARIABLE), "", Callable(), true)
@@ -1731,7 +1773,7 @@ func _back(p: Vector3) -> void:
 	elif help.visible:
 		help.visible = false
 	elif table.visible:
-		table.visible = false
+		_on_table("close")
 	elif not (scan.back() if scan.active else sketch.back() if active != 0 else part.back()):
 		_open_wheel(p, true)
 
