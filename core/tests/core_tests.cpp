@@ -11,6 +11,7 @@
 #include <Bnd_Box.hxx>
 #include "spline.h"
 #include <TopExp_Explorer.hxx>
+#include <algorithm>
 #include <random>
 #include <set>
 #include <array>
@@ -1218,6 +1219,66 @@ static void roundPattern() {   // Issue 114
     Sketch t; int o = t.addCircle({0, 0}, 5), d = t.addCircle({12, 0}, 2), e = t.addEllipse({30, 0}, {36, 1}, 3), f = t.addSpline({{40, 0}, {45, 3}, {50, 0}}), g = t.addPoint({60, 0}); auto v = t.polar({o, d, e, f, g}, {0, 0}, 3, 180, nullptr); CHECK(v.size() == 8); t.addConstraint(Con::Radius, {d, Edge}, {}, {}, "4");
     t.addConstraint(Con::Lock, {f, End}); CHECK(t.solve({}).ok); NEAR(t.geo(v[0])->v[2], 4, 1e-9); NEAR(t.geo(v[4])->v[0], -t.geo(d)->v[0], 1e-6); NEAR(t.geo(v[6])->pts[1].x, -t.geo(f)->pts[1].x, 1e-6); NEAR(std::fabs(t.geo(v[5])->v[4]), 3, 1e-6);
 }
+static void dragRoundCorner() {   // Issue 160: a quick pull must not send the sketch far away.
+    auto get = [](Session& s, int k) -> Sketch { std::map<int, SketchShown> m; s.state(&m); return *m.at(k).sketch; };
+    auto same = [](const Sketch& a, const Sketch& b) {
+        if (a.geos.size() != b.geos.size() || a.cons.size() != b.cons.size()) return false;
+        for (size_t i = 0; i < a.geos.size(); ++i) if (!sameGeo(a.geos[i], b.geos[i])) return false;
+        for (size_t i = 0; i < a.cons.size(); ++i) if (!sameCon(a.cons[i], b.cons[i])) return false;
+        return true;
+    };
+    auto extent = [](const Sketch& s) {
+        double m = 0;
+        for (const auto& g : s.geos) {
+            for (int e : {Start, End, Center}) { const V2 p = g.at(e); if (!std::isfinite(p.x) || !std::isfinite(p.y)) return (double)INFINITY; m = std::max({m, std::fabs(p.x), std::fabs(p.y)}); }
+        }
+        return m;
+    };
+    for (bool live : {false, true}) {
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        const json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, -18}, {-19, 0}}}})["ids"];
+        ok(s, {{"cmd", "sketch.fillet"}, {"a", l[1]}, {"b", l[0]}, {"radius", "2.08"}});
+        const Sketch before = get(s, k);
+        ok(s, {{"cmd", "sketch.drag"}, {"geo", l[1]}, {"pos", End}, {"to", {5, -25}}, {"live", live}});
+        const Sketch after = get(s, k);
+        CHECK(extent(after) < 100); NEAR(after.geo(l[1])->at(End).x, 5, 1e-4); NEAR(after.geo(l[1])->at(End).y, -25, 1e-4);
+        CHECK(sk(s, k)["closed"] == true);
+        ok(s, {{"cmd", "undo"}}); CHECK(same(get(s, k), before));
+        ok(s, {{"cmd", "redo"}}); CHECK(same(get(s, k), after));
+    }
+    {   // A large pull that the user wants is still possible, also far from the origin.
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        const int p = ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{10000, 10000}}}})["ids"][0];
+        ok(s, {{"cmd", "sketch.drag"}, {"geo", p}, {"pos", Start}, {"to", {15000, 12000}}, {"live", true}});
+        NEAR(get(s, k).geo(p)->at(Start).x, 15000, 1e-6); NEAR(get(s, k).geo(p)->at(Start).y, 12000, 1e-6);
+        const int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}})["ids"][0];
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", c}, {"pos", Center}}}});
+        ok(s, {{"cmd", "sketch.drag"}, {"geo", c}, {"pos", Edge}, {"to", {20, 0}}}); NEAR(get(s, k).geo(c)->v[2], 20, 1e-6);
+    }
+    std::mt19937 rng(160);
+    auto u = [&](double a, double b) { return a + (b - a) * (double)rng() / 4294967296.0; };
+    int bad = 0, refused = 0; double worst = 0; Session s;
+    for (int i = 0; i < 10000; ++i) {
+        ok(s, {{"cmd", "new"}}); const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        const V2 a{u(-30, 30), u(-30, 30)};
+        const V2 b{a.x + u(10, 50) * (i % 2 ? -1 : 1), a.y + u(10, 50) * (i % 3 ? -1 : 1)};
+        int ib = (int)(rng() % 4), ia = (ib + 1) % 4; if (rng() % 2) std::swap(ia, ib);
+        const double radius = u(.1, .45) * std::min(std::fabs(a.x - b.x), std::fabs(a.y - b.y));
+        const int pulled = i % 3 == 0 ? (ib + (int)(rng() % 2)) % 4 : ia;
+        const int pos = 1 + (int)(rng() % 2);
+        const json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{a.x, a.y}, {b.x, b.y}}}})["ids"];
+        ok(s, {{"cmd", "sketch.fillet"}, {"a", l[ia]}, {"b", l[ib]}, {"radius", std::to_string(radius)}});
+        const Sketch before = get(s, k); const V2 from = before.geo(l[pulled])->at(pos);
+        const V2 to{from.x + u(-30, 30), from.y + u(-30, 30)};
+        const json d = s.exec({{"cmd", "sketch.drag"}, {"geo", l[pulled]}, {"pos", pos}, {"to", {to.x, to.y}}, {"live", i % 2 == 0}});
+        const Sketch after = get(s, k); const double e = extent(after);
+        worst = std::max(worst, e);
+        if (!(e <= 1000)) { ++bad; if (bad <= 5) std::printf("  random rectangle %d: %.3f mm\n", i, e); }
+        if (!d.value("ok", false)) { ++refused; if (!same(before, after)) { ++bad; std::printf("  refused pull changed random rectangle %d\n", i); } }
+    }
+    std::printf("  10000 random rectangles: %d incorrect, %d refused, largest distance %.3f mm\n", bad, refused, worst);
+    CHECK(bad == 0); CHECK(refused < 1000);
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -1263,6 +1324,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"mirror at a line", mirrorTouch},
         {"copies of edges", edgeCopies},
         {"round corner", roundCorner},
+        {"drag round corner", dragRoundCorner},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},

@@ -1063,7 +1063,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "drag") {
         Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
         const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{};
-        SolveResult q = s.solve(v, &r, pt(c.at("to")), flag(c, "live") ? &last : nullptr); if (!q.ok) bad(q.error);
+        SolveResult q = s.drag(v, r, pt(c.at("to")), flag(c, "live") ? &last : nullptr); if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); return out;   // Only the version before the drag stays.
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) bad(r.error);
