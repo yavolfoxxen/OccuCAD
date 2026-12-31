@@ -4,22 +4,48 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- Correction: "Draft" stopped the app if an edge was parallel to the new face, for example on a letter. The feature now shows an error.
-- A constraint that is not possible in a large sketch shows its error earlier. In a sketch with 200 curves, the time went from 10 seconds to 1 second on a PC.
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
 - Correction: "Sweep" of a selected shape stopped the app if a line with a free end was inside the shape.
 - Correction: "Tangent" between the end of a spline and the center of a circle stopped the app. It now shows an error.
 - Correction: a dimension between a point and a line showed no text if the constraints made the line very short.
 - "Reference" in a sketch shows a size in parentheses, and does not control it. If the sketch already sets a size, the app adds a reference and does not refuse the dimension. A reference can have a name, and later sketches and features can use it. An older app cannot open a part with a reference.
+
+## 0.7.0 (2026-12-31)
+
+- Correction: a damaged `.laz`, `.pcd` or `.abc` file gives an error. Before, some damaged files stopped the app.
+- Correction: if a scan stops the app, the app does not open this scan again automatically at the next start. You can open it from the Files panel.
+- When you take the headset off, the app writes the scan changes that you did not save to a file with `_unsaved` in its name.
+- "Smooth" is up to two times quicker.
+- After the load of a lidar file with noise points, the message tells you that the red points are noise and how to remove them. "Smooth" tells you when it changes only the red points.
+- Correction: two quick commands, for example an undo and then a selection, could remove the selection of a face. The app also calculated the triangles of all solids again (#223).
+- "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
+- Correction: "Draft" stopped the app if an edge was parallel to the new face, for example on a letter. The feature now shows an error.
+- A constraint that is not possible in a large sketch shows its error earlier. In a sketch with 200 curves, the time went from 10 seconds to 1 second on a PC.
 - "Select shapes": a pad, a cut or a revolve can use only some closed shapes of a sketch. Thus one sketch can make parts with different heights. The tool is on the hand panel, for a selected sketch, during the pull, and for a finished feature.
 - A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
-- "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
+- "Show the frame times" in the help panel shows how smooth the picture is: frames per second, late frames, and the time of the interface and the graphics. Use it to tell us what is slow in the headset (#225).
+- The picture needs less work. A sketch with 60 dimensions needs 8 draw calls, not 128. A part with 40 solids needs 51, not 90. The hand panel needs less than half of the time.
+- The picture does not stop at the first use of the section view or the magnifier, and it stops less when you change the size of a large sketch.
+- New app icon: an octopus in a gear, with 4 soft arms and 4 mechanical arms.
+- Voice: spoken inches can have more forms, for example "an inch and a half", "five sixty fourths" and "two feet three and a half inches". In "box two by three inches", the unit is now for the two sizes. Before, the first size had no unit.
+- Voice: a sound after the name of a tool without a size, such as "move solid", cannot become a number. A short word that is not clear starts the wrong tool less frequently.
+- Voice: more words for tools, for example "magnify", "fit a sphere", "keep these points" and "smooth points". Say "pointer tool" for "Select", because "pointer" sounded like "point".
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
+- Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
+- Correction: a boolean uses the divided faces if the join of these faces gives a face that is not correct.
+- Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
+- The areas of a very complex sketch need approximately 3 seconds, not 10 seconds on a PC.
+- Correction: the app reads an STL, 3MF, OBJ or PLY file if two parts of the solid touch along one edge, or if the file has triangles without an area. Before, it told you to repair the file on a PC.
+- Correction: some solids made an STL, 3MF or OBJ file with an open edge, or an IGES file that the app could not read again.
+- Correction: "Measure" showed a volume that was too small for the shell of a very thin ellipse.
+- In a very large sketch, a pull or a constraint that is not possible does not stop the app for some seconds. The slowest command of the random test needs 1.3 seconds, not 3.7 seconds on a PC.
 - "Solids" on the wheel "Combine" shows a list of all solids. You can hide a solid, show only one solid, and change the name and the color. A hidden solid does not stop the pointer. 3MF, GLB and STEP files keep the colors.
 - "Copy solid" makes a new solid at a position that you select. The copy follows the first solid. The copies of a mirror or a pattern can also be a new solid.
 - "Print side": select the face that goes on the 3D printer. STL, 3MF and OBJ files have this face at the bottom. The model does not move.
 - Export of a flat face as DXF, with its outline and its holes. A sketch is not necessary.
 - The import list shows your saved parts. A saved part comes in as one feature. "Read again" reads the file of an import again.
+- Files without a cable: "Copy to Download" puts an export or a saved part in the folder Download of the headset. "From Download" in the import list brings a file into the app. This needs a test in a headset.
+- The Export table can put the selected face at the bottom for a printer. After "Pad" on the hand panel, you can push the thumbstick in to type the length immediately. The text of a new tool replaces the last message.
 - An older app cannot open a part that has a copied solid or copies that are a new solid.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.

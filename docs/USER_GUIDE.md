@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.6.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.7.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -32,6 +32,8 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
 
 To see the function of each button at this time, look at a controller. The texts are at its side. To hide them, push the menu button, then "Hide the button labels".
+
+To see if the picture is smooth, push the menu button, then "Show the frame times". The text is below the panel of the second hand. The headset needs 72 frames per second. The text is red if a frame was late.
 
 ## Your first part
 
@@ -90,7 +92,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Thread, Chamfer, Shell, Draft |
-| Combine | Join, Subtract, Move solid, Solids, Keep common |
+| Combine | Join, Subtract, Hide solid, Move solid, Solids, Keep common, Print side |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -139,7 +141,7 @@ The section does not change the part. The cut surface is orange, and you cannot 
 
 If the part has more than one solid, for example a housing and a lid, you can hide the lid to work on the inside.
 
-1. Select a face of the solid. Push "Hide solid" on the hand panel, or say "hide solid".
+1. Select a face of the solid. Open the wheel, and select "Combine", then "Hide solid". You can also say "hide solid".
 2. To show all solids again, push "Show all solids" on the hand panel. You see this button when nothing is selected.
 
 For more functions, open the wheel and select "Combine", then "Solids". Each row is one solid:
@@ -288,11 +290,11 @@ The headset asks for permission to use the microphone the first time. If voice d
 
 | When | Say |
 |---|---|
-| The number pad is open | A value: "twelve point five", "one and three eighths inches", "width divided by two". Then push OK. |
+| The number pad is open | A value: "twelve point five", "one and three eighths inches", "an inch and a half", "width divided by two". Then push OK. |
 | The letter pad is open | A name: "wall thickness", or the words of a text |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
-| No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. |
+| No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. If you say the unit one time, as in "box two by three inches", it is for the two sizes. |
 | No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
 | No pad is open | "again" to start the last tool again |
 | The pad for the size of a new shape is open | A size: "size twenty". Also all commands. |
@@ -360,7 +362,7 @@ At the bottom, the table shows the full size of the part and the number of separ
 
 If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
 
-**Print side:** a solid does not always have the best position for the 3D printer. Select the flat face that goes on the printer. Then open "Combine", "Solids" on the wheel, and push "Print side: selected face". You can also say "print side". STL, 3MF and OBJ files then have this face at the bottom, at Z = 0. The model in the app does not move. If a file contains more than one solid, they are in a line. To remove the print side, push "Print side: off". If a later change removes the face, the button shows "Print side lost". Push it, and select a new face.
+**Print side:** a solid does not always have the best position for the 3D printer. Select the flat face that goes on the printer. Open the Files panel and push "Export". In the first row, "Selected face at the bottom", push "No" to change it to "Yes". The wheel also has "Combine", then "Print side". STL, 3MF and OBJ files then have this face at the bottom, at Z = 0. The model in the app does not move. If a file contains more than one solid, they are in a line. To remove the print side, open "Combine", then "Solids" on the wheel, and push "Print side: off". If a later change removes the face, the button shows "Print side lost". Push it, and select a new face.
 
 ### Import
 
@@ -380,6 +382,26 @@ The import is a row in the history. Select the row to change the scale, the dire
 - The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature. Its variables do not come with it, so your variables do not change. The table then opens, and you can type its position.
 - If the file changed, select the import in the history and push "Read again". The later features stay. The file must be in the same folder.
 - The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
+
+### Move files without a cable
+
+The app keeps its files in its own folder. Other apps cannot see this folder. The folder Download is for all apps.
+
+To send a file:
+
+1. Export the part. Then push "Copy to Download". For a saved part, push "More" in the Files panel, then "Copy to Download".
+2. Open the browser of the headset. Go to a page that accepts files, for example your mail or a cloud storage.
+3. Select the function of that page to add a file. Then select the folder `Download/OccuCAD` and the file.
+
+To get a file:
+
+1. Download the file with the browser of the headset.
+2. In the app, open the Files panel. Push "Import", then "From Download".
+3. The headset opens its file selector. Select the file. The app copies it to its own folder. It imports a CAD file immediately. A part or a scan is then in the list of the Files panel.
+
+If the app stays dark after you select the file, push the Meta button. On some headsets, the selector does not give the file to the app. The app then tells you, and you can use the USB cable. No person has tested this function in a headset.
+
+### Automatic save and the USB cable
 
 The app also saves the current part automatically and opens it at the next start.
 
@@ -401,6 +423,8 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 6. To measure a hole or a pin, start "Fit cylinder", point to its surface, and pull the trigger. You can point to a different place immediately. If you select points first, the app uses only these points. "Make variable" gives the diameter to your part.
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
+
+If you take the headset off before you save, the app writes your changes to a file with `_unsaved` in its name. The app removes this file when you save or close the scan. If the headset stopped the app, open this file from the Files panel.
 
 A lidar file of a survey can have hundreds of millions of points. The app shows a maximum of 5 million points, so small details are not visible. To see all points of one area:
 
@@ -453,6 +477,6 @@ While a scan is open, the wheel, the spoken words, X and Y are for the scan. [Th
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
-| The picture is not smooth, or the app stops | Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
+| The picture is not smooth, or the app stops | Push the menu button, then "Show the frame times", and work for one minute. The numbers then go into the log also. Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |
 | The last part does not open at the start | The part stopped the app before, or the file is damaged. A panel tells you the reason. The file is in the Files panel with a name such as `recovered_1`. Try to open it there, or open the last file that you saved. |

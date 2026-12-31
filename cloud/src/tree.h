@@ -23,6 +23,11 @@ struct Tree {
         const float q[3] = {p.x, p.y, p.z};
         return index->knnSearch(q, k, out, d2);
     }
+    // The same, but only points with a square of the distance less than r2. This is quicker.
+    size_t nearest(const V3& p, size_t k, uint32_t* out, float* d2, float r2) const {
+        const float q[3] = {p.x, p.y, p.z};
+        return index->rknnSearch(q, k, out, d2, r2);
+    }
 };
 
 struct Grid {

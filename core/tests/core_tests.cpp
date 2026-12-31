@@ -2,6 +2,7 @@
 #include "session.h"
 #include <iterator>
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include "spline.h"
@@ -891,6 +892,37 @@ static void faceDxf() {   // The file of a face, read again as a sketch, gives t
     }
     CHECK(tested >= 6); CHECK(!s.exec({{"cmd", "export"}, {"path", "/tmp/face.dxf"}, {"body", 9}, {"face", 1}})["ok"].get<bool>());
 }
+// A new command stops the calculation of the last one. The meshes of the solids that did not change must stay, or the app loses the selection.
+static void keepMeshes() {
+    Session s; std::vector<int> b;
+    for (int i = 0; i < 12; ++i) b.push_back(ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"radius", "10"}, {"radius2", "2"}, {"at", {i * 30, 0, 0}}, {"op", "new"}})["feature"]);
+    noErrors(s); std::map<int, const Mesh*> was; for (auto& [id, x] : s.wait()->bodies) was[id] = x.mesh.get();
+    CHECK(was.size() == 12);
+    for (int i = 0; i < 300; ++i) { ok(s, {{"cmd", "solid.set"}, {"body", b[i % 12]}, {"name", "n" + std::to_string(i)}}); std::this_thread::sleep_for(std::chrono::microseconds(i * 7 % 400)); }
+    int lost = 0; for (auto& [id, x] : s.wait()->bodies) lost += was[id] != x.mesh.get();
+    CHECK(lost == 0);
+}
+static void touchingMesh() {   // Two boxes that touch only along one edge, and a ring that touches itself. Each file format must read them again.
+    for (const char* f : {"stl", "3mf", "obj", "ply"}) for (bool ring : {false, true}) {
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}})["feature"]; auto more = [&](double x, double y, const char* w) { ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"at", {x, y, 0}}, {"x", w}, {"y", "10"}, {"z", "10"}, {"op", "add"}, {"body", a}}); };
+        if (ring) { more(-10, 0, "10"); more(-20, 0, "10"); more(-20, 10, "10"); more(-20, 20, "40"); more(10, 10, "10"); } else more(10, 10, "10");
+        noErrors(s); const double v = vol(s, a); CHECK(about(v, ring ? 9000 : 2000)); const std::string file = std::string("/tmp/touch.") + f;
+        ok(s, {{"cmd", "export"}, {"path", file}}); Session q; ok(q, {{"cmd", "import"}, {"path", file}}); noErrors(q); CHECK(about(vol(q), v)); for (auto& [id, b] : q.wait()->bodies) CHECK(BRepCheck_Analyzer(b.shape).IsValid());
+    }
+    // A box from a different program: a point on the edge between the top and the front, and a triangle without an area.
+    std::ofstream("/tmp/thin.obj") << "v 0 0 0\nv 10 0 0\nv 10 10 0\nv 0 10 0\nv 0 0 10\nv 10 0 10\nv 10 10 10\nv 0 10 10\nv 4 0 10\n"
+        "f 1 3 2\nf 1 4 3\nf 5 9 8\nf 9 6 7\nf 9 7 8\nf 1 2 6\nf 1 6 5\nf 5 6 9\nf 2 3 7\nf 2 7 6\nf 3 4 8\nf 3 8 7\nf 4 1 5\nf 4 5 8\n";
+    Session q; ok(q, {{"cmd", "import"}, {"path", "/tmp/thin.obj"}}); noErrors(q); CHECK(about(vol(q), 1000)); CHECK(ok(q, {{"cmd", "part_info"}})["solids"] == 1); for (auto& [id, b] : q.wait()->bodies) CHECK(BRepCheck_Analyzer(b.shape).IsValid());
+}
+static void thinShell() {   // The quick volume of this shell is 9% too small. "Measure" must give the correct one.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {78.1, 0}, {0, 8.9626}}}}); ok(s, {{"cmd", "sketch.close"}});
+    const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; const double full = M_PI * 78.1 * 8.9626 * 5; noErrors(s); CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - full) < 1);
+    int top = 0; auto r = s.wait(); TopTools_IndexedMapOfShape m; TopExp::MapShapes(r->bodies.at(f).shape, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto q = faceInfo(r->bodies.at(f).shape, i); q.planar && q.normal.z > 0.9) top = i;
+    ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", f}, {"faces", {top}}, {"thickness", "1"}}); noErrors(s);
+    double length = 0; const int n = 20000; for (int i = 0; i < n; ++i) { const double a = 2 * M_PI * i / n; length += std::hypot(78.1 * std::sin(a), 8.9626 * std::cos(a)) * 2 * M_PI / n; }
+    const double want = full - 4 * (full / 5 - length + M_PI);   // The area inside a wall of 1 mm is A - L + pi.
+    CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - want) < 0.005 * want);
+}
 static void solidLooks() {
     Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "5"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "h"}})["feature"];
     const int b = ok(s, {{"cmd", "feature.add"}, {"type", "copy"}, {"body", a}, {"dx", "50"}, {"ry", "90"}})["feature"]; noErrors(s); CHECK(s.wait()->bodies.size() == 2 && about(vol(s, b), 1000));
@@ -990,6 +1022,22 @@ static void areaTest() {
         auto z = size(areaList(s, k)); CHECK(z.size() == 4 && near(z[0], 36) && near(z[1], 64) && near(z[2] + z[3], 50 * M_PI)); if (z.size() != 4) for (double x : z) std::printf("  %g\n", x);
         int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", {{1, 1}}}})["feature"]; CHECK(near(vol(s, f), 64));
         int e = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; CHECK(!s.exec({{"cmd", "sketch.areas"}, {"sketch", e}})["ok"].get<bool>() || areaList(s, e)["areas"].empty()); add(s, "line", {{0, 0}, {5, 5}}); CHECK(areaList(s, e)["areas"].empty());
+    }
+    auto valid = [](Session& s) { auto r = s.wait(); for (auto& [id, b] : r->bodies) if (!BRepCheck_Analyzer(b.shape).IsValid()) return false; return !r->bodies.empty(); };
+    {   // A line with an open end in an area does not go into the solid
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; add(s, "circle", {{0, 0}, {20, 0}}); add(s, "line", {{0, 0}, {40, 3}});
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", {{-10, 0}}}})["feature"]; CHECK(near(vol(s, f), 400 * M_PI)); CHECK(valid(s));
+    }
+    {   // Random curves and random areas always make a correct solid
+        std::mt19937 rnd(5); auto n = [&](int a, int b) { return a + (int)(rnd() % (unsigned)(b - a + 1)); };
+        for (int t = 0; t < 40; ++t) {
+            Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+            for (int i = 0; i < 9; ++i) { const int x = 5 * n(-8, 8), y = 5 * n(-8, 8); if (n(0, 1)) add(s, "circle", {{x, y}, {x + 5 * n(1, 7), y}}); else add(s, n(0, 1) ? "line" : "rect", {{x, y}, {x + 5 * n(1, 8), y + 5 * n(1, 8)}}); }
+            json some = json::array(); double sum = 0; const json l = areaList(s, k); for (auto& a : l["areas"]) if (n(0, 3)) { some.push_back(a["at"]); sum += a["size"].get<double>(); }
+            if (some.empty()) continue;
+            int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", some}})["feature"]; CHECK(error(s, f).empty()); CHECK(near(vol(s, f), sum)); CHECK(valid(s));
+            f = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"at", {-10, -10, 0}}, {"x", "20"}, {"y", "20"}, {"z", "3"}, {"op", "add"}})["feature"]; if (error(s, f).empty()) CHECK(valid(s));
+        }
     }
     {   // Time for many curves
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; add(s, "rect", {{0, 0}, {120, 120}}); for (int i = 0; i < 100; ++i) add(s, "circle", {{7 + 11.7 * (i % 10), 7 + 11.7 * (i / 10)}, {10 + 11.7 * (i % 10), 7 + 11.7 * (i / 10)}});
@@ -1103,9 +1151,10 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     auto missing = e.run(d); CHECK(missing.errors.count(4)); CHECK(!missing.bodies.count(3));
     d.features[2].suppressed = false;
     auto restored = e.run(d); CHECK(restored.errors.empty()); CHECK(!restored.bodies.count(3));
-    d.marker = 2; e.run(d); d.marker = 0; CHECK(e.run(d).cached == 8);
+    d.marker = 2; e.run(d); d.marker = 0; auto all = e.run(d); CHECK(all.cached == 8);
     std::atomic<uint64_t> newest{2}; e.run(d, &newest, 1);
     auto afterStop = e.run(d); CHECK(afterStop.errors.empty()); CHECK(afterStop.cached == 8);   // Nothing changed before the stop.
+    for (auto& [id, b] : afterStop.bodies) CHECK(b.mesh == all.bodies.at(id).mesh);   // The same triangles: the interface keeps the selection.
 
     d.features.clear();
     box(1, 0, 10); box(2, 20, 10); box(3, 40, 10);
@@ -1684,7 +1733,7 @@ static void references() {   // Issue 229
     ok(s, {{"cmd", "sketch.close"}}); int pad = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k2}, {"length", "diag+wide"}})["feature"]; noErrors(s); NEAR(vol(s), PI * 25 * 60, 1e-4);
     auto check = [&](Session& q, double w, double h) { noErrors(q); const double x = std::hypot(w, h); NEAR(vol(q), PI * x * x / 100 * (x + x / 5), 1e-4); };
     setVar(s, "w", "9"); check(s, 9, 40); ok(s, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", h}, {"expr", "12"}}); check(s, 9, 12);
-    ok(s, {{"cmd", "save"}, {"path", "/tmp/ref.vrcad"}}); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/ref.vrcad"}}); check(q, 9, 12); setVar(q, "w", "16"); check(q, 16, 12); NEAR(conOf(q, k, d)["value"], 20, 1e-9); }
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/ref.vrcad"}}); CHECK(json::parse(fileText("/tmp/ref.vrcad"))["version"] == 6); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/ref.vrcad"}}); check(q, 9, 12); setVar(q, "w", "16"); check(q, 16, 12); NEAR(conOf(q, k, d)["value"], 20, 1e-9); }
     ok(s, {{"cmd", "undo"}}); check(s, 9, 40); ok(s, {{"cmd", "undo"}}); check(s, 30, 40);
     // The name must stay while a different size uses it. A new name goes to all places.
     ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); for (json c : {json{{"cmd", "sketch.unconstrain"}, {"constraint", d}}, json{{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", ""}}, json{{"cmd", "sketch.delete"}, {"ids", {l[0]}}}, json{{"cmd", "sketch.reference"}, {"constraint", d}, {"on", false}}}) err(s, c);
@@ -2170,7 +2219,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"solid looks", solidLooks},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks},
+        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},

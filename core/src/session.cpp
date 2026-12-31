@@ -234,7 +234,8 @@ void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < feature
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
 // Version 5: a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.type == Con::Shifted || k.reference) return 5;
+    for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.reference) return 6;
+    for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.type == Con::Shifted) return 5;
     for (auto& f : d.features) if (f.type == "copy" || (kPattern.count(f.type) && text(f.p, "op") == "new") || f.p.contains("sources") || f.p.contains("areas")) return 5;
     for (auto& f : d.features) {
         if (f.p.contains("screw") || f.type == "transform" || f.p.contains("plane_sig") || f.p.contains("axis_sig")) return 4;
@@ -286,7 +287,7 @@ json solidLook(const json& j) {
 }
 Document documentFromJson(const json& j) {
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 5) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 6) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {
@@ -647,7 +648,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                         moves.push_back({g.id, projectEdge(b->second, e, planes[f.id]), edgeSig(b->second, e)});
                     }
                     { Sketch q = t; for (auto& m : moves) change |= q.updateExternal(m.id, m.now, m.sig); }
-                    if (change) { SolveResult q = t.solve(vars, nullptr, {}, nullptr, &moves); if (q.ok) { solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
+                    if (change) { SolveResult q = t.solve(vars, nullptr, {}, nullptr, &moves); if (q.ok) { for (auto& m : moves) t.updateExternal(m.id, m.now, m.sig);   // The solver has a small error. Without this, the next calculation finds a movement again.
+                        solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
                 } catch (const KernelError&) { stepErr = "A projected edge is lost"; }
             }
             if (auto& now = *solved[f.id]; stepErr.empty()) {   // A named size of an earlier sketch possibly changed in this run.
@@ -658,6 +660,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             { auto& k = keys_[f.id]; if (k.first != solved[f.id]) k = {solved[f.id], sketchKey(*solved[f.id])}; key += k.second; }   // The pointer of a sketch is its version.
             if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
         }
+        if (!stepErr.empty()) key += "!" + stepErr;   // A step from the cache must have the same error.
         std::map<int, std::string> sketchDeps;
         for (auto* field : {"sketch", "sketch2", "path", "plane_sketch"})
             if (int id = num(f.p, field)) sketchDeps[id] = sketchKeys[id];
@@ -751,7 +754,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         }
         keep[id] = {s, m}; r.bodies[id] = {s, m};
     }
-    meshes_ = keep;
+    if (newest && newest->load() != mine) keep.insert(meshes_.begin(), meshes_.end());   // A newer document stopped this run. The next run needs the other meshes.
+    meshes_ = std::move(keep);
     r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return r;
 }
@@ -1294,10 +1298,14 @@ const Session::SolidEdges& Session::solidEdges() {
     }
     return e;
 }
+const std::vector<Area>& Session::areasNow(const std::shared_ptr<const Sketch>& s) {   // The interface asks for the areas, then makes a feature from them. Thus calculate them one time.
+    if (areas_.first != s) { areas_.second = sketchAreas(*s, basePlane("XY")); areas_.first = s; }
+    return areas_.second;
+}
 json Session::sketchCmd(const std::string& op, const json& c) {
     if (op == "areas") {   // The areas between the curves, with triangles for the display and for the pointer
         auto* f = doc_.find(num(c, "sketch") ? num(c, "sketch") : active_); if (!f || !f->sketch) bad("The sketch does not exist");
-        const gp_Ax3 a = basePlane("XY"); auto all = sketchAreas(*f->sketch, a); std::vector<int> on; json o = json::array(); bool lost = false;
+        const gp_Ax3 a = basePlane("XY"); const auto& all = areasNow(f->sketch); std::vector<int> on; json o = json::array(); bool lost = false;
         if (int id = num(c, "feature")) { auto* q = doc_.find(id); if (!q) bad("The feature does not exist"); if (q->p.contains("areas") && num(q->p, "sketch") == f->id) { auto v = areasOf(q->p); lost = !findAreas(all, *f->sketch, a, v, on); } }
         for (size_t i = 0; i < all.size(); ++i) {
             Mesh m = tessellate(all[i].face, displayAccuracy(diagonal(all[i].face))); json t = json::array(); for (int k : m.tri) { t.push_back(m.pos[3 * (size_t)k]); t.push_back(m.pos[3 * (size_t)k + 1]); }
@@ -1679,7 +1687,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (c.contains("areas") && !(c["areas"].is_array() && c["areas"].empty())) {   // Each area is a point in it.
             if (!kAreas.count(f.type)) bad("This feature cannot use one area of a sketch");
             auto* k = doc_.find(num(f.p, "sketch")); if (!k || !k->sketch) bad("The sketch does not exist"); if (!c["areas"].is_array()) bad("Select an area of the sketch");
-            const gp_Ax3 a = basePlane("XY"); auto all = sketchAreas(*k->sketch, a); std::set<int> hit;
+            const gp_Ax3 a = basePlane("XY"); const auto& all = areasNow(k->sketch); std::set<int> hit;
             for (auto& q : c["areas"]) { int i = q.is_array() && q.size() == 2 && q[0].is_number() && q[1].is_number() ? areaAt(all, a, {q[0], q[1]}) : -1; if (i < 0) bad("There is no closed area at this point"); hit.insert(i); }
             std::vector<AreaRef> v; for (int i : hit) v.push_back(all[(size_t)i].ref); f.p["areas"] = areasJson(v);
         }

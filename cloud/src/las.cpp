@@ -169,10 +169,11 @@ void readLas(const std::string& path, Sink& s, LoadInfo& info, FileIndex& index,
             in.seekg(std::streamoff(k.offset));
             if (!in.read(buf.data(), std::streamsize(k.size))) throw Error("The file is not complete.");
             if (!packed) { for (uint64_t i = 0; i < k.count; ++i) f(&buf[size_t(i) * len], k.first + i); return; }
-            // After the end of the data, laz-perf gets zeros. Then a file that is too short gives bad points, not a crash.
-            size_t got = 0;
+            // After the end of the data, laz-perf gets some zeros. Then a file that is too short gives an error or bad points, not a crash.
+            size_t got = 0, over = 0;
             auto cb = [&](unsigned char* out, size_t m) {
                 const size_t left = std::min(m, buf.size() - got);
+                if ((over += m - left) > 4096) throw Error("The file is damaged.");
                 std::memcpy(out, buf.data() + got, left);
                 std::memset(out + left, 0, m - left);
                 got += left;

@@ -47,17 +47,24 @@ Show the result to the user before you use it. Short words can sound almost the 
 | "twelve point five", "two fifty", "one two five" | `12.5`, `250`, `125` |
 | "five and a half", "one and three eighths inches" | `5.5`, `1.375 in` |
 | "three quarters of an inch", "six foot two" | `0.75 in`, `74 in` |
+| "an inch and a half", "two inches and three eighths" | `1.5 in`, `2.375 in` |
+| "five sixty fourths of an inch", "two feet three and a half inches" | `0.078125 in`, `27.5 in` |
 | "minus thirty degrees", "five thou" | `-30 deg`, `0.005 in` |
 | "width divided by two", "half of the width" | `width / 2`, `0.5 * width` |
 | "square root of two", "width squared" | `sqrt(2)`, `width^2` |
 | "line", "draw a circle", "revolve" | command ids `line`, `circle`, `revolve` |
 | "extrude ten millimeters" | id `pad`, expr `10 mm` |
 | "box forty by twenty" | id `rect`, expr `40`, expr2 `20` |
+| "box two by three inches" | id `rect`, expr `2 in`, expr2 `3 in`. One unit is for the two sizes. |
 | "cylinder radius ten height thirty" | id `cylinder`, expr `10`, expr2 `30`. You can say the height first. |
 | "cylinder diameter twenty height thirty" | id `cylinder`, expr `20 / 2`, expr2 `30` |
 | "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
 
 `sizeRules()` in `src/phrases.cpp` has the size words of each tool. `expr` is a width, a length, the radius of a cylinder or a sphere, or the diameter of a circle or a hole.
+
+`takesValue()` in `src/understand.cpp` has the tools without a size. After these names, the grammar does not permit a number. When you add a tool without a size, add its id there.
+
+If the user did not say a unit, the text has no unit. The VR interface then uses the unit that the user selected (`U.pad_input()`).
 
 `model/commands.txt` has the initial command list. In the app, the VR interface replaces it with the list in `app/vr/actions.gd`.
 A new name can use all words after "set" or "new variable", for example "set antenna to forty". The words in `nameWords()` in `src/phrases.cpp` are the most reliable.
@@ -82,14 +89,22 @@ Results on 2026-12-31. The sound came from text to speech, with added noise. The
 |---|---|---|---|---|
 | Numbers, names and commands, clear voices (Kokoro), 132 clips | low | 129 | 2 | 1 |
 | Numbers, names and commands, clear voices (Kokoro), 132 clips | high | 125 | 2 | 5 |
-| Numbers, names and commands, unclear voices (VCTK, LibriTTS), 176 clips | low | 124 | 38 | 14 |
+| Numbers, names and commands, unclear voices (VCTK, LibriTTS), 176 clips | low | 124 | 39 | 13 |
 | Commands with one or two sizes, clear voices, 48 clips | low | 46 | 2 | 0 |
 | New variable names in commands, clear voices, 36 clips | low | 34 | 0 | 2 |
-| All 132 phrases of the VR interface for parts, clear voices, 264 clips | low | 252 | 10 | 2 |
-| All 131 phrases of the VR interface for sketches, clear voices, 262 clips | low | 250 | 10 | 2 |
+| Values in inches, clear voices, 50 clips | low | 50 | 0 | 0 |
+| Values in inches, clear voices, 50 clips | high | 48 | 0 | 2 |
+| Commands with sizes in inches, clear voices, 24 clips | low | 23 | 1 | 0 |
+| First phrases of the VR interface, in a part, clear voices, 262 clips | low | 251 | 10 | 1 |
+| First phrases of the VR interface, in a sketch, clear voices, 262 clips | low | 251 | 10 | 1 |
+| Phrases of the newer tools, in a part, clear voices, 198 clips | low | 196 | 1 | 1 |
+| Phrases of the newer tools, in a sketch, clear voices, 186 clips | low | 184 | 1 | 1 |
+| Phrases in the scan mode, clear voices, 194 clips | low | 184 | 9 | 1 |
 
 We adjusted the limits in `src/understand.cpp` with the same phrases. Thus the results for a person can be worse.
-These words were the most difficult: "arc", "cut", "delete", "loft", "sweep" and "torus".
+For the phrases of the VR interface, the command list was the full list of the app: 236 phrases in a part, 230 in a sketch and 108 in the scan mode.
+These words were the most difficult: "accept", "arc", "cut", "delete", "finish", "front", "loft", "stop", "sweep" and "torus".
+With high noise, "five sixteenths" can become "five sixteen" (516). Thus "five sixteenths of an inch" is a better text.
 A phrase with two words or more is usually better than a short word. Prefer long phrases when you add a command.
 
 One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. On the headset, the module writes the time of each answer to the log of the app. It does not write the spoken words.

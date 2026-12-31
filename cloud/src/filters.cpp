@@ -2,6 +2,7 @@
 // Automatic cleaning. The filters only select points. The user looks at the result and then deletes them.
 #include "cloud.h"
 #include "tree.h"
+#include <cfloat>
 #include <numeric>
 namespace occucloud {
 namespace {
@@ -185,15 +186,15 @@ void Cloud::smooth(double radius, Task& t) {
     std::vector<V3> to(ids.size());
     t.range(0.3f, 0.95f);
     constexpr size_t K = 48;
+    const double r2 = radius * radius;
     parallel(t, ids.size(), [&](size_t a, size_t b) {
         uint32_t near[K];
         float d[K];
         for (size_t i = a; i < b; ++i) {
             const V3 p = pos[ids[i]];
             to[i] = p;
-            const size_t got = s.nearest(p, K, near, d);
+            const size_t got = s.nearest(p, K, near, d, std::nextafter(float(r2), FLT_MAX));
             Moments m;
-            const double r2 = radius * radius;
             for (size_t j = 0; j < got && d[j] < r2; ++j) {
                 const double w = 1 - d[j] / r2;
                 m.add(D3(pos[all[near[j]]]) - D3(p), w * w);   // Relative to the point, for accuracy.
