@@ -210,7 +210,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Sphere tool | Selects the points in a sphere. Push A to change between add and remove. The thumbstick changes the size and the distance. | Sphere tool | "sphere tool", "sphere" |
 | Box select | Selects the points in a box. Hold the trigger at one corner, and release it at the opposite corner. | Select > Box select | "box select", "box" |
 | Touching points | Selects all points that touch the point below the pointer. | Select > Touching points | "touching points" |
-| Cut plane | Hides the points on one side of a plane. The other tools do not change hidden points. Select it again to show all points. | Cut plane | "cut plane", "cut", "section" |
+| Cut plane | Hides the points on one side of a plane. The other tools do not change hidden points. The plane moves with the scan. Select it again to show all points. | Cut plane | "cut plane", "cut", "section" |
 | Clean | Selects bad points: small groups and single points. | Clean > Clean | "clean", "clean scan" |
 | Small groups | Selects small groups that do not touch the part. | Clean > Small groups | "small groups" |
 | Single points | Selects points that are far from the other points. | Clean > Single points | "single points" |

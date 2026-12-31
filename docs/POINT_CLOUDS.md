@@ -72,7 +72,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `delete`, `keep` | | Deletes the selection, or all other points |
 | `transform` | `transform` | Moves, turns or scales the scan |
 | `unit` | `unit` | Changes the unit of the file, and thus the size |
-| `clip` | `on`, `point`, `normal` | Hides one side of a plane. The tools do not change hidden points. |
+| `clip` | `on`, `point`, `normal` | Hides one side of a plane. The tools do not change hidden points. The plane moves, turns and changes its size with the scan, also with Undo and Redo. |
 | `slice` | `point`, `normal`, `thickness`, `max_points` | Gives the points near a plane |
 | `pick` | `from`, `direction`, `angle` | Gives the first point along a ray |
 | `bounds`, `classes` | | Gives the box of the scan, or the number of points in each class |
