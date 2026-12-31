@@ -33,8 +33,11 @@ const NEXT := {   # One entry on each line. This prevents git conflicts.
 	"The hole does not touch the solid": "Move the point onto the solid, or change \"Opposite direction\" in the table.",
 	"The cut removes the full body": "Make the shape smaller, or change the depth.",
 	"The helix does not work with this shape": "Use a smaller shape or a larger pitch.",
-	"The two sketches must have the same number of closed shapes": "Edit one of them, or use \"Select shapes\".",
-	"The two shapes of a loft must have the same number of holes": "Edit one of the sketches.",
+	". All sketches of a loft must have the same number": "Edit one of them, or use \"Select shapes\".",
+	". The number must be the same": "Edit one of the sketches.",
+	"A loft needs two sketches or more": "Make one more sketch, for example with \"Sketch at distance\".",
+	"A closed loft needs three sketches or more": "Add a sketch, or make the loft open.",
+	"The loft does not work with these sketches": "Use a similar number of lines and arcs in each sketch.",
 	"The edge does not exist": "The solid changed. Select the edge again.",
 	"The face does not exist": "The solid changed. Select the face again.",
 	"The face of the sketch is lost": "Select the sketch, then \"Change plane\".",
@@ -111,8 +114,8 @@ static func of(error: String) -> String:
 		return INSTEAD[k]
 	if NEXT.has(k):
 		return "%s. %s" % [k, NEXT[k]]
-	for s: String in NEXT:   # The core adds a name after a colon.
-		if s.ends_with(": ") and k.begins_with(s):
+	for s: String in NEXT:   # The core adds a name after a colon, or before the last sentence.
+		if (s.ends_with(": ") and k.begins_with(s)) or (s.begins_with(". ") and k.ends_with(s)):
 			return "%s. %s" % [k, NEXT[s]]
 	if k.ends_with(" did not work"):
 		return "%s. Change a size or a position by a small quantity, or use Undo." % k

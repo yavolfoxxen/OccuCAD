@@ -37,9 +37,19 @@ To see if the picture is smooth, push the menu button, then "Show the frame time
 
 ## Your first part
 
-The app can guide you through this procedure. Push the menu button, then push "Lesson: make your first part". A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
+The app has five short lessons. To see them, push the menu button, then push "Lessons: 2 to 5 minutes each". The button "Lessons" is also on the panel of the second hand when the part is empty, and you can say "lessons".
 
-To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. This includes a part that has only a scan. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
+| Lesson | What you make | Time |
+|---|---|---|
+| First part | A plate with a hole. This is the procedure below. | 4 minutes |
+| Holes and fillets | A hole and a round edge on a plate. | 3 minutes |
+| Scan | A solid cylinder from a small scan. | 4 minutes |
+| Sculpture | A clay grip with the exact space for a rod. | 5 minutes |
+| Print | A file for a 3D printer. | 2 minutes |
+
+The times are estimates. The app makes the objects that a lesson needs. A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
+
+To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. At the end of a lesson, you can open your part, keep the part of the lesson, or select one more lesson. This includes a part that has only a scan. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
 
 This procedure makes a plate with a hole.
 
@@ -98,14 +108,15 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
-| Solid | Box, Cylinder, Sphere, Cone, Ring. In "Ring": Ring, Gear |
+| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Weight, Support faces, Examine fit |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
+- **Inclined sides:** while you pull a pad or a pocket, push "Inclined sides" on the hand panel and type an angle. With a positive angle, the shape becomes smaller away from the sketch, and its holes become larger. This is useful for a part that comes out of a mold, a funnel or a raised letter. The preview shows straight sides and the angle. The row "Angle of the sides" in the table of the feature changes it later. If the sides touch before the end, the error gives the largest possible length.
 - **Thin wall:** draw one line, or some connected lines, and type a thickness. It is not necessary to draw the two sides of the wall. While you pull, move the thumbstick left or right: the thickness goes to the two sides of the line, to one side or to the other side. Walls that touch or cross become one shape. A closed shape becomes a tube. For a groove, start "Pocket" and then push "Thin wall" on the hand panel. The table of the feature can change the thickness and the side.
 - **Rib:** make a sketch on a plane through the middle of the rib. Draw a line between the two faces, for example from a wall to the plate. Start "Rib" and type the thickness. The rib fills the space between the line and the solid. The ends of the line continue to the solid, so they do not need to touch it. If the rib goes to the incorrect side, change "Opposite direction" in its table.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face". The row "Distance before the face" keeps a gap, for example 0.2 mm for a printed part.
@@ -116,6 +127,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Hole for a nut:** select a screw size. Then move the thumbstick up or down until you see "Nut at the end". The hole gets a pocket with six sides for the nut. In the table of the hole, the row "Nut" moves it to the start of the hole. Other rows give the gap for the printer, the angle, and a slot to push the nut in from the side. "Distance of the nut" puts the pocket in the solid.
 - **Hole for a heat-set insert:** in the table of the screw sizes, push "Insert". The app then sets the diameter and the depth, and the hole is complete. Manufacturers have different sizes, so compare the diameter with the data of your inserts. The table of the hole changes it, and selects a long or a short insert.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
+- **Loft:** select two closed sketches or more, in sequence. A line shows the sequence. The first or the last sketch can have only one point, and the loft then ends in a tip. Move the thumbstick left or right to select straight or smooth sides, or a closed ring. Then push A. In the table of the loft, you can move or remove a section. Push "Change sections" to add one.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
 - **Chamfer with two sizes, or with a size and an angle:** push the purple key "Type" on the number pad before you type the size. The pad then asks for the second value. The arrows on the model show the size on each face. In the table, "Change the two faces" exchanges them.
@@ -540,6 +552,62 @@ If the size of the scan is wrong, use "Change unit". If the file has no true siz
 
 While a scan is open, the wheel, the spoken words, X and Y are for the scan. [The list of tools](TOOLS.md#tools-for-a-scan) has all scan tools.
 
+## Sculptures
+
+A sculpture is a shape of digital clay. Use it for organic shapes, such as a handle or a figure. It is an object in the part, together with the solids. [The list of tools](TOOLS.md#tools-for-a-sculpture) has all clay tools.
+
+To make a sculpture:
+
+1. Push "Sculpture" on the hand panel, or select it on the wheel in "Solid", then "More".
+2. If the part has a solid, select "Ball of clay" or "Copy of" the solid. The solid does not change. While the copy is visible, the solid is hidden.
+3. Move the brush to the clay. It is the colored ball at the end of the pointer. Move the thumbstick left or right to change its distance.
+4. Hold the trigger and move your hand. A strong pull gives more clay. Push A to remove clay.
+5. Move the thumbstick up or down to change the size of the brush. Push it in to type the size. For exact movements, hold the grip.
+6. Select a different brush on the hand panel or on the wheel. "Move clay" pulls the clay with your hand. "Mirror clay" makes the two sides equal.
+7. Push X for undo and Y for redo. These steps are only for the clay.
+8. Select "Finish sculpture". All changes together are one undo step of the part.
+
+Start with large shapes and a large brush. When the shape is correct, select "Finer clay" and make the small details. Fine clay needs more time for each change.
+
+To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
+
+To combine sculptures and solids:
+
+1. Open the history. Each sculpture has a row. Push the button after "Edit" to select its function: "Join", "Cut", "Intersect" or "Separate".
+2. Push "Show the final part". The app shows the result. Pull the trigger to go back.
+3. Export the part as STL, 3MF, OBJ, PLY or GLB. The file has the same result. The edges of the solids stay sharp and exact.
+
+The solids and the sculptures stay separate in the part. Thus you can change a size or the clay at any time, and export again. A sculpture has an effect only on the objects that it touches.
+
+STEP, IGES and BREP files cannot contain clay. If you need such a file, or if you want to use the tools of the part on the shape, select "Make solid from clay". The new solid has flat faces and fewer details.
+
+## Meshes
+
+A mesh is a shape from points, edges and flat faces. You can hold each of them and move it, add new ones and remove them. Use it for shapes that have no simple sizes, or to change an imported object. A mesh is in the history, together with the other features. [The list of tools](TOOLS.md#tools-for-a-mesh) has all mesh tools.
+
+To start:
+
+1. Select "Mesh" on the wheel in "Solid", then "More".
+2. Select a simple shape, for example "Box", and type its size. To change a solid, select one of its faces first, and then select "Change" the solid "into a mesh". To edit a finished mesh, select "Edit" and its name.
+
+To change the shape:
+
+1. Move the thumbstick left or right to select points, edges or faces.
+2. Point to an element and pull the trigger. It becomes orange. Pull the trigger on more elements to add them. To select a group, start in an empty area, hold the trigger and move the pointer through the elements. Push B to select nothing.
+3. Hold the trigger on an element and move your hand. The element follows. Hold the grip for slow, exact movements. Hold A for full steps.
+4. While you hold the trigger, move the thumbstick left or right to permit only X, only Y, only Z, or straight out. Push the thumbstick in to type the distance.
+5. For new geometry, select a tool on the wheel. "Extrude" pulls new sides out of a face. "Loop cut" adds an edge around the shape. Move your hand to change the result, and pull the trigger to accept it.
+6. Push X for undo and Y for redo.
+7. Select "Finish mesh".
+
+For a round shape, start with a box and select "Smooth surface". The app then calculates a round surface from the points. A small number of points is sufficient. "Sharp edge" keeps an edge sharp. "Soft movement" also moves the points near the selection.
+
+A mesh must be closed, or it is not a solid. Open edges are red. "Show open edges" selects them. "Close holes" closes all holes, and "Fill" closes one hole.
+
+After "Finish mesh", all tools of the part operate on the mesh: "Subtract", "Hole", "Fillet" and the exports. If you changed a solid into a mesh, its first features stay in the history. Hide the mesh in the history, and the first solid comes back.
+
+To edit clay as a mesh, select "Make solid from clay" first. Then change this solid into a mesh.
+
 ## If something is wrong
 
 | Problem | What to do |
@@ -550,6 +618,10 @@ While a scan is open, the wheel, the spoken words, X and Y are for the scan. [Th
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first. Point to it, and the text below the wheel tells you what. |
 | You cannot find a tool | Push "Help", then "Tools". You can also say the name of the tool. |
+| A mesh has an error in the history | Edit the mesh. The hand panel shows the problem. Usually, "Close holes" or "Outside" corrects it. |
+| "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
+| The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
+| A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Push the menu button, then "Show the frame times", and work for one minute. The numbers then go into the log also. Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The hand panel shows "The app calculates the solid" | The last feature is slow. Wait, or push "Undo" to stop it. After 2 minutes, the app stops it and shows an error. Use a simpler shape. |

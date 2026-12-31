@@ -19,9 +19,10 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	for i in mini(lines.size(), 3):
 		items.append({"rect": Rect2(18, 12 + i * 31 + (16 if lines.size() == 2 else 31 if lines.size() == 1 else 0), 564, 30), "text": lines[i], "size": 25, "col": U.C_BAD if bad else U.C_TEXT, "align": 0})
 	var y := 114.0
-	var wide := 570.0 / clampi(fits.size(), 6, MOST)
+	var tools := []
 	for i in mini(fits.size(), MOST):
-		items.append({"id": fits[i], "rect": Rect2(16 + i * wide, y, wide - 4, 84), "text": Actions.label(fits[i]), "icon": Actions.icon(fits[i]), "size": 17, "bg": Color("20734a")})
+		tools.append({"id": fits[i], "text": Actions.label(fits[i]), "icon": Actions.icon(fits[i]), "bg": Color("20734a")})
+	row(tools, 16, y, 570, 84, 6)
 	if fits.is_empty() and flags.has("alert"):
 		items.append({"id": "history", "rect": Rect2(16, y, 568, 84), "text": flags["alert"], "size": 24, "col": U.C_BAD, "bg": Color("4a3340")})
 	elif fits.is_empty() and flags.has("note") and not flags.get("fact", false):
@@ -36,10 +37,10 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 			"bg": Color("5a4a1c") if m["favorite"] else Color("26313f"), "dim": m["dim"]})
 	if not mine.is_empty():
 		y += KEY + 8
-	var w := 574.0 / FIXED.size()
+	var fixed := []
 	for i in FIXED.size():
 		var id: String = FIXED[i]
-		var it := {"id": id, "rect": Rect2(16 + i * w, y, w - 4.7, 84), "size": 15, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
+		var it := {"id": id, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
 		if id == "auto_snap":
 			it["text"] = "Auto snap"
 			it["icon"] = Actions.LIST["coincident"]["icon"]
@@ -49,7 +50,8 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 		else:
 			it["text"] = Actions.label(id)
 			it["icon"] = Actions.LIST[id]["icon"]
-		items.append(it)
+		fixed.append(it)
+	row(fixed, 16, y, 572, 84)
 	for it in items:
 		it["mark"] = it.get("id", "") in marks
 	setup(Vector2(600, y + 98))

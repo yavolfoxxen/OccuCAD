@@ -4,6 +4,7 @@ extends Node3D
 
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
+const SMALL := 16   # The smallest text, in points: 8 mm at 0.5 m. See docs/INTERFACE.md.
 const PPM := 2000.0   # Texture points for each metre. This agrees with the Quest 2 display at 0.5 m.
 
 signal pressed(id: String)
@@ -105,7 +106,7 @@ func _paint(c: Control) -> void:
 		var off: bool = it.get("off", false) or it.get("dim", false)   # A dim item tells the reason when the user pushes it.
 		var bg: Color = it.get("bg", Color.TRANSPARENT)
 		if it.get("on", false):
-			bg = Color("1f6fb8")
+			bg = U.C_ON
 		if i == hover:
 			bg = U.C_ACCENT
 		if bg.a > 0.0:
@@ -121,10 +122,13 @@ func _paint(c: Control) -> void:
 			var z := minf(r.size.x, r.size.y)
 			c.draw_texture_rect(it["image"], Rect2(r.get_center() - Vector2(z, z) * 0.5, Vector2(z, z)), false)
 		if it.has("icon"):
-			var s := minf(r.size.y * (0.5 if text != "" else 0.62), 60)
-			Actions.draw_icon(c, r.get_center() - Vector2(0, fs * 0.55 if text != "" else 0.0), s, it["icon"], col)
+			var two: bool = it.has("lines")   # This row can have two lines. The icons then stay at one height.
+			var s := minf(r.size.y - fs * 2.6 - 4.0 if two else r.size.y * (0.5 if text != "" else 0.62), 60)
+			Actions.draw_icon(c, r.position + Vector2(r.size.x * 0.5, 4.0 + s * 0.5) if two else r.get_center() - Vector2(0, fs * 0.55 if text != "" else 0.0), s, it["icon"], col)
 			if text != "":
-				put(c, Rect2(r.position + Vector2(0, r.size.y - fs * 1.5), Vector2(r.size.x, fs * 1.3)), text, fs, col, 1)
+				var lines: PackedStringArray = it.get("lines", PackedStringArray([text]))
+				for n in lines.size():
+					put(c, Rect2(r.position + Vector2(0, r.size.y - fs * (0.3 + 1.15 * (lines.size() - n))), Vector2(r.size.x, fs * 1.15)), lines[n], fs, col, 1)
 		elif text != "":
 			put(c, r, text, fs, col, it.get("align", 1))
 
@@ -136,6 +140,56 @@ func _box(c: Control, r: Rect2, col: Color, radius: int, frame := Color.TRANSPAR
 		s.border_color = frame
 		s.set_border_width_all(5)
 	c.draw_style_box(s, r)
+
+## Puts a row of buttons with an icon and a name between x and x + w. A name can have two lines, and a long name gets a wider button.
+## So the names stay at SMALL points or more. `least` is the number of places if the row has fewer buttons.
+func row(buttons: Array, x: float, y: float, w: float, h: float, least := 1) -> void:
+	const GAP := 4.0
+	var fs := SMALL
+	var need: Array[float] = []
+	var sum := 0.0
+	while true:
+		need.clear()
+		sum = 0.0
+		for it: Dictionary in buttons:
+			var best := PackedStringArray([it["text"]])
+			var words: PackedStringArray = (it["text"] as String).split(" ")
+			var wide := _width(it["text"], fs)
+			for k in range(1, words.size()):
+				var two := PackedStringArray([" ".join(words.slice(0, k)), " ".join(words.slice(k))])
+				var z := maxf(_width(two[0], fs), _width(two[1], fs))
+				if z < wide:
+					wide = z
+					best = two
+			it["lines"] = best
+			it["size"] = fs
+			need.append(wide + 6.0 + GAP)
+			sum += wide + 6.0 + GAP
+		if sum <= w or fs <= 10:
+			break
+		fs -= 1
+	# The buttons are equal, but a button with a long name takes space from the others.
+	var each := w / maxi(least, buttons.size())
+	for _i in 12:
+		var more := 0.0
+		var free := 0
+		for n in need:
+			if n > each:
+				more += n
+			else:
+				free += 1
+		var e := minf(each, (w - more) / free) if free > 0 else each
+		if absf(e - each) < 0.01:
+			break
+		each = e
+	for i in buttons.size():
+		var b := maxf(need[i], each)
+		buttons[i]["rect"] = Rect2(x, y, b - GAP, h)
+		items.append(buttons[i])
+		x += b
+
+func _width(t: String, fs: int) -> float:
+	return ThemeDB.fallback_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 
 ## Text in a box. The text becomes smaller if it is too wide.
 func put(c: Control, r: Rect2, text: String, fs: int, col: Color, align: int = 1) -> void:

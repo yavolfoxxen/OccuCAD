@@ -76,6 +76,10 @@ func contents() -> String:
 	var l := PackedStringArray()
 	if ui.scan.active:
 		l.append("Scan: %d points" % int(ui.scan.state.get("alive", 0)))
+	if ui.mesh.active:
+		l.append("Mesh: %d triangles" % int(ui.mesh.state.get("triangles", 0)))
+	if ui.clay.active:
+		l.append("Clay: %d triangles" % int(ui.clay.state.get("triangles", 0)))
 	if ui.active != 0:
 		l.append("Sketch: %d curves" % ui.sketch.view.lines.size())
 	l.append("%d solids" % ui.part.bodies.size() if ui.part.bodies.size() != 1 else "1 solid")

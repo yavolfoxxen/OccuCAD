@@ -18,6 +18,7 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <TopExp.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <TopExp_Explorer.hxx>
 #include "spline.h"
 #include <BRepBndLib.hxx>
@@ -1127,6 +1128,42 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+// A mesh that the user edits. It is a usual solid of the part.
+static json cageOf(const occumesh::Mesh& m) { return cageJson(Cage{m, 0}, false); }
+static void editedMeshes() {
+    using namespace occumesh; Session s; const json box20 = cageOf(box({20, 20, 20}, 1));
+    int a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", box20}})["feature"]; noErrors(s); NEAR(vol(s, a), 8000, 1e-6);
+    { auto r = s.wait(); int n = 0; for (TopExp_Explorer e(r->bodies.at(a).shape, TopAbs_FACE); e.More(); e.Next()) ++n; CHECK(n == 6); }   // Triangles on one plane are one face.
+    auto feature = [&](int id) { const json all = s.state(); for (auto& f : all["features"]) if (f["id"] == id) return f; return json(); };
+    CHECK(feature(a)["face_count"] == 6 && !feature(a).contains("mesh")); const int first = feature(a)["mesh_id"];
+    // An exact hole through the mesh, and a mesh that cuts an exact cylinder
+    ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "40"}, {"at", {0, 0, -20}}, {"op", "cut"}}); noErrors(s); NEAR(vol(s, a), 8000 - PI * 25 * 20, 1e-6);
+    { s.wait(); int round = 0; for (int i = 1; i <= 7; ++i) round += std::fabs(ok(s, {{"cmd", "face_info"}, {"body", a}, {"face", i}})["radius"].get<double>() - 5) < 1e-9; CHECK(round == 1); }
+    occumesh::Mesh m = box({20, 20, 20}, 1); Selection t; t.kind = Kind::Face; for (size_t f = 0; f < 6; ++f) if (m.normal(f).z > 0.9) t.faces.insert((int)f); extrude(m, t, 10, false);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(m)}}); noErrors(s); NEAR(vol(s, a), 12000 - PI * 25 * 30, 1e-6); CHECK(feature(a)["mesh_id"] != first && feature(a)["face_count"] == 10);
+    ok(s, {{"cmd", "undo"}}); NEAR(vol(s, a), 8000 - PI * 25 * 20, 1e-6); CHECK(feature(a)["mesh_id"] == first); ok(s, {{"cmd", "redo"}}); NEAR(vol(s, a), 12000 - PI * 25 * 30, 1e-6);
+    json g = ok(s, {{"cmd", "mesh.get"}, {"feature", a}}); CHECK(g["sizes"].size() == 10 && g["points"].size() == 12 && g["smooth"] == 0);
+    // The file
+    const std::string path = "mesh.vrcad"; ok(s, {{"cmd", "save"}, {"path", path}}); { Session q; ok(q, {{"cmd", "load"}, {"path", path}}); noErrors(q); NEAR(vol(q, a), 12000 - PI * 25 * 30, 1e-6); json h = ok(q, {{"cmd", "mesh.get"}, {"feature", a}}); CHECK(h["points"] == g["points"] && h["corners"] == g["corners"]); ok(q, {{"cmd", "export"}, {"path", "mesh.stl"}}); }
+    { std::ifstream f(path); json j = json::parse(f); CHECK(j["version"] == 7); for (int k = 0; k < 4; ++k) { json d = j; auto& e = d["features"][0]["mesh"]; if (k == 0) e["corners"][3] = 99; if (k == 1) e["sizes"][0] = 1000000; if (k == 2) e["points"].push_back(1); if (k == 3) d["features"][0].erase("mesh"); std::ofstream("bad.vrcad") << d.dump(); Session q; err(q, {{"cmd", "load"}, {"path", "bad.vrcad"}}); } }
+    // The smooth surface
+    ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", box20}, {"smooth", 2}})["feature"]; noErrors(s); { const auto q = smoothed(box({20, 20, 20}, 1), 2); double v = 0; for (auto& t : triangulate(q)) v += dot(q.points[(size_t)t[0]], cross(q.points[(size_t)t[1]], q.points[(size_t)t[2]])) / 6; NEAR(vol(s, a), v, 1e-6); }   // The faces are not flat, so the triangles give the volume. ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"smooth", 0}}); NEAR(vol(s, a), 8000, 1e-6); err(s, {{"cmd", "feature.edit"}, {"feature", a}, {"smooth", 9}});
+    // A mesh that is not correct keeps its data and tells what to do.
+    auto error = [&] { auto r = s.wait(); return r->errors.count(a) ? r->errors.at(a) : std::string(); }; m = box({20, 20, 20}, 1); t = {}; t.faces = {0}; occumesh::Mesh open = m; Selection u = t; remove(open, u); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(open)}}); CHECK(error().find("4 open edges") != std::string::npos);
+    occumesh::Mesh turned = m; u = t; flip(turned, u); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(turned)}}); CHECK(error().find("Outside") != std::string::npos);
+    occumesh::Mesh through = m; for (auto& p : through.points) if (p.z > 0 && p.x > 0) p = {-16, p.y, 0}; ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(through)}}); CHECK(error().find("through each other") != std::string::npos);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(ball(10, 30))}, {"smooth", 3}}); CHECK(error().find("The maximum is") != std::string::npos);
+    json wrong = box20; wrong["corners"][1] = wrong["corners"][0]; err(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", wrong}}); err(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}}); err(s, {{"cmd", "mesh.get"}, {"feature", 99}});
+    // Two meshes, and a fillet on a mesh
+    ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", box20}})["feature"]; m = box({10, 10, 10}, 1); for (auto& p : m.points) p.z += 13; ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "add"}, {"mesh", cageOf(m)}}); noErrors(s); NEAR(vol(s, a), 8000 + 800, 1e-6);
+    ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"edges", {1}}, {"radius", "2"}}); noErrors(s);
+    // A mesh in the place of a solid. The features before and after it stay.
+    ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}, {"op", "new"}})["feature"]; { const int b = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "replace"}, {"body", a}, {"mesh", cageOf(box({10, 10, 10}, 1))}})["feature"]; noErrors(s); NEAR(vol(s, a), 1000, 1e-6); CHECK(s.wait()->bodies.size() == 1);
+        ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "2"}, {"height", "40"}, {"at", {0, 0, -20}}, {"op", "cut"}}); noErrors(s); NEAR(vol(s, a), 1000 - PI * 4 * 10, 1e-6); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"suppressed", true}}); }
+    err(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "replace"}, {"mesh", box20}}); err(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}, {"op", "replace"}, {"body", a}});
+    // The time for a large mesh
+    for (int n : {10, 25}) { m = ball(30, n); auto t0 = std::chrono::steady_clock::now(); ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", cageOf(m)}}); noErrors(s); auto t1 = std::chrono::steady_clock::now(); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "80"}, {"at", {0, 0, -40}}, {"op", "cut"}}); noErrors(s); std::printf("  %zu triangles: solid %.0f ms, cut %.0f ms\n", m.triangles(), std::chrono::duration<double, std::milli>(t1 - t0).count(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count()); }
+}
 static void partInfo() {
     Session s; auto info = [&](int b = 0) { return ok(s, {{"cmd", "part_info"}, {"body", b}}); };
     CHECK(info()["solids"] == 0 && !info().contains("min"));
@@ -2063,6 +2100,29 @@ static void farPull() {
         s.exec({{"cmd", "sketch.drag"}, {"geo", r[g]}, {"pos", pos}, {"to", to}, {"live", true}}); CHECK(largest(s, k) < 1000);
     }
 }
+// Sculptures: the core keeps their data, and puts their triangles in a file together with the solids.
+static void sculptures() {
+    auto bodyOf = [](Session& t) { return t.wait()->bodies.begin()->first; };
+    const std::string path = "clay.vrcad", ply = "clay.ply"; Session s; CHECK(s.state()["sculptures"].empty()); auto n = [&](Session& t) { return t.state()["sculptures"].size(); };
+    const int a = ok(s, {{"cmd", "sculpture.set"}, {"data", "QUJD"}, {"color", "#C08060"}})["sculpture"]; json q = s.state()["sculptures"][0]; CHECK(q["name"] == "Sculpture 1" && q["color"] == "#c08060" && q["hidden"] == false && !q.contains("data")); const int stamp = q["stamp"];
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"data", "REVG"}, {"live", true}}); ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"data", "REVH"}, {"live", true}}); CHECK(ok(s, {{"cmd", "sculpture.get"}, {"sculpture", a}})["data"] == "REVH"); CHECK(s.state()["sculptures"][0]["stamp"] != stamp);
+    ok(s, {{"cmd", "undo"}}); CHECK(ok(s, {{"cmd", "sculpture.get"}, {"sculpture", a}})["data"] == "QUJD"); CHECK(s.state()["sculptures"][0]["stamp"] == stamp);
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"name", "Handle"}}); ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"hidden", true}}); const int b = ok(s, {{"cmd", "sculpture.set"}, {"data", "QUJD"}})["sculpture"]; CHECK(a != b && s.state()["sculptures"][0]["hidden"] == true && s.state()["sculptures"][0]["stamp"] == stamp);
+    ok(s, {{"cmd", "save"}, {"path", path}}); { std::ifstream f(path); CHECK(json::parse(f)["version"] == 7); } Session z; ok(z, {{"cmd", "load"}, {"path", path}}); CHECK(n(z) == 2 && z.state()["sculptures"][0]["name"] == "Handle" && z.state()["sculptures"][0]["hidden"] == true); CHECK(ok(z, {{"cmd", "sculpture.get"}, {"sculpture", b}})["data"] == "QUJD");
+    for (json c : {json{{"data", ""}}, json{{"data", "a b"}}, json{{"data", 5}}, json{{"name", "x"}}, json{{"sculpture", 99}, {"data", "QUJD"}}, json{{"sculpture", a}, {"color", "red"}}}) { c["cmd"] = "sculpture.set"; err(s, c); } err(s, {{"cmd", "sculpture.get"}}); err(s, {{"cmd", "sculpture.delete"}, {"sculpture", 99}}); CHECK(n(s) == 2);
+    ok(s, {{"cmd", "sculpture.delete"}, {"sculpture", a}}); CHECK(n(s) == 1); ok(s, {{"cmd", "undo"}}); CHECK(n(s) == 2);
+    { std::ofstream f(ply); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n10 0 0\n0 10 0\n0 0 10\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
+    const json m = {{{"path", ply}, {"name", "Handle"}, {"color", "#c08060"}}}; auto volumeOf = [](const std::string& p, const std::string& f) { double v = 0; for (auto& t : readMesh(readFile(p), f)) for (size_t i = 0; i < t.tri.size(); i += 3) { auto &a = t.pos[t.tri[i]], &b = t.pos[t.tri[i + 1]], &c = t.pos[t.tri[i + 2]]; v += (a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)) / 6; } return v; };
+    err(s, {{"cmd", "export"}, {"path", "clay.stl"}}); for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) { ok(s, {{"cmd", "export"}, {"path", "clay_out." + f}, {"meshes", m}}); if (f != "glb") NEAR(volumeOf("clay_out." + f, f), 1000. / 6, 1e-3); }
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}, {"at", {50, 0, 0}}}); for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) { ok(s, {{"cmd", "export"}, {"path", "clay_out." + f}, {"meshes", m}}); if (f != "glb") NEAR(volumeOf("clay_out." + f, f), 1000 + 1000. / 6, 1e-3); }
+    ok(s, {{"cmd", "export"}, {"path", "clay_out.stl"}, {"meshes", m}, {"skip", {bodyOf(s)}}}); NEAR(volumeOf("clay_out.stl", "stl"), 1000. / 6, 1e-3); err(s, {{"cmd", "export"}, {"path", "clay_out.step"}, {"meshes", m}});
+    // An object with a solid uses the print side of the solid. Here the face at X = 45 goes down, so the height of the sculpture is its size in X.
+    const int body = bodyOf(s); int side = 0; for (int i = 1; i <= 6; ++i) { json f = ok(s, {{"cmd", "face_info"}, {"body", body}, {"face", i}}); if (f["normal"][0].get<double>() < -0.9) side = i; } CHECK(side > 0);
+    ok(s, {{"cmd", "solid.set"}, {"body", body}, {"print_face", side}}); json w = m; w[0]["body"] = body; { std::ofstream f(ply); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n5 0 0\n35 0 0\n5 10 0\n5 0 10\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
+    ok(s, {{"cmd", "export"}, {"path", "clay_out.stl"}, {"meshes", w}, {"skip", {body}}}); { double lo = 1e9, hi = -1e9; for (auto& t : readMesh(readFile("clay_out.stl"), "stl")) for (auto& p : t.pos) { lo = std::min(lo, p.z); hi = std::max(hi, p.z); } NEAR(lo, 0, 1e-5); NEAR(hi, 30, 1e-4); }
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "cut"}, {"replaces", {body}}}); ok(s, {{"cmd", "save"}, {"path", path}}); Session y; ok(y, {{"cmd", "load"}, {"path", path}}); for (auto& x : y.state()["sculptures"]) if (x["id"] == b) CHECK(x["how"] == "cut" && x["replaces"] == json({body})); err(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "melt"}});
+    for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) std::remove(("clay_out." + f).c_str()); std::remove(path.c_str()); std::remove(ply.c_str());
+}
 // The link to a scan (#129), and a group that is cancelled (#155)
 static void scanAndCancel() {
     const std::string path = "scan.vrcad"; const double x = 2634567.123456789, y = 0.1 + 0.2; Session s; CHECK(s.state()["scan"] == json::object());
@@ -2399,6 +2459,107 @@ static void trimmedEllipse() {   // Issue 244: a part of an ellipse
         const int dof = sk(s, k)["dof"]; int m = ok(s, {{"cmd", "sketch.mirror"}, {"ids", {e}}, {"axis", {{"geo", -1}, {"pos", 0}}}})["ids"][0]; CHECK(sk(s, k)["dof"] == dof); ok(s, {{"cmd", "sketch.polar"}, {"ids", {e}}, {"center", {0, 0}}, {"count", 3}, {"angle", 360}}); CHECK(sk(s, k)["dof"] == dof); ok(s, {{"cmd", "sketch.copy"}, {"ids", {e}}, {"delta", {0, 100}}});
         CHECK(sk(s, k)["dof"] == dof + 7); ok(s, {{"cmd", "sketch.drag"}, {"geo", e}, {"pos", 10}, {"to", {58, 24}}}); json st = sk(s, k); V2 a, b; for (auto& g : st["geos"]) for (auto& p : g["points"]) if (p["pos"] == 10) { if (g["id"] == e) a = {p["p"][0], p["p"][1]}; if (g["id"] == m) b = {p["p"][0], p["p"][1]}; } NEAR(a.x, b.x, 1e-6); NEAR(a.y, -b.y, 1e-6);
         Session q; k = ok(q, {{"cmd", "sketch.begin"}})["sketch"]; e = add(q, {{"kind", "ellipse"}, {"points", {{0, 20}, {20, 20}}}, {"radius", "10"}}); ok(q, {{"cmd", "sketch.mirror"}, {"ids", {e}}, {"axis", {{"geo", -1}, {"pos", 0}}}}); line(q, -40, 22, 40, 22); const int free = sk(q, k)["dof"]; trim(q, e, 0, 10); CHECK(sk(q, k)["dof"] == free); st = sk(q, k); int full = 0, part = 0; for (auto& g : st["geos"]) if (g["type"] == "ellipse") (g["points"].size() == 5 ? part : full)++; CHECK(full == 2 && part == 1);
+    }
+}
+static void lofts() {   // Issue 239
+    auto circle = [](double x, double y, double r) { return json{{"kind", "circle"}, {"points", {{x, y}, {x + r, y}}}}; }; auto rect = [](double x, double y, double w, double h) { return json{{"kind", "rect"}, {"points", {{x, y}, {x + w, y + h}}}}; }; auto point = [](double x, double y) { return json{{"kind", "point"}, {"points", {{x, y}}}}; };
+    auto sketch = [](Session& s, const char* z, std::vector<json> l) { int k = ok(s, {{"cmd", "sketch.begin"}, {"offset", z}})["sketch"]; for (auto c : l) { c["cmd"] = "sketch.add"; ok(s, c); } ok(s, {{"cmd", "sketch.close"}}); return k; };
+    auto loft = [](Session& s, std::vector<int> l, json more = json::object()) { json c = {{"cmd", "feature.add"}, {"type", "loft"}, {"sketches", l}, {"op", "new"}}; c.update(more); return ok(s, c)["feature"].get<int>(); }; auto edit = [](int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; return c; };
+    auto why = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; }; auto of = [](Session& s, int f) { const json all = s.state()["features"]; for (auto& q : all) if (q["id"] == f) return q; return json(); };
+    auto cone = [](double a, double b, double h) { return PI * h / 3 * (a * a + a * b + b * b); }; auto faces = [](Session& s, int f) { int n = 0; for (TopExp_Explorer e(s.wait()->bodies.at(f).shape, TopAbs_FACE); e.More(); e.Next()) ++n; return n; };
+    {   // Three sections, a point at an end, and changes of the sequence
+        Session s; const int a = sketch(s, "0", {circle(0, 0, 10)}), b = sketch(s, "10", {circle(0, 0, 15)}), c = sketch(s, "20", {circle(0, 0, 8)}), p = sketch(s, "30", {point(0, 0)}), f = loft(s, {a, b, c}); noErrors(s);
+        NEAR(vol(s, f), cone(10, 15, 10) + cone(15, 8, 10), 1e-3); CHECK(of(s, f)["sketches"] == json::array({a, b, c})); CHECK(!of(s, f).contains("more")); ok(s, edit(f, {{"smooth", true}})); noErrors(s); CHECK(vol(s, f) > cone(10, 15, 10) + cone(15, 8, 10)); CHECK(faces(s, f) == 3);
+        ok(s, edit(f, {{"smooth", false}, {"sketches", {a, b, c, p}}})); noErrors(s); NEAR(vol(s, f), cone(10, 15, 10) + cone(15, 8, 10) + cone(8, 0, 10), 1e-3); ok(s, edit(f, {{"smooth", true}})); noErrors(s); ok(s, {{"cmd", "undo"}});
+        ok(s, edit(f, {{"sketches", {a, p}}})); noErrors(s); NEAR(vol(s, f), cone(10, 0, 30), 1e-3); CHECK(!of(s, f).contains("closed")); ok(s, edit(f, {{"sketches", {p, c, a}}})); noErrors(s); NEAR(vol(s, f), cone(8, 0, 10) + cone(8, 10, 20), 1e-3);
+        ok(s, edit(f, {{"sketches", {a, p, c}}})); CHECK(why(s, f) == "Sketch 4 has only one point. Only the first or the last sketch of a loft can have only one point"); ok(s, edit(f, {{"sketches", {a, c, p}}, {"closed", true}})); CHECK(why(s, f) == "Sketch 4 has only one point. A closed loft cannot end at a point");
+        CHECK(err(s, edit(f, {{"sketches", {a, b, a}}})) == "A loft can use each sketch only one time"); CHECK(err(s, edit(f, {{"sketches", {a}}})) == "A loft needs two sketches or more"); CHECK(err(s, edit(f, {{"sketches", {a, b}}, {"closed", true}})) == "A closed loft needs three sketches or more"); CHECK(err(s, edit(f, {{"sketches", {a, b, 99}}})) == "The sketch does not exist");
+        ok(s, edit(f, {{"sketches", {a, b, c}}, {"closed", false}})); noErrors(s); ok(s, {{"cmd", "save"}, {"path", "loft.vrcad"}}); { std::ifstream q("loft.vrcad"); CHECK(json::parse(q)["version"] == 7); } Session o; ok(o, {{"cmd", "load"}, {"path", "loft.vrcad"}}); noErrors(o); NEAR(vol(o, f), vol(s, f), 1e-9);
+        CHECK(err(s, {{"cmd", "feature.delete"}, {"feature", c}}).find("Loft 1") != std::string::npos); CHECK(!s.exec({{"cmd", "feature.move"}, {"feature", c}, {"before", 0}})["ok"].get<bool>() || why(s, f).empty());
+        ok(s, edit(f, {{"sketches", {a, c, b}}})); CHECK(why(s, f) == "The loft does not work with these sketches. Examine their sequence"); ok(s, {{"cmd", "undo"}}); noErrors(s);
+        // A change of the third sketch changes the loft. Two sketches keep the older file.
+        ok(s, {{"cmd", "sketch.set_plane"}, {"sketch", c}, {"plane", "XY"}, {"offset", "30"}}); noErrors(s); NEAR(vol(s, f), cone(10, 15, 10) + cone(15, 8, 20), 1e-3); ok(s, edit(f, {{"sketches", {a, b}}})); noErrors(s); NEAR(vol(s, f), cone(10, 15, 10), 1e-3); Session x; const int u = sketch(x, "0", {circle(0, 0, 5)}), v = sketch(x, "9", {circle(0, 0, 5)}); loft(x, {u, v}); ok(x, {{"cmd", "save"}, {"path", "loft.vrcad"}}); { std::ifstream q("loft.vrcad"); CHECK(json::parse(q)["version"] < 6); }
+    }
+    {   // Holes and more than one shape. The error gives the name of the sketch.
+        Session s; const int a = sketch(s, "0", {rect(-10, -10, 20, 20), circle(0, 0, 4), circle(40, 0, 5)}), b = sketch(s, "10", {circle(40, 0, 5), rect(-15, -15, 30, 30), circle(0, 0, 4)}), c = sketch(s, "20", {rect(-10, -10, 20, 20), circle(40, 0, 5), circle(0, 0, 4)}), d = sketch(s, "30", {rect(-10, -10, 20, 20), circle(0, 0, 4)}), e = sketch(s, "40", {rect(-10, -10, 20, 20), circle(40, 0, 5)}), p = sketch(s, "50", {point(0, 0)});
+        const int f = loft(s, {a, b, c}); noErrors(s); NEAR(vol(s, f), 2 * 10 / 3.0 * (400 + 600 + 900) + 20 * PI * (25 - 16), 1e-2); ok(s, edit(f, {{"sketches", {a, b, d}}})); CHECK(why(s, f) == "Sketch 4 has 1 closed shape, but Sketch 1 has 2. All sketches of a loft must have the same number");
+        ok(s, edit(f, {{"sketches", {a, b, e}}})); CHECK(why(s, f) == "A shape in Sketch 5 has 0 holes, but in Sketch 1 it has 1. The number must be the same"); ok(s, edit(f, {{"sketches", {a, p}}})); CHECK(why(s, f) == "A loft to the point of Sketch 6 needs one closed shape without holes in the other sketches");
+    }
+    {   // From a square to a circle and back, also with a square that starts at a different corner
+        Session s; const int a = sketch(s, "0", {rect(-10, -10, 20, 20)}), b = sketch(s, "20", {circle(0, 0, 10)}), c = sketch(s, "40", {{{"kind", "polygon"}, {"sides", 4}, {"points", {{0, 0}, {0, 10 * std::sqrt(2.0)}}}}}), f = loft(s, {a, b, c}); noErrors(s); CHECK(vol(s, f) > 40 * 100 * PI && vol(s, f) < 40 * 400); ok(s, edit(f, {{"smooth", true}})); noErrors(s);
+    }
+    for (int n : {3, 4, 6}) for (int kind : {0, 1, 2}) {   // A closed loft around the Z axis. Smooth: no bend at the first section.
+        Session s; std::vector<int> l; for (int i = 0; i < n; ++i) { const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}, {"angle", std::to_string(360.0 * i / n)}, {"axis", "Y"}})["sketch"]; json c = kind == 1 || (kind == 2 && i % 2) ? rect(35, -5, 10, 10) : circle(40, 0, 5); c["cmd"] = "sketch.add"; ok(s, c); ok(s, {{"cmd", "sketch.close"}}); l.push_back(k); }
+        const int f = loft(s, l, {{"closed", true}}); noErrors(s); const double A = kind ? 100 : 25 * PI, straight = n * 40 * std::sin(PI / n) * 2 * A * std::cos(PI / n); if (kind == 1) NEAR(vol(s, f), straight, 1e-2 * straight);
+        ok(s, edit(f, {{"smooth", true}})); noErrors(s); const double v = vol(s, f); if (kind < 2) NEAR(v, 80 * PI * A, (n == 3 ? 0.15 : 0.08) * 80 * PI * A); Vec3 lo, hi; exactBounds(s.wait()->bodies.at(f).shape, lo, hi); CHECK(hi.x > 44.9 && lo.x < -30);
+        if (kind == 1) CHECK(faces(s, f) == 4);
+        for (TopExp_Explorer e(s.wait()->bodies.at(f).shape, TopAbs_FACE); kind < 2 && e.More(); e.Next()) { BRepAdaptor_Surface q(TopoDS::Face(e.Current())); auto normal = [&](double u, double w) { gp_Pnt p; gp_Vec x, y; q.D1(u, w, p, x, y); return x.Crossed(y); }; const double u = q.FirstUParameter() + 0.3 * (q.LastUParameter() - q.FirstUParameter()); CHECK(normal(u, q.FirstVParameter()).Angle(normal(u, q.LastVParameter())) < 1e-4); }
+        ok(s, {{"cmd", "export"}, {"path", "ring.3mf"}, {"body", f}}); ok(s, {{"cmd", "export"}, {"path", "ring.step"}, {"body", f}}); Session o; ok(o, {{"cmd", "import"}, {"path", "ring.step"}}); NEAR(vol(o), v, 1e-4 * v);
+    }
+}
+static void farAway() {   // The solver moved a point by 2e15 mm, and the saved file did not open.
+    Session s; ok(s, {{"cmd", "sketch.begin"}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-30, -15}, {-28, 0}}}, {"refs", {{{"geo", 0}, {"pos", 0}, {"kind", 256}}, {{"geo", -1}, {"pos", 0}, {"kind", 128}}}}});
+    json c = s.exec({{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"expr", "90"}, {"a", {{"geo", 1}, {"pos", 1}}}, {"b", {{"geo", -2}, {"pos", 2}}}, {"c", {{"geo", -2}, {"pos", 3}}}}); CHECK(c["ok"] == true || c["error"] == "The solver found no solution");
+    ok(s, {{"cmd", "save"}, {"path", "far.vrcad"}}); Session o; ok(o, {{"cmd", "load"}, {"path", "far.vrcad"}});
+}
+static void inclinedSides() {   // Issue 238
+    auto add = [](Session& s, std::vector<json> l) { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; for (auto c : l) { c["cmd"] = "sketch.add"; ok(s, c); } ok(s, {{"cmd", "sketch.close"}}); return k; };
+    auto pad = [](Session& s, int k, const char* len, const char* deg, json more = json::object()) { json c = {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", len}, {"taper", deg}, {"op", "new"}}; c.update(more); return ok(s, c)["feature"].get<int>(); };
+    auto edit = [](int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; return c; };
+    auto why = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    auto rect = [](double x, double y, double w, double h) { return json{{"kind", "rect"}, {"points", {{x, y}, {x + w, y + h}}}}; }; auto circle = [](double x, double y, double r) { return json{{"kind", "circle"}, {"points", {{x, y}, {x + r, y}}}}; };
+    // The area at the distance d is A - P d + K d2. K is the sum of tan(half angle) for sharp corners and of the half angle for arcs.
+    auto want = [](double A, double P, double K, double L, double deg) { const double t = std::tan(deg * PI / 180); return A * L - P * t * L * L / 2 + K * t * t * L * L * L / 3; };
+    auto saved = [](Session& s) { ok(s, {{"cmd", "save"}, {"path", "lean.vrcad"}}); std::ifstream f("lean.vrcad"); return json::parse(f); };
+    {   // A box with a hole: the hole becomes larger when the box becomes smaller.
+        Session s; int k = add(s, {rect(0, 0, 40, 30), circle(20, 15, 5)}); setVar(s, "a", "10"); const int f = pad(s, k, "12", "a"); noErrors(s);
+        auto box = [&](double L, double deg) { return want(1200, 140, 4, L, deg) - want(25 * PI, -10 * PI, PI, L, deg); };
+        NEAR(vol(s, f), box(12, 10), 1e-5); CHECK(s.wait()->bodies.at(f).shape.ShapeType() == TopAbs_SOLID); int n = 0; for (TopExp_Explorer e(s.wait()->bodies.at(f).shape, TopAbs_FACE); e.More(); e.Next()) ++n; CHECK(n == 7);
+        setVar(s, "a", "-5"); noErrors(s); NEAR(vol(s, f), box(12, -5), 1e-5); Vec3 lo, hi; exactBounds(s.wait()->bodies.at(f).shape, lo, hi); NEAR(lo.x, -12 * std::tan(5 * PI / 180), 1e-6); NEAR(hi.z, 12, 1e-9);
+        ok(s, edit(f, {{"reversed", true}})); noErrors(s); NEAR(vol(s, f), box(12, -5), 1e-5); exactBounds(s.wait()->bodies.at(f).shape, lo, hi); NEAR(lo.z, -12, 1e-9); ok(s, {{"cmd", "undo"}});
+        setVar(s, "a", "8"); ok(s, edit(f, {{"length2", "7"}})); noErrors(s); NEAR(vol(s, f), box(12, 8) + box(7, 8), 1e-5); ok(s, edit(f, {{"length2", "-4"}})); noErrors(s); NEAR(vol(s, f), box(12, 8) - box(4, 8), 1e-5);
+        ok(s, edit(f, {{"length2", ""}, {"symmetric", true}})); noErrors(s); NEAR(vol(s, f), 2 * box(6, 8), 1e-5); ok(s, edit(f, {{"symmetric", false}}));
+        setVar(s, "a", "0"); noErrors(s); NEAR(vol(s, f), 12 * (1200 - 25 * PI), 1e-5); setVar(s, "a", "8"); ok(s, edit(f, {{"taper", ""}})); noErrors(s); NEAR(vol(s, f), 12 * (1200 - 25 * PI), 1e-5); CHECK(!saved(s)["features"].dump().contains("taper")); ok(s, {{"cmd", "undo"}});
+        CHECK(saved(s)["version"] == 7); Session o; ok(o, {{"cmd", "load"}, {"path", "lean.vrcad"}}); noErrors(o); NEAR(vol(o, f), box(12, 8), 1e-5);
+        CHECK(err(s, edit(f, {{"taper", "81"}})) == "The angle of the sides must be from -80 to 80 degrees"); CHECK(err(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"taper", "5"}}) == "Only a pad or a pocket has inclined sides");
+        // The hole touches the sides of the box. The largest length in the message is correct.
+        ok(s, edit(f, {{"taper", "45"}})); const std::string e = why(s, f); CHECK(e == "The inclined sides touch each other. With this angle, the length can be at most 4.99 mm"); ok(s, edit(f, {{"length", "4.99"}})); noErrors(s); NEAR(vol(s, f), box(4.99, 45), 1e-4);
+    }
+    {   // Cones, and round corners that end in a point before the end of the pad
+        Session s; int f = pad(s, add(s, {circle(3, 4, 10)}), "20", "20"); noErrors(s); NEAR(vol(s, f), want(100 * PI, 20 * PI, PI, 20, 20), 1e-5); ok(s, edit(f, {{"length", "30"}})); CHECK(why(s, f) == "The inclined sides touch each other. With this angle, the length can be at most 27.47 mm");
+        Session r; int k = ok(r, {{"cmd", "sketch.begin"}})["sketch"]; json c = rect(0, 0, 40, 30); c["cmd"] = "sketch.add"; ok(r, c); ok(r, {{"cmd", "sketch.fillet"}, {"radius", "2"}, {"points", {{{"geo", 1}, {"pos", 1}}, {{"geo", 1}, {"pos", 2}}, {{"geo", 3}, {"pos", 1}}, {{"geo", 3}, {"pos", 2}}}}}); ok(r, {{"cmd", "sketch.close"}});
+        const double A = 1200 - (4 - PI) * 4, P = 140 - 16 + 4 * PI, t = std::tan(PI / 9); auto part = [&](double L) { const double h = std::min(L, 2 / t); return want(A, P, PI, h, 20) + (L > h ? want(1200, 140, 4, L, 20) - want(1200, 140, 4, h, 20) : 0); };
+        f = pad(r, k, "4", "20"); noErrors(r); NEAR(vol(r, f), part(4), 1e-5); ok(r, edit(f, {{"length", "15"}})); noErrors(r); NEAR(vol(r, f), part(15), 1e-5); auto count = [&] { int n = 0; for (TopExp_Explorer e(r.wait()->bodies.at(f).shape, TopAbs_FACE); e.More(); e.Next()) ++n; return n; }; CHECK(count() == 10);
+        ok(r, edit(f, {{"length", "5"}, {"length2", "9"}})); noErrors(r); NEAR(vol(r, f), part(5) + part(9), 1e-5);
+    }
+    {   // A spline, an ellipse and letters: the volume follows from the area and the length of the outline.
+        for (int kind : {0, 1}) {
+            Session s; json c = kind ? json{{"kind", "ellipse"}, {"points", {{0, 0}, {20, 0}, {0, 12}}}} : json{{"kind", "spline"}, {"closed", true}, {"points", {{0, 0}, {25, -5}, {30, 15}, {8, 22}, {0, 0}}}}; const int k = add(s, {c}), f = pad(s, k, "3", "0"); noErrors(s); const double A = vol(s, f) / 3;
+            ok(s, edit(f, {{"taper", "6"}})); noErrors(s); const double in = vol(s, f); ok(s, edit(f, {{"taper", "-6"}})); noErrors(s); const double out = vol(s, f); CHECK(in < 3 * A && out > 3 * A); if (kind) NEAR(in + out, 2 * want(A, 0, PI, 3, 6), 1);
+        }
+        // An 8 with quadratic curves and two holes. Its waist has sharp inner corners between two arcs: a cone fills them.
+        auto ring = [](double x, double y, double r, bool back) { json o = json::array(); o.push_back({x + r, y}); for (int i = 1; i <= 8; ++i) { const double w = (back ? -1 : 1) * PI / 4, a = w * (i - 0.5), b = w * i, q = r / std::cos(PI / 8); o.push_back({x + q * std::cos(a), y + q * std::sin(a), x + r * std::cos(b), y + r * std::sin(b)}); } return o; };
+        json out = json::array(); const double q = 1 / std::cos(PI / 8); out.push_back({0.5 + 0.3 * std::cos(PI / 4), 0.3 + 0.3 * std::sin(PI / 4)});
+        auto turn = [&](double y, double from, int n) { for (int i = 1; i <= n; ++i) { const double a = from + PI / 4 * (i - 0.5), b = from + PI / 4 * i; out.push_back({0.5 + 0.3 * q * std::cos(a), y + 0.3 * q * std::sin(a), 0.5 + 0.3 * std::cos(b), y + 0.3 * std::sin(b)}); } };
+        turn(0.3 + 0.3 * std::sqrt(2.0), -PI / 4, 6); turn(0.3, 3 * PI / 4, 6);
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "text"}, {"text", "8"}, {"points", {{0, 0}, {10, 0}}}, {"outline", {out, ring(0.5, 0.3, 0.15, true), ring(0.5, 0.3 + 0.3 * std::sqrt(2.0), 0.15, true)}}}); ok(s, {{"cmd", "sketch.close"}});
+        const int f = pad(s, k, "2", "10"); noErrors(s); const double v = vol(s, f); CHECK(v > 20 && v < 80); ok(s, edit(f, {{"taper", "-10"}})); noErrors(s); CHECK(vol(s, f) > v); ok(s, edit(f, {{"taper", "30"}})); CHECK(why(s, f).starts_with("The inclined sides touch each other."));
+    }
+    {   // A pocket through a solid, and ends at faces
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "60"}, {"z", "10"}, {"at", {-30, -30, 0}}})["feature"]; int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["sketch"]; json c = rect(-5, -5, 10, 10); c["cmd"] = "sketch.add"; ok(s, c); ok(s, {{"cmd", "sketch.close"}});
+        const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"through", true}, {"taper", "20"}})["feature"]; noErrors(s); NEAR(vol(s, b), 36000 - want(100, 40, 4, 10, 20), 1e-4);   // A tool that is much longer than the solid is not possible here.
+        ok(s, edit(p, {{"length", "4"}, {"taper", "-30"}, {"through", false}})); noErrors(s); NEAR(vol(s, b), 36000 - want(100, 40, 4, 4, -30), 1e-4); ok(s, {{"cmd", "feature.handle"}, {"feature", p}});
+        // Up to a parallel face, and up to an inclined face
+        Session o; int g = ok(o, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "80"}, {"y", "80"}, {"z", "10"}, {"at", {-40, -40, 20}}})["feature"]; k = add(o, {rect(-5, -5, 10, 10)}); json to = {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"op", "new"}, {"to_body", g}, {"to_face", faceAt(o, g, {0, 0, -1}, -20)}, {"taper", "5"}}; const int f = ok(o, to)["feature"]; noErrors(o); NEAR(vol(o, f), want(100, 40, 4, 20, 5), 1e-5);
+        Session q; g = ok(q, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "80"}, {"y", "80"}, {"z", "10"}, {"at", {-40, -40, 20}}})["feature"]; const int m = ok(q, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", g}, {"dx", "0"}, {"dy", "0"}, {"dz", "0"}, {"rx", "0"}, {"ry", "20"}, {"rz", "0"}})["feature"]; (void)m; k = add(q, {rect(-5, -5, 10, 10)}); q.wait();
+        int face = 0; for (int i = 1; i <= 6; ++i) { auto x = faceInfo(q.wait()->bodies.at(g).shape, i); if (x.normal.z < -0.8) face = i; }
+        const int h = ok(q, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"op", "new"}, {"to_body", g}, {"to_face", face}})["feature"]; noErrors(q); const double full = vol(q, h); ok(q, edit(h, {{"taper", "5"}})); noErrors(q); const double small = vol(q, h); ok(q, edit(h, {{"taper", "-5"}})); noErrors(q); CHECK(small < full && vol(q, h) > full && small > 0.5 * full);
+        // An outside check: the middle of the two is almost the straight pad.
+        NEAR((small + vol(q, h)) / 2, full, 0.05 * full);
+    }
+    {   // An area of a sketch, and a wall
+        Session s; int k = add(s, {{{"kind", "line"}, {"points", {{0, 0}, {30, 0}}}}}); const int f = pad(s, k, "10", "3", {{"thin", "4"}}); noErrors(s); NEAR(vol(s, f), want(120, 68, 4, 10, 3), 1e-5); ok(s, edit(f, {{"taper", "15"}})); CHECK(why(s, f) == "The inclined sides touch each other. With this angle, the length can be at most 7.46 mm");
+        Session a; k = add(a, {rect(0, 0, 20, 20), rect(10, 10, 20, 20)}); const int g = pad(a, k, "5", "10", {{"areas", {{15, 15}}}}); noErrors(a); NEAR(vol(a, g), want(100, 40, 4, 5, 10), 1e-5);
     }
 }
 static void walls() {   // Issue 233
@@ -2989,7 +3150,7 @@ static void edgePaths() {   // Issue 240: edges as a path, twist, size at the en
         const int f = ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"op", "cut"}, {"sketch", k}, {"path_body", b}, {"path_edges", l}})["feature"]; noErrors(s); NEAR(vol(s, b), 24000 - rim(60, 40), 1e-3); valid(s, b);
         json st = s.state(); CHECK(st["features"].back()["path_count"] == 4 && st["features"].back()["path_body"] == b && !st["features"].back().contains("path_sigs"));
         json in = ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); CHECK(in["path_edges"].size() == 4 && in["lost"] == 0); ok(s, {{"cmd", "feature.show_before"}, {"feature", 0}});
-        ok(s, {{"cmd", "save"}, {"path", "ep.vrcad"}}); { std::ifstream i("ep.vrcad"); CHECK(json::parse(i)["version"] == 7); } Session q; ok(q, {{"cmd", "load"}, {"path", "ep.vrcad"}}); noErrors(q); NEAR(vol(q, b), vol(s, b), 1e-6);
+        ok(s, {{"cmd", "save"}, {"path", "ep.vrcad"}}); { std::ifstream i("ep.vrcad"); CHECK(json::parse(i)["version"] == 8); } Session q; ok(q, {{"cmd", "load"}, {"path", "ep.vrcad"}}); noErrors(q); NEAR(vol(q, b), vol(s, b), 1e-6);
         ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"y", "50"}, {"at", {30, 25, 0}}}); noErrors(s); NEAR(vol(s, b), 30000 - rim(60, 50), 1e-3);
         ok(s, {{"cmd", "undo"}}); NEAR(vol(s, b), 24000 - rim(60, 40), 1e-3);
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path_edges", {l[1]}}}); noErrors(s); NEAR(vol(s, b), 24000 - PI / 4 * 60, 1e-3); CHECK(s.state()["features"].back()["path_count"] == 1);
@@ -3078,6 +3239,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"face drawing", faceDxf},
         {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"chamfer with two sizes", twoSizeChamfer}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
+        {"edited meshes", editedMeshes},
         {"part info", partInfo},
         {"quick drag", quickDrag},
         {"cache", cache},
@@ -3091,7 +3253,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"shapes", shapes},
         {"damaged", damaged},
         {"limits", limits},
-        {"scan and cancel", scanAndCancel},
+        {"sculptures", sculptures}, {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
         {"background", background},
         {"large changes", largeChanges},
@@ -3111,6 +3273,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"reference dimensions", references},
         {"plane of a sketch", planeOfSketch},
         {"walls and ribs", walls}, {"more sketch shapes", moreShapes}, {"part of an ellipse", trimmedEllipse}, {"tangent at a common end", tangentAtCommonEnd},
+        {"inclined sides", inclinedSides}, {"far away", farAway}, {"loft sections", lofts}, {"more sketch shapes", moreShapes},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},

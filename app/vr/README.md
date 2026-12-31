@@ -46,6 +46,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Preview of a value.** `ui.ask_live()` opens a number pad for a value that the model shows before OK. It opens a group, sends the command with `live`, and closes the group. Cancel uses one undo. Use it for a size of a finished feature and for a variable.
 - **Edges of a finished feature.** `change_elements()` in `part_editor.gd` sends `feature.show_before`. While `changing()` is true, the core refuses other changes, and `load_bodies()` keeps the picks. When the state has `show_before` = 0, `load_state()` stops the tool.
 - **Scan mode.** `scan` in `vr_root.gd` is `res://cloud/scan_editor.gd`. It is an added mode. `IN_MODES` has the commands of the app that also operate. If the library is not in the app, `scan.extensions` is empty and the Files panel shows no scans.
+- **Sculpt mode.** `clay` in `vr_root.gd` is `res://sculpt/sculpt_editor.gd`. It is also an added mode. `_mode()` also gives it while `clay.viewing` is true, but `added_mode()` does not. `clay.viewing` is true while the user sees the final part. `clay.replaced` has the solids that are hidden, because a visible sculpture is a copy of them. `ALSO` has more commands of the app that also operate.
+- **Mesh mode.** `mesh` in `vr_root.gd` is `res://mesh/mesh_editor.gd`. It is also an added mode. X and Y are undo and redo of the part, because a mesh is a feature. `load_state()` reads the mesh again if `mesh_id` is different. `ALSO` has more commands of the app that also operate. `_ask_mesh()` opens the table "Mesh".
 - **Exact points.** `_snap_point()` in `part_editor.gd` finds a corner, the middle of an edge or a centre in 0.015 radians of the ray. The last flat face stays in `_spots`, so the centre of a hole is available when the ray goes into the hole. `_ghost` shows the lines of a solid at its new position.
 - **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
 - **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
@@ -62,6 +64,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. `_switches` has one record for each "open" and "new part", so Undo and Redo of these steps also change the name. `_signature()` compares the parts. If the name is not certain (`_sure`), the app asks before it replaces a file. `message()` shows a text with buttons.
 - **List of files.** `_files()` in `vr_root.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
 - **Lesson.** `lesson.gd` finds the current step from the part and the tools. It keeps no position, so Undo and other tools cannot stop it. `tools` contains the tools that get a frame on the wheel and on the hand panel.
+- **More lessons.** `lessons.gd` has the list, the objects at the start and the steps of the other lessons. To add a lesson, add a row to `LIST`, the objects to `prepare()` and a function to `find()`. `l.did` keeps only what the part does not show. Then add its simulated hands to `short_lessons()` in `run_core_test.gd`.
+- **Rows of buttons.** `row()` in `panel.gd` puts names on two lines and gives a long name a wider button, so that the text does not become too small. The rules are in [INTERFACE.md](../../docs/INTERFACE.md).
 - **View cube.** `view_cube.gd` has the functions `hit`, `point` and `press`, the same as a panel. `turn_for()` calculates the direction of the model.
 - **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` asks the core one time for each face, and keeps the result until the solid changes.
 - **Look of a solid.** `look()` in `part_editor.gd` reads `solids` from the state: name, color, `hidden` and `print_face`. `_paint()` gives each color its own material. `bodies[id]["solid"]` is false for a hidden solid, so all functions of the pointer ignore it. `full` is true if the solid has a mesh.
@@ -94,7 +98,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |
-| `lesson.gd` | The lesson for the first part |
+| `lesson.gd` | The panel of the lessons, and the lesson for the first part |
+| `lessons.gd` | The list of the lessons, and the steps of the other lessons |
 | `view_cube.gd` | Small cube for the standard views |
 | `picture.gd` | Picture of a part for the Files panel |
 | `shaders.gd` | Shader code for the section view and the magnifier. `warm()` compiles it at the start. |
@@ -114,7 +119,7 @@ xvfb-run godot --path app -s res://vr/test/run_tests.gd -- --shots /tmp/shots
 ```
 
 `run_extra_test.gd` tests the functions that help the user, for example the repeat of a tool.
-`run_scan_test.gd` tests the scan mode in the full interface. Build the point cloud library first, see [BUILD.md](../../docs/BUILD.md).
+`res://sculpt/test/sculpt_editor_test.gd` tests the sculpt mode with the core. Build the sculpt library first. `res://mesh/test/mesh_editor_test.gd` tests the mesh mode with the core. `run_scan_test.gd` tests the scan mode in the full interface. Build the point cloud library first, see [BUILD.md](../../docs/BUILD.md).
 
 `run_bench.gd` measures the time of the usual hand movements. It also uses the real core.
 

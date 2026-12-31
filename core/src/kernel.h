@@ -7,6 +7,7 @@
 #include <gp_Vec.hxx>
 #include <gp_Trsf.hxx>
 #include <TopoDS_Shape.hxx>
+#include <TopoDS_Wire.hxx>
 #include <gp_Ax3.hxx>
 #include <set>
 #include <string>
@@ -54,16 +55,23 @@ std::vector<std::vector<V2>> outlines(const TopoDS_Shape& face);   // Points on 
 // A rib: it goes from the line, along the sketch plane, to the nearest faces of the body. The thickness is normal to the plane. other: the opposite direction.
 TopoDS_Shape rib(const TopoDS_Shape& body, const Sketch& s, const gp_Ax3& plane, double thickness, int side, bool other);
 TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, double to);
+// As extrude() along the normal of the plane, but with inclined sides. With a positive angle, the shape becomes smaller away from the plane, in the two directions.
+TopoDS_Shape taper(const TopoDS_Shape& face, const gp_Ax3& plane, double from, double to, double degrees);
 // Extrudes along +d or -d until the flat face "target" stops it. The plane of the face can be inclined.
 // The solid between the sketch and a flat face. "gap" is the distance that stays before the face. "end" gets the signed distance along d.
-TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t, double gap = 0, double* end = nullptr);
+TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t, double gap = 0, double* end = nullptr, double lean = 0);   // lean: the angle of the sides
+double reachOf(const TopoDS_Shape& s, const gp_Ax3& plane, double side);   // The distance from the plane to the end of the solid on one side (1 or -1), and 0.01 mm more. 0 = the solid is not there.
 TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double degrees, double back = 0);   // "back" is a second angle in the opposite direction.
 TopoDS_Shape edgePath(const TopoDS_Shape& solid, const std::vector<int>& edges);   // One connected path from edges of a solid, in each order
 // twist: degrees along the full path. scale: the size at the end, if the size at the start is 1. The start is the end of the path that is nearest to the shape.
 // The shape turns with the path, or keeps its direction ("fixed"), or turns only around the Z axis ("upright").
 struct SweepStyle { double twist = 0, scale = 1; enum { Path, Fixed, Upright } turn = Path; bool plain() const { return twist == 0 && scale == 1 && turn == Path; } };
 TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path, const SweepStyle& style = {});
-TopoDS_Shape loft(const TopoDS_Shape& faceA, const TopoDS_Shape& faceB);
+// The closed shapes of one sketch of a loft. Without a face, the section is the point "at".
+struct Section { TopoDS_Shape face; gp_Pnt at; std::string name; };
+TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& w, const std::vector<gp_Pnt>& at, bool smooth, bool closed);   // One solid of a loft. An empty wire is the point "at".
+bool crossesItself(const TopoDS_Shape& s);   // Examines the triangles. Quick, but not exact.
+TopoDS_Shape loft(const std::vector<Section>& all, bool smooth, bool closed);   // closed: the last section continues to the first one.
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'
 bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the two solids have a common volume.
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
@@ -162,8 +170,6 @@ Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, co
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
 TriMesh weld(const TriMesh& m);                                 // Joins the corners that have the same position.
 TriMesh weldedMesh(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // Triangles share their corners.
-bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, double deflection, const std::vector<std::string>& colors = {});   // colors: "#rrggbb" or "" for each solid
-bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);
 bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, const std::vector<std::string>& colors = {});
 // The outline and the holes of a flat face as curves, in mm. You see the face from the outside.
 Sketch faceDrawing(const TopoDS_Shape& s, int face);

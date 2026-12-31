@@ -17,6 +17,10 @@ app/main.gd            |                              |-- expr:    expressions a
 
 The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its own node and its own undo steps. [Point clouds](POINT_CLOUDS.md) describes it.
 
+The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its own node. [Sculptures](SCULPTING.md) describes it.
+
+The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and faces. It does not use Godot or OpenCASCADE. The core uses it for the feature `mesh`, and the node `VrMesh` uses it for the display. [Mesh editing](MESH_EDITING.md) describes it.
+
 ## Decisions
 
 | Decision | Reason |
@@ -28,7 +32,33 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 | planegcs and OpenCASCADE, not all of FreeCAD | The other FreeCAD code depends on Qt and Python. |
 | Commands are JSON data | One interface for the app, the tests and the random test |
 | Point clouds are not in the document | One undo step is a copy of the document, and a scan has millions of points. An error in the cloud library cannot change the CAD core. |
+| Sculptures are in the document | Without the clay, a part is not complete. All copies of the document share the data of a sculpture, so an undo step needs no more memory. |
 | One undo step is a copy of the document | A document is small. Solids are not in it, because the core can calculate them again. |
+
+## Digital clay
+
+| Decision | Reason |
+|---|---|
+| A grid of distances, not a mesh with triangles | The user can add clay, make a hole or join two shapes, and the surface is always closed. With triangles, long pulls make bad triangles, and a new shape needs a new mesh. A grid needs more memory for small details. |
+| Only blocks near the surface, with 16-bit values | The memory increases with the surface, not with the volume. |
+| A block does not change after it is made | A stroke makes new blocks. Thus an undo step keeps only the old blocks. |
+| One thread for each sculpture | The display never waits for the clay. |
+| Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
+| The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
+| Manifold for the combination, not OpenCASCADE | OpenCASCADE is much too slow for 100 000 faces. Manifold always gives a closed surface. |
+| Manifold is only in the library of the sculptures | Its license is Apache-2.0. OpenCASCADE has the LGPL 2.1 only. See [LICENSE_RULES.md](research/LICENSE_RULES.md). |
+
+## Meshes
+
+| Decision | Reason |
+|---|---|
+| A mesh is a feature of the part, not a separate object | It has a position in the history and the same undo steps. It can join, cut and intersect the other solids, and STEP files contain it. |
+| Faces can have more than four corners | Tools such as "Inset" and "Loop cut" need the faces that the user sees, not triangles. |
+| The core makes an exact solid from the mesh | Round holes and fillets of the other features stay exact. The time increases with the number of triangles, so the limit is 20 000. |
+| Each change sends the full mesh to the core | The meshes are small, and an undo step then needs no special code. |
+| An open mesh stays in the part, with an error | The user must be able to remove a face and close the hole later. |
+| "Change into a mesh" replaces the solid with a feature | The first solid stays in the history. The user can go back to it. |
+| Our own code for the tools | The code of Blender has the license GPL, so we cannot copy it into this app. We used only the known ideas and published methods (Catmull-Clark, edge collapse). |
 
 ## Calculation of the solids
 
@@ -194,7 +224,11 @@ The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, th
 3. Two shapes that overlap, or that have a common edge, become one shape. This is also correct for two holes.
 4. A fast test with straight pieces finds the shapes that are near each other. Only these need the slow boolean operation.
 
-A loft connects each shape and each hole with the nearest one in the second sketch. The two sketches must have the same number of them.
+A loft connects each shape and each hole with the nearest one in the next sketch. All sketches must have the same number of them.
+
+**Loft.** OpenCASCADE (`BRepOffsetAPI_ThruSections`) makes the open lofts. `loft.cpp` gives it outlines that have the same direction and start at corresponding corners, because its own search fails if the planes have a large angle between them. If the outlines have different numbers of edges, `loft.cpp` divides them at equal fractions of their length. A closed smooth loft has its own surface: a closed cubic spline goes through the control points of the sections. OpenCASCADE makes a bend of 16 to 57 degrees where the last section meets the first one. A quick test with triangles finds a loft that cuts itself. The test of OpenCASCADE can need 16 s for these surfaces.
+
+**Inclined sides.** `taper.cpp` makes the solid without the draft operation of OpenCASCADE. That operation does not accept splines, it cannot remove a side, and with the letter "8" of a font it did not end. At the height h, the outline moves by h * tan(angle). Lines give planes, and arcs give cones. Two sides meet in a line or in a part of a conic, which is exact. Other curves first become arcs that are tangent to each other. If the length of a side becomes zero, the side ends in a point, and the two sides next to it meet. If an inner corner next to an arc opens, a cone fills it. Sixteen or more distances are examined for sides that touch, and a search then finds the largest length.
 
 OpenCASCADE can make an incorrect shell without an error if the wall is too thick. Thus the core measures the distance between the new inner faces and the outer faces.
 
