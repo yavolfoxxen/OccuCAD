@@ -276,6 +276,9 @@ func fit_shapes() -> void:
 	push("high")
 	check(ui.sketch.tool == "select", "B stops the tool")
 	check(is_equal_approx(Scan.usual(14.97, 0.05), 15.0) and is_equal_approx(Scan.usual(9.52, 0.05), 9.5) and is_equal_approx(Scan.usual(7.234, 0.001), 7.23), "round sizes")
+	U.inches = true
+	check(is_equal_approx(Scan.usual(9.49, 0.05), 9.525), "a round size in inches is 3/8: %f" % (Scan.usual(9.49, 0.05) / 25.4))
+	U.inches = false
 	for g: Dictionary in geos().duplicate():
 		ui.exec({"cmd": "sketch.delete", "ids": [g["id"]]})
 	ui.scan.near = old

@@ -7,6 +7,14 @@ The newest version is first. No version has had a test in a headset.
 - "Set as front" turns a scan, so that a surface is parallel to a main plane. "Set as zero" puts a hole, a pin or the selection at X = 0 and Y = 0.
 - "Fit to scan" in a sketch finds a line, a circle or an arc in the points of the scan, and proposes a round size.
 - The wheel for scans: the tools that move a scan are now in the group "Scan". "Compare with part" and "Color range" are in the group "Measure".
+- A new solid snaps to corners, to the middle of an edge, and to the centre of a face or of a round edge. The table shows its position X, Y and Z, and accepts variables.
+- "Move solid" moves and turns a full solid: select a point and its new position, or type the values. It is a step in the history. An older app cannot open a part with this step.
+- Round pattern and Line pattern accept an edge or a round face as the axis. Mirror accepts a flat face. The copies follow the edge or the face when a size changes.
+- Fillet and Chamfer accept a face and use all its edges. "Smooth edges" adds the edges that continue from the selected edge, and "All edges" selects all edges of the solid.
+- "Hole" operates directly on a flat face: point to the face and pull the trigger. The pointer finds the centre of the face and the centres of round edges.
+- "Hole" has a table of screw sizes from M2 to M10: clearance or thread, with the correct head. The history can change the screw. An older app cannot open a part with these holes.
+- Correction: "Thread" in a hole for M3 proposes the pitch of M3. Before, it proposed the pitch of M2.5.
+- Sizes in inches: a button in the help panel selects millimetres or inches. The number pad, the voice entry, the dimensions, the measurements and the grid use the unit. The part file does not change.
 - A parallel copy, a mirror copy or a polar copy of many curves is much quicker. In one very large sketch, the time went from 158 seconds to 5 seconds on a PC.
 - A change to one solid does not calculate independent booleans and body operations again.
 - Correction: text files of scans with an intensity get the correct colors. The app reads the names of the columns in the header line.

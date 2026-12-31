@@ -5,6 +5,7 @@ extends "panel.gd"
 ## The user wants a variable. name_ is an unknown name in the text, or "" to give a name to the value.
 signal wants_variable(name_: String)
 
+const VARIABLE := "variable"    # Unit of a pad for the value of a variable
 const KNOWN := ["sin", "cos", "tan", "sqrt", "abs", "pi", "mm", "cm", "m", "in", "deg"]
 
 var text := ""
@@ -25,6 +26,9 @@ var _cancel: Callable
 var _first := 0                # First variable on the buttons.
 var _info := ""
 var _ok := true
+var _extra: Array = []          # One more key: text and function. The function closes the pad.
+var _original := ""            # The value that opened the pad, as the core has it.
+var _first_text := ""          # The same value in the selected unit.
 
 func _init() -> void:
 	super()
@@ -35,8 +39,11 @@ func is_open() -> bool:
 
 func open(title_: String, value: String, done: Callable, cancel: Callable = Callable(), unit_: String = "mm", name_: bool = false) -> void:
 	title = title_
-	text = value
+	_original = value
+	_first_text = value if name_ else U.pad_value(value, unit_)
+	text = _first_text
 	_done = done
+	_extra = []
 	_cancel = cancel
 	unit = unit_
 	name_mode = name_
@@ -51,6 +58,11 @@ func open(title_: String, value: String, done: Callable, cancel: Callable = Call
 	visible = true
 	hover = -1
 	_layout()
+
+## The text for the core. If the user did not change it, this is the first value, because a conversion can change its last decimal.
+func value() -> String:
+	var t := text.strip_edges()
+	return t if name_mode else _original if t == _first_text else U.pad_input(t, unit)
 
 ## True if the pad stops all other work until the user accepts or cancels it.
 func blocks() -> bool:
@@ -73,10 +85,14 @@ func key(id: String) -> void:
 			if text.strip_edges() == "" or not _ok:
 				return
 			visible = false
-			_done.call(text.strip_edges())
+			_done.call(value())
 			return
 		"cancel":
 			cancel()
+			return
+		"extra":
+			visible = false
+			(_extra[1] as Callable).call()
 			return
 		"erase":
 			fresh = false
@@ -89,6 +105,9 @@ func key(id: String) -> void:
 		"make":
 			wants_variable.emit("" if _ok else unknown()[0])
 			return
+		"unit:in", "unit:mm":   # This adds the unit to the number, or replaces its unit.
+			fresh = false
+			text = text.strip_edges().trim_suffix("in").trim_suffix("mm").strip_edges() + " " + id.trim_prefix("unit:")
 		"shift":
 			shift = not shift
 			signs = false
@@ -102,10 +121,15 @@ func key(id: String) -> void:
 				return
 	_layout()
 
+## Adds a key below the numbers.
+func add_extra(label: String, action: Callable) -> void:
+	_extra = [label, action]
+	_layout()
+
 ## Everything that is necessary to open this pad again.
 func keep() -> Dictionary:
 	var d := {"transform": global_transform}
-	for k: String in ["title", "text", "unit", "name_mode", "free", "letters", "optional", "confirm", "_done", "_cancel"]:
+	for k: String in ["title", "text", "unit", "name_mode", "free", "letters", "optional", "confirm", "_done", "_cancel", "_original", "_first_text", "_extra"]:
 		d[k] = get(k)
 	return d
 
@@ -194,6 +218,13 @@ func _layout() -> void:
 		_key(432, y0, 188, 82, "erase", "Erase", Color("4a3340"), 30)
 		_key(432, y0 + 88, 91, 82, "clear", "Clear", Color("4a3340"), 26)
 		_key(529, y0 + 88, 91, 82, "k:)", ")", Color("33415a"))
+		if U.inches and unit in ["mm", VARIABLE]:   # A length can always have the other unit too.
+			_key(20, y, 194, 60, "unit:in", "in", Color("33415a"), 28)
+			_key(220, y, 194, 60, "unit:mm", "mm", Color("33415a"), 28)
+			y += 66
+		if not _extra.is_empty():
+			_key(20, y, 600, 60, "extra", _extra[0], Color("3b3163"), 28)
+			y += 66
 		_key(432, y0 + 176, 91, 82, "mode", "abc", U.C_KEY, 26)
 		_key(529, y0 + 176, 91, 82, "cancel", "Cancel", Color("4a3340"), 24)
 		_key(432, y0 + 264, 188, 82, "ok", "OK", Color("20734a"))
@@ -209,6 +240,12 @@ func _validate() -> void:
 	_info = ""
 	if free or text.strip_edges() == "" or not check.is_valid():
 		return
-	var r: Dictionary = check.call(text, name_mode)
+	var r: Dictionary = check.call(text if name_mode else value(), name_mode)
 	_ok = r.get("ok", false)
-	_info = ("" if name_mode else "= %s %s" % [U.num(r.get("value", 0.0)), unit]) if _ok else str(r.get("error", "This value is not correct."))
+	var v: float = r.get("value", 0.0)
+	if not _ok:
+		_info = str(r.get("error", "This value is not correct."))
+	elif unit == VARIABLE:   # The app does not know if a variable is a length.
+		_info = "= " + U.num(v) + (". As a length: " + U.length(v) if U.inches else "")
+	elif not name_mode:
+		_info = "= " + (U.length(v) if unit == "mm" else "%s %s" % [U.num(v), unit])

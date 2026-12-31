@@ -474,7 +474,7 @@ func _dimension_text(k: Dictionary, t: String) -> String:
 		val = 180.0 - val
 	elif form["kind"] == "height":
 		val /= form["ratio"]
-	var txt := ("H " if form["kind"] == "height" else "") + U.num(val)
+	var txt := ("H " if form["kind"] == "height" else "") + (U.length(val) if U.inches and t != "angle" else U.num(val))
 	if t == "angle":
 		txt += "\u00b0"
 	elif t == "radius":
