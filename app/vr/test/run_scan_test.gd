@@ -196,6 +196,7 @@ func under_sketch() -> void:
 	aim2(corner + Vector2(-0.3, 0.0))
 	check(ui.sketch.hits.any(func(h: Dictionary) -> bool: return h["kind"] == 8192), "a line snaps to the scan: %s" % [ui.sketch.hits])
 	ui.sketch.set_tool("select")
+	await fit_shapes()
 	ui.action("history")
 	check(not ui.table.find("scan_show").is_empty(), "the history has a row for the scan")
 	press_item(ui.table, "scan_show")
@@ -215,6 +216,73 @@ func under_sketch() -> void:
 	frames()
 	check(not ui.scan.node.visible, "a new part hides the scan")
 	await linked()
+
+## Lines, circles and arcs through the points of the scan (issue 191)
+func fit_shapes() -> void:
+	frames()
+	check(ui.sketch.suggestions().has("fit_scan") and ui.sketch.can("fit_scan"), "the hand panel gives Fit to scan")
+	# The points of a plate with a hole, with random errors
+	var old: PackedVector2Array = ui.scan.near
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var pts := PackedVector2Array()
+	var add := func(p: Vector2) -> void: pts.append(p + Vector2(rng.randfn(), rng.randfn()) * 0.04)
+	for i in 400:
+		add.call(Vector2(rng.randf_range(-20, 20), -15).rotated(deg_to_rad(0.2)))
+		add.call(Vector2.from_angle(rng.randf() * TAU) * 6.02)
+		add.call(Vector2(10, 5) + Vector2.from_angle(rng.randf_range(0.0, PI * 0.5)) * 9.97)
+	for i in 100:
+		pts.append(Vector2(rng.randf_range(-20, 20), rng.randf_range(-15, 15)))
+	pts.sort()
+	ui.scan.near = pts
+	ui.action("fit_scan")
+	aim2(Vector2(3, -15.1))
+	frames(10)
+	var f: Dictionary = ui.sketch._found
+	check(f.get("shape", "") == "line" and f.get("level", "") == "horizontal" and absf((f["a"] as Vector2).y + 15.0) < 0.05, "line: %s" % f)
+	await shot("scan_fit_line")
+	var before := geos().size()
+	pull()
+	check(geos().size() == before + 1 and last("sketch.add")["kind"] == "line", "the trigger adds a line")
+	check(ui.keypad.visible and ui.keypad.optional and ui.keypad.text == "40", "the pad offers a round length: " + ui.keypad.text)
+	check(last("sketch.constrain").get("type", "") == "horizontal", "the line is horizontal: %s" % last("sketch.constrain"))
+	ui.keypad.cancel()
+	stick(Vector2(1, 0))
+	check(ui.sketch._shape == "circle", "the thumbstick changes the shape")
+	aim2(Vector2.from_angle(2.5) * 6.1)
+	frames(10)
+	f = ui.sketch._found
+	check(f.get("shape", "") == "circle" and absf(f["radius"] - 6.02) < 0.02 and (f["center"] as Vector2).length() < 0.02, "circle: %s" % f)
+	await shot("scan_fit_circle")
+	pull()
+	check(last("sketch.add")["kind"] == "circle" and ui.keypad.text == "12", "the pad offers a round diameter: " + ui.keypad.text)
+	ui.keypad.key("ok")
+	frames()
+	check(last("sketch.constrain").get("type", "") == "diameter" and last("sketch.constrain").get("expr", "") == "12", "diameter: %s" % last("sketch.constrain"))
+	stick(Vector2(1, 0))
+	aim2(Vector2(10, 5) + Vector2.from_angle(0.8) * 10.0)
+	frames(10)
+	f = ui.sketch._found
+	check(f.get("shape", "") == "arc" and absf(f["radius"] - 9.97) < 0.1 and absf(f["span"] - PI * 0.5) < 0.1, "arc: %s" % f)
+	await shot("scan_fit_arc")
+	pull()
+	check(last("sketch.add")["kind"] == "arc_center", "the trigger adds an arc")
+	ui.keypad.cancel()
+	aim2(Vector2(-12, 8))
+	frames(10)
+	before = geos().size()
+	pull()
+	check(geos().size() == before and ui._toast.contains("no arc"), "no shape here: " + ui._toast)
+	push("high")
+	check(ui.sketch.tool == "select", "B stops the tool")
+	check(is_equal_approx(Scan.usual(14.97, 0.05), 15.0) and is_equal_approx(Scan.usual(9.52, 0.05), 9.5) and is_equal_approx(Scan.usual(7.234, 0.001), 7.23), "round sizes")
+	U.inches = true
+	check(is_equal_approx(Scan.usual(9.49, 0.05), 9.525), "a round size in inches is 3/8: %f" % (Scan.usual(9.49, 0.05) / 25.4))
+	U.inches = false
+	for g: Dictionary in geos().duplicate():
+		ui.exec({"cmd": "sketch.delete", "ids": [g["id"]]})
+	ui.scan.near = old
+	frames()
 
 ## The part file keeps the name of its scan (issue 129)
 func linked() -> void:

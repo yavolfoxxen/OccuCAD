@@ -84,10 +84,12 @@ func main_lines() -> PackedStringArray:
 			if s.placed.is_empty() and SketchEditor.VARIANTS.any(func(v: Array) -> bool: return v.has(s.tool)):
 				l.append("Thumbstick left or right: type of tool")
 		elif s.tool == "select":
-			l.append("Trigger: select, or pull a point")
+			l.append("Trigger: select, or pull to move")
 			l.append("Trigger on an empty area: box")
 			if ui._last["sketch"] != "":
 				l.append("Thumbstick, push in: %s" % Actions.label(ui._last["sketch"]))
+		elif s.tool == "fit_scan":
+			l.append_array(["Trigger: add the shape", "Thumbstick left or right: line, circle or arc"])
 		else:
 			l.append("Trigger: select")
 	else:

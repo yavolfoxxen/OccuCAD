@@ -219,10 +219,10 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 4: a hole for a screw. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 4: a feature with only some areas of a sketch, a hole for a screw. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) {
-        if (f.p.contains("screw") || f.type == "transform" || f.p.contains("plane_sig") || f.p.contains("axis_sig")) return 4;
+        if (f.p.contains("screw") || f.type == "transform" || f.p.contains("plane_sig") || f.p.contains("axis_sig") || f.p.contains("areas")) return 4;
         if (f.p.contains("at")) for (auto& x : f.p["at"]) if (x.is_string()) return 4;
     }
     for (auto& f : d.features) {
@@ -821,6 +821,39 @@ void Session::keep(int id, std::shared_ptr<const Sketch> s, SolveResult r, bool 
     if (old && q.sketch && q.sketch != s) { solvedBefore_.push_back(std::move(q)); if (solvedBefore_.size() > kOld) solvedBefore_.pop_front(); }
     q = {std::move(s), std::move(r)};
 }
+// The name of an undo step: what the command changed. "was" is the part before the command, and r is its result.
+std::string Session::stepName(const std::string& cmd, const json& c, const json& r, const Document& was) const {
+    auto str = [&](const char* k) { return c.contains(k) && c[k].is_string() ? c[k].get<std::string>() : std::string(); };
+    auto name = [&](const Document& d, int id) { const Feature* f = d.find(id); return f ? f->name : std::string(); };
+    static const std::map<std::string, std::string> simple = {{"new", "New part"}, {"load", "Open"}, {"history.marker", "Move the marker"}, {"scan.set", "Scan"},
+        {"sketch.delete", "Delete"}, {"sketch.construction", "Guide line"}, {"sketch.trim", "Trim"}, {"sketch.fillet", "Round corner"}, {"sketch.mirror", "Mirror"},
+        {"sketch.polar", "Round pattern"}, {"sketch.offset", "Offset"}, {"sketch.project", "Model edges"}, {"sketch.drag", "Move"}, {"sketch.unconstrain", "Delete constraint"}, {"sketch.text", "Text"}};
+    static const std::map<std::string, std::string> shapes = {{"line", "Line"}, {"rect", "Box"}, {"rect_center", "Box"}, {"circle", "Circle"}, {"circle3", "Circle"}, {"ellipse", "Ellipse"},
+        {"arc3", "Arc"}, {"arc_center", "Arc"}, {"arc_tangent", "Tangent arc"}, {"spline", "Spline"}, {"polygon", "Polygon"}, {"slot", "Slot"}, {"point", "Point"}, {"text", "Text"}};
+    static const std::map<std::string, std::string> constraints = {{"coincident", "Same point"}, {"point_on", "Point on line"}, {"horizontal", "Horizontal"}, {"vertical", "Vertical"}, {"parallel", "Parallel"},
+        {"perpendicular", "Perpendicular"}, {"tangent", "Tangent"}, {"equal", "Equal"}, {"symmetric", "Symmetric"}, {"lock", "Lock position"}};
+    auto of = [](const std::map<std::string, std::string>& m, const std::string& k, const char* other) { auto it = m.find(k); return it == m.end() ? std::string(other) : it->second; };
+    if (cmd == "var.set") return str("name") + " = " + str("expr");
+    if (cmd == "var.rename") return "Rename " + str("name");
+    if (cmd == "var.delete") return "Delete " + str("name");
+    if (cmd == "sketch.add") return of(shapes, str("kind"), "Draw");
+    if (cmd == "sketch.set_value") return "Dimension = " + str("expr");
+    if (cmd == "sketch.constrain") return str("expr").empty() ? of(constraints, str("type"), "Constraint") : "Dimension = " + str("expr");
+    if (cmd == "sketch.begin" || cmd == "feature.add" || cmd == "import") {
+        const std::string made = r.contains("sketch") || r.contains("feature") ? name(doc_, num(r, r.contains("feature") ? "feature" : "sketch")) : ""; return !made.empty() ? made : cmd == "import" ? "Import" : "Feature";
+    }
+    if (cmd.rfind("feature.", 0) == 0) {
+        const std::string n = name(was, num(c, "feature"));
+        if (cmd == "feature.rename") return "Rename " + n;
+        if (cmd == "feature.delete") return "Delete " + n;
+        if (cmd == "feature.suppress") return (flag(c, "on") ? "Hide " : "Show ") + n;
+        if (cmd == "feature.move") return "Move " + n;
+        std::string key; int count = 0; for (auto& [k, x] : c.items()) if (k != "cmd" && k != "feature" && k != "live") { key = k; ++count; }
+        if (count == 1 && !str(key.c_str()).empty() && key != "op" && key != "type") { std::string t = key; std::replace(t.begin(), t.end(), '_', ' '); return n + ": " + t + " = " + str(key.c_str()); }   // For example "Pad 1: length = 20"
+        return n;
+    }
+    return of(simple, cmd, "Change");
+}
 json Session::exec(const json& c) {
     absorb();
     std::optional<Document> before; const int active = active_;
@@ -833,7 +866,7 @@ json Session::exec(const json& c) {
             auto &from = cmd == "undo" ? undo_ : redo_, &to = cmd == "undo" ? redo_ : undo_;
             group_ = dragging_ = false;
             if (from.empty()) bad(cmd == "undo" ? "There is nothing to undo" : "There is nothing to redo");
-            to.push_back({doc_, active_, ""}); doc_ = from.back().doc; active_ = from.back().active; from.pop_back(); liveKey_.clear(); view_ = 0;
+            to.push_back({doc_, active_, "", from.back().name}); doc_ = from.back().doc; active_ = from.back().active; from.pop_back(); liveKey_.clear(); view_ = 0;
             submit();
             return {{"ok", true}};
         }
@@ -847,7 +880,7 @@ json Session::exec(const json& c) {
             static const std::set<std::string> look = {"eval", "sketch.areas", "save", "face_info", "face_features", "edge_info", "part_info", "measure", "measure_between", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
-        if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupActive_ = active_; groupView_ = view_; return {{"ok", true}}; }
+        if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupActive_ = active_; groupView_ = view_; groupName_ = c.contains("name") && c["name"].is_string() ? c["name"].get<std::string>() : ""; return {{"ok", true}}; }
         if (cmd == "group.cancel") {   // Everything is again as it was at group.begin, also Redo.
             if (!group_) bad("No group is open");
             if (groupUsed_) { doc_ = std::move(undo_.back().doc); undo_.pop_back(); redo_ = std::move(groupRedo_); }
@@ -865,8 +898,14 @@ json Session::exec(const json& c) {
         before = doc_;
         json r = dispatch(c);
         // One movement of the hand is one undo step.
-        std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") : "";
-        if (group_ ? !groupUsed_ : (key.empty() || key != liveKey_)) { undo_.push_back({std::move(*before), active, key}); if (undo_.size() > 200) undo_.erase(undo_.begin()); }
+        std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + (c.contains("refs") ? c["refs"].dump() : "") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") : "";
+        const bool first = group_ ? !groupUsed_ : key.empty() || key != liveKey_;
+        std::string name;
+        if (group_ && cmd == "feature.add") name = groupName_ = stepName(cmd, c, r, *before);   // The name "Fillet 2" is better than the name of the tool.
+        else if (group_ && !groupName_.empty()) name = groupName_;
+        else if (first || cmd == nameFrom_) { name = stepName(cmd, c, r, *before); nameFrom_ = cmd; }   // During a movement, the last value counts.
+        if (!first && !undo_.empty() && !name.empty()) undo_.back().name = name;
+        if (first) { undo_.push_back({std::move(*before), active, key, name}); if (undo_.size() > 200) undo_.erase(undo_.begin()); }
         if (group_ && !groupUsed_) groupRedo_ = std::move(redo_);
         liveKey_ = key; groupUsed_ = true; redo_.clear();
         if (!flag(c, "live")) view_ = 0;   // The change is complete.
@@ -1114,6 +1153,25 @@ json Session::dispatch(const json& c) {
     bad("Unknown command: " + cmd);
 }
 
+constexpr int kSolidId = 1 << 30;   // The id of the first edge in solidEdges()
+const Session::SolidEdges& Session::solidEdges() {
+    auto r = result(); SolidEdges& e = solidEdges_;   // Do not wait: the snap operates for each picture on the display.
+    auto at = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; });
+    if (at == r->steps.end() || !r->planes.count(active_)) { if (e.sketch != active_) e = {}; return e; }
+    const gp_Ax3& p = r->planes.at(active_);
+    auto same = [&] {
+        if (e.sketch != active_ || e.bodies.size() != at->second.size() || e.plane.Location().Distance(p.Location()) > 1e-9 || !e.plane.Direction().IsEqual(p.Direction(), 1e-12) || !e.plane.XDirection().IsEqual(p.XDirection(), 1e-12)) return false;
+        for (auto& [id, s] : at->second) if (auto it = e.bodies.find(id); it == e.bodies.end() || !it->second.IsSame(s)) return false;
+        return true;
+    };
+    if (same()) return e;
+    e = {}; e.sketch = active_; e.plane = p; e.bodies = at->second;
+    for (bool on : {true, false}) {   // If no edge is on the plane, use all edges.
+        for (auto& [id, s] : e.bodies) for (auto& [n, g] : projectEdges(s, p, on)) { g.id = kSolidId + (int)e.geos.size(); e.geos.push_back(std::move(g)); e.source.push_back({id, n}); }
+        if (!e.geos.empty()) break;
+    }
+    return e;
+}
 json Session::sketchCmd(const std::string& op, const json& c) {
     if (op == "areas") {   // The areas between the curves, with triangles for the display and for the pointer
         auto* f = doc_.find(num(c, "sketch") ? num(c, "sketch") : active_); if (!f || !f->sketch) bad("The sketch does not exist");
@@ -1182,10 +1240,32 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     Feature* f = doc_.find(op == "set_value" && num(c, "sketch") ? num(c, "sketch") : active_); if (!f || !f->sketch) bad("Open a sketch first");
     if (op == "snap") {
         V2 anchor; bool has = c.contains("anchor") && c["anchor"].is_array(); if (has) anchor = pt(c["anchor"]);
+        // A pulled point must not connect to itself: not to its curve, and not to the curves that already end there.
+        std::set<int> without;
+        if (const json e = c.value("exclude", json()); e.is_object()) {
+            std::set<std::pair<int, int>> same{{num(e, "geo"), num(e, "pos")}};
+            for (size_t n = 0; n != same.size();) { n = same.size(); for (auto& k : f->sketch->cons) if ((k.type == Con::Coincident || k.type == Con::Tangent) && k.a.pos != Edge && k.b.pos != Edge) {
+                const std::pair<int, int> a{k.a.geo, k.a.pos}, b{k.b.geo, k.b.pos}; if (same.count(a) || same.count(b)) { same.insert(a); same.insert(b); }
+            } }
+            for (auto& p : same) if (p.first > 0) without.insert(p.first);
+        }
+        std::vector<const Geometry*> list; for (auto& g : f->sketch->geos) if (!without.count(g.id)) list.push_back(&g);
+        const SolidEdges* solid = flag(c, "solid") ? &solidEdges() : nullptr;
+        if (solid) {
+            std::vector<const Geometry*> copies; for (auto& g : f->sketch->geos) if (g.extBody && !g.isCorner()) copies.push_back(&g);
+            for (size_t i = 0; i < solid->geos.size(); ++i) {   // The sketch can already contain a copy of the edge.
+                const Geometry& g = solid->geos[i]; auto same = [&](const Geometry* q) { if (q->extBody != solid->source[i].first || q->type != g.type || q->pts.size() != g.pts.size()) return false; for (int k : {Start, End, Center}) if (V2 a = q->at(k), b = g.at(k); std::hypot(a.x - b.x, a.y - b.y) > 1e-6) return false; return true; };
+                if (std::none_of(copies.begin(), copies.end(), same)) list.push_back(&g);
+            }
+        }
         json h = json::array();
-        for (auto& x : f->sketch->snap(pt(c.at("point")), c.value("radius", 2.0), num(c, "mask", 511), c.value("grid", 0.0), has ? &anchor : nullptr)) {
-            json r = jr(x.ref); r["kind"] = x.kind; if (x.geo2) r["geo2"] = x.geo2;
+        for (auto& x : f->sketch->snap(pt(c.at("point")), c.value("radius", 2.0), num(c, "mask", 511), c.value("grid", 0.0), has ? &anchor : nullptr, &list)) {
+            const int n = x.ref.geo - kSolidId, m = x.geo2 - kSolidId;   // Not negative: an edge of a solid
+            json r = jr(x.ref); r["kind"] = x.kind; if (x.geo2 && m < 0) r["geo2"] = x.geo2;
+            if (n >= 0) { r["geo"] = 0; r["body"] = solid->source[n].first; r["edge"] = solid->source[n].second; }
+            if (m >= 0) { r["body2"] = solid->source[m].first; r["edge2"] = solid->source[m].second; }
             h.push_back({{"kind", x.kind}, {"point", jp(x.p)}, {"ref", r}});
+            if (n >= 0) { json l = json::array(); for (V2 q : solid->geos[n].polyline()) l.push_back(jp(q)); h.back()["line"] = std::move(l); }
         }
         return {{"hits", h}};
     }
@@ -1202,6 +1282,45 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     auto soft = [&](Con t, Ref a, Ref b = {}, Ref k = {}) {
         Sketch q = s; q.addConstraint(t, a, b, k); SolveResult r = q.solve(v);
         if (r.ok && r.redundant.size() <= oldRedundant) { s = q; now = r; }
+    };
+    // A projected edge must not move.
+    auto lock = [&](const Geometry& g) {
+        auto radius = [&] { char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); };
+        if (g.type == Geo::Circle) { s.addConstraint(Con::Lock, {g.id, Center}); radius(); }
+        else if (g.type == Geo::Spline) for (size_t i = 0; i < g.pts.size(); ++i) s.addConstraint(Con::Lock, {g.id, Knot + (int)i});
+        else if (g.type == Geo::Arc) { s.addConstraint(Con::Lock, {g.id, Start}); s.addConstraint(Con::Lock, {g.id, End}); radius(); }
+        else { s.addConstraint(Con::Lock, {g.id, Start}); if (g.type == Geo::Line) s.addConstraint(Con::Lock, {g.id, End}); }
+    };
+    // Gives the guide line for an edge of a solid. It makes the copy if the sketch does not have it. 0: the edge does not exist.
+    auto copyOf = [&](int body, int edge) {
+        auto r = result(); auto at = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; });
+        if (at == r->steps.end() || !r->planes.count(active_)) return 0;
+        auto b = at->second.find(body); if (b == at->second.end()) return 0;
+        for (auto& g : s.geos) if (g.extBody == body && !g.isCorner() && !g.cut && findEdge(b->second, g.ext) == edge) return g.id;
+        Geometry g = projectEdge(b->second, edge, r->planes.at(active_)); g.id = s.nextId++; g.construction = true; g.extBody = body; g.ext = edgeSig(b->second, edge);
+        s.geos.push_back(g); lock(g); now.reset(); return g.id;
+    };
+    // Connects the point or the curve "a" to the snap hit "r". "line" is the new line that ends there, or 0.
+    auto connect = [&](Ref a, Ref r, int k, int g2, int line) {
+        const Geometry* target = r.geo > 0 ? s.geo(r.geo) : nullptr;
+        if (a.pos == Edge) { if (r.pos != Edge) soft(Con::PointOnObject, r, a); else if (k == SnapTangent || k == SnapQuadrant) soft(Con::Tangent, r, a); }
+        else if (r.pos != Edge) soft(Con::Coincident, a, r);
+        else if (k == SnapMid && target && target->type == Geo::Line) soft(Con::Symmetric, {r.geo, Start}, {r.geo, End}, a);
+        else if (k == SnapTangent && line) soft(Con::Tangent, a, r);
+        else {
+            soft(Con::PointOnObject, a, r);
+            if (k == SnapPerpendicular && line) soft(Con::Perpendicular, {line, Edge}, r);
+            if (g2) soft(Con::PointOnObject, a, {g2, Edge});
+        }
+    };
+    // The same for a snap hit of the interface. If the hit is on an edge of a solid, the sketch gets a copy of the edge.
+    auto join = [&](Ref a, const json& q, int line) {
+        Ref r{num(q, "geo"), num(q, "pos")}; int g2 = num(q, "geo2"); const Sketch before = s; const auto last = now;
+        if (!r.geo && num(q, "body")) r.geo = copyOf(num(q, "body"), num(q, "edge"));
+        if (!g2 && num(q, "body2")) g2 = copyOf(num(q, "body2"), num(q, "edge2"));
+        if (!r.geo || (r.geo > 0 && !s.geo(r.geo)) || r.geo == a.geo) return;
+        const size_t geos = s.geos.size(), cons = s.cons.size(); connect(a, r, num(q, "kind"), g2, line);
+        if (s.cons.size() == cons && geos > before.geos.size()) { s = before; now = last; }   // The copy is not necessary.
     };
     if (op == "add") {
         std::string kind = text(c, "kind"); std::vector<V2> P; if (c.contains("points")) for (auto& q : c["points"]) P.push_back(pt(q));
@@ -1235,6 +1354,13 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         } else if (kind == "text") {   // The points are the start and the end of the base line.
             need(2); auto o = outlineFrom(c.value("outline", json::array())); one(s.addLine(P[0], P[1])); at[0] = {ids[0], Start}; at[1] = {ids[0], End};
             Geometry* g = s.geo(ids[0]); g->construction = true; g->text = text(c, "text"); g->outline = std::move(o);
+        } else if (kind == "arc_tangent") {   // Continues the line or arc in refs[0] with a tangent arc to points[1].
+            need(2); Ref from{};
+            if (c.contains("refs") && c["refs"].is_array() && !c["refs"].empty() && c["refs"][0].is_object()) from = {num(c["refs"][0], "geo"), num(c["refs"][0], "pos")};
+            if (!from.geo || !s.geo(from.geo)) bad("The tangent arc needs the end of the last line or arc");
+            one(s.addTangentArc(from, P[1])); V2 b = s.geo(ids[0])->at(Start);
+            bool fwd = std::hypot(b.x - P[0].x, b.y - P[0].y) < std::hypot(b.x - P[1].x, b.y - P[1].y);
+            at[0] = {ids[0], fwd ? Start : End}; at[1] = {ids[0], fwd ? End : Start};
         } else if (kind == "spline") { need(2); one(s.addSpline(P)); if (s.geo(ids[0])->pts.size() == P.size()) for (size_t i = 0; i < P.size(); ++i) at[i] = {ids[0], i == 0 ? Start : i + 1 == P.size() ? End : Knot + (int)i}; }
         else if (kind == "polygon") { need(2); ids = s.addPolygon(P[0], P[1], num(c, "sides", 6)); if (ids.empty()) bad("Use 3 to 64 sides"); at[0] = {ids.back(), Center}; at[1] = {ids[0], Start}; }
         else if (kind == "slot") { need(2); ids = s.addSlot(P[0], P[1], radius); if (ids.empty()) bad("The slot is too small"); at[0] = {ids[3], Center}; at[1] = {ids[1], Center}; }
@@ -1243,18 +1369,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         auto R = c.contains("refs") && c["refs"].is_array() ? c["refs"] : json::array();
         for (size_t i = 0; i < P.size() && i < R.size(); ++i) {
             if (!R[i].is_object() || !at[i].geo) continue;
-            Ref r{num(R[i], "geo"), num(R[i], "pos")}; int k = num(R[i], "kind"), g2 = num(R[i], "geo2");
-            if (!r.geo || (r.geo > 0 && !s.geo(r.geo))) continue;
-            const Geometry* target = r.geo > 0 ? s.geo(r.geo) : nullptr;
-            if (at[i].pos == Edge) { if (r.pos != Edge) soft(Con::PointOnObject, r, at[i]); else if (k == SnapTangent || k == SnapQuadrant) soft(Con::Tangent, r, at[i]); continue; }
-            if (r.pos != Edge) soft(Con::Coincident, at[i], r);
-            else if (k == SnapMid && target && target->type == Geo::Line) soft(Con::Symmetric, {r.geo, Start}, {r.geo, End}, at[i]);
-            else if (k == SnapTangent && kind == "line") soft(Con::Tangent, at[i], r);
-            else {
-                soft(Con::PointOnObject, at[i], r);
-                if (k == SnapPerpendicular && kind == "line") soft(Con::Perpendicular, {ids[0], Edge}, r);
-                if (g2) soft(Con::PointOnObject, at[i], {g2, Edge});
-            }
+            if (kind == "arc_tangent" && i == 0) continue;
+            join(at[i], R[i], kind == "line" ? ids[0] : 0);
         }
         if (kind == "line" && c.contains("guide") && c["guide"].is_object()) {
             std::string t = text(c["guide"], "type"); int o = num(c["guide"], "geo");
@@ -1301,12 +1417,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             Geometry g = projectCorner(m, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first;
             s.geos.push_back(g); made.push_back(g.id); s.addConstraint(Con::Lock, {g.id, Start});
         }
-        if (c.contains("edges")) for (int shown : ints(c, "edges")) { const int e = below(shown); Geometry g = projectEdge(old->second, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(old->second, e); s.geos.push_back(g); made.push_back(g.id);
-            // A projected edge must not move.
-            if (g.type == Geo::Circle) { s.addConstraint(Con::Lock, {g.id, Center}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
-            else if (g.type == Geo::Spline) for (size_t i = 0; i < g.pts.size(); ++i) s.addConstraint(Con::Lock, {g.id, Knot + (int)i});
-            else if (g.type == Geo::Arc) { s.addConstraint(Con::Lock, {g.id, Start}); s.addConstraint(Con::Lock, {g.id, End}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
-            else { s.addConstraint(Con::Lock, {g.id, Start}); if (g.type == Geo::Line) s.addConstraint(Con::Lock, {g.id, End}); } }
+        if (c.contains("edges")) for (int shown : ints(c, "edges")) { const int e = below(shown); Geometry g = projectEdge(old->second, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(old->second, e); s.geos.push_back(g); made.push_back(g.id); lock(g); }
         if (made.empty()) bad("Select one edge or corner, or more"); out["ids"] = made;
     }
     else if (op == "constrain") {
@@ -1326,9 +1437,17 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         it->expr = text(c, "expr"); if (it->expr.empty()) bad("Give a value for the dimension");
     } else if (op == "unconstrain") { if (!s.removeConstraint(num(c, "constraint"))) bad("The constraint does not exist"); }
     else if (op == "drag") {
-        Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
-        const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{};
-        SolveResult q = s.solve(v, &r, pt(c.at("to")), flag(c, "live") ? &last : nullptr); if (!q.ok) bad(q.error);
+        const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{}; const SolveResult* quick = flag(c, "live") ? &last : nullptr;
+        SolveResult q;
+        if (c.contains("refs")) {   // Points and complete curves move together.
+            std::vector<Ref> refs; for (auto& r : c["refs"]) refs.push_back({num(r, "geo"), num(r, "pos")});
+            q = s.move(v, refs, pt(c.at("delta")), quick);
+        } else {
+            Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
+            q = s.solve(v, &r, pt(c.at("to")), quick);
+            if (const json hit = c.value("ref", json()); q.ok && r.pos != Edge && hit.is_object()) { join(r, hit, 0); if (now) q = *now; }   // The snap hit at the end of the movement
+        }
+        if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); return out;   // Only the version before the drag stays.
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) bad(r.error);
@@ -1571,7 +1690,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
         all["geos"] = std::move(gs); all["constraints"] = std::move(cs); ss[std::to_string(f.id)] = std::move(all);
     }
     shown_ = std::move(kept);
-    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
+    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }
 std::vector<float> Session::faceTriangles(int body, int face) {

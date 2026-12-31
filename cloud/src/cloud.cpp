@@ -130,10 +130,10 @@ void Cloud::estimateSpacing() {
     }
 }
 
-void Cloud::bounds(D3& lo, D3& hi) const {
+void Cloud::bounds(D3& lo, D3& hi, bool chosen) const {
     lo = {DBL_MAX, DBL_MAX, DBL_MAX}; hi = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
     for (size_t i = 0; i < pos.size(); ++i) {
-        if (state[i] & kDeleted) continue;
+        if (state[i] & kDeleted || (chosen && state[i] != kSelected)) continue;
         const V3& p = pos[i];
         lo = {std::min(lo.x, double(p.x)), std::min(lo.y, double(p.y)), std::min(lo.z, double(p.z))};
         hi = {std::max(hi.x, double(p.x)), std::max(hi.y, double(p.y)), std::max(hi.z, double(p.z))};
