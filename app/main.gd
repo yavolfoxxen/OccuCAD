@@ -25,6 +25,7 @@ var _frames := 0
 var _slow := 0
 var _log_time := 0.0
 var _longest := 0.0
+var _save_thread: Thread   # For non-blocking autosave of large meshes.
 
 
 func _ready() -> void:
@@ -149,11 +150,18 @@ func _autosave() -> void:
 	if _vr != null and _vr.get("importing") != 0:
 		_save_timer = AUTOSAVE_DELAY
 		return
-	var r: Dictionary = cad.exec({"cmd": "save", "path": ProjectSettings.globalize_path(AUTOSAVE)})
-	if not r.ok:
-		push_warning("Autosave: " + str(r.error))
-	else:
-		_save_name()
+	# Large imported meshes make the synchronous save take tens of milliseconds and stop the picture.
+	# Run it on a background thread so the main thread stays under 5 ms. The 2 s delay makes concurrent edits rare.
+	if _save_thread != null and _save_thread.is_alive():
+		return   # A previous autosave is still writing.
+	_save_thread = Thread.new()
+	_save_thread.start(func() -> void:
+		var r: Dictionary = cad.exec({"cmd": "save", "path": ProjectSettings.globalize_path(AUTOSAVE)})
+		if not r.ok:
+			push_warning("Autosave: " + str(r.error))
+		else:
+			_save_name()
+	)
 
 
 func _save_name() -> void:
