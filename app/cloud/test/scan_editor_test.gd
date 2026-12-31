@@ -69,6 +69,7 @@ func run() -> void:
 	await _sizes()
 	await _close()
 	await _position()
+	await _area()
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	print("scan_editor_test: %d checks, %d failures" % [count, fails])
@@ -332,6 +333,61 @@ func _position() -> void:
 	scan.attach(dir.path_join("block_clean.ply"), l)
 	await finish()
 	check((scan.bounds().position - good.position).length() < 0.01, "the same position after the load: %s" % scan.bounds())
+
+## A file with too many points: a preview, then all points of one area.
+func _area() -> void:
+	var f := FileAccess.open(dir.path_join("field.xyz"), FileAccess.WRITE)
+	for i in 40000:   # 200 x 200 points, 1 mm between them
+		f.store_line("%d %d %d" % [i % 200, i / 200, (i * 7) % 5])
+	f.close()
+	scan.most = 5000
+	scan.open(dir.path_join("part.xyz"))
+	await finish()
+	scan.most = 5000000
+	scan.open(dir.path_join("block.xyz"))
+	await finish()
+	check(not scan.can("scan_area"), "a file with all its points has no areas")
+	scan.most = 5000
+	check(scan.open(dir.path_join("field.xyz"), "mm"), "open the field")
+	await finish()
+	check(scan.state["alive"] <= 5000 and scan.state["step"] > 1 and scan.suggestions().has("scan_area"), "the preview: %d" % scan.state["alive"])
+	var full: AABB = scan.bounds()
+	scan.action("scan_area")
+	hand(Vector3(49.5, 49.5, -1))
+	hand(Vector3(49.5, 49.5, -1), true)
+	hand(Vector3(79.5, 89.5, 9), true)
+	check(scan._helper.visible, "the box is visible")
+	await shot("scan_area_box")
+	hand(Vector3(79.5, 89.5, 9))
+	check(scan.state["busy"], "the load starts when the user releases the trigger")
+	await finish()
+	# The hand is a little filtered, so the box is not exact.
+	var n: int = scan.state["alive"]
+	check(absi(n - 1200) < 200 and scan.state["step"] == 1 and scan.state["area"], "all points of the area: %d" % scan.state["alive"])
+	var b: AABB = scan.bounds()
+	check((b.position - Vector3(50, 50, 0)).length() < 3.0 and roundi((b.size.x + 1.0) * (b.size.y + 1.0)) == n, "the area stays at its position: %s" % b)
+	check(scan.link().is_empty() and scan._saved, "the part cannot use the area before the user saves it")
+	await shot("scan_area")
+	# An error keeps the scan and its file.
+	scan._load_area(AABB(Vector3(500, 500, 0), Vector3(10, 10, 10)))
+	await finish()
+	check(scan.active and scan.state["alive"] == n and scan.file.ends_with("field.xyz"), "an empty area keeps the scan")
+	# Changes: the first time, the app asks. The second time, it opens the full file.
+	scan._exec({"cmd": "select.box", "transform": Transform3D(Basis.IDENTITY, b.get_center()), "size": Vector3(5, 5, 20), "mode": "replace"})
+	scan.action("scan_delete")
+	scan.action("scan_area")
+	check(not scan.state.get("busy", false), "the changes stay")
+	scan.action("scan_area")
+	await finish()
+	check(not scan.state["area"] and scan.bounds().is_equal_approx(full), "the full file: %s" % scan.bounds())
+	# After the save, the part can use the area.
+	scan._load_area(AABB(Vector3(49.5, 49.5, -1), Vector3(30, 40, 10)))
+	await finish()
+	scan.action("scan_save")
+	await finish()
+	check(scan.link().get("file", "") == "field_clean.ply", "link: %s" % scan.link())
+	scan.action("scan_close")
+	check(not scan.active, "close the area")
 
 func _close() -> void:
 	scan.action("scan_close")
