@@ -327,7 +327,11 @@ void VrCloud::build_view(size_t b) {
 // Sends the changed colors to the graphics processor. Hidden levels wait until they are visible.
 void VrCloud::flush() {
     RenderingServer* rs = RenderingServer::get_singleton();
-    if (cloud_.alive() * 2 < built_alive_ && first_part_ < 1) { restart_display(); return; }   // There is now space for more detail.
+    // Restart if there is room for more detail (after large delete) or if many points returned
+    // (after undo of large delete). This keeps drawn points near the budget instead of showing
+    // all points when first_part_ was calculated for a small remaining set.
+    const size_t alive = cloud_.alive();
+    if ((alive * 2 < built_alive_ && first_part_ < 1) || alive > built_alive_ * 3 / 2) { restart_display(); return; }
     for (size_t b = 0; b < next_ && b < views_.size(); ++b) {
         View& v = views_[b];
         if (cloud_.dirty[b] & occucloud::kShapeChanged) { build_view(b); continue; }
@@ -336,10 +340,10 @@ void VrCloud::flush() {
             for (Level& l : v.levels) l.stale = true;
             // Undo can show points that are not in the meshes. Many deleted points in the meshes use time.
             const occucloud::Block& k = cloud_.blocks[b];
-            size_t alive = 0, in = 0;
-            for (uint32_t i = k.first; i < k.first + k.count; ++i) alive += !(cloud_.state[i] & occucloud::kDeleted);
+            size_t block_alive = 0, in = 0;
+            for (uint32_t i = k.first; i < k.first + k.count; ++i) block_alive += !(cloud_.state[i] & occucloud::kDeleted);
             for (uint32_t i : v.shown) in += !(cloud_.state[i] & occucloud::kDeleted);
-            if (alive != in || in * 3 < v.shown.size() * 2) { build_view(b); continue; }
+            if (block_alive != in || in * 3 < v.shown.size() * 2) { build_view(b); continue; }
         }
         for (Level& l : v.levels) if (l.stale && l.on) { rs->mesh_surface_update_attribute_region(l.mesh, 0, 0, colors(v, l)); l.stale = false; }
     }
