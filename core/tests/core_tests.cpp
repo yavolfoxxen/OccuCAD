@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include <TopExp_Explorer.hxx>
 #include <random>
 #include <cmath>
 #include <cstdio>
@@ -270,6 +271,65 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+static void overlapping() {   // #69: closed shapes that overlap must make one solid, not solids in the same space.
+    auto solids = [](Session& s) { int n = 0; for (auto& [i, b] : s.wait()->bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) ++n; return n; };
+    {   // Two boxes.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {15, 15}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        NEAR(vol(s), 175, 1e-6); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // A circle that crosses the edge of a box. The part of the circle in the box is r*r*acos(d/r) - d*sqrt(r*r - d*d), with r = 4 and d = 2.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{12, 5}}}, {"radius", "4"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        double lens = 16 * std::acos(0.5) - 2 * std::sqrt(12.0);   // The part of the circle in the box.
+        NEAR(vol(s), 100 + PI * 16 - lens, 1e-3); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // Three boxes in a chain. The first and the last do not overlap.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {15, 15}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{12, 12}, {22, 22}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        NEAR(vol(s), 175 + 100 - 9, 1e-6); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // A pocket with two overlapping boxes removes the area one time.
+        Session s; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}});
+        int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "10"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {15, 15}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "5"}});
+        NEAR(vol(s), 16000 - 175 * 5, 1e-6); noErrors(s);
+    }
+    {   // A revolve. The profile is the union: x 10..15 over y 0..10, x 15..20 over y 0..15, x 20..25 over y 5..15.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 0}, {20, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{15, 5}, {25, 15}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"angle", "360"}});
+        NEAR(vol(s), PI * ((225 - 100) * 10 + (400 - 225) * 15 + (625 - 400) * 10), 1e-3); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // A sweep.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{-2, -2}, {2, 2}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {4, 4}}}});
+        int p = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {0, 20}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"sketch", k}, {"path", p}});
+        NEAR(vol(s), 28 * 20, 1e-6); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // Shapes that do not overlap, or that only touch, stay as before. A hole and an island in a hole also stay.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{20, 0}, {30, 10}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(s), 200, 1e-6); CHECK(solids(s) == 2); noErrors(s);
+    }
+    {   Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 0}, {20, 10}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(s), 200, 1e-6); noErrors(s);
+    }
+    {   Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {10, 10}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(s), 375, 1e-6); noErrors(s);
+    }
+    {   Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {30, 30}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {25, 25}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 10}, {15, 15}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(s), 525, 1e-6); CHECK(solids(s) == 2); noErrors(s);
+    }
+}
 static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
     double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
@@ -296,7 +356,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"overlapping", overlapping}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
