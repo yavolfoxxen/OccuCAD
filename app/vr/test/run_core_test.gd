@@ -723,6 +723,9 @@ func run() -> void:
 	await nuts()
 	await put_on()
 	await split_solid()
+	await weights()
+	await scale_solid()
+	await examine_fit()
 	await cut_lines()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -3499,3 +3502,153 @@ func full_task() -> void:
 	check(ui._files().size() == 1 and not ui._changed(), "the part is saved")
 	ui.table.visible = false
 	ui.transfer.folder = ""
+
+## Weight and centre of gravity (#246)
+func weights() -> void:
+	var part: RefCounted = ui.part
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "20", "z": "10", "op": "new", "at": [0, 0, 0]})
+	await solid("a box")
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "op": "new", "at": [100, 0, 0]})
+	await solid("two boxes")
+	side_view()
+	var a: int = part.bodies.keys()[0]
+	var b: int = part.bodies.keys()[1]
+	ui.action("weight")
+	check(ui.weight.on and ui.weight.hint().contains("select a material"), "no material yet: %s" % ui.weight.hint())
+	ui.action("weight")
+	ui.action("solids")
+	press_table("bmaterial:%d" % a)
+	press_table("material:Steel")
+	check(absf(ui.weight.grams(a) - 62.8) < 0.01, "8 cm3 of steel is 62.8 g: %s" % ui.weight.grams(a))
+	check(ui.weight.total_text().contains("Solids without a material: 1"), "one solid has no material: %s" % ui.weight.total_text())
+	press_table("bmaterial:%d" % b)
+	await shot("materials")
+	press_table("density")
+	ui.keypad.text = "7.85"
+	ui.keypad.key("ok")
+	check(part.look(b)["material"] == "Own material" and absf(ui.weight.grams(b) - 7.85) < 1e-3, "an own density: %s" % [part.look(b)])
+	ui.action("solids")
+	press_table("weight")
+	await frames(2)
+	check(ui.weight._node.visible, "the mark is visible")
+	var c: Vector3 = ui.weight.total()["center"]
+	var want: Vector3 = (part.bodies[a]["mesh"].get_aabb().get_center() * 8.0 + part.bodies[b]["mesh"].get_aabb().get_center()) / 9.0
+	check(c.distance_to(want) < 1e-3, "the common centre: %s %s" % [c, want])
+	await shot("weight")
+	ui.table.visible = false
+	ui.exec({"cmd": "solid.set", "body": b, "hidden": true})
+	check(absf(ui.weight.total()["grams"] - 62.8) < 0.01, "a hidden solid has no weight in the sum")
+	ui.exec({"cmd": "solid.show"})
+	part.sel.assign([{"kind": "face", "body": a, "n": 1, "p": Vector3.ZERO}])
+	check(part.facts().contains("weight of the solid 62.8 g (Steel)"), "the hand panel has the weight: %s" % part.facts())
+	part.sel.clear()
+	ui.exec({"cmd": "undo"})
+	ui.exec({"cmd": "feature.edit", "feature": a, "z": "20"})
+	await solid("a higher box")
+	check(absf(ui.weight.grams(a) - 125.6) < 0.01, "the weight follows the size: %s" % ui.weight.grams(a))
+	ui.action("weight")
+	await frames(1)
+	check(not ui.weight._node.visible, "the mark is hidden")
+
+## Change the scale of a solid (#245)
+func scale_solid() -> void:
+	var part: RefCounted = ui.part
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "20", "z": "10", "op": "new", "at": [0, 0, 0]})
+	await solid("a box")
+	side_view()
+	var id: int = part.bodies.keys()[0]
+	var was: AABB = box_of(id)
+	ui.action("scale")
+	check(ui.keypad.visible, "there is only one solid, so the factor is next")
+	ui.keypad.text = "2"
+	ui.keypad.key("ok")
+	await solid("two times larger")
+	check(box_of(id).size.distance_to(was.size * 2.0) < 1e-3 and box_of(id).get_center().distance_to(was.get_center()) < 1e-3, "the centre stays: %s" % box_of(id))
+	check(ui.table.visible and ui._table_kind == "feature", "the table has the options")
+	await shot("scale")
+	press_table("percent")
+	check(ui.keypad.text == "200", "the pad starts with the percentage: %s" % ui.keypad.text)
+	ui.keypad.text = "150"
+	ui.keypad.key("ok")
+	await solid("150 %")
+	check(box_of(id).size.distance_to(was.size * 1.5) < 1e-3, "150 percent: %s" % box_of(id))
+	press_table("fixed")
+	await solid("the origin stays")
+	check(st()["features"][-1]["fixed"] == "origin", "the origin does not move")
+	press_table("fixed")
+	await solid("the solid before the scale")
+	check(part.tool == "edit_corner" and box_of(id).size.distance_to(was.size) < 1e-3, "the model shows the solid before the scale: %s" % box_of(id))
+	check(part.prompt().contains("corner"), "the text asks for a corner: %s" % part.prompt())
+	part._take({"kind": "corner", "body": id, "p": was.position})
+	await solid("the corner stays")
+	check(part.tool == "select" and st()["features"][-1]["fixed"] == "corner" and box_of(id).position.distance_to(was.position) < 1e-3, "the corner does not move: %s %s" % [box_of(id), part.tool])
+	ui._shown = int(st()["features"][-1]["id"])
+	ui._show_table("feature")
+	press_table("each_axis")
+	press_table("size:z")
+	ui.keypad.text = "3"
+	ui.keypad.key("ok")
+	await solid("a different factor for Z")
+	check(box_of(id).size.distance_to(was.size * Vector3(1.5, 1.5, 3.0)) < 1e-3, "X, Y and Z are different: %s" % box_of(id))
+	press_table("each_axis")
+	await solid("one factor")
+	check(box_of(id).size.distance_to(was.size * 1.5) < 1e-3, "one factor again: %s" % box_of(id))
+	# The arrow of an earlier size moves with the scale.
+	ui.table.visible = false
+	part.handle.show_feature(int(st()["features"][0]["id"]), [id, 1])
+	check(part.handle.valid and absf(part.handle._k - 0.75) < 1e-3, "the arrow uses the scale: %s" % part.handle._k)
+	part._no_arrows()
+
+## Overlap and small gaps (#236)
+func examine_fit() -> void:
+	var part: RefCounted = ui.part
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	for x: float in [0.0, 18.0, 38.1]:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": "20", "y": "20", "z": "10", "op": "new", "at": [x, 0, 0]})
+		await solid("a box at %s" % x)
+	side_view()
+	var steps: int = st()["features"].size()
+	ui.action("fit_check")
+	check(ui.fits.on and ui._table_kind == "fits", "the list opens")
+	await fit_done()
+	check(ui.fits.pairs().size() == 1 and absf(float(ui.fits.pairs()[0]["volume"]) - 400.0) < 1e-3, "one overlap of 400 mm3: %s" % [ui.fits.state])
+	check(ui.fits._mesh.get_surface_count() == 1 and ui.fits._node.visible, "the overlap is red")
+	press_table("fit_gap")
+	ui.keypad.text = "0.2"
+	ui.keypad.key("ok")
+	await frames(2)
+	await fit_done()
+	check(ui.fits.pairs().size() == 2 and ui.fits.result(ui.fits.pairs()[1]).contains("0.1"), "and one small gap: %s" % [ui.fits.state])
+	press_table("fit_pair:0")
+	await frames(2)
+	check(ui.fits.chosen == 0 and ui.fits._mark.visible, "a mark shows the pair")
+	ui._show_table("fits")
+	await shot("examine_fit")
+	press_table("fit_pair:0")
+	check(ui.fits.chosen == -1, "all pairs again")
+	check(st()["features"].size() == steps, "the part does not change")
+	ui.exec({"cmd": "feature.edit", "feature": part.bodies.keys()[0], "at": [-1, 0, 0]})
+	await solid("the first box moves")
+	await frames(2)
+	await fit_done()
+	check(ui.fits.pairs().size() == 2 and absf(float(ui.fits.pairs()[0]["volume"]) - 200.0) < 1e-3, "the check follows the part: %s" % [ui.fits.state])
+	press_table("fit_again")
+	ui.fits.update()
+	ui.fits.stop()
+	await fit_done()
+	check(ui.fits.text().begins_with("Stopped") or not ui.fits.running(), "the user can stop it: %s" % ui.fits.text())
+	press_table("fit_end")
+	check(not ui.fits.on and not ui.table.visible and not ui.fits._node.visible, "the colors go away")
+	ui.fits.gap = "0"
+
+func fit_done() -> void:
+	for i in 600:
+		await frames(1)
+		if not ui.fits.running():
+			return
+	check(false, "the check does not end")

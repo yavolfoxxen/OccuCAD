@@ -2,6 +2,12 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- "Scale" changes the size of a solid by a factor or a percentage. The factor can be different for X, Y and Z. You select the point that does not move: the centre, the origin or a corner (#245). An older app cannot open a part that has it.
+- Weight: select a material for each solid in the table "Solids". The table and the hand panel show the weight. "Weight" puts a mark at the common centre of gravity (#246).
+- "Examine fit" shows where solids overlap, and where the gap between them is smaller than you permit (#236).
+
 ## 0.8.0 (2026-12-31)
 
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".

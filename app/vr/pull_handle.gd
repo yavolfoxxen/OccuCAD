@@ -84,7 +84,7 @@ func show_feature(id: int, face_: Array = []) -> void:
 	_field = r["field"]
 	_at = U.v3(r["origin"])
 	_dir = U.v3(r["direction"]).normalized()
-	_k = (0.5 if f.get("symmetric", false) else 1.0) if own else 1.0 / float(r["scale"])
+	_k = (0.5 if own and f.get("symmetric", false) else 1.0) / float(r.get("scale", 1.0))   # A later "Scale" changes the distance in the model.
 	_zero = _at if own else _at - _dir * value * _k
 	_cut = f.get("type", "") == "pocket"
 	_expr = str(f.get(_field, "0" if side == 2 else U.num(value))) if own else str(r["expr"])
