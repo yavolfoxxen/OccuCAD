@@ -17,7 +17,7 @@ set_source_files_properties(third_party/freecad/Mod/Sketcher/App/planegcs/GCS.cp
 target_compile_definitions(planegcs PUBLIC EIGEN_MPL2_ONLY)
 find_package(OpenCASCADE REQUIRED CONFIG PATHS "${OCCT_DIR}/lib/cmake/opencascade" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_package(Threads REQUIRED)
-add_library(vrcad_core STATIC core/src/expr.cpp core/src/sketch.cpp core/src/kernel.cpp core/src/output.cpp core/src/refs.cpp core/src/session.cpp)
+add_library(vrcad_core STATIC core/src/expr.cpp core/src/sketch.cpp core/src/kernel.cpp core/src/output.cpp core/src/pick.cpp core/src/refs.cpp core/src/session.cpp)
 target_include_directories(vrcad_core PUBLIC core/src)
 target_include_directories(vrcad_core SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR} third_party/nlohmann)
 set(TK TKFillet TKOffset TKFeat TKBool TKBO TKMesh TKPrim TKShHealing TKTopAlgo TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel)

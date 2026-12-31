@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
 #include <random>
 #include <cmath>
 #include <cstdio>
@@ -248,6 +250,34 @@ static void editing() {
         int h = ok(z, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", q2}, {"diameter", "4"}, {"through", true}, {"head_diameter", "8"}, {"head_depth", "3"}})["feature"]; NEAR(vol(z), 16000 - 2 * PI * (4 * 7 + 16 * 3), 1e-3); ok(z, {{"cmd", "feature.edit"}, {"feature", h}, {"countersink", true}}); NEAR(vol(z), 16000 - 2 * PI * (4 * 7 + (16 + 8 + 4.0)), 1e-3); noErrors(z); }
     ok(b, {{"cmd", "group.begin"}}); ok(b, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "1"}}); ok(b, {{"cmd", "var.set"}, {"name", "b"}, {"expr", "2"}}); ok(b, {{"cmd", "group.end"}}); ok(b, {{"cmd", "undo"}}); CHECK(b.state()["variables"].empty()); CHECK(b.state()["features"].size() == 3);
 }
+static void meshes() {   // The triangles of each solid must make a closed surface with the correct volume.
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {60, 40}}}});
+    for (int i = 0; i < 24; ++i) ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{6 + 9.5 * (i % 6), 6 + 9 * (i / 6)}, {8.5 + 9.5 * (i % 6) + 0.2 * (i % 3), 6 + 9 * (i / 6)}}}});
+    int plate = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"];
+    int ball = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "30"}, {"at", {200, 0, 0}}, {"op", "new"}})["feature"];
+    int ring = ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"radius", "40"}, {"radius2", "8"}, {"at", {0, 200, 0}}, {"op", "new"}})["feature"];
+    int cone = ok(s, {{"cmd", "feature.add"}, {"type", "cone"}, {"radius", "10"}, {"radius2", "0"}, {"height", "30"}, {"at", {0, -200, 0}}, {"op", "new"}})["feature"];
+    ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3"}, {"height", "80"}, {"at", {200, 0, -40}}, {"body", ball}, {"op", "cut"}}); noErrors(s);
+    for (int id : {plate, ball, ring, cone}) {
+        auto b = s.wait()->bodies.at(id); TriMesh t = weldedMesh(b.shape, 0.05); std::map<std::pair<int, int>, int> e; double v = 0; int open = 0;
+        for (size_t i = 0; i < t.tri.size(); i += 3) { const Vec3 &p = t.pos[t.tri[i]], &q = t.pos[t.tri[i + 1]], &r = t.pos[t.tri[i + 2]]; v += (p.x * (q.y * r.z - q.z * r.y) + p.y * (q.z * r.x - q.x * r.z) + p.z * (q.x * r.y - q.y * r.x)) / 6; for (int n = 0; n < 3; ++n) e[{t.tri[i + n], t.tri[i + (n + 1) % 3]}]++; }
+        for (auto& [n, c] : e) if (c != 1 || !e.count({n.second, n.first})) ++open;
+        CHECK(open == 0); double w = volume(b.shape); NEAR(v, w, w * 0.01);
+        const Mesh& m = *b.mesh; CHECK(m.pos.size() == m.nrm.size()); CHECK(m.tri.size() == 3 * m.triFace.size()); bool unit = true;   // The mesh for the display
+        for (size_t i = 0; i + 2 < m.nrm.size(); i += 3) unit &= std::fabs(std::hypot(m.nrm[i], m.nrm[i + 1], m.nrm[i + 2]) - 1) < 1e-3;
+        CHECK(unit);
+        // The tree of boxes must give the same triangle as a search through all triangles.
+        Mesh all = m; all.bvh.nodes.assign(1, Bvh::Node{{-1e9f, -1e9f, -1e9f}, {1e9f, 1e9f, 1e9f}, 0, (int)m.triFace.size(), 0}); std::mt19937 rnd(id); int hits = 0, bad = 0;
+        auto num = [&] { return (double)(rnd() % 2001) / 1000 - 1; }; Bnd_Box box; BRepBndLib::Add(b.shape, box); gp_XYZ mid = (box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2; double far = std::sqrt(box.SquareExtent());
+        for (int i = 0; i < 400; ++i) {
+            Vec3 o{mid.X() + num() * far, mid.Y() + num() * far, mid.Z() + num() * far}, d{mid.X() + num() * far / 3 - o.x, mid.Y() + num() * far / 3 - o.y, mid.Z() + num() * far / 3 - o.z};
+            if (i % 5 == 0) d = {i % 2 ? 1.0 : 0.0, i % 3 ? 0.0 : 1.0, i % 10 ? 0.0 : -1.0};
+            MeshHit x = rayMesh(m, o, d), y = rayMesh(all, o, d); hits += x.tri >= 0;
+            bad += (x.tri < 0) != (y.tri < 0) || (x.tri >= 0 && std::fabs(x.t - y.t) > 1e-9);
+        }
+        CHECK(bad == 0); CHECK(hits > 50);
+    }
+}
 static void groups() {   // The solver divides a sketch into groups. The result must be the same as for one group.
     std::mt19937 r(7); auto n = [&](int k) { return (int)(r() % k); }; int solved = 0, conflicts = 0, worse = 0;
     for (int t = 0; t < 300; ++t) {
@@ -296,7 +326,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"meshes", meshes}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

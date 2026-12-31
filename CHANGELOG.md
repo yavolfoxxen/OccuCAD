@@ -15,6 +15,8 @@ The newest version is first. No version has had a test in a headset.
 - Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
+- The app shows a changed solid sooner. A solid with many holes needs half of the time.
+- The picture does not stop when a new solid arrives.
 
 ## 0.3.0 (2026-12-31)
 

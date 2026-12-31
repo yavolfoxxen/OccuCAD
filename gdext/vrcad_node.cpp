@@ -41,6 +41,7 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("edge_points", "body", "edge"), &VrCad::edge_points);
     ClassDB::bind_method(D_METHOD("pick_face", "body", "triangle"), &VrCad::pick_face);
     ClassDB::bind_method(D_METHOD("pick_edge", "body", "point", "radius"), &VrCad::pick_edge);
+    ClassDB::bind_method(D_METHOD("pick_ray", "body", "from", "dir"), &VrCad::pick_ray);
     ClassDB::bind_method(D_METHOD("pick_edge_ray", "body", "from", "dir", "angle"), &VrCad::pick_edge_ray);
     ClassDB::bind_method(D_METHOD("face_triangles", "body", "face"), &VrCad::face_triangles);
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::DICTIONARY, "state")));
@@ -133,6 +134,11 @@ static PackedVector3Array points(const std::vector<float>& v) {
 }
 PackedVector3Array VrCad::edge_points(int body, int edge) { return points(session_->edgePoints(body, edge)); }
 PackedVector3Array VrCad::face_triangles(int body, int face) { return points(session_->faceTriangles(body, face)); }
+Dictionary VrCad::pick_ray(int body, const Vector3& o, const Vector3& d) {
+    auto h = session_->pickRay(body, {o.x, o.y, o.z}, {d.x, d.y, d.z}); Dictionary r; if (h.tri < 0) return r;
+    r["position"] = Vector3(h.p.x, h.p.y, h.p.z); r["normal"] = Vector3(h.n.x, h.n.y, h.n.z); r["triangle"] = h.tri; r["face"] = session_->pickFace(body, h.tri);
+    return r;
+}
 Dictionary VrCad::pick_edge_ray(int body, const Vector3& o, const Vector3& d, double angle) {
     auto h = session_->pickEdgeRay(body, {o.x, o.y, o.z}, {d.x, d.y, d.z}, angle);
     Dictionary r; r["edge"] = h.edge; r["point"] = Vector3(h.p.x, h.p.y, h.p.z); r["angle"] = h.angle;

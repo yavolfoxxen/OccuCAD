@@ -57,7 +57,7 @@ func solid_any() -> void:
 func volume() -> float:
 	var v := 0.0
 	for b: int in ui.part.bodies:
-		var f: PackedVector3Array = (ui.part.bodies[b]["tri"] as TriangleMesh).get_faces()
+		var f: PackedVector3Array = cad.face_triangles(b, 0)
 		for i in range(0, f.size(), 3):
 			v += f[i].dot(f[i + 1].cross(f[i + 2])) / 6.0
 	return absf(v)
