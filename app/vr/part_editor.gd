@@ -12,6 +12,7 @@ const STEPS := {
 	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
 	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketch", "sketch2"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
+	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "far_sketch": ["plane", "offset"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"],
@@ -28,6 +29,7 @@ const HOW := {
 }
 const ASK := {
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
+	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"],
 	"diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
@@ -54,6 +56,7 @@ var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
 
 var head := 0                # Type of hole.
+var source := 0              # Feature to copy with a mirror or a pattern. 0: the full solid.
 var _pull_from: Variant = null
 var _hit := {}               # The solid below the pointer.
 var _over := ArrayMesh.new()
@@ -240,6 +243,7 @@ func select_sketch(id: int) -> void:
 	sel = [{"kind": "sketch", "id": id}]
 
 func cancel() -> void:
+	source = 0
 	spoken = ""
 	tool = "select"
 	step = 0
@@ -322,7 +326,7 @@ func _advance() -> void:
 		var v: String = a[1]
 		if w == "radius":
 			v = "2" if tool in ["fillet", "chamfer"] else "10"
-		var t: String = "Size of the chamfer" if tool == "chamfer" else a[0]
+		var t: String = "Size of the chamfer" if tool == "chamfer" else "Radius of the tube" if tool == "torus" and w == "radius2" else a[0]
 		ui.ask(t, v, func(e: String) -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
@@ -331,9 +335,10 @@ func _finish() -> void:
 	var t := tool
 	var d := data
 	var one := side
+	var from := source
 	var back_side := length < 0.0
 	cancel()
-	if t == "new_sketch":
+	if t in ["new_sketch", "far_sketch"]:
 		d["cmd"] = "sketch.begin"
 		ui.exec(d)
 		return
@@ -363,7 +368,7 @@ func _finish() -> void:
 		"sweep_cut":
 			d["type"] = "sweep"
 			d["op"] = "cut"
-		"box", "cylinder", "sphere":
+		"box", "cylinder", "sphere", "cone", "torus":
 			d["type"] = t
 			d["op"] = "new"
 		"join", "subtract", "common":
@@ -371,7 +376,7 @@ func _finish() -> void:
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
 		"mirror3d", "polar3d", "linear3d":
 			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear"}[t]
-			d["source"] = 0
+			d["source"] = from
 		_:
 			d["type"] = t
 	if ui.exec(d).get("ok", false):
@@ -398,6 +403,7 @@ func update(main: Variant, can_point: bool) -> void:
 	var o: Vector3 = inv * main.aim.origin
 	var d: Vector3 = (inv.basis * -main.aim.basis.z).normalized()
 	var eye: Vector3 = inv * ui.eye()
+	var was := want()
 	_hit = {}
 	hover = _find(o, d) if can_point else null
 	reach = 0.3 if hover == null else 0.6
@@ -412,6 +418,8 @@ func update(main: Variant, can_point: bool) -> void:
 			_click()
 		if tool != "select" and (main.low_down or main.click_down):
 			next()
+	if want() != was:   # The element below the pointer was for the last step.
+		hover = null
 	_draw(o, d, eye)
 
 func _click() -> void:
@@ -501,7 +509,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			var q: Variant = _find_plane(o, d, h.get("t", INF))
 			if q != null:
 				return q
-			if h.is_empty() or tool == "mirror3d":
+			if h.is_empty() or tool in ["mirror3d", "far_sketch"]:
 				return null
 			return _face_of(h)
 		"body", "body2":

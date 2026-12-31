@@ -54,6 +54,9 @@ const LIST := {
 	"box": {"label": "Box", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
 	"cylinder": {"label": "Cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2]]},
 	"sphere": {"label": "Sphere", "icon": [["c", 4,4,3.2], ["l", 0.8,4, 2.4,4.9, 5.6,4.9, 7.2,4]]},
+	"cone": {"label": "Cone", "icon": [["l", 4,0.8, 1.2,6], ["l", 4,0.8, 6.8,6], ["l", 1.2,6, 2.6,7.2, 5.4,7.2, 6.8,6, 5.4,5, 2.6,5, 1.2,6]]},
+	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
+	"far_sketch": {"label": "Sketch at distance", "icon": [["l", 1,6.4, 4,5, 7,6.4, 4,7.6, 1,6.4], ["l", 1,2.2, 4,0.8, 7,2.2, 4,3.4, 1,2.2], ["l", 4,3.4, 4,5]]},
 	"fillet": {"label": "Fillet", "icon": [["l", 1,7, 1,4], ["a", 4,4,3, 180,270], ["l", 4,1, 7,1]]},
 	"chamfer": {"label": "Chamfer", "icon": [["l", 1,7, 1,3.6, 3.6,1, 7,1]]},
 	"shell": {"label": "Shell", "icon": [["l", 1,1.5, 1,7, 7,7, 7,1.5, 5.6,1.5, 5.6,5.6, 2.4,5.6, 2.4,1.5, 1,1.5]]},
@@ -91,7 +94,7 @@ const WHEEL_PART := [
 	"new_sketch",
 	["Add", "pad", ["pad", "revolve", "sweep", "loft"]],
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
-	["Solid", "box", ["box", "cylinder", "sphere"]],
+	["More", "box", ["box", "cylinder", "sphere", "cone", "torus", "far_sketch"]],
 	["Edges", "fillet", ["fillet", "chamfer", "shell"]],
 	["Combine", "join", ["join", "subtract", "common"]],
 	["Copy", "polar3d", ["mirror3d", "polar3d", "linear3d"]],
@@ -114,7 +117,9 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
 	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "unlock view": "unlock_view", "snap": "auto_snap",
-	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "pointer": "select"}
+	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",
+	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
+	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:
@@ -125,6 +130,7 @@ static func phrases(in_sketch: bool) -> Dictionary:
 		out[(LIST[id]["label"] as String).to_lower().replace("3-", "three ")] = id
 	out.merge(SPOKEN, true)
 	out["box"] = "rect" if in_sketch else "box"
+	out["make a box"] = out["box"]
 	var polar := "polar2d" if in_sketch else "polar3d"
 	for k: String in ["rotational symmetry", "circular pattern", "round pattern", "pattern"]:
 		out[k] = polar

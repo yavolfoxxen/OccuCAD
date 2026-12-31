@@ -12,6 +12,7 @@ var variables: Array = []
 var unit := "mm"
 var _done: Callable
 var _cancel: Callable
+var _first := 0                # First variable on the buttons.
 var _info := ""
 var _ok := true
 
@@ -31,6 +32,7 @@ func open(title_: String, value: String, done: Callable, cancel: Callable = Call
 	name_mode = name_
 	letters = name_
 	fresh = true
+	_first = 0
 	visible = true
 	hover = -1
 	_layout()
@@ -63,6 +65,8 @@ func key(id: String) -> void:
 		"clear":
 			fresh = false
 			text = ""
+		"more":
+			_first = _first + 3 if _first + 3 < variables.size() else 0
 		"mode":
 			letters = not letters
 		_:
@@ -103,9 +107,13 @@ func _layout() -> void:
 		y += 82
 	else:
 		var i := 0
-		for v: Dictionary in variables.slice(0, 4):
+		# If there are more than 4 variables, the last button shows the next ones.
+		var many := variables.size() > 4
+		for v: Dictionary in variables.slice(_first, _first + (3 if many else 4)):
 			_key(20 + i * 150, y, 144, 54, "k:" + v["name"], v["name"], Color("3b3163"), 26)
 			i += 1
+		if many:
+			_key(20 + 3 * 150, y, 144, 54, "more", "More", U.C_KEY, 26)
 		if i > 0:
 			y += 62
 		for row: Array in [["7", "8", "9", "/"], ["4", "5", "6", "*"], ["1", "2", "3", "-"], ["0", ".", "(", "+"]]:

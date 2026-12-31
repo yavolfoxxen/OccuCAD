@@ -16,6 +16,13 @@ const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
 const HelpPanel := preload("help_panel.gd")
 
+## Sizes and options of a feature that the user can change in the history.
+const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
+	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
+	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane"}
+const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink"}
+const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"]}
+
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const SETTINGS := "user://vr_interface.cfg"
 
@@ -57,8 +64,12 @@ var _b_pos := Vector3.ZERO
 var _capture := false      # A panel took this trigger pull.
 var _table_kind := ""
 var _file := ""
-var _listening := false
+var _listening := false    # The microphone is on.
+var _talk := false         # The user holds the voice trigger.
+var _level := 0.0
+var _bar: MeshInstance3D
 var _placed := false
+var _shown := 0            # Feature in the table of sizes.
 var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
 
@@ -72,6 +83,12 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 		voice.connect("result", _on_voice)
 		voice.connect("partial", func(t: String) -> void: toast("\"%s\"" % t))
 		voice.connect("failed", func(t: String) -> void: toast(t, true))
+		if voice.has_signal("listening_changed"):
+			voice.connect("listening_changed", _on_listening)
+		if voice.has_signal("level"):
+			voice.connect("level", func(v: float) -> void: _level = v)
+		if "auto_stop" in voice:   # The user holds the trigger, so a pause must not stop the microphone.
+			voice.auto_stop = false
 		if voice.has_method("set_commands"):
 			voice.set_commands(Actions.phrases(false))
 	_on_state(cad.get_state())
@@ -122,6 +139,14 @@ func _build() -> void:
 	add_child(_dot)
 	_prompt = _label(48, 0.00055)
 	_info = _label(44, 0.0004)
+	_bar = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 0.008)
+	_bar.mesh = q
+	_bar.material_override = U.flat_material(true, 30)
+	(_bar.material_override as StandardMaterial3D).albedo_color = U.C_FULL
+	_bar.visible = false
+	add_child(_bar)
 	_info.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 
 func _label(fs: int, px: float) -> Label3D:
@@ -344,7 +369,7 @@ func _on_help(id: String) -> void:
 	match id:
 		"close":
 			help.visible = false
-		"about", "controls", "licenses", "previous", "next":
+		"about", "controls", "voice", "licenses", "previous", "next":
 			help.go(id)
 		"swap":
 			_swap()
@@ -385,15 +410,31 @@ func _show_table(kind: String, place: bool = true) -> void:
 			title = "History"
 			for f: Dictionary in state.get("features", []):
 				var i := str(int(f["id"]))
-				var size := _feature_size(f)
+				var sizes := _feature_sizes(f)
+				var text := ", ".join(sizes.map(func(s: String) -> String: return str(f[s])))
+				var sk: bool = f.get("type") == "sketch"
 				var err := str(f.get("error", "")) != ""
 				var hide: bool = f.get("suppressed", false)
 				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "col": U.C_BAD if err else (U.C_DIM if hide else U.C_TEXT)},
-					{"id": ("size:" if size != "" else "edit:") + i, "text": str(f[size]) if size != "" else ("Edit" if f.get("type") == "sketch" else ""), "w": 0.2,
-						"off": size == "" and f.get("type") != "sketch"},
+					{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2},
 					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
 					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
 					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
+		"feature":
+			var f := _feature(_shown)
+			if f.is_empty():
+				_table_kind = "history"
+				_show_table("history", place)
+				return
+			title = str(f.get("name", ""))
+			for s: String in _feature_sizes(f):
+				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": str(f[s]), "w": 0.5}])
+			for o: String in OPTIONS_OF.get(f.get("type"), []):
+				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
+			foot = [{"id": "history", "text": "History", "w": 0.2, "align": 1}]
+			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear"]:
+				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.2, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.31, "align": 1},
+					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.29, "align": 1}])
 		"files":
 			title = "Files" if _file == "" else "Files: " + _file
 			DirAccess.make_dir_recursive_absolute(files_dir)
@@ -418,11 +459,8 @@ func _move_feature(id: int, up: bool) -> void:
 func _path(f: String) -> String:
 	return ProjectSettings.globalize_path(files_dir.path_join(f))
 
-static func _feature_size(f: Dictionary) -> String:
-	for k: String in ["length", "diameter", "angle", "radius", "thickness", "count", "x", "step"]:
-		if f.has(k) and str(f[k]) != "":
-			return k
-	return ""
+static func _feature_sizes(f: Dictionary) -> Array:
+	return SIZES.keys().filter(func(k: String) -> bool: return f.has(k) and str(f[k]) != "" and not (k == "length" and f.get("through", false)))
 
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):
@@ -451,9 +489,27 @@ func _on_table(id: String) -> void:
 		"fname":
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
-			var f := _feature(int(a))
-			var s := _feature_size(f)
-			ask(PartEditor.ASK.get(s, ["Length"])[0], str(f[s]), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": int(a), s: e}), "\u00b0" if s == "angle" else "" if s == "count" else "mm")
+			var id_ := _shown
+			ask(SIZES[a], str(_feature(id_)[a]), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": id_, a: e}), "\u00b0" if a == "angle" else "" if a == "count" else "mm")
+		"option":
+			var now: bool = _feature(_shown).get(a, false)
+			var cmd := {"cmd": "feature.edit", "feature": _shown, a: not now}
+			if a == "through" and now and str(_feature(_shown).get("length", "")) == "":
+				ask("Length", "10", func(e: String) -> void:
+					cmd["length"] = e
+					exec(cmd))
+			else:
+				exec(cmd)
+		"sizes":
+			_shown = int(a)
+			_show_table("feature", false)
+		"history":
+			_show_table("history", false)
+		"copy":
+			var from := _shown
+			table.visible = false
+			action(a)
+			part.source = from
 		"edit":
 			table.visible = false
 			exec({"cmd": "sketch.open", "sketch": int(a)})
@@ -497,15 +553,27 @@ func _on_table(id: String) -> void:
 func _voice(dt: float) -> void:
 	if voice == null:
 		return
-	if off.trigger_down and voice.is_available():
-		_listening = true
+	if off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
+		_talk = true
 		voice.start_listening("command" if not keypad.visible else "name" if keypad.name_mode else "number")
-		toast("Speak now.")
-	elif _listening and not off.trigger_held:
-		_listening = false
+	elif _talk and not off.trigger_held:
+		_talk = false
 		voice.stop_listening()
+	_bar.visible = _listening
 	if _listening:
+		# The bar below the message shows the volume of the microphone.
+		var b := _prompt.global_basis.orthonormalized()
+		var at := _prompt.global_position - b.y * 0.035
+		_bar.global_transform = Transform3D(b.scaled_local(Vector3(0.02 + 0.2 * _level, 1, 1)), at)
 		_toast_t = maxf(_toast_t, dt * 2.0)
+
+## The microphone needs a short time to start. Tell the user to speak only when it is ready.
+func _on_listening(on: bool) -> void:
+	_listening = on
+	_level = 0.0
+	if on:
+		toast("Speak now.")
+		tick(0.5, 0.05)
 
 func _on_voice(mode: String, text: String, value: Variant) -> void:
 	if mode != "command":

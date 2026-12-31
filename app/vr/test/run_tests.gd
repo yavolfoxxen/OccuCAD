@@ -370,9 +370,14 @@ func t_keypad() -> void:
 	open_sketch()
 	cad.exec({"cmd": "var.set", "name": "width", "expr": "40"})
 	cad.exec({"cmd": "var.set", "name": "wall", "expr": "2.5"})
+	for n: String in ["depth", "gap", "bolt"]:
+		cad.exec({"cmd": "var.set", "name": n, "expr": "3"})
 	var got := [""]
 	ui.ask("Length", "12", func(e: String) -> void: got[0] = e)
 	frames(2)
+	press_item(ui.keypad, "more")
+	check(not ui.keypad.find("k:bolt").is_empty() and ui.keypad.find("k:width").is_empty(), "more variables")
+	press_item(ui.keypad, "more")
 	press_item(ui.keypad, "k:width")
 	press_item(ui.keypad, "k:/")
 	press_item(ui.keypad, "k:2")
@@ -557,6 +562,44 @@ func t_tables() -> void:
 	var id: int = cad.doc["features"][0]["id"]
 	press_item(ui.table, "down:%d" % id)
 	check(last("feature.move").get("before", -1) == 0 and last("feature.move")["feature"] == id, "move a feature")
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30"})
+	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": id, "length": "5"})
+	frames(2)
+	var box: int = cad.doc["features"][-2]["id"]
+	var pad: int = cad.doc["features"][-1]["id"]
+	press_item(ui.table, "sizes:%d" % box)
+	press_item(ui.table, "size:y")
+	type("25")
+	check(last("feature.edit").get("y") == "25" and last("feature.edit")["feature"] == box, "change the second size of a box")
+	await shot("feature")
+	press_item(ui.table, "history")
+	press_item(ui.table, "sizes:%d" % pad)
+	press_item(ui.table, "option:symmetric")
+	check(last("feature.edit").get("symmetric", false), "change an option")
+	press_item(ui.table, "copy:polar3d")
+	check(ui.part.source == pad and ui.part.tool == "polar3d", "pattern of one feature")
+	side()
+	aim3(Vector3(0, 0, 45))
+	pull()
+	type("3")
+	type("360")
+	check(last("feature.add").get("source") == pad, "the pattern has its source")
+	ui.action("far_sketch")
+	side()
+	aim3(Vector3(20, -20, 0))
+	pull()
+	type("15")
+	check(last("sketch.begin").get("offset") == "15", "sketch at a distance: %s" % [last("sketch.begin")])
+	cad.exec({"cmd": "sketch.close"})
+	ui.action("cone")
+	aim3(Vector3(20, -20, 0))
+	pull()
+	type("10")
+	type("5")
+	type("20")
+	check(last("feature.add").get("type") == "cone" and last("feature.add").get("radius2") == "5", "cone")
+	ui.action("history")
+	frames(2)
 	press_item(ui.table, "edit:%d" % id)
 	check(ui.active == id and not ui.table.visible, "open a sketch from the history")
 	ui.action("help")
@@ -596,6 +639,65 @@ func t_voice() -> void:
 	check(last("feature.add").get("length") == "10 mm", "extrude ten")
 	ui._on_voice("command", "hello", {"id": "", "name": "", "expr": ""})
 	check(ui._toast_bad, "an unknown word gives a message")
+
+	# The microphone button.
+	ui.queue_free()
+	await process_frame
+	var v := FakeVoice.new()
+	root.add_child(v)
+	ui = load("res://vr/vr_root.tscn").instantiate()
+	ui.simulated = true
+	root.add_child(ui)
+	ui.set_process(false)
+	ui.head = Transform3D(Basis.looking_at(Vector3(0, -0.28, -0.65)), Vector3(0, 1.5, 0))
+	ui.setup(cad, v)
+	frames(2)
+	check(not v.auto_stop, "a pause does not stop the microphone")
+	ui.left.trigger = 1.0
+	frames()
+	check(v.mode == "command" and ui._toast != "Speak now.", "wait for the microphone")
+	v.listening_changed.emit(true)
+	v.level.emit(0.6)
+	frames(400)
+	check(ui._toast == "Speak now." and ui._bar.visible and ui._toast_t > 0.0, "the message stays while the user speaks")
+	await shot("speak")
+	ui.left.trigger = 0.0
+	frames()
+	v.listening_changed.emit(false)
+	frames()
+	check(v.mode == "" and not ui._bar.visible, "release stops the microphone")
+	v.reason = "The voice model is not ready."
+	ui.left.trigger = 1.0
+	frames()
+	check(ui._toast == v.reason and ui._toast_bad, "the user sees the reason")
+	ui.left.trigger = 0.0
+	frames()
+	v.queue_free()
+	ui.voice = null
+	ui.help.go("voice")
+	ui._place_panel(ui.help, 0.6, 0.0, -0.08)
+	frames(2)
+	await shot("voice_help")
+
+class FakeVoice extends Node:
+	signal listening_changed(on: bool)
+	signal level(v: float)
+	@warning_ignore("unused_signal")
+	signal partial(t: String)
+	@warning_ignore("unused_signal")
+	signal result(mode: String, t: String, v: Variant)
+	signal failed(t: String)
+	var auto_stop := true
+	var mode := ""
+	var reason := ""
+	func is_available() -> bool:
+		return reason == ""
+	func start_listening(m: String) -> void:
+		mode = m
+		if reason != "":
+			failed.emit(reason)
+	func stop_listening() -> void:
+		mode = ""
 
 ## Random input. The interface must not stop, and each error is visible in the output.
 func t_robust() -> void:

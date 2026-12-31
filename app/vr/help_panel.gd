@@ -8,6 +8,7 @@ const CONTROLS := [
 	["Trigger", "Set a point. Select. Push a key."],
 	["A, hold", "Snap. Thumbstick left or right: next point."],
 	["", "Thumbstick up or down: point, tangent, line, grid."],
+	["A, in the part", "Continue, after you select edges or faces."],
 	["B, push", "Go back one step."],
 	["B, hold", "Open the wheel. Move the hand. Release B."],
 	["Thumbstick, push in", "Type the size. Complete a spline."],
@@ -19,6 +20,18 @@ const CONTROLS := [
 	["Second hand: X, Y", "Undo, redo."],
 	["Second hand: trigger", "Hold and speak a value or a command."],
 ]
+const VOICE := [
+	["", "Hold the trigger of the second hand."],
+	["", "Speak after \"Speak now\". Then release the trigger."],
+	["Tools", "\"line\"  \"three point circle\"  \"tangent\"  \"finish sketch\""],
+	["Tool and size", "\"circle twenty\"  \"extrude ten millimeters\""],
+	["Variables", "\"set width to forty\""],
+	["Number pad", "\"twelve point five\"  \"width divided by two\""],
+	["Longer words", "Short words can sound the same. These are better:"],
+	["", "\"sweep along path\"  \"loft between sketches\""],
+	["", "\"make a sphere\"  \"make a hole\"  \"draw a curve\""],
+	["", "\"delete selection\"  \"save file\""],
+]
 const ABOUT := ["OccuCAD: \u00a9 2026 the OccuCAD contributors. The license is the GNU Lesser General Public License, version 2.1 or later.",
 	"This app uses Open CASCADE Technology and the planegcs solver from FreeCAD. The GNU Lesser General Public License, version 2.1, applies to these libraries. You can change these libraries and build the app again.",
 	"Open CASCADE Technology: \u00a9 Open CASCADE SAS. planegcs: \u00a9 2011 Konstantinos Poulios, \u00a9 2014 Victor Titov.",
@@ -29,7 +42,7 @@ const LICENSES := "res://licenses"
 const LINES := 24          # Lines on one page of a license.
 const FILES := 9           # Files on one page of the list.
 
-## "controls", "about", "licenses", or the name of a license file.
+## "controls", "voice", "about", "licenses", or the name of a license file.
 var view := "controls"
 var part := 0
 var _lines := PackedStringArray()
@@ -41,18 +54,18 @@ func go(id: String) -> void:
 		_:
 			view = id
 			part = 0
-			if not id in ["controls", "about", "licenses"]:
+			if not id in ["controls", "voice", "about", "licenses"]:
 				_lines = _wrap(FileAccess.get_file_as_string(LICENSES.path_join(id)), 100)
 	show_page()
 
 func show_page() -> void:
 	visible = true
 	items.clear()
-	items.append({"rect": Rect2(20, 14, 300, 50), "text": {"controls": "Controls", "about": "About", "licenses": "Licenses"}.get(view, view.get_basename()), "size": 30, "align": 0})
-	var x := 330.0
-	for b: Array in [["controls", "Controls"], ["about", "About"], ["licenses", "Licenses"]]:
-		items.append({"id": b[0], "rect": Rect2(x, 14, 130, 50), "text": b[1], "size": 23, "bg": U.C_KEY, "on": b[0] == view})
-		x += 136
+	items.append({"rect": Rect2(20, 14, 185, 50), "text": {"controls": "Controls", "voice": "Voice", "about": "About", "licenses": "Licenses"}.get(view, view.get_basename()), "size": 30, "align": 0})
+	var x := 210.0
+	for b: Array in [["controls", "Controls"], ["voice", "Voice"], ["about", "About"], ["licenses", "Licenses"]]:
+		items.append({"id": b[0], "rect": Rect2(x, 14, 124, 50), "text": b[1], "size": 23, "bg": U.C_KEY, "on": b[0] == view})
+		x += 130
 	items.append({"id": "close", "rect": Rect2(x + 10, 14, 130, 50), "text": "Close", "size": 23, "bg": Color("4a3340")})
 	var y := 80.0
 	match view:
@@ -63,6 +76,11 @@ func show_page() -> void:
 				y += 40
 			items.append({"id": "swap", "rect": Rect2(20, y + 10, 420, 56), "text": "Draw with the right hand" if left_handed else "Draw with the left hand", "bg": U.C_KEY})
 			y += 76
+		"voice":
+			for r: Array in VOICE:
+				items.append({"rect": Rect2(20, y, 210, 40), "text": r[0], "size": 24, "col": U.C_ACCENT, "align": 0})
+				items.append({"rect": Rect2(230, y, 650, 40), "text": r[1], "size": 23, "align": 0})
+				y += 44
 		"about":
 			for t: String in ABOUT:
 				for l in _wrap(t, 76):

@@ -30,6 +30,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Snap.** The core gives the snap points. This folder adds horizontal, vertical and all tangent points of the circle below the pointer. When the user selects a snap with the thumbstick, a small movement of the hand does not change it. Each used snap makes a constraint.
 - **Wheel.** An item always has the same direction, so the hand learns it. A fast flick is sufficient. Move farther to open a sub-wheel.
 - **Hand panel.** It shows the next step and only the commands that fit the selection.
+- **History.** Push the size of a feature to see all its sizes and options, for example the height of a box, or "Through all". The same table can copy only this feature with a mirror or a pattern.
+- **Sketch at distance.** This tool makes a sketch parallel to a base plane. The history can change the distance.
 - **Guides.** While the user draws a line, the interface shows horizontal, vertical, parallel and perpendicular guides. It also highlights the reference line.
 - **Colors.** Blue sketch lines can move. Green sketch lines cannot move. Red constraints are in conflict.
 - **Model edges.** The tool "Model edges" copies an edge of the solid into the sketch as a guide line.
@@ -38,7 +40,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
-- **Voice.** A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`.
+- **Voice.** The user holds the trigger of the second hand. "Speak now." comes when the microphone is ready, and a bar shows the volume. If voice does not work, the user sees the reason. A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`. Longer phrases are more reliable than short words.
 
 ## Files
 
