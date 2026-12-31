@@ -43,7 +43,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache libboost-dev
       - name: Get the tools and libraries
         run: scripts/get_deps.sh host
-      # The OpenCASCADE build takes one hour or more. It is new only after a change of its version or its build script.
+      # The OpenCASCADE build takes approximately 20 minutes. It is new only after a change of its version or its build script.
       - id: key
         run: echo "occt=$( (grep OCCT scripts/get_deps.sh; cat scripts/build_occt.sh) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Find the OpenCASCADE build
@@ -88,7 +88,11 @@ jobs:
           app/voice/build.sh host
           ../voice-deps/build-host/test_phrases
       - name: Load the project in Godot
-        run: timeout 300 "$GODOT" --headless --path app --import
+        # Godot 4.8 stops with a segmentation fault at the end of the first import, if the project has a native library.
+        # The fault is in Godot, after the import is complete. The second import must be correct.
+        run: |
+          timeout 300 "$GODOT" --headless --path app --import || echo "First import: exit code $?"
+          timeout 300 "$GODOT" --headless --path app --import
       - name: Tests in Godot
         if: ${{ !cancelled() }}
         run: |

@@ -24,7 +24,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 
 1. Run `EXTRA_TK=";TKDESTEP" scripts/build_occt.sh host`. This step takes 15 to 30 minutes with 4 processors.
 2. Run `scripts/build_core.sh host`. It also runs the core tests.
-3. Run `godot --headless --path app --import` one time after you get the source. Without this step, Godot does not find the core library, and the tests do not work.
+3. Run `godot --headless --path app --import` one time after you get the source. Without this step, Godot does not find the core library, and the tests do not work. Godot 4.8 can stop with "Segmentation fault" at the end of the first import. This is an error in Godot. Run the command again.
 4. Run `godot --headless --path app -s tests/cad_node_test.gd`. Then run `tests/part_test.gd` in the same way. It makes complete parts and compares their volumes with calculated values.
    For a test with random hand movements, run `godot --headless --path app -s res://tests/random_hand_test.gd -- 1`. The number selects the movements. Examine the output for `SCRIPT ERROR`.
 5. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.

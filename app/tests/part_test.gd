@@ -5,7 +5,7 @@ extends SceneTree
 
 const DIR := "user://part_test"
 ## Bugs that have an open issue. They do not stop the test. Remove the number here when the bug is corrected.
-const KNOWN := []
+const KNOWN: Array[int] = []
 
 var cad: Node
 var fails := 0
@@ -24,6 +24,10 @@ func run() -> void:
 	if not ClassDB.can_instantiate("VrCad"):
 		print("FAIL: the core library is not loaded. Build it, then run: godot --headless --path app --import")
 		quit(1)
+		return
+	var args := OS.get_cmdline_user_args()
+	if args.size() == 2 and args[0] == "damaged":
+		load_damaged(args[1])
 		return
 	DirAccess.make_dir_recursive_absolute(DIR)
 	for t: String in ["bracket", "flange", "shaft", "enclosure", "pipe", "two_solids", "plate_with_holes", "undo_all", "files", "variables",
@@ -475,15 +479,32 @@ func t_damaged_file() -> void:
 	ok("save", {"path": path("good.vrcad")})
 	var good := FileAccess.get_file_as_string(path("good.vrcad"))
 	var d := data()
-	var no_data: Dictionary = JSON.parse_string(good)
-	no_data["features"][0]["p"] = null
-	for t: String in ["", "{", "[]", "null", "{}", '{"format":"vrcad"}', good.left(100), good.replace('"box"', '"bo"'), JSON.stringify(no_data)]:
-		var f := FileAccess.open(path("bad.vrcad"), FileAccess.WRITE)
-		f.store_string(t)
-		f.close()
-		var issue := 0
-		var r := ex("load", {"path": path("bad.vrcad")})
-		check(not r.ok, "a damaged file gives an error: " + t.left(40), issue)
-		if r.ok:   # Do not call get_state(). It stops the program.
-			ex("undo")
-		check(data() == d, "a damaged file does not change the part: " + t.left(40), issue)
+	for t: String in ["", "{", "[]", "null", "{}", '{"format":"vrcad"}', good.left(100), good.replace('"box"', '"bo"')]:
+		store(path("bad.vrcad"), t)
+		check(not ex("load", {"path": path("bad.vrcad")}).ok, "a damaged file gives an error: " + t.left(40))
+		check(data() == d, "a damaged file does not change the part: " + t.left(40))
+	# These files can stop the program, at a time that is different in each run. Thus a second process loads them.
+	for p: Variant in [null, [], "text"]:
+		var bad: Dictionary = JSON.parse_string(good)
+		bad["features"][0]["p"] = p
+		store(path("bad.vrcad"), JSON.stringify(bad))
+		var out := []
+		var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://tests/part_test.gd", "--", "damaged", path("bad.vrcad")], out, true)
+		check(code == 0 and "load refused" in "".join(out), "a file with p = %s gives an error and does not stop the program (exit code %d)" % [JSON.stringify(p), code], 71)
+
+
+func store(file: String, text: String) -> void:
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+## The second process of t_damaged_file().
+func load_damaged(file: String) -> void:
+	cad = ClassDB.instantiate("VrCad")
+	root.add_child(cad)
+	var r := ex("load", {"path": file})
+	cad.get_state()
+	ex("export_stl", {"path": file + ".stl"})   # Waits for the calculation.
+	print("load accepted" if r.ok else "load refused")
+	quit(1 if r.ok else 0)
