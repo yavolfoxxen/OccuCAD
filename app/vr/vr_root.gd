@@ -34,7 +34,7 @@ const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const FILE_TYPES := ["vrcad", "stl", "step", "3mf"]
 ## These commands do not change the part.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "save", "load", "new", "export_stl", "export_step", "export_3mf", "edge_info", "face_info", "measure", "measure_between",
-	"feature.handle", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
+	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
 const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
@@ -451,7 +451,7 @@ func action(id: String) -> void:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature"]):
-				if PartEditor.STEPS.has(id):
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces"]:
 					_last["part"] = id
 				part.action(id)
 			else:
@@ -698,6 +698,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 					continue
 				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.2, "align": 1}]
+			if PartEditor.EDITS.has(f.get("type")):
+				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
 			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear"]:
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.2, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.31, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.29, "align": 1}])
@@ -1017,6 +1019,9 @@ func _on_table(id: String) -> void:
 			_show_table("feature", false)
 		"history":
 			_show_table("history", false)
+		"elements":
+			table.visible = false
+			part.change_elements(_shown)
 		"copy":
 			var from := _shown
 			table.visible = false
