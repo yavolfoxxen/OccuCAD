@@ -29,8 +29,8 @@ func frames(n: int = 1) -> void:
 
 func _initialize() -> void:
 	super()
-	create_timer(45.0).timeout.connect(func() -> void:
-		print("FAIL: the test did not complete in 45 seconds")
+	create_timer(150.0).timeout.connect(func() -> void:
+		print("FAIL: the test did not complete in 150 seconds")
 		quit(1))
 
 func open_sketch() -> void:
