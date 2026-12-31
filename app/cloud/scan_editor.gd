@@ -62,6 +62,8 @@ const C_ADD := Color("ffb22e")
 const C_REMOVE := Color("6db6ff")
 const C_SLICE := Color(0.62, 0.45, 0.2)   # Darker than the lines of the sketch
 const MOST := 6000             # Largest number of points near a sketch.
+## This file exists while the app reads a scan. If it exists at the next start, that scan stopped the app. The file contains the path.
+const MARK := "user://scan.mark"
 const SIDES := ["outside", "inside"]
 const SHAPES := {"scan_plane": "plane", "scan_cylinder": "cylinder", "scan_ball": "sphere"}
 const CUT_STRAIGHT := 5.0      # The same for the cut plane, which the hand holds.
@@ -95,6 +97,9 @@ var _helper: MeshInstance3D    # Box, plane, cylinder or ball
 var _fit := {}
 var _at: Variant = null        # The point of the surface that gave the shape, or null: the selection gave it.
 var _diff := {}                # The result of the last comparison with the part
+var _copy := ""                # A copy of the changes that the user did not save, if the headset stops the app
+var _copied := true            # The copy has the last changes.
+var _copying := false
 var _solids: Array = []        # The meshes of the last comparison
 var _solids_t := 0             # Time of their last change
 var _lent := false             # The scan is visible with the part only because of its colors.
@@ -175,7 +180,8 @@ func open(path: String, unit: String = "auto") -> bool:
 		ui.toast("The scan has changes. Save it, or open the file again to lose them.", true)
 		return false
 	var was := {"file": file, "saved": saved, "active": active, "shown": shown}
-	if not _exec({"cmd": "load", "path": path, "unit": unit, "max_points": most}).get("ok", false):
+	ui.save_needed.emit()   # A very large scan can stop the app.
+	if not _load({"cmd": "load", "path": path, "unit": unit, "max_points": most}):
 		return false
 	_before = was
 	_sure = false
@@ -208,12 +214,16 @@ func attach(path: String, from: Dictionary) -> void:
 		shown = false
 		ui.toast("The scan of this part is not in the folder: %s." % path.get_file(), true)
 		return
+	if FileAccess.file_exists(MARK) and FileAccess.get_file_as_string(MARK) == path:   # Without this, the app could stop at each start.
+		shown = false
+		ui.toast("The scan %s stopped the app, so it is not visible. To try again, open it from the Files panel." % path.get_file(), true)
+		return
 	var cmd := {"cmd": "load", "path": path}
 	for k: String in ["unit", "origin"]:
 		if from.has(k):
 			cmd[k] = from[k]
 	var was := {"file": file, "saved": saved, "active": false, "shown": false}
-	if _exec(cmd).get("ok", false):
+	if _load(cmd):
 		_before = was
 		file = path
 		saved = ""
@@ -221,6 +231,33 @@ func attach(path: String, from: Dictionary) -> void:
 		_lent = false
 		_quiet = true
 		_forget()
+
+func _load(cmd: Dictionary) -> bool:
+	var f := FileAccess.open(MARK, FileAccess.WRITE)
+	if f != null:
+		f.store_string(cmd["path"])
+		f.close()
+	if _exec(cmd).get("ok", false):
+		return true
+	DirAccess.remove_absolute(MARK)
+	return false
+
+## The headset can stop the app at any time after a pause. This writes the changes that the user did not save to a file.
+func keep_copy() -> void:
+	if node == null or _saved or _copied or file == "" or state.get("busy", false):
+		return
+	_end_stroke()
+	_copy = _copy_name()
+	_copying = _exec({"cmd": "save", "path": ProjectSettings.globalize_path(_copy)}).get("ok", false)
+
+func _copy_name() -> String:
+	return ui.files_dir.path_join(_base() + "_unsaved.ply")
+
+func _drop_copy() -> void:
+	if _copy != "" and _copy != file:
+		DirAccess.remove_absolute(_copy)
+	_copy = ""
+	_copied = true
 
 ## The data that brings the scan back to the same position: {file, unit, origin}. It is empty if the points are not in a file.
 func link() -> Dictionary:
@@ -556,6 +593,7 @@ func _exec(cmd: Dictionary) -> Dictionary:
 	_read()
 	if r.get("ok", false) and cmd["cmd"] in ["delete", "keep", "downsample", "smooth", "level", "front", "transform", "unit", "undo", "redo"]:
 		_saved = false
+		_copied = false
 		saved = ""
 	return r
 
@@ -615,6 +653,7 @@ func action(id: String) -> void:
 				ui.toast("The scan has changes. Save it, or select Open area again to lose them.", true)
 			elif state.get("area", false) and int(state["step"]) == 1:   # All points of the area are visible. Go back to the full file.
 				_saved = true
+				_drop_copy()
 				open(file, state["unit"])
 			else:
 				tool = id
@@ -694,6 +733,7 @@ func action(id: String) -> void:
 				ui.toast("The scan has changes. Save it, or select Close scan again.", true)
 			else:
 				_saved = true
+				_drop_copy()
 				_sure = false
 				close()
 
@@ -737,9 +777,12 @@ func _faces() -> PackedVector3Array:
 			faces.append_array((b["mesh"] as Mesh).get_faces())
 	return faces
 
+func _base() -> String:
+	return file.get_file().get_basename().trim_suffix("_unsaved").trim_suffix("_clean")
+
 ## Never changes the original file: part.ply, part_clean.ply, part_clean_2.ply
 func _free_name() -> String:
-	var base := file.get_file().get_basename().trim_suffix("_clean")
+	var base := _base()
 	var out: String = ui.files_dir.path_join(base + "_clean.ply")
 	var i := 2
 	while FileAccess.file_exists(out):
@@ -768,6 +811,13 @@ func _ask(title: String, value: String, done: Callable, unit: String = "mm") -> 
 			ui.toast("The value must be more than 0.", true), unit)
 
 func _on_finished(cmd: String, r: Dictionary) -> void:
+	if cmd == "load":
+		DirAccess.remove_absolute(MARK)
+	if _copying and cmd == "save":
+		_copying = false
+		_copied = r.get("ok", false)
+		_read()
+		return
 	var again := _auto and cmd == "compare"
 	_auto = false
 	_read()
@@ -789,6 +839,7 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 	match cmd:
 		"load":
 			_saved = true
+			_drop_copy()
 			live = false
 			_diff = {}
 			saved = "" if r.get("area", false) else file
@@ -806,9 +857,12 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 				t = "The file has %s points. The app uses 1 of %d. To see all points of one area, select Open area." % [_many(r["in_file"]), r["step"]]
 			elif not r.get("unit_known", true):
 				t += " If the size is wrong, select Change unit."
+			if FileAccess.file_exists(_copy_name()) and file != _copy_name():
+				t += " The file %s has changes that you did not save." % _copy_name().get_file()
 			ui.toast(t)
 		"save":
 			_saved = true
+			_drop_copy()
 			saved = _save_to
 			ui.scan_saved()
 			ui.toast("The scan is saved: %s points." % _many(r["count"]))
@@ -972,7 +1026,7 @@ func _load_area(box: AABB) -> void:
 	if box.size.x <= 0.0 or box.size.y <= 0.0:
 		return
 	var was := {"file": file, "saved": saved, "active": active, "shown": shown}
-	if _exec({"cmd": "load.area", "path": file, "box": box, "max_points": most}).get("ok", false):
+	if _load({"cmd": "load.area", "path": file, "box": box, "max_points": most}):
 		_before = was
 		_sure = false
 		shown = false

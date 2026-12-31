@@ -73,10 +73,10 @@ These parts go into our library `liboccucloud.so` as static code.
 
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
-| [laz-perf](https://github.com/hobuinc/laz-perf) | 3.4.0 | Apache-2.0. Five files are BSD-3-Clause (Hobu). The arithmetic coder also has a BSD-2-Clause notice (Amir Said, William A. Pearlman). | LAZ files | Include `laz-perf-notices.txt` and `Apache-2.0.txt`. See note C. |
+| [laz-perf](https://github.com/hobuinc/laz-perf) | 3.4.0 | Apache-2.0. Five files are BSD-3-Clause (Hobu). The arithmetic coder also has a BSD-2-Clause notice (Amir Said, William A. Pearlman). | LAZ files | Include `laz-perf-notices.txt` and `Apache-2.0.txt`. See note C. We change one file (2026-12-31): `scripts/patches/laz-perf-damaged-file.patch` prevents a crash for a damaged file. |
 | [nanoflann](https://github.com/jlblancoc/nanoflann) | 1.10.0 | BSD-2-Clause | Search for near points | Include `nanoflann-BSD.txt`. |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Meshroom scene files | The notice is included. |
-| [Alembic](https://github.com/alembic/alembic) | 1.8.13 | BSD-3-Clause | `.abc` files of Meshroom, without HDF5 | Include `Alembic-BSD.txt`. |
+| [Alembic](https://github.com/alembic/alembic) | 1.8.13 | BSD-3-Clause | `.abc` files of Meshroom, without HDF5 | Include `Alembic-BSD.txt`. We change one file (2026-12-31): `scripts/patches/alembic-damaged-file.patch` prevents a crash for a damaged file. |
 | [Imath](https://github.com/AcademySoftwareFoundation/Imath) | 3.2.2 | BSD-3-Clause | Numbers and vectors for Alembic | Include `Imath-BSD.txt`. |
 
 The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our own code. A file format is not a source project. If a person copies code from COLMAP, AliceVision or OpenUSD, add that project here first.
