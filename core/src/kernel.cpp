@@ -126,6 +126,17 @@ std::vector<TopoDS_Edge> findEdges(const TopoDS_Shape& s, const std::vector<Edge
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
     std::vector<TopoDS_Edge> out;
     for (auto& e : sig) {
+        int best = findEdge(s, e);
+        if (!best) fail("An edge was not found");
+        TopoDS_Edge t = TopoDS::Edge(m(best));
+        if (std::none_of(out.begin(), out.end(), [&](auto& o) { return o.IsSame(t); })) out.push_back(t);
+    }
+    if (out.empty()) fail("Select one edge or more");
+    return out;
+}
+}
+int findEdge(const TopoDS_Shape& s, const EdgeSig& e) {
+        TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
         int best = 0;
         if (e.count == m.Extent() && e.index >= 1 && e.index <= m.Extent()) best = e.index;
         else {
@@ -137,13 +148,7 @@ std::vector<TopoDS_Edge> findEdges(const TopoDS_Shape& s, const std::vector<Edge
                 if (d < bd) { bd = d; best = i; }
             }
         }
-        if (!best) fail("An edge was not found");
-        TopoDS_Edge t = TopoDS::Edge(m(best));
-        if (std::none_of(out.begin(), out.end(), [&](auto& o) { return o.IsSame(t); })) out.push_back(t);
-    }
-    if (out.empty()) fail("Select one edge or more");
-    return out;
-}
+        return best;
 }
 gp_Ax3 basePlane(const std::string& n) {
     if (n == "XZ") return gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, -1, 0), gp_Dir(1, 0, 0));
@@ -295,6 +300,21 @@ TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t
     });
 }
 static void positive(std::initializer_list<double> v) { for (double x : v) if (!(x > 1e-6)) fail("The size must be more than zero"); }
+TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& ax, double d, double depth, double hd, double hh, bool cone) {
+    if (at.empty()) fail("The sketch has no points for the holes");
+    if (d <= 0 || depth <= 0) fail("The size must be more than zero");
+    if (hd > 0 && (hd <= d || hh <= 0)) fail("The head must be larger than the hole");
+    return guard("Hole", [&]() -> TopoDS_Shape {
+        std::vector<TopoDS_Shape> v;
+        for (V2 p : at) {
+            gp_Pnt o(ax.Location().XYZ() + ax.XDirection().XYZ() * p.x + ax.YDirection().XYZ() * p.y); gp_Ax2 a(o, ax.Direction().Reversed(), ax.XDirection());
+            TopoDS_Shape s = BRepPrimAPI_MakeCylinder(a, d / 2, depth).Solid();
+            if (hd > 0) s = boolean(s, cone ? BRepPrimAPI_MakeCone(a, hd / 2, d / 2, hh).Solid() : BRepPrimAPI_MakeCylinder(a, hd / 2, hh).Solid(), '+');
+            v.push_back(s);
+        }
+        return compound(v);
+    });
+}
 TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z) { positive({x, y, z}); return guard("Box", [&]() -> TopoDS_Shape { gp_Ax2 a = p.Ax2(); a.Translate(gp_Vec(p.XDirection()) * (-x / 2) + gp_Vec(p.YDirection()) * (-y / 2)); return BRepPrimAPI_MakeBox(a, x, y, z).Solid(); }); }
 TopoDS_Shape makeCylinder(const gp_Ax3& p, double r, double h) { positive({r, h}); return guard("Cylinder", [&]() -> TopoDS_Shape { return BRepPrimAPI_MakeCylinder(p.Ax2(), r, h).Solid(); }); }
 TopoDS_Shape makeSphere(const gp_Ax3& p, double r) { positive({r}); return guard("Sphere", [&]() -> TopoDS_Shape { return BRepPrimAPI_MakeSphere(p.Ax2(), r).Solid(); }); }

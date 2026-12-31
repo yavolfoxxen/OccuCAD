@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 namespace vrcad {
+struct Vec3 { double x = 0, y = 0, z = 0; };
+struct EdgeSig { int index = 0, count = 0; Vec3 mid; double length = 0; };  // Finds an edge again after a change.
 struct V2 { double x = 0, y = 0; };
 enum class Geo : int { Point, Line, Circle, Arc, Spline };
 // Position on a geometry. The numbers are the same as in FreeCAD.
@@ -19,6 +21,8 @@ struct Geometry {
     double v[5] = {0, 0, 0, 0, 0};
     std::vector<V2> pts;  // Spline only: the curve goes through these points.
     bool construction = false;
+    int extBody = 0;      // Not 0: this geometry is a projected edge of a body and follows it.
+    EdgeSig ext;
     V2 at(int pos) const;
     std::vector<V2> polyline(int arcSegments = 64) const;
 };
@@ -63,6 +67,8 @@ struct Sketch {
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);
+    // Puts new values in a projected edge. Gives true if something changed.
+    bool updateExternal(int id, const Geometry& now, const EdgeSig& sig);
     const Geometry* geo(int id) const;
     Geometry* geo(int id);
     // Calculates the constraint values, then moves the geometry. It changes nothing if the solver fails.

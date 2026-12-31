@@ -53,18 +53,19 @@ double value(const json& p, const char* k, const std::map<std::string, double>& 
 }
 json sig(const EdgeSig& e) { return {{"i", e.index}, {"n", e.count}, {"m", {e.mid.x, e.mid.y, e.mid.z}}, {"l", e.length}}; }
 EdgeSig sig(const json& j) { return {j.at("i"), j.at("n"), {j.at("m")[0], j.at("m")[1], j.at("m")[2]}, j.at("l")}; }
-const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "box", "cylinder", "sphere", "cone", "torus"};
+const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "hole", "box", "cylinder", "sphere", "cone", "torus"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z"}},
-    {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
+    {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
     {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"sketch", {"offset"}}};
 const std::map<std::string, std::string> kNames = {{"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
-    {"loft", "Loft"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"},
+    {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"},
     {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"sketch", "Sketch"}};
 json sketchJson(const Sketch& s) {
     json g = json::array(), c = json::array();
     for (auto& k : s.geos) {
         json o = {{"id", k.id}, {"t", (int)k.type}, {"v", {k.v[0], k.v[1], k.v[2], k.v[3], k.v[4]}}, {"c", k.construction}};
+        if (k.extBody) { o["xb"] = k.extBody; o["xe"] = sig(k.ext); }
         if (!k.pts.empty()) { o["p"] = json::array(); for (V2 q : k.pts) o["p"].push_back(jp(q)); }
         g.push_back(o);
     }
@@ -76,6 +77,7 @@ Sketch sketchFrom(const json& j) {
     for (auto& o : j.at("geos")) {
         Geometry g; g.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 4) bad("The file is not correct"); g.type = (Geo)t;
         for (int i = 0; i < 5; ++i) g.v[i] = o.at("v").at(i);
+        if (o.contains("xb")) { g.extBody = o["xb"]; g.ext = sig(o.at("xe")); }
         g.construction = o.at("c"); if (o.contains("p")) for (auto& q : o["p"]) g.pts.push_back(pt(q));
         if (g.type == Geo::Spline && g.pts.size() < 2) bad("The file is not correct");
         s.geos.push_back(g);
@@ -194,7 +196,7 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
         return;
     }
     // Solid features
-    TopoDS_Shape t; char op = f.type == "pocket" || f.type == "groove" ? '-' : '+';
+    TopoDS_Shape t; char op = f.type == "pocket" || f.type == "groove" || f.type == "hole" ? '-' : '+';
     std::string o = text(p, "op"); bool fresh = false;
     if (o == "new") fresh = true; else if (o == "cut") op = '-'; else if (o == "intersect") op = '&'; else if (o == "add") op = '+';
     if (s.bodies.empty()) { if (op == '+') fresh = true; else bad("There is no body to cut"); }
@@ -206,6 +208,11 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
         if (flag(p, "symmetric")) { from = -to / 2; to = to / 2; if (flag(p, "through")) { from *= 2; to *= 2; } }
         else if (flag(p, "reversed") != (f.type == "pocket")) to = -to;
         t = extrude(face, a.Direction(), from, to);
+    } else if (f.type == "hole") {   // One hole at each point of the sketch. Circles give their center.
+        const Sketch& k = sk("sketch"); std::vector<V2> at;
+        for (auto& g : k.geos) if (g.type == Geo::Point || (g.type == Geo::Circle && !g.construction)) at.push_back(g.at(Center));
+        double L = flag(p, "through") ? 2 * diagonal(s.bodies.at(body)) + 1 : value(p, "length", vars);
+        t = holes(at, plane("sketch"), value(p, "diameter", vars), L, p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, p.contains("head_depth") ? value(p, "head_depth", vars) : 0, flag(p, "countersink"));
     } else if (f.type == "revolve" || f.type == "groove") {
         const gp_Ax3& a = plane("sketch"); const Sketch& k = sk("sketch"); int ax = p.contains("axis") && p["axis"].is_object() ? num(p["axis"], "geo") : num(p, "axis", kAxisY);
         V2 q{0, 0}, r{1, 0}; if (ax == kAxisY) r = {0, 1};
@@ -245,11 +252,22 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         if (newest && newest->load() != mine) break;       // A newer document is ready.
         json k = resolved(f);
         std::string key = k.dump();
-        if (f.sketch) key += sketchKey(*f.sketch);
         std::string stepErr;
         if (f.type == "sketch" && !f.suppressed) {
             solved[f.id] = f.sketch;
             try { planes[f.id] = sketchPlane(d, f, vars, planes); } catch (const KernelError& e) { stepErr = e.text; } catch (const std::exception&) { stepErr = "The sketch plane is not correct"; }
+            bool ext = false; for (auto& g : f.sketch->geos) ext |= g.extBody != 0;
+            if (ext && planes.count(f.id)) {   // Projected edges follow the body. "cur" is the state before this sketch.
+                Sketch t = *f.sketch; bool change = false;
+                try {
+                    for (auto& g : f.sketch->geos) if (g.extBody) {
+                        auto b = cur.bodies.find(g.extBody); int e = b == cur.bodies.end() ? 0 : findEdge(b->second, g.ext); if (!e) { stepErr = "A projected edge is lost"; continue; }
+                        change |= t.updateExternal(g.id, projectEdge(b->second, e, planes[f.id]), edgeSig(b->second, e));
+                    }
+                    if (change) { SolveResult q = t.solve(vars); if (q.ok) { solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
+                } catch (const KernelError&) { stepErr = "A projected edge is lost"; }
+            }
+            key += sketchKey(*solved[f.id]);
             if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
         }
         if (same && n < steps_.size() && steps_[n].key == key) { cur = steps_[n]; ++r.cached; }
@@ -305,6 +323,11 @@ void Session::loop() {
         done_.notify_all();
     }
 }
+void Session::absorb() {
+    auto r = result(); if (r->serial == absorbed_ || r->serial != newest_) return;
+    absorbed_ = r->serial;
+    for (auto& [id, m] : r->moved) if (auto* f = doc_.find(id); f && f->sketch == m.first) { f->sketch = m.second; solve_.erase(id); }
+}
 void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = doc_; ++newest_; } cv_.notify_one(); }
 std::shared_ptr<const Result> Session::result() { std::lock_guard<std::mutex> l(m_); return result_; }
 std::shared_ptr<const Result> Session::wait() { std::unique_lock<std::mutex> l(m_); done_.wait(l, [&] { return !job_ && result_->serial == newest_; }); return result_; }
@@ -319,6 +342,7 @@ void Session::resolveSketches() {   // A changed variable can move the geometry 
     }
 }
 json Session::exec(const json& c) {
+    absorb();
     std::optional<Document> before; const int active = active_;
     auto rollback = [&](const std::string& t) -> json { if (before) doc_ = *before; active_ = active; return {{"ok", false}, {"error", t}}; };
     std::string cmd;
@@ -539,7 +563,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "project") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
         std::vector<int> made;
-        for (int e : ints(c, "edges")) { Geometry g = projectEdge(it->second.shape, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); s.geos.push_back(g); made.push_back(g.id);
+        for (int e : ints(c, "edges")) { Geometry g = projectEdge(it->second.shape, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(it->second.shape, e); s.geos.push_back(g); made.push_back(g.id);
             // A projected edge must not move.
             if (g.type == Geo::Circle) { s.addConstraint(Con::Lock, {g.id, Center}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
             else if (g.type == Geo::Spline) for (size_t i = 0; i < g.pts.size(); ++i) s.addConstraint(Con::Lock, {g.id, Knot + (int)i});
@@ -579,11 +603,12 @@ void Session::checkFeature(const Feature& f) {
     auto want = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) if (!f.p.contains(k)) bad(std::string("The value is missing: ") + k); };
     if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through")) want({"length"}); if (f.type == "pad" && flag(f.p, "through")) bad("A pad must have a length"); }
     if (f.type == "revolve" || f.type == "groove") want({"sketch"});
+    if (f.type == "hole") { want({"sketch", "diameter"}); if (!flag(f.p, "through")) want({"length"}); }
     if (f.type == "sweep") want({"sketch", "path"});
     if (f.type == "loft") want({"sketch", "sketch2"});
     if (f.type == "polar") want({"count"});
     if (f.type == "linear") want({"count", "step"});
-    if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove") for (auto* k : it->second) want({k});
+    if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole") for (auto* k : it->second) want({k});
 }
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
@@ -618,7 +643,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
     if (op == "suppress") { f->suppressed = flag(c, "on"); return json::object(); }
     if (op == "delete") {
         std::set<int> gone = {f->id}; std::string users;
-        for (auto& q : doc_.features) { bool u = false; for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch"}) u |= num(q.p, k) && gone.count(num(q.p, k)); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
+        for (auto& q : doc_.features) { bool u = false; for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch"}) u |= num(q.p, k) && gone.count(num(q.p, k)); if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
         if (gone.size() > 1 && !flag(c, "with_dependents")) bad("These features use it: " + users);
         doc_.features.erase(std::remove_if(doc_.features.begin(), doc_.features.end(), [&](auto& q) { return gone.count(q.id) > 0; }), doc_.features.end());
         if (gone.count(active_)) active_ = 0;
@@ -628,6 +653,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
 }
 
 json Session::state() {
+    absorb();
     auto r = result(); json vs = json::array(), fs = json::array(), ss = json::object(), bs = json::array();
     std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e);
     for (auto& x : doc_.vars) vs.push_back({{"name", x.name}, {"expr", x.expr}, {"value", v.count(x.name) ? v[x.name] : 0.0}});

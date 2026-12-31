@@ -6,21 +6,20 @@ const VR_SCENE := "res://vr/vr_root.tscn"
 const VOICE_SCENE := "res://voice/voice_input.tscn"
 const AUTOSAVE := "user://autosave.vrcad"
 const AUTOSAVE_DELAY := 2.0
+## This file exists while the app calculates the restored document. If it exists at the start, that document stopped the app.
+const RESTORE_MARK := "user://restore.mark"
 
 @onready var cad: Node = $Cad
 var _xr: XRInterface
 var _save_timer := 0.0
+var _changed := false
 
 
 func _ready() -> void:
 	_start_xr()
-	if FileAccess.file_exists(AUTOSAVE):
-		var r: Dictionary = cad.exec({"cmd": "load", "path": ProjectSettings.globalize_path(AUTOSAVE)})
-		if not r.ok:
-			# Keep the damaged file. A person can possibly repair it.
-			DirAccess.rename_absolute(AUTOSAVE, AUTOSAVE + ".damaged")
-			push_warning("Autosave: " + str(r.error))
-	cad.state_changed.connect(func(_s: Dictionary) -> void: _save_timer = AUTOSAVE_DELAY)
+	_restore()
+	cad.model_changed.connect(_on_model_changed)
+	cad.state_changed.connect(func(_s: Dictionary) -> void: _changed = true)
 	var voice: Node = null
 	if ResourceLoader.exists(VOICE_SCENE):
 		voice = (load(VOICE_SCENE) as PackedScene).instantiate()
@@ -32,6 +31,31 @@ func _ready() -> void:
 		vr.call("setup", cad, voice)
 	else:
 		push_error("The VR interface is not in this build")
+
+
+func _restore() -> void:
+	if not FileAccess.file_exists(AUTOSAVE):
+		return
+	if FileAccess.file_exists(RESTORE_MARK):
+		DirAccess.rename_absolute(AUTOSAVE, AUTOSAVE + ".stopped")
+		DirAccess.remove_absolute(RESTORE_MARK)
+		push_warning("The app did not restore the last document, because it stopped the app before.")
+		return
+	FileAccess.open(RESTORE_MARK, FileAccess.WRITE).close()
+	var r: Dictionary = cad.exec({"cmd": "load", "path": ProjectSettings.globalize_path(AUTOSAVE)})
+	if not r.ok:
+		# Keep the damaged file. A person can possibly repair it.
+		DirAccess.rename_absolute(AUTOSAVE, AUTOSAVE + ".damaged")
+		DirAccess.remove_absolute(RESTORE_MARK)
+		push_warning("Autosave: " + str(r.error))
+
+
+## The solids are ready, so the document is safe. Save it only now.
+func _on_model_changed(_r: Dictionary) -> void:
+	DirAccess.remove_absolute(RESTORE_MARK)
+	if _changed:
+		_changed = false
+		_save_timer = AUTOSAVE_DELAY
 
 
 func _start_xr() -> void:

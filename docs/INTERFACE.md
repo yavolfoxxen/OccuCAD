@@ -95,7 +95,7 @@ Add `"live": true` to a command that repeats while the user moves a hand. The co
 | `sketch.mirror` | `ids`, `axis` (Ref) | `ids` |
 | `sketch.polar` | `ids`, `center`, `count`, `angle` | `ids` |
 | `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids` |
-| `sketch.project` | `body`, `edges`, `solid` (optional) | `ids`. Copies model edges into the sketch. They are locked. They do not follow later changes of the model. |
+| `sketch.project` | `body`, `edges`, `solid` (optional) | `ids`. Copies model edges into the sketch. They are locked. They follow later changes of the model. |
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr` | |
@@ -140,6 +140,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 |---|---|
 | `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket) |
 | `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` |
+| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. One hole at each point or circle center of the sketch. |
 | `sweep` | `sketch`, `path` (a second sketch) |
 | `loft` | `sketch`, `sketch2` |
 | `box` | `plane`, `x`, `y`, `z`, `at` |

@@ -1,10 +1,48 @@
 # Build steps
 
-Status: the scripts are in work. This file will change.
+These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB.
 
-1. Install JDK 17 or higher, CMake, Ninja, clang and Python 3.
-2. Install the Android SDK packages: `platform-tools`, `build-tools;36.1.0`, `platforms;android-36`, `ndk;29.0.14206865`.
-3. Get OpenCASCADE, tag `V7_9_3`, from https://github.com/Open-Cascade-SAS/OCCT.
-4. Get godot-cpp, tag `10.0.1-stable`, from https://github.com/godotengine/godot-cpp.
-5. Get Eigen 3.4.0 and the Boost headers.
-6. Run `scripts/build_occt.sh host` for tests on a PC. Run `scripts/build_occt.sh arm64` for the headset.
+## Preparation
+
+1. Install the system packages:
+   `apt-get install build-essential clang cmake ninja-build python3 openjdk-21-jdk libboost-dev unzip curl git`
+2. Make an empty work folder. Clone the repository into the subfolder `occucad`.
+3. Run `occucad/scripts/get_deps.sh`. It gets all tools and libraries.
+
+| Part | Version |
+|---|---|
+| Godot | 4.8 stable |
+| Godot OpenXR Vendors | 5.2.1 |
+| godot-cpp | 10.0.1 |
+| OpenCASCADE | 7.9.3 |
+| planegcs | From FreeCAD 26.3. It is in `third_party/`. |
+| Eigen | 3.4.0 |
+| Boost (headers) | 1.83 |
+| Android NDK | 29.0.14206865 |
+
+## Build and test on a PC
+
+1. Run `EXTRA_TK=";TKDESTEP" scripts/build_occt.sh host`. This step takes 15 to 30 minutes with 4 processors.
+2. Run `scripts/build_core.sh host`. It also runs the core tests.
+3. Run `godot --headless --path app -s tests/cad_node_test.gd`.
+4. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.
+
+## Build for the headset
+
+1. Run `EXTRA_TK=";TKDESTEP" scripts/build_occt.sh arm64`.
+2. Run `scripts/build_core.sh arm64`.
+3. Optional: run the ARM tests on a PC with `qemu-aarch64-static ../build/core-arm64/core_tests`.
+4. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.
+
+All versions must have the same key. The project owner keeps the key. It is not in this repository.
+
+If Maven Central refuses the downloads (error 429), copy `scripts/gradle/mirror.gradle` to `~/.gradle/init.d/`. It uses the copy of Maven Central that Google supplies.
+
+## Install on the Quest 2
+
+1. Turn on the developer mode in the Meta Horizon phone app.
+2. Connect the headset to a PC with a USB cable. Accept the message in the headset.
+3. Run `adb install -r OccuCAD.apk`. You can also use SideQuest.
+4. Open the app library in the headset. Select "Unknown sources", then OccuCAD.
+
+To get the messages of the app, run `adb logcat -s godot`.

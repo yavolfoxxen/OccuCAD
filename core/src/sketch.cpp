@@ -7,6 +7,7 @@
 #include <TColgp_HArray1OfPnt2d.hxx>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <deque>
 #include <memory>
 #include <set>
@@ -687,5 +688,18 @@ std::vector<int> Sketch::offset(const std::vector<int>& ids, double d) {
         out.insert(out.end(), made.begin(), made.end());
     }
     return out;
+}
+
+bool Sketch::updateExternal(int id, const Geometry& now, const EdgeSig& sig) {
+    Geometry* g = geo(id);
+    if (!g || g->type != now.type || g->pts.size() != now.pts.size()) return false;
+    double change = 0;
+    for (int i = 0; i < 5; ++i) { double d = std::fabs(g->v[i] - now.v[i]); if (i > 2) d = std::fabs(std::remainder(d, 2 * kPi)); change = std::max(change, d); }
+    for (size_t i = 0; i < now.pts.size(); ++i) change = std::max(change, dist(g->pts[i], now.pts[i]));
+    if (change < 1e-7) return false;
+    for (int i = 0; i < 5; ++i) g->v[i] = now.v[i];
+    g->pts = now.pts; g->ext = sig;
+    for (auto& c : cons) if (c.a.geo == id && c.type == Con::Radius && !c.b.geo) { char b[40]; std::snprintf(b, sizeof b, "%.12g", now.v[2]); c.expr = b; }
+    return true;
 }
 }

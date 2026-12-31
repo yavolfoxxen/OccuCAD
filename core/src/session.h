@@ -34,6 +34,8 @@ struct Result {
     std::map<int, BodyResult> bodies;
     std::map<int, std::string> errors;     // feature id to text
     std::map<int, gp_Ax3> planes;          // sketch id to plane
+    // Sketches that moved because a projected edge moved: the old sketch and the new sketch.
+    std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
     double ms = 0;
     uint64_t serial = 0;
     int cached = 0;                        // number of features that the evaluator did not calculate again
@@ -77,6 +79,8 @@ private:
     std::atomic<uint64_t> newest_{0};
     bool stop_ = false;
     std::shared_ptr<const Result> result_ = std::make_shared<Result>();
+    uint64_t absorbed_ = 0;
+    void absorb();                         // Puts the moved sketches of the result into the document.
     void loop();
     void submit();
     json dispatch(const json& c);

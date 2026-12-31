@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 namespace vrcad {
-struct Vec3 { double x = 0, y = 0, z = 0; };
 struct Mesh {
     std::vector<float> pos, nrm;                 // x y z for each vertex, in millimetres
     std::vector<int> tri;                        // three vertex numbers for each triangle
@@ -16,7 +15,6 @@ struct Mesh {
     std::vector<int> edgeIds;                    // edge number for each polyline
 };
 struct FaceInfo { bool planar = false; Vec3 origin, normal, xdir; double area = 0; std::string kind; };
-struct EdgeSig { int index = 0, count = 0; Vec3 mid; double length = 0; };  // Finds an edge again after a change.
 
 struct KernelError { std::string text; };        // All functions below throw this error.
 
@@ -43,6 +41,8 @@ Mesh tessellate(const TopoDS_Shape& s, double deflection);
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
+int findEdge(const TopoDS_Shape& s, const EdgeSig& e);     // Gives 0 if the edge does not exist.
+TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone);
 EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);
 bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path);
