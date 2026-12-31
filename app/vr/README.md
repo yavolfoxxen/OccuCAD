@@ -11,10 +11,10 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 |---|---|
 | Trigger | Set a point. Select. Push a key on a panel. |
 | A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, grid. In a pad or a pocket: the shape stops at the flat face below the pointer. |
-| A, push | In the part: continue to the next step, for example after the selection of edges. |
+| A, push | In the part: continue to the next step, for example after the selection of edges. Without a tool: start the last tool again. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
 | B, hold | Open the wheel. Move the hand to an item. Release B. |
-| Thumbstick, push in | Type the size of the shape. Complete a spline. |
+| Thumbstick, push in | Type the size of the shape. Complete a spline. In a sketch without a tool: start the last tool again. |
 | Thumbstick left or right | Change the type of tool, for example centre circle or 3-point circle. |
 | Grip, hold | Slow, accurate pointer (5 to 1) |
 | Second hand: grip | Move and turn the model. In a locked view, move only in the sketch plane. |
@@ -41,6 +41,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
+- **Repeat.** `_last` in `vr_root.gd` contains the last tool of the part and of the sketch. `_repeats()` finds the push of the button. The editors do not get that push.
+- **Variable from a measurement.** `measured()` in `part_editor.gd` gives the name and the value. The variable contains a number, not a link to the solid.
 - **Files.** The Files panel saves `.vrcad`, `.stl`, `.step` and `.3mf` files in `files_dir`. `main.gd` sets this folder on the headset.
 - **Voice.** The user holds the trigger of the second hand. "Speak now." comes when the microphone is ready, and a bar shows the volume. If voice does not work, the user sees the reason. A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`. Longer phrases are more reliable than short words.
 
@@ -69,6 +71,8 @@ The tests move simulated hands. A headset is not necessary. `test/mock_cad.gd` i
 godot --headless --path app -s res://vr/test/run_tests.gd
 xvfb-run godot --path app -s res://vr/test/run_tests.gd -- --shots /tmp/shots
 ```
+
+`run_extra_test.gd` tests the functions that help the user, for example the repeat of a tool.
 
 `run_core_test.gd` does the same with the real core. It makes a plate with a hole and a fillet, and it calculates the volumes. The library for Linux must be in `app/bin/`.
 

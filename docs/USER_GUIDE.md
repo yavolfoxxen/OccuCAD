@@ -16,9 +16,9 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | B, hold | Open the tool wheel. Move the hand to a tool. Release B. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
 | A, hold | In a sketch: snap. In a pad or a pocket: stop at a face |
-| A, push | In the part: continue to the next step |
+| A, push | In the part: continue to the next step. If there is no tool, start the last tool again. |
 | Grip, hold | Slow, accurate pointer |
-| Thumbstick, push in | Type a size, or complete a spline |
+| Thumbstick, push in | Type a size, or complete a spline. In a sketch without a tool, start the last tool again. |
 
 | Control of the second hand | Function |
 |---|---|
@@ -99,7 +99,9 @@ Before the first point, move the thumbstick left or right to change between simi
 2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid.
 3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance.
 
-The two elements can be on different solids. The tools on the hand panel use the last element.
+4. To use the value again, push "Make variable". The app gives a name. Change it if necessary, and push OK. If the two elements touch, the variable contains the angle.
+
+The variable is a number. It does not change when the part changes. The two elements can be on different solids. The tools on the hand panel use the last element.
 
 ## Snap and constraints
 
@@ -157,6 +159,7 @@ The headset asks for permission to use the microphone the first time. If voice d
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
 | No pad is open | A variable: "set wall thickness to two point four" |
+| No pad is open | "again" to start the last tool again |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
 
 Look at each value before you accept it. [The voice document](../app/voice/README.md) has more examples and the test results.

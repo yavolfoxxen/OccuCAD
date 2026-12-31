@@ -72,6 +72,7 @@ var _placed := false
 var _shown := 0            # Feature in the table of sizes.
 var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
+var _last := {"part": "", "sketch": ""}   # Last tool, for "again".
 
 func setup(cad_node: Node, voice_node: Node = null) -> void:
 	cad = cad_node
@@ -267,6 +268,15 @@ func action(id: String) -> void:
 			_show_table("files")
 		"help":
 			_open_help()
+		"again":
+			var t: String = _last["sketch" if active != 0 else "part"]
+			if t == "":
+				toast("There is no tool to repeat.", true)
+			else:
+				action(t)
+				toast(Actions.label(t))
+		"make_variable":
+			_make_variable()
 		"fit_view":
 			fit()
 		"finish_sketch":
@@ -276,11 +286,41 @@ func action(id: String) -> void:
 					part.select_sketch(id_)
 		_:
 			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "delete", "construction", "offset"]):
+				if id != "select" and id != "delete":
+					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch"]):
+				if PartEditor.STEPS.has(id):
+					_last["part"] = id
 				part.action(id)
 			else:
 				toast("This command is for a sketch. Open a sketch first." if active == 0 else "Complete the sketch first.", true)
+
+## Makes a variable from the measurement on the hand panel. The name must be new, so no other size changes.
+func _make_variable() -> void:
+	var m: Array = part.measured() if active == 0 else []
+	if m.is_empty():
+		toast("Select a face or an edge first. You can also select two elements.", true)
+		return
+	var used: Array = state.get("variables", []).map(func(v: Dictionary) -> String: return v["name"])
+	var i := 1
+	while used.has("%s_%d" % [m[0], i]):
+		i += 1
+	_ask_new_name("%s_%d" % [m[0], i], U.num(m[1], 6))
+
+func _ask_new_name(name_: String, value: String) -> void:
+	ask("Name for the value %s" % value, name_, func(n: String) -> void:
+		if state.get("variables", []).any(func(v: Dictionary) -> bool: return v["name"] == n):
+			_ask_new_name(n, value)
+			toast("The name %s is in use. Type a different name." % n, true)
+		elif exec({"cmd": "var.set", "name": n, "expr": value}).get("ok", false):
+			toast("%s = %s" % [n, value]), "", Callable(), true)
+
+## True if the user pushes the button that starts the last tool again.
+func _repeats() -> bool:
+	if main.trigger_held or _last["sketch" if active != 0 else "part"] == "":
+		return false
+	return main.click_down and sketch.tool == "select" if active != 0 else main.low_down and part.tool == "select"
 
 func fit() -> void:
 	if active != 0:
@@ -700,7 +740,11 @@ func frame(dt: float) -> void:
 		table.scroll(-main.step.y)
 	# The number pad stops the drawing tools until the user accepts or cancels it.
 	var free: bool = over == null and not _capture and not wheel.visible and not keypad.visible and not two and (main.valid or simulated)
-	if active != 0:
+	if active != 0 and sketch.tool != "select":
+		_last["sketch"] = sketch.tool   # The thumbstick can also change the tool.
+	if free and _repeats():
+		action("again")   # The editors must not use the same push of the button.
+	elif active != 0:
 		sketch.update(main, free, dt)
 	else:
 		part.update(main, free)
@@ -798,6 +842,10 @@ func _show_prompt(dt: float) -> void:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
+	if active == 0 and part.tool == "select" and _last["part"] != "":
+		hint = "Push A to repeat: %s. Hold B for the tools." % Actions.label(_last["part"])
+	elif active != 0 and sketch.tool == "select" and _last["sketch"] != "" and not hint.begins_with("Red"):
+		hint += "%s Push the thumbstick in to repeat: %s." % ["" if hint == "" or hint.ends_with(".") else ".", Actions.label(_last["sketch"])]
 	var s := sketch.suggestions() if active != 0 else part.suggestions()
 	if active == 0 and part.want().ends_with("?"):
 		hint = "Push A to continue"

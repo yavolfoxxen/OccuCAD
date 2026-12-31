@@ -4,6 +4,8 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Repeat the last tool: push A in the part, or push in the thumbstick in a sketch. You can also say "again".
+- "Make variable" on the hand panel makes a variable from a measurement.
 - Measure: select two faces or edges to see the distance and the angle. One element shows its length, area or diameter, and the volume of the solid.
 - The Files panel can make a 3MF file. This file contains the unit.
 - A pad or a pocket can stop at a flat face. Hold A while you pull, and point to the face.

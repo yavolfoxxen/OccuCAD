@@ -146,6 +146,9 @@ func open_sketch() -> void:
 	ui.view.finish()
 	frames(2)
 
+func tests() -> Array[String]:
+	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "view", "part", "tables", "voice", "robust"]
+
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.size() == 2 and a[0] == "--shots":
@@ -155,7 +158,7 @@ func run() -> void:
 		cam.fov = 78
 		cam.near = 0.03
 		root.add_child(cam)
-	for t: String in ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "view", "part", "tables", "voice", "robust"]:
+	for t in tests():
 		await make()
 		if cam != null:
 			cam.make_current()
