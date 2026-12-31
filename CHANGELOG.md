@@ -4,6 +4,10 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Two lengths": a pad or a pocket goes in the two directions of the sketch with different sizes. A finished pad or pocket has a second arrow, and a revolve can have a second angle.
+- A shape that stops at a face can keep a distance from it, for example 0.2 mm for a printed part.
+- A hole for a screw can have a pocket or a slot for a nut. "Insert" makes a hole for a heat-set insert.
+- "Put on solid" turns and moves a solid until its face or its axis agrees with that of a different solid. A second pair stops the free rotation.
 - Correction: some fillets on a solid with inclined sides stopped the app. Now they give an error.
 - "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
 - "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
