@@ -64,6 +64,12 @@ int main(int n, char** a) {
             }
             if (k == 29 && R(2)) c["op"] = "new";
             if (k == 30 && R(2)) c = {{"cmd", "feature.add"}, {"type", "copy"}, {"body", pick(bo)}, {"dx", ex()}, {"dz", ex()}, {"ry", ex()}};
+            if (k >= 23 && k < 26 && R(2)) { for (auto* n : {"length2", "angle2", "gap", "gap2"}) if (R(2)) c[n] = ex(); if (!bo.empty() && !R(4)) { c["to_body2"] = pick(bo); c["to_face2"] = 1 + R(8); } }
+            if (k == 35 && R(2)) { c["screw"] = R(2) ? "M3" : "M5"; if (R(2)) c["fit"] = R(2) ? "insert" : "fine"; if (R(2)) { c["nut"] = R(2) ? "end" : "start"; if (R(2)) c["nut_slot"] = ex(); if (R(2)) c["nut_offset"] = ex(); } c.erase("diameter"); }
+            if (k == 27 && !bo.empty() && R(2)) {   // A solid on a solid
+                json l = json::array(); for (int j = R(3); j >= 0; --j) l.push_back({{R(3) ? "face" : "edge", 1 + R(9)}, {R(3) ? "to_face" : "to_edge", 1 + R(9)}, {"flip", !R(3)}});
+                c = {{"cmd", "feature.add"}, {"type", "place"}, {"body", pick(bo)}, {"to_body", pick(bo)}, {"pairs", l}}; for (auto* n : {"distance", "angle", "x"}) if (!R(3)) c[n] = ex();
+            }
             if (!bo.empty() && !R(6)) { json q = {{"cmd", "solid.set"}, {"body", pick(bo)}, {"color", R(2) ? "#ff0000" : ""}, {"hidden", !R(2)}}; if (R(2)) q["print_face"] = R(9); s.exec(q); s.wait(); if (!R(3)) s.exec({{"cmd", "export"}, {"path", "/tmp/fuzz" + std::to_string(getpid()) + (R(2) ? ".obj" : ".stl")}}); if (R(2)) s.exec({{"cmd", "export"}, {"path", "/tmp/fuzz" + std::to_string(getpid()) + ".dxf"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); }
             if (!R(8)) s.exec({{"cmd", "part_info"}, {"body", R(2) ? pick(bo) : 0}});
             if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});

@@ -23,6 +23,9 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRep_CurveRepresentation.hxx>
+#include <BRep_ListOfCurveRepresentation.hxx>
+#include <BRep_TEdge.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
@@ -758,6 +761,7 @@ TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path) {
                 if (!p.IsDone() || !p.MakeSolid()) fail("Sweep did not work. Use a smaller profile or a smoother path");
                 TopoDS_Shape s = p.Shape();
                 if (volume(s) < 0) s.Reverse();
+                if (!BRepCheck_Analyzer(s).IsValid()) fail("Sweep did not work. Use a smaller profile or a smoother path");   // For example, a shell with an opening
                 return s;
             };
             TopoDS_Shape s = pipe(outer);
@@ -837,10 +841,23 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         o->SetArguments(args); o->SetTools(tools); o->SetRunParallel(manyFaces(a, b)); o->SetNonDestructive(true); o->SetFuzzyValue(1e-5);
         o->Build();
         if (o->HasErrors()) fail("Boolean did not work");
+        // Rarely, UnifySameDomain changes an edge of the solid that it reads, and does not change it back. The steps before this one use the same edges.
+        // Then the result gets its own copy, and the edges get their initial data again.
+        struct Edge { Handle(BRep_TEdge) edge; BRep_ListOfCurveRepresentation data; };
+        std::vector<Edge> edges; TopTools_IndexedMapOfShape map, old; TopExp::MapShapes(o->Shape(), TopAbs_EDGE, map);
+        for (int i = 1; i <= map.Extent(); ++i) { Edge k; k.edge = Handle(BRep_TEdge)::DownCast(map(i).TShape()); for (auto& c : k.edge->Curves()) k.data.Append(c->Copy()); edges.push_back(k); }
         ShapeUpgrade_UnifySameDomain u(o->Shape(), true, true, false); u.Build();
         TopoDS_Shape r = u.Shape();
+        auto lost = [](const Edge& k) {
+            for (auto& c : k.data) if (c->IsCurveOnSurface()) {
+                bool found = false; for (auto& n : k.edge->Curves()) found |= n->IsCurveOnSurface(c->Surface(), c->Location()) && n->PCurve() == c->PCurve() && n->IsCurveOnClosedSurface() == c->IsCurveOnClosedSurface() && (!c->IsCurveOnClosedSurface() || n->PCurve2() == c->PCurve2());
+                if (!found) return true;
+            }
+            return false;
+        };
+        if (std::any_of(edges.begin(), edges.end(), lost)) { r = BRepBuilderAPI_Copy(r).Shape(); for (auto& k : edges) k.edge->ChangeCurves() = k.data; }
         // Some faces are not valid after UnifySameDomain. Then the divided faces stay. Only the new faces need the examination.
-        TopTools_IndexedMapOfShape old; TopExp::MapShapes(o->Shape(), TopAbs_FACE, old);
+        TopExp::MapShapes(o->Shape(), TopAbs_FACE, old);
         for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next()) if (!old.Contains(e.Current()) && !BRepCheck_Analyzer(e.Current()).IsValid()) { r = o->Shape(); break; }
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
         return r;

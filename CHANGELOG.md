@@ -30,6 +30,8 @@ The newest version is first. No version has had a test in a headset.
   - "Place" puts a solid on a different solid: face on face, hole on hole. The solid follows when a size changes (#230).
 - Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
 - Correction: a boolean uses the divided faces if the join of these faces gives a face that is not correct.
+- Correction: rarely, the join of coplanar faces also changed an edge of an adjacent face, and the solid was not correct after that.
+- Correction: a sweep that gives an open shell shows an error. Before, it made a solid that is not correct.
 - Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
 - The areas of a very complex sketch need approximately 3 seconds, not 10 seconds on a PC.
 - Correction: the app reads an STL, 3MF, OBJ or PLY file if two parts of the solid touch along one edge, or if the file has triangles without an area. Before, it told you to repair the file on a PC.
