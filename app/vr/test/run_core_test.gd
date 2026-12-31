@@ -5,6 +5,7 @@
 extends "run_tests.gd"
 
 const Letters := preload("../letters.gd")
+const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 
 var errors := {}
@@ -30,8 +31,8 @@ func frames(n: int = 1) -> void:
 
 func _initialize() -> void:
 	super()
-	create_timer(45.0).timeout.connect(func() -> void:
-		print("FAIL: the test did not complete in 45 seconds")
+	create_timer(150.0).timeout.connect(func() -> void:
+		print("FAIL: the test did not complete in 150 seconds")
 		quit(1))
 
 func open_sketch() -> void:
@@ -3960,7 +3961,7 @@ func follow(n: int, tool: String) -> void:
 		return
 	check(ui.lesson.key == "B", "the button for the wheel: %s" % ui.lesson.key)
 	var path: Array = []
-	var list: Array = ScanEditor.WHEEL_SCAN if ui.scan.active else Actions.WHEEL_PART
+	var list: Array = SculptEditor.WHEEL if ui.clay.active else ScanEditor.WHEEL_SCAN if ui.scan.active else Actions.WHEEL_PART
 	while true:
 		var i := -1
 		for k in list.size():
@@ -4086,6 +4087,37 @@ func short_lessons() -> void:
 	step_is(9, "size of the scan")
 	check(absf(volume() - PI * 225.0 * 40.0) < 600.0, "the solid agrees with the scan: %s" % volume())
 	await shot("lesson_scan_end")
+	press_item(ui.lesson, "lessons")
+	press_item(ui.table, "learn:sculpture")
+	await solid("the rod")
+	follow(1, "sculpture")
+	step_is(2, "Ball")
+	press_item(ui.table, "answer:0")
+	ui.view.finish()
+	clay_ready()
+	step_is(3, "add clay")
+	var r := 15.0
+	clay_drag(Vector3(-5, 0, 60 + 2 * r), Vector3(5, 0, 60 + 2 * r))
+	follow(4, "clay_smooth")
+	step_is(4, "smooth")
+	clay_drag(Vector3(-5, 0, 60 + 2 * r), Vector3(5, 0, 60 + 2 * r))
+	await shot("lesson_clay")
+	follow(5, "clay_place")
+	step_is(6, "around" if ui.lesson.step == 5 else "down")
+	clay_drag(Vector3(0, 0, 60 + r), Vector3(0, 0, 40 + r))
+	follow(7, "clay_subtract")
+	step_is(8, "0.2")
+	type("0.2")
+	clay_ready()
+	follow(9, "clay_done")
+	for i in 200:
+		clay_ready()
+		if not ui.clay.active:
+			break
+		await create_timer(0.02).timeout
+	step_is(10, "exact space")
+	check(st()["sculptures"].size() == 1, "the part has the sculpture")
+	await shot("lesson_clay_end")
 	press_item(ui.lesson, "back")
 	await solid("the part before the lessons")
 	check(absf(volume() - 6000.0) < 1.0 and not ui.lesson.on and not ui.scan.active, "the part before the first lesson is open: %s" % volume())
@@ -4098,3 +4130,19 @@ func short_lessons() -> void:
 	ui.exec({"cmd": "new"})
 	for f in DirAccess.get_files_at(ui.files_dir):
 		DirAccess.remove_absolute(ui.files_dir.path_join(f))
+
+func clay_ready() -> void:   # Until the thread of the clay is ready
+	for i in 3:
+		if ui.clay.node != null:
+			ui.clay.node.call("wait")
+		frames()
+
+## The brush, not the pointer, moves from a to b in the model.
+func clay_drag(a: Vector3, b: Vector3) -> void:
+	for i in 22:
+		ui.right.aim = Transform3D(Basis.IDENTITY, ui.model.global_transform * a.lerp(b, clampf((i - 1) / 20.0, 0, 1)) + Vector3(0, 0, ui.clay.reach))
+		ui.right.trigger = 1.0 if i > 0 else 0.0
+		frames()
+	ui.right.trigger = 0.0
+	frames()
+	clay_ready()

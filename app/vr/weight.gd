@@ -94,6 +94,6 @@ func hint() -> String:
 	return "%s. Centre of gravity: X %s, Y %s, Z %s" % [total_text().trim_suffix("."), U.length(c.x, 2), U.length(c.y, 2), U.length(c.z, 2)]
 
 func update() -> void:
-	_node.visible = on and ui.active == 0 and not ui.scan.active and not solids().is_empty()
+	_node.visible = on and ui.active == 0 and ui._mode() == null and not solids().is_empty()
 	if _node.visible:
 		pose(_node, total()["center"], ui.eye())

@@ -10,6 +10,7 @@ const LIST := {
 	"part": {"title": "First part", "about": "Draw a plate and make a hole.", "minutes": 4, "steps": 9, "end": "The plate with a hole is complete. To change a size, open the history. To move the model, hold the grip of the second hand."},
 	"holes": {"title": "Holes and fillets", "about": "Make a hole, round an edge.", "minutes": 3, "steps": 9, "end": "The hole and the fillet are complete. Each size stays in the history, and you can change it at any time."},
 	"scan": {"title": "Scan", "about": "Make a solid from a scan.", "minutes": 4, "steps": 8, "end": "The solid has the size of the scan. The scan stays visible. To hide it, open the history."},
+	"sculpture": {"title": "Sculpture", "about": "Make a clay grip for a rod.", "minutes": 5, "steps": 9, "end": "The clay has the exact space for the rod. The two objects stay separate, and you can change each one later. To combine them, open the history."},
 	"print": {"title": "Print", "about": "Make a file for a 3D printer.", "minutes": 2, "steps": 6, "end": "The file is ready in the folder of the parts. Open it in the program of your 3D printer."},
 }
 const SCAN_FILE := "user://lesson_scan.xyz"
@@ -22,6 +23,8 @@ static func prepare(id: String, ui: Node3D) -> bool:
 	match id:
 		"holes":
 			return add.call("box", "new", [60, 40, 10], [0, 0, 0])
+		"sculpture":
+			return add.call("box", "new", [12, 12, 60], [0, 0, 0])
 		"print":   # The large side is at the top, so the part needs support in this position.
 			return add.call("box", "new", [16, 16, 24], [0, 0, 0]) and add.call("box", "add", [60, 40, 6], [0, 0, 24])
 	return true
@@ -50,6 +53,8 @@ static func find(id: String, l: Object) -> Array:
 			return _holes(l)
 		"scan":
 			return _scan(l)
+		"sculpture":
+			return _sculpture(l)
 		"print":
 			return _print(l)
 	return []
@@ -137,6 +142,50 @@ static func _scan(l: Object) -> Array:
 	if s.tool == "scan_cylinder":
 		return [6, "Point to the side of the cylinder. Pull the trigger.", "trigger", []]
 	return l.start_tool(5, "scan_cylinder")
+
+static func _sculpture(l: Object) -> Array:
+	var ui: Node3D = l.ui
+	var clay: Object = ui.clay
+	if ui.active != 0:
+		return [1, "This lesson needs no sketch. Push %s to undo it." % l._key("X"), "X", ["undo"]]
+	var kept: Array = ui.state.get("sculptures", [])
+	if not clay.active:
+		if not kept.is_empty():
+			if l.did.has("cut"):
+				return [l.count() + 1]
+			return [maxi(l.step, 3), "The sculpture is not complete. Open the history. Push \"Edit\" in the row of the sculpture.", "trigger", ["history"]]
+		if ui.table.visible and ui._table_kind == "message":
+			return [2, "Push \"Ball of clay\".", "trigger", []]
+		return l.start_tool(1, "sculpture", "This rod needs a grip for the hand. ") if ui.part.tool == "select" else _other(l, 1)
+	var version := int(clay.state.get("version", 0))
+	if clay._stroke or clay._hold != null or clay.state.is_empty():   # The step changes after the movement.
+		return [l.step, l._text, l.key, l.tools]
+	if not l.did.has("clay"):
+		if not clay.can_undo:
+			return [3, "Move the ball of the pointer to the clay. Hold the trigger and move your hand to add clay.", "trigger", []]
+		l.did["clay"] = true
+	if not l.did.has("smooth"):
+		if clay.tool != "clay_smooth":
+			l.did["smooth_from"] = version
+			return l.start_tool(4, "clay_smooth", "The trigger adds clay, and %s removes it. " % l._key("A"))
+		if version == l.did["smooth_from"]:
+			return [4, "Hold the trigger and move along the surface. The surface becomes smooth.", "trigger", []]
+		l.did["smooth"] = true
+	if not l.did.has("cut"):
+		if ui.keypad.blocks():
+			l.did["cut_from"] = version
+			return [8, "Type the space around the rod, for example %s. Push OK." % ("0.01" if U.inches else "0.2"), "trigger", []]
+		if l.did.has("cut_from") and version > l.did["cut_from"]:
+			l.did["cut"] = true
+		else:
+			var rod: AABB = ui.part.bounds()
+			var b: AABB = clay.bounds()
+			if b.intersection(rod).size.z > 8.0 and b.has_point(Vector3(0, 0, (b.position.z + minf(b.end.z, rod.end.z)) * 0.5)):
+				return l.start_tool(7, "clay_subtract", "Now the clay gets a space for the rod. ")
+			if clay.tool != "clay_place":
+				return l.start_tool(5, "clay_place", "The clay must be around the rod. ")
+			return [6, "Hold the trigger. Move the clay down until the end of the rod is in it. Release the trigger.", "trigger", []]
+	return l.start_tool(9, "clay_done")
 
 static func _print(l: Object) -> Array:
 	var ui: Node3D = l.ui

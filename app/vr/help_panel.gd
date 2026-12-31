@@ -42,7 +42,7 @@ const ABOUT := ["OccuCAD: \u00a9 2026 the OccuCAD contributors. The license is t
 	"This app uses Open CASCADE Technology and the planegcs solver from FreeCAD. The GNU Lesser General Public License, version 2.1, applies to these libraries. You can change these libraries and build the app again.",
 	"Open CASCADE Technology: \u00a9 Open CASCADE SAS. planegcs: \u00a9 2011 Konstantinos Poulios, \u00a9 2014 Victor Titov.",
 	"This app uses Godot Engine: \u00a9 2014-present Godot Engine contributors, \u00a9 2007-2014 Juan Linietsky, Ariel Manzur.",
-	"This app also uses Eigen, Boost, JSON for Modern C++, Delabella, puff (zlib, © Mark Adler), earcut.hpp, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader with JsonCpp, AndroidX, Kotlin and libc++ from LLVM. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Point clouds use laz-perf, nanoflann, Alembic and Imath. Eigen source: https://gitlab.com/libeigen/eigen",
+	"This app also uses Eigen, Boost, JSON for Modern C++, Delabella, puff (zlib, © Mark Adler), earcut.hpp, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader with JsonCpp, AndroidX, Kotlin and libc++ from LLVM. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Sculptures use Manifold (Apache License 2.0). Point clouds use laz-perf, nanoflann, Alembic and Imath. Eigen source: https://gitlab.com/libeigen/eigen",
 	"Push Licenses to read all license texts."]
 const LICENSES := "res://licenses"
 const LINES := 24          # Lines on one page of a license.
@@ -82,7 +82,7 @@ func show_page() -> void:
 				y += 40
 			items.append({"id": "swap", "rect": Rect2(20, y + 10, 420, 56), "text": "Draw with the right hand" if left_handed else "Draw with the left hand", "bg": U.C_KEY})
 			items.append({"id": "labels", "rect": Rect2(460, y + 10, 420, 56), "text": "Hide the button labels" if labels else "Show the button labels", "bg": U.C_KEY})
-			items.append({"id": "lesson", "rect": Rect2(20, y + 76, 860, 56), "text": "Stop the lesson" if in_lesson else "Lessons: 2 to 4 minutes each", "bg": Color("4a3340") if in_lesson else Color("20734a")})
+			items.append({"id": "lesson", "rect": Rect2(20, y + 76, 860, 56), "text": "Stop the lesson" if in_lesson else "Lessons: 2 to 5 minutes each", "bg": Color("4a3340") if in_lesson else Color("20734a")})
 			items.append({"id": "units", "rect": Rect2(20, y + 142, 420, 56), "text": "Show sizes in millimetres" if inches else "Show sizes in inches", "bg": U.C_KEY})
 			items.append({"id": "times", "rect": Rect2(460, y + 142, 420, 56), "text": "Hide the frame times" if times else "Show the frame times", "bg": U.C_KEY})
 			y += 208

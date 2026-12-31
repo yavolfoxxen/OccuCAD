@@ -4,6 +4,7 @@
 extends "panel.gd"
 
 const Lessons := preload("lessons.gd")
+const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const PICTURE := Rect2(20, 74, 150, 186)
 
@@ -29,7 +30,7 @@ func start(which := "part") -> void:
 	if second:
 		before = _before
 		_before = {}
-	elif not ui.state.get("features", []).is_empty() or not ui.state.get("variables", []).is_empty() or not (ui.state.get("scan", {}) as Dictionary).is_empty():
+	elif not ui.state.get("features", []).is_empty() or not ui.state.get("sculptures", []).is_empty() or not ui.state.get("variables", []).is_empty() or not (ui.state.get("scan", {}) as Dictionary).is_empty():
 		var n: String = ui.part_name()
 		before = {"name": n, "dirty": ui._dirty or n == "", "path": ui._path(n + ".vrcad"), "copy": ""}
 		if before["dirty"]:   # Keep the changes in a file. Thus the part is safe also if the app stops.
@@ -67,7 +68,7 @@ func start(which := "part") -> void:
 func stop(back: bool) -> void:
 	if back and not _before.is_empty():
 		var b := _before
-		_close_scan()
+		_close_mode()
 		var from: Dictionary = ui._switch_start()
 		if ui.active != 0:
 			ui.exec({"cmd": "sketch.close"}, true)
@@ -119,15 +120,17 @@ func leave() -> void:
 		return
 	on = false
 	visible = false
-	_close_scan()
+	_close_mode()
 	tools = []
 	ui.wheel.set_marks(tools)
 	if str(_before.get("copy", "")) != "":
 		ui.toast("Your part before the lesson is in the Files panel: %s" % _before["copy"])
 	_before = {}
 
-## The user can always make the scan of the lesson again. Thus the app does not ask about its changes.
-func _close_scan() -> void:
+## The user can always make the scan or the clay of the lesson again. Thus the app does not ask about its changes.
+func _close_mode() -> void:
+	if id == "sculpture" and ui.clay.active:
+		ui.clay._stop()
 	if id == "scan" and ui.scan.active and ui.scan.file == ProjectSettings.globalize_path(Lessons.SCAN_FILE):
 		ui.scan._saved = true
 		ui.scan._drop_copy()
@@ -228,10 +231,11 @@ func _hole_sketch() -> Array:
 
 ## The instruction to start a tool: on the hand panel if it is there, or on the wheel.
 func start_tool(n: int, tool: String, before := "") -> Array:
-	var list: Array = ui.scan.suggestions() if ui.scan.active else ui.part.suggestions()
+	var mode: Object = ui._mode()
+	var list: Array = (mode if mode != null else ui.part).suggestions()
 	if list.has(tool):
 		return [n, before + "Push \"%s\" on the hand panel." % Actions.label(tool), "trigger", [tool]]
-	var way: Array = _way(ScanEditor.WHEEL_SCAN if ui.scan.active else Actions.WHEEL_PART, tool)
+	var way: Array = _way(SculptEditor.WHEEL if mode == ui.clay else ScanEditor.WHEEL_SCAN if mode != null else Actions.WHEEL_PART, tool)
 	return [n, before + "Hold %s. Move the hand to %s. Release %s." % [_key("B"), ", then to ".join(way.map(func(t: String) -> String: return "\"%s\"" % t)), _key("B")], "B", [tool]]
 
 ## The names of the wheel items that lead to a tool

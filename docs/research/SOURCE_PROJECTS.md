@@ -93,6 +93,16 @@ The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our
 
 **Note C: laz-perf.** `portable_endian.hpp` (Mathias Panzenböck) has no license text in this project. On Android, this file only includes the system file `endian.h`. Do not copy it into our own code. Old copies of laz-perf can have a different license, so use version 3.4.0.
 
+### Sculpt module
+
+This part goes into our library `liboccuclay.so` as static code. OpenCASCADE is not in this library.
+
+| Project | Version | License | Use | Duties |
+|---|---|---|---|---|
+| [Manifold](https://github.com/elalish/manifold) | 3.5.5 | Apache-2.0 | Joins, cuts and intersects triangles | Include `Apache-2.0.txt`. We do not change its files. |
+
+The ideas for the brushes come from Adobe Medium and Shapelab. We used no code from them.
+
 ## 4. Permitted, not in use
 
 | Project | License | Possible use |

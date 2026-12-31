@@ -17,6 +17,8 @@ app/main.gd            |                              |-- expr:    expressions a
 
 The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its own node and its own undo steps. [Point clouds](POINT_CLOUDS.md) describes it.
 
+The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its own node. [Sculptures](SCULPTING.md) describes it.
+
 ## Decisions
 
 | Decision | Reason |
@@ -28,7 +30,21 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 | planegcs and OpenCASCADE, not all of FreeCAD | The other FreeCAD code depends on Qt and Python. |
 | Commands are JSON data | One interface for the app, the tests and the random test |
 | Point clouds are not in the document | One undo step is a copy of the document, and a scan has millions of points. An error in the cloud library cannot change the CAD core. |
+| Sculptures are in the document | Without the clay, a part is not complete. All copies of the document share the data of a sculpture, so an undo step needs no more memory. |
 | One undo step is a copy of the document | A document is small. Solids are not in it, because the core can calculate them again. |
+
+## Digital clay
+
+| Decision | Reason |
+|---|---|
+| A grid of distances, not a mesh with triangles | The user can add clay, make a hole or join two shapes, and the surface is always closed. With triangles, long pulls make bad triangles, and a new shape needs a new mesh. A grid needs more memory for small details. |
+| Only blocks near the surface, with 16-bit values | The memory increases with the surface, not with the volume. |
+| A block does not change after it is made | A stroke makes new blocks. Thus an undo step keeps only the old blocks. |
+| One thread for each sculpture | The display never waits for the clay. |
+| Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
+| The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
+| Manifold for the combination, not OpenCASCADE | OpenCASCADE is much too slow for 100 000 faces. Manifold always gives a closed surface. |
+| Manifold is only in the library of the sculptures | Its license is Apache-2.0. OpenCASCADE has the LGPL 2.1 only. See [LICENSE_RULES.md](research/LICENSE_RULES.md). |
 
 ## Calculation of the solids
 

@@ -5,6 +5,9 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Gear" makes an external or an internal gear from the module and the number of teeth. The table shows the pitch diameter, and adds a second gear that fits (#248). An older app cannot open a part that has it.
+- "Sculpture" makes organic shapes from digital clay, with brushes such as "Clay", "Smooth clay", "Move clay" and "Crease". It starts with a ball or with a copy of a solid, and it is an object in the part. An older app cannot open such a part.
+- "Final part" shows the solids and the sculptures together: joined, cut or intersected. STL, 3MF, OBJ, PLY and GLB files contain this result. The objects stay separate in the part, and the edges of the solids stay exact.
+- On the wheel, "Ring" is now in the group "More" of "Solid", together with "Sculpture".
 - "Trim" can remove a part of an ellipse (#244).
 - "Chamfer" can have two sizes, or a size and an angle. The purple key on the number pad changes the type. An arrow on each face shows its size, and "Change the two faces" exchanges them. You can say "chamfer two by three" (#242). An older app cannot open a part that has it.
 - "Point pattern" copies features to each point and each circle center of a sketch (#243). An older app cannot open a part that has it.
@@ -22,6 +25,8 @@ The newest version is first. No version has had a test in a headset.
 - An older app cannot open a part that has inclined sides or a loft of this type.
 - Correction: a constraint that does not agree with the others could make a line extremely long, and the app could not open the saved part again. Now it gives an error.
 - Correction: rarely, a pad from selected areas of a sketch was not correct where two curves almost touch.
+- "Lessons" has five short lessons: a first part, holes and fillets, a scan, a sculpture, and a file for a 3D printer. Each one needs 2 to 5 minutes. Each step shows the correct button. Your part stays safe.
+- The names of the buttons on the panel of the second hand are larger. Long names have two lines.
 
 ## 0.8.0 (2026-12-31)
 
