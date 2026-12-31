@@ -1203,6 +1203,32 @@ static void scaleSolids() {   // Changes the size of a solid (#245), and its wei
         ok(s, {{"cmd", "solid.set"}, {"body", a}, {"material", ""}, {"density", 0}}); look = s.state()["solids"][std::to_string(a)]; CHECK(!look.contains("material") && !look.contains("density")); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["solids"][std::to_string(a)]["density"] == 1.24);
     }
 }
+static void examineFit() {   // Overlaps and small gaps (#236)
+    auto add = [](Session& s, json c, std::array<double, 3> at) { c["cmd"] = "feature.add"; c["op"] = "new"; const int b = ok(s, c)["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"dx", std::to_string(at[0])}, {"dy", std::to_string(at[1])}, {"dz", std::to_string(at[2])}}); return b; };
+    auto box = [&](Session& s, const char* x, const char* y, const char* z, std::array<double, 3> at) { return add(s, {{"type", "box"}, {"x", x}, {"y", y}, {"z", z}}, at); };
+    auto fit = [](Session& s, json c) { CHECK(s.wait()->errors.empty()); c["cmd"] = "fit.start"; ok(s, c); json r; for (int i = 0; i < 6000; ++i) { r = ok(s, {{"cmd", "fit.state"}}); if (!r["running"].get<bool>()) break; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } CHECK(r["running"] == false && r["done"] == r["total"]); return r["pairs"]; };
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    const double pi = std::acos(-1.0);
+    {   // An overlap, a touch, a small gap and a large gap. The box is 20 x 20 x 10 on z = 0.
+        Session s; const int a = box(s, "20", "20", "10", {0, 0, 0}), b = box(s, "20", "20", "10", {18, 0, 0}), t = box(s, "20", "20", "10", {0, 0, 10}), g = box(s, "20", "20", "10", {0, 20.15, 0}), h = box(s, "5", "5", "5", {100, 0, 0}); (void)h;
+        json p = fit(s, json::object()); CHECK(p.size() == 1); CHECK(p[0]["a"] == a && p[0]["b"] == b && p[0]["kind"] == "overlap"); NEAR(p[0]["volume"].get<double>(), 400, 1e-6); NEAR(p[0]["at"][0].get<double>(), 9, 1e-6);
+        auto v = s.fitTriangles(0); CHECK(v.size() >= 9 * 12); for (size_t i = 0; i < v.size(); i += 3) CHECK(v[i] > 7.99 && v[i] < 10.01);
+        p = fit(s, {{"bodies", {a, t}}}); CHECK(p.empty());   // Solids that only touch are not an overlap.
+        p = fit(s, {{"bodies", {a, g}}, {"gap", "0.2"}}); CHECK(p.size() == 1 && p[0]["kind"] == "gap"); NEAR(p[0]["gap"].get<double>(), 0.15, 1e-6); v = s.fitTriangles(0); double area = 0; for (size_t i = 0; i + 8 < v.size(); i += 9) { gp_Vec q(v[i + 3] - v[i], v[i + 4] - v[i + 1], v[i + 5] - v[i + 2]), w(v[i + 6] - v[i], v[i + 7] - v[i + 1], v[i + 8] - v[i + 2]); area += q.Crossed(w).Magnitude() / 2; } NEAR(area, 400, 12);
+        CHECK(fit(s, {{"bodies", {a, g}}, {"gap", 0.1}}).empty()); p = fit(s, {{"bodies", {a, t}}, {"gap", 0.2}}); CHECK(p.size() == 1 && p[0]["kind"] == "gap" && p[0]["gap"] == 0);
+        ok(s, {{"cmd", "solid.set"}, {"body", b}, {"hidden", true}}); CHECK(fit(s, json::object()).empty()); const json was = s.state(); fit(s, json::object()); CHECK(s.state() == was);   // It does not change the part.
+        refuse(s, {{"cmd", "fit.start"}, {"bodies", {a}}}, "two solids"); refuse(s, {{"cmd", "fit.start"}, {"bodies", {a, 999}}}, "does not exist"); refuse(s, {{"cmd", "fit.start"}, {"gap", "-1"}}, "0 to 100"); refuse(s, {{"cmd", "fit.start"}, {"gap", "no_name"}}, "");
+    }
+    {   // A pin in a hole. The same radius is a touch, a larger pin is an overlap, and a smaller pin has a gap. Then a solid that is fully in a different solid.
+        Session s; const int a = box(s, "20", "20", "10", {0, 0, 0}); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"through", true}, {"reversed", true}, {"body", a}}); { auto r = s.wait(); if (std::fabs(volume(r->bodies.at(a).shape) - (4000 - 250 * pi)) > 0.01) std::printf("  volume %g\n", volume(r->bodies.at(a).shape)); }
+        const int c = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "10"}, {"op", "new"}})["feature"]; CHECK(fit(s, json::object()).empty());
+        ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"radius", "5.05"}}); json p = fit(s, json::object()); CHECK(p.size() == 1); if (p.size() == 1) NEAR(p[0]["volume"].get<double>(), pi * 10 * (5.05 * 5.05 - 25), 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"radius", "4.9"}}); CHECK(fit(s, {{"gap", 0.09}}).empty()); p = fit(s, {{"gap", 0.12}}); CHECK(p.size() == 1); if (p.size() == 1) { NEAR(p[0]["gap"].get<double>(), 0.1, 1e-4); double low = 1e9, high = -1e9; auto v = s.fitTriangles(0); for (size_t i = 2; i < v.size(); i += 3) { low = std::min<double>(low, v[i]); high = std::max<double>(high, v[i]); } CHECK(low < 0.5 && high > 9.5); }
+        const int in = add(s, {{"type", "sphere"}, {"radius", "1"}}, {0, 0, 5}); p = fit(s, {{"bodies", {c, in}}}); CHECK(p.size() == 1); if (p.size() == 1) NEAR(p[0]["volume"].get<double>(), 4 * pi / 3, 1e-4);
+        ok(s, {{"cmd", "fit.start"}, {"gap", 1}}); ok(s, {{"cmd", "fit.stop"}}); ok(s, {{"cmd", "fit.start"}}); ok(s, {{"cmd", "fit.stop"}, {"clear", true}}); CHECK(ok(s, {{"cmd", "fit.state"}})["pairs"].empty()); ok(s, {{"cmd", "fit.start"}});   // The session can end while the thread operates.
+    }
+}
 static void cutLines() {   // The lines where the sketch plane cuts a solid (#237)
     auto body = [](Session& s, json c) { c["cmd"] = "feature.add"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
     auto type = [](Session& s, int k, const char* t) { s.wait(); int n = 0; const json q = sk(s, k); for (auto& g : q["geos"]) n += g["type"] == t; return n; };
@@ -2685,7 +2711,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},

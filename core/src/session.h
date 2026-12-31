@@ -3,6 +3,7 @@
 #pragma once
 #include "expr.h"
 #include "formats.h"
+#include "fit.h"
 #include "kernel.h"
 #include "nlohmann/json.hpp"
 #include <array>
@@ -98,6 +99,7 @@ public:
     // Finds the edge that is nearest to a ray. "angle" is the largest distance, divided by the distance from the start of the ray.
     struct RayHit { int edge = 0; Vec3 p; double angle = 0; };
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
+    std::vector<float> fitTriangles(int pair) const { return fit_.triangles(pair); }   // For "fit.state": x y z for each corner
     MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
     struct Undo { Document doc; int active; std::string liveKey; std::string name; };   // name: what the step changed
@@ -126,6 +128,7 @@ private:
     bool group_ = false, groupUsed_ = false;
     std::vector<Undo> groupRedo_;          // For group.cancel: the Redo steps, the open sketch and the view at group.begin
     int groupActive_ = 0, groupView_ = 0;
+    FitCheck fit_;                         // "Examine fit". It has its own thread.
     // Worker thread
     std::thread worker_;
     std::mutex m_;
