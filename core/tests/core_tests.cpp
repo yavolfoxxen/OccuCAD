@@ -1664,6 +1664,15 @@ static void references() {   // Issue 229
     int d = ok(s, con("distance", item(l[0], 1), item(l[1], 2), ""))["constraint"]; json z = sk(s, k); CHECK(z["dof"] == 0); CHECK(z["redundant"].empty()); NEAR(conOf(s, k, d)["value"], 50, 1e-9); CHECK(conOf(s, k, d)["reference"] == true); CHECK(conOf(s, k, d)["expr"] == "");
     int ang = ok(s, con("angle", item(l[0]), item(l[1]), ""))["constraint"]; const double corner = conOf(s, k, ang)["value"]; CHECK(std::fabs(corner - 90) < 1e-6 || std::fabs(corner - 270) < 1e-6);
     setVar(s, "w", "9"); NEAR(conOf(s, k, d)["value"], 41, 1e-9); setVar(s, "w", "30");
+    for (auto* e : {"50", "60"}) { json c = con("distance", item(l[0], 1), item(l[1], 2), e); c["or_reference"] = true; json r = ok(s, c); CHECK(r["reference"] == true); NEAR(conOf(s, k, r["constraint"])["value"], 50, 1e-9); ok(s, {{"cmd", "undo"}}); }
+    {   // An angle has the value that the user sees, for each direction of the lines. It can control the sketch again.
+        for (int turn = 0; turn < 8; ++turn) {
+            Session q; int n = ok(q, {{"cmd", "sketch.begin"}})["sketch"]; const double x = 20 * std::cos(PI / 3), y = 20 * std::sin(PI / 3); auto line = [&](double a, double b, double c, double d, bool f) { json p = f ? json{{c, d}, {a, b}} : json{{a, b}, {c, d}}; return ok(q, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", p}})["ids"][0]; };
+            json a = line(1, 0, 20, 0, turn & 1), b = line(x / 9, y / 9, x, y, turn & 2); if (turn & 4) std::swap(a, b); int g = ok(q, con("angle", item(a), item(b), ""))["constraint"]; NEAR(conOf(q, n, g)["value"], 60, 1e-9); const int dof = sk(q, n)["dof"];
+            ok(q, {{"cmd", "sketch.reference"}, {"constraint", g}, {"on", false}}); const json z = conOf(q, n, g); CHECK(z["reference"] == false); const double v = z["value"]; CHECK(std::fabs(v - 60) < 1e-6 || (std::fabs(v - 120) < 1e-6 && z["expr"].get<std::string>().rfind("180 - (60", 0) == 0));
+            const json p = pointOf(q, n, a, 1), w = pointOf(q, n, b, 2); NEAR(p[0].get<double>() + w[0].get<double>(), pointOf(q, n, a, 1)[0].get<double>() + pointOf(q, n, b, 2)[0].get<double>(), 1e-9); CHECK(sk(q, n)["dof"] == dof - 1);
+        }
+    }
     // A name, and its use
     err(s, {{"cmd", "sketch.name_size"}, {"constraint", h}, {"name", "x"}}); err(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "w"}}); err(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "1a"}});
     ok(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "diag"}}); err(s, {{"cmd", "var.set"}, {"name", "diag"}, {"expr", "3"}}); err(s, {{"cmd", "var.rename"}, {"name", "w"}, {"new_name", "diag"}});

@@ -74,8 +74,8 @@ func side_view() -> void:
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
-	if a.size() == 2 and a[0] == "--shots":
-		shots = a[1]
+	if "--shots" in a:
+		shots = a[a.find("--shots") + 1]
 		root.size = Vector2i(1280, 960)
 		cam = Camera3D.new()
 		cam.fov = 78
@@ -84,6 +84,11 @@ func run() -> void:
 	make()
 	if cam != null:
 		cam.make_current()
+	if "--only" in a:   # One part of the test, for example "--only sketch_corners"
+		await call(a[a.find("--only") + 1])
+		print("%d checks, %d failures" % [count, fails])
+		quit(1 if fails > 0 else 0)
+		return
 	cad.exec({"cmd": "var.set", "name": "width", "expr": "60"})
 	# A plate of width x 40, by hand.
 	ui.action("new_sketch")
@@ -549,7 +554,7 @@ func run() -> void:
 	ui.action("make_variable")
 	check(ui._toast.contains("Select one dimension"), "a name needs a dimension: " + ui._toast)
 	ui.sketch.selection.assign([{"constraint": int(cons("distance")[0]["id"])}])
-	check(ui.sketch.suggestions() == ["make_variable", "delete"], "the hand panel for a dimension: %s" % [ui.sketch.suggestions()])
+	check(ui.sketch.suggestions() == ["make_variable", "reference", "delete"], "the hand panel for a dimension: %s" % [ui.sketch.suggestions()])
 	ui.action("make_variable")
 	type("used_name")
 	check(ui.keypad.visible and ui.sketch._variable("used_name") == "7" and ui._toast.contains("in use"), "a name in use does not change that variable: " + ui._toast)
@@ -676,6 +681,7 @@ func run() -> void:
 	await sketch_copies()
 	await sketch_areas()
 	await sketch_corners()
+	await reference_sizes()
 	await snap_to_solid()
 	await lesson()
 	await marker()
@@ -967,6 +973,61 @@ func sketch_corners() -> void:
 	sk._select(sk.view.lines.keys())
 	check(not sk.suggestions().has("corner"), "a round corner is not a corner")
 	check(Actions.phrases(true)["fillet"] == "corner" and Actions.phrases(false)["fillet"] == "fillet", "\"Fillet\" operates in a sketch too")
+
+## A dimension that only shows its value (issue 229).
+func reference_sizes() -> void:
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	var sk: RefCounted = ui.sketch
+	var l: Array = ui.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [30, 40]]})["ids"]
+	var pick := func(id: int) -> void: sk.selection.assign([{"constraint": id}])
+	for i: int in 2:
+		ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": l[i], "pos": 0}, "expr": ["30", "40"][i]})
+	# A size that the sketch has already
+	sk.selection.assign([{"geo": l[0], "pos": 1}, {"geo": l[1], "pos": 2}])
+	ui.sketch._ask_dimension(sk.selection.duplicate())
+	check(ui.keypad.text == "50", "the pad shows the present distance: %s" % ui.keypad.text)
+	ui.keypad.key("ok")
+	frames()
+	var refs := func() -> Array: return st()["sketches"].values()[0]["constraints"].filter(func(k: Dictionary) -> bool: return k["reference"])
+	check(refs.call().size() == 1 and absf(refs.call()[0]["value"] - 50.0) < 1e-6 and not ui._toast_bad, "the app adds a reference: %s" % ui._toast)
+	var text := func(id: int) -> String: return sk.view.tags.filter(func(t: Dictionary) -> bool: return t["id"] == id)[0]["text"]
+	var id: int = refs.call()[0]["id"]
+	check(text.call(id) == "(50)", "a reference has parentheses: %s" % text.call(id))
+	sk.edit_constraint(id)
+	check(not ui.keypad.blocks(), "a reference has no pad")
+	pick.call(id)
+	check(sk.suggestions() == ["make_variable", "reference", "delete"], "the hand panel for a reference: %s" % [sk.suggestions()])
+	ui.action("make_variable")
+	type("diag")
+	check(text.call(id) == "(diag = 50)", "a reference with a name: %s" % text.call(id))
+	await shot("reference")
+	check(ui._names().is_empty() and ui.state["sizes"].size() == 1, "this sketch cannot use its own result")
+	# A dimension becomes a reference, and back
+	var d: int = st()["sketches"].values()[0]["constraints"].filter(func(k: Dictionary) -> bool: return k["expr"] == "40")[0]["id"]
+	pick.call(d)
+	ui.action("reference")
+	frames()
+	check(refs.call().size() == 2 and text.call(d) == "(40)", "the dimension is a reference: %s" % ui._toast)
+	pick.call(d)
+	ui.action("reference")
+	frames()
+	check(refs.call().size() == 1 and text.call(d) == "40", "the dimension controls the sketch again: %s %d %s %s" % [text.call(d), refs.call().size(), ui._toast, sk.selection])
+	# With selected elements
+	sk.selection.clear()
+	sk._select([l[2]])
+	ui.action("reference")
+	check(refs.call().size() == 2, "a reference for the selected line")
+	ui.action("finish_sketch")
+	frames()
+	check(ui._names().size() == 1, "a feature can use the name")
+	ui.action("variables")
+	await shot("reference_table")
+	ui.table.visible = false
+	ui.exec({"cmd": "feature.add", "type": "pad", "sketch": int(st()["sketches"].keys()[0]), "length": "diag/10"})
+	await solid("a pad with the length of a reference")
+	check(absf(volume() - 30 * 40 * 5) < 0.1, "the pad uses the size: %f %s %s" % [volume(), errors, ui._toast])
 
 func sketch_areas() -> void:
 	cad.exec({"cmd": "new"})

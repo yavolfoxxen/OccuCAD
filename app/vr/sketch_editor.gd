@@ -543,6 +543,7 @@ func suggestions() -> Array[String]:
 	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
 	if not _dimension_selected().is_empty():
 		out.append("make_variable")
+		out.append("reference")
 	out.append("delete")
 	return out
 
@@ -596,6 +597,8 @@ func action(t: String) -> void:
 				ui.toast("Select one text first.", true)
 			else:
 				_ask_text(view.texts[g]["text"], _change_text.bind(g))
+		"reference":
+			_reference()
 		"construction":
 			var g := _geos()
 			if not g.is_empty():
@@ -650,7 +653,7 @@ func _ask_text(words: String, done: Callable) -> void:
 ## The constraint that sets the height of the letters, or {}.
 func _height_of(geo: int) -> Dictionary:
 	for k: Dictionary in view.data.get("constraints", []):
-		if k["type"] == "distance" and int(k["a"]["geo"]) == geo and view.formula(k)["kind"] == "height":
+		if k["type"] == "distance" and not k.get("reference", false) and int(k["a"]["geo"]) == geo and view.formula(k)["kind"] == "height":
 			return k
 	return {}
 
@@ -891,7 +894,7 @@ func _line(r: Dictionary) -> PackedVector2Array:
 	return view.lines[int(r["geo"])]
 
 ## start is the value in the number pad. Without it, the pad shows the present size.
-func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0) -> void:
+func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0, reference: bool = false) -> void:
 	var cmd := {"cmd": "sketch.constrain", "type": "distance", "a": r[0]}
 	var value := 0.0
 	var title := "Distance"
@@ -929,9 +932,18 @@ func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0) -> voi
 			cmd["b"] = r[1]
 			var l := _line(r[1])
 			value = absf((view.point_of(r[0]) as Vector2 - l[0]).cross((l[1] - l[0]).normalized()))
+	if reference:
+		cmd["reference"] = true
+		if ui.exec(cmd).get("ok", false):
+			ui.toast("The size is a reference. It shows the result.")
+		selection.clear()
+		_dirty = true
+		return
 	var done := func(e: String) -> void:
 		cmd["expr"] = SketchView.INNER + e + ")" if inner else e
-		ui.exec(cmd)
+		cmd["or_reference"] = true
+		if ui.exec(cmd).get("reference", false):
+			ui.toast("The sketch already sets this size. The app shows it as a reference, in parentheses.")
 	if start > 0.0:
 		value = start
 	if optional:
@@ -961,9 +973,26 @@ func _ask_ellipse(geo: int, optional: bool) -> void:
 	selection.clear()
 	_dirty = true
 
+## Changes a dimension to a reference, or back. With selected elements, adds a reference for them.
+func _reference() -> void:
+	var k := _dimension_selected()
+	if k.is_empty():
+		var r := fit("dimension")
+		if r.is_empty() or letter(r[0]) == "E" or view.texts.has(int(r[0]["geo"])):
+			ui.toast("Select a dimension, a line, a circle or two elements first.", true)
+		else:
+			_ask_dimension(r, false, 0.0, true)
+		return
+	var on: bool = not k.get("reference", false)
+	if ui.exec({"cmd": "sketch.reference", "constraint": k["id"], "on": on}).get("ok", false):
+		ui.toast("The size is a reference. It shows the result." if on else "The size controls the sketch again.")
+
 func edit_constraint(cid: int) -> bool:
 	for k: Dictionary in view.data.get("constraints", []):
 		if int(k["id"]) == cid and k["type"] in SketchView.DIMS:
+			if k.get("reference", false):
+				ui.toast("This size is a result. To change it, select it and push \"Reference\".")
+				return true
 			var form := view.formula(k)
 			var e: String = form["value"]
 			if _variable(e) != null:   # The dimension has a name: a new value changes the variable, so all sizes with it follow.
@@ -999,18 +1028,21 @@ func name_dimension(start: String = "") -> void:
 		return
 	var cid := int(k["id"])
 	var form := view.formula(k)
-	var e: String = form["value"]
-	var old: bool = _variable(e) != null
+	var result: bool = k.get("reference", false)
+	var e: String = str(k.get("name", "")) if result else str(form["value"])
+	var old: bool = e != "" if result else _variable(e) != null
 	var first: String = start if start != "" else e if old else ui._free_variable("angle" if k["type"] == "angle" else "size")
-	ui.ask("New name for %s" % e if old else "Name for the dimension %s" % e, first, func(n: String) -> void:
+	ui.ask("New name for %s" % e if old else "Name for the dimension %s" % (U.num(float(k["value"])) if result else e), first, func(n: String) -> void:
 		if n == e:
 			return
-		if _variable(n) != null:
+		if _variable(n) != null or ui.state.get("sizes", []).any(func(s: Dictionary) -> bool: return s["name"] == n):
 			name_dimension(n)
 			ui.toast("The name %s is in use. Type a different name." % n, true)
 			return
 		var ok: bool
-		if old:
+		if result:
+			ok = ui.exec({"cmd": "sketch.name_size", "constraint": cid, "name": n}).get("ok", false)
+		elif old:
 			ok = ui.exec({"cmd": "var.rename", "name": e, "new_name": n}).get("ok", false)
 		else:
 			ui.exec({"cmd": "group.begin", "name": "Name a dimension"}, true)
@@ -1018,7 +1050,7 @@ func name_dimension(start: String = "") -> void:
 				and ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": form["pre"] + n + form["post"]}).get("ok", false)
 			ui.exec({"cmd": "group.end"}, true)
 		if ok:
-			ui.toast("The name is %s. Other sizes can use it." % n)
+			ui.toast("The name is %s. Later sketches and features can use it." % n if result else "The name is %s. Other sizes can use it." % n)
 			selection.clear()
 			_dirty = true, "", Callable(), true)
 

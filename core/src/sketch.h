@@ -81,6 +81,7 @@ struct Sketch {
     std::vector<Constraint> cons;
     int nextId = 1;
 
+    std::string control(Constraint& k) const;   // The expression that makes a reference control its size of now. Can exchange a and b.
     void measureReferences();             // Calculates the value of each reference dimension from the geometry.
     int addPoint(V2 p);
     int addLine(V2 a, V2 b);

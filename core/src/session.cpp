@@ -1566,6 +1566,9 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (const Geometry *g = s.geo(ref(c, "a").geo), *h = s.geo(ref(c, "b").geo); g && h && g->type != Geo::Line && h->type != Geo::Line && g->type != Geo::Point && h->type != Geo::Point
                 && std::hypot(g->v[0] - h->v[0], g->v[1] - h->v[1]) > 1e-6) bad("This constraint cannot use the selected geometry");
         int id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
+        if (const bool known = r.ok ? r.redundant.size() > oldRedundant : !r.conflicting.empty(); known && dim && flag(c, "or_reference")) {   // The sketch controls this size already.
+            s = *old; id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c")); s.cons.back().reference = true; r = s.solve(v); out["reference"] = true;
+        }
         if (!r.ok) bad(r.error);
         if (r.redundant.size() > oldRedundant) bad("The sketch already has this constraint");
         now = r;
@@ -1578,7 +1581,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || (it->expr.empty() && !it->reference)) bad("Select a dimension");
         if (const bool on = flag(c, "on"); on != it->reference) {
-            it->reference = on; it->expr.clear(); if (!on) { it->name.clear(); char b[40]; std::snprintf(b, sizeof b, "%.12g", it->value); it->expr = b; }
+            it->reference = on; it->expr.clear(); if (!on) { it->name.clear(); it->expr = s.control(*it); }
             SolveResult r = s.solve(v); if (!r.ok) bad(r.error); if (!on && r.redundant.size() > oldRedundant) bad("The sketch already has this constraint"); now = r;
         }
     } else if (op == "name_size") {

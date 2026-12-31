@@ -80,6 +80,7 @@ func _ready() -> void:
 	(get_node("Icons") as MeshInstance3D).material_override.albedo_texture = _atlas.get_texture()
 
 const C_MARK := Color("c9d6e6")
+const C_REFERENCE := Color("8fa3b8")   # A dimension that only shows its value
 const ENDED: Array[String] = ["line", "arc", "spline"]   # The curves with two ends
 const ABC: Array[String] = ["a", "b", "c"]
 # The two triangles of an icon, and their positions in the icon picture.
@@ -370,7 +371,7 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 		if not dim and not t in ICONS:   # No mark, for example for two points that touch.
 			continue
 		var id := int(k["id"])
-		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else C_MARK)
+		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else C_REFERENCE if k.get("reference", false) else C_MARK)
 		var m: Mark = _marks.get(id)
 		if m == null or m.w != w or m.c != c or m.k != k or _stale(m):
 			m = _new_mark(k, id, t, dim, w, c)
@@ -481,6 +482,8 @@ func _dimension_text(k: Dictionary, t: String) -> String:
 		txt = "R " + txt
 	elif t == "diameter":
 		txt = "Dia " + txt
+	if k.get("reference", false):
+		return "(%s)" % txt if str(k.get("name", "")) == "" else "(%s = %s)" % [k["name"], txt]
 	if e != "" and not e.is_valid_float():
 		txt += "  (%s)" % e
 	return txt
