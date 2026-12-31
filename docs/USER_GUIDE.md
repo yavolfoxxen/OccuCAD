@@ -82,23 +82,29 @@ Before the first point, move the thumbstick left or right to change between simi
 | Item | Tools |
 |---|---|
 | New sketch | Select a plane or a flat face |
-| Add | Pad, Revolve, Sweep, Loft |
+| Add | Pad, Revolve, Sweep, Helix, Loft |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
-| Edges | Fillet, Chamfer, Shell |
+| Edges | Fillet, Thread, Chamfer, Shell, Draft |
 | Combine | Join, Subtract, Keep common |
-| Copy | Mirror, Round pattern, Line pattern |
-| Data | Variables, History, Files, Sketch at distance, Edit sketch, Delete, Help. In "View": Section view, Magnifier, Fit view, True size, Real room. |
+| Copy | Mirror, Round pattern, Path pattern, Line pattern |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
 - **Add, cut or new solid:** Pad, Revolve, Sweep, Loft and all solids have this selection when there is a solid. Move the thumbstick up or down before you accept the shape. Red shows a cut. If you put a box, a cylinder or a cone that cuts on a top face, it goes down into the solid. The row "Operation" in the table of the feature changes this later.
+- **The solid that changes:** if a shape touches more than one solid, the feature shows an error. Open the table of the feature in the history. Push the button in the row "Solid that it changes", and select the solid.
 - **Hole:** move the thumbstick up or down for plain, counterbore or countersink.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
+- **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
+- **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
+- **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
 - **Subtract:** the first solid stays. The app removes the second solid from it.
 - **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
 - **Sketch at distance:** select a base plane. Then type the distance.
+- **Sketch at angle:** select a base plane or a flat face. Select the line that the plane turns about. This is an axis or a straight edge. Then type the angle. You can change the angle in the history.
+- **Sketch through points:** select three corners of a solid.
 
 ## Measure
 
@@ -137,11 +143,13 @@ Push "Magnifier" on the hand panel. A round field around the pointer shows the a
 ## Change a finished feature
 
 1. Stop the tool with B.
-2. Select a face of a pad, a pocket, a fillet or a chamfer. An arrow shows the size.
+2. Select a flat face, a round face, a fillet or a chamfer. An arrow shows the size that moves this face.
 3. Point to the arrow. Hold the trigger and pull. The solid changes while you pull.
 4. Release the trigger.
 
 The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
+
+The arrow of a face can change a size of the feature, a dimension in its sketch, or a variable. The text at the arrow shows which one. If a variable controls the face, all sizes with this variable change. If no size controls the face, add a dimension to the sketch first. Then a face of a pad or a pocket shows the arrow of the length.
 
 To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
 
@@ -150,6 +158,12 @@ You can also change all other features from the model:
 1. Stop the tool with B.
 2. Select a face or an edge. The hand panel shows the name of the feature that made it.
 3. Push "Edit sizes", "Edit sketch", "Hide feature" or "Delete" on the hand panel.
+
+To add or remove an edge of a finished fillet or chamfer:
+
+1. Select a face of the feature. Push "Change edges" on the hand panel. For a shell, a draft or a thread, push "Change faces". The table of the feature has the same button.
+2. The model shows the solid before the feature. The elements in use have a color. Pull the trigger on an element to add or remove it.
+3. Push A. To stop without a change, push B.
 
 To select an item that is behind other items, point to it and move the thumbstick left or right. The text shows the position, for example "2 of 5". Pull the trigger to select the item. If you move the pointer away, the nearest item comes back. This also operates in tools that ask for faces, edges or solids.
 
@@ -251,6 +265,7 @@ Push "History" on the hand panel. The list shows each feature of the part.
 - "Up" and "Down" change the sequence.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
+- The row "New features go here" is the marker. Push "Up" or "Down" to move it. The model shows only the features above the marker, and a new feature goes there. Push "To the end" to show all features again. In the table of a feature, "Later features" moves the marker to that feature.
 - When you point to a row, the model shows this feature in pink.
 - If you selected a face or an edge in the model, the row of its feature is blue.
 - A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it. The hand panel tells you how many features have an error.
@@ -263,7 +278,7 @@ The list shows a picture and the date of each part. The newest part is first. Se
 
 | Button | Function |
 |---|---|
-| More | Renames, copies or deletes the file. The app asks before it deletes a file. |
+| More | Renames, copies or deletes the file. A scan has no copy function. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file |
 | Make STL | Makes a file for a 3D printer. It contains all solids. |
 | Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
@@ -279,6 +294,23 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 `adb pull /sdcard/Android/data/io.github.occucad/files/parts`
 
 **CAUTION: If you remove the app, the headset also removes your parts. Copy them to a PC first.** An update of the app keeps the parts.
+
+## Scans
+
+A scan is a point cloud from a 3D scanner, from photographs or from an aerial survey. The app can open `.ply`, `.pcd`, `.xyz`, `.pts`, `.las` and `.laz` files, and the files from COLMAP and Meshroom. See [Point clouds](POINT_CLOUDS.md) for the full list and the limits.
+
+1. Copy the file to the folder of the parts on the headset. See [Files](#files).
+2. Open the Files panel. Select the scan. The app hides the part while the scan is open.
+3. Push "Clean" on the hand panel. The app selects bad points and shows them in red. Examine them. In an aerial survey, these points can be trees.
+4. Push "Delete points". X brings them back.
+5. To select points with your hand, hold the trigger and move the sphere. Move the thumbstick up or down to change its size. Push A to remove points from the selection.
+6. To measure, select the points of a hole or a pin, and push "Fit cylinder". "Make variable" gives the diameter to your part.
+7. Push "Save scan". The app makes a new file and does not change the original.
+8. Push "Close scan". The part comes back.
+
+If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
+
+While a scan is open, the wheel, the spoken words, X and Y are for the scan. [The list of tools](TOOLS.md#tools-for-a-scan) has all scan tools.
 
 ## If something is wrong
 

@@ -3,13 +3,17 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRep_Builder.hxx>
 #include <OSD_ThreadPool.hxx>
+#include <TopExp.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Trsf.hxx>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <numeric>
 #include <set>
 #ifdef __linux__
 #include <sys/resource.h>
@@ -167,8 +171,8 @@ Document documentFromJson(const json& j) {
         Feature f; f.id = o.at("id"); f.type = o.at("type"); f.name = o.at("name"); f.suppressed = o.at("off"); f.p = o.at("p");
         if (!kNames.count(f.type)) bad("Unknown feature: " + f.type);
         if (!f.p.is_object() || (f.p.contains("now") && !f.p["now"].is_object())) bad("The file is damaged");
-        if (f.p.contains("face_sig") && !f.p.contains("frame")) bad("The file is damaged");
-        if (f.p.contains("frame")) try { fromFrame(f.p["frame"]); } catch (...) { bad("The file is damaged"); }
+        if ((f.p.contains("face_sig") || f.p.contains("edge_sig") || f.p.contains("corners")) && !f.p.contains("frame") && !f.p.contains("start")) bad("The file is damaged");
+        for (auto* k : {"frame", "start"}) if (f.p.contains(k)) try { fromFrame(f.p[k]); } catch (...) { bad("The file is damaged"); }
         if (f.type == "sketch") f.sketch = std::make_shared<Sketch>(sketchFrom(o.at("sketch")));
         d.features.push_back(f);
     }
@@ -493,6 +497,23 @@ static int madeBy(const Result& r, int body, const Item& i) {
     return 0;
 }
 
+// The same result as madeBy for each face of a body. One search through the history does all faces.
+static std::vector<int> facesMadeBy(const Result& r, int body) {
+    const TopoDS_Shape& s = r.bodies.at(body).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    std::vector<int> out(m.Extent(), 0), open(m.Extent()); std::iota(open.begin(), open.end(), 1);
+    auto all = [&](int id) { for (int i : open) out[i - 1] = id; open.clear(); };
+    for (size_t n = r.steps.size(); n-- > 0 && !open.empty();) {
+        auto& [id, now] = r.steps[n]; auto a = now.find(body); if (a == now.end()) break;
+        if (n == 0) { all(id); break; }
+        auto& before = r.steps[n - 1].second; auto b = before.find(body); if (b == before.end()) { all(id); break; }
+        if (b->second.IsSame(a->second)) continue;
+        const std::vector<bool> had = hadItems(b->second, s, open, true); std::vector<int> rest;
+        for (size_t k = 0; k < open.size(); ++k) if (had[k]) rest.push_back(open[k]); else out[open[k] - 1] = id;
+        open = std::move(rest);
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------- Session
 Session::Session() { worker_ = std::thread([this] { loop(); }); }
 Session::~Session() { { std::lock_guard<std::mutex> l(m_); stop_ = true; ++newest_; } cv_.notify_all(); worker_.join(); }
@@ -564,12 +585,12 @@ json Session::exec(const json& c) {
             r["ok"] = true; return r;
         }
         if (view_ && cmd != "new" && cmd != "load") {   // The numbers of faces and edges are for an earlier solid. Thus only the feature itself can change.
-            static const std::set<std::string> look = {"eval", "save", "face_info", "edge_info", "measure", "measure_between", "feature.handle", "face.handle", "group.begin", "group.end"};
+            static const std::set<std::string> look = {"eval", "save", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle", "group.begin", "group.end"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -746,6 +767,10 @@ json Session::dispatch(const json& c) {
         FaceInfo f = faceInfo(it->second.shape, num(c, "face"));
         json radius = itemInfo(it->second.shape, {num(c, "face"), 0}).radius;
         return {{"feature", madeBy(*r, it->first, {num(c, "face"), 0})}, {"radius", radius}, {"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
+    }
+    if (cmd == "face_features") {
+        auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
+        return {{"features", facesMadeBy(*r, it->first)}};
     }
     if (cmd == "edge_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
@@ -1052,14 +1077,70 @@ json Session::featureCmd(const std::string& op, const json& c) {
     bad("Unknown command: feature." + op);
 }
 
-json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
+json sketchHead(const SketchShown& s) {
+    const gp_Ax3& a = s.plane;
+    return {{"closed", s.closed}, {"origin", jv(a.Location().XYZ())}, {"xdir", jv(a.XDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())}, {"dof", s.dof}, {"conflicts", s.conflicts}, {"redundant", s.redundant}};
+}
+json geoState(const Geometry& g, bool free) {
+    json l = json::array(), p = json::array(); for (V2 k : g.polyline()) l.push_back(jp(k));
+    auto add = [&](int pos) { p.push_back({{"pos", pos}, {"p", jp(g.at(pos))}}); };
+    if (g.type == Geo::Point) add(Start); else if (g.type == Geo::Line) { add(Start); add(End); } else if (g.type == Geo::Circle) add(Center);
+    else if (g.type == Geo::Arc || g.type == Geo::Ellipse) { add(Start); add(End); add(Center); }
+    else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
+    json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", free}, {"line", l}, {"points", p}};
+    if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
+    return o;
+}
+// These are the fields that geoState reads. If geoState reads a new field, add it here.
+bool sameGeo(const Geometry& a, const Geometry& b) {
+    if (a.id != b.id || a.type != b.type || a.construction != b.construction || a.pts.size() != b.pts.size()) return false;
+    for (int i = 0; i < 5; ++i) if (a.v[i] != b.v[i]) return false;
+    for (size_t i = 0; i < a.pts.size(); ++i) if (a.pts[i].x != b.pts[i].x || a.pts[i].y != b.pts[i].y) return false;
+    for (int i = 0; i < 2; ++i) if (a.tan[i].x != b.tan[i].x || a.tan[i].y != b.tan[i].y) return false;
+    return a.pace == b.pace;
+}
+json conState(const Constraint& k) { return {{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}}; }
+bool sameCon(const Constraint& a, const Constraint& b) {
+    auto ref = [](Ref x, Ref y) { return x.geo == y.geo && x.pos == y.pos; };
+    return a.id == b.id && a.type == b.type && ref(a.a, b.a) && ref(a.b, b.b) && ref(a.c, b.c) && a.expr == b.expr && a.value == b.value;
+}
+// True if the sketch has no curves, or if a curve has an end that touches no other curve. Then sketchFace cannot make a shape,
+// and the slow test is not necessary. This is the usual condition while the user draws. connect() in kernel.cpp uses the same ends.
+static bool openEnd(const Sketch& s) {
+    struct Tip { V2 p; int geo; }; std::vector<Tip> ends; bool any = false;
+    for (auto& g : s.geos) {
+        if (g.construction || g.type == Geo::Point) continue;
+        any = true; if (g.type == Geo::Circle || g.type == Geo::Ellipse || (g.type == Geo::Spline && g.pts.empty())) continue;
+        V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
+        if (std::hypot(p.x - q.x, p.y - q.y) < 1e-5) continue;
+        ends.push_back({p, g.id}); ends.push_back({q, g.id});
+    }
+    if (!any) return true;
+    const double far = 2e-4;   // connect() joins ends that are nearer than 1e-4.
+    std::sort(ends.begin(), ends.end(), [](const Tip& a, const Tip& b) { return a.p.x < b.p.x; });
+    for (size_t i = 0; i < ends.size(); ++i) {
+        bool found = false;
+        for (size_t k = i; k-- > 0 && ends[i].p.x - ends[k].p.x <= far && !found;) found = ends[k].geo != ends[i].geo && std::hypot(ends[i].p.x - ends[k].p.x, ends[i].p.y - ends[k].p.y) <= far;
+        for (size_t k = i + 1; k < ends.size() && ends[k].p.x - ends[i].p.x <= far && !found; ++k) found = ends[k].geo != ends[i].geo && std::hypot(ends[i].p.x - ends[k].p.x, ends[i].p.y - ends[k].p.y) <= far;
+        if (!found) return true;
+    }
+    return false;
+}
+// True if the two sketches give the same shape. Then the result of the test for a closed shape is the same.
+static bool sameCurves(const Sketch& a, const Sketch& b) {
+    if (a.geos.size() != b.geos.size()) return false;
+    for (size_t i = 0; i < a.geos.size(); ++i) if (!sameGeo(a.geos[i], b.geos[i])) return false;
+    // connect() uses these constraints to select the curve that continues at a point with more than two curves.
+    auto joins = [](const Sketch& s) { std::vector<std::array<int, 4>> v; for (auto& k : s.cons) if (k.type == Con::Coincident || k.type == Con::Tangent) v.push_back({k.a.geo, k.a.pos, k.b.geo, k.b.pos}); return v; };
+    return joins(a) == joins(b);
+}
+json Session::state(std::map<int, SketchShown>* sketches) {
     absorb();
     auto r = result(); json vs = json::array(), fs = json::array(), ss = json::object(), bs = json::array();
     std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e);
     for (auto& x : doc_.vars) vs.push_back({{"name", x.name}, {"expr", x.expr}, {"value", v.count(x.name) ? v[x.name] : 0.0}});
     for (auto& [id, b] : r->bodies) bs.push_back(id);
     std::map<int, gp_Ax3> planes; std::map<int, Shown> kept;
-    auto same = [](const gp_Ax3& a, const gp_Ax3& b) { return a.Location().XYZ().IsEqual(b.Location().XYZ(), 0) && a.Direction().XYZ().IsEqual(b.Direction().XYZ(), 0) && a.XDirection().XYZ().IsEqual(b.XDirection().XYZ(), 0); };
     for (auto& f : doc_.features) {
         json o = f.p; for (auto* k : {"edge_sigs", "frame", "face_sig", "now", "start", "edge_sig", "corners", "points", "neutral_sig"}) o.erase(k); if (f.p.contains("face_sigs")) { o["face_count"] = f.p["face_sigs"].size(); o.erase("face_sigs"); } if (o.erase("to_sig")) o["to_face"] = true; if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
         o.erase("auto_body"); if (!num(o, "body") && f.p.contains("now") && num(f.p["now"], "body")) o["body"] = f.p["now"]["body"];
@@ -1070,29 +1151,19 @@ json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
         bool face = f.p.contains("face_sig") && !(pad && !pad->p.contains("to_sig"));   // Only the worker knows the plane of such a sketch.
         static const std::map<int, TopoDS_Shape> none;
         if (face || f.p.contains("edge_sig") || f.p.contains("corners")) a = planes[f.id] = r->planes.count(f.id) ? r->planes.at(f.id) : fromFrame(f.p.at(f.p.contains("start") ? "start" : "frame"));
-        else try { a = sketchPlane(doc_, f, v, planes, none, now); planes[f.id] = a; } catch (const KernelError&) {}
+        else try { a = sketchPlane(doc_, f, v, planes, none, now); planes[f.id] = a; } catch (...) {}
         Shown& w = kept[f.id] = std::move(shown_[f.id]);
-        const bool test = w.tested != f.sketch && !(dragging_ && w.tested);
-        const bool old = w.sketch == f.sketch && !test;
-        w.sketch = f.sketch;
-        if (test) { w.tested = f.sketch; try { sketchFace(*f.sketch, basePlane("XY")); w.closed = true; } catch (const KernelError&) { w.closed = false; } }
-        if (old && w.out && same(w.plane, a)) { if (sketches) (*sketches)[f.id] = w.out; else ss[std::to_string(f.id)] = *w.out; continue; }
-        const SolveResult& q = solved(f, v); json gs = json::array(), cs = json::array();
-        for (auto& g : f.sketch->geos) {
-            json l = json::array(), p = json::array(); for (V2 k : g.polyline()) l.push_back(jp(k));
-            auto add = [&](int pos) { p.push_back({{"pos", pos}, {"p", jp(g.at(pos))}}); };
-            if (g.type == Geo::Point) add(Start); else if (g.type == Geo::Line) { add(Start); add(End); } else if (g.type == Geo::Circle) add(Center);
-            else if (g.type == Geo::Arc || g.type == Geo::Ellipse) { add(Start); add(End); add(Center); }
-            else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
-            json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", std::count(q.freeGeos.begin(), q.freeGeos.end(), g.id) > 0}, {"line", l}, {"points", p}};
-            if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
-            gs.push_back(o);
+        if (w.tested != f.sketch && !(dragging_ && w.tested)) {
+            const bool same = w.tested && sameCurves(*w.tested, *f.sketch); w.tested = f.sketch;
+            if (same) {} else if (openEnd(*f.sketch)) w.closed = false;
+            else try { sketchFace(*f.sketch, basePlane("XY")); w.closed = true; } catch (const KernelError&) { w.closed = false; }
         }
-        for (auto& k : f.sketch->cons) cs.push_back({{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}});
-        w.plane = a;
-        w.out = std::make_shared<const json>(json{{"closed", w.closed}, {"origin", jv(a.Location().XYZ())}, {"xdir", jv(a.XDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())},
-            {"dof", q.dof}, {"conflicts", q.conflicting}, {"redundant", q.redundant}, {"geos", std::move(gs)}, {"constraints", std::move(cs)}});
-        if (sketches) (*sketches)[f.id] = w.out; else ss[std::to_string(f.id)] = *w.out;
+        const SolveResult& q = solved(f, v); SketchShown x{f.sketch, a, w.closed, q.dof, q.conflicting, q.redundant, q.freeGeos};
+        if (sketches) { (*sketches)[f.id] = std::move(x); continue; }   // The caller makes its data only for the curves that changed.
+        json all = sketchHead(x), gs = json::array(), cs = json::array();
+        for (auto& g : f.sketch->geos) gs.push_back(geoState(g, std::count(x.free.begin(), x.free.end(), g.id) > 0));
+        for (auto& k : f.sketch->cons) cs.push_back(conState(k));
+        all["geos"] = std::move(gs); all["constraints"] = std::move(cs); ss[std::to_string(f.id)] = std::move(all);
     }
     shown_ = std::move(kept);
     return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
@@ -1123,6 +1194,7 @@ int Session::pickEdge(int body, Vec3 p, double radius) {
     }
     return id;
 }
+MeshHit Session::pickRay(int body, Vec3 o, Vec3 d) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() ? MeshHit() : rayMesh(*it->second.mesh, o, d); }
 Session::RayHit Session::pickEdgeRay(int body, Vec3 o, Vec3 dir, double angle) {
     RayHit h; h.angle = angle;
     auto r = result(); auto it = r->bodies.find(body); if (it == r->bodies.end()) return h;

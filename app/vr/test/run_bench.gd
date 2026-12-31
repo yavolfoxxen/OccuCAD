@@ -67,14 +67,15 @@ func run() -> void:
 		cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [p, p + Vector2(3, 0)]})
 	var id: int = cad.get_state()["active_sketch"]
 	var t := Time.get_ticks_usec()
+	var done := [false]
+	cad.connect("model_changed", func(_r: Dictionary) -> void: done[0] = true)
 	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": id, "length": "10"})
-	done = false
-	while not done or ui.part.bodies.is_empty():
+	while not done[0] or ui.part.bodies.is_empty():
 		await process_frame
 	var b: int = ui.part.bodies.keys()[0]
 	ui.sync()
 	side_view()
-	print("Plate with 100 holes: %d triangles. Ready after %.0f ms." % [ui.part.bodies[b]["tri"].get_faces().size() / 3, (Time.get_ticks_usec() - t) / 1000.0])
+	print("Plate with 100 holes: %d triangles. Ready after %.0f ms." % [cad.face_triangles(b, 0).size() / 3, (Time.get_ticks_usec() - t) / 1000.0])
 	bench("new solid: meshes", 5, func(_i: int) -> void: ui.part.load_bodies([b]))
 	t = Time.get_ticks_usec()
 	aim3(Vector3(60, 1, 10))

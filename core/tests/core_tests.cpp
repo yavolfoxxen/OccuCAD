@@ -3,6 +3,15 @@
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <TopExp_Explorer.hxx>
 #include "spline.h"
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
+#include <filesystem>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
+#include "spline.h"
+#include <TopExp_Explorer.hxx>
+#include <random>
+#include <set>
 #include <array>
 #include <filesystem>
 #include <random>
@@ -672,6 +681,9 @@ static void handles() {   // The arrow of a feature, and the feature of a face
     CHECK(ok(s, {{"cmd", "edge_info"}, {"body", p}, {"edge", edgeAt(s, p, {0, 10, 10})}})["feature"] == p);
     ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "11"}, {"live", true}}); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "12"}, {"live", true}}); s.wait(); noErrors(s); CHECK(faceAt(s, p, {0, 0, 1}, 12)); ok(s, {{"cmd", "undo"}}); s.wait(); CHECK(faceAt(s, p, {0, 0, 1}, 10));
     err(s, {{"cmd", "feature.handle"}, {"feature", q}}); ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"through", true}}); s.wait(); err(s, {{"cmd", "feature.handle"}, {"feature", c}}); err(s, {{"cmd", "feature.handle"}, {"feature", 999}});
+    auto all = ok(s, {{"cmd", "face_features"}, {"body", p}})["features"]; CHECK(all.size() >= 7); std::set<int> kinds;   // One command gives the same features as face_info for each face.
+    for (size_t i = 0; i < all.size(); ++i) { CHECK(all[i] == ok(s, {{"cmd", "face_info"}, {"body", p}, {"face", (int)i + 1}})["feature"]); kinds.insert(all[i].get<int>()); }
+    CHECK(kinds.size() >= 3); err(s, {{"cmd", "face_features"}, {"body", 99}});
 }
 static void refs() {   // Snap results make constraints.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
@@ -707,6 +719,41 @@ static void editing() {
         int h = ok(z, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", q2}, {"diameter", "4"}, {"through", true}, {"head_diameter", "8"}, {"head_depth", "3"}})["feature"]; NEAR(vol(z), 16000 - 2 * PI * (4 * 7 + 16 * 3), 1e-3); ok(z, {{"cmd", "feature.edit"}, {"feature", h}, {"countersink", true}}); NEAR(vol(z), 16000 - 2 * PI * (4 * 7 + (16 + 8 + 4.0)), 1e-3); noErrors(z); }
     ok(b, {{"cmd", "group.begin"}}); ok(b, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "1"}}); ok(b, {{"cmd", "var.set"}, {"name", "b"}, {"expr", "2"}}); ok(b, {{"cmd", "group.end"}}); ok(b, {{"cmd", "undo"}}); CHECK(b.state()["variables"].empty()); CHECK(b.state()["features"].size() == 3);
 }
+static void meshes() {   // The triangles of each solid must make a closed surface with the correct volume.
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {60, 40}}}});
+    for (int i = 0; i < 24; ++i) ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{6 + 9.5 * (i % 6), 6 + 9 * (i / 6)}, {8.5 + 9.5 * (i % 6) + 0.2 * (i % 3), 6 + 9 * (i / 6)}}}});
+    int plate = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"];
+    int ball = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "30"}, {"at", {200, 0, 0}}, {"op", "new"}})["feature"];
+    int ring = ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"radius", "40"}, {"radius2", "8"}, {"at", {0, 200, 0}}, {"op", "new"}})["feature"];
+    int cone = ok(s, {{"cmd", "feature.add"}, {"type", "cone"}, {"radius", "10"}, {"radius2", "0"}, {"height", "30"}, {"at", {0, -200, 0}}, {"op", "new"}})["feature"];
+    ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3"}, {"height", "80"}, {"at", {200, 0, -40}}, {"body", ball}, {"op", "cut"}}); noErrors(s);
+    // Curved shapes: an ellipse, a spline, a revolved arc, and fillets on them.
+    k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {30, 0}, {0, 15}}}}); ok(s, {{"cmd", "sketch.close"}});
+    int oval = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}, {"op", "new"}})["feature"]; noErrors(s);
+    k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{300, 0}, {320, 10}, {340, -5}, {350, 20}, {310, 30}, {300, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+    int wave = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "12"}, {"op", "new"}})["feature"]; noErrors(s);
+    k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{60, 0}, {70, 0}, {60, 5}}}}); ok(s, {{"cmd", "sketch.close"}});
+    int turn = ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"angle", "200"}, {"op", "new"}})["feature"]; noErrors(s);
+    for (int id : {plate, ball, ring, cone, oval, wave, turn}) {
+        auto b = s.wait()->bodies.at(id); TriMesh t = weldedMesh(b.shape, 0.05); std::map<std::pair<int, int>, int> e; double v = 0; int open = 0;
+        for (size_t i = 0; i < t.tri.size(); i += 3) { const Vec3 &p = t.pos[t.tri[i]], &q = t.pos[t.tri[i + 1]], &r = t.pos[t.tri[i + 2]]; v += (p.x * (q.y * r.z - q.z * r.y) + p.y * (q.z * r.x - q.x * r.z) + p.z * (q.x * r.y - q.y * r.x)) / 6; for (int n = 0; n < 3; ++n) e[{t.tri[i + n], t.tri[i + (n + 1) % 3]}]++; }
+        for (auto& [n, c] : e) if (c != 1 || !e.count({n.second, n.first})) ++open;
+        CHECK(open == 0); double w = volume(b.shape); NEAR(v, w, w * 0.01);
+        const Mesh& m = *b.mesh; CHECK(m.pos.size() == m.nrm.size()); CHECK(m.tri.size() == 3 * m.triFace.size()); bool unit = true;   // The mesh for the display
+        for (size_t i = 0; i + 2 < m.nrm.size(); i += 3) unit &= std::fabs(std::hypot(m.nrm[i], m.nrm[i + 1], m.nrm[i + 2]) - 1) < 1e-3;
+        CHECK(unit);
+        // The tree of boxes must give the same triangle as a search through all triangles.
+        Mesh all = m; all.bvh.nodes.assign(1, Bvh::Node{{-1e9f, -1e9f, -1e9f}, {1e9f, 1e9f, 1e9f}, 0, (int)m.triFace.size(), 0}); std::mt19937 rnd(id); int hits = 0, bad = 0;
+        auto num = [&] { return (double)(rnd() % 2001) / 1000 - 1; }; Bnd_Box box; BRepBndLib::Add(b.shape, box); gp_XYZ mid = (box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2; double far = std::sqrt(box.SquareExtent());
+        for (int i = 0; i < 400; ++i) {
+            Vec3 o{mid.X() + num() * far, mid.Y() + num() * far, mid.Z() + num() * far}, d{mid.X() + num() * far / 3 - o.x, mid.Y() + num() * far / 3 - o.y, mid.Z() + num() * far / 3 - o.z};
+            if (i % 5 == 0) d = {i % 2 ? 1.0 : 0.0, i % 3 ? 0.0 : 1.0, i % 10 ? 0.0 : -1.0};
+            MeshHit x = rayMesh(m, o, d), y = rayMesh(all, o, d); hits += x.tri >= 0;
+            bad += (x.tri < 0) != (y.tri < 0) || (x.tri >= 0 && std::fabs(x.t - y.t) > 1e-9);
+        }
+        CHECK(bad == 0); CHECK(hits > 10);
+    }
+}
 static void groups() {   // The solver divides a sketch into groups. The result must be the same as for one group.
     std::mt19937 r(7); auto n = [&](int k) { return (int)(r() % k); }; int solved = 0, conflicts = 0, worse = 0;
     for (int t = 0; t < 300; ++t) {
@@ -729,6 +776,25 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+static void closedTest() {   // state() must give the same value of "closed" as sketchFace.
+    std::mt19937 r(3); auto n = [&](int k) { return (int)(r() % k); }; int closed = 0, open = 0;
+    for (int t = 0; t < 150; ++t) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; std::vector<std::array<double, 2>> p;
+        for (int i = 0, m = 3 + n(4); i < m; ++i) p.push_back({n(8) * 10.0 + 100 * (t % 2), n(8) * 10.0});
+        auto same = [&] {
+            std::map<int, SketchShown> m; s.state(&m); bool want = true; try { sketchFace(*m[k].sketch, basePlane("XY")); } catch (const KernelError&) { want = false; }
+            CHECK(m[k].closed == want); (want ? closed : open)++;
+        };
+        for (size_t i = 0; i + 1 < p.size(); ++i) { s.exec({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {p[i], p[i + 1]}}}); same(); }
+        if (n(3)) { s.exec({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {p.back(), p[0]}}}); same(); }
+        if (n(2)) { s.exec({{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{300 + n(5), 0}, {310, 0}}}}); same(); }
+        if (n(2)) { s.exec({{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{400, 0}, {420 + n(9), 20}}}}); same(); }
+        if (n(3) == 0) { auto g = sk(s, k)["geos"]; s.exec({{"cmd", "sketch.construction"}, {"ids", {g[n((int)g.size())]["id"]}}, {"on", true}}); same(); }
+        if (n(3) == 0) { auto g = sk(s, k)["geos"]; s.exec({{"cmd", "sketch.delete"}, {"ids", {g[n((int)g.size())]["id"]}}}); same(); }
+        s.exec({{"cmd", "undo"}}); same(); s.exec({{"cmd", "redo"}}); same();
+    }
+    std::printf("  %d closed, %d open\n", closed, open); CHECK(closed > 20 && open > 100);
+}
 static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
     double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
@@ -744,7 +810,12 @@ static void cache() {   // state() keeps the data of sketches that did not chang
     ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", last}, {"pos", 0}}}, {"expr", "w"}});
     auto len = [&] { auto q = sk(s, k)["geos"][2]["points"]; return std::hypot(q[0]["p"][0].get<double>() - q[1]["p"][0].get<double>(), q[0]["p"][1].get<double>() - q[1]["p"][1].get<double>()); };
     NEAR(len(), 9, 1e-6); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "11"}}); NEAR(len(), 11, 1e-6); ok(s, {{"cmd", "undo"}}); NEAR(len(), 9, 1e-6);
-    std::map<int, std::shared_ptr<const json>> a, b; s.state(&a); s.state(&b); CHECK(a.size() == 1 && a[k] == b[k]); CHECK(*a[k] == sk(s, k));
+    std::map<int, SketchShown> a, b; s.state(&a); CHECK(s.state(&b)["sketches"].empty()); CHECK(a.size() == 1 && a[k].sketch == b[k].sketch);
+    json all = sk(s, k), g = json::array(), c = json::array();   // The parts must give the same data as the complete state.
+    for (auto& x : a[k].sketch->geos) g.push_back(geoState(x, std::count(a[k].free.begin(), a[k].free.end(), x.id) > 0));
+    for (auto& x : a[k].sketch->cons) c.push_back(conState(x));
+    CHECK(all["geos"] == g); CHECK(all["constraints"] == c); json head = sketchHead(a[k]); for (auto& [n, x] : head.items()) CHECK(all[n] == x); CHECK(all.size() == head.size() + 2);
+    Geometry u = a[k].sketch->geos[0], w = u; CHECK(sameGeo(u, w)); w.v[0] += 1; CHECK(!sameGeo(u, w)); w = u; w.construction = true; CHECK(!sameGeo(u, w));
 }
 static void largeChanges() {   // Issue 68: a line keeps its direction when only the value of a dimension changes.
     Session s; for (auto [n, e] : {std::pair{"w", "60"}, {"t", "6"}, {"h", "w*2/3"}}) ok(s, {{"cmd", "var.set"}, {"name", n}, {"expr", e}});
@@ -772,6 +843,46 @@ static void largeChanges() {   // Issue 68: a line keeps its direction when only
     // A signed distance that changes its sign must turn the line.
     Sketch x; int c = x.addLine({0, 0}, {10, 0}); x.addConstraint(Con::Coincident, {c, Start}, {kAxisX, Start}); x.addConstraint(Con::Horizontal, {c, Edge}); x.addConstraint(Con::DistanceX, {c, Edge}, {}, {}, "a");
     CHECK(x.solve({{"a", -30}}).ok); NEAR(x.geo(c)->v[2], -30, 1e-6);
+}
+static void tightSweeps() {   // A path that turns too tightly for the profile gives an error, not a solid that cuts itself.
+    auto run = [](json profile, std::vector<json> path) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; profile["cmd"] = "sketch.add"; ok(s, profile);
+        int p = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; json last;
+        for (auto& c : path) { c["cmd"] = "sketch.add"; if (!last.is_null()) c["refs"] = {{{"geo", last}, {"pos", 2}, {"kind", 1}}, nullptr}; last = ok(s, c)["ids"][0]; }
+        ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"sketch", k}, {"path", p}}); auto r = s.wait(); return r->errors.empty() ? vol(s) : -1.0;
+    };
+    auto circle = [](double r) { return json{{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", std::to_string(r)}}; };
+    auto rect = [](double a, double b) { return json{{"kind", "rect"}, {"points", {{a, -1}, {b, 1}}}}; };
+    auto line = [](double a, double b, double c, double d) { return json{{"kind", "line"}, {"points", {{a, b}, {c, d}}}}; };
+    const double h = 3 * std::sqrt(0.5); const json arc = {{"kind", "arc3"}, {"points", {{0, 0}, {3 - h, h}, {3, 3}}}};
+    NEAR(run(circle(2.9), {arc}), PI * 2.9 * 2.9 * 3 * PI / 2, 1e-3); NEAR(run(circle(6), {arc}), -1, 0);
+    NEAR(run(rect(-9, 1), {arc}), 20 * 7 * PI / 2, 1e-3); NEAR(run(rect(-1, 9), {arc}), -1, 0);   // Only the inner side has a limit.
+    NEAR(run(circle(5), {line(0, 0, 0, 20), line(0, 20, 12, 20), line(12, 20, 12, 0)}), PI * 25 * 52, 1e-3); NEAR(run(circle(5), {line(0, 0, 0, 20), line(0, 20, 6, 20), line(6, 20, 6, 0)}), -1, 0);
+}
+static void openPocket() {   // The open face of a shell is the bottom of a pocket. The hollow space must open there, with the same result each time.
+    for (int i = 0; i < 8; ++i) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {26, 36}}}}); int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "19.5"}})["feature"];
+        int q = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 19.5)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "4.5"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", q}, {"length", "6.5"}});
+        const double before = vol(s); NEAR(before, 26 * 36 * 19.5 - PI * 20.25 * 6.5, 1e-3); ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", b}, {"faces", {faceAt(s, b, {0, 0, 1}, 13)}}, {"thickness", "2.6"}});
+        noErrors(s); NEAR(vol(s), before - (20.8 * 30.8 * 14.3 - PI * 7.1 * 7.1 * 3.9), 1e-3); int shells = 0; for (TopExp_Explorer e(s.wait()->bodies.at(b).shape, TopAbs_SHELL); e.More(); e.Next()) ++shells; CHECK(shells == 1);
+    }
+}
+static void largeRadius() {   // A fillet or a chamfer that is too large gives an error, not a solid that cuts itself.
+    auto rims = [](Session& s, double r, double h, const char* type, const char* size) {
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", std::to_string(r)}, {"height", std::to_string(h)}})["feature"]; auto& x = s.wait()->bodies.at(b).shape; std::vector<int> e; for (int i = 1; i <= 3; ++i) if (edgeSig(x, i).length > 2 * PI * r - 1e-3) e.push_back(i);
+        CHECK(e.size() == 2); ok(s, {{"cmd", "feature.add"}, {"type", type}, {"body", b}, {"edges", e}, {"radius", size}}); return s.wait()->errors.empty() ? vol(s) : -1.0;
+    };
+    { Session s; NEAR(rims(s, 7, 12.5, "chamfer", "2"), PI * 49 * 8.5 + 2 * PI * 2 / 3 * (49 + 35 + 25), 1e-3); }
+    { Session s; NEAR(rims(s, 7, 12.5, "chamfer", "9"), -1, 0); }
+    { Session s; NEAR(rims(s, 12, 11.5, "chamfer", "7"), -1, 0); }
+    { Session s; NEAR(rims(s, 19.5, 13, "fillet", "10"), -1, 0); }
+    // This fillet stopped the program. "scripts/patches/occt-empty-curve.patch" corrects OpenCASCADE.
+    Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "13"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "14.5"}, {"height", "34.5"}, {"at", {5, -17, 5}}, {"op", "add"}});
+    const double v = vol(s); int e = edgeAt(s, b, {0, -20, 0}); CHECK(e); ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {e}}, {"radius", "5"}}); auto r = s.wait(); if (r->errors.empty()) CHECK(vol(s) < v); else NEAR(vol(s), v, 1e-6);
+    // The same for "occt-empty-shape.patch"
+    Session z; int k = ok(z, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(z, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {16, 34}}}}); int p = ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10.5"}})["feature"];
+    ok(z, {{"cmd", "feature.add"}, {"type", "polar"}, {"axis", "Z"}, {"count", "3"}, {"source", p}}); for (int x : {5, 22}) ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"height", "21"}, {"radius", "34/6"}, {"at", {x, x == 5 ? 14 : 10, -3}}, {"op", "cut"}});
+    const double w = vol(z); for (int i = 1; i <= 6; ++i) { ok(z, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", p}, {"edges", {i}}, {"radius", "1.75"}}); CHECK(std::fabs(vol(z) - w) < 0.1 * w); ok(z, {{"cmd", "undo"}}); }
 }
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
@@ -802,7 +913,14 @@ static void damaged() {
     }
     std::printf("  %zu places, %d files opened\n", places.size(), opened); std::remove(path.c_str());
 }
-int main() {
+// Lines that go to a point and back again have an area of zero. This stopped the app.
+static void noArea() {
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const double e = 7.62939453e-6, h = e / 2;
+    for (auto& p : std::vector<json>{{{45, -30}, {-35, -10}}, {{-35, -10}, {45, -30}}, {{5, -20}, {-35, -10}}, {{-35, -10}, {-35 - e, -10}}}) ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", p}});
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{5, -20}, {-35 - e, -10}, {-35 - h, -10}, {-35 - e, -10}, {5, -20}}}});
+    s.state(); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; CHECK(s.wait()->errors.count(p));
+}
+int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
         {"expressions", expressions},
@@ -826,7 +944,9 @@ int main() {
         {"handles", handles},
         {"refs", refs},
         {"editing", editing},
+        {"meshes", meshes},
         {"groups", groups},
+        {"closed", closedTest},
         {"cache", cache},
         {"splines", splines},
         {"ellipses", ellipses},
@@ -834,8 +954,16 @@ int main() {
         {"shapes", shapes},
         {"damaged", damaged},
         {"large changes", largeChanges},
+        {"meshes", meshes},
+        {"along a path", along},
+        {"change edges", changeEdges},
+        {"marker", marker},
+        {"no area", noArea},
+        {"tight sweeps", tightSweeps},
+        {"large radius", largeRadius},
+        {"open pocket", openPocket},
         {"speed", speed},
     };
-    for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
+    for (auto& [name, f] : t) { if (n > 1 && std::string(args[1]) != name) continue; std::printf("%s\n", name); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
