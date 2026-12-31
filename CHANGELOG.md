@@ -15,6 +15,7 @@ The newest version is first. No version has had a test in a headset.
   - "Hole" with a pocket or a slot for a nut, and holes for heat-set inserts (#235).
   - "Place" puts a solid on a different solid: face on face, hole on hole. The solid follows when a size changes (#230).
   - "Split" divides a solid with a plane, a flat face, or the lines of a sketch. It makes two solids, or keeps one side (#231).
+  - "Cut lines" copies the lines where the sketch plane cuts a solid. They follow the solid (#237).
 - Correction: rarely, the join of coplanar faces also changed an edge of an adjacent face, and the solid was not correct after that.
 - Correction: a sweep that gives an open shell shows an error. Before, it made a solid that is not correct.
 
