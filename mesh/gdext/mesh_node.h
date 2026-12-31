@@ -20,7 +20,8 @@ private:
     Dictionary run(const String& cmd, const Dictionary& c);
     occumesh::Edge edge(const Dictionary& c) const;
     occumesh::Mesh mesh_, before_;                      // before_: the mesh at the start of a movement
-    occumesh::Selection sel_;
+    occumesh::Selection sel_, keptSel_;
+    occumesh::Mesh kept_;                               // The mesh before the preview of a tool
     std::unique_ptr<occumesh::Mover> mover_;
     std::vector<occumesh::V> along_;                    // The directions for a movement along the normals
     occumesh::V middle_, normal_;                       // Of the selection, at the start of a movement

@@ -6,6 +6,7 @@ extends RefCounted
 ## ["a", x,y,r, start degrees, end degrees] arc, ["d", x,y] point.
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
+const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const LIST := {
 	# Sketch: draw
 	"line": {"label": "Line", "icon": [["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]]},
@@ -69,6 +70,7 @@ const LIST := {
 	"cylinder": {"label": "Cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2]]},
 	"sphere": {"label": "Sphere", "icon": [["c", 4,4,3.2], ["l", 0.8,4, 2.4,4.9, 5.6,4.9, 7.2,4]]},
 	"cone": {"label": "Cone", "icon": [["l", 4,0.8, 1.2,6], ["l", 4,0.8, 6.8,6], ["l", 1.2,6, 2.6,7.2, 5.4,7.2, 6.8,6, 5.4,5, 2.6,5, 1.2,6]]},
+	"edit_mesh": {"label": "Mesh", "icon": [["l", 1,6.4, 2.6,1.6, 6.4,2.4, 7,6.8, 1,6.4], ["l", 1,6.4, 6.4,2.4], ["l", 2.6,1.6, 7,6.8], ["d", 1,6.4], ["d", 2.6,1.6], ["d", 6.4,2.4], ["d", 7,6.8]]},
 	"sculpture": {"label": "Sculpture", "icon": [["a", 3,4.6,2.4, 40,330], ["a", 5.4,3.6,1.6, 180,470], ["l", 4.6,7, 7.4,4.8], ["d", 2.4,4]]},
 	"final_part": {"label": "Final part", "icon": [["l", 0.8,3.4, 4.2,3.4, 4.2,6.8, 0.8,6.8, 0.8,3.4], ["a", 5,3.2,2.2, 170,440], ["l", 5.6,6.2, 6.4,7, 7.6,5.4]]},
 	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
@@ -172,7 +174,7 @@ const WHEEL_PART := [
 	"new_sketch",
 	["Add", "pad", [["Pad", "pad", ["pad", "wall", "rib"]], "revolve", "sweep", "helix", "loft"]],
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
-	["Solid", "box", ["box", "cylinder", "sphere", "cone", ["More", "torus", ["torus", "sculpture"]]]],
+	["Solid", "box", ["box", "cylinder", "sphere", "cone", ["More", "torus", ["torus", "edit_mesh", "sculpture", ""]]]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", ""]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "", "supports", "", "fit_check", ""]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
@@ -181,7 +183,7 @@ const WHEEL_PART := [
 
 ## The tools of the scan mode are in their own file.
 static func _entry(id: String) -> Dictionary:
-	return LIST[id] if LIST.has(id) else ScanEditor.LIST[id] if ScanEditor.LIST.has(id) else SculptEditor.LIST.get(id, {})
+	return LIST[id] if LIST.has(id) else ScanEditor.LIST[id] if ScanEditor.LIST.has(id) else SculptEditor.LIST[id] if SculptEditor.LIST.has(id) else MeshEditor.LIST.get(id, {})
 
 static func label(id: String) -> String:
 	return _entry(id).get("label", id)
@@ -319,6 +321,10 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"draw a spline": "spline",
 	"torus": "torus",
 	"clay": "sculpture",
+	"edit mesh": "edit_mesh",
+	"new mesh": "edit_mesh",
+	"edit points": "edit_mesh",
+	"polygon editing": "edit_mesh",
 	"sculpt": "sculpture",
 	"new sculpture": "sculpture",
 	"make a sculpture": "sculpture",

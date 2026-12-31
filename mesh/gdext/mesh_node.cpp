@@ -25,9 +25,9 @@ occumesh::Mesh meshOf(const Dictionary& d) {
 }
 Kind kindOf(const String& k) { if (k == "point") return Kind::Point; if (k == "edge") return Kind::Edge; if (k == "face") return Kind::Face; throw occumesh::Error("The type must be point, edge or face"); }
 const char* nameOf(Kind k) { return k == Kind::Point ? "point" : k == Kind::Edge ? "edge" : "face"; }
-Ref<ArrayMesh> surface(godot::Mesh::PrimitiveType type, const PackedVector3Array& p, const PackedVector3Array& n, const PackedColorArray& c) {
+Ref<ArrayMesh> surface(godot::Mesh::PrimitiveType type, const PackedVector3Array& p, const PackedVector3Array& n, const PackedColorArray& c, const PackedVector2Array& uv = {}, const PackedInt32Array& index = {}) {
     Ref<ArrayMesh> out; out.instantiate(); if (p.is_empty()) return out;
-    Array a; a.resize(godot::Mesh::ARRAY_MAX); a[godot::Mesh::ARRAY_VERTEX] = p; if (!n.is_empty()) a[godot::Mesh::ARRAY_NORMAL] = n; a[godot::Mesh::ARRAY_COLOR] = c;
+    Array a; a.resize(godot::Mesh::ARRAY_MAX); a[godot::Mesh::ARRAY_VERTEX] = p; if (!n.is_empty()) a[godot::Mesh::ARRAY_NORMAL] = n; a[godot::Mesh::ARRAY_COLOR] = c; if (!uv.is_empty()) a[godot::Mesh::ARRAY_TEX_UV] = uv; if (!index.is_empty()) a[godot::Mesh::ARRAY_INDEX] = index;
     out->add_surface_from_arrays(type, a); return out;
 }
 }
@@ -53,6 +53,8 @@ Dictionary VrMesh::run(const String& cmd, const Dictionary& c) {
     Dictionary r;
     // Selection and movement. These commands do not change the mesh permanently.
     if (cmd == "get") return data(mesh_);
+    if (cmd == "keep") { kept_ = mesh_; keptSel_ = sel_; return r; }                                       // For the preview of a tool
+    if (cmd == "back") { mover_.reset(); mesh_ = kept_; sel_ = keptSel_; checked_ = false; return r; }
     if (cmd == "kind") { sel_ = converted(mesh_, sel_, kindOf(c.get("kind", "face"))); return r; }
     if (cmd == "pick") {
         const Hit h = pick(mesh_, kindOf(c.get("kind", nameOf(sel_.kind))), v(c.get("from", Vector3())), v(c.get("direction", Vector3(0, 0, -1))), num("angle", 0.03)); if (!h) return r;
@@ -83,7 +85,9 @@ Dictionary VrMesh::run(const String& cmd, const Dictionary& c) {
         const auto p = pointsOf(mesh_, sel_); if (p.empty()) return r; V m, n, lo = mesh_.points[(size_t)*p.begin()], hi = lo; for (int i : p) { const V q = mesh_.points[(size_t)i]; m += q; for (int a = 0; a < 3; ++a) { lo[a] = std::min(lo[a], q[a]); hi[a] = std::max(hi[a], q[a]); } }
         const auto d = pointNormals(mesh_, sel_); for (int i : p) n += unit(d[(size_t)i]); const auto f = converted(mesh_, sel_, Kind::Face).faces; if (!f.empty()) { n = {}; for (int i : f) n += mesh_.normal((size_t)i); }
         r["middle"] = g(m * (1.0 / (double)p.size())); r["normal"] = g(unit(n)); r["box"] = AABB(g(lo), g(hi - lo));
-        if (sel_.kind == Kind::Edge && sel_.size() == 1) r["length"] = length(mesh_.points[(size_t)sel_.edges.begin()->first] - mesh_.points[(size_t)sel_.edges.begin()->second]); return r;
+        if (sel_.kind == Kind::Edge && sel_.size() == 1) r["length"] = length(mesh_.points[(size_t)sel_.edges.begin()->first] - mesh_.points[(size_t)sel_.edges.begin()->second]);
+        if (sel_.kind == Kind::Point) { PackedInt32Array l; for (int i : sel_.points) l.push_back(i); r["items"] = l; }
+        if (sel_.kind == Kind::Edge) r["sharp"] = std::all_of(sel_.edges.begin(), sel_.edges.end(), [&](const Edge& e) { return mesh_.sharp.count(e) > 0; }); return r;
     }
     if (cmd == "loop.lines") { Array all; for (auto& l : loopCutLines(mesh_, edge(c), (int)num("cuts", 1), num("position", 0.5))) { PackedVector3Array p; for (auto& q : l) p.push_back(g(q)); all.push_back(p); } r["lines"] = all; return r; }
     if (cmd == "bevel.most") { r["value"] = largestBevel(mesh_, sel_); return r; }
@@ -161,14 +165,20 @@ Ref<ArrayMesh> VrMesh::faces_mesh(int smooth, const Color& usual, const Color& s
     return surface(godot::Mesh::PRIMITIVE_TRIANGLES, p, n, c);
 }
 Ref<ArrayMesh> VrMesh::lines_mesh(const Color& usual, const Color& selected, const Color& open, const Color& sharp) {
-    PackedVector3Array p; PackedColorArray c; std::vector<std::pair<Edge, char>> all; for (auto& f : mesh_.faces) for (size_t i = 0; i < f.size(); ++i) all.push_back({edgeOf(f[i], f[(i + 1) % f.size()]), 0});
+    // Four corners for each line. app/mesh/lines.gdshader gives the line its width. The normal is the direction, and UV tells the side.
+    PackedVector3Array p, n; PackedColorArray c; PackedVector2Array uv; PackedInt32Array index;
+    auto quad = [&](const V& a, const V& b, const Vector3& d, const Color& q) { const int k = (int)p.size(); for (int i = 0; i < 4; ++i) { p.push_back(g(i < 2 ? a : b)); n.push_back(d); c.push_back(q); uv.push_back(Vector2(i % 2 ? 1 : -1, i < 2 ? -1 : 1)); } for (int i : {0, 1, 2, 2, 1, 3}) index.push_back(k + i); };
+    std::vector<std::pair<Edge, char>> all; for (auto& f : mesh_.faces) for (size_t i = 0; i < f.size(); ++i) all.push_back({edgeOf(f[i], f[(i + 1) % f.size()]), 0});
     std::sort(all.begin(), all.end());
-    for (size_t i = 0; i < all.size();) { size_t k = i; while (k < all.size() && all[k].first == all[i].first) ++k; const Edge e = all[i].first; const Color q = sel_.kind == Kind::Edge && sel_.edges.count(e) ? selected : k - i != 2 ? open : mesh_.sharp.count(e) ? sharp : usual; i = k; p.push_back(g(mesh_.points[(size_t)e.first])); p.push_back(g(mesh_.points[(size_t)e.second])); c.push_back(q); c.push_back(q); }
-    return surface(godot::Mesh::PRIMITIVE_LINES, p, {}, c);
+    for (size_t i = 0; i < all.size();) { size_t k = i; while (k < all.size() && all[k].first == all[i].first) ++k; const Edge e = all[i].first; const Color q = sel_.kind == Kind::Edge && sel_.edges.count(e) ? selected : k - i != 2 ? open : mesh_.sharp.count(e) ? sharp : usual; i = k; const V a = mesh_.points[(size_t)e.first], b = mesh_.points[(size_t)e.second]; quad(a, b, g(unit(b - a)), q); }
+    return surface(godot::Mesh::PRIMITIVE_TRIANGLES, p, n, c, uv, index);
 }
 Ref<ArrayMesh> VrMesh::points_mesh(const Color& usual, const Color& selected) {
-    PackedVector3Array p; PackedColorArray c; std::vector<char> used(mesh_.points.size()); for (auto& f : mesh_.faces) for (int i : f) used[(size_t)i] = 1;
-    for (size_t i = 0; i < mesh_.points.size(); ++i) if (sel_.kind == Kind::Point || !used[i]) { p.push_back(g(mesh_.points[i])); c.push_back(sel_.kind == Kind::Point && sel_.points.count((int)i) ? selected : usual); }
-    return surface(godot::Mesh::PRIMITIVE_POINTS, p, {}, c);
+    PackedVector3Array p, n; PackedColorArray c; PackedVector2Array uv; PackedInt32Array index; std::vector<char> used(mesh_.points.size()); for (auto& f : mesh_.faces) for (int i : f) used[(size_t)i] = 1;
+    for (size_t i = 0; i < mesh_.points.size(); ++i) if (sel_.kind == Kind::Point || !used[i]) {
+        const int k = (int)p.size(); for (int j = 0; j < 4; ++j) { p.push_back(g(mesh_.points[i])); n.push_back(Vector3(0, 0, 1)); c.push_back(sel_.kind == Kind::Point && sel_.points.count((int)i) ? selected : usual); uv.push_back(Vector2(j % 2 ? 1 : -1, j < 2 ? -1 : 1)); }
+        for (int j : {0, 1, 2, 2, 1, 3}) index.push_back(k + j);
+    }
+    return surface(godot::Mesh::PRIMITIVE_TRIANGLES, p, n, c, uv, index);
 }
 }
