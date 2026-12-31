@@ -146,6 +146,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.rename` | `feature`, `name` | |
 | `feature.suppress` | `feature`, `on` | |
 | `feature.move` | `feature`, `before` (feature id, or 0 for the end) | Changes the position in the history. |
+| `history.marker` | `before` (feature id, or 0 for the end) | Moves the marker of the history. The features from this feature to the end are not calculated. New features go before the marker. |
 
 | `type` | Fields |
 |---|---|
@@ -188,8 +189,9 @@ A cut that removes no material shows an error.
 {
   "can_undo": bool, "can_redo": bool,
   "active_sketch": int,                      # 0 if no sketch is open
+  "marker": int,                             # The history marker is before this feature. 0: at the end.
   "variables": [{"name", "expr", "value"}],
-  "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],
+  "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],   # A feature after the marker also has "rolled": true.
                                              # A fillet or a chamfer has "edge_count", not "edges".
                                              # A shell has "face_count", not "faces".
                                              # A sketch has "plane", "offset" or "cap".

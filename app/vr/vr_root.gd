@@ -546,8 +546,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
 		"history":
 			title = "History"
+			var marker := int(state.get("marker", 0))
 			for f: Dictionary in state.get("features", []):
 				var i := str(int(f["id"]))
+				if marker != 0 and int(f["id"]) == marker:
+					rows.append(_marker_row())
 				var sizes := _feature_sizes(f)
 				var text := ", ".join(sizes.map(func(s: String) -> String: return _size_text(f, s)))
 				var sk: bool = f.get("type") == "sketch"
@@ -557,10 +560,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var main_cells: Array = [{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2}]
 				if sk and text != "":
 					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": text, "w": 0.1}]
-				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "col": U.C_BAD if err else (U.C_DIM if hide else U.C_TEXT)}] + main_cells + [
+				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "col": U.C_BAD if err else (U.C_DIM if hide or f.get("rolled", false) else U.C_TEXT)}] + main_cells + [
 					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
 					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
 					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
+			if marker == 0 and not state.get("features", []).is_empty():
+				rows.append(_marker_row())
 		"feature":
 			var f := _feature(_shown)
 			if f.is_empty():
@@ -579,7 +584,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				if f.get("to_face", false) and o != "through":   # The face gives the direction.
 					continue
 				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
-			foot = [{"id": "history", "text": "History", "w": 0.2, "align": 1}]
+			foot = [{"id": "history", "text": "History", "w": 0.2, "align": 1}, {"id": "marker:" + str(_shown), "text": "Marker here", "w": 0.25, "align": 1}]
 			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear"]:
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.2, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.31, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.29, "align": 1}])
@@ -608,6 +613,14 @@ func _show_table(kind: String, place: bool = true) -> void:
 	if place:
 		table.top = 0
 		_place_panel(table, 0.58, 0.0, -0.1)
+
+## The row of the history marker. The features after it are not calculated. New features go before it.
+func _marker_row() -> Array:
+	var at_end := int(state.get("marker", 0)) == 0
+	var row: Array = [{"text": "Marker. New features go here." if not at_end else "Marker at the end", "w": 0.7, "col": U.C_DIM}]
+	if not at_end:
+		row.append({"id": "marker:0", "text": "To the end", "w": 0.3, "align": 1})
+	return row
 
 func _move_feature(id: int, up: bool) -> void:
 	var ids: Array = state.get("features", []).map(func(f: Dictionary) -> int: return int(f["id"]))
@@ -840,6 +853,9 @@ func _on_table(id: String) -> void:
 		"edit":
 			table.visible = false
 			exec({"cmd": "sketch.open", "sketch": int(a)})
+		"marker":
+			exec({"cmd": "history.marker", "before": int(a)})
+			_show_table(_table_kind, false)
 		"hide":
 			exec({"cmd": "feature.suppress", "feature": int(a), "on": not _feature(int(a)).get("suppressed", false)})
 		"kill":
