@@ -8,6 +8,7 @@ The newest version is first. No version has had a test in a headset.
 - "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
 - Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
 - Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
+- Correction: "From Download" keeps each scan that is already in the app. Before, a new scan with the name of two scans of the same type (for example `.las`) replaced the second scan.
 
 ## 0.7.0 (2026-12-31)
 

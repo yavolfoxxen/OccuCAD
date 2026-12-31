@@ -1235,7 +1235,7 @@ func _receive_file(uri: String) -> void:
 		return
 	var base := n.get_basename()
 	if _in_use(base, [t]):
-		base = _free_name(base)
+		base = _free_name(base, [t])
 	n = "%s.%s" % [base, t]
 	toast("The app copies %s. Wait." % n)
 	transfer.receive(uri, _path(n), func(ok: bool) -> void:
@@ -1458,9 +1458,9 @@ func _in_use(name_: String, types: Array = FILE_TYPES) -> bool:
 			return true
 	return false
 
-func _free_name(start: String) -> String:
+func _free_name(start: String, types: Array = FILE_TYPES) -> String:
 	var i := 1
-	while _in_use("%s_%d" % [start, i]):
+	while _in_use("%s_%d" % [start, i]) or (types != FILE_TYPES and _in_use("%s_%d" % [start, i], types)):
 		i += 1
 	return "%s_%d" % [start, i]
 
