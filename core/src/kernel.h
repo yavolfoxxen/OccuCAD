@@ -41,6 +41,8 @@ double volume(const TopoDS_Shape& s);
 void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);
 Mesh tessellate(const TopoDS_Shape& s, double deflection);
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
+// Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
+Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
 EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);
 bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path);

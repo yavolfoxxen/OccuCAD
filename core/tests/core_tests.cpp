@@ -129,6 +129,17 @@ static void refs() {   // Snap results make constraints.
     // Bad input must not stop the app.
     for (auto& b : {json(nullptr), json{{"cmd", 5}}, json{{"cmd", "sketch.add"}}, json{{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}}}}, json{{"cmd", "sketch.add"}, {"kind", "line"}, {"points", "x"}}, json{{"cmd", "feature.add"}, {"type", "pad"}}, json{{"cmd", "feature.add"}, {"type", "fillet"}, {"edges", {99}}, {"radius", "1"}}, json{{"cmd", "load"}, {"path", "/nope"}}, json{{"cmd", "sketch.fillet"}, {"a", 1}, {"b", 1}, {"radius", "1"}}}) err(s, b);
 }
+static void editing() {
+    Sketch s; auto r = s.addRect({0, 0}, {20, 10}); auto o = s.offset(r, 2); CHECK(o.size() == 4); double w = 0; for (int i : o) { auto g = *s.geo(i); w = std::max(w, std::hypot(g.v[2] - g.v[0], g.v[3] - g.v[1])); } NEAR(w, 24, 1e-9); auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty());
+    CHECK(!s.offset(r, -3).empty()); CHECK(s.offset(r, -6).empty());
+    Sketch t; auto sl = t.addSlot({0, 0}, {20, 0}, 5); auto k = t.offset(sl, -1); CHECK(k.size() == 4); CHECK(t.solve({}).ok); double a = 0; for (int i : k) if (t.geo(i)->type == Geo::Arc) a = t.geo(i)->v[2]; NEAR(a, 4, 1e-6);
+    Sketch f; int l = f.addLine({0, 0}, {10, 0}); q = f.solve({}); CHECK(q.freeGeos.size() == 1); f.addConstraint(Con::Lock, {l, Start}); f.addConstraint(Con::Lock, {l, End}); int c = f.addCircle({5, 5}, 1); q = f.solve({}); CHECK(q.freeGeos == std::vector<int>{c}); NEAR(q.dof, 3, 0);
+    auto g = f.guide({0, 0}, {10, 0.4}, 5, {}); CHECK(g.found && g.type == Con::Horizontal); NEAR(g.p.y, 0, 1e-9); int d = f.addLine({0, 0}, {10, 7}); g = f.guide({3, 3}, {13, 10.1}, 5, {d}); CHECK(g.found && g.type == Con::Parallel && g.geo == d); CHECK(!f.guide({0, 0}, {10, 5}, 5, {}).found);
+    Session b; int box = ok(b, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "10"}, {"height", "10"}})["feature"]; int top = faceAt(b, box, {0, 0, 1}, 10); int sk2 = ok(b, {{"cmd", "sketch.begin"}, {"body", box}, {"face", top}})["sketch"]; b.wait();
+    int e = 0; for (int i = 1; i <= 3; ++i) { auto x = edgeSig(b.wait()->bodies.at(box).shape, i); if (std::fabs(x.mid.z - 10) < 1e-6 && x.length > 60) e = i; } CHECK(e); ok(b, {{"cmd", "sketch.project"}, {"body", box}, {"edges", {e}}}); auto st = sk(b, sk2); CHECK(st["geos"][0]["type"] == "circle"); NEAR(st["geos"][0]["radius"], 10, 1e-9); CHECK(st["dof"] == 0); CHECK(st["closed"] == false); CHECK(st["geos"][0]["free"] == false);
+    ok(b, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "3"}}); int p = ok(b, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", sk2}, {"length", "4"}})["feature"]; NEAR(vol(b), PI * (1000 - 36), 1e-3); err(b, {{"cmd", "feature.move"}, {"feature", p}, {"before", sk2}});
+    ok(b, {{"cmd", "group.begin"}}); ok(b, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "1"}}); ok(b, {{"cmd", "var.set"}, {"name", "b"}, {"expr", "2"}}); ok(b, {{"cmd", "group.end"}}); ok(b, {{"cmd", "undo"}}); CHECK(b.state()["variables"].empty()); CHECK(b.state()["features"].size() == 3);
+}
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
     for (int i = 0; i < 8; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 30, 0}, {i * 30 + 20, 10}}}})["ids"][0];
@@ -137,7 +148,7 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 int main() {
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"refs", refs}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

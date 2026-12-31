@@ -335,7 +335,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "save", "export_stl", "export_step", "face_info", "edge_info", "measure"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "face_info", "edge_info", "measure"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -462,6 +462,11 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         }
         return {{"hits", h}};
     }
+    if (op == "guide") {
+        auto g = f->sketch->guide(pt(c.at("from")), pt(c.at("to")), c.value("tolerance", 5.0), ints(c, "near"));
+        if (!g.found) return {{"type", ""}};
+        return {{"type", kCon[(int)g.type]}, {"geo", g.geo}, {"point", jp(g.p)}};
+    }
     Sketch s = *f->sketch; auto v = vars(); json out = json::object();
     const size_t oldRedundant = solve_.count(active_) ? solve_[active_].redundant.size() : 0;
     // Adds a constraint that the user did not ask for. Removes it if it is not necessary.
@@ -515,6 +520,10 @@ json Session::sketchCmd(const std::string& op, const json& c) {
                 if (g2) soft(Con::PointOnObject, at[i], {g2, Edge});
             }
         }
+        if (kind == "line" && c.contains("guide") && c["guide"].is_object()) {
+            std::string t = text(c["guide"], "type"); int o = num(c["guide"], "geo");
+            if ((t == "parallel" || t == "perpendicular") && s.geo(o)) soft(conFrom(t), {ids[0], Edge}, {o, Edge});
+        }
         if (kind == "line") {
             const Geometry g = *s.geo(ids[0]); double dx = std::fabs(g.v[2] - g.v[0]), dy = std::fabs(g.v[3] - g.v[1]), tol = 1e-6 * std::max(1.0, dx + dy);
             if (dy < tol) soft(Con::Horizontal, {ids[0], Edge}); else if (dx < tol) soft(Con::Vertical, {ids[0], Edge});
@@ -526,6 +535,18 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "fillet") { int id = s.addFillet(num(c, "a"), num(c, "b"), value(c, "radius", v)); if (!id) bad("Select two lines with one common corner. Use a smaller radius"); out["ids"] = {id}; }
     else if (op == "mirror") { auto r = s.mirror(ints(c, "ids"), ref(c, "axis")); if (r.empty()) bad("Select curves and a mirror line"); out["ids"] = r; }
     else if (op == "polar") { auto r = s.polar(ints(c, "ids"), pt(c.at("center")), (int)std::lround(value(c, "count", v)), value(c, "angle", v, "360")); if (r.empty()) bad("Select curves and use a count of 2 or more"); out["ids"] = r; }
+    else if (op == "offset") { auto r = s.offset(ints(c, "ids"), value(c, "distance", v)); if (r.empty()) bad("The offset does not work with these curves. Use a smaller distance"); out["ids"] = r; }
+    else if (op == "project") {
+        auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
+        std::vector<int> made;
+        for (int e : ints(c, "edges")) { Geometry g = projectEdge(it->second.shape, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); s.geos.push_back(g); made.push_back(g.id);
+            // A projected edge must not move.
+            if (g.type == Geo::Circle) { s.addConstraint(Con::Lock, {g.id, Center}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
+            else if (g.type == Geo::Spline) for (size_t i = 0; i < g.pts.size(); ++i) s.addConstraint(Con::Lock, {g.id, Knot + (int)i});
+            else if (g.type == Geo::Arc) { s.addConstraint(Con::Lock, {g.id, Start}); s.addConstraint(Con::Lock, {g.id, End}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
+            else { s.addConstraint(Con::Lock, {g.id, Start}); if (g.type == Geo::Line) s.addConstraint(Con::Lock, {g.id, End}); } }
+        if (made.empty()) bad("Select one edge or more"); out["ids"] = made;
+    }
     else if (op == "constrain") {
         Con t = conFrom(text(c, "type")); std::string e = text(c, "expr");
         bool dim = t >= Con::Distance && t != Con::Lock; if (dim && e.empty()) bad("Give a value for the dimension");
@@ -541,7 +562,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "drag") {
         Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
         SolveResult q = s.solve(v, &r, pt(c.at("to"))); if (!q.ok) bad(q.error);
-        f->sketch = std::make_shared<Sketch>(s); return out;
+        solve_[active_] = q; f->sketch = std::make_shared<Sketch>(s); return out;
     } else bad("Unknown command: sketch." + op);
     SolveResult r = s.solve(v); if (!r.ok) bad(r.error);
     solve_[active_] = r; f->sketch = std::make_shared<Sketch>(s);
@@ -585,6 +606,15 @@ json Session::featureCmd(const std::string& op, const json& c) {
     Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist");
     if (op == "edit") { if (c.contains("edges")) bad("Delete the feature and select the edges again"); fields(*f); checkFeature(*f); return json::object(); }
     if (op == "rename") { std::string n = text(c, "name"); if (n.empty()) bad("Give a name"); f->name = n; return json::object(); }
+    if (op == "move") {   // Changes the position in the history. "before" is a feature id, or 0 for the end.
+        int b = num(c, "before"); Feature m = *f; auto& L = doc_.features; L.erase(L.begin() + (f - L.data()));
+        auto it = b ? std::find_if(L.begin(), L.end(), [&](auto& q) { return q.id == b; }) : L.end();
+        if (b && it == L.end()) bad("The feature does not exist");
+        L.insert(it, m);
+        std::set<int> seen;
+        for (auto& q : L) { for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch"}) if (int i = num(q.p, k); i && !seen.count(i)) bad(q.name + " must be after the features that it uses"); seen.insert(q.id); }
+        return json::object();
+    }
     if (op == "suppress") { f->suppressed = flag(c, "on"); return json::object(); }
     if (op == "delete") {
         std::set<int> gone = {f->id}; std::string users;
@@ -617,7 +647,7 @@ json Session::state() {
             if (g.type == Geo::Point) add(Start); else if (g.type == Geo::Line) { add(Start); add(End); } else if (g.type == Geo::Circle) add(Center);
             else if (g.type == Geo::Arc) { add(Start); add(End); add(Center); }
             else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
-            json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"line", l}, {"points", p}};
+            json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", std::count(q.freeGeos.begin(), q.freeGeos.end(), g.id) > 0}, {"line", l}, {"points", p}};
             if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
             gs.push_back(o);
         }

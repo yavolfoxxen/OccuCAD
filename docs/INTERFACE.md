@@ -94,6 +94,9 @@ Add `"live": true` to a command that repeats while the user moves a hand. The co
 | `sketch.fillet` | `a`, `b`, `radius` | `ids` |
 | `sketch.mirror` | `ids`, `axis` (Ref) | `ids` |
 | `sketch.polar` | `ids`, `center`, `count`, `angle` | `ids` |
+| `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids` |
+| `sketch.project` | `body`, `edges`, `solid` (optional) | `ids`. Copies model edges into the sketch. They are locked. They do not follow later changes of the model. |
+| `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr` | |
 | `sketch.unconstrain` | `constraint` | |
@@ -131,6 +134,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
 | `feature.suppress` | `feature`, `on` | |
+| `feature.move` | `feature`, `before` (feature id, or 0 for the end) | Changes the position in the history. |
 
 | `type` | Fields |
 |---|---|
@@ -168,7 +172,8 @@ If you do not give `body`, the core uses the last body.
       "dof": int,                            # 0 = fully constrained
       "closed": bool,                        # The sketch can make a solid.
       "conflicts": [int], "redundant": [int],
-      "geos": [{"id", "type": "point|line|circle|arc|spline", "construction",
+      "geos": [{"id", "type": "point|line|circle|arc|spline", "construction", "free",   # free: the geometry can move
+                "radius",               # only for a circle or an arc
                 "line": [[x,y], ...],        # polyline for display
                 "points": [{"pos": int, "p": [x,y]}]}],
       "constraints": [{"id", "type", "a", "b", "c", "expr", "value"}]

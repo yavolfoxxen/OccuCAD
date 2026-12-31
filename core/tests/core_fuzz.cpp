@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Sends random commands to the core. It finds crashes, slow commands and incorrect undo steps.
+// Usage: core_fuzz <first seed> <number of seeds>
+#include "session.h"
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+using namespace vrcad;
+int main(int n, char** a) {
+    int first = n > 1 ? atoi(a[1]) : 1, count = n > 2 ? atoi(a[2]) : 20, bad = 0; double worst = 0; long done = 0, okay = 0; std::map<std::string, int> errors;
+    for (int seed = first; seed < first + count; ++seed) {
+        std::mt19937 r(seed); Session s; auto R = [&](int m) { return (int)(r() % m); }; auto X = [&] { return R(81) - 40.0 + (R(3) ? 0 : R(1000) / 1000.0); };
+        std::vector<json> log;
+        for (int i = 0; i < 60; ++i) {
+            json st = s.state(); std::vector<int> sk, fe, bo, ge, co; for (auto& f : st["features"]) (f["type"] == "sketch" ? sk : fe).push_back(f["id"]); for (auto& b : st["bodies"]) bo.push_back(b);
+            int act = st["active_sketch"]; if (act) { for (auto& g : st["sketches"][std::to_string(act)]["geos"]) ge.push_back(g["id"]); for (auto& k : st["sketches"][std::to_string(act)]["constraints"]) co.push_back(k["id"]); }
+            auto pick = [&](std::vector<int>& v) { return v.empty() ? 0 : v[R((int)v.size())]; };
+            auto ref = [&] { int g = R(6) ? pick(ge) : -1 - R(2); return json{{"geo", g}, {"pos", R(4)}}; };
+            auto ex = [&] { const char* e[] = {"5", "10", "w", "w/2+1", "3.5", "0", "-4", "90", "2"}; return std::string(e[R(9)]); };
+            json c; int k = act ? R(20) : 20 + R(16);
+            const char* kinds[] = {"point", "line", "line", "line", "rect", "rect_center", "circle", "circle3", "arc3", "arc_center", "spline", "polygon", "slot"};
+            const char* cons[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock"};
+            if (k < 7) { json p = json::array(), q = json::array(); int m = 2 + R(3); for (int j = 0; j < m; ++j) { double x = X(), y = X(); json h = s.exec({{"cmd", "sketch.snap"}, {"point", {x, y}}, {"radius", 4}, {"grid", 5}}); if (h["ok"] == true && !h["hits"].empty()) { p.push_back(h["hits"][0]["point"]); q.push_back(h["hits"][0]["ref"]); } else { p.push_back({x, y}); q.push_back(nullptr); } } c = {{"cmd", "sketch.add"}, {"kind", kinds[R(13)]}, {"points", p}, {"refs", q}, {"radius", ex()}, {"sides", R(9)}}; }
+            else if (k < 11) c = {{"cmd", "sketch.constrain"}, {"type", cons[R(16)]}, {"a", ref()}, {"b", R(3) ? ref() : json(nullptr)}, {"c", ref()}, {"expr", ex()}};
+            else if (k == 11) c = {{"cmd", "sketch.trim"}, {"geo", pick(ge)}, {"point", {X(), X()}}};
+            else if (k == 12) c = {{"cmd", "sketch.fillet"}, {"a", pick(ge)}, {"b", pick(ge)}, {"radius", ex()}};
+            else if (k == 13) c = {{"cmd", R(2) ? "sketch.mirror" : "sketch.polar"}, {"ids", {pick(ge)}}, {"axis", ref()}, {"center", {0, 0}}, {"count", 4}, {"angle", 360}};
+            else if (k == 14) c = {{"cmd", "sketch.drag"}, {"geo", pick(ge)}, {"pos", R(4)}, {"to", {X(), X()}}, {"live", true}};
+            else if (k == 15) c = {{"cmd", "sketch.offset"}, {"ids", ge}, {"distance", ex()}};
+            else if (k == 16) c = {{"cmd", "sketch.delete"}, {"ids", {pick(ge)}}};
+            else if (k == 17) c = {{"cmd", "sketch.unconstrain"}, {"constraint", pick(co)}};
+            else if (k < 20) c = {{"cmd", "sketch.close"}};
+            else if (k < 23) { c = {{"cmd", "sketch.begin"}, {"plane", R(2) ? "XY" : "XZ"}}; if (!bo.empty() && R(2)) { c["body"] = pick(bo); c["face"] = 1 + R(8); } }
+            else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft"}; c = {{"cmd", "feature.add"}, {"type", t[R(6)]}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; }
+            else if (k == 27) c = {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "w"}, {"z", "12"}, {"at", {X(), X(), 0}}, {"op", R(2) ? "new" : "add"}};
+            else if (k == 28) c = {{"cmd", "feature.add"}, {"type", R(2) ? "fillet" : "chamfer"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}, {"radius", ex()}};
+            else if (k == 29) c = {{"cmd", "feature.add"}, {"type", R(2) ? "mirror" : "polar"}, {"source", R(2) ? pick(fe) : 0}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}};
+            else if (k == 30) c = {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", R(2) ? "cut" : "add"}, {"body", pick(bo)}, {"body2", pick(bo)}};
+            else if (k == 31) c = {{"cmd", "feature.add"}, {"type", "shell"}, {"body", pick(bo)}, {"faces", {1 + R(6)}}, {"thickness", "1"}};
+            else if (k == 32) c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(5 + R(30))}};
+            else if (k == 33) c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"length", ex()}, {"radius", ex()}};
+            else if (k == 34) c = {{"cmd", "sketch.open"}, {"sketch", pick(sk)}};
+            else c = {{"cmd", "feature.delete"}, {"feature", pick(fe)}, {"with_dependents", true}};
+            log.push_back(c); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, i, c.dump().c_str()); std::fflush(stdout); }
+            std::string before = s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump();
+            auto t = std::chrono::steady_clock::now(); json q = s.exec(c); auto res = s.wait(); double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+            ++done; okay += q["ok"] == true; if (q["ok"] == false) errors[q["error"]]++; for (auto& [id, e] : res->errors) errors["F: " + e]++;
+            if (ms > worst) { worst = ms; if (ms > 1500) std::printf("slow: seed %d step %d %.0f ms %s\n", seed, i, ms, c.dump().c_str()); }
+            if (q["ok"] == false && before != s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump()) { json z = s.state(); if (before.size() != (z["features"].dump() + z["variables"].dump() + z["sketches"].dump()).size()) { ++bad; std::printf("changed by an error: seed %d step %d %s\n", seed, i, c.dump().c_str()); } }
+            for (auto& [id, b] : res->bodies) if (b.mesh->tri.empty()) { ++bad; std::printf("empty mesh: seed %d step %d %s\n", seed, i, c.dump().c_str()); }
+        }
+        // Save, load, and undo all steps.
+        std::string path = "/tmp/fuzz" + std::to_string(first) + ".vrcad"; s.exec({{"cmd", "save"}, {"path", path}}); Session b; if (b.exec({{"cmd", "load"}, {"path", path}})["ok"] != true) { ++bad; std::printf("load failed: seed %d\n", seed); }
+        double va = 0, vb = 0; for (auto& [i, x] : s.wait()->bodies) va += volume(x.shape); for (auto& [i, x] : b.wait()->bodies) vb += volume(x.shape);
+        if (std::fabs(va - vb) > 1e-4 * (1 + std::fabs(va))) { ++bad; std::printf("different after load: seed %d %g %g\n", seed, va, vb); }
+        while (s.exec({{"cmd", "undo"}})["ok"] == true) {} if (!s.state()["features"].empty()) { ++bad; std::printf("undo failed: seed %d\n", seed); }
+    }
+    std::printf("%ld commands, %ld correct, %d faults, slowest %.0f ms\n", done, okay, bad, worst);
+    if (getenv("ERRORS")) for (auto& [e, c] : errors) std::printf("%5d %s\n", c, e.c_str());
+    return bad ? 1 : 0;
+}

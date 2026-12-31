@@ -376,6 +376,33 @@ EdgeSig edgeSig(const TopoDS_Shape& s, int i) {
         return e;
     });
 }
+Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+    if (i < 1 || i > m.Extent()) fail("The edge does not exist");
+    return guard("Project", [&] {
+        BRepAdaptor_Curve c(TopoDS::Edge(m(i))); double a = c.FirstParameter(), b = c.LastParameter();
+        auto P = [&](const gp_Pnt& q) { gp_Vec v(ax.Location(), q); return V2{v.Dot(gp_Vec(ax.XDirection())), v.Dot(gp_Vec(ax.YDirection()))}; };
+        Geometry g; V2 p = P(c.Value(a)), q = P(c.Value(b));
+        if (c.GetType() == GeomAbs_Line) {
+            g.type = std::hypot(p.x - q.x, p.y - q.y) < 1e-6 ? Geo::Point : Geo::Line; g.v[0] = p.x; g.v[1] = p.y; g.v[2] = q.x; g.v[3] = q.y;
+            return g;
+        }
+        if (c.GetType() == GeomAbs_Circle && std::fabs(gp_Vec(c.Circle().Axis().Direction()).Dot(gp_Vec(ax.Direction()))) > 1 - 1e-9) {
+            V2 o = P(c.Circle().Location()); g.v[0] = o.x; g.v[1] = o.y; g.v[2] = c.Circle().Radius();
+            if (b - a > 2 * kPi - 1e-9) { g.type = Geo::Circle; return g; }
+            bool same = gp_Vec(c.Circle().Axis().Direction()).Dot(gp_Vec(ax.Direction())) > 0; if (!same) std::swap(p, q);
+            g.type = Geo::Arc; g.v[3] = std::atan2(p.y - o.y, p.x - o.x); g.v[4] = g.v[3] + (b - a); return g;
+        }
+        g.type = Geo::Spline; for (int k = 0; k <= 12; ++k) g.pts.push_back(P(c.Value(a + (b - a) * k / 12)));
+        double L = 0; for (int k = 0; k < 12; ++k) L += std::hypot(g.pts[k + 1].x - g.pts[k].x, g.pts[k + 1].y - g.pts[k].y);
+        if (L < 1e-6) fail("The edge is only a point on this plane");
+        if (std::hypot(g.pts.front().x - g.pts.back().x, g.pts.front().y - g.pts.back().y) < L * 0.01 && c.GetType() == GeomAbs_Circle) {   // A circle from the side is a line.
+            double far = 0; V2 e = p; for (auto k : g.pts) if (std::hypot(k.x - p.x, k.y - p.y) > far) { far = std::hypot(k.x - p.x, k.y - p.y); e = k; }
+            if (std::fabs(L - 2 * far) < L * 0.02) { g.type = Geo::Line; g.pts.clear(); g.v[0] = p.x; g.v[1] = p.y; g.v[2] = e.x; g.v[3] = e.y; }
+        }
+        return g;
+    });
+}
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double defl) {
     Mesh m = tessellate(s, defl);
     FILE* f = std::fopen(path.c_str(), "wb"); if (!f) return false;

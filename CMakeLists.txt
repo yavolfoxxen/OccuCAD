@@ -28,6 +28,8 @@ target_link_libraries(vrcad_core PUBLIC planegcs -Wl,--start-group ${TK} -Wl,--e
 target_compile_options(vrcad_core PRIVATE -Wall -Wextra)
 option(VRCAD_TESTS "Build the tests" ON)
 if(VRCAD_TESTS)
+  add_executable(core_fuzz EXCLUDE_FROM_ALL core/tests/core_fuzz.cpp)
+  target_link_libraries(core_fuzz vrcad_core)
   add_executable(core_tests core/tests/core_tests.cpp)
   target_link_libraries(core_tests vrcad_core)
   if(ANDROID)  # A static program can run in qemu-aarch64-static on a PC.

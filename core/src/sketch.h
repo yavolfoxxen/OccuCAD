@@ -34,7 +34,7 @@ struct Constraint {
     std::string expr;     // Value of a dimension. It can use variables.
     double value = 0;     // Last result of expr.
 };
-struct SolveResult { bool ok = false; int dof = -1; std::vector<int> conflicting, redundant; std::string error; };
+struct SolveResult { bool ok = false; int dof = -1; std::vector<int> freeGeos; std::vector<int> conflicting, redundant; std::string error; };
 
 enum SnapKind : int { SnapNone = 0, SnapPoint = 1, SnapMid = 2, SnapCenter = 4, SnapQuadrant = 8,
     SnapIntersection = 16, SnapTangent = 32, SnapPerpendicular = 64, SnapOnCurve = 128, SnapGrid = 256 };
@@ -59,6 +59,7 @@ struct Sketch {
     bool trim(int id, V2 p);                                       // Removes the part of the curve that is near p.
     std::vector<int> mirror(const std::vector<int>& ids, Ref axis); // Adds copies with symmetric constraints.
     std::vector<int> polar(const std::vector<int>& ids, V2 center, int count, double totalDeg);
+    std::vector<int> offset(const std::vector<int>& ids, double d); // Copies closed or open chains at a distance. + is out.
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);
@@ -67,6 +68,9 @@ struct Sketch {
     // Calculates the constraint values, then moves the geometry. It changes nothing if the solver fails.
     SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {});
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.
+    // Finds a direction that the user possibly wants: horizontal, vertical, parallel or perpendicular.
+    struct Guide { Con type = Con::Horizontal; int geo = 0; V2 p; bool found = false; };
+    Guide guide(V2 from, V2 to, double toleranceDeg, const std::vector<int>& near) const;
     std::vector<SnapHit> snap(V2 p, double radius, int mask, double grid, const V2* anchor = nullptr) const;
 };
 }

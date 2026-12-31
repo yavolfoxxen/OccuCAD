@@ -9,6 +9,7 @@
 #include <cmath>
 #include <deque>
 #include <memory>
+#include <set>
 namespace vrcad {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
@@ -252,7 +253,7 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
             case Con::Lock:
                 if ((ok = pa)) { sys.addConstraintCoordinateX(*pa, fixedP(*pa->x), tag); sys.addConstraintCoordinateY(*pa, fixedP(*pa->y), tag); } break;
         }
-        if (!ok) { res.error = "Constraint " + std::to_string(k.id) + " cannot use this geometry"; return res; }
+        if (!ok) { res.error = "This constraint cannot use the selected geometry"; return res; }
     }
     if (drag) {
         if (GCS::Point* p = point(*drag)) {
@@ -269,6 +270,22 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     res.dof = sys.dofsNumber();
     sys.getConflicting(res.conflicting);
     sys.getRedundant(res.redundant);
+    {   // The solver gives the parameters that it cannot fix. They tell which geometry can move.
+        GCS::VEC_pD open; sys.getDependentParams(open);
+        std::set<double*> o(open.begin(), open.end());
+        auto isFree = [&](Slot& t) {
+            auto P = [&](GCS::Point& q) { return o.count(q.x) || o.count(q.y); };
+            switch (t.type) {
+                case Geo::Point: return P(t.p);
+                case Geo::Line: return P(t.l.p1) || P(t.l.p2);
+                case Geo::Circle: return P(t.c.center) || o.count(t.c.rad);
+                case Geo::Arc: return P(t.a.center) || o.count(t.a.rad) || P(t.a.start) || P(t.a.end);
+                case Geo::Spline: for (auto& q : t.k) if (P(q)) return true; return false;
+            }
+            return false;
+        };
+        for (auto& [id, t] : slot) if (id > 0 && (sys.isEmptyDiagnoseMatrix() || isFree(t))) res.freeGeos.push_back(id);
+    }
     if (!res.conflicting.empty()) { res.error = "Constraints are in conflict"; return res; }
     auto st = GCS::SolveStatus::Failed;
     for (auto alg : {GCS::DogLeg, GCS::LevenbergMarquardt, GCS::BFGS}) {
@@ -582,6 +599,92 @@ std::vector<int> Sketch::polar(const std::vector<int>& ids, V2 c, int count, dou
             for (V2& p : n.pts) p = r(p);
             geos.push_back(n); out.push_back(n.id);
         }
+    }
+    return out;
+}
+
+Sketch::Guide Sketch::guide(V2 a, V2 b, double tolDeg, const std::vector<int>& near) const {
+    Guide g; double L = dist(a, b); if (L < 1e-9) return g;
+    double best = tolDeg * kPi / 180;
+    auto test = [&](double dx, double dy, Con t, int id) {
+        double n = std::hypot(dx, dy); dx /= n; dy /= n;
+        double along = (b.x - a.x) * dx + (b.y - a.y) * dy, ang = std::acos(std::clamp(std::fabs(along) / L, 0.0, 1.0));
+        if (ang < best - 1e-9) { best = ang; g = {t, id, {a.x + dx * along, a.y + dy * along}, true}; }
+    };
+    test(1, 0, Con::Horizontal, 0); test(0, 1, Con::Vertical, 0);
+    for (int id : near) if (auto* l = geo(id); l && l->type == Geo::Line) {
+        double dx = l->v[2] - l->v[0], dy = l->v[3] - l->v[1];
+        test(dx, dy, Con::Parallel, id); test(-dy, dx, Con::Perpendicular, id);
+    }
+    return g;
+}
+std::vector<int> Sketch::offset(const std::vector<int>& ids, double d) {
+    // Puts the curves in the order of a chain. Then moves each curve and connects the moved curves again.
+    struct Item { Geometry g; bool rev; };
+    std::vector<Geometry> todo;
+    for (int id : ids) if (auto* g = geo(id); g && g->type != Geo::Point && g->type != Geo::Spline) todo.push_back(*g);
+    std::vector<int> out;
+    if (std::fabs(d) < 1e-9) return out;
+    for (size_t i = 0; i < todo.size();) {
+        if (todo[i].type != Geo::Circle) { ++i; continue; }
+        double r = todo[i].v[2] + d;
+        if (r > 1e-6) { int n = addCircle(todo[i].at(Center), r); out.push_back(n); addConstraint(Con::Coincident, {todo[i].id, Center}, {n, Center}); }
+        todo.erase(todo.begin() + i);
+    }
+    while (!todo.empty()) {
+        std::vector<Item> ch{{todo[0], false}}; todo.erase(todo.begin());
+        auto head = [&] { return ch.front().g.at(ch.front().rev ? End : Start); };
+        auto tail = [&] { return ch.back().g.at(ch.back().rev ? Start : End); };
+        for (bool more = true; more;) {
+            more = false;
+            for (size_t i = 0; i < todo.size(); ++i) {
+                V2 s = todo[i].at(Start), e = todo[i].at(End); bool hit = true;
+                if (dist(s, tail()) < 1e-4) ch.push_back({todo[i], false});
+                else if (dist(e, tail()) < 1e-4) ch.push_back({todo[i], true});
+                else if (dist(e, head()) < 1e-4) ch.insert(ch.begin(), {todo[i], false});
+                else if (dist(s, head()) < 1e-4) ch.insert(ch.begin(), {todo[i], true});
+                else hit = false;
+                if (hit) { todo.erase(todo.begin() + i); more = true; break; }
+            }
+        }
+        bool closed = ch.size() > 1 && dist(head(), tail()) < 1e-4;
+        double area = 0;   // The sign of the area gives the direction of a closed chain.
+        for (auto& c : ch) { auto l = c.g.polyline(); if (c.rev) std::reverse(l.begin(), l.end()); for (size_t i = 0; i + 1 < l.size(); ++i) area += l[i].x * l[i + 1].y - l[i + 1].x * l[i].y; }
+        double side = closed && area < 0 ? -d : d;      // + is to the right of the direction of movement.
+        std::vector<Geometry> mv;
+        for (auto& c : ch) {
+            Geometry g = c.g; double k = c.rev ? -side : side;
+            if (g.type == Geo::Line) { double dx = g.v[2] - g.v[0], dy = g.v[3] - g.v[1], n = std::hypot(dx, dy), ox = dy / n * k, oy = -dx / n * k; g.v[0] += ox; g.v[1] += oy; g.v[2] += ox; g.v[3] += oy; }
+            else { g.v[2] += k; if (g.v[2] < 1e-6) return {}; }
+            mv.push_back(g);
+        }
+        // Finds the common point of the two moved carrier curves that is nearest to the old corner.
+        auto meet = [&](Geometry a, Geometry b, V2 old, V2& p) {
+            auto big = [](Geometry& g) { if (g.type == Geo::Arc) g.type = Geo::Circle; else { double x = g.v[2] - g.v[0], y = g.v[3] - g.v[1]; double f = 1e4 / std::hypot(x, y); g.v[0] -= x * f; g.v[1] -= y * f; g.v[2] += x * f; g.v[3] += y * f; } };
+            big(a); big(b); std::vector<V2> x; intersect(a, b, x);
+            double m = 1e300; for (V2 q : x) if (dist(q, old) < m) { m = dist(q, old); p = q; }
+            return m < 20 * std::fabs(d) + 1e-6;
+        };
+        auto setEnd = [](Geometry& g, int pos, V2 p) {
+            if (g.type == Geo::Line) { g.v[pos == Start ? 0 : 2] = p.x; g.v[pos == Start ? 1 : 3] = p.y; }
+            else { double a = std::atan2(p.y - g.v[1], p.x - g.v[0]); if (pos == Start) g.v[3] = a; else g.v[4] = a; g.v[4] = g.v[3] + norm2pi(g.v[4] - g.v[3]); }
+        };
+        size_t n = ch.size();
+        for (size_t i = 0; i + (closed ? 0 : 1) < n; ++i) {
+            size_t j = (i + 1) % n; V2 old = ch[i].g.at(ch[i].rev ? Start : End), p;
+            V2 e = mv[i].at(ch[i].rev ? Start : End), f = mv[j].at(ch[j].rev ? End : Start);
+            if (dist(e, f) < 1e-6) p = e; else if (!meet(mv[i], mv[j], old, p)) return {};
+            setEnd(mv[i], ch[i].rev ? Start : End, p); setEnd(mv[j], ch[j].rev ? End : Start, p);
+        }
+        std::vector<int> made;
+        for (size_t i = 0; i < n; ++i) {   // A curve that changes its direction is too small for this offset.
+            if (mv[i].type == Geo::Line && (mv[i].v[2] - mv[i].v[0]) * (ch[i].g.v[2] - ch[i].g.v[0]) + (mv[i].v[3] - mv[i].v[1]) * (ch[i].g.v[3] - ch[i].g.v[1]) <= 0) return {};
+            mv[i].id = nextId++; mv[i].construction = false; geos.push_back(mv[i]); made.push_back(mv[i].id);
+            if (mv[i].type == Geo::Line) addConstraint(Con::Parallel, {ch[i].g.id, Edge}, {mv[i].id, Edge});
+            else addConstraint(Con::Coincident, {ch[i].g.id, Center}, {mv[i].id, Center});
+        }
+        for (size_t i = 0; i + (closed ? 0 : 1) < n; ++i) { size_t j = (i + 1) % n; addConstraint(Con::Coincident, {made[i], ch[i].rev ? Start : End}, {made[j], ch[j].rev ? End : Start}); }
+        out.insert(out.end(), made.begin(), made.end());
     }
     return out;
 }
