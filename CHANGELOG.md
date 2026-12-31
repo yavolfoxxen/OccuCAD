@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: the cut plane of a scan moves with the scan. The display and the tools use the same plane after a movement, a change of size, Undo and Redo.
 - Correction: a sweep with one sketch as the shape and the path shows an error immediately.
 - The part file keeps the name and the position of its scan. When you open the part, the app also opens the scan.
 - Correction: Cancel in the number pad keeps the Redo steps.
