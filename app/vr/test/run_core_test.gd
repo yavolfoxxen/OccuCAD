@@ -728,6 +728,7 @@ func run() -> void:
 	await weights()
 	await scale_solid()
 	await examine_fit()
+	await gears()
 	await cut_lines()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -3823,8 +3824,61 @@ func examine_fit() -> void:
 	ui.fits.gap = "0"
 
 func fit_done() -> void:
-	for i in 600:
+	var end := Time.get_ticks_msec() + 30000   # The check needs time, not frames.
+	while Time.get_ticks_msec() < end:
 		await frames(1)
 		if not ui.fits.running():
 			return
 	check(false, "the check does not end")
+
+## Gears, and a second gear that fits (#248)
+func gears() -> void:
+	var part: RefCounted = ui.part
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	await frames(2)
+	side_view()
+	ui.action("gear")
+	part._take({"kind": "at", "body": 0, "top": false, "p": Vector3(10, 5, 0)})
+	for v: String in ["2", "15", "6"]:
+		check(ui.keypad.visible, "the pad asks for the values")
+		ui.keypad.text = v
+		ui.keypad.key("ok")
+	await solid("a gear")
+	var f: Dictionary = st()["features"][-1]
+	check(f["type"] == "gear" and absf(float(f["pitch_diameter"]) - 30.0) < 1e-6 and f["backlash"] == "0.1", "the gear: %s" % [f])
+	check(ui.table.visible and ui._table_kind == "feature", "the table shows the pitch diameter")
+	await shot("gear")
+	for inside: bool in [false, true]:
+		if inside:
+			ui.exec({"cmd": "new"})
+			await frames(2)
+			ui.exec({"cmd": "feature.add", "type": "gear", "module": "2", "teeth": "40", "height": "6", "op": "new", "at": [3, 0, 0], "backlash": "0.1", "angle": "7"})
+			await solid("a gear")
+			ui._shown = int(st()["features"][-1]["id"])
+			press_table("option:internal")
+			await solid("a gear with internal teeth")
+			check(st()["features"][-1]["internal"] == true, "the teeth are inside")
+		else:
+			ui._shown = int(f["id"])
+			press_table("size:angle")
+			ui.keypad.text = "10"
+			ui.keypad.key("ok")
+			await solid("the gear turns")
+		press_table("second_gear")
+		ui.keypad.text = "17"
+		ui.keypad.key("ok")
+		await solid("two gears")
+		check(part.bodies.size() == 2, "there are two gears")
+		ui.fits.gap = "0.2"
+		ui.action("fit_check")
+		await fit_done()
+		var l: Array = ui.fits.pairs()
+		check(l.size() == 1 and l[0]["kind"] == "gap" and float(l[0]["gap"]) > 0.02, "the teeth are near, and do not overlap: %s" % [l])
+		await shot("gears_inside" if inside else "gears")
+		ui.fits.end()
+		ui.fits.gap = "0"
+		ui.table.visible = false
+	part.sel.assign([{"kind": "face", "body": part.bodies.keys()[1], "n": 1, "p": Vector3.ZERO}])
+	check(part.facts().contains("pitch diameter of the gear 34"), "the hand panel has the pitch diameter: %s" % part.facts())
+	part.sel.clear()

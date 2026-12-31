@@ -127,7 +127,8 @@ To stop a tool, push B or say "cancel".
 | Cylinder | Makes a solid cylinder. | Set the position. Type the radius and the height. | Solid > Cylinder | "cylinder", "make a cylinder" |
 | Sphere | Makes a solid sphere. | Set the position. Type the radius. | Solid > Sphere | "sphere", "make a sphere" |
 | Cone | Makes a solid cone. | Set the position. Type the radius, the radius at the top and the height. | Solid > Cone | "cone", "make a cone" |
-| Ring | Makes a solid ring. | Set the position. Type the radius and the radius of the tube. | Solid > Ring | "ring", "torus", "make a ring" |
+| Gear | Makes a gear with straight teeth. The teeth can also be inside a ring. | Set the position. Type the module, the number of teeth and the thickness. The table then shows the pitch diameter. It also changes the gap between the teeth, the pressure angle and the middle hole. "Add a gear that fits" makes a second gear at the correct distance. | Solid > Ring > Gear | "gear", "make a gear", "gear wheel", "cog" |
+| Ring | Makes a solid ring. | Set the position. Type the radius and the radius of the tube. | Solid > Ring > Ring | "ring", "torus", "make a ring" |
 
 ### Edges and faces
 
