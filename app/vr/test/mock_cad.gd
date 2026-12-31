@@ -58,6 +58,13 @@ func exec(c: Dictionary) -> Dictionary:
 			before = null
 			state_changed.emit(get_state())
 			return {"ok": true}
+		"group.cancel":
+			group = false
+			if before != null:
+				doc = before
+			before = null
+			_changed()
+			return {"ok": true}
 		"undo", "redo":
 			var a := undo_ if k == "undo" else redo_
 			var b := redo_ if k == "undo" else undo_

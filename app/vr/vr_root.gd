@@ -42,7 +42,7 @@ const FILE_TYPES := ["vrcad", "step", "stl", "3mf", "iges", "brep", "obj", "ply"
 const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "obj", "ply", "dxf"]
 const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 ## These commands do not change the part.
-const NO_CHANGE := ["eval", "group.begin", "group.end", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
+const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
 ## These commands also operate in the scan mode.
 const IN_SCAN := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help"]
@@ -262,7 +262,7 @@ func exec(cmd: Dictionary, quiet: bool = false) -> Dictionary:
 		_depth += 1
 		if _depth > 1:
 			return {"ok": true}
-	elif c == "group.end":
+	elif c in ["group.end", "group.cancel"]:
 		_depth = maxi(0, _depth - 1)
 		if _depth > 0:
 			sync()
@@ -272,7 +272,7 @@ func exec(cmd: Dictionary, quiet: bool = false) -> Dictionary:
 		_dirty = true
 		if table.visible and _table_kind == "files":
 			_show_table("files", false)
-	if not cmd.has("live") and c != "eval" and c != "group.begin" and (_depth == 0 or c == "group.end"):
+	if not cmd.has("live") and c != "eval" and c != "group.begin" and (_depth == 0 or c in ["group.end", "group.cancel"]):
 		sync()
 	if not r.get("ok", false) and not quiet:
 		toast(str(r.get("error", "The command did not work.")), true)
@@ -312,21 +312,19 @@ func ask_live(title: String, value: String, make: Callable, unit: String = "mm")
 	if keypad.visible:
 		keypad.cancel()
 	ask(title, value, func(e: String) -> void:
-		var used: bool = _live.get("used", false)
-		_live = {}
-		var ok: bool = exec(make.call(e)).get("ok", false)
-		exec({"cmd": "group.end"}, true)
-		if used and not ok:
-			exec({"cmd": "undo"}, true), unit, _live_cancel)
+		if exec(make.call(e)).get("ok", false):
+			_live = {}
+			exec({"cmd": "group.end"}, true)
+		else:
+			_live_cancel(), unit, _live_cancel)
 	exec({"cmd": "group.begin", "name": title}, true)
-	_live = {"make": make, "sent": value, "seen": value, "t": 0.0, "used": false, "count": unit == "" and not title.begins_with("Value")}
+	_live = {"dirty": _dirty, "make": make, "sent": value, "seen": value, "t": 0.0, "count": unit == "" and not title.begins_with("Value")}
 
 func _live_cancel() -> void:
-	var used: bool = _live.get("used", false)
+	var was: bool = _live.get("dirty", true)
 	_live = {}
-	exec({"cmd": "group.end"}, true)
-	if used:
-		exec({"cmd": "undo"}, true)
+	exec({"cmd": "group.cancel"}, true)   # The Redo steps come back too.
+	_dirty = was
 
 ## The thumbstick changes the value in steps. When the value stops, the model shows it.
 func _live_update(dt: float, steps: bool) -> void:
@@ -352,8 +350,7 @@ func _live_update(dt: float, steps: bool) -> void:
 	_live["sent"] = text
 	var c: Dictionary = _live["make"].call(text)
 	c["live"] = true
-	if exec(c, true).get("ok", false):
-		_live["used"] = true
+	exec(c, true)
 
 ## The user makes a variable while the number pad is open. Then the same pad opens again.
 func _variable_for_pad(name_: String) -> void:
@@ -365,7 +362,7 @@ func _variable_for_pad(name_: String) -> void:
 		if not live.is_empty():
 			exec({"cmd": "group.begin", "name": pad["title"]}, true)
 			_live = live
-			_live.merge({"sent": "", "seen": "", "used": false}, true)
+			_live.merge({"sent": "", "seen": "", "dirty": _dirty}, true)
 		keypad.variables = state.get("variables", [])
 		keypad.open_again(pad)
 	if name_ != "":
