@@ -156,7 +156,7 @@ Push "History" on the hand panel. The list shows each feature of the part.
 
 - Select the name to change it.
 - Select the size to open the table of the feature. The table shows all sizes, and options such as "Through all" or "Two sides". Select a value to change it. The buttons below the table copy only this feature.
-- For a sketch, select "Edit" to open it.
+- For a sketch, select "Edit" to open it. A sketch at a distance also has a button with the distance. Select it to change the distance.
 - "Up" and "Down" change the sequence.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.

@@ -506,10 +506,12 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return {"kind": "at", "p": (p as Vector3).snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
 		"plane":
 			var h := _find_body(o, d)
-			var q: Variant = _find_plane(o, d, h.get("t", INF))
+			# These tools accept only a base plane. Thus a solid does not hide the plane.
+			var only: bool = tool in ["mirror3d", "far_sketch"]
+			var q: Variant = _find_plane(o, d, INF if only else h.get("t", INF))
 			if q != null:
 				return q
-			if h.is_empty() or tool in ["mirror3d", "far_sketch"]:
+			if h.is_empty() or only:
 				return null
 			return _face_of(h)
 		"body", "body2":
