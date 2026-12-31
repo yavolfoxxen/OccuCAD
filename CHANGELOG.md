@@ -14,6 +14,14 @@ The newest version is first. No version has had a test in a headset.
 - Correction: the cut plane of a scan moves with the scan. The display and the tools use the same plane after a movement, a change of size, Undo and Redo.
 - Correction: while the cut plane is on, Delete, Keep only these, Fewer points and Smooth do not change hidden points.
 - Correction: PLY files with an unknown unit in a comment open. The app estimates the unit.
+- A new solid snaps to corners, to the middle of an edge, and to the centre of a face or of a round edge. The table shows its position X, Y and Z, and accepts variables.
+- "Move solid" moves and turns a full solid: select a point and its new position, or type the values. It is a step in the history. An older app cannot open a part with this step.
+- Round pattern and Line pattern accept an edge or a round face as the axis. Mirror accepts a flat face. The copies follow the edge or the face when a size changes.
+- Fillet and Chamfer accept a face and use all its edges. "Smooth edges" adds the edges that continue from the selected edge, and "All edges" selects all edges of the solid.
+- "Hole" operates directly on a flat face: point to the face and pull the trigger. The pointer finds the centre of the face and the centres of round edges.
+- "Hole" has a table of screw sizes from M2 to M10: clearance or thread, with the correct head. The history can change the screw. An older app cannot open a part with these holes.
+- Correction: "Thread" in a hole for M3 proposes the pitch of M3. Before, it proposed the pitch of M2.5.
+- Sizes in inches: a button in the help panel selects millimetres or inches. The number pad, the voice entry, the dimensions, the measurements and the grid use the unit. The part file does not change.
 
 ## 0.5.1 (2026-12-31)
 

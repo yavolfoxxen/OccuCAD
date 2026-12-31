@@ -84,6 +84,9 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_HSequenceOfShape.hxx>
+#include <Geom2d_Curve.hxx>
+#include <map>
+#include <set>
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -1078,6 +1081,66 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
     if (i < 1 || i > m.Extent()) fail("The face does not exist");
     return infoOf(TopoDS::Face(m(i)));
+}
+// The normal of a face at the middle of one of its edges
+static gp_Vec normalAt(const TopoDS_Edge& e, const TopoDS_Face& f) {
+    double a, b; Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(e, f, a, b); if (c.IsNull()) return {};
+    const gp_Pnt2d q = c->Value((a + b) / 2); gp_Pnt p; gp_Vec u, v; BRepAdaptor_Surface(f).D1(q.X(), q.Y(), p, u, v);
+    gp_Vec n = u.Crossed(v); return n.Magnitude() < 1e-12 ? gp_Vec() : n.Normalized();
+}
+std::vector<int> sharpEdges(const TopoDS_Shape& s, int face) {
+    TopTools_IndexedMapOfShape faces, edges; TopExp::MapShapes(s, TopAbs_FACE, faces); TopExp::MapShapes(s, TopAbs_EDGE, edges);
+    if (face < 0 || face > faces.Extent()) fail("The face does not exist");
+    TopTools_IndexedDataMapOfShapeListOfShape near; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, near);
+    TopTools_IndexedMapOfShape use; TopExp::MapShapes(face ? faces(face) : s, TopAbs_EDGE, use);
+    return guard("Edges", [&] {
+        std::vector<int> out;
+        for (int i = 1; i <= use.Extent(); ++i) {
+            const TopoDS_Edge& e = TopoDS::Edge(use(i)); if (BRep_Tool::Degenerated(e)) continue;
+            const TopTools_ListOfShape& f = near.FindFromKey(e);
+            if (f.Extent() != 2 || f.First().IsSame(f.Last())) continue;   // For example, the line where a cylinder closes
+            const gp_Vec a = normalAt(e, TopoDS::Face(f.First())), b = normalAt(e, TopoDS::Face(f.Last()));
+            if (a.Magnitude() > 0 && b.Magnitude() > 0 && a.Crossed(b).Magnitude() < 1e-3) continue;   // For example, the end of a fillet
+            out.push_back(edges.FindIndex(e));
+        }
+        std::sort(out.begin(), out.end()); return out;
+    });
+}
+std::vector<int> smoothChain(const TopoDS_Shape& s, const std::vector<int>& start) {
+    TopTools_IndexedMapOfShape edges; TopExp::MapShapes(s, TopAbs_EDGE, edges); std::set<int> out;
+    for (int i : start) { if (i < 1 || i > edges.Extent()) fail("The edge does not exist"); out.insert(i); }
+    return guard("Edges", [&] {
+        struct End { int edge; gp_Vec dir; };   // The direction goes from the corner into the edge.
+        std::map<int, std::vector<End>> at; TopTools_IndexedMapOfShape corners;
+        std::vector<int> all = sharpEdges(s); all.insert(all.end(), out.begin(), out.end()); std::sort(all.begin(), all.end()); all.erase(std::unique(all.begin(), all.end()), all.end());
+        for (int i : all) {
+            BRepAdaptor_Curve c(TopoDS::Edge(edges(i))); TopoDS_Vertex v[2]; TopExp::Vertices(TopoDS::Edge(edges(i)), v[0], v[1]);
+            for (int k = 0; k < 2; ++k) if (!v[k].IsNull()) {
+                gp_Pnt p; gp_Vec d; c.D1(k ? c.LastParameter() : c.FirstParameter(), p, d); if (d.Magnitude() < 1e-12) continue;
+                at[corners.Add(v[k])].push_back({i, k ? -d.Normalized() : d.Normalized()});
+            }
+        }
+        for (bool more = true; more;) {
+            more = false;
+            for (auto& [corner, ends] : at) for (auto& a : ends) if (out.count(a.edge)) for (auto& b : ends)
+                if (!out.count(b.edge) && a.dir.Dot(b.dir) < -0.9994) { out.insert(b.edge); more = true; }   // 2 degrees
+        }
+        return std::vector<int>(out.begin(), out.end());
+    });
+}
+std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int i) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+    return guard("Face", [&] {
+        std::vector<Vec3> out; BRepAdaptor_Surface a(TopoDS::Face(m(i))); if (a.GetType() != GeomAbs_Plane) return out;
+        for (TopExp_Explorer e(m(i), TopAbs_EDGE); e.More(); e.Next()) {
+            if (BRep_Tool::Degenerated(TopoDS::Edge(e.Current()))) continue;
+            BRepAdaptor_Curve c(TopoDS::Edge(e.Current())); if (c.GetType() != GeomAbs_Circle) continue;
+            const Vec3 q = v3(c.Circle().Location().XYZ());
+            if (std::none_of(out.begin(), out.end(), [&](const Vec3& o) { return std::hypot(o.x - q.x, o.y - q.y, o.z - q.z) < 1e-6; })) out.push_back(q);
+        }
+        return out;
+    });
 }
 static Geometry projectOne(const TopoDS_Edge& edge, const gp_Ax3& ax) {
     return guard("Project", [&] {

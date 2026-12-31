@@ -94,7 +94,7 @@ func _id() -> int:
 	return doc["next"]
 
 func _eval(e: String) -> Dictionary:
-	e = e.replace("mm", "")
+	e = RegEx.create_from_string("([0-9.]+) *in\\b").sub(e.replace("mm", ""), "($1*25.4)", true)
 	var n := PackedStringArray()
 	var v := []
 	for q: Dictionary in doc["variables"]:
