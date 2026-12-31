@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include <TopExp_Explorer.hxx>
 #include "spline.h"
 #include <random>
 #include <cmath>
@@ -320,6 +321,32 @@ static void selectSolid() {   // A feature without "body" must use the solid of 
         ok(s, {{"cmd", "feature.delete"}, {"feature", m}}); ok(s, {{"cmd", "save"}, {"path", "/tmp/sel.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/sel.vrcad"}}); for (int i : {a, b, c}) NEAR(vol(z, i), vol(s, i), 1e-6); noErrors(z);
     }
 }
+static void shapes() {   // More than one closed shape in a sketch
+    auto sketch = [](Session& s, std::vector<json> add, const char* offset = "0") { int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", offset}})["sketch"]; for (auto& a : add) { a["cmd"] = "sketch.add"; ok(s, a); } return k; };
+    auto rect = [](double a, double b, double c, double d) { return json{{"kind", "rect"}, {"points", {{a, b}, {c, d}}}}; };
+    auto circle = [](double x, double y, double r) { return json{{"kind", "circle"}, {"points", {{x, y}}}, {"radius", r}}; };
+    auto pad = [&](std::vector<json> add) { Session s; int k = sketch(s, add); CHECK(sk(s, k)["closed"] == true); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); double v = vol(s); noErrors(s); return v; };
+    NEAR(pad({rect(0, 0, 10, 10), rect(5, 5, 15, 15)}), 175, 1e-6);
+    NEAR(pad({rect(0, 0, 10, 10), circle(10, 5, 2)}), 100 + 2 * PI, 1e-3);
+    NEAR(pad({rect(0, 0, 10, 10), rect(5, 5, 15, 15), rect(12, 0, 14, 30)}), 175 + 60 - 20, 1e-6);           // The third shape touches the joined shape.
+    NEAR(pad({rect(0, 0, 30, 10), circle(10, 5, 3), circle(13, 5, 3)}), 300 - (18 * PI - (18 * std::acos(0.5) - 1.5 * std::sqrt(27))), 1e-2);   // Two holes that overlap
+    NEAR(pad({rect(0, 0, 10, 10), circle(5, 5, 5)}), 100 - 25 * PI, 1e-3);                                      // The hole only touches the border.
+    NEAR(pad({rect(0, 0, 10, 10), rect(10, 0, 20, 5)}), 150, 1e-6);                                             // A common edge
+    NEAR(pad({rect(0, 0, 10, 2), rect(0, 8, 10, 10), rect(0, 0, 2, 10), rect(8, 0, 10, 10)}), 64, 1e-6);        // Four bars make a frame with a hole.
+    auto loft = [&](std::vector<json> a, std::vector<json> b) { Session s; int k = sketch(s, a), q = sketch(s, b, "20"); int f = ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", q}})["feature"]; double v = vol(s); return s.wait()->errors.count(f) ? -1 : v; };
+    NEAR(loft({circle(0, 0, 10), circle(0, 0, 4)}, {circle(0, 0, 4), circle(0, 0, 10)}), 20 * PI * 84, 1);
+    NEAR(loft({circle(0, 0, 5), circle(30, 0, 3)}, {circle(31, 0, 3), circle(0, 0, 5)}), 20 * PI * 34, 1);
+    NEAR(loft({circle(0, 0, 10), circle(0, 0, 4)}, {circle(0, 0, 10)}), -1, 0); NEAR(loft({circle(0, 0, 5), circle(30, 0, 3)}, {circle(0, 0, 5)}), -1, 0);
+    for (double t : {1.0, 9.0, 9.9, 9.999, 10.0, 11.0, 25.0}) {   // A wall that is too thick
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"]; int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {faceAt(s, b, {0, 0, 1}, 20)}}, {"thickness", std::to_string(t)}})["feature"];
+        CHECK(s.wait()->errors.count(f) == (t < 10 ? 0 : 1)); NEAR(vol(s), t < 10 ? 8000 - (20 - 2 * t) * (20 - 2 * t) * (20 - t) : 8000, 1e-3);
+    }
+    {   // A round body
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "30"}})["feature"];
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {faceAt(s, b, {0, 0, 1}, 30)}}, {"thickness", "2"}})["feature"]; NEAR(vol(s), PI * (400 * 30 - 324 * 28), 1); noErrors(s);
+        for (const char* t : {"20", "25", "31"}) { ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"thickness", t}}); CHECK(s.wait()->errors.count(f)); NEAR(vol(s), PI * 12000, 1); }
+    }
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -387,6 +414,129 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+static void overlapping() {   // #69: closed shapes that overlap must make one solid, not solids in the same space.
+    auto solids = [](Session& s) { int n = 0; for (auto& [i, b] : s.wait()->bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) ++n; return n; };
+    {   // Two boxes.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {15, 15}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        NEAR(vol(s), 175, 1e-6); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // A circle that crosses the edge of a box. The part of the circle in the box is r*r*acos(d/r) - d*sqrt(r*r - d*d), with r = 4 and d = 2.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{12, 5}}}, {"radius", "4"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        double lens = 16 * std::acos(0.5) - 2 * std::sqrt(12.0);   // The part of the circle in the box.
+        NEAR(vol(s), 100 + PI * 16 - lens, 1e-3); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // Three boxes in a chain. The first and the last do not overlap.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {15, 15}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{12, 12}, {22, 22}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        NEAR(vol(s), 175 + 100 - 9, 1e-6); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // A pocket with two overlapping boxes removes the area one time.
+        Session s; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}});
+        int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "10"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {15, 15}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "5"}});
+        NEAR(vol(s), 16000 - 175 * 5, 1e-6); noErrors(s);
+    }
+    {   // A revolve. The profile is the union: x 10..15 over y 0..10, x 15..20 over y 0..15, x 20..25 over y 5..15.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 0}, {20, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{15, 5}, {25, 15}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"angle", "360"}});
+        NEAR(vol(s), PI * ((225 - 100) * 10 + (400 - 225) * 15 + (625 - 400) * 10), 1e-3); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // A sweep.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{-2, -2}, {2, 2}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {4, 4}}}});
+        int p = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {0, 20}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"sketch", k}, {"path", p}});
+        NEAR(vol(s), 28 * 20, 1e-6); CHECK(solids(s) == 1); noErrors(s);
+    }
+    {   // Shapes that do not overlap, or that only touch, stay as before. A hole and an island in a hole also stay.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{20, 0}, {30, 10}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(s), 200, 1e-6); CHECK(solids(s) == 2); noErrors(s);
+    }
+    {   Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 0}, {20, 10}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(s), 200, 1e-6); noErrors(s);
+    }
+    {   Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {10, 10}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(s), 375, 1e-6); noErrors(s);
+    }
+    {   Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {30, 30}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{5, 5}, {25, 25}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 10}, {15, 15}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(s), 525, 1e-6); CHECK(solids(s) == 2); noErrors(s);
+    }
+}
+static void loftHoles() {   // #70: a loft must make the holes and all closed shapes, or show an error.
+    auto solids = [](Session& s) { int n = 0; for (auto& [i, b] : s.wait()->bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) ++n; return n; };
+    auto two = [](Session& s, auto a, auto b) {
+        int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; a(s);
+        int k2 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "20"}})["sketch"]; b(s);
+        return std::pair{k, k2};
+    };
+    auto circle = [](Session& s, double x, double y, double r) { ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}}}, {"radius", std::to_string(r)}}); };
+    auto rect = [](Session& s, double x0, double y0, double x1, double y1) { ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{x0, y0}, {x1, y1}}}}); };
+    {   // Circles with the radii 10 and 4 in each sketch.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, 0, 0, 10); circle(s, 0, 0, 4); }, [&](Session& s) { circle(s, 0, 0, 10); circle(s, 0, 0, 4); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), PI * (100 - 16) * 20, 1e-3); noErrors(s);
+    }
+    {   // Two separate circles in each sketch.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, -20, 0, 5); circle(s, 20, 0, 5); }, [&](Session& s) { circle(s, -20, 0, 5); circle(s, 20, 0, 5); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), 2 * PI * 25 * 20, 1e-3); CHECK(solids(s) == 2); noErrors(s);
+    }
+    {   // A square with a hole. The hole becomes smaller.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { rect(s, -10, -10, 10, 10); circle(s, 0, 0, 4); }, [&](Session& s) { rect(s, -5, -5, 5, 5); circle(s, 0, 0, 2); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), 20.0 / 3 * (400 + 100 + 200) - PI * 20 / 3 * (16 + 4 + 8), 1e-3); noErrors(s);
+    }
+    {   // Two holes, and an island in a hole.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { rect(s, -15, -15, 15, 15); circle(s, -7, 0, 3); circle(s, 7, 0, 3); }, [&](Session& s) { rect(s, -15, -15, 15, 15); circle(s, -7, 0, 3); circle(s, 7, 0, 3); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), 18000 - 2 * PI * 9 * 20, 1e-3); noErrors(s);
+    }
+    {   Session s; auto [k, k2] = two(s, [&](Session& s) { rect(s, -15, -15, 15, 15); circle(s, 0, 0, 8); circle(s, 0, 0, 3); }, [&](Session& s) { rect(s, -15, -15, 15, 15); circle(s, 0, 0, 8); circle(s, 0, 0, 3); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), 18000 - PI * 64 * 20 + PI * 9 * 20, 1e-3); CHECK(solids(s) == 2); noErrors(s);
+    }
+    {   // One loft between two circles stays as before.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, 0, 0, 10); }, [&](Session& s) { circle(s, 0, 0, 5); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), PI * 20 / 3 * (100 + 50 + 25), 1e-3); noErrors(s);
+    }
+    {   // Different numbers of holes or shapes give an error.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, 0, 0, 10); circle(s, 0, 0, 4); }, [&](Session& s) { circle(s, 0, 0, 10); });
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}})["feature"];
+        CHECK(s.wait()->errors.count(f) && s.wait()->errors.at(f) == "The two sketches must have the same number of holes");
+    }
+    {   Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, -20, 0, 5); circle(s, 20, 0, 5); }, [&](Session& s) { circle(s, -20, 0, 5); });
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}})["feature"];
+        CHECK(s.wait()->errors.count(f) && s.wait()->errors.at(f) == "The two sketches must have the same number of closed shapes");
+    }
+}
+static void tangentHole() {   // A hole that touches, or nearly touches, the outer line must stay a hole.
+    auto circle = [](Session& s, double x, double y, double r) { ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}}}, {"radius", std::to_string(r)}}); };
+    // The seam vertices of the two circles are at x = 10 and x = 10 - gap. If they are nearer than 1e-4, the curves were joined.
+    for (double gap : {0.0, 1e-7, 1e-5, 1e-4, 1e-3}) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        circle(s, 0, 0, 10); circle(s, 5 - gap, 0, 5);
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        NEAR(vol(s), PI * (100 - 25), 1e-3); noErrors(s);
+    }
+    {   // Two circles that touch from the outside stay two solids.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        circle(s, 0, 0, 10); circle(s, 15, 0, 5);
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        NEAR(vol(s), PI * 125, 1e-3); noErrors(s);
+    }
+}
 static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
     double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
@@ -413,7 +563,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"shapes", shapes}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"overlapping", overlapping}, {"loft holes", loftHoles}, {"tangent hole", tangentHole}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
