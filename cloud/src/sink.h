@@ -28,7 +28,7 @@ struct Sink {
             if (!(x >= lo.x && x <= hi.x && y >= lo.y && y <= hi.y && z >= lo.z && z <= hi.z)) return false;
         }
         size_t& n = crop ? inside_ : seen;
-        if (n++ % step || !std::isfinite(x + y + z)) return false;
+        if (n++ % step || !(std::fabs(x) < 1e12 && std::fabs(y) < 1e12 && std::fabs(z) < 1e12)) return false;   // Also refuses NaN
         if (!has_first) { first = {std::floor(x), std::floor(y), std::floor(z)}; has_first = true; }
         if (pos.size() >= most_ && !fixed_) {
             thin(pos); thin(rgb); thin(cls); thin(state);

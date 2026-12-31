@@ -1768,6 +1768,10 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 
 # --- Each frame ---
 
+func _notification(what: int) -> void:
+	if scan != null and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		scan.keep_copy()
+
 func _process(dt: float) -> void:
 	if cad == null:
 		return

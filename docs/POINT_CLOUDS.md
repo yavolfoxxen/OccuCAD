@@ -88,6 +88,12 @@ The properties `budget` (points on the display) and `point_scale` change the dis
 
 `origin` is an Array of three 64-bit numbers in millimetres. The position on the map is `origin` plus the position in the scan. Without `origin`, `load` selects one. The same points in a different sequence can then get a different origin. To open a saved scan at the same position again, give the `origin` and the `unit` from `get_state()`. The points must be near this origin, because positions far from it are not accurate.
 
+## Damaged files
+
+A damaged file gives an error, not a crash. `cloud/build.sh` applies two corrections for this from `scripts/patches/`: one for laz-perf and one for Alembic. The tests make random changes in small LAZ files. After a change of a reader, test it with more random changes and with `-fsanitize=address,undefined`.
+
+While the scan mode reads a file, `user://scan.mark` contains its path. If this file exists at the next start, the scan stopped the app. Then the app does not open the scan of the part automatically.
+
 ## Known limits
 
 - "Fit to scan" can fail if the radius of a circle or an arc is less than approximately 5 times the distance between points. If an arc continues in a straight line, the ends of the arc can be some degrees too long. The radius is more accurate.

@@ -377,6 +377,8 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
 
+If you take the headset off before you save, the app writes your changes to a file with `_unsaved` in its name. The app removes this file when you save or close the scan. If the headset stopped the app, open this file from the Files panel.
+
 A lidar file of a survey can have hundreds of millions of points. The app shows a maximum of 5 million points, so small details are not visible. To see all points of one area:
 
 1. Open the file. The app shows a preview and tells you how many points it uses.
