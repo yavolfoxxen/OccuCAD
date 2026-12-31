@@ -671,6 +671,9 @@ func run() -> void:
 	tool_during_pull()
 	await files()
 	await letters()
+	await arcs_in_chain()
+	await pull_elements()
+	await snap_to_solid()
 	await lesson()
 	await marker()
 	await draft_and_thread()
@@ -700,6 +703,167 @@ func area_of(shape: Dictionary, length: float) -> float:
 			a = b
 		sum += a.cross(first) * 0.5
 	return absf(sum) * length * length
+
+## A tangent arc in a chain of lines (issue 62).
+func arcs_in_chain() -> void:
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	var sk: RefCounted = ui.sketch
+	ui.action("line")
+	stick(Vector2(1, 0))
+	check(not sk._arc, "the first part of a chain is a line")
+	ui.action("line")
+	click2(Vector2(0, 0))
+	stick(Vector2(1, 0))
+	check(not sk._arc, "an arc needs a line before it")
+	if sk.tool != "line":
+		ui.action("line")
+		click2(Vector2(0, 0))
+	click2(Vector2(30, 0))
+	for to: Vector2 in [Vector2(45, 15), Vector2(65, 40), Vector2(80, 20)]:   # Left, then right after a line and after an arc
+		ui.keypad.close()   # The pad for the last size can be in front of the point.
+		stick(Vector2(1, 0))
+		check(sk._arc and "Tangent arc" in sk.prompt(), "the thumbstick starts an arc: %s" % sk.prompt())
+		aim2(to)
+		var a: Vector2 = sk.placed[0]["p"]
+		var k: Dictionary = sk._tangent_arc(a, sk.cursor["p"])
+		if to.x == 45.0:
+			await shot("tangent_arc")
+		pull()
+		var g: Dictionary = geos()[-1]
+		var id := int(g["id"])
+		check(g["type"] == "arc" and absf(k["r"] - g["radius"]) < 1e-3 and (k["c"] as Vector2).distance_to(sk.view.point_of({"geo": id, "pos": 3})) < 1e-3, "the preview is the same as the arc: %s, %s" % [k, g["points"]])
+		var line: PackedVector2Array = sk.view.lines[id]
+		var middle := U.arc_points(k["c"], k["r"], k["a0"], k["sweep"])
+		check(U.poly_nearest(line, middle[middle.size() / 2]).distance_to(middle[middle.size() / 2]) < 0.1, "the preview is on the correct side")
+		check(not sk._arc and sk.placed.size() == 1 and (sk.placed[0]["p"] as Vector2).distance_to(to) < 0.5, "the chain continues with a line at the end of the arc: %s" % [sk.placed])
+		if to.x == 45.0:
+			click2(Vector2(45, 30))
+	check(cons("tangent").size() == 3 and (sk.view.data["conflicts"] as Array).is_empty(), "three tangents")
+	# The radius with the number pad
+	click2(Vector2(80, -20))
+	stick(Vector2(-1, 0))
+	aim2(Vector2(70, -30))
+	push("click")
+	type("8")
+	check(cons("radius").size() == 1 and absf(geos()[-1]["radius"] - 8.0) < 1e-4, "a typed radius: %s" % geos()[-1])
+	stick(Vector2(1, 0))
+	push("high")
+	check(not sk._arc and sk.placed.is_empty(), "B stops the arc and the chain")
+	ui.action("undo")
+	check(cons("radius").is_empty(), "the arc and its radius are one undo step")
+
+## Moves the hand from one point to a different point while the trigger is held.
+func drag2(from: Vector2, to: Vector2, release := true) -> void:
+	aim2(from)
+	frames(3)
+	ui.right.trigger = 1.0
+	frames()
+	for i in 6:
+		aim2(from.lerp(to, (i + 1) / 6.0))
+		frames()
+	if release:
+		ui.right.trigger = 0.0
+		frames(2)
+
+## Pull a line or a group, and connect a pulled point (issue 61).
+func pull_elements() -> void:
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	var sk: RefCounted = ui.sketch
+	var add := func(kind: String, p: Array) -> int: return int(ui.exec({"cmd": "sketch.add", "kind": kind, "points": p})["ids"][0])
+	var a: int = add.call("line", [[0, 0], [20, 5]])
+	var b: int = add.call("line", [[40, 0], [60, 10]])
+	var c: int = add.call("circle", [[80, 30], [90, 30]])
+	sk.set_tool("select")
+	var at := func(g: int, pos: int) -> Vector2: return sk.view.point_of({"geo": g, "pos": pos})
+	var start := {"a": at.call(a, 1), "b": at.call(b, 1), "c": at.call(c, 3)}
+	drag2(Vector2(10, 2.5), Vector2(15, 32.5))
+	check((at.call(a, 1) as Vector2).distance_to(Vector2(5, 30)) < 0.2 and (at.call(a, 2) as Vector2).distance_to(Vector2(25, 35)) < 0.2, "a pulled line moves: %s" % at.call(a, 1))
+	check((at.call(b, 1) as Vector2).distance_to(start["b"]) < 1e-6 and sk.selection.is_empty(), "the other lines stay")
+	ui.action("undo")
+	check((at.call(a, 1) as Vector2).distance_to(start["a"]) < 1e-6, "the movement is one undo step")
+	check(ui.sketch.prompt() != "" and ui._toast == "Undo: Move", "the text tells what Undo changed: %s" % ui._toast)
+	# All selected elements move. The radius stays.
+	sk._select([a, b, c])
+	drag2(Vector2(50, 5), Vector2(45, 25))
+	for k: Array in [[a, 1, "a"], [b, 1, "b"], [c, 3, "c"]]:
+		check((at.call(k[0], k[1]) as Vector2).distance_to(start[k[2]] + Vector2(-5, 20)) < 0.2, "the group moves: %s %s" % [k, at.call(k[0], k[1])])
+	check(absf(geos()[2]["radius"] - 10.0) < 1e-6 and sk.selection.size() == 3, "the shape and the selection stay")
+	ui.action("undo")
+	sk.selection.clear()
+	drag2(Vector2(90, 30), Vector2(95, 30))
+	check(absf(geos()[2]["radius"] - 15.0) < 0.2 and (at.call(c, 3) as Vector2).distance_to(start["c"]) < 1e-6, "the edge of a circle changes its radius, and the center stays")
+	# A pulled point connects.
+	var undo_a: Vector2 = at.call(a, 2)
+	drag2(Vector2(20, 5), Vector2(40.3, 0.3), false)
+	check(sk.cursor["kind"] == 1 and not sk.hits.any(func(h: Dictionary) -> bool: return h["ref"] != null and int(h["ref"]["geo"]) == a), "the snap finds the point of the other line, not the pulled line")
+	await shot("pull_point")
+	ui.right.trigger = 0.0
+	frames(2)
+	check(cons("coincident").size() == 1 and (at.call(a, 2) as Vector2).distance_to(Vector2(40, 0)) < 1e-6, "the released point connects: %s" % at.call(a, 2))
+	ui.action("undo")
+	check(cons("coincident").is_empty() and (at.call(a, 2) as Vector2).distance_to(undo_a) < 1e-6, "one undo removes the movement and the constraint")
+	# The start stays on the vertical axis: the line cannot follow fully, and it comes back to the hand.
+	var d: int = add.call("line", [[0, -40], [120, -45]])
+	ui.exec({"cmd": "sketch.constrain", "type": "vertical", "a": {"geo": d, "pos": 1}, "b": {"geo": -1, "pos": 1}})
+	drag2(Vector2(96, -44), Vector2(116, -24), false)
+	var q: Vector2 = at.call(d, 1)
+	check(absf(q.x) < 1e-6 and absf(q.y + 20.0) < 0.3, "the constraint stays correct during the pull: %s" % q)
+	aim2(Vector2(96, -44))
+	frames(2)
+	ui.right.trigger = 0.0
+	frames(2)
+	check((at.call(d, 1) as Vector2).distance_to(Vector2(0, -40)) < 0.3, "the line comes back with the hand: %s" % at.call(d, 1))
+
+## The snap finds the edges of the solid, and a point there makes a guide line (issue 54).
+func snap_to_solid() -> void:
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "60", "y": "40", "z": "10", "at": [30, 20, -10], "op": "new"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[20, 20], [25, 20]]})
+	cad.exec({"cmd": "feature.add", "type": "pocket", "sketch": int(cad.get_state()["active_sketch"]), "through": true})
+	var box: int = cad.get_state()["features"][0]["id"]
+	await solid("a box with a hole")
+	var top := 0
+	for n in 20:
+		var f: Dictionary = cad.exec({"cmd": "face_info", "body": box, "face": n + 1})
+		if f.get("ok", false) and f.get("type", "") == "plane" and U.v3(f["normal"]).z > 0.9:
+			top = n + 1
+	ui.sync()
+	ui.exec({"cmd": "sketch.begin", "body": box, "face": top})
+	await solid("a sketch on the box")
+	ui.sync()
+	ui.view.finish()
+	frames(2)
+	var sk: RefCounted = ui.sketch
+	var plane := func(p: Vector3) -> Vector2:
+		var l: Vector3 = sk.view.transform.affine_inverse() * p
+		return Vector2(l.x, l.y)
+	var corner: Vector2 = plane.call(Vector3(60, 40, 0))
+	var hole: Vector2 = plane.call(Vector3(20, 20, 0))
+	sk.set_tool("line")
+	aim2(corner + Vector2(0.4, 0.3))
+	frames(2)
+	check(sk.cursor["p"].distance_to(corner) < 1e-4 and sk.cursor.has("line"), "the pointer goes to the corner of the solid: %s, %s" % [sk.cursor, corner])
+	await shot("snap_solid")
+	pull()
+	aim2(hole + Vector2(0.3, 0.4))
+	frames(2)
+	check(sk.cursor["p"].distance_to(hole) < 1e-4, "the pointer goes to the center of the hole: %s" % sk.cursor)
+	check(geos().is_empty(), "the pointer does not change the sketch")
+	pull()
+	check(geos().size() == 3 and cons("coincident").size() == 2, "the line and two guide lines")
+	ui.action("undo")
+	check(geos().is_empty(), "the line and the guide lines are one undo step")
+	ui.action("solid_snap")
+	sk.set_tool("line")
+	aim2(corner + Vector2(0.4, 0.3))
+	frames(2)
+	check(not sk.cursor.has("line"), "Solid snap is off")
+	ui.action("solid_snap")
 
 ## Text: solid letters, an engraving, a named height, and a mirrored copy (issue 28).
 func letters() -> void:
