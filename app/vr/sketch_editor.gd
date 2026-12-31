@@ -46,6 +46,7 @@ const DRAW := {
 const COPIES := ["linear2d", "copy2d", "turn2d"]
 ## Similar tools. The thumbstick changes between them before the first point.
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot"], ["arc3", "arc_center", "spline"]]
+const CORNERS := ["corner", "cut_corner"]   # They use one corner, or all corners of the selection.
 const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
 ## Selection patterns. P: point, L: line, C: circle or arc, S: spline, E: ellipse.
 const FITS := {
@@ -53,7 +54,7 @@ const FITS := {
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
 	"tangent": ["LC", "CC", "PP", "LE", "PE"], "equal": ["LL", "CC", "EE"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS", "PE"],
 	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
-	"corner": ["LL"], "distance_x": ["PP"], "distance_y": ["PP"],
+	"corner": ["LL", "LC", "CC", "P"], "cut_corner": ["LL", "LC", "CC", "P"], "distance_x": ["PP"], "distance_y": ["PP"],
 }
 const HOW := {
 	"dimension": "Select a line, a circle, or two elements. Then pull the trigger on an empty area.",
@@ -61,7 +62,8 @@ const HOW := {
 	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
 	"tangent": "Select a line and a circle or an ellipse, two circles, or two end points.", "equal": "Select two lines, two circles or two ellipses.",
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
-	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
+	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
+	"cut_corner": "Select a corner, or two lines or arcs that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend.",
@@ -487,11 +489,31 @@ func order(refs: Array, pattern: String, partial: bool = false) -> Array:
 	return out if left.is_empty() else []
 
 func fit(t: String) -> Array:
+	if t in CORNERS and selection.size() > 1 and _has_corner():
+		return selection.duplicate()
 	for f: String in FITS.get(t, []):
 		var o := order(selection, f)
 		if not o.is_empty():
 			return o
 	return []
+
+## True if two lines or arcs of `ids` make a corner at p. A line that continues smoothly makes no corner.
+func _corner_at(p: Variant, ids: Array) -> bool:
+	var dirs: Array[Vector2] = []
+	for id: int in ids:
+		if p != null and view.types.get(id) in ["line", "arc"] and not view.texts.has(id):
+			var l: PackedVector2Array = view.lines[id]
+			if l[0].distance_to(p) < 0.001:
+				dirs.append((l[1] - l[0]).normalized())
+			if l[-1].distance_to(p) < 0.001:
+				dirs.append((l[-2] - l[-1]).normalized())
+	return dirs.size() > 2 or (dirs.size() == 2 and dirs[0].dot(dirs[1]) > -0.99)
+
+## True if the selection has a corner: at a selected point, or between two selected lines or arcs.
+func _has_corner() -> bool:
+	var g := _geos()
+	return selection.any(func(r: Dictionary) -> bool: return letter(r) == "P" and _corner_at(view.point_of(r), view.lines.keys())) \
+		or g.any(func(id: int) -> bool: return view.types.get(id) in ["line", "arc"] and (_corner_at(view.lines[id][0], g) or _corner_at(view.lines[id][-1], g)))
 
 ## The commands that agree with the selection. The hand panel shows them.
 func suggestions() -> Array[String]:
@@ -510,10 +532,14 @@ func suggestions() -> Array[String]:
 	tools.erase("distance_x")   # "Dimension" also gives these.
 	tools.erase("distance_y")
 	for t: String in tools:
+		if t in CORNERS and (not _has_corner() or (t == "cut_corner" and not _geos().is_empty())):
+			continue   # Lines have many tools. "Cut corner" is on the wheel.
 		if not fit(t).is_empty():
 			out.append(t)
 	if _geos().size() > 0:
-		out.append_array(["construction", "offset", "mirror2d", "copy2d", "linear2d", "turn2d"])
+		if _geos().size() < 3 or not "corner" in out:   # There is no place for all tools.
+			out.append("construction")
+		out.append_array(["offset", "mirror2d", "copy2d", "linear2d", "turn2d"])
 	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
 	if not _dimension_selected().is_empty():
 		out.append("make_variable")
@@ -783,6 +809,31 @@ func _ask_distance(t: String, r: Array) -> void:
 	selection.clear()
 	_dirty = true
 
+## Rounds or cuts all corners of the selected lines and points. One size sets all of them.
+func _ask_corner(cut: bool, r: Array) -> void:
+	if not _has_corner():
+		ui.toast("Two lines or arcs must touch at the corner.", true)
+		selection.clear()
+		_dirty = true
+		return
+	var c := {"cmd": "sketch.chamfer" if cut else "sketch.fillet",
+		"ids": r.filter(func(q: Dictionary) -> bool: return letter(q) in ["L", "C"] and int(q["geo"]) > 0).map(func(q: Dictionary) -> int: return int(q["geo"])),
+		"points": r.filter(func(q: Dictionary) -> bool: return letter(q) == "P" and (r.size() == 1 or _corner_at(view.point_of(q), view.lines.keys()))).map(func(q: Dictionary) -> Dictionary: return {"geo": int(q["geo"]), "pos": maxi(int(q["pos"]), 1)})}
+	var key := "distance" if cut else "radius"
+	selection.clear()
+	_dirty = true
+	if spoken != "":
+		c[key] = spoken
+		spoken = ""
+		ui.exec(c)
+		return
+	var title := "Distance from the corner" if cut else "Radius of the corner"
+	if r.size() > 2:
+		title = "Distance from each corner" if cut else "Radius of each corner"
+	ui.ask(title, U.start_value("5", "mm"), func(e: String) -> void:
+		c[key] = e
+		ui.exec(c))
+
 func _apply(t: String, r: Array) -> void:
 	if t in ["distance_x", "distance_y"]:
 		_ask_distance(t, r)
@@ -800,16 +851,8 @@ func _apply(t: String, r: Array) -> void:
 	if t == "dimension":
 		_ask_dimension(r)
 		return
-	if t == "corner":
-		var a := r.duplicate()
-		if spoken != "":
-			ui.exec({"cmd": "sketch.fillet", "a": a[0]["geo"], "b": a[1]["geo"], "radius": spoken})
-			spoken = ""
-			selection.clear()
-			return
-		ui.ask("Radius of the corner", U.start_value("5", "mm"), func(e: String) -> void:
-			ui.exec({"cmd": "sketch.fillet", "a": a[0]["geo"], "b": a[1]["geo"], "radius": e}))
-		selection.clear()
+	if t in CORNERS:
+		_ask_corner(t == "cut_corner", r)
 		return
 	var cmd := {"cmd": "sketch.constrain", "type": t}
 	if t == "midpoint":

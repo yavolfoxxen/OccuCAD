@@ -39,6 +39,7 @@ const LIST := {
 	"linear2d": {"label": "Line pattern", "icon": [["c", 1.6,5,1], ["c", 4,5,1], ["c", 6.4,5,1], ["l", 1,2, 7,2], ["l", 5.8,1, 7,2, 5.8,3]]},
 	"turn2d": {"label": "Turn", "icon": [["d", 1.4,6.6], ["l", 1.4,6.6, 7,6.6], ["l", 1.4,6.6, 5.2,2.4], ["a", 1.4,6.6,4, -44,0]]},
 	"corner": {"label": "Round corner", "icon": [["l", 1,1, 1,4], ["a", 4,4,3, 90,180], ["l", 4,7, 7,7]]},
+	"cut_corner": {"label": "Cut corner", "icon": [["l", 1,1, 1,3.6, 4.4,7, 7,7], ["l", 1,5.4, 1,7, 2.6,7]]},
 	"offset": {"label": "Offset", "icon": [["l", 1,7, 1,1, 7,1], ["l", 3.4,7, 3.4,3.4, 7,3.4]]},
 	"project": {"label": "Model edges", "icon": [["l", 1,2.4, 4,0.8, 7,2.4, 4,4, 1,2.4], ["l", 1,6, 4,4.6, 7,6, 4,7.4, 1,6]]},
 	"mirror2d": {"label": "Mirror", "icon": [["l", 4,0.8, 4,7.2], ["l", 3,2, 0.8,6, 3,6, 3,2], ["l", 5,2, 7.2,6, 5,6, 5,2]]},
@@ -140,7 +141,7 @@ const WHEEL_SKETCH := [
 		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock", "distance_x", "distance_y", "select_all"]]]],
 	"dimension",
 	"finish_sketch",
-	["Change", "trim", ["trim", "corner", "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], "project", "construction", "delete"]],
+	["Change", "trim", ["trim", ["Corner", "corner", ["corner", "cut_corner"]], "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], "project", "construction", "delete"]],
 	["Box", "rect", ["rect", "rect_center", "polygon", "slot"]],
 	["Curve", "arc3", ["arc3", "extend", "spline", "", "arc_center", "fit_scan", "point", "text"]],
 ]
@@ -186,7 +187,8 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 
 ## Words that have this function only in a sketch.
-const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d"}
+const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d",
+	"fillet": "corner", "round edge": "corner", "chamfer": "cut_corner", "bevel": "cut_corner"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:

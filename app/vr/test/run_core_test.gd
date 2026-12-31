@@ -675,6 +675,7 @@ func run() -> void:
 	await pull_elements()
 	await sketch_copies()
 	await sketch_areas()
+	await sketch_corners()
 	await snap_to_solid()
 	await lesson()
 	await marker()
@@ -919,6 +920,54 @@ func sketch_copies() -> void:
 	check(ui.sketch.view.data["conflicts"].is_empty() and ui.sketch.view.data["redundant"].is_empty(), "the copies have no conflict")
 
 ## A pad and a cut with only some shapes of a sketch (issue 187).
+## Round and cut corners: one corner, and all corners in one step (issue 221).
+func sketch_corners() -> void:
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	var sk: RefCounted = ui.sketch
+	var arcs := func() -> Array: return geos().filter(func(g: Dictionary) -> bool: return g["type"] == "arc")
+	var l: Array = ui.exec({"cmd": "sketch.add", "kind": "rect_center", "points": [[0, 0], [30, 20]]})["ids"]
+	ui.action("select_all")
+	check(sk.suggestions().has("corner") and sk.suggestions().has("turn2d"), "the hand panel shows the tool for all corners: %s" % [sk.suggestions()])
+	ui.action("corner")
+	check(ui.keypad.blocks() and ui.keypad.title.contains("each corner"), "the pad asks for one radius: %s" % ui.keypad.title)
+	type("4")
+	check(arcs.call().size() == 4 and cons("radius").size() == 1 and cons("equal").size() >= 3, "four round corners have one radius: %d" % arcs.call().size())
+	await shot("round_corners")
+	ui.exec({"cmd": "sketch.set_value", "constraint": cons("radius")[0]["id"], "expr": "6"})
+	check(arcs.call().all(func(g: Dictionary) -> bool: return absf(float(g["radius"]) - 6.0) < 1e-6), "one change sets all corners")
+	ui.exec({"cmd": "undo"})
+	ui.exec({"cmd": "undo"})
+	check(arcs.call().is_empty() and st()["sketches"].values()[0]["constraints"].size() > 0, "one undo step removes the four corners")
+	# One corner, with one pull of the trigger.
+	ui.action("cut_corner")
+	var tip: Vector2 = sk.view.point_of({"geo": l[0], "pos": 2})
+	aim2(tip)
+	pull()
+	check(ui.keypad.blocks() and not ui.keypad.title.contains("each"), "one corner is sufficient: %s" % ui.keypad.title)
+	type("5")
+	check(cons("distance").size() == 1 and geos().filter(func(g: Dictionary) -> bool: return (g["points"][0]["p"] as Array).size() == 2 and absf(U.v2(g["points"][0]["p"]).distance_to(U.v2(g["points"][mini(1, g["points"].size() - 1)]["p"])) - 5.0 * sqrt(2.0)) < 1e-4).size() == 1, "the corner is cut")
+	await shot("cut_corner")
+	# Two lines that do not touch
+	sk._select([l[0], l[2]])
+	check(not sk.suggestions().has("corner"), "no corner tool for lines that do not touch")
+	ui.action("corner")
+	check(not ui.keypad.blocks() and ui._toast_bad, "the app tells that the lines do not touch: %s" % ui._toast)
+	# A line that closes an arc
+	ui.exec({"cmd": "sketch.delete", "ids": geos().map(func(g: Dictionary) -> int: return g["id"])})
+	ui.exec({"cmd": "sketch.add", "kind": "arc_center", "points": [[0, 0], [20, 0], [-20, 0]]})
+	ui.exec({"cmd": "sketch.add", "kind": "line", "points": [[20, 0], [-20, 0]]})
+	sk._select(sk.view.lines.keys())
+	check(sk.suggestions().has("corner"), "the tool operates on a line and an arc: %s" % [sk.suggestions()])
+	ui.action("corner")
+	type("3")
+	check(arcs.call().size() == 3, "the two corners are round: %d %s" % [arcs.call().size(), ui._toast])
+	await shot("round_arc")
+	sk._select(sk.view.lines.keys())
+	check(not sk.suggestions().has("corner"), "a round corner is not a corner")
+	check(Actions.phrases(true)["fillet"] == "corner" and Actions.phrases(false)["fillet"] == "fillet", "\"Fillet\" operates in a sketch too")
+
 func sketch_areas() -> void:
 	cad.exec({"cmd": "new"})
 	ui.sync()
