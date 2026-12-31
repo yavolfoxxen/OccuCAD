@@ -738,6 +738,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
             case Con::Parallel: if ((ok = la && lb)) sys.addConstraintParallel(*la, *lb, tag); break;
             case Con::Perpendicular: if ((ok = la && lb)) sys.addConstraintPerpendicular(*la, *lb, tag); break;
             case Con::Tangent:
+                if (k.a.pos == Center || k.b.pos == Center) { ok = false; break; }   // A curve has no direction at its center.
                 if (pa && pb && k.a.pos != Edge && k.b.pos != Edge) {
                     // The curves touch at their end points. An angle at that point is stable for the solver.
                     GCS::Curve *u = curve(k.a), *w = curve(k.b);
