@@ -1,0 +1,40 @@
+diff --git a/src/Geom2dAdaptor/Geom2dAdaptor_Curve.cxx b/src/Geom2dAdaptor/Geom2dAdaptor_Curve.cxx
+index 274c5b09..659cbadd 100644
+--- a/src/Geom2dAdaptor/Geom2dAdaptor_Curve.cxx
++++ b/src/Geom2dAdaptor/Geom2dAdaptor_Curve.cxx
+@@ -623,6 +623,8 @@ void Geom2dAdaptor_Curve::D0(const Standard_Real U, gp_Pnt2d& P) const
+       break;
+ 
+     default:
++      if (myCurve.IsNull()) // OccuCAD: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
++        throw Standard_NoSuchObject("Geom2dAdaptor_Curve: no curve");
+       myCurve->D0(U, P);
+   }
+ }
+@@ -655,6 +657,8 @@ void Geom2dAdaptor_Curve::D1(const Standard_Real U, gp_Pnt2d& P, gp_Vec2d& V) co
+       break;
+ 
+     default:
++      if (myCurve.IsNull()) // OccuCAD: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
++        throw Standard_NoSuchObject("Geom2dAdaptor_Curve: no curve");
+       myCurve->D1(U, P, V);
+   }
+ }
+@@ -687,6 +691,8 @@ void Geom2dAdaptor_Curve::D2(const Standard_Real U, gp_Pnt2d& P, gp_Vec2d& V1, g
+       break;
+ 
+     default:
++      if (myCurve.IsNull()) // OccuCAD: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
++        throw Standard_NoSuchObject("Geom2dAdaptor_Curve: no curve");
+       myCurve->D2(U, P, V1, V2);
+   }
+ }
+@@ -723,6 +729,8 @@ void Geom2dAdaptor_Curve::D3(const Standard_Real U,
+       break;
+ 
+     default:
++      if (myCurve.IsNull()) // OccuCAD: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
++        throw Standard_NoSuchObject("Geom2dAdaptor_Curve: no curve");
+       myCurve->D3(U, P, V1, V2, V3);
+   }
+ }
