@@ -379,6 +379,19 @@ static void test_files() {
         c.bounds(l1, h1);
         CHECK(close(h1.x - l1.x, 3048.006, 0.01)); CHECK(close(h1.z - l1.z, map == both ? 1000 : 304.8006, 0.01));
     }
+    // A file with the same points in a different sequence, and the origin of the first file: the points do not move.
+    load("map1.xyz", "500000.25 4000000.5 100\n500010 4000020 130\n500100 4000050 90\n", c);
+    load("map2.xyz", "500100 4000050 90\n500010 4000020 130\n500000.25 4000000.5 100\n", d);
+    CHECK(length(c.origin - d.origin) > 1);
+    LoadOptions same;
+    same.has_origin = true; same.origin = c.origin; same.unit = c.info.unit;
+    d.load(dir + "map2.xyz", same, t);
+    c.bounds(l1, h1); d.bounds(l2, h2);
+    CHECK(d.origin.x == c.origin.x && d.origin.y == c.origin.y && d.origin.z == c.origin.z);
+    CHECK(length(l1 - l2) < 0.02); CHECK(length(h1 - h2) < 0.02);
+    same.origin = {};                                          // Zero is also an origin.
+    d.load(dir + "map2.xyz", same, t);
+    CHECK(length(d.origin) == 0);
     LoadOptions few;
     few.max_points = 10000;
     i = c.load(dir + "usgs.laz", few, t);
