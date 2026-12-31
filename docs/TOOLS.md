@@ -94,7 +94,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. | Add > Pad | "pad", "extrude" |
+| Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. For two sides or two lengths, move the thumbstick left or right first. | Add > Pad | "pad", "extrude" |
 | Revolve | Turns a closed sketch around an axis to make a solid. | Select a sketch. Select the axis: a line of the sketch, or the red or green axis. Type the angle. | Add > Revolve | "revolve" |
 | Sweep | Moves a closed sketch along a path to make a solid. | Select the shape. Then select the sketch of the path. | Add > Sweep | "sweep", "trace", "follow path", "sweep along path" |
 | Helix | Moves a closed sketch along a helix to make a solid, for example a spring. | Select a sketch. Select the axis. Type the pitch and the number of turns. The history can make it left-hand. | Add > Helix | "helix", "spring", "make a spring" |
@@ -104,8 +104,8 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Pocket | Cuts the shape of a closed sketch out of the solid. | Select a sketch. Pull to the depth, or move the thumbstick left or right for through all. Pull the trigger. | Cut > Pocket | "pocket", "cut", "extrude cut" |
-| Hole | Cuts a hole at a point of a flat face, or at each point or circle of a sketch. | Point to a flat face and pull the trigger, or select a sketch. The pointer finds the centre of the face and the centres of round edges. Type the diameter, or push "Screw size" and select a screw. Move the thumbstick up or down for plain, counterbore or countersink. Pull the trigger. | Cut > Hole | "hole", "drill", "make a hole", "drill a hole" |
+| Pocket | Cuts the shape of a closed sketch out of the solid. | Select a sketch. Pull to the depth, or move the thumbstick left or right for two sides, two lengths or through all. Pull the trigger. | Cut > Pocket | "pocket", "cut", "extrude cut" |
+| Hole | Cuts a hole at a point of a flat face, or at each point or circle of a sketch. | Point to a flat face and pull the trigger, or select a sketch. The pointer finds the centre of the face and the centres of round edges. Type the diameter, or push "Screw size" and select a screw. Move the thumbstick up or down for plain, counterbore, countersink or a nut. Pull the trigger. For a heat-set insert, push "Insert" in the table of the screw sizes. | Cut > Hole | "hole", "drill", "make a hole", "drill a hole", "nut", "insert", "heat set insert" |
 | Revolve cut | Turns a closed sketch around an axis to cut the solid. | The same steps as for Revolve. | Cut > Revolve cut | "revolve cut", "groove" |
 | Sweep cut | Moves a closed sketch along a path to cut the solid. | The same steps as for Sweep. | Cut > Sweep cut | "sweep cut" |
 
@@ -137,7 +137,8 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Join | Makes one solid from two. | Select the two solids. | Combine > Join | "join", "union", "add" |
 | Subtract | Removes the second solid from the first. | Select the solid to keep. Then select the solid to remove. | Combine > Subtract | "subtract", "remove" |
-| Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move solid | "move solid", "move", "rotate", "turn solid", "rotate solid" |
+| Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move > Move solid | "move solid", "move", "rotate", "turn solid", "rotate solid" |
+| Put on solid | Turns and moves a solid until its face or its axis agrees with that of a different solid. This is a step in the history. | Select a face, a hole or a round edge of the solid that moves. Then select one of the other solid. Move the thumbstick up or down to turn it over, and left or right to turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes. Push A. | Combine > Move > Put on solid | "put on solid", "put on", "put on a solid", "place solid", "assemble", "align solids" |
 | Keep common | Keeps only the volume that is in the two solids. | Select the two solids. | Combine > Keep common | "keep common", "intersect" |
 | Solids | Shows a list of all solids. It hides a solid, shows only one solid, and changes the name and the color. It also sets the print side. | Push the name to change it. Push "Color", "Hide" or "Only". "Show all" shows all solids again. | Combine > Solids | "solids", "list solids", "color" |
 | Hide solid | Hides the solids of the selected faces. The part and its features do not change. | Select a face. Then use the wheel: Combine > Hide solid. The table "Solids" also has this button. | Combine > Hide solid | "hide solid" |

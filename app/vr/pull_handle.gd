@@ -9,6 +9,8 @@ const LIMIT := 1500         # Do not wait longer than this for a solid.
 const REACH := 0.09         # Length of the arrow for each metre of distance from the eye.
 
 var ui: Node3D
+var side := 1               # 2: the second direction of a pad or a pocket.
+var own := false            # The arrow changes the size of the feature, not the size that controls the face.
 var feature := 0
 var valid := false
 var held := false
@@ -41,6 +43,7 @@ func refresh() -> void:
 func clear() -> void:
 	feature = 0
 	face = []
+	own = false
 	valid = false
 	hover = false
 
@@ -53,6 +56,7 @@ func show_feature(id: int, face_: Array = []) -> void:
 	face = face_
 	_stale = false
 	valid = false
+	own = id != 0
 	_edit = {}
 	if id == 0:
 		return
@@ -64,9 +68,9 @@ func show_feature(id: int, face_: Array = []) -> void:
 			r = {}   # An import: a pull of one face must not change the size of the full solid. The user can move the face.
 		elif r.get("ok", false) and r["edit"]["cmd"] == "feature.edit" and r["field"] == "length" and int(r["edit"]["feature"]) == id:
 			r = {}   # The arrow of the feature shows its full length.
-	var own: bool = not r.get("ok", false)
+	own = not r.get("ok", false)
 	if own:
-		r = ui.cad.exec({"cmd": "feature.handle", "feature": id})
+		r = ui.cad.exec({"cmd": "feature.handle", "feature": id, "side": side})
 		if not r.get("ok", false):
 			return
 		r["edit"] = {"cmd": "feature.edit", "feature": id}
@@ -83,7 +87,7 @@ func show_feature(id: int, face_: Array = []) -> void:
 	_k = (0.5 if f.get("symmetric", false) else 1.0) if own else 1.0 / float(r["scale"])
 	_zero = _at if own else _at - _dir * value * _k
 	_cut = f.get("type", "") == "pocket"
-	_expr = str(f.get(_field, U.num(value))) if own else str(r["expr"])
+	_expr = str(f.get(_field, "0" if side == 2 else U.num(value))) if own else str(r["expr"])
 	_name = ui.SIZES.get(_field, "Size") if _edit["cmd"] == "feature.edit" else "Dimension"
 	if _edit["cmd"] == "var.set":
 		_name = _edit["name"]
@@ -129,7 +133,7 @@ func _drag(o: Vector3, d: Vector3, main: Variant) -> void:
 	if main.trigger_held:
 		if not _along(d):
 			var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
-			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, s), -5000.0 if _field in ["offset", "distance"] else s, 5000.0)
+			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, s), -5000.0 if _field in ["offset", "distance", "length2"] else s, 5000.0)
 			if v != value:
 				value = v
 				ui.tick(0.08)
@@ -160,7 +164,7 @@ func _send(v: float) -> void:
 	_time = Time.get_ticks_msec()
 	_sent = v
 	var c := _edit.duplicate()
-	c[_field] = U.expr(v)
+	c[_field] = "" if side == 2 and v == 0.0 else U.expr(v)   # Without a second length, the shape has one direction again.
 	c["live"] = true
 	if not ui.exec(c, true).get("ok", false):   # The sketch cannot have this size. Thus there is no new solid.
 		_busy = false
@@ -188,6 +192,8 @@ func draw(r: U.Ribbons3, d: Vector3) -> String:
 	if not valid or (_along(d) and not held):
 		return ""
 	var c := U.C_BAD if bad or _cut else U.C_ACCENT
+	if side == 2 and value == 0.0 and not held:   # There is no second direction. The arrow only shows that it is possible.
+		c = Color(c, 0.45)
 	if hover and not held:
 		c = Color.WHITE
 	var t := _tip()
@@ -196,7 +202,7 @@ func draw(r: U.Ribbons3, d: Vector3) -> String:
 	r.seg3(t, t + _dir * l * 0.7, 0.006, c)
 	for i in 5:   # The point of the arrow.
 		r.seg3(t + _dir * l * (0.7 + i * 0.08), t + _dir * l * (0.78 + i * 0.08), 0.024 - i * 0.0045, c)
-	return "%s %s" % [_name, U.length(value, 2)]
+	return "%s %s" % [_name, U.length(value, 2)] if value != 0.0 or side == 1 or held else "Pull for a second direction" if hover else ""
 
 func label_at() -> Vector3:
 	return _tip() + _dir * _eye.distance_to(_tip()) * REACH
