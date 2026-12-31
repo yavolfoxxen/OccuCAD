@@ -89,6 +89,8 @@ To stop a tool, push B or say "cancel".
 | Sketch at distance | Opens a sketch parallel to a base plane. | Select a base plane. Type the distance. | Data > Planes > Sketch at distance | "sketch at distance", "offset sketch" |
 | Sketch at angle | Opens a sketch on an inclined plane. The plane follows the solid. | Select a base plane or a flat face. Select an axis or a straight edge. Type the angle. | Data > Planes > Sketch at angle | "sketch at angle", "angled sketch", "inclined sketch" |
 | Sketch through points | Opens a sketch on the plane through three corners of a solid. | Select three corners. The first one is the origin. The second one gives the X direction. | Data > Planes > Sketch through points | "sketch through points", "sketch through three points", "three point sketch" |
+| Change plane | Puts a finished sketch on a different plane. The features that use the sketch follow it. | Select the sketch. Then select a plane or a flat face. The table then has the distance, the angle and the turn. | Data > Planes > Change plane | "change plane", "move sketch", "different plane", "attach sketch" |
+| Copy sketch | Makes a second sketch on a different plane. | Select the sketch. Move the thumbstick up or down to select an independent copy, or a copy that follows the first sketch. Then select a plane or a flat face. | Data > Planes > Copy sketch | "copy sketch", "duplicate sketch" |
 | Edit sketch | Opens a sketch again. | Select the sketch, or a face of the feature that uses it. Start the tool. | Data > Edit sketch | "edit sketch" |
 
 ### Add material

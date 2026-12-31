@@ -4,15 +4,17 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
-- "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
-- Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
-- Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
+- "Change plane" puts a finished sketch on a different plane, also if its face is lost. The features that use the sketch follow it. You can turn the sketch by 90 degrees and turn it over. "Copy sketch" makes a second sketch on a different plane. The copy is independent, or it follows the first sketch. An older app cannot open such a part (#232).
+- Correction: a sketch on the end of a pad did not turn with the pad if the angle of the first sketch changed.
 - Correction: "Sweep" of a selected shape stopped the app if a line with a free end was inside the shape.
 - Correction: "Tangent" between the end of a spline and the center of a circle stopped the app. It now shows an error.
 - Correction: a dimension between a point and a line showed no text if the constraints made the line very short.
 - "Reference" in a sketch shows a size in parentheses, and does not control it. If the sketch already sets a size, the app adds a reference and does not refuse the dimension. A reference can have a name, and later sketches and features can use it. An older app cannot open a part with a reference.
+- "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
+- "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
+- Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
+- Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
 
 ## 0.7.0 (2026-12-31)
 

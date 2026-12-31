@@ -908,6 +908,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var main_cells: Array = [{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2}]
 				if sk and text != "":
 					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": text, "w": 0.1}]
+				elif sk:
+					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": "Plane", "w": 0.1}]
 				if sk and later:   # The core opens only the sketches before the marker.
 					main_cells[0]["off"] = true
 				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": Color("1f6fb8") if int(f["id"]) == chosen else U.C_KEY, "col": U.C_BAD if err and not later else dim}] + main_cells + [
@@ -931,7 +933,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if f.get("type") == "import" and str(f.get("file", "")) != "":
 				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
 			var sizes_at := rows.size()
-			for s: String in _feature_sizes(f):
+			var its := _feature_sizes(f)
+			if f.get("type") == "sketch":
+				its = ["offset", "angle"] if f.has("plane") or f.has("face_body") else ["offset"]   # A plane through three points has no angle.
+				f = {"offset": "0", "angle": "0"}.merged(f, true)
+			for s: String in its:
 				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
 			var where: Array = []
 			if f.has("at") or f.get("type") == "import":
@@ -972,6 +978,14 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if f.get("type") == "thread":
 				rows.append([{"text": "Use the full face", "w": 0.5}, {"id": "full_face", "text": "Yes" if str(f.get("length", "")) == "" else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
+			if f.get("type") == "sketch":
+				if float(str(f["angle"])) != 0.0 or not str(f["angle"]).is_valid_float():
+					rows.append([{"text": "The plane turns about", "w": 0.5}, {"text": "An edge", "w": 0.5} if f.has("edge_body") else {"id": "plane_axis", "text": "Its %s axis" % f.get("axis", "X"), "w": 0.5}])
+				rows.append([{"text": "Turn on the plane", "w": 0.5}, {"id": "plane_turn", "text": "%d\u00b0" % int(f.get("turn", 0)), "w": 0.5}])
+				rows.append([{"text": "Turned over", "w": 0.5}, {"id": "plane_over", "text": "Yes" if f.get("over", false) else "No", "w": 0.5}])
+				if int(f.get("follows", 0)) != 0:
+					rows.append([{"text": "It follows %s" % _feature(int(f["follows"])).get("name", ""), "w": 0.5}, {"id": "release", "text": "Make independent", "w": 0.5}])
+				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
 			if PartEditor.EDITS.has(f.get("type")):
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
 			if PartEditor.can_copy(f):
@@ -1724,7 +1738,7 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask_live(SIZES[a], str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] else "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a))
+			ask_live(SIZES[a], str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] or _feature(id_).get("type") == "sketch" else "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a))
 		"place":
 			var pid := _shown
 			var i := int(a)
@@ -1803,11 +1817,24 @@ func _on_table(id: String) -> void:
 		"elements":
 			table.visible = false
 			part.change_elements(_shown)
+		"plane_axis":
+			exec({"cmd": "feature.edit", "feature": _shown, "angle": _feature(_shown).get("angle", "0"), "axis": "Y" if _feature(_shown).get("axis", "X") == "X" else "X"})
+		"plane_turn":
+			exec({"cmd": "sketch.set_plane", "sketch": _shown, "turn": (int(_feature(_shown).get("turn", 0)) + 90) % 360})
+		"plane_over":
+			exec({"cmd": "sketch.set_plane", "sketch": _shown, "over": not _feature(_shown).get("over", false)})
+		"release":
+			exec({"cmd": "sketch.release", "sketch": _shown})
+		"plane_tool":
+			table.visible = false
+			part.cancel()
+			part.select_sketch(_shown)
+			action(a)
 		"copy":
 			part.copy(a, [_shown] as Array[int])
 		"edit":
 			table.visible = false
-			exec({"cmd": "sketch.open", "sketch": int(a)})
+			part.open_sketch(int(a))
 		"hide":
 			exec({"cmd": "feature.suppress", "feature": int(a), "on": not _feature(int(a)).get("suppressed", false)})
 		"kill":
