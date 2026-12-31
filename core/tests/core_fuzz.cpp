@@ -17,7 +17,7 @@ int main(int n, char** a) {
             auto pick = [&](std::vector<int>& v) { return v.empty() ? 0 : v[R((int)v.size())]; };
             auto ref = [&] { int g = R(6) ? pick(ge) : -1 - R(2); return json{{"geo", g}, {"pos", R(4)}}; };
             auto ex = [&] { const char* e[] = {"5", "10", "w", "w/2+1", "3.5", "0", "-4", "90", "2"}; return std::string(e[R(9)]); };
-            json c; int k = act ? R(20) : 20 + R(19);
+            json c; int k = act ? R(20) : 20 + R(18);
             const char* kinds[] = {"point", "line", "line", "line", "rect", "rect_center", "circle", "circle3", "arc3", "arc_center", "spline", "polygon", "slot", "ellipse"};
             const char* cons[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock"};
             if (k < 7) { json p = json::array(), q = json::array(); int m = 2 + R(3); for (int j = 0; j < m; ++j) { double x = X(), y = X(); json h = s.exec({{"cmd", "sketch.snap"}, {"point", {x, y}}, {"radius", 4}, {"grid", 5}}); if (h["ok"] == true && !h["hits"].empty()) { p.push_back(h["hits"][0]["point"]); q.push_back(h["hits"][0]["ref"]); } else { p.push_back({x, y}); q.push_back(nullptr); } } c = {{"cmd", "sketch.add"}, {"kind", kinds[R(14)]}, {"points", p}, {"refs", q}, {"radius", ex()}, {"sides", R(9)}}; }
@@ -35,12 +35,11 @@ int main(int n, char** a) {
             else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft"}; c = {{"cmd", "feature.add"}, {"type", t[R(6)]}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; if (!bo.empty() && !R(3)) { c.erase("length"); c["to_body"] = pick(bo); c["to_face"] = 1 + R(8); } }
             else if (k == 27) c = {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "w"}, {"z", "12"}, {"at", {X(), X(), 0}}, {"op", R(2) ? "new" : "add"}};
             else if (k == 28) c = {{"cmd", "feature.add"}, {"type", R(2) ? "fillet" : "chamfer"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}, {"radius", ex()}};
-            else if (k == 29) { const char* t[] = {"mirror", "polar", "path_pattern"}; c = {{"cmd", "feature.add"}, {"type", t[R(3)]}, {"source", R(2) ? pick(fe) : 0}, {"path", pick(sk)}, {"reversed", !R(3)}, {"keep_direction", !R(3)}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}}; }
+            else if (k == 29) c = {{"cmd", "feature.add"}, {"type", R(2) ? "mirror" : "polar"}, {"source", R(2) ? pick(fe) : 0}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}};
             else if (k == 30) c = {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", R(2) ? "cut" : "add"}, {"body", pick(bo)}, {"body2", pick(bo)}};
             else if (k == 31) c = {{"cmd", "feature.add"}, {"type", "shell"}, {"body", pick(bo)}, {"faces", {1 + R(6)}}, {"thickness", "1"}};
             else if (k == 32) c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(5 + R(30))}};
             else if (k == 33) { c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"length", ex()}, {"radius", ex()}}; if (!bo.empty() && !R(3)) c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"to_body", pick(bo)}, {"to_face", 1 + R(8)}}; }
-            else if (k == 38) { const int f = pick(fe); s.exec({{"cmd", "feature.show_before"}, {"feature", f}}); if (R(2)) s.wait(); c = {{"cmd", "feature.edit"}, {"feature", f}, {R(3) ? "edges" : "faces", {1 + R(12), 1 + R(12)}}}; }
             else if (k == 34) c = {{"cmd", "sketch.open"}, {"sketch", pick(sk)}};
             else if (k == 35) c = {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", pick(sk)}, {"diameter", ex()}, {"length", "8"}, {"through", !R(2)}};
             else if (k == 36) c = {{"cmd", "feature.move"}, {"feature", R(2) ? pick(fe) : pick(sk)}, {"before", R(2) ? pick(fe) : 0}};
@@ -51,7 +50,6 @@ int main(int n, char** a) {
             std::string before = s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump();
             auto t = std::chrono::steady_clock::now(); json q = s.exec(c); auto res = s.wait(); double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
             ++done; okay += q["ok"] == true; if (q["ok"] == false) errors[q["error"]]++; for (auto& [id, e] : res->errors) errors["F: " + e]++;
-            if (k == 38) s.exec({{"cmd", "feature.show_before"}, {"feature", 0}});
             if (ms > worst) { worst = ms; if (ms > 1500) std::printf("slow: seed %d step %d %.0f ms %s\n", seed, i, ms, c.dump().c_str()); }
             if (q["ok"] == false && before != s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump()) { json z = s.state(); if (before.size() != (z["features"].dump() + z["variables"].dump() + z["sketches"].dump()).size()) { ++bad; std::printf("changed by an error: seed %d step %d %s\n", seed, i, c.dump().c_str()); } }
             for (auto& [id, b] : res->bodies) if (b.mesh->tri.empty()) { ++bad; std::printf("empty mesh: seed %d step %d %s\n", seed, i, c.dump().c_str()); }

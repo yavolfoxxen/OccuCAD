@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.3.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.4.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -31,7 +31,13 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 
 The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
 
+To see the function of each button at this time, look at a controller. The texts are at its side. To hide them, push the menu button, then "Hide the button labels".
+
 ## Your first part
+
+The app can guide you through this procedure. Push the menu button, then push "Lesson: make your first part". A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
+
+To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
 
 This procedure makes a plate with a hole.
 
@@ -61,11 +67,11 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Item | Tools |
 |---|---|
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
-| Circle | Centre circle, 3-point circle |
+| Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
 | Curve | 3-point arc, Spline, Centre arc, Point |
 | Dimension | Length, distance, diameter, radius or angle |
-| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position. |
+| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
 | Finish sketch | Closes the sketch |
 
@@ -82,10 +88,11 @@ Before the first point, move the thumbstick left or right to change between simi
 | Edges | Fillet, Chamfer, Shell |
 | Combine | Join, Subtract, Keep common |
 | Copy | Mirror, Round pattern, Line pattern |
-| Data | Variables, History, Files, Fit view, Sketch at distance, Edit sketch, Delete, Help |
+| Data | Variables, History, Files, Sketch at distance, Edit sketch, Delete, Help. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
+- **Add, cut or new solid:** Pad, Revolve, Sweep, Loft and all solids have this selection when there is a solid. Move the thumbstick up or down before you accept the shape. Red shows a cut. If you put a box, a cylinder or a cone that cuts on a top face, it goes down into the solid. The row "Operation" in the table of the feature changes this later.
 - **Hole:** move the thumbstick up or down for plain, counterbore or countersink.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
@@ -102,9 +109,55 @@ Before the first point, move the thumbstick left or right to change between simi
 
 The variable is a number. It does not change when the part changes. The two elements can be on different solids. The tools on the hand panel use the last element.
 
+## See the inside of a solid
+
+1. Open the wheel. Select "Data", then "View", then "Section view". The app cuts the part through the middle and hides the near half.
+2. Move and turn the second hand to move the plane. Near an axis of the model, the plane goes to the axis.
+3. Pull the trigger of the first hand. The plane stops, and you can select the faces and edges that you see. Push B to remove the plane.
+4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
+
+The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
+
+## Look from the front, the top or a corner
+
+A small cube is above the hand panel. It turns with the model. Point to a side or a corner of the cube and pull the trigger. The model turns so that you see this side. You can also say "front view", "top view" or "corner view". The cube is not there while a sketch is open.
+
+## See the part on a real table
+
+1. Open the wheel. Select "Data", then "View", then "Real room". The room around you becomes visible.
+2. In the same group, select "True size".
+3. Hold the grip of the second hand and put the part on the table.
+
+If you change the size of the view, the part does not have its true size. Select "True size" again. To hide the room, select "Real room" again. The app does not get the pictures of the cameras.
+
+## See small items
+
+Push "Magnifier" on the hand panel. A round field around the pointer shows the area three times larger. The rest of the view does not change. Dimension texts are not in the field. In a sketch, also hold the grip of the first hand to move the pointer slowly.
+
+## Change a finished feature
+
+1. Stop the tool with B.
+2. Select a face of a pad, a pocket, a fillet or a chamfer. An arrow shows the size.
+3. Point to the arrow. Hold the trigger and pull. The solid changes while you pull.
+4. Release the trigger.
+
+The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
+
+To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
+
+You can also change all other features from the model:
+
+1. Stop the tool with B.
+2. Select a face or an edge. The hand panel shows the name of the feature that made it.
+3. Push "Edit sizes", "Edit sketch", "Hide feature" or "Delete" on the hand panel.
+
+To select an item that is behind other items, point to it and move the thumbstick left or right. The text shows the position, for example "2 of 5". Pull the trigger to select the item. If you move the pointer away, the nearest item comes back. This also operates in tools that ask for faces, edges or solids.
+
+When you type a new size or the value of a variable, the model shows the result before you push OK. Move the thumbstick up or down to change the value in steps. If you cancel, the old value comes back.
+
 ## Size after a shape
 
-After a line, a circle, an arc or a box, a number pad opens at the side. It shows the size of the shape.
+After a line, a circle, an ellipse, an arc or a box, a number pad opens at the side. It shows the size of the shape.
 
 - To set the size, type it and push OK. As an alternative, hold the trigger of the second hand and say "size twenty".
 - To ignore the pad, continue to draw. The pad closes.
@@ -134,7 +187,11 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 
 - To move a point, pull it with the trigger.
 - To change a dimension, select it. Then select it again.
+- To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
+- To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
+- To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
+- To select a full chain of lines, pull the trigger two times fast on one of them.
 
 ## Values and variables
 
@@ -154,6 +211,11 @@ Each size can be a number or an expression.
 
 To make a variable, push "Variables" on the hand panel, then "New variable". The number pad has buttons for the variables. If there are more than four, push "More" to see the next ones.
 
+You can also make a variable while the number pad is open:
+
+- Type a name that does not exist, for example `wall * 2`. Push "Make "wall"" and type its value. Then the first pad opens again.
+- Type a number. Push "Name this value" and type a name. The size then uses the variable.
+
 When you change a variable, all sizes that use it change.
 
 ## Voice
@@ -170,6 +232,7 @@ The headset asks for permission to use the microphone the first time. If voice d
 | The letter pad is open | A name: "wall thickness" |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
+| No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. |
 | No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
 | No pad is open | "again" to start the last tool again |
 | The pad for the size of a new shape is open | A size: "size twenty". Also all commands. |
@@ -187,19 +250,26 @@ Push "History" on the hand panel. The list shows each feature of the part.
 - "Up" and "Down" change the sequence.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
-- A red name shows that the feature has an error.
+- When you point to a row, the model shows this feature in pink.
+- If you selected a face or an edge in the model, the row of its feature is blue.
+- A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it. The hand panel tells you how many features have an error.
 
 ## Files
 
 Open the wheel. Select "Data", then "Files".
 
+The list shows a picture and the date of each part. The newest part is first. Select a name to open the part. The title tells you if the current part has changes that are not saved.
+
 | Button | Function |
 |---|---|
+| More | Renames, copies or deletes the file. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file |
 | Make STL | Makes a file for a 3D printer. It contains all solids. |
 | Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
 | Make STEP | Makes a file for other CAD programs. It contains all solids. |
-| New part | Removes the current part. Undo brings it back. |
+| New part | Removes the current part. Undo brings it back, with its name. |
+
+If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
 
 The app also saves the current part automatically and opens it at the next start.
 
@@ -214,9 +284,11 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 | Problem | What to do |
 |---|---|
 | "Pad" and "Pocket" are not on the hand panel after you select a sketch | The shape is not closed, or lines cross. Select "Edit sketch" and connect the ends. |
-| You cannot find the model | Open the wheel. Select "Data", then "Fit view". |
+| A message tells that a sketch has open ends | Select "Edit sketch". A red ring shows each open end. If two ends are almost at the same position, select "Connect ends" on the hand panel. Only the path of a sweep can be open. |
+| A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
+| You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |
-| The last part does not open at the start | The part stopped the app before. Open the last file that you saved. |
+| The last part does not open at the start | The part stopped the app before, or the file is damaged. A panel tells you the reason. The file is in the Files panel with a name such as `recovered_1`. Try to open it there, or open the last file that you saved. |

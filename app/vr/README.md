@@ -34,18 +34,31 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **History.** Push the size of a feature to see all its sizes and options, for example the height of a box, or "Through all". The same table can copy only this feature with a mirror or a pattern.
 - **Sketch at distance.** This tool makes a sketch parallel to a base plane. The history can change the distance.
 - **Guides.** While the user draws a line, the interface shows horizontal, vertical, parallel and perpendicular guides. It also highlights the reference line.
+- **Open ends.** `open_ends()` in `sketch_view.gd` finds the ends that no other end touches, from the points in the state. `gaps()` gives the pairs with a distance of less than 5% of the sketch. `open_text()` gives no message for one open line with its ends far apart, because that can be a path.
 - **Colors.** Blue sketch lines can move. Green sketch lines cannot move. Red constraints are in conflict.
 - **Model edges.** The tool "Model edges" copies an edge of the solid into the sketch as a guide line.
 - **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
 - **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Optional number pad.** `ui.offer()` opens the pad at the side after a shape. It does not stop the other tools, and the next pull of the trigger closes it. `ui.ask()` opens a pad that stops the other tools. A spoken variable also uses an optional pad, so the user can examine it.
+- **Preview of a value.** `ui.ask_live()` opens a number pad for a value that the model shows before OK. It opens a group, sends the command with `live`, and closes the group. Cancel uses one undo. Use it for a size of a finished feature and for a variable.
+- **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
+- **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
+- **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A solid that cuts from a top face moves down by its height, because the core always makes it in the direction of +Z.
 - **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
 - **Repeat.** `_last` in `vr_root.gd` contains the last tool of the part and of the sketch. `_repeats()` finds the push of the button. The editors do not get that push.
 - **Variable from a measurement.** `measured()` in `part_editor.gd` gives the name and the value. The variable contains a number, not a link to the solid.
+- **Section view.** `section.gd` keeps the plane in the model. While it is on, the solids use a shader that removes the pixels in front of the plane. If the first visible surface is the back of a face, the ray came through the cut surface, so the shader makes it orange. `_find_body()` starts the ray at the plane.
+- **Magnifier.** `magnifier.gd` draws the meshes of the model again. The shader makes them larger around the pointer and keeps only a round field. It uses no second camera, so each eye gets the correct picture. While it is on, the headset draws the model two times.
 - **Files.** The Files panel saves `.vrcad`, `.stl`, `.step` and `.3mf` files in `files_dir`. `main.gd` sets this folder on the headset.
+- **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. `_switches` has one record for each "open" and "new part", so Undo and Redo of these steps also change the name. `_signature()` compares the parts. If the name is not certain (`_sure`), the app asks before it replaces a file. `message()` shows a text with buttons.
+- **List of files.** `_files()` in `vr_root.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
+- **Lesson.** `lesson.gd` finds the current step from the part and the tools. It keeps no position, so Undo and other tools cannot stop it. `tools` contains the tools that get a frame on the wheel and on the hand panel.
+- **View cube.** `view_cube.gd` has the functions `hit`, `point` and `press`, the same as a panel. `turn_for()` calculates the direction of the model.
+- **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` asks the core one time for each face, and keeps the result until the solid changes.
+- **Variable from the number pad.** `unknown()` in `keypad.gd` finds names that do not exist. `keep()` and `open_again()` let a second question use the same pad.
 - **Voice.** The user holds the trigger of the second hand. "Speak now." comes when the microphone is ready, and a bar shows the volume. If voice does not work, the user sees the reason. A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`. Longer phrases are more reliable than short words.
 
 ## Files
@@ -60,7 +73,15 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `part_editor.gd` | Display and selection of solids, commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
+| `pull_handle.gd` | The arrow on a finished feature. It sends the next size only when the solid of the last size is ready. |
+| `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
+| `section.gd`, `magnifier.gd` | Section view and magnifier |
+| `room.gd` | The real room behind the model (passthrough) |
+| `lesson.gd` | The lesson for the first part |
+| `view_cube.gd` | Small cube for the standard views |
+| `picture.gd` | Picture of a part for the Files panel |
+| `shaders.gd` | Shader code for the section view and the magnifier |
 | `util.gd` | Geometry and line drawing |
 
 To add a tool: add it to `LIST` and to a wheel in `actions.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_editor.gd`.

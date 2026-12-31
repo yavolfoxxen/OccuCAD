@@ -1,0 +1,19 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Builds the core for a PC and runs all PC tests at the same time.
+# Usage: scripts/test_all.sh    The full output is in ../build/test/.
+REPO=$(cd "$(dirname "$0")/.." && pwd); R=$(dirname "$REPO"); O=$R/build/test; G=${GODOT:-$R/tools/godot/godot}; B=$R/build/core-host
+mkdir -p "$O"; rm -f "$O"/*; cd "$REPO" || exit 1
+python3 scripts/check_docs.py || touch "$O/failed"
+[ -f "$B/build.ninja" ] || cmake -G Ninja -S . -B "$B" -DOCCT_DIR="$R/build/occt-host-install" > "$O/cmake.log" || exit 1
+ninja -C "$B" vrcad core_tests core_fuzz > "$O/build.log" 2>&1 || { grep -E 'error' "$O/build.log"; exit 1; }
+timeout 300 "$G" --headless --path app --import > "$O/import.log" 2>&1
+run() { local n=$1 c=0; shift; timeout 300 "$@" > "$O/$n.log" 2>&1 || c=$?
+  if [ $c != 0 ] || grep -q 'SCRIPT ERROR' "$O/$n.log"; then echo "FAILURE $n (exit code $c)"; grep -E 'FAIL|SCRIPT ERROR|faults' "$O/$n.log" | head -10; touch "$O/failed"
+  else echo "OK $n: $(grep -E 'checks|faults' "$O/$n.log" | tail -1)"; fi; }
+run core_tests "$B/core_tests" &
+S=$((RANDOM + 1)); for i in 0 1; do run "fuzz_$((S + 100 * i))" "$B/core_fuzz" $((S + 100 * i)) 14 & done
+wait
+for t in app/tests/*_test.gd app/vr/test/run_*test*.gd app/voice/test/voice_test.gd; do run "$(basename "$t" .gd)" "$G" --headless --path app -s "res://${t#app/}" & done
+wait
+[ ! -e "$O/failed" ]

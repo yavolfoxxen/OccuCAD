@@ -6,6 +6,7 @@ const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const CELL := 64
 const COLS := 8
+const TOUCH := 2e-4      # Two ends with a smaller distance touch. The core uses almost the same value.
 const INNER := "180 - ("
 const DIMS := ["distance", "distance_x", "distance_y", "radius", "diameter", "angle"]
 
@@ -19,11 +20,14 @@ var tags: Array[Dictionary] = []     # Constraint marks: {id, type, p, text}
 var data := {}
 var closed := false
 
+var _drawn := {}         # Geometry id -> [line, width, color, dashed], vertices and colors of the last picture.
+var _at := {}            # Geometry id and position -> point
 var _curves := ArrayMesh.new()
 var _over := ArrayMesh.new()
 var _grid := ArrayMesh.new()
 var _icons := ArrayMesh.new()
 var _grid_key := ""
+var _ends: Variant = null     # Result of open_ends() for this sketch.
 var _bounds: Variant = null   # Result of bounds() for this sketch.
 var _labels: Array[Label3D] = []
 static var _atlas: SubViewport
@@ -61,10 +65,12 @@ func load_sketch(sk: Dictionary) -> void:
 	lines.clear()
 	boxes.clear()
 	_bounds = null
+	_ends = null
 	types.clear()
 	guides.clear()
 	fixed.clear()
 	points.clear()
+	_at.clear()
 	closed = sk.get("closed", false)
 	transform = frame(sk)
 	for g: Dictionary in sk.get("geos", []):
@@ -83,7 +89,9 @@ func load_sketch(sk: Dictionary) -> void:
 		if g.get("construction", false):
 			guides[id] = true
 		for q: Dictionary in g.get("points", []):
-			points.append({"geo": id, "pos": int(q["pos"]), "p": U.v2(q["p"])})
+			var p := U.v2(q["p"])
+			points.append({"geo": id, "pos": int(q["pos"]), "p": p})
+			_at[Vector2i(id, int(q["pos"]))] = p
 
 ## Transform from the sketch plane to the model, in millimetres.
 static func frame(sk: Dictionary) -> Transform3D:
@@ -119,10 +127,7 @@ func point_of(ref: Dictionary) -> Variant:
 	var s := int(ref.get("pos", 0))
 	if g < 0 and s > 0:
 		return Vector2.ZERO
-	for p in points:
-		if p["geo"] == g and (p["pos"] == s or (s == 0 and types[g] == "point")):
-			return p["p"]
-	return null
+	return _at.get(Vector2i(g, 1 if s == 0 and types.get(g) == "point" else s))   # The position 1 is the start.
 
 func middle_of(ref: Dictionary) -> Vector2:
 	var p: Variant = point_of(ref)
@@ -137,6 +142,65 @@ func radius_of(geo: int) -> float:
 	var c: Variant = point_of({"geo": geo, "pos": 3})
 	var l: PackedVector2Array = lines.get(geo, PackedVector2Array())
 	return (l[0] - c).length() if c != null and not l.is_empty() else 0.0
+
+## The end points that no other end point touches: {geo, pos, p}. Guide lines do not count.
+func open_ends() -> Array:
+	if _ends != null:
+		return _ends
+	_ends = []
+	var all: Array[Dictionary] = points.filter(func(q: Dictionary) -> bool:
+		return q["pos"] in [1, 2] and types[q["geo"]] in ["line", "arc", "spline"] and not guides.has(q["geo"]))
+	var sorted := PackedVector3Array()   # The sequence follows x. Thus only the next points can touch a point.
+	for i in all.size():
+		sorted.append(Vector3(all[i]["p"].x, all[i]["p"].y, i))
+	sorted.sort()
+	var touched := {}
+	for i in sorted.size():
+		for k in range(i + 1, sorted.size()):
+			if sorted[k].x - sorted[i].x > TOUCH:
+				break
+			if absf(sorted[k].y - sorted[i].y) <= TOUCH:
+				touched[int(sorted[i].z)] = true
+				touched[int(sorted[k].z)] = true
+	for i in all.size():
+		if not touched.has(i):
+			_ends.append(all[i])
+	return _ends
+
+## Pairs of open ends that are almost at the same position. The nearest pairs are first.
+func gaps() -> Array:
+	var ends := open_ends()
+	var limit := maxf(bounds().size.x, bounds().size.y) * 0.05
+	var pairs: Array = []
+	if ends.size() > 200:   # Too many pairs for one frame.
+		return pairs
+	for i in ends.size():
+		for k in range(i + 1, ends.size()):
+			var a: Dictionary = ends[i]
+			var b: Dictionary = ends[k]
+			var d := (a["p"] as Vector2).distance_to(b["p"])
+			# A connection must not make a short line disappear.
+			if a["geo"] != b["geo"] and d <= limit and d < minf(boxes[a["geo"]].size.length(), boxes[b["geo"]].size.length()) * 0.5:
+				pairs.append([d, a, b])
+	pairs.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var used := {}
+	var out: Array = []
+	for q: Array in pairs:
+		var a := "%d:%d" % [q[1]["geo"], q[1]["pos"]]
+		var b := "%d:%d" % [q[2]["geo"], q[2]["pos"]]
+		if not used.has(a) and not used.has(b):
+			used[a] = true
+			used[b] = true
+			out.append([q[1], q[2]])
+	return out
+
+## The text about the open ends when the user completes the sketch. It is empty for a closed sketch, for a
+## sketch of holes, and for one open line with its two ends far apart, because that can be a path.
+func open_text() -> String:
+	var n := open_ends().size()
+	if closed or n == 0 or (n == 2 and gaps().is_empty()):
+		return ""
+	return "This sketch has %d open ends. To make a solid, select \"Edit sketch\" and connect them." % n
 
 ## Positions of the holes: each point and each centre of a circle.
 func hole_points() -> PackedVector2Array:
@@ -164,17 +228,27 @@ func inside(p: Vector2) -> bool:
 	return n % 2 == 1
 
 ## w is the line width in millimetres on the plane.
-func rebuild(w: float, selected: Array, dimmed: bool = false, show_tags: bool = true) -> void:
+func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = false) -> void:
 	var r := U.Ribbons.new()
 	var sel := {}
 	for s: Dictionary in selected:
 		if s.has("geo"):
 			sel["%d:%d" % [s["geo"], s["pos"]]] = true
+	var now := {}
 	for id: int in lines:
 		var s := sel.has("%d:0" % id)
 		var base := Color(0.55, 0.62, 0.72, 0.8) if dimmed else U.C_FULL if fixed.has(id) else U.C_FREE
 		var c := U.C_ACCENT if s else (Color(base.r, base.g, base.b, 0.6) if guides.has(id) else base)
-		r.path(lines[id], w * (1.7 if s else 1.0), c, 0.0, guides.has(id))
+		var look := [lines[id], w * (1.7 if s else 1.0), c, guides.has(id)]
+		var old: Array = _drawn.get(id, [])
+		if old.is_empty() or old[0] != look:   # During a drag, most curves stay the same.
+			var one := U.Ribbons.new()
+			one.path(look[0], look[1], c, 0.0, look[3])
+			old = [look, one.v, one.c]
+		now[id] = old
+		r.v.append_array(old[1])
+		r.c.append_array(old[2])
+	_drawn = now
 	if not dimmed:
 		for p in points:
 			var s := sel.has("%d:%d" % [p["geo"], p["pos"]])
@@ -183,7 +257,10 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_tags: bool = 
 		for p in points:
 			if types[p["geo"]] == "point":
 				r.dot(p["p"], w * 2.0, Color.WHITE)
-	_tags(r, w, selected, show_tags and not dimmed)
+	if show_ends:
+		for q: Dictionary in open_ends():
+			r.ring(q["p"], w * 5.0, w * 1.2, U.C_BAD)
+	_tags(r, w, selected, not dimmed)
 	r.commit(_curves)
 
 func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:

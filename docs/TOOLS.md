@@ -22,13 +22,14 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. | Line | "line" |
 | Centre circle | Draws a circle from its centre. | Set the centre. Set the radius, or push the thumbstick in to type the diameter. | Circle > Centre circle | "centre circle", "circle" |
+| Ellipse | Draws an ellipse from its centre. | Set the centre. Set the end of the first axis. Set the size of the second axis. Push the thumbstick in after this to type the two radii. | Circle > Ellipse | "ellipse", "oval" |
 | 3-point circle | Draws a circle through three points. | Set three points. | Circle > 3-point circle | "three point circle" |
 | Corner box | Draws a box from two corners. | Set two opposite corners, or push the thumbstick in to type the width and the height. | Box > Corner box | "corner box", "box", "rectangle", "square", "make a box" |
 | Centre box | Draws a box around its centre. | Set the centre and a corner. | Box > Centre box | "centre box", "centre rectangle" |
 | Polygon | Draws a shape with 3 to 24 equal sides. | Move the thumbstick up or down for the number of sides. Set the centre and a corner. | Box > Polygon | "polygon" |
 | Slot | Draws a long hole with round ends. | Set the two centres. Then set the width. | Box > Slot | "slot" |
 | 3-point arc | Draws an arc through three points. | Set the start, the end and a point on the arc. | Curve > 3-point arc | "three point arc", "arc" |
-| Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. | Curve > Centre arc | "centre arc" |
+| Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. | Circle > Centre arc or Curve > Centre arc | "centre arc" |
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
 
@@ -41,13 +42,18 @@ To stop a tool, push B or say "cancel".
 | Vertical | Makes a line vertical, or puts one point above the other. | Select a line or two points. | Constrain > Vertical | "vertical" |
 | Parallel | Gives two lines the same direction. | Select two lines. | Constrain > Parallel | "parallel" |
 | Perpendicular | Puts two lines at 90 degrees. | Select two lines. | Constrain > Perpendicular | "perpendicular" |
-| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle, two circles, or two end points. For a spline, select its end point. | Constrain > Tangent | "tangent" |
-| Equal | Makes two lines or two circles the same size. | Select two lines or two circles. | Constrain > Equal | "equal", "same length" |
+| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle or an ellipse, two circles, or two end points. For a spline, select its end point. | Constrain > Tangent | "tangent" |
+| Equal | Makes two lines, two circles or two ellipses the same size. | Select two elements of the same type. | Constrain > Equal | "equal", "same length" |
 | Same point | Connects two points. | Select two points. | Constrain > More > Same point | "same point", "join points" |
-| Point on line | Keeps a point on a line, a circle or a spline. | Select a point, and a line, a circle or a spline. | Constrain > More > Point on line | "point on line" |
+| Point on line | Keeps a point on a line, a circle, a spline or an ellipse. | Select a point and a curve. | Constrain > More > Point on line | "point on line" |
 | Middle | Keeps a point at the middle of a line. | Select a point and a line. | Constrain > More > Middle | "middle" |
 | Symmetric | Keeps two points at equal distances from a line or a point. | Select two points. Then select the mirror line or the centre point. | Constrain > More > Symmetric | "symmetric", "symmetry" |
 | Lock position | Stops the movement of a point. | Select a point. | Constrain > More > Lock position | "lock position" |
+| Horizontal distance | Sets the horizontal distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Horizontal distance | "horizontal distance" |
+| Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |
+| Select all | Selects all elements of the sketch. | Automatic | Constrain > More > Select all | "select all" |
+
+**Connect ends** is only on the hand panel. It connects the open ends that are almost at the same position. Go to "Select", with no element selected. The hand panel shows this command when it finds such ends. You can also say "connect ends", "join ends" or "close the gaps".
 
 ### Change
 
@@ -130,11 +136,15 @@ To stop a tool, push B or say "cancel".
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
 | Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
-| History | Shows all features. You can change, move, hide and delete them. | Select a cell in the list. | Data > History | "history" |
-| Files | Saves and opens parts. Makes STL, STEP and 3MF files. | Push a button of the panel. | Data > Files | "files", "save", "save file", "open files" |
-| Fit view | Shows the full model in front of you. | Start the tool. | Data > Fit view | "fit view" |
+| History | Shows all features. You can change, move, hide and delete them. The model shows the feature of the row below the pointer. | Select a cell in the list. | Data > History | "history" |
+| Files | Saves, opens, renames, copies and deletes parts. Shows a picture and the date of each part. Makes STL, STEP and 3MF files. | Push a button of the panel. | Data > Files | "files", "save", "save file", "open files" |
+| Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
+| Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "make larger" |
+| Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
+| True size | Shows the part in its real size. The centre of the part stays in its position. | Start the tool. Then hold the grip of the second hand to put the part on a table. | Data > View > True size | "true size", "real size", "life size" |
+| Real room | Shows the real room behind the part. The app does not get the pictures of the cameras. | Start the tool. To hide the room, start the tool again. | Data > View > Real room | "real room", "passthrough", "show my room" |
 | Delete | Removes the selected sketch. To remove a different feature, use the history. | Select the sketch first. Start the tool. | Data > Delete | "delete", "delete selection" |
-| Help | Shows the controls, examples for voice, and the licenses. | Start the tool. | Data > Help | "help" |
+| Help | Shows the controls, examples for voice, and the licenses. It also starts the lesson for the first part. | Start the tool. | Data > Help | "help" |
 
 "Mirror", "Round pattern" and "Line pattern" copy the full last solid. To copy only one feature, open the history, select the size of the feature, and push the button below the table.
 
@@ -157,13 +167,25 @@ To stop a tool, push B or say "cancel".
 | Turn the model by steps | Turns the model by 15 degrees. | Move the thumbstick of the second hand left or right in a free view | |
 | Make the model level | Turns the model to a level position and to the nearest step of 15 degrees. | Release the grip when the model is almost level | |
 | Lock the direction | Keeps the next line, or a point that you pull, horizontal or vertical. | Move the thumbstick of the second hand left or right in a sketch with a locked view | |
-| Size after a shape | Shows the size of a new line, circle, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
+| Size after a shape | Shows the size of a new line, circle, ellipse, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
 | Move a point | Changes the shape of a sketch. | Pull a point or a circle with the trigger | |
 | Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
+| Name a dimension | Gives a name to a dimension of a sketch. Other sizes can use the name. If the dimension has a name, this changes the name in all sizes. | Select one dimension in the sketch. Push "Make variable" on the hand panel. Type the name, and push OK. | "name dimension", "make variable" |
+| Standard views | Turns the model to show the front, back, left, right, top, bottom or a corner. | Point to a side or a corner of the small cube above the hand panel. Pull the trigger. | "front view", "back view", "left view", "right view", "top view", "bottom view", "corner view" |
+| Variable from the number pad | Makes a variable while you type a size. | Type a name that does not exist, and push "Make". As an alternative, type a number and push "Name this value". | |
 | Set a variable | Makes or changes a variable. The app shows a spoken value, and you accept it. | Hand panel: "Variables" | "set width to forty" |
+| Select many elements | Selects all elements in a box. | Without a tool, pull the trigger on an empty area of the sketch and move the hand | |
+| Select a chain | Selects a line and all lines that touch it, and so on. | Without a tool, pull the trigger two times fast on a line of the sketch | |
+| Add, cut or new solid | Changes the operation of Pad, Revolve, Sweep, Loft and the solids. | Move the thumbstick up or down before you accept the shape. Later, use the row "Operation" in the table of the feature. | |
+| Pull arrow | Changes the size of a finished pad, pocket, fillet or chamfer. The solid changes while you pull. | Select a face of the feature. Pull the arrow, or push the thumbstick in to type the size. | |
+| Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
+| Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | |
+| Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | |
+| See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
+| Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
 | Automatic save | Saves the part, and opens it again at the next start. | Automatic | |
 | Drawing hand | Changes the hand that draws. | Menu button, then "Draw with the left hand" | |

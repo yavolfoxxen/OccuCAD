@@ -7,6 +7,7 @@
 | `core/`, `gdext/`, `scripts/`, `third_party/`, `app/` (project files) | CAD core and build | `core` |
 | `app/vr/` | VR interface | `vr-interface` |
 | `app/voice/` | Voice entry | `voice` |
+| `.github/`, `app/tests/part_test.gd`, `app/tests/random_hand_test.gd` | Tests | `claude/project-thread-ixrrmc` |
 | `docs/research/`, `app/licenses/` | Research | `research` |
 | `docs/`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CLAUDE.md`, `scripts/check_docs.py` | Documentation | `claude/project-thread-wdw31l` |
 

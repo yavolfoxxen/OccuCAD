@@ -147,7 +147,7 @@ func open_sketch() -> void:
 	frames(2)
 
 func tests() -> Array[String]:
-	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "view", "part", "tables", "voice", "robust"]
+	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "many", "feature", "behind", "view", "part", "tables", "voice", "robust"]
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -171,7 +171,7 @@ func t_wheel() -> void:
 	for w: Array in [Actions.WHEEL_SKETCH, Actions.WHEEL_PART]:
 		_walk(w)
 	open_sketch()
-	flick([[1, 8], [1, 2]])
+	flick([[1, 8], [2, 4]])
 	check(ui.sketch.tool == "circle3", "flick to the 3-point circle, got " + ui.sketch.tool)
 	flick([[3, 8]])
 	check(ui.sketch.tool == "dimension", "flick to dimension")
@@ -270,13 +270,13 @@ func t_snap() -> void:
 
 func t_shapes() -> void:
 	open_sketch()
-	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 1], ["point", 1, 1]]:
+	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["ellipse", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 1], ["point", 1, 1]]:
 		var n := geos().size()
 		ui.sketch.action(s[0])
 		var p := [Vector2(-40, -30), Vector2(10, -20), Vector2(-20, 25)]
 		for i: int in s[1]:
 			aim2(p[i])
-			if s[0] in ["arc3", "slot"] and i == 2:
+			if s[0] in ["arc3", "slot", "ellipse"] and i == 2:
 				await shot(s[0])
 			pull()
 		check(geos().size() == n + s[2], "%s makes %d elements, got %d" % [s[0], s[2], geos().size() - n])
@@ -297,6 +297,22 @@ func t_shapes() -> void:
 	ui.sketch.action("circle")
 	stick(Vector2(1, 0))
 	check(ui.sketch.tool == "circle3", "thumbstick changes the type of circle")
+	stick(Vector2(1, 0))
+	check(ui.sketch.tool == "ellipse", "thumbstick changes to the ellipse")
+	for p: Vector2 in [Vector2(-50, -60), Vector2(-20, -60), Vector2(-45, -45)]:
+		click2(p)
+	check(ui.keypad.visible, "the pad at the side shows the first radius")
+	type("25")
+	check(last("sketch.constrain")["type"] == "distance" and last("sketch.constrain")["a"]["pos"] == 3 and last("sketch.constrain")["b"]["pos"] == 1, "the first radius: %s" % last("sketch.constrain"))
+	type("12")
+	check(last("sketch.constrain")["b"]["pos"] == 2 and last("sketch.constrain")["expr"] == "12", "the second radius: %s" % last("sketch.constrain"))
+	var el: int = geos()[-1]["id"]
+	var ends: int = ui.sketch.view.open_ends().size()
+	check(not ui.sketch.view.open_ends().any(func(e: Dictionary) -> bool: return e["geo"] == el), "an ellipse has no open ends: %d" % ends)
+	ui.sketch.set_tool("select")
+	ui.sketch.selection.assign([{"geo": el, "pos": 0}])
+	check("dimension" in ui.sketch.suggestions(), "the hand panel shows Dimension for an ellipse")
+	ui.sketch.selection.clear()
 	await shot("shapes")
 
 func t_constraints() -> void:
@@ -471,6 +487,171 @@ func t_steady() -> void:
 	var up := Basis(ui.view.turn).z
 	check(up.is_equal_approx(Vector3.UP) and absf(rad_to_deg(ui.view._yaw()) - 45.0) < 0.01, "the model becomes level: %s %f" % [up, rad_to_deg(ui.view._yaw())])
 
+## Box, chain, all, and the direction of a dimension.
+func t_many() -> void:
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-60, -20], [-30, 0]]})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[40, 20], [45, 20]]})
+	cad.exec({"cmd": "sketch.add", "kind": "point", "points": [[0, -30]]})
+	ui.sketch.action("select")
+	aim2(Vector2(-70, -28))
+	ui.right.trigger = 1.0
+	frames()
+	aim2(Vector2(-22, 8))
+	await shot("box_select")
+	ui.right.trigger = 0.0
+	frames()
+	check(ui.sketch.selection.size() == 4, "a box selects the lines in it: %s" % [ui.sketch.selection])
+	click2(Vector2(10, 40))
+	check(ui.sketch.selection.is_empty(), "a pull on an empty area removes the selection")
+	aim2(Vector2(-45, -20))
+	pull()
+	pull()
+	check(ui.sketch.selection.size() == 4, "two fast pulls select the chain: %s" % [ui.sketch.selection])
+	ui.action("select_all")
+	check(ui.sketch.selection.size() == 6, "select all: %s" % [ui.sketch.selection])
+	ui.sketch.action("select")
+	ui.sketch.selection.clear()
+	ui.sketch.action("dimension")
+	click2(Vector2(-30, 0))
+	click2(Vector2(0, -30))
+	aim2(Vector2(-15, 25))
+	check(ui.sketch._dim_kind(ui.sketch.cursor["p"]) == "distance_x", "above the points: horizontal distance")
+	await shot("dimension_x")
+	aim2(Vector2(25, -15))
+	check(ui.sketch._dim_kind(ui.sketch.cursor["p"]) == "distance_y", "at the side: vertical distance")
+	pull()
+	check(ui.keypad.title == "Vertical distance" and ui.keypad.text == "30", "value of the vertical distance: %s" % ui.keypad.text)
+	type("25")
+	check(last("sketch.constrain")["type"] == "distance_y" and last("sketch.constrain")["expr"] == "25", "vertical distance")
+	ui._on_voice("command", "box forty by twenty", {"id": "rect", "name": "", "expr": "40", "expr2": "20"})
+	click2(Vector2(0, 40))
+	check(last("sketch.add")["kind"] == "rect" and last("sketch.constrain")["expr"] == "20", "two spoken sizes: %s" % [last("sketch.add")])
+	ui._on_voice("command", "slot thirty by eight", {"id": "slot", "name": "", "expr": "30", "expr2": "8"})
+	click2(Vector2(0, -50))
+	check(last("sketch.add")["kind"] == "slot" and absf(float(last("sketch.add")["radius"]) - 4.0) < 1e-6, "spoken slot: %s" % [last("sketch.add")])
+	ui._on_voice("command", "polygon ten", {"id": "polygon", "name": "", "expr": "10"})
+	check(ui._toast.contains("spoken size"), "a message for a tool without a spoken size: " + ui._toast)
+
+## Select a face to change its feature, the number pad with a preview, and the button labels.
+func t_feature() -> void:
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-30, -20], [30, 20]]})
+	ui.action("finish_sketch")
+	side()
+	ui.action("pad")
+	push("click")
+	type("20")
+	ui.view.finish()
+	var pad: int = cad.doc["features"][-1]["id"]
+	aim3(Vector3(0, 0, 20))
+	pull()
+	var s: Array = ui.part.suggestions()
+	check(s.has("edit_feature") and s.has("edit_sketch") and s.has("hide_feature") and s.has("delete") and s.size() <= 7, "a face gives the commands of its feature: %s" % [s])
+	ui._toast_t = 0.0
+	frames()
+	check(not ui.hand_panel.find("edit_feature").is_empty() and str(ui.hand_panel.items[1]["text"]).begins_with("%s. " % cad.doc["features"][-1].get("name", "")), "the hand panel shows the name of the feature: %s" % ui.hand_panel.items[1]["text"])
+	await shot("face_feature")
+	ui.action("edit_feature")
+	check(ui.table.visible and ui._table_kind == "feature" and ui._shown == pad, "Edit sizes opens the table")
+	press_item(ui.table, "size:length")
+	check(ui.keypad.visible and not ui._live.is_empty(), "the number pad has a preview")
+	stick(Vector2(0, 1))
+	check(ui.keypad.text == "21", "the thumbstick changes the value: " + ui.keypad.text)
+	ui.frame(0.2)
+	ui.frame(0.2)
+	check(last("feature.edit").get("live", false) and last("feature.edit")["length"] == "21", "the model shows the value before OK: %s" % [last("feature.edit")])
+	push("high")
+	check(not ui.keypad.visible and cad.log_[-1]["cmd"] == "undo" and cad.doc["features"][-1]["length"] == "20", "cancel brings the old value back: %s" % [cad.log_[-1]])
+	press_item(ui.table, "size:length")
+	type("25")
+	check(cad.log_[-1]["cmd"] == "group.end" and cad.doc["features"][-1]["length"] == "25" and ui._live.is_empty(), "OK keeps the new value")
+	press_item(ui.table, "size:length")   # A new variable while the preview is on.
+	stick(Vector2(0, 1))
+	ui.frame(0.2)
+	ui.frame(0.2)
+	ui._variable_for_pad("wall")
+	check(cad.doc["features"][-1]["length"] == "25" and ui._live.is_empty(), "the preview stops while the user makes a variable")
+	type("30")
+	check(ui.keypad.visible and ui.keypad.title == "Length" and not ui._live.is_empty(), "the size pad and its preview come back")
+	push("high")
+	check(cad.get_state()["variables"].any(func(v: Dictionary) -> bool: return v["name"] == "wall") and cad.doc["features"][-1]["length"] == "25", "cancel of the size keeps the new variable")
+	ui.table.visible = false
+	aim3(Vector3(0, 0, 20))
+	pull()
+	if ui.part.sel.is_empty():
+		pull()
+	ui.action("hide_feature")
+	check(last("feature.suppress").get("on", false) and last("feature.suppress")["feature"] == pad, "hide the feature of a face")
+	aim3(Vector3(0, 0, 20))
+	pull()
+	if ui.part.selected_feature() == 0:
+		pull()
+	ui.action("edit_sketch")
+	check(ui.active != 0, "open the sketch of the feature")
+	ui.action("finish_sketch")
+	ui.view.finish()
+	side()
+	aim3(Vector3(0, 0, 20))
+	pull()
+	if ui.part.selected_feature() == 0:
+		pull()
+	# The texts at the controllers.
+	var old: Transform3D = ui.head
+	ui.right.grip.origin = Vector3(0.18, 1.15, -0.3)
+	frames()
+	var labels: Array = ui.hand_labels._nodes
+	check(not labels[0].visible, "no button labels when the user does not look at the controller")
+	ui.head = Transform3D(Basis.looking_at(ui.right.grip.origin - old.origin), old.origin)
+	frames()
+	check(labels[0].visible and labels[0].text.contains("A: Pad") and labels[0].text.contains("B: go back"), "button labels of the first hand: " + labels[0].text)
+	await shot("hand_labels")
+	ui._swap()
+	check(ui.hand_labels.main_lines()[-2].begins_with("Y:") and "\n".join(ui.hand_labels.off_lines()).contains("A: undo"), "the labels are correct for the left hand")
+	ui._swap()
+	ui._on_help("labels")
+	frames()
+	check(not labels[0].visible, "the user can turn the labels off")
+	ui._on_help("labels")
+	ui.help.visible = false
+	ui.head = old
+	ui.action("delete")
+	check(last("feature.delete").get("feature") == pad, "delete the feature of a face")
+
+func t_behind() -> void:
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-30, -20], [30, 20]]})
+	ui.action("finish_sketch")
+	side()
+	ui.action("pad")
+	push("click")
+	type("20")
+	ui.view.finish()
+	aim3(Vector3(0, 0, 20))
+	var top: Dictionary = ui.part.hover
+	check(top["kind"] == "face", "the pointer is on the top face")
+	stick(Vector2(1, 0))
+	var low: Dictionary = ui.part.hover
+	check(low["kind"] == "face" and low["n"] != top["n"] and (low["p"] as Vector3).z < 19.9, "the thumbstick selects the hidden face: %s" % [low])
+	check(ui._info.visible and ui._info.text.begins_with("2 of 2"), "a text shows the position in the list: " + ui._info.text)
+	await shot("behind")
+	frames()
+	check(ui.part.hover == low, "the hidden face stays below the pointer")
+	pull()
+	check(ui.part.sel.size() == 1 and ui.part.sel[0]["n"] == low["n"], "the trigger selects the hidden face")
+	stick(Vector2(1, 0))
+	check(ui.part.hover["n"] == top["n"], "after the last item comes the first one")
+	stick(Vector2(-1, 0))
+	check(ui.part.hover["n"] == low["n"], "the other direction")
+	aim3(Vector3(20, 10, 20))
+	check(ui.part.hover["n"] == top["n"], "the normal pointer comes back after a movement")
+	ui.part.sel.clear()
+	ui.action("fillet")
+	aim3(Vector3(0, 0, 20))
+	stick(Vector2(1, 0))
+	check(ui.part.hover == null or ui.part.hover["kind"] == "edge", "Fillet finds only edges")
+	ui.part.cancel()
+
 func t_view() -> void:
 	open_sketch()
 	check(ui.view.locked, "a sketch locks the view")
@@ -568,6 +749,27 @@ func t_part() -> void:
 	aim3(Vector3(0, 0, 20))
 	pull()
 	check(ui.part.facts() == "Area 2400 mm\u00b2, volume of the solid 48 cm\u00b3", "area and volume: %s" % ui.part.facts())
+	var h: RefCounted = ui.part.handle
+	check(h.valid and h.value == 20.0, "a face shows the arrow of its feature")
+	aim3(Vector3(0, 0, 20.0 + 0.7 * h.REACH * h._eye.distance_to(h._tip())))
+	check(h.hover, "the arrow is below the pointer")
+	await shot("pull_handle")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(Vector3(0, 0, 35.0 + 0.7 * h.REACH * h._eye.distance_to(h._tip())))
+	OS.delay_msec(70)
+	frames()
+	check(last("feature.edit").get("live", false) and float(last("feature.edit")["length"]) > 25.0, "a pull changes the length: %s" % [last("feature.edit")])
+	h._good = 20.0
+	h.result({h.feature: "error"})
+	check(h.bad, "an error makes the arrow red")
+	ui.right.trigger = 0.0
+	frames()
+	check(not h.held and last("feature.edit")["length"] == "20", "after an error, the last correct size stays: %s" % [last("feature.edit")])
+	push("click")
+	type("20")
+	check(not last("feature.edit").has("live"), "type the size of the arrow")
+	aim3(Vector3(0, 0, 20))
 	await shot("face")
 	ui.part.back()
 	aim3(Vector3(0, -19.9, 20))

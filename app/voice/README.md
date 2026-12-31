@@ -36,7 +36,7 @@ The library uses one worker thread. ONNX Runtime uses two threads for the model 
 |---|---|---|
 | `number` | An `expr` text, for example `12.5 mm` or `width / 2` | The number from the core, or null |
 | `name` | A correct variable name, for example `wall_thickness` | null |
-| `command` | The words | `{"id", "name", "expr"}` |
+| `command` | The words | `{"id", "name", "expr", "expr2"}`. `expr2` is the second size, or an empty text. |
 
 Show the result to the user before you use it. Short words can sound almost the same.
 
@@ -52,7 +52,12 @@ Show the result to the user before you use it. Short words can sound almost the 
 | "square root of two", "width squared" | `sqrt(2)`, `width^2` |
 | "line", "draw a circle", "revolve" | command ids `line`, `circle`, `revolve` |
 | "extrude ten millimeters" | id `pad`, expr `10 mm` |
+| "box forty by twenty" | id `rect`, expr `40`, expr2 `20` |
+| "cylinder radius ten height thirty" | id `cylinder`, expr `10`, expr2 `30`. You can say the height first. |
+| "cylinder diameter twenty height thirty" | id `cylinder`, expr `20 / 2`, expr2 `30` |
 | "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
+
+`sizeRules()` in `src/phrases.cpp` has the size words of each tool. `expr` is a width, a length, the radius of a cylinder or a sphere, or the diameter of a circle or a hole.
 
 `model/commands.txt` has the initial command list. In the app, the VR interface replaces it with the list in `app/vr/actions.gd`.
 A new name can use all words after "set" or "new variable", for example "set antenna to forty". The words in `nameWords()` in `src/phrases.cpp` are the most reliable.
@@ -78,6 +83,7 @@ Results on 2026-12-31. The sound came from text to speech, with added noise. The
 | Numbers, names and commands, clear voices (Kokoro), 132 clips | low | 129 | 2 | 1 |
 | Numbers, names and commands, clear voices (Kokoro), 132 clips | high | 125 | 2 | 5 |
 | Numbers, names and commands, unclear voices (VCTK, LibriTTS), 176 clips | low | 124 | 38 | 14 |
+| Commands with one or two sizes, clear voices, 48 clips | low | 46 | 2 | 0 |
 | New variable names in commands, clear voices, 36 clips | low | 34 | 0 | 2 |
 | All 132 phrases of the VR interface for parts, clear voices, 264 clips | low | 252 | 10 | 2 |
 | All 131 phrases of the VR interface for sketches, clear voices, 262 clips | low | 250 | 10 | 2 |
@@ -86,7 +92,7 @@ We adjusted the limits in `src/understand.cpp` with the same phrases. Thus the r
 These words were the most difficult: "arc", "cut", "delete", "loft", "sweep" and "torus".
 A phrase with two words or more is usually better than a short word. Prefer long phrases when you add a command.
 
-One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. Measure the time on the Quest 2. `take_result()` gives it as `ms`.
+One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. On the headset, the module writes the time of each answer to the log of the app. It does not write the spoken words.
 
 ## Model selection
 
