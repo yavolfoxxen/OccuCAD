@@ -69,7 +69,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
-| Curve | 3-point arc, Spline, Centre arc, Point, Text |
+| Curve | 3-point arc, Spline, Centre arc, Fit to scan, Point, Text |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
@@ -350,20 +350,28 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
 
+To align the scan with the main planes, do this before you draw:
+
+1. Select points on the bottom surface, and select "Set as bottom" on the wheel in "Scan".
+2. Select points on a vertical surface. Select "Set as front". The scan turns, and this surface points to the front.
+3. Select the points of a hole or a pin, and push "Fit cylinder". Then push "Set as zero". The axis is now at X = 0 and Y = 0. You can also use the center of a selection.
+4. Save the scan. Then the part file keeps the new position.
+
 To draw on a scan:
 
 1. Select points on a flat area of the scan, and push "Fit plane".
 2. Push "Sketch on plane". The app opens a sketch and shows only the points of the scan near the sketch.
 3. Draw the lines. The pointer goes to the points of the scan. To snap only to them, hold A and move the thumbstick up or down until you see "Scan point".
-4. Complete the sketch. The full scan is visible together with the part.
-5. To hide the scan, open the history and push "Hide" in the row of the scan. "Edit" opens the scan tools again.
+4. To use many points together, push "Fit to scan" on the hand panel, and point to a side or a hole. The app shows the line that agrees best with the points. Move the thumbstick left or right for a circle or an arc. Pull the trigger to add the shape. The number pad proposes a round size. You can ignore it.
+5. Complete the sketch. The full scan is visible together with the part.
+6. To hide the scan, open the history and push "Hide" in the row of the scan. "Edit" opens the scan tools again.
 
 The part file keeps the name of the scan, but not its points. Thus copy the two files together. When you open the part, the app also opens the scan. If you changed the scan, push "Save scan", so that the part uses the new file. "Remove" in the row of the scan removes the scan from the part, and does not delete its file. If you turn the scan or change its size, the sketches do not move with it.
 
 To see where the part and the scan are different:
 
 1. Make the part on the scan, as in the steps above. Then open the scan tools again.
-2. Open the wheel. Select "Scan", then "Compare with part". Each point gets a color. Green points are on the part. Yellow and pink points are outside. Blue points are inside.
+2. Open the wheel. Select "Measure", then "Compare with part". Each point gets a color. Green points are on the part. Yellow and pink points are outside. Blue points are inside.
 3. The display shows the usual difference and the largest difference. To see smaller differences, push "Color range" and type a smaller distance.
 4. Select "Compare with part" again to see the normal colors.
 

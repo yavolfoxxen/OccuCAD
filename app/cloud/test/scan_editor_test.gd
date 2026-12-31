@@ -68,6 +68,7 @@ func run() -> void:
 	await _clean()
 	await _sizes()
 	await _close()
+	await _position()
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	print("scan_editor_test: %d checks, %d failures" % [count, fails])
@@ -264,6 +265,73 @@ func _sizes() -> void:
 	type("40")
 	check(absf(scan.bounds().size.z - z * 2.0) < 0.05, "true size: %f" % scan.bounds().size.z)
 	scan.undo()
+
+## The top of a block of 60 x 40 x 20 mm with a pin (radius 6, center at 20, 10), with a turn of 27 degrees around Z.
+func _position() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var turn := Transform3D(Basis(Vector3.BACK, deg_to_rad(27.0)), Vector3(130, -45, 7))
+	var f := FileAccess.open(dir.path_join("block.xyz"), FileAccess.WRITE)
+	for i in 60000:
+		var u := rng.randf()
+		var v := rng.randf()
+		var p := Vector3(u * 60.0, v * 40.0, 20.0)
+		match i % 6:
+			0: p = Vector3(u * 60.0, 0.0, v * 20.0)
+			1: p = Vector3(u * 60.0, 40.0, v * 20.0)
+			2: p = Vector3(0.0, u * 40.0, v * 20.0)
+			3: p = Vector3(20.0 + cos(u * TAU) * 6.0, 10.0 + sin(u * TAU) * 6.0, 20.0 + v * 15.0)
+		p = turn * (p + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.03)
+		f.store_line("%.4f %.4f %.4f" % [p.x, p.y, p.z])
+	f.close()
+	check(scan.open(dir.path_join("block.xyz")), "open the block")
+	await finish()
+	var middle := func(at: Vector3, size: Vector3) -> void: scan._exec({"cmd": "select.box", "transform": turn * Transform3D(Basis.IDENTITY, at), "size": size, "mode": "replace"})
+	check(not scan.can("scan_zero"), "Set as zero needs a shape or a selection")
+	middle.call(Vector3(30, 0, 10), Vector3(50, 1, 16))
+	scan.action("scan_plane")
+	await finish()
+	check(scan.suggestions().has("scan_front"), "the hand panel gives Set as front")
+	scan.action("scan_front")
+	await finish()
+	check(scan.can_undo and scan.saved == "", "the scan has changes")
+	scan.action("scan_plane")
+	await finish()
+	var n: Vector3 = scan._fit["direction"]
+	check(absf(rad_to_deg(atan2(n.x, absf(n.y)))) < 0.1, "the front is parallel to the main plane: %s" % n)
+	var size: Vector3 = scan.bounds().size
+	check(absf(size.x - 60.0) < 0.5 and absf(size.y - 40.0) < 0.5, "size after the turn: %s" % size)
+	check(scan.undo(), "undo of the turn")
+	check(scan.bounds().size.x > 65.0, "the scan has its first direction again")
+	scan.redo()
+	# Find the pin above the block, and put its axis at zero.
+	var b: AABB = scan.bounds()
+	scan._exec({"cmd": "select.box", "transform": Transform3D(Basis.IDENTITY, b.position + Vector3(20, 10, 28)), "size": Vector3(16, 16, 12), "mode": "replace"})
+	scan.action("scan_cylinder")
+	await finish()
+	check(scan.suggestions().has("scan_zero"), "the hand panel gives Set as zero")
+	scan.action("scan_zero")
+	check(absf(scan.bounds().position.x + 20.0) < 0.3 and absf(scan.bounds().position.y + 10.0) < 0.3, "the pin is at zero: %s" % scan.bounds())
+	check(absf(scan.bounds().position.z - b.position.z) < 0.001, "the height stays")
+	var good: AABB = scan.bounds()
+	await shot("scan_zero")
+	check(scan.undo() and absf(scan.bounds().position.x - b.position.x) < 0.001, "undo of the zero point")
+	scan.redo()
+	# The center of a selection
+	scan._exec({"cmd": "select.box", "transform": Transform3D(Basis.IDENTITY, Vector3(5, 5, good.position.z + 20.0)), "size": Vector3(4, 4, 4), "mode": "replace"})
+	scan.action("scan_zero")
+	check(absf(scan.bounds().position.x + 25.0) < 0.4, "the center of the selection: %s" % scan.bounds())
+	scan.undo()
+	# The part file keeps the new position.
+	scan.action("scan_save")
+	await finish()
+	var l: Dictionary = scan.link()
+	check(l.get("file", "") == "block_clean.ply" and l["origin"] == [0.0, 0.0, 0.0], "link: %s" % l)
+	scan.action("scan_close")
+	scan.saved = ""
+	scan.attach(dir.path_join("block_clean.ply"), l)
+	await finish()
+	check((scan.bounds().position - good.position).length() < 0.01, "the same position after the load: %s" % scan.bounds())
 
 func _close() -> void:
 	scan.action("scan_close")

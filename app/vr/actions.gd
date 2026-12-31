@@ -96,6 +96,7 @@ const LIST := {
 	"view_corner": {"label": "Corner view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
 	"undo": {"label": "Undo", "icon": [["a", 4,4.4,2.6, -150,90], ["l", 1.2,1.2, 1.7,3.3, 3.9,2.9]]},
 	"redo": {"label": "Redo", "icon": [["a", 4,4.4,2.6, 90,330], ["l", 6.8,1.2, 6.3,3.3, 4.1,2.9]]},
+	"fit_scan": {"label": "Fit to scan", "icon": [["a", 4,7,5, 200,340], ["d", 1,4], ["d", 2.6,3], ["d", 4,1.4], ["d", 5.6,2.8], ["d", 7,3.8]]},
 	"select": {"label": "Select", "icon": [["l", 2,1, 2,6.4, 3.5,5.2, 4.6,7.4, 5.5,6.9, 4.5,4.8, 6.3,4.6, 2,1]]},
 	"distance_x": {"label": "Horizontal distance", "icon": [["d", 1.2,6], ["d", 6.8,2.6], ["l", 1.2,0.8, 1.2,4.4], ["l", 1.2,1.2, 6.8,1.2]]},
 	"distance_y": {"label": "Vertical distance", "icon": [["d", 2.6,1.2], ["d", 6,6.8], ["l", 3.8,1.2, 7.2,1.2], ["l", 6.8,1.2, 6.8,5.6]]},
@@ -122,7 +123,7 @@ const WHEEL_SKETCH := [
 	"finish_sketch",
 	["Change", "trim", ["trim", "corner", "offset", "mirror2d", "polar2d", "project", "construction", "delete"]],
 	["Box", "rect", ["rect", "rect_center", "polygon", "slot"]],
-	["Curve", "arc3", ["arc3", "", "spline", "", "arc_center", "", "point", "text"]],
+	["Curve", "arc3", ["arc3", "", "spline", "", "arc_center", "fit_scan", "point", "text"]],
 ]
 const WHEEL_PART := [
 	"new_sketch",
@@ -157,7 +158,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "copy corner": "project", "parallel copy": "offset", "letters": "text", "engrave": "text", "change text": "edit_text", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
-	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap",
+	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap", "fit scan": "fit_scan", "find shape": "fit_scan",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
