@@ -32,6 +32,7 @@ const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "t
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
+const MARK := Color("6b4a10")   # Buttons of the marker in the history.
 const FILE_TYPES := ["vrcad", "stl", "step", "3mf"]
 ## These commands do not change the part.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "save", "load", "new", "export_stl", "export_step", "export_3mf", "edge_info", "face_info", "measure", "measure_between",
@@ -685,6 +686,8 @@ func _on_help(id: String) -> void:
 			table.visible = false
 			if keypad.visible:
 				keypad.cancel()
+			if not _leave_scan():
+				return
 			lesson.start()
 			if lesson.on:
 				_place_panel(lesson, 0.75, -0.3, 0.0)
@@ -733,21 +736,31 @@ func _show_table(kind: String, place: bool = true) -> void:
 			title = "History"
 			# The row of the selected face or edge has a different color.
 			var chosen: int = part.selected_feature() if part.has_method("selected_feature") else part.handle.feature
-			for f: Dictionary in state.get("features", []):
+			var all: Array = state.get("features", [])
+			var mark := int(state.get("marker", 0))
+			var later := false
+			for f: Dictionary in all:
 				var i := str(int(f["id"]))
 				var sizes := _feature_sizes(f)
 				var text := ", ".join(sizes.map(func(s: String) -> String: return _size_text(f, s)))
 				var sk: bool = f.get("type") == "sketch"
 				var err := str(f.get("error", "")) != ""
 				var hide: bool = f.get("suppressed", false)
+				var dim := U.C_TEXT if not (hide or later) else U.C_DIM
 				# A sketch at a distance has two buttons: open the sketch, and change the distance.
 				var main_cells: Array = [{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2}]
 				if sk and text != "":
 					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": text, "w": 0.1}]
-				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": Color("1f6fb8") if int(f["id"]) == chosen else U.C_KEY, "col": U.C_BAD if err else (U.C_DIM if hide else U.C_TEXT)}] + main_cells + [
+				if sk and later:   # The core opens only the sketches before the marker.
+					main_cells[0]["off"] = true
+				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": Color("1f6fb8") if int(f["id"]) == chosen else U.C_KEY, "col": U.C_BAD if err and not later else dim}] + main_cells + [
 					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
 					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
 					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
+				if int(f["id"]) == mark or (mark == 0 and f == all[-1]):
+					later = true
+					rows.append([{"text": "New features go here", "w": 0.4, "col": U.C_ACCENT}, {"id": "mark_up", "text": "Up", "w": 0.15, "align": 1, "bg": MARK, "off": f == all[0]},
+						{"id": "mark_down", "text": "Down", "w": 0.15, "align": 1, "bg": MARK, "off": mark == 0}, {"id": "mark_end", "text": "To the end", "w": 0.3, "align": 1, "bg": MARK, "off": mark == 0}])
 		"feature":
 			var f := _feature(_shown)
 			if f.is_empty():
@@ -766,6 +779,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 				if f.get("to_face", false) and o != "through":   # The face gives the direction.
 					continue
 				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
+			if _shown != int(state["features"][-1]["id"]) or int(state.get("marker", 0)) != 0:
+				var here := int(state.get("marker", 0)) == _shown
+				rows.append([{"text": "Later features", "w": 0.5}, {"id": "mark_end" if here else "mark_here", "text": "Hidden" if here else "Hide", "w": 0.5}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
@@ -811,7 +827,27 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for i in rows.size():
 				if rows[i][0].get("bg") == Color("1f6fb8"):
 					table.top = maxi(0, i - 3)
+					break
+				if int(state.get("marker", 0)) != 0 and rows[i][-1].get("id") == "mark_end":
+					table.top = maxi(0, i - 3)
 		_place_panel(table, 0.58, 0.0, -0.1)
+
+## Moves the marker of the history. The model shows only the features before it.
+func _move_marker(to: String) -> void:
+	var ids: Array = state.get("features", []).map(func(f: Dictionary) -> int: return int(f["id"]))
+	var mark := int(state.get("marker", 0))
+	var i := ids.size() - 1 if mark == 0 else ids.find(mark)
+	match to:
+		"mark_up":
+			i -= 1
+		"mark_down":
+			i += 1
+		"mark_here":
+			i = ids.find(_shown)
+	if i < 0 or i >= ids.size():
+		return
+	part.cancel()
+	exec({"cmd": "history.marker", "feature": 0 if to == "mark_end" or i == ids.size() - 1 else ids[i]})
 
 func _move_feature(id: int, up: bool) -> void:
 	var ids: Array = state.get("features", []).map(func(f: Dictionary) -> int: return int(f["id"]))
@@ -1058,13 +1094,20 @@ func _save_as(n: String) -> void:
 	else:
 		save.call()
 
-func _export(type: String) -> void:
+## all_: the user knows that the marker hides some features.
+func _export(type: String, all_ := false) -> void:
 	var n := _file if _file != "" else _free_name("part")
 	var write := func() -> void:
 		if exec({"cmd": "export_" + type, "path": _path(n + "." + type)}).get("ok", false):
 			toast("The file is ready: %s.%s" % [n, type])
 			_show_table("files", false)
-	if _in_use(n, [type]) and not _sure:
+	if int(state.get("marker", 0)) != 0 and not all_:
+		message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
+			[["Export all", func() -> void:
+				_move_marker("mark_end")
+				_export(type, true), Color("20734a")],
+			["Export this part", func() -> void: _export(type, true)], ["Cancel", func() -> void: _show_table("files", false)]])
+	elif _in_use(n, [type]) and not _sure:
 		_ask_replace("%s.%s" % [n, type], write, func() -> void: _show_table("files", false))
 	else:
 		write.call()
@@ -1161,6 +1204,8 @@ func _on_table(id: String) -> void:
 				toast("Delete: complete. Push X to undo.")
 			else:
 				toast(str(r.get("error", "")).trim_suffix(".") + ". Push Delete again to delete all of them.", true)
+		"mark_up", "mark_down", "mark_here", "mark_end":
+			_move_marker(k)
 		"up", "down":
 			_move_feature(int(a), k == "up")
 		"save":
@@ -1542,6 +1587,8 @@ func _show_prompt(dt: float) -> void:
 		t = fact if _toast_t <= 0.0 else t
 	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "magnifier": magnifier.on,
 		"no_undo": not (scan.can_undo if scan.active else state.get("can_undo", false)), "no_redo": not (scan.can_redo if scan.active else state.get("can_redo", false))}
+	if int(state.get("marker", 0)) != 0 and active == 0 and not scan.active:
+		flags["note"] = "Later features are hidden. Open the history to show them."
 	var wrong: int = state.get("features", []).filter(func(f: Dictionary) -> bool: return str(f.get("error", "")) != "").size()
 	if scan.active:   # These commands are for the part.
 		for id: String in ["auto_snap", "history", "magnifier"]:

@@ -258,6 +258,7 @@ Push "History" on the hand panel. The list shows each feature of the part.
 - "Up" and "Down" change the sequence.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
+- The row "New features go here" is the marker. Push "Up" or "Down" to move it. The model shows only the features above the marker, and a new feature goes there. Push "To the end" to show all features again. In the table of a feature, "Later features" moves the marker to that feature.
 - When you point to a row, the model shows this feature in pink.
 - If you selected a face or an edge in the model, the row of its feature is blue.
 - A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it. The hand panel tells you how many features have an error.

@@ -4,7 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
+- History: a marker shows an earlier state of the part, and new features go there. The app asks before an export if the marker hides some features.
 - Core: a corner of the solid can be a point in a sketch. The point follows the solid.
 - "Sketch at angle" and "Sketch through points" make inclined sketch planes. They are on the wheel in "Data > Planes", with "Sketch at distance".
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".

@@ -22,6 +22,8 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 		items.append({"id": fits[i], "rect": Rect2(16 + i * wide, y, wide - 4, 84), "text": Actions.label(fits[i]), "icon": Actions.icon(fits[i]), "size": 17, "bg": Color("20734a")})
 	if fits.is_empty() and flags.has("alert"):
 		items.append({"id": "history", "rect": Rect2(16, y, 568, 84), "text": flags["alert"], "size": 24, "col": U.C_BAD, "bg": Color("4a3340")})
+	elif fits.is_empty() and flags.has("note") and not flags.get("fact", false):
+		items.append({"id": "history", "rect": Rect2(16, y, 568, 84), "text": flags["note"], "size": 24, "bg": Color("6b4a10")})
 	elif fits.is_empty():
 		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
