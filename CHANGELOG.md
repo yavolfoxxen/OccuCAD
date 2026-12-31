@@ -4,6 +4,15 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- `3/8 in` and `1 1/2 in` give the correct size. Before, the unit belonged only to the last number.
+- Correction: Redo operates after you open or close a sketch.
+- Correction: the solid changes after a pull in a sketch, also for a measurement or an export.
+- Correction: the automatic save keeps the last pull in a sketch and the last new name.
+- Correction: "Add" and "Cut" in the history change the solid that the shape touches. This is also correct for a box, a cylinder and the other basic shapes.
+- Correction: the same shape two times at the same position makes a solid.
+- If a feature has an error because an earlier feature is hidden or has an error, the message gives the name of that feature.
+- Core: a box, a cylinder or a cone can go down from its position. Then a larger height makes a cut deeper.
+- A variable cannot have the name of a function.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
 - Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
 - Core: a corner of the solid can be a point in a sketch. The point follows the solid.

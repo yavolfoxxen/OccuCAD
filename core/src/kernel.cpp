@@ -133,8 +133,11 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
         for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == r.geo) { int n = (int)s.geo(r.geo)->pts.size(); return r.pos == Start || r.pos == Knot ? (int)(2 * i) : r.pos == End || (n && r.pos == Knot + n - 1) ? (int)(2 * i + 1) : -1; }
         return -1;
     };
+    // Two equal curves, for example of two equal boxes, must not make a closed shape together.
+    auto middle = [&](int e) { BRepAdaptor_Curve c(open[(size_t)e]); return c.Value((c.FirstParameter() + c.LastParameter()) / 2); };
+    auto twins = [&](int a, int b) { auto near = [&](int x, int y) { return std::hypot(ends[x].p.x - ends[y].p.x, ends[x].p.y - ends[y].p.y) < 1e-4; }; return near(a, b) && near(a ^ 1, b ^ 1) && middle(a / 2).Distance(middle(b / 2)) < 1e-4; };
     auto link = [&](int a, int b) {
-        if (a < 0 || b < 0 || a / 2 == b / 2 || ends[a].pair >= 0 || ends[b].pair >= 0 || std::hypot(ends[a].p.x - ends[b].p.x, ends[a].p.y - ends[b].p.y) > 1e-4) return;
+        if (a < 0 || b < 0 || a / 2 == b / 2 || ends[a].pair >= 0 || ends[b].pair >= 0 || std::hypot(ends[a].p.x - ends[b].p.x, ends[a].p.y - ends[b].p.y) > 1e-4 || twins(a, b)) return;
         ends[a].pair = b; ends[b].pair = a;
     };
     for (auto& k : s.cons) if (k.type == Con::Coincident || (k.type == Con::Tangent && k.a.pos != Edge && k.b.pos != Edge)) link(endOf(k.a), endOf(k.b));
@@ -256,6 +259,7 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
                 if (nearBorder(a, b, ax)) {
                     for (auto* l : {&a, &b}) if (!BRepCheck_Analyzer(l->f).IsValid()) fail("The sketch curves cross each other");
                     const double c = area(flat(a.f, b.f, '&')); in = c > (1 - 1e-6) * b.a;
+                    if (in && a.a - b.a < 1e-6 * a.a) { loops.erase(loops.begin() + (std::ptrdiff_t)i); again = true; break; }   // The same shape two times is one shape.
                     if (!in) {   // Shapes with a common area or a common edge become one shape. Shapes with only a common point stay.
                         TopoDS_Shape u = flat(a.f, b.f, '+'); ShapeUpgrade_UnifySameDomain k(u, true, true, false); k.Build(); u = k.Shape();
                         int faces = 0; for (TopExp_Explorer e(u, TopAbs_FACE); e.More(); e.Next()) ++faces;

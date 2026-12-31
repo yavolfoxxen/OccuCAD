@@ -337,7 +337,7 @@ func t_undo_all() -> void:
 	var steps := [["var.set", {"name": "w", "expr": "50"}], ["sketch.begin", {"plane": "XY"}],
 		["sketch.add", {"kind": "rect_center", "points": [[0, 0], [25, 15]], "refs": [{"geo": -1, "pos": 1, "kind": 1}, null]}],
 		["sketch.constrain", {"type": "distance", "a": {"geo": 1, "pos": 0}, "expr": "w"}],
-		["sketch.add", {"kind": "slot", "points": [[-15, 0], [-8, 0]], "radius": "2"}], ["sketch.close", {}],
+		["sketch.add", {"kind": "slot", "points": [[-15, 0], [-8, 0]], "radius": "2"}],
 		["feature.add", {"type": "pad", "sketch": 1, "length": "w / 5"}], ["feature.add", {"type": "box", "x": "5", "y": "5", "z": "30", "at": [0, -10, 0]}],
 		["feature.rename", {"feature": 2, "name": "Käfer \"x\""}], ["feature.suppress", {"feature": 3, "on": true}], ["feature.suppress", {"feature": 3, "on": false}],
 		["var.rename", {"name": "w", "new_name": "width"}], ["feature.edit", {"feature": 2, "length": "width / 4"}],
@@ -345,6 +345,9 @@ func t_undo_all() -> void:
 	wait()
 	var states := [[data(), volume()]]
 	for s: Array in steps:
+		if s[0] == "feature.add" and s[1]["type"] == "pad":   # To close a sketch is not an undo step.
+			ok("sketch.close")
+			states[-1] = [data(), volume()]
 		ok(s[0], s[1])
 		var v := volume()
 		states.append([data(), v])

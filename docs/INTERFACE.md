@@ -63,10 +63,10 @@ Sketch commands are immediate.
 Geometry -1 is the X axis. Its start is the origin. Geometry -2 is the Y axis.
 
 `expr` is a text such as `"12.5"`, `"width/2 + 3 mm"`, `"1 in"` or `"30"`. It can use variables.
-The units are `mm`, `cm`, `m`, `in` and `deg`. Put a unit only after a number. The functions are `sin`, `cos`, `tan` (degrees), `sqrt` and `abs`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
+The units are `mm`, `cm`, `m`, `in` and `deg`. Put a unit only after a number or a fraction: `3/8 in` is 9.525, and `1 1/2 in` is 38.1. A variable cannot have the name of a function or a constant. The functions are `sin`, `cos`, `tan` (degrees), `sqrt` and `abs`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
 
 Add `"live": true` to a command that repeats while the user moves a hand. The core then keeps one undo step for the full movement.
-The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
+The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `sketch.open` and `sketch.close` are not, and they keep the Redo steps.
 
 ### Document commands
 
@@ -168,10 +168,10 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `sweep` | `sketch`, `path` (a second sketch) |
 | `loft` | `sketch`, `sketch2` |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
-| `box` | `plane`, `x`, `y`, `z`, `at` |
-| `cylinder` | `plane`, `radius`, `height`, `at` |
+| `box` | `plane`, `x`, `y`, `z`, `at`, `down` |
+| `cylinder` | `plane`, `radius`, `height`, `at`, `down` |
 | `sphere` | `radius`, `at` |
-| `cone` | `plane`, `radius`, `radius2`, `height`, `at` |
+| `cone` | `plane`, `radius`, `radius2`, `height`, `at`, `down` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers), `radius` |
@@ -183,7 +183,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `linear` | `source`, `axis`, `count`, `step` |
 | `path_pattern` | `source`, `path` (a sketch), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
 
-All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
+All sizes are `expr` texts. `at` is `[x, y, z]` as numbers. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
@@ -198,13 +198,13 @@ All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 
 **Pattern along a path.** The source is the first copy, and `count` includes it. The path starts at the end that is nearest to the source. If the path is closed, it starts at the nearest point. `reversed` uses the other end or the other direction. Without `step`, the copies divide the full path. To remove `step`, send an empty text. If the path is too short for `count` and `step`, the feature shows an error. The copies turn with the path. With `keep_direction`, they do not turn.
 
-**The solid that changes.** For a feature with a sketch, `body` is optional. If you do not give it, the core selects the solid:
+**The solid that changes.** For all features that make a shape (also a box or a cylinder), `body` is optional. If you do not give it, the core selects the solid:
 
 1. The solid of the face, if the sketch is on a face.
 2. If not, the solid that the shape touches. If the shape touches more than one, the feature shows an error, and nothing changes. Then send `feature.edit` with `body`.
-3. A pad that touches no solid becomes a part of the last solid.
+3. A shape that adds material and touches no solid becomes a part of the last solid.
 
-The core keeps this selection while the shape touches that solid.
+The core keeps this selection while the shape touches that solid. It also makes the selection if `feature.edit` changes `op` from `new`.
 For all other features, the core uses the last body if there is no `body`. It then keeps this body, also after a move in the history.
 The state gives the body that the core selected in `body`.
 A cut that removes no material shows an error.
