@@ -137,7 +137,8 @@ func load_sketch(sk: Dictionary) -> void:
 			texts[id] = {"text": g.get("text", ""), "lines": all}
 		if was.get(id) != l or was_text.has(id) != texts.has(id):
 			_moved[id] = true
-		var ends: bool = g["type"] in ENDED and not guides.has(id)
+		var ends: bool = (g["type"] in ENDED or g["type"] == "ellipse") and not guides.has(id)
+		var tip := 10 if g["type"] == "ellipse" else 1   # Only a part of an ellipse has the points 10 and 11.
 		for q: Dictionary in g.get("points", []):
 			var p := U.v2(q["p"])
 			var key := Vector2i(id, int(q["pos"]))
@@ -145,7 +146,7 @@ func load_sketch(sk: Dictionary) -> void:
 				_moved[id] = true
 			points.append({"geo": id, "pos": int(q["pos"]), "p": p})
 			_at[key] = p
-			if ends and (key.y == 1 or key.y == 2):
+			if ends and (key.y == tip or key.y == tip + 1):
 				_tips.append(Vector3(p.x, p.y, points.size() - 1))
 	for id: int in was:
 		if not lines.has(id):
@@ -283,10 +284,14 @@ func open_text() -> String:
 
 ## Positions of the holes: each point and each centre of a circle.
 func hole_points() -> PackedVector2Array:
-	var out := PackedVector2Array()
+	return PackedVector2Array(hole_places().values())
+
+## The same positions. The key is the id of the point or the circle.
+func hole_places() -> Dictionary:
+	var out := {}
 	for p in points:
 		if types[p["geo"]] == "point" or (types[p["geo"]] == "circle" and not guides.has(p["geo"])):
-			out.append(p["p"])
+			out[int(p["geo"])] = p["p"]
 	return out
 
 ## True if the point is inside a closed profile.

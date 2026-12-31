@@ -30,6 +30,7 @@ public:
     PackedVector3Array edge_points(int body, int edge);
     int pick_face(int body, int triangle) { return session_->pickFace(body, triangle); }
     PackedVector3Array face_triangles(int body, int face);
+    PackedVector3Array fit_triangles(int pair);
     Dictionary pick_ray(int body, const Vector3& from, const Vector3& dir);
     Dictionary pick_edge_ray(int body, const Vector3& from, const Vector3& dir, double angle);
     int pick_edge(int body, const Vector3& p, double radius) { return session_->pickEdge(body, {p.x, p.y, p.z}, radius); }

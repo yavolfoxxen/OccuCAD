@@ -167,7 +167,7 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax, std
         }
         if (g.construction || g.type == Geo::Point) continue;
         auto check = [](V2 p) { if (!(std::fabs(p.x) <= 2e6 && std::fabs(p.y) <= 2e6)) fail("The sketch is too large"); };   // The center of an arc can be far away.
-        if (g.type == Geo::Spline) for (V2 p : g.pts) check(p); else if (g.type == Geo::Circle) { check(g.at(Center)); check({g.v[2], 0}); } else { check(g.at(Start)); check(g.at(End)); }
+        if (g.type == Geo::Spline) for (V2 p : g.pts) check(p); else if (g.type == Geo::Circle) { check(g.at(Center)); check({g.v[2], 0}); } else { check(g.at(Start)); check(g.at(End)); for (V2 p : g.pts) check(p); }
         BRepBuilderAPI_MakeEdge m;
         if (g.type == Geo::Line) m = BRepBuilderAPI_MakeEdge(P(g.at(Start)), P(g.at(End)));
         else if (g.type == Geo::Spline) {
@@ -187,22 +187,24 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax, std
         } else if (g.type == Geo::Ellipse) {   // OpenCASCADE wants the long axis first.
             V2 o = g.at(Center), a = g.at(Start), b = g.at(End); if (std::hypot(b.x - o.x, b.y - o.y) > std::hypot(a.x - o.x, a.y - o.y)) std::swap(a, b);
             double r = std::hypot(a.x - o.x, a.y - o.y), q = std::hypot(b.x - o.x, b.y - o.y); if (q < 1e-7) fail("A sketch curve is not correct");
-            m = BRepBuilderAPI_MakeEdge(gp_Elips(gp_Ax2(P(o), ax.Direction(), gp_Dir(gp_Vec(P(o), P(a)))), r, q));
+            const gp_Elips e(gp_Ax2(P(o), ax.Direction(), gp_Dir(gp_Vec(P(o), P(a)))), r, q);
+            if (!g.part()) m = BRepBuilderAPI_MakeEdge(e);
+            else { const double u = ElCLib::Parameter(e, P(g.pts[0])), w = ElCLib::Parameter(e, P(g.pts[1])); m = g.v[4] > 0 ? BRepBuilderAPI_MakeEdge(e, u, w) : BRepBuilderAPI_MakeEdge(e, w, u); }
         } else {
             gp_Circ c(gp_Ax2(P(g.at(Center)), ax.Direction(), ax.XDirection()), g.v[2]);
             m = g.type == Geo::Circle ? BRepBuilderAPI_MakeEdge(c) : BRepBuilderAPI_MakeEdge(c, g.v[3], g.v[4]);
         }
         if (!m.IsDone()) fail("A sketch curve is not correct");
         any = true; if (single) { single->push_back({g.id, m.Edge()}); continue; }
-        V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
-        if (g.type == Geo::Circle || g.type == Geo::Ellipse || std::hypot(p.x - q.x, p.y - q.y) < 1e-5) { wires->Append(BRepBuilderAPI_MakeWire(m.Edge()).Wire()); continue; }
+        V2 p = g.at(g.first()), q = g.at(g.last());
+        if (g.type == Geo::Circle || (g.type == Geo::Ellipse && !g.part()) || std::hypot(p.x - q.x, p.y - q.y) < 1e-5) { wires->Append(BRepBuilderAPI_MakeWire(m.Edge()).Wire()); continue; }
         open.push_back(m.Edge()); ids.push_back(g.id); ends.push_back({p}); ends.push_back({q});
     }
     if (!any) fail("The sketch has no curves");
     // More than two curves can end at one point, for example at the common corner of two boxes. Then the constraints
     // tell which curves continue. Without this, the closed shapes are not correct.
     auto endOf = [&](Ref r) {
-        for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == r.geo) { int n = (int)s.geo(r.geo)->pts.size(); return r.pos == Start || r.pos == Knot ? (int)(2 * i) : r.pos == End || (n && r.pos == Knot + n - 1) ? (int)(2 * i + 1) : -1; }
+        for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == r.geo) { const Geometry& g = *s.geo(r.geo); int n = (int)g.pts.size(); if (g.part()) return r.pos == Knot ? (int)(2 * i) : r.pos == Knot + 1 ? (int)(2 * i + 1) : -1; return r.pos == Start || r.pos == Knot ? (int)(2 * i) : r.pos == End || (n && r.pos == Knot + n - 1) ? (int)(2 * i + 1) : -1; }
         return -1;
     };
     // Two equal curves, for example of two equal boxes, must not make a closed shape together.
@@ -526,6 +528,13 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax, std::vector<AreaRef>&
         std::vector<TopoDS_Shape> one; for (auto& q : build.Areas()) { one.push_back(q); sum += area(q); }
         TopoDS_Shape r = compound(one); if (std::fabs(sum - want) > 1e-6 * (1 + want) || !BRepCheck_Analyzer(r).IsValid()) return all;
         ShapeUpgrade_UnifySameDomain u(r, true, false, false); u.Build(); return BRepCheck_Analyzer(u.Shape()).IsValid() ? u.Shape() : r;   // The parts of one line become one line again.
+    });
+}
+TopoDS_Shape sketchCurve(const Sketch& s, int id, const gp_Ax3& ax) {
+    return guard("The line", [&]() -> TopoDS_Shape {
+        const Geometry* g = s.geo(id); if (!g || g->type == Geo::Point || !g->text.empty()) fail("Select a line or a curve of the sketch");
+        Sketch one; one.geos = {*g}; one.geos[0].construction = false; std::vector<std::pair<int, TopoDS_Shape>> c; connect(one, ax, &c); if (c.empty()) fail("Select a line or a curve of the sketch");
+        return c[0].second;
     });
 }
 TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& ax) {
@@ -968,10 +977,30 @@ static bool manyFaces(const TopoDS_Shape& a, const TopoDS_Shape& b) {
         if (++n > 60 || BRepAdaptor_Surface(TopoDS::Face(f.Current()), false).GetType() > GeomAbs_Torus) return true;   // The types after the torus are splines and other free surfaces.
     return false;
 }
+// Each pair of solids that touch needs memory until the end of the full operation: 6 MB for two boxes with round edges. Thus a pattern of 100
+// copies that touch needed 660 MB. This joins such solids in groups first, and frees the memory after each group. Smaller groups are slower.
+static void joinNear(TopTools_ListOfShape& tools) {
+    constexpr size_t kGroup = 32;
+    if ((size_t)tools.Extent() > kGroup) {
+        std::vector<TopoDS_Shape> v; std::vector<Bnd_Box> box; for (auto& t : tools) { v.push_back(t); box.emplace_back(); BRepBndLib::Add(t, box.back(), false); }
+        TopTools_ListOfShape next; std::vector<bool> used(v.size());
+        for (size_t i = 0; i < v.size(); ++i) if (!used[i]) {
+            std::vector<size_t> g{i}; used[i] = true;
+            for (size_t k = 0; k < g.size() && g.size() < kGroup; ++k) for (size_t j = i + 1; j < v.size() && g.size() < kGroup; ++j) if (!used[j] && !box[g[k]].IsOut(box[j])) { used[j] = true; g.push_back(j); }
+            if (g.size() == 1) { next.Append(v[i]); continue; }
+            BRepAlgoAPI_Fuse f; TopTools_ListOfShape x, y; x.Append(v[i]); for (size_t k = 1; k < g.size(); ++k) y.Append(v[g[k]]);
+            f.SetArguments(x); f.SetTools(y); f.SetRunParallel(true); f.SetNonDestructive(true); f.SetFuzzyValue(1e-5); f.Build(); std::vector<TopoDS_Shape> made;
+            if (!f.HasErrors()) for (TopExp_Explorer e(f.Shape(), TopAbs_SOLID); e.More(); e.Next()) made.push_back(e.Current());
+            if (made.empty() || made.size() >= g.size()) for (size_t k : g) next.Append(v[k]); else for (auto& m : made) next.Append(m);
+        }
+        tools = next;
+    }
+}
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
         TopTools_ListOfShape args, tools; args.Append(a);
         for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(e.Current());
+        if (op != '&') joinNear(tools);
         BRepAlgoAPI_BooleanOperation* o;
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
         o = op == '+' ? (BRepAlgoAPI_BooleanOperation*)&f : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&c : &m;
@@ -1181,14 +1210,15 @@ bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after) {
     auto sum = [&](const auto& m, const auto& other) { double v = 0; for (int i = 1; i <= m.Extent(); ++i) if (!other.Contains(m(i))) { GProp_GProps g(at); BRepGProp::VolumeProperties(m(i), g); v += g.Mass(); } return v; };
     return sum(a, b) - sum(b, a) > 1e-5 * box;
 }
-double exactVolume(const TopoDS_Shape& s) {
-    const double v = volume(s); double sum = 0; bool any = false; Vec3 lo, hi; bounds(s, lo, hi);
+double exactVolume(const TopoDS_Shape& s, Vec3* center) {
+    GProp_GProps all; BRepGProp::VolumeProperties(s, all); const double v = all.Mass(); double sum = 0; bool any = false; if (center) { const gp_Pnt c = all.CentreOfMass(); *center = {c.X(), c.Y(), c.Z()}; } Vec3 lo, hi; bounds(s, lo, hi);
     const gp_Pnt at((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // Each face gives the volume between it and this point.
     try {
         for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) {
             const TopoDS_Face face = TopoDS::Face(f.Current()); bool slow = false; if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED) continue;
             // "volume" is not exact for faces with spline edges. B-spline surfaces (springs, threads) are exact, and the slower function needs much time for them.
-            if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_BSplineSurface)
+            const BRepAdaptor_Surface kind(face, false); if (kind.GetType() == GeomAbs_BSplineSurface) slow = kind.IsURational() || kind.IsVRational();   // A round face with a different scale for each axis
+            else
                 for (TopExp_Explorer x(face, TopAbs_EDGE); x.More() && !slow; x.Next()) { const TopoDS_Edge e = TopoDS::Edge(x.Current()); slow = !BRep_Tool::Degenerated(e) && BRepAdaptor_Curve(e).GetType() >= GeomAbs_BezierCurve; }
             BRepGProp_Face q(slow); q.Load(face); BRepGProp_Domain d; const bool whole = face.NbChildren() == 0; if (!whole) d.Init(face);
             if (slow) { any = true; BRepGProp_VinertGK g; g.SetLocation(at); if ((whole ? g.Perform(q, 1e-6) : g.Perform(q, d, 1e-6)) < 0) return v; sum += g.Mass(); }
@@ -1392,6 +1422,9 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
     if (i < 1 || i > m.Extent()) fail("The face does not exist");
     return infoOf(TopoDS::Face(m(i)));
 }
+static TopoDS_Shape subShape(const TopoDS_Shape& s, TopAbs_ShapeEnum kind, int i, const char* text) { TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, kind, m); if (i < 1 || i > m.Extent()) fail(text); return m(i); }
+TopoDS_Shape subFace(const TopoDS_Shape& s, int i) { return subShape(s, TopAbs_FACE, i, "The face does not exist"); }
+TopoDS_Shape subEdge(const TopoDS_Shape& s, int i) { return subShape(s, TopAbs_EDGE, i, "The edge does not exist"); }
 // The normal of a face at the middle of one of its edges
 static gp_Vec normalAt(const TopoDS_Edge& e, const TopoDS_Face& f) {
     double a, b; Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(e, f, a, b); if (c.IsNull()) return {};

@@ -88,7 +88,7 @@ TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
 double diagonal(const TopoDS_Shape& s);
 double volume(const TopoDS_Shape& s);                              // Quick. With splines, the error can be 0.3 %.
 bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after);  // True if a cut clearly made the solid smaller. Quick: it measures only the faces that changed.
-double exactVolume(const TopoDS_Shape& s);                         // For a measurement. The error is below 0.01 %.
+double exactVolume(const TopoDS_Shape& s, Vec3* center = nullptr);   // For a measurement. The error is below 0.01 %. center: the centre of gravity
 void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);      // Quick. The box can be larger than the solid.
 void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that the user sees
 // quickFlat: flat faces get their triangles from the "ear" method. false is only for tests.
@@ -131,6 +131,15 @@ EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
+// Sketch planes (planes.cpp)
+gp_Ax3 roundFrame(const TopoDS_Shape& s, int face, const Vec3* at);   // Of a cylinder or a cone: a point of the axis, the axis, and the direction for the angle 0. The height is that of "at", or the middle.
+double angleOn(const gp_Ax3& frame, Vec3 at);                         // The angle of a point around this axis, in degrees
+gp_Ax3 tangentPlane(const TopoDS_Shape& s, int face, const gp_Ax3& frame, double angle, bool upright);   // The normal points out of the material. upright: Y goes along the axis. If not, X does.
+struct CurveEnd { gp_Pnt at; gp_Vec in, chord; };                     // One end of an edge: the point, the direction into the edge, and the vector to the other end (0 if the edge is closed)
+CurveEnd curveEnd(const TopoDS_Shape& edge, bool last);
+TopoDS_Shape sketchCurve(const Sketch& s, int id, const gp_Ax3& plane);   // One curve of a sketch as an edge
+TopoDS_Shape subFace(const TopoDS_Shape& s, int i);
+TopoDS_Shape subEdge(const TopoDS_Shape& s, int i);
 bool axisOf(const TopoDS_Shape& s, const Item& i, gp_Ax1& axis);   // The line of a straight edge, or the axis of a round edge or a round face. False: the item has no axis.
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
@@ -152,4 +161,6 @@ Halves splitByPlane(const TopoDS_Shape& s, const gp_Ax3& plane);
 Halves splitByShape(const TopoDS_Shape& s, const TopoDS_Shape& face, const gp_Ax3& plane);
 Halves splitByLine(const TopoDS_Shape& s, const TopoDS_Shape& line, const gp_Ax3& plane);   // The ends of the line go straight on.
 Halves halves(const TopoDS_Shape& s, const TopoDS_Shape& tool, const char* text);   // text: the error if the tool does not divide the solid
+// ---------------------------------------------------------------- Scale (scale.cpp)
+TopoDS_Shape stretch(const TopoDS_Shape& s, double x, double y, double z, const gp_Pnt& fixed);   // A different factor for each axis. Round faces become splines.
 }

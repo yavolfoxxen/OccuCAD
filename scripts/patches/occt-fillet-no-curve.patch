@@ -20,3 +20,16 @@ index d80d6bb2..36400b4f 100644
            c3dprev2->D1(prevpar2, Pdeb2, Vdeb2);
            c3dnext2->D1(nextpar2, Pfin2, Vfin2);
            gp_Pnt2d      pdeb2, pfin2;
+diff --git a/src/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ChFi3d/ChFi3d_Builder_C1.cxx
+index 90d1a1ab..df7410e2 100644
+--- a/src/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -303,6 +303,8 @@ static Standard_Boolean IntersUpdateOnSame(Handle(GeomAdaptor_Surface)& HGs,
+   // extended end or if the end is sharp.
+   Standard_Real             uf = FIop.FirstParameter();
+   Standard_Real             ul = FIop.LastParameter();
++  if (c3dFI.IsNull()) // Changed by the OccuCAD contributors on 2026-12-31: a missing curve stopped the program here. Now it gives an exception.
++    throw Standard_Failure("IntersUpdateOnSame: no curve");
+   Handle(GeomAdaptor_Curve) Hc3df;
+   if (c3dFI->IsPeriodic())
+     Hc3df = new GeomAdaptor_Curve(c3dFI);

@@ -44,6 +44,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Preview of a value.** `ui.ask_live()` opens a number pad for a value that the model shows before OK. It opens a group, sends the command with `live`, and closes the group. Cancel uses one undo. Use it for a size of a finished feature and for a variable.
 - **Edges of a finished feature.** `change_elements()` in `part_editor.gd` sends `feature.show_before`. While `changing()` is true, the core refuses other changes, and `load_bodies()` keeps the picks. When the state has `show_before` = 0, `load_state()` stops the tool.
 - **Scan mode.** `scan` in `vr_root.gd` is `res://cloud/scan_editor.gd`. While `scan.active` is true, it gets the wheel, undo, redo, the spoken words and the hand panel. `IN_SCAN` has the commands of the app that also operate. If the library is not in the app, `scan.extensions` is empty and the Files panel shows no scans.
+- **Sculpt mode.** `clay` in `vr_root.gd` is `res://sculpt/sculpt_editor.gd`. It has the same functions as the scan mode. `_mode()` gives the mode that is active, or `null`. `clay.viewing` is true while the user sees the final part. `clay.replaced` has the solids that are hidden, because a visible sculpture is a copy of them. `IN_CLAY` has more commands that also operate.
 - **Exact points.** `_snap_point()` in `part_editor.gd` finds a corner, the middle of an edge or a centre in 0.015 radians of the ray. The last flat face stays in `_spots`, so the centre of a hole is available when the ray goes into the hole. `_ghost` shows the lines of a solid at its new position.
 - **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
 - **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
@@ -86,6 +87,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
 | `section.gd`, `magnifier.gd` | Section view (also "Cut at sketch") and magnifier |
+| `weight.gd` | The materials, the weight, and the mark at the centre of gravity |
+| `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |
 | `lesson.gd` | The lesson for the first part |
@@ -108,7 +111,7 @@ xvfb-run godot --path app -s res://vr/test/run_tests.gd -- --shots /tmp/shots
 ```
 
 `run_extra_test.gd` tests the functions that help the user, for example the repeat of a tool.
-`run_scan_test.gd` tests the scan mode in the full interface. Build the point cloud library first, see [BUILD.md](../../docs/BUILD.md).
+`res://sculpt/test/sculpt_editor_test.gd` tests the sculpt mode with the core. Build the sculpt library first. `run_scan_test.gd` tests the scan mode in the full interface. Build the point cloud library first, see [BUILD.md](../../docs/BUILD.md).
 
 `run_bench.gd` measures the time of the usual hand movements. It also uses the real core.
 

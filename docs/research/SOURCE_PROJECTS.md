@@ -9,7 +9,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
 | [FreeCAD](https://github.com/FreeCAD/FreeCAD) | 26.3 | LGPL-2.1-or-later | The sketch solver `planegcs` (11 files) and `boost_graph_adjacency_list.hpp` | Obey the LGPL steps in `LICENSE_RULES.md`. Keep the notices of Konstantinos Poulios and Victor Titov. |
-| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, and STEP, IGES and BREP files, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. We change four files (2026-12-31): `scripts/patches/occt-empty-curve.patch`, `occt-empty-shape.patch`, `occt-parallel-draft.patch` and `occt-fillet-no-curve.patch` give an error for an empty curve, an empty shape, a draft beside a parallel edge, or a fillet that does not find a curve. The license of the patches is the same as for OpenCASCADE. |
+| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, and STEP, IGES and BREP files, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. We change six files (2026-12-31): `scripts/patches/occt-empty-curve.patch`, `occt-empty-shape.patch`, `occt-parallel-draft.patch` and `occt-fillet-no-curve.patch` give an error for an empty curve, an empty shape, a draft beside a parallel edge, or a fillet that does not find a curve. `occt-unify-no-end.patch` stops a loop without an end for a face with a closed line of internal edges. The license of the patches is the same as for OpenCASCADE. |
 | Delabella (in OpenCASCADE) | in 7.9.3 | MIT | A part of the OpenCASCADE library. The app does not use it. | Include the notice. |
 | [earcut.hpp](https://github.com/mapbox/earcut.hpp) | 2.2.4 | ISC | Triangles for flat faces (`third_party/earcut/`, one file, no change) | Include the notice (`app/licenses/earcut-ISC.txt`). |
 | [Eigen](https://gitlab.com/libeigen/eigen) | 3.4.0 | MPL-2.0. Some files are BSD, MINPACK or LGPL. | Matrix calculations for the solver | Include the notices. Tell the user where the source is. Set `EIGEN_MPL2_ONLY` in the build. |
@@ -92,6 +92,16 @@ The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our
 **Is a static link permitted?** Yes. BSD and MIT code can go into a library with the LGPL. Apache-2.0 is compatible with version 3 of the GNU licenses, but not with version 2. Our license is "2.1 or later", so the library with laz-perf can use version 3. Do not put OpenCASCADE code (version 2.1 only) into `liboccucloud.so`.
 
 **Note C: laz-perf.** `portable_endian.hpp` (Mathias Panzenböck) has no license text in this project. On Android, this file only includes the system file `endian.h`. Do not copy it into our own code. Old copies of laz-perf can have a different license, so use version 3.4.0.
+
+### Sculpt module
+
+This part goes into our library `liboccuclay.so` as static code. OpenCASCADE is not in this library.
+
+| Project | Version | License | Use | Duties |
+|---|---|---|---|---|
+| [Manifold](https://github.com/elalish/manifold) | 3.5.5 | Apache-2.0 | Joins, cuts and intersects triangles | Include `Apache-2.0.txt`. We do not change its files. |
+
+The ideas for the brushes come from Adobe Medium and Shapelab. We used no code from them.
 
 ## 4. Permitted, not in use
 

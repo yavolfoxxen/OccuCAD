@@ -29,6 +29,8 @@ struct Geometry {
     // Ellipse: cx cy ax ay b. a is the end of the first axis (Start). b is half of the second axis.
     // The end of the second axis (End) is to the left of the first axis, or to the right if b is negative.
     double v[5] = {0, 0, 0, 0, 0};
+    // A part of an ellipse has two points in pts: its start and its end. Their positions are Knot and Knot + 1. The angle increases from the start
+    // to the end: it goes from a to the end of the second axis.
     // Spline only. The curve goes through pts. tan is the derivative at the start and at the end.
     // Zero: the points give the direction. pace is the parameter length of each part divided by its chord. Empty: all 1.
     std::vector<V2> pts;
@@ -51,6 +53,10 @@ struct Geometry {
     Corner corner;        // Only for a copied corner (corner.a.kind is not 0). Then ext is not used.
     bool isCorner() const { return corner.a.kind != 0; }
     V2 at(int pos) const;
+    bool part() const { return type == Geo::Ellipse && pts.size() == 2; }
+    bool hasEnds() const { return type == Geo::Line || type == Geo::Arc || type == Geo::Spline || part(); }
+    int first() const { return part() ? Knot : Start; }   // The positions of the two ends of the curve
+    int last() const { return part() ? Knot + 1 : End; }
     std::vector<V2> polyline(int arcSegments = 64) const;
 };
 struct Ref { int geo = 0; int pos = Edge; };
@@ -131,10 +137,13 @@ struct Sketch {
     std::vector<int> offset(const std::vector<int>& ids, double d, const std::string& text = "", Wish* wish = nullptr); // Copies closed or open chains at a distance. + is out.
     SolveResult addWishes(const Wish& wish, const std::map<std::string, double>& vars); // Solves, then adds each constraint that removes a free movement.
     bool trimSpline(const Geometry& o, V2 p);
+    bool trimEllipse(const Geometry& o, V2 p);
+    void sameEllipse(int id, int other);   // Constraints: the two parts have the same center and axes.
     void lockEdge(int id);        // Fixes a projected edge again after a change of "cut".
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);
+    bool commonEnd(int a, int b, Ref& ra, Ref& rb) const;   // The ends of two curves that constraints connect
     // Puts new values in a projected edge. Gives true if something changed.
     bool updateExternal(int id, const Geometry& now, const EdgeSig& sig);
     const Geometry* geo(int id) const;

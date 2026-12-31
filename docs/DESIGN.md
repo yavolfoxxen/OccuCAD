@@ -17,6 +17,8 @@ app/main.gd            |                              |-- expr:    expressions a
 
 The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its own node and its own undo steps. [Point clouds](POINT_CLOUDS.md) describes it.
 
+The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its own node. [Sculptures](SCULPTING.md) describes it.
+
 ## Decisions
 
 | Decision | Reason |
@@ -28,7 +30,21 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 | planegcs and OpenCASCADE, not all of FreeCAD | The other FreeCAD code depends on Qt and Python. |
 | Commands are JSON data | One interface for the app, the tests and the random test |
 | Point clouds are not in the document | One undo step is a copy of the document, and a scan has millions of points. An error in the cloud library cannot change the CAD core. |
+| Sculptures are in the document | Without the clay, a part is not complete. All copies of the document share the data of a sculpture, so an undo step needs no more memory. |
 | One undo step is a copy of the document | A document is small. Solids are not in it, because the core can calculate them again. |
+
+## Digital clay
+
+| Decision | Reason |
+|---|---|
+| A grid of distances, not a mesh with triangles | The user can add clay, make a hole or join two shapes, and the surface is always closed. With triangles, long pulls make bad triangles, and a new shape needs a new mesh. A grid needs more memory for small details. |
+| Only blocks near the surface, with 16-bit values | The memory increases with the surface, not with the volume. |
+| A block does not change after it is made | A stroke makes new blocks. Thus an undo step keeps only the old blocks. |
+| One thread for each sculpture | The display never waits for the clay. |
+| Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
+| The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
+| Manifold for the combination, not OpenCASCADE | OpenCASCADE is much too slow for 100 000 faces. Manifold always gives a closed surface. |
+| Manifold is only in the library of the sculptures | Its license is Apache-2.0. OpenCASCADE has the LGPL 2.1 only. See [LICENSE_RULES.md](research/LICENSE_RULES.md). |
 
 ## Calculation of the solids
 
@@ -68,6 +84,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **The worker thread prepares the pointer search.** It makes a tree of boxes around the triangles of each solid (`core/src/pick.cpp`). `pick_ray` uses this tree. Before, the main thread made a `TriangleMesh` for each new solid, and the picture stopped for that time.
 - **No Delabella method for the triangles.** On a PC, this method of OpenCASCADE uses a third of the time of the default method. But it calculates with `long double`. An ARM64 processor has no such numbers, so software calculates them, and that is slow. Also, the method stopped the app on ARM64 for a box with changed fillets. Thus `tessellate` uses the default method. A measurement on a PC is not sufficient for such a change: run the ARM tests also.
 - **Flat faces get their triangles from the "ear" method.** Most faces of a part are flat, and OpenCASCADE needs most of its time for flat faces with many holes. `tessellate` gives all other faces to OpenCASCADE first. Then it takes the points of each edge from those triangles, and `earcut.hpp` makes the triangles of each flat face. This method calculates with `double`, thus it is safe on ARM64. It ignores a point on a straight line between its neighbours. `flatTriangles` puts these points back, because the adjacent face uses them. If the triangles do not fill the face, `tessellate` uses only OpenCASCADE for the full solid. The test `flat faces` compares the two methods.
+- **Many solids that touch are joined in groups.** OpenCASCADE keeps the data of each pair of solids that touch until the end of the full operation. That is 6 MB for two boxes with round edges, and a pattern of 100 such copies needed 660 MB. `joinNear` in `kernel.cpp` joins the tools in groups of 32 first, and then the memory maximum is 260 MB. Groups of 8 need less memory, but three times the time.
 - **One command for the features of all faces.** `face_features` goes through the history one time. `face_info` for each face was slow for a solid with many faces.
 - **One body in memory for the search for faces and edges.** `refs.cpp` keeps the data of the last body of each thread. Many calls for one body read its faces and edges one time.
 - **Few draw calls.** Each mesh and each text (`Label3D`: two) is one more command for the graphics processor in each frame. Thus one mesh has the edges of all visible solids (`bodies_edges`), and one mesh has all icons and all texts of the dimensions in a sketch. `sketch_view.gd` puts each new character into the picture that also has the icons.
@@ -127,6 +144,18 @@ The core does not have a table that tells which size moves which face. `faceHand
 
 For the sketch of a pad or a revolve, the core does not calculate the solid. It finds the curve that makes the face, and solves the sketch again with each dimension changed. If more than one dimension moves the curve, the core uses the one that moves the smallest number of other curves.
 
+## Scale a solid
+
+With one factor, the core uses a normal transformation (`gp_Trsf`). All faces keep their type, and the core treats the scale as a movement of the solid. Thus later features find their faces again.
+
+With different factors, OpenCASCADE makes splines from all faces and edges (`BRepBuilderAPI_GTransform`). `core/src/scale.cpp` then makes the planes and the straight edges again, because a sketch or a hole needs a real plane. The numbers of the faces stay the same. This function stopped the app for a solid that has a triangle mesh on a spline face: OpenCASCADE 7.9.3 then makes a face without a surface. Thus the core uses a copy without meshes.
+
+## Examine the fit
+
+`core/src/fit.cpp` has its own thread, because an overlap of large solids can take many seconds, and the thread for the features must stay free. OpenCASCADE calculates the overlap (`BRepAlgoAPI_Common`). An average thickness of less than 0.0002 mm comes from tolerances, and is a touch.
+
+For the gap, the core makes fine triangles of the two solids and divides large triangles until each part is near or far. An exact distance (`BRepExtrema_DistShapeShape`) for each place is too slow. The core uses it one time for each pair, only for the number in the list.
+
 ## Remove and move faces
 
 `core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code.
@@ -176,6 +205,7 @@ A spline goes through its points and has no jump in curvature. `core/src/spline.
 - **Trim:** the cut makes a new end point. The core keeps the direction at the cut and the parameter length of each part. Thus the part that stays has the same shape as before.
 - **Changed file in planegcs:** `System::solve` in `GCS.cpp` solves independent parts of a sketch one after the other. The FreeCAD version reports only the status of the last part. Thus a sketch with an incorrect part was accepted. Our version reports the worst status. FreeCAD had this fault on 2026-12-31. When you update planegcs, keep this change until FreeCAD corrects it. `System::solve_LM` has a second change, for the speed. See "Fewer steps for a large group without a solution".
 - **Closed spline:** the start and the end have the same direction and curvature, so the shape does not depend on the first point. A constraint keeps the two ends together. Trim first moves the start into the part that goes away. Thus one spline stays, and not two.
+- **Part of an ellipse:** it is an ellipse with two more points, its ends. The center and the ends of the axes stay, so all constraints of the ellipse also stay. The two ends have the positions 10 and 11, because 1 and 2 are the axes.
 - **New point:** the curve does not change when the user adds a point, because the new point gets the parameter of its position (`pace`). Only near an open end, the shape can change a little.
 - **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint. The search always starts at the same position: the solver repeats without an end if the same values give a different result. The data of the solver is in one block of memory, because it sorts by address. Thus a sketch gives the same result each time.
 
@@ -206,6 +236,6 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 
 - No test in a headset is complete.
 - A spline can be tangent only at its ends.
-- Trim cannot remove a part of an ellipse. Offset does not use splines, ellipses and texts.
+- Offset does not use splines, ellipses and texts.
 - If one change moves an item and also changes the numbers of faces and edges, the core can lose the item. The feature then shows an error.
 - A pad or a pocket can stop only at a flat face.

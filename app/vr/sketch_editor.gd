@@ -55,7 +55,7 @@ const TURNS := ["arc_center", "arc_slot"]   # The third point sets an angle. It 
 const FITS := {
 	"dimension": ["L", "C", "E", "PP", "PL", "LL"],
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
-	"tangent": ["LC", "CC", "PP", "LE", "PE"], "equal": ["LL", "CC", "EE"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS", "PE"],
+	"tangent": ["LC", "CC", "PP", "LE", "PE", "LS", "CS", "SS"], "equal": ["LL", "CC", "EE"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS", "PE"],
 	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
 	"corner": ["LL", "LC", "CC", "P"], "cut_corner": ["LL", "LC", "CC", "P"], "distance_x": ["PP"], "distance_y": ["PP"],
 }
@@ -63,7 +63,7 @@ const HOW := {
 	"dimension": "Select a line, a circle, or two elements. Then pull the trigger on an empty area.",
 	"horizontal": "Select a line or two points.", "vertical": "Select a line or two points.",
 	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
-	"tangent": "Select a line and a circle or an ellipse, two circles, or two end points.", "equal": "Select two lines, two circles or two ellipses.",
+	"tangent": "Select a line and a circle or an ellipse, two circles, two end points, or two curves with a common end.", "equal": "Select two lines, two circles or two ellipses.",
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
 	"cut_corner": "Select a corner, or two lines or arcs that touch.",
@@ -784,7 +784,7 @@ func _select(geos: Array) -> void:
 func _chain(from: int) -> Array:
 	var ends := {}
 	for q in view.points:
-		if int(q["pos"]) in [1, 2] and view.types[q["geo"]] != "ellipse" and view.guides.has(q["geo"]) == view.guides.has(from):
+		if int(q["pos"]) in ([10, 11] if view.types[q["geo"]] == "ellipse" else [1, 2]) and view.guides.has(q["geo"]) == view.guides.has(from):
 			var k := (q["p"] as Vector2).snappedf(1e-3)
 			if not ends.has(k):
 				ends[k] = []

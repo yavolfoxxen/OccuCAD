@@ -24,6 +24,8 @@ const Lesson := preload("lesson.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
 const Supports := preload("supports.gd")
+const Weight := preload("weight.gd")
+const FitCheck := preload("fit_check.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
@@ -35,12 +37,13 @@ const SIZES := {"length": "Length", "length2": "Second length", "gap": "Distance
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
-	"distance": "Movement of the faces", "scale": "Scale", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
+	"distance": "Movement of the faces", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
 ## The name is different for these features.
-const SIZES_OF := {"split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+const SIZES_OF := {"scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
 const MORE := {"length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0"}
+const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
@@ -91,6 +94,8 @@ var sketch := SketchEditor.new()
 var part := PartEditor.new()
 var section := Section.new()
 var supports := Supports.new()
+var weight := Weight.new()
+var fits := FitCheck.new()
 var magnifier := Magnifier.new()
 var wheel := Wheel.new()
 var keypad := Keypad.new()
@@ -195,6 +200,10 @@ func _build() -> void:
 	section.setup()
 	supports.ui = self
 	supports.setup()
+	weight.ui = self
+	weight.setup()
+	fits.ui = self
+	fits.setup()
 	magnifier.ui = self
 	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
@@ -498,6 +507,22 @@ func action(id: String) -> void:
 				toast("Make a solid first.", true)
 			else:
 				_show_table("solids")
+		"weight":
+			if part.bodies.is_empty():
+				toast("Make a solid first.", true)
+			else:
+				weight.on = not weight.on
+				toast(weight.hint() if weight.on else "The mark of the centre of gravity is hidden.")
+		"fit_check":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif weight.solids().size() < 2:
+				toast("Two visible solids are necessary.", true)
+			else:
+				var l := part.selected_solids()
+				part.cancel()
+				fits.start(l)
+				_show_table("fits")
 		"import":
 			_show_table("imports")
 		"save":
@@ -1107,13 +1132,20 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if _shown != int(state["features"][-1]["id"]) or int(state.get("marker", 0)) != 0:
 				var here := int(state.get("marker", 0)) == _shown
 				rows.append([{"text": "Later features", "w": 0.5}, {"id": "mark_end" if here else "mark_here", "text": "Hidden" if here else "Hide", "w": 0.5}])
-			if f.get("type") in ["mirror", "polar", "linear", "path_pattern"]:
+			if f.get("type") in ["mirror", "polar", "linear", "path_pattern", "point_pattern"]:
 				var from: Array = f.get("sources", [f["source"]] if int(f.get("source", 0)) != 0 else [])
 				rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(_feature(int(i)).get("name", "")))), "w": 0.5}])
 				var new_: bool = f.get("op", "add") == "new"
 				rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
 			if f.get("type") == "split":
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
+			if f.get("type") == "point_pattern":
+				rows.append([{"text": "The first shape is at", "w": 0.5}, {"id": "base_point", "text": "Select a different point", "w": 0.5}])
+			if f.get("type") == "scale":
+				if f.has("factor"):
+					rows.append([{"text": "In percent", "w": 0.5}, {"id": "percent", "text": "%s %%" % U.num(_factor(f) * 100.0), "w": 0.5}])
+				rows.append([{"text": "Different for X, Y and Z", "w": 0.5}, {"id": "each_axis", "text": "No" if f.has("factor") else "Yes", "w": 0.5}])
+				rows.append([{"text": "Point that does not move", "w": 0.5}, {"id": "fixed", "text": FIXED[f.get("fixed", "center")], "w": 0.5}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
 			if f.get("type") == "thread":
@@ -1130,8 +1162,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if PartEditor.EDITS.has(f.get("type")):
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
 			if PartEditor.can_copy(f):
-				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
-					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
+				foot.append_array([{"text": "Copy:", "w": 0.12, "align": 1}, {"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round", "w": 0.15, "align": 1},
+					{"id": "copy:linear3d", "text": "Line", "w": 0.13, "align": 1}, {"id": "copy:path3d", "text": "Path", "w": 0.13, "align": 1}, {"id": "copy:points3d", "text": "Points", "w": 0.15, "align": 1}])
 		"solids":
 			title = "Solids"
 			var chosen: Array[int] = part.selected_solids()
@@ -1140,17 +1172,20 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var look: Dictionary = part.look(id)
 				var hid: bool = part.is_hidden(id)
 				var print_ := int(look.get("print_face", -1))
-				rows.append([{"id": "bname:" + i, "text": part.solid_name(id), "w": 0.38, "bg": Color("1f6fb8") if id in chosen else U.C_KEY, "col": U.C_DIM if hid else U.C_TEXT},
-					{"id": "bcolor:" + i, "text": "Color", "w": 0.13, "align": 1, "bg": part.color_of(id), "col": _on_color(part.color_of(id))},
-					{"id": "bhide:" + i, "text": "Show" if hid else "Hide", "w": 0.12, "align": 1}, {"id": "bonly:" + i, "text": "Only", "w": 0.11, "align": 1},
-					{"text": ""} if print_ < 0 else {"id": "bprint:" + i, "text": "Print side: off" if print_ > 0 else "Print side lost", "w": 0.26, "align": 1, "col": U.C_TEXT if print_ > 0 else U.C_BAD}])
+				rows.append([{"id": "bname:" + i, "text": part.solid_name(id), "w": 0.27, "bg": Color("1f6fb8") if id in chosen else U.C_KEY, "col": U.C_DIM if hid else U.C_TEXT},
+					{"id": "bcolor:" + i, "text": "Color", "w": 0.11, "align": 1, "bg": part.color_of(id), "col": _on_color(part.color_of(id))},
+					{"id": "bmaterial:" + i, "text": "Material" if weight.grams(id) <= 0.0 else "%s, %s" % [Weight.name_of(look), Weight.text(weight.grams(id))], "w": 0.28, "align": 1},
+					{"id": "bhide:" + i, "text": "Show" if hid else "Hide", "w": 0.1, "align": 1}, {"id": "bonly:" + i, "text": "Only", "w": 0.09, "align": 1},
+					{"text": ""} if print_ < 0 else {"id": "bprint:" + i, "text": "Side: off" if print_ > 0 else "Side lost", "w": 0.15, "align": 1, "col": U.C_TEXT if print_ > 0 else U.C_BAD}])
 				if print_ < 0:
 					rows[-1].pop_back()
-			foot = [{"id": "bshow", "text": "Show all", "w": 0.25, "align": 1, "off": part.hidden_solids() == 0}]
+			for l: String in hand_panel._wrap(weight.total_text(), 730.0, 28):
+				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
+			foot = [{"id": "weight", "text": "Centre of gravity", "w": 0.3, "align": 1, "on": weight.on, "bg": U.C_KEY, "off": part.bodies.is_empty()}, {"id": "bshow", "text": "Show all", "w": 0.17, "align": 1, "off": part.hidden_solids() == 0}]
 			if supports.on or not supports.solids().is_empty():
-				foot.append({"id": "supports", "text": "Support faces", "w": 0.28, "align": 1, "on": supports.on, "bg": U.C_KEY})
+				foot.append({"id": "supports", "text": "Support faces", "w": 0.24, "align": 1, "on": supports.on, "bg": U.C_KEY})
 			if part.can("print_side"):
-				foot.append({"id": "bside", "text": "Print side: selected face", "w": 0.42, "align": 1, "bg": Color("20734a")})
+				foot.append({"id": "bside", "text": "Print side: this face", "w": 0.29, "align": 1, "bg": Color("20734a")})
 		"colors":
 			title = "Color of %s" % part.solid_name(_shown)
 			for c: String in PartEditor.COLORS:
@@ -1159,6 +1194,25 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([])
 				rows[-1].append(cell)
 			foot = [{"id": "solids", "text": "Solids", "w": 0.25, "align": 1}]
+		"materials":
+			title = "Material of %s" % part.solid_name(_shown)
+			var look: Dictionary = part.look(_shown)
+			for m: String in Weight.MATERIALS:
+				if rows.is_empty() or rows[-1].size() == 3:
+					rows.append([])
+				rows[-1].append({"id": "material:" + m, "text": "%s %s" % [m, U.num(Weight.MATERIALS[m], 2)], "w": 1.0 / 3.0, "align": 1, "bg": Color("1f6fb8") if look.get("material", "") == m else U.C_KEY})
+			rows.append([{"text": "The number is the density in g/cm\u00b3.%s" % (" This solid: %s." % U.num(Weight.density(look), 3) if Weight.density(look) > 0.0 else ""), "w": 1.0, "col": U.C_ACCENT}])
+			foot = [{"id": "solids", "text": "Solids", "w": 0.22, "align": 1}, {"id": "density", "text": "Type the density", "w": 0.35, "align": 1}, {"id": "material:", "text": "No material", "w": 0.28, "align": 1, "off": Weight.density(look) <= 0.0}]
+		"fits":
+			title = "Examine fit"
+			for l: String in hand_panel._wrap(fits.text(), 730.0, 28):
+				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
+			for i in fits.pairs().size():
+				var p: Dictionary = fits.pairs()[i]
+				rows.append([{"id": "fit_pair:%d" % i, "text": "%s and %s" % [part.solid_name(int(p["a"])), part.solid_name(int(p["b"]))], "w": 0.6, "bg": Color("1f6fb8") if fits.chosen == i else U.C_KEY},
+					{"text": fits.result(p), "w": 0.4, "col": U.C_BAD if p["kind"] == "overlap" else U.C_TEXT}])
+			foot = [{"id": "fit_gap", "text": "Smallest gap: %s" % ("not used" if fits._gap() <= 0.0 else U.length(fits._gap())), "w": 0.45, "align": 1},
+				{"id": "fit_stop", "text": "Stop", "w": 0.2, "align": 1} if fits.running() else {"id": "fit_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "fit_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
 		"screws":
 			title = "Screw size of the hole"
 			for s: Dictionary in _screws():
@@ -1901,17 +1955,20 @@ static func _more_sizes(f: Dictionary) -> Array:
 static func _size_name(f: Dictionary, k: String) -> String:
 	return SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
+func _factor(f: Dictionary) -> float:
+	return float(cad.exec({"cmd": "eval", "expr": str(f.get("factor", "1"))}).get("value", 1.0))
+
 ## A pad or a pocket that stops at a face has no length.
 static func _size_text(f: Dictionary, k: String) -> String:
-	return "Up to a face" if k == "length" and f.get("to_face", false) or k == "length2" and f.get("to_face2", false) else U.size_text(str(f[k])) if _unit(k) == "mm" else str(f.get(k, "1" if k == "scale" else "0"))
+	return "Up to a face" if k == "length" and f.get("to_face", false) or k == "length2" and f.get("to_face2", false) else U.size_text(str(f[k])) if _unit(k, str(f.get("type"))) == "mm" else str(f.get(k, "1" if k == "scale" else "0"))
 
 ## The position of a solid in one direction: a number or an expression.
 static func _place(f: Dictionary, i: int) -> String:
 	var v: Variant = f.get("at", [0, 0, 0])[i]
 	return v if v is String else U.num(float(v))
 
-static func _unit(size: String) -> String:
-	return "\u00b0" if size in ["angle", "angle2", "nut_angle", "rx", "ry", "rz"] else "" if size in ["count", "turns", "scale"] else "mm"
+static func _unit(size: String, type: String = "") -> String:
+	return "" if type == "scale" else "\u00b0" if size in ["angle", "angle2", "nut_angle", "rx", "ry", "rz"] else "" if size in ["count", "turns", "scale", "factor"] else "mm"
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
@@ -1989,7 +2046,7 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask_live(_size_name(_feature(id_), a), str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] or _feature(id_).get("type") == "sketch" else MORE.get(a, "10"))), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a))
+			ask_live(_size_name(_feature(id_), a), str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] or _feature(id_).get("type") == "sketch" else MORE.get(a, "10"))), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a, str(_feature(id_).get("type"))))
 		"place":
 			var pid := _shown
 			var i := int(a)
@@ -2002,6 +2059,24 @@ func _on_table(id: String) -> void:
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
 		"join_copies":
 			exec({"cmd": "feature.edit", "feature": _shown, "op": "add" if _feature(_shown).get("op", "add") == "new" else "new"})
+		"percent":
+			var id_ := _shown
+			ask_live("Scale in percent", U.num(_factor(_feature(id_)) * 100.0), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, "factor": "(%s) / 100" % e}, "%")
+		"each_axis":
+			var f := _feature(_shown)
+			if f.has("factor"):
+				exec({"cmd": "feature.edit", "feature": _shown, "x": f["factor"], "y": f["factor"], "z": f["factor"]})
+			else:
+				exec({"cmd": "feature.edit", "feature": _shown, "factor": f.get("x", "1")})
+		"fixed":   # Each push gives the next one. The user selects the corner in the model.
+			match str(_feature(_shown).get("fixed", "center")):
+				"center":
+					exec({"cmd": "feature.edit", "feature": _shown, "fixed": "origin"})
+				"origin":
+					table.visible = false
+					part.change_elements(_shown, "edit_corner")
+				_:
+					exec({"cmd": "feature.edit", "feature": _shown, "fixed": "center"})
 		"keep":
 			var sides := PartEditor.KEEP.keys()
 			exec({"cmd": "feature.edit", "feature": _shown, "keep": sides[(sides.find(_feature(_shown).get("keep", "both")) + 1) % 3]})
@@ -2017,6 +2092,41 @@ func _on_table(id: String) -> void:
 			var c: Color = PartEditor.COLORS[a]
 			exec({"cmd": "solid.set", "body": _shown, "color": "" if c == PartEditor.SOLID_COLOR else "#" + c.to_html(false)})
 			_show_table("solids", false)
+		"bmaterial":
+			_shown = int(a)
+			_show_table("materials", false)
+		"material":
+			exec({"cmd": "solid.set", "body": _shown, "material": a, "density": Weight.MATERIALS.get(a, 0.0)})
+			_show_table("solids", false)
+		"density":
+			var bid := _shown
+			var look: Dictionary = part.look(bid)
+			ask("Density in g/cm\u00b3", U.num(Weight.density(look), 3) if Weight.density(look) > 0.0 else "1.24", func(e: String) -> void:
+				var v: Dictionary = cad.exec({"cmd": "eval", "expr": e})
+				if not v.get("ok", false) or float(v["value"]) <= 0.0 or float(v["value"]) > 100.0:
+					toast("Type a density from 0 to 100 g/cm\u00b3.", true)
+					return
+				var name_: String = look.get("material", "")
+				exec({"cmd": "solid.set", "body": bid, "density": float(v["value"]), "material": name_ if name_ != "" else Weight.OWN}), "")
+		"weight":
+			action("weight")
+			_show_table("solids", false)
+		"fit_pair":
+			fits.choose(int(a))
+		"fit_gap":
+			ask("Smallest permitted gap. 0: not used", U.pad_value("0.2" if fits._gap() <= 0.0 else fits.gap, "mm"), func(e: String) -> void:
+				var v: Dictionary = cad.exec({"cmd": "eval", "expr": e})
+				if not v.get("ok", false) or float(v["value"]) < 0.0 or float(v["value"]) > 100.0:
+					toast("Type a distance from 0 to %s." % U.length(100.0), true)
+					return
+				fits.gap = e)
+		"fit_stop":
+			fits.stop()
+		"fit_again":
+			fits.again()
+		"fit_end":
+			fits.end()
+			table.visible = false
 		"bhide":
 			if part.is_hidden(int(a)):
 				exec({"cmd": "solid.set", "body": int(a), "hidden": false})
@@ -2068,6 +2178,9 @@ func _on_table(id: String) -> void:
 		"shapes":
 			table.visible = false
 			part.change_areas(_shown)
+		"base_point":
+			table.visible = false
+			part.change_base(_shown)
 		"elements":
 			table.visible = false
 			part.change_elements(_shown)
@@ -2415,6 +2528,8 @@ func frame(dt: float) -> void:
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
 	supports.update()
+	weight.update()
+	fits.update()
 	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:
 		_capture = false
@@ -2453,7 +2568,7 @@ func _open_wheel(at: Vector3, sticky: bool) -> void:
 	keypad.close()
 	tick(0.4)
 	if clay.active:
-		wheel.open(SculptEditor.WHEEL_CLAY, "Clay", at, eye(), sticky)
+		wheel.open(clay.WHEEL, clay.NAME, at, eye(), sticky)
 	elif scan.active:
 		wheel.open(ScanEditor.WHEEL_SCAN, "Scan", at, eye(), sticky)
 	elif active != 0:
@@ -2546,6 +2661,8 @@ func _show_prompt(dt: float) -> void:
 	if active == 0 and mode == null and part.want().ends_with("?"):
 		hint = "Push A to continue"
 	var fact: String = part.facts() if active == 0 and mode == null else ""
+	if weight.on and active == 0 and mode == null and part.tool == "select" and part.sel.is_empty():
+		fact = weight.hint()
 	if supports.on and active == 0 and mode == null and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):
 		fact = supports.text() if fact == "" else "%s. %s" % [fact, supports.text()]
 	var row := _feature(part.marked) if part.marked != 0 else {}

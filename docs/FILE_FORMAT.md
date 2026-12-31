@@ -2,20 +2,21 @@
 
 A `.vrcad` file is one JSON object in UTF-8. The code is in `documentToJson` and `documentFromJson` in `core/src/session.cpp`.
 
-The file contains the steps to make the part. It does not contain solids, because the core calculates them again.
+The file contains the steps to make the part. It does not contain solids, because the core calculates them again. It contains the clay of each sculpture.
 
 ## Top level
 
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `7` if there is a sculpture, a part of an ellipse, a `scale`, a `point_pattern`, a sketch plane with `mid_sig`, `round`, `across_sig` or `across_sketch`, or a `plane_sig2`. If not, `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
 | `marker` | The last visible feature. This key is not in the file if all features are visible. An old app does not read it, and shows the full part. |
 | `scan` | The link to a scan: `file` (a name without a folder), `unit` and `origin` (three numbers). This key is not in the file if there is no link. An old app does not read it, and removes it when it saves the part. |
-| `solids` | The look of the solids. The key is the id of the body. Each item can have `name`, `color` (`"#rrggbb"`), `hidden` (`true`) and `print`: the print side, with the face in `sig` and the movement of the body in `t`. This key is not in the file if it is empty. An old app does not read it, and removes it when it saves the part. |
+| `solids` | The look of the solids. The key is the id of the body. Each item can have `name`, `color` (`"#rrggbb"`), `hidden` (`true`), `material` (a name), `density` (in g/cm³) and `print`: the print side, with the face in `sig` and the movement of the body in `t`. This key is not in the file if it is empty. An old app does not read it, and removes it when it saves the part. |
+| `sculptures` | Array of sculptures. Each item has `id`, `name` and `data`: the clay as Base64 text (see [SCULPTING.md](SCULPTING.md)). It can have `color` (`"#rrggbb"`), `hidden` (`true`), `how` (its function in the final part: `add`, `cut` or `common`) and `replaces` (the bodies that are not in the final part, because the sculpture is a copy of them). The core does not read `data`. This key is not in the file if there is no sculpture. |
 
 ## Feature
 
@@ -37,19 +38,25 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `face_sigs` | The open faces of a shell, or the faces of a draft, a thread, a `remove_faces` or a `move_faces` |
 | `neutral_sig` | The face that does not change in a draft |
 | `plane_sig`, `plane_body` | The flat face of a mirror or a split, and its body |
+| `fixed`, `corner_sig` | A `scale`: the point that does not move (`center`, `origin` or `corner`), and the data of the corner. A `scale` has `factor`, or `x`, `y` and `z`. |
 | `areas` | The selected areas of the sketch. Each item has `edges` and `at`. `edges` has the ids of the curves around the area: positive if the area is to the left of the curve, negative if it is to the right. `at` is a point in the area. |
 | `file` | The name of the file of an import, without the folder |
 | `sources` | The ids of the features that a mirror or a pattern copies, if there is more than one. With one feature, the file has `source` |
 | `axis_sig`, `axis_body`, `axis_is_face` | The edge or the round face (`axis_is_face` is `true`) of a pattern, and its body |
 | `face_sig`, `face_body` | The face of a sketch, and its body |
 | `auto_body` | `true`: the core selects the solid (`body`). See [INTERFACE.md](INTERFACE.md#feature-commands). A file from version 0.3.0 or before does not have it. Then the core uses the last solid. |
-| `now` | The newest data of the faces and edges above, with the same keys, and the `body` that the core selected. If a `transform` or a `place` moved a solid, `t` has the full movement of each body: the 12 numbers of a matrix with 3 rows. `t0` is the movement when the user made the sketch. `cap0` is the plane of the pad when the user made the sketch on its end. If you make a file, do not write it. |
+| `now` | The newest data of the faces and edges above, with the same keys, and the `body` that the core selected. If a `transform`, a `place` or a `scale` with one factor moved a solid, `t` has the full movement of each body: the 12 numbers of a matrix with 3 rows. `t0` is the movement when the user made the sketch. `cap0` is the plane of the pad when the user made the sketch on its end. If you make a file, do not write it. |
 | `to_sig`, `to_body` | A pad or a pocket stops at this face. `to_body` is the body of the face. |
 | `to_sig2`, `to_body2` | The same for the second direction |
 | `own_sigs`, `to_sigs` | A `place`: the faces or edges of `body`, and those of `to_body`. Each pair has one item in each Array. |
 | `own_faces`, `to_faces`, `flips` | A `place`: one `true` or `false` for each pair. It is `true` for a face, `false` for an edge. `flips` turns a direction around. |
 | `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |
 | `points` | A sketch plane through three fixed points |
+| `mid_sig`, `mid_body` | The second face of a middle plane, and its body. `plane_sig2` and `plane_body2` are the same for a mirror or a split |
+| `round` | true: `face_sig` is a round face, and the plane touches it at `angle`. `frame` then has the axis and the direction for the angle 0 |
+| `across_sig`, `across_body`, `chord` | A sketch plane across an edge: the edge, its body, and the vector from the selected end to the other end |
+| `across_sketch`, `across` | A sketch plane across a curve of a sketch: the sketch and the id of the curve |
+| `across_end` | 1: the start of the edge or the curve. 2: its end |
 | `corners`, `corner_body` | A sketch plane through three corners of this body |
 | `edge_sig`, `edge_body` | A sketch plane that turns around this edge |
 | `start` | The first position of such a plane, in the format of `frame`. The app shows it until the solids are ready. |
@@ -84,7 +91,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `t` | Type. See the table below. |
 | `v` | Five numbers. See the table below. Unused numbers are 0. |
 | `c` | `true` for a guide line |
-| `p` | Only for a spline: the points `[x, y]` |
+| `p` | For a spline: the points `[x, y]`. For a part of an ellipse: its start and its end. |
 | `ts`, `te` | Only for a spline, optional: the derivative `[x, y]` at the start and at the end. Without it, the points give the direction. |
 | `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
 | `ring` | Only for a spline, optional: `true` if the spline is closed. Its first and last points have the same position, and the curve is smooth there. |

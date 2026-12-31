@@ -29,7 +29,8 @@ const LIST := {
 	"clay_part": {"label": "Show the solids", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,2.6, 4,4.2, 7,2.6], ["l", 4,4.2, 4,7.4]]},
 	"clay_done": {"label": "Finish sculpture", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]]},
 }
-const WHEEL_CLAY := [
+const NAME := "Clay"
+const WHEEL := [
 	"clay_add",
 	["Shape", "clay_inflate", ["clay_inflate", "clay_crease", "clay_pinch", "clay_twist", "clay_flatten", "clay_cut"]],
 	"clay_smooth",
@@ -181,11 +182,11 @@ func load_state(st: Dictionary) -> void:
 			if v["color"] != _color_of(s):
 				v["color"] = _color_of(s)
 				(v["node"].get("material") as ShaderMaterial).set_shader_parameter("color", Color(v["color"]))
+	if active and id != 0 and not there.has(id):   # A different part
+		_stop()
 	for i: int in views.keys():
 		if not there.has(i) and not (active and i == id):
 			_drop(i)
-	if active and id != 0 and not there.has(id):   # A different part
-		_stop()
 
 static func _color_of(s: Dictionary) -> String:
 	return str(s["color"]).trim_prefix("#") if str(s.get("color", "")) != "" else COLORS[0]

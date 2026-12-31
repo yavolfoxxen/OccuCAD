@@ -90,10 +90,10 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
-| Solid | Box, Cylinder, Sphere, Cone, Ring |
+| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Sculpture |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Put on solid. In "Print": Print side, Support faces |
-| Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
+| Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
@@ -123,6 +123,11 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - Select a second pair, for example a second hole of each solid. This stops the free rotation. You can also select a third pair.
   - Push A to accept. Push B to put the solid back.
   - The table of the feature changes the distance, the angle and the position along the face. The solid follows when one of the two solids changes.
+- **Scale:** this tool makes a solid larger or smaller. Use it, for example, for the shrinkage of a 3D print, or for an imported file with incorrect units. If there is more than one solid, select it first. Type the factor: 2 makes the solid two times larger. The table then opens:
+  - "In percent" accepts a percentage, for example 101.5.
+  - "Different for X, Y and Z" gives a factor for each direction. Round faces then become free curved faces. You cannot make a thread on them, and the arrows for the earlier sizes are not there.
+  - "Point that does not move" is the centre of the solid, the origin or a corner. For a corner, the model shows the solid before the scale. Select the corner there.
+  - Features that you add later keep their size and stay on their faces.
 - **Split solid:** use this to print a large part in two pieces, or to make a box and its lid from one solid. If there is more than one solid, select it first. Then select what divides it: a base plane, a flat face, or a line of a sketch. A line of a sketch must go fully through the solid, and all its parts must connect. A closed shape divides the solid into its inner and outer part. With a plane or a face, pull the arrow to move the plane, or push the thumbstick in to type the distance. Before you select the plane, move the thumbstick up or down to keep only one side. The table of the feature changes this later.
 - **Copy solid:** it operates as "Move solid", but the first solid stays and the copy is a new solid. If you change the first solid, the copy also changes. Features that you add later to one of them do not change the other.
 - **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
@@ -137,11 +142,33 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 ## Measure
 
 1. Stop the tool with B.
-2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid.
+2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid. If the solid has a material, it shows the weight.
 3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance.
 4. To use the value again, push "Make variable". The app gives a name. Change it if necessary, and push OK. If the two elements touch, the variable contains the angle.
 
 The variable is a number. It does not change when the part changes. The two elements can be on different solids. The tools on the hand panel use the last element.
+
+## Weight and centre of gravity
+
+1. Open the wheel. Select "Combine", then "Solids".
+2. Push "Material" in the row of a solid. Select a material. The table shows a typical density for each one. If you know the exact density, push "Type the density".
+3. The row now shows the weight of this solid. Below the rows, you see the weight of all visible solids.
+4. Push "Centre of gravity". A yellow and black mark shows the common centre of gravity of the visible solids. The hand panel shows its position. Push the button again to hide it. You can also say "weight".
+
+The weight is that of a full solid. A 3D print with an infill weighs less. The part file keeps the materials.
+
+## Examine the fit of solids
+
+Use this before you print parts that go together.
+
+1. Select a face of each solid that you want to examine. To examine all visible solids, select nothing.
+2. Open the wheel. Select "Combine", "Print", then "Examine fit". You can also say "examine fit".
+3. A list shows the pairs of solids that overlap, with the volume of the overlap. The overlap is red, and you can see it through the solids. Solids that only touch are not in the list.
+4. To find small gaps, push "Smallest gap" and type a distance, for example 0.2 mm. The places with a smaller gap are orange, and the list shows the smallest gap of each pair. Solids that touch are now also in the list.
+5. Push a row to see only this pair. A mark shows the place. Push the row again to see all pairs.
+6. Push "Complete" to remove the colors.
+
+For a part with many solids, this can take some time. You can continue to work, or push "Stop". If you change the part, the app examines it again. To open the list again, push "Examine fit" on the hand panel.
 
 ## See the inside of a solid
 
@@ -167,9 +194,10 @@ For more functions, open the wheel and select "Combine", then "Solids". Each row
 
 - Push the name to change it. Exported files and the other tables use this name.
 - "Color" opens a group of nine colors.
+- "Material" sets the material for the weight. See [Weight and centre of gravity](#weight-and-centre-of-gravity).
 - "Hide" and "Show" change one solid. "Only" hides all other solids.
 
-A hidden solid does not stop the pointer. Its features continue to operate, and the exported files contain it. The part file keeps the name, the color and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
+A hidden solid does not stop the pointer. Its features continue to operate, and the exported files contain it. The part file keeps the name, the color, the material and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
 
 ## Look from the front, the top or a corner
 
@@ -391,7 +419,7 @@ At the bottom, the table shows the full size of the part and the number of separ
 
 If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
 
-**Print side:** a solid does not always have the best position for the 3D printer. Select the flat face that goes on the printer. Open the Files panel and push "Export". In the first row, "Selected face at the bottom", push "No" to change it to "Yes". The wheel also has "Combine", then "Print side". STL, 3MF and OBJ files then have this face at the bottom, at Z = 0. The model in the app does not move. If a file contains more than one solid, they are in a line. To remove the print side, open "Combine", then "Solids" on the wheel, and push "Print side: off". If a later change removes the face, the button shows "Print side lost". Push it, and select a new face.
+**Print side:** a solid does not always have the best position for the 3D printer. Select the flat face that goes on the printer. Open the Files panel and push "Export". In the first row, "Selected face at the bottom", push "No" to change it to "Yes". The wheel also has "Combine", then "Print side". STL, 3MF and OBJ files then have this face at the bottom, at Z = 0. The model in the app does not move. If a file contains more than one solid, they are in a line. To remove the print side, open "Combine", then "Solids" on the wheel, and push "Side: off". If a later change removes the face, the button shows "Side lost". Push it, and select a new face.
 
 **Support faces:** a printer cannot print a flat face in the air. Select the print side, then push "Support faces" on the hand panel. The faces that need support are orange. Look at the part from below. The panel shows their total area. To compare, select a different face and push "Print side". The usual limit is 45 degrees between the face and the printer. To change it, push "Support angle". Push "Support faces" again to remove the color.
 
@@ -498,6 +526,35 @@ If the size of the scan is wrong, use "Change unit". If the file has no true siz
 
 While a scan is open, the wheel, the spoken words, X and Y are for the scan. [The list of tools](TOOLS.md#tools-for-a-scan) has all scan tools.
 
+## Sculptures
+
+A sculpture is a shape of digital clay. Use it for organic shapes, such as a handle or a figure. It is an object in the part, together with the solids. [The list of tools](TOOLS.md#tools-for-a-sculpture) has all clay tools.
+
+To make a sculpture:
+
+1. Push "Sculpture" on the hand panel, or select it on the wheel in "Solid", then "More".
+2. If the part has a solid, select "Ball of clay" or "Copy of" the solid. The solid does not change. While the copy is visible, the solid is hidden.
+3. Move the brush to the clay. It is the colored ball at the end of the pointer. Move the thumbstick left or right to change its distance.
+4. Hold the trigger and move your hand. A strong pull gives more clay. Push A to remove clay.
+5. Move the thumbstick up or down to change the size of the brush. Push it in to type the size. For exact movements, hold the grip.
+6. Select a different brush on the hand panel or on the wheel. "Move clay" pulls the clay with your hand. "Mirror clay" makes the two sides equal.
+7. Push X for undo and Y for redo. These steps are only for the clay.
+8. Select "Finish sculpture". All changes together are one undo step of the part.
+
+Start with large shapes and a large brush. When the shape is correct, select "Finer clay" and make the small details. Fine clay needs more time for each change.
+
+To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
+
+To combine sculptures and solids:
+
+1. Open the history. Each sculpture has a row. Push the button after "Edit" to select its function: "Join", "Cut", "Intersect" or "Separate".
+2. Push "Show the final part". The app shows the result. Pull the trigger to go back.
+3. Export the part as STL, 3MF, OBJ, PLY or GLB. The file has the same result. The edges of the solids stay sharp and exact.
+
+The solids and the sculptures stay separate in the part. Thus you can change a size or the clay at any time, and export again. A sculpture has an effect only on the objects that it touches.
+
+STEP, IGES and BREP files cannot contain clay. If you need such a file, or if you want to use the tools of the part on the shape, select "Make solid from clay". The new solid has flat faces and fewer details.
+
 ## If something is wrong
 
 | Problem | What to do |
@@ -507,6 +564,8 @@ While a scan is open, the wheel, the spoken words, X and Y are for the scan. [Th
 | A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
+| The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
+| A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Push the menu button, then "Show the frame times", and work for one minute. The numbers then go into the log also. Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |
