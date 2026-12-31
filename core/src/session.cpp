@@ -460,7 +460,6 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             tools.push_back({it->second.shapes, it->second.op, it->second.body}); tools.insert(tools.end(), it->second.more.begin(), it->second.more.end());
         }
         if (src.empty()) { int b = bodyOf("body"); tools.push_back({{s.bodies.at(b)}, '+', b}); }
-        if (tools.empty()) bad("Select a feature that adds or cuts material");
         for (auto& k : tools) if (!s.bodies.count(k.body)) bad("The body does not exist");
         std::vector<gp_Trsf> ts;
         if (f.type == "mirror") {
