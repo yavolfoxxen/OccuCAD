@@ -140,7 +140,19 @@ Document documentFromJson(const json& j) {
     for (auto& o : j.at("features")) {
         Feature f; f.id = o.at("id"); f.type = o.at("type"); f.name = o.at("name"); f.suppressed = o.at("off"); f.p = o.at("p");
         if (!kNames.count(f.type)) bad("Unknown feature: " + f.type);
-        if (f.type == "sketch") f.sketch = std::make_shared<Sketch>(sketchFrom(o.at("sketch")));
+        if (!f.p.is_object()) bad("The file is damaged");
+        if (f.type == "sketch") {
+            if (f.p.contains("frame")) {
+                const json& frame = f.p["frame"];
+                if (!frame.is_object()) bad("The file is damaged");
+                for (auto* k : {"o", "n", "x"}) {
+                    if (!frame.contains(k) || !frame[k].is_array() || frame[k].size() != 3) bad("The file is damaged");
+                    for (auto& v : frame[k]) if (!v.is_number() || !std::isfinite(v.get<double>())) bad("The file is damaged");
+                }
+                try { fromFrame(frame); } catch (...) { bad("The file is damaged"); }
+            } else if (f.p.contains("face_sig")) bad("The file is damaged");
+            f.sketch = std::make_shared<Sketch>(sketchFrom(o.at("sketch")));
+        }
         d.features.push_back(f);
     }
     return d;
@@ -787,8 +799,11 @@ json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
         gp_Ax3 a; json now; const Feature* pad = f.p.contains("cap") ? doc_.find(num(f.p, "cap")) : nullptr;
         bool face = f.p.contains("face_sig") && !(pad && !pad->p.contains("to_sig"));   // Only the worker knows the plane of such a sketch.
         static const std::map<int, TopoDS_Shape> none;
-        if (face) a = planes[f.id] = r->planes.count(f.id) ? r->planes.at(f.id) : fromFrame(f.p.at("frame"));
-        else try { a = sketchPlane(doc_, f, v, planes, none, now); planes[f.id] = a; } catch (const KernelError&) {}
+        try {
+            if (face) a = planes[f.id] = r->planes.count(f.id) ? r->planes.at(f.id) : fromFrame(f.p.at("frame"));
+            else { a = sketchPlane(doc_, f, v, planes, none, now); planes[f.id] = a; }
+        } catch (const KernelError&) {}
+        catch (...) { fs.back()["error"] = "The sketch plane is not correct"; }
         Shown& w = kept[f.id] = std::move(shown_[f.id]);
         const bool test = w.tested != f.sketch && !(dragging_ && w.tested);
         const bool old = w.sketch == f.sketch && !test;

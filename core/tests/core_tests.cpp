@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <fstream>
 using namespace vrcad;
 static int failed = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; std::printf("  FAIL %s:%d %s\n", __FILE__, __LINE__, #x); } } while (0)
@@ -294,9 +295,66 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void damagedFiles() {   // Issue 71: a damaged file must not stop the app or change the open part.
+    Session s;
+    int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"];
+    ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 20)}});
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "4"}});
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    ok(s, {{"cmd", "sketch.close"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {faceAt(s, b, {0, 0, -1}, 0)}}, {"thickness", "2"}});
+    s.wait();
+    const std::string path = "/tmp/occucad-damaged-71.vrcad", before = "/tmp/occucad-before-71.vrcad", after = "/tmp/occucad-after-71.vrcad";
+    auto read = [](const std::string& p) { std::ifstream f(p); return json::parse(f); };
+    auto write = [](const std::string& p, const std::string& t) { std::ofstream f(p); f << t; };
+    ok(s, {{"cmd", "save"}, {"path", path}}); json good = read(path);
+    CHECK(good["features"][1]["p"].contains("frame"));
+
+    Session z;
+    ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "3"}, {"y", "3"}, {"z", "3"}});
+    ok(z, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "2"}});
+    ok(z, {{"cmd", "undo"}}); z.wait(); z.state();
+    ok(z, {{"cmd", "save"}, {"path", before}}); json saved = read(before), state = z.state();
+
+    auto rejected = [&](const std::string& content) {
+        write(path, content);
+        CHECK(err(z, {{"cmd", "load"}, {"path", path}}) == "The file is damaged");
+        z.wait();
+        CHECK(z.state() == state);
+        ok(z, {{"cmd", "save"}, {"path", after}}); CHECK(read(after) == saved);
+    };
+    auto changed = [&](std::function<void(json&)> change) { json j = good; change(j); rejected(j.dump()); };
+    rejected("{\"format\":");
+    for (size_t i = 0; i < good["features"].size(); ++i) {
+        for (auto& v : {json(nullptr), json(true), json(1), json("x"), json::array()}) changed([&](json& j) { j["features"][i]["p"] = v; });
+    }
+    changed([](json& j) { j["features"][2]["p"] = {{"frame", {{"o", {0, 0, 0}}}}}; });
+    changed([](json& j) { j["features"][1]["p"].erase("frame"); });
+    for (auto& v : {json(nullptr), json(true), json(1), json("x"), json::array(), json::object()})
+        changed([&](json& j) { j["features"][1]["p"]["frame"] = v; });
+    for (auto* key : {"o", "n", "x"}) {
+        changed([&](json& j) { j["features"][1]["p"]["frame"].erase(key); });
+        for (auto& v : {json(nullptr), json(1), json::array(), json::array({0, 1}), json::array({0, 1, 2, 3})})
+            changed([&](json& j) { j["features"][1]["p"]["frame"][key] = v; });
+        changed([&](json& j) { j["features"][1]["p"]["frame"][key] = {0, "x", 1}; });
+    }
+    changed([](json& j) { j["features"][1]["p"]["frame"]["n"] = {0, 0, 0}; });
+    changed([](json& j) { j["features"][1]["p"]["frame"]["x"] = j["features"][1]["p"]["frame"]["n"]; });
+    ok(z, {{"cmd", "redo"}});   // A failed load keeps the redo history.
+
+    write(path, good.dump());
+    ok(z, {{"cmd", "load"}, {"path", path}}); z.wait();
+    CHECK(z.state()["sketches"].contains(std::to_string(k)));
+    CHECK(z.state()["features"].size() == good["features"].size());
+    noErrors(z);
+    json plain = good; plain["features"][2]["p"]["frame"] = {{"o", {0, 0, 3}}, {"n", {0, 0, 1}}, {"x", {1, 0, 0}}};
+    write(path, plain.dump()); ok(z, {{"cmd", "load"}, {"path", path}}); z.wait();
+    NEAR(sk(z, k)["origin"][2], 3, 1e-9);
+    for (auto& p : {path, before, after}) std::remove(p.c_str());
+}
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"damaged files", damagedFiles}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
