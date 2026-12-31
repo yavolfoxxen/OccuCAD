@@ -31,7 +31,7 @@ const HOW := {
 const ASK := {
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
 	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"],
-	"diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
+	"diameter": ["Diameter, or a screw size such as M3, M3 thread, M3 fine or M3 coarse", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
 const SIDES := ["One side", "Two sides", "Through all"]
@@ -353,7 +353,11 @@ func _advance() -> void:
 		spoken = ""
 		_advance()
 	elif w == "pull":
-		if data.has("diameter"):
+		if data.has("diameter") and _screw_text(str(data["diameter"])):
+			_set_screw(str(data["diameter"]))
+		if data.has("screw"):
+			_size = _screw_preview()
+		elif data.has("diameter"):
 			_size = float(ui.cad.exec({"cmd": "eval", "expr": data["diameter"]}).get("value", 5.0))
 		length = 10.0
 		side = 2 if tool == "hole" else 0
@@ -367,8 +371,44 @@ func _advance() -> void:
 			v = "2" if tool in ["fillet", "chamfer"] else "10"
 		var t: String = "Size of the chamfer" if tool == "chamfer" else "Radius of the tube" if tool == "torus" and w == "radius2" else a[0]
 		ui.ask(t, v, func(e: String) -> void:
-			data[w] = e
+			if w == "diameter" and tool == "hole" and _screw_text(e):
+				_set_screw(e)
+			else:
+				data[w] = e
 			_advance(), a[2], cancel)
+
+
+## True if the text is a screw size, for example "M3" or "M3 thread".
+func _screw_text(e: String) -> bool:
+	var t := e.strip_edges().to_upper()
+	return t.begins_with("M") and t.length() > 1 and t[1].is_valid_int()
+
+func _set_screw(e: String) -> void:
+	var parts := e.strip_edges().to_upper().split(" ", false)
+	data["screw"] = parts[0]
+	data.erase("diameter")
+	data["fit"] = "clearance"
+	data["clearance"] = "normal"
+	if parts.size() > 1:
+		var kind := parts[1].to_lower()
+		if kind == "thread" or kind == "tap":
+			data["fit"] = "thread"
+		elif kind == "fine" or kind == "coarse" or kind == "normal":
+			data["clearance"] = kind
+		else:
+			ui.toast("Use M3, M3 thread, M3 fine or M3 coarse.", true)
+
+
+func _screw_preview() -> float:
+	var t: Dictionary = ui.cad.exec({"cmd": "screw_sizes"})
+	var name := str(data.get("screw", "")).to_upper()
+	for q: Dictionary in t.get("sizes", []):
+		if str(q.get("size", "")).to_upper() == name:
+			if str(data.get("fit", "")) == "thread":
+				return float(q.get("tap", 5.0))
+			var c := str(data.get("clearance", "normal"))
+			return float(q.get(c if c in ["fine", "coarse"] else "normal", 5.0))
+	return 5.0
 
 func _finish() -> void:
 	var t := tool
@@ -397,11 +437,15 @@ func _finish() -> void:
 			if one == 2:
 				d["through"] = true
 				d.erase("length")
-			if head > 0:   # The head sizes follow the diameter.
-				d["head_diameter"] = "(%s) * %s" % [d["diameter"], "1.8" if head == 1 else "2"]
-			if head == 1:
-				d["head_depth"] = "(%s)" % d["diameter"]
-			d["countersink"] = head == 2
+			if d.has("screw"):
+				d["head"] = "counterbore" if head == 1 else "countersink" if head == 2 else "none"
+				d.erase("diameter")
+			else:
+				if head > 0:   # The head sizes follow the diameter.
+					d["head_diameter"] = "(%s) * %s" % [d["diameter"], "1.8" if head == 1 else "2"]
+				if head == 1:
+					d["head_depth"] = "(%s)" % d["diameter"]
+				d["countersink"] = head == 2
 		"revolve", "sweep", "loft":
 			d["type"] = t
 			d["op"] = "new" if bodies.is_empty() else "add"

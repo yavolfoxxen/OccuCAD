@@ -16,6 +16,7 @@ The newest version is first. No version has had a test in a headset.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
 - Core: a hole can use a screw size (`screw`, for example M3) and a fit (`fit`: clearance or thread, and `clearance`: fine, normal or coarse). The diameters come from ISO 273, the tap drill of the metric coarse thread, DIN 974-1 for an ISO 4762 counterbore, and ISO 15065 for a countersink. New command `screw_sizes`.
+- VR: in Hole, the diameter can be a screw size, for example M3, M3 thread, M3 fine or M3 coarse. The history shows the screw size, the fit and the head, and can change them.
 
 ## 0.3.0 (2026-12-31)
 
