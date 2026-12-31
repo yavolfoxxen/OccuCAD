@@ -78,7 +78,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `part_editor.gd` | Display and selection of solids, commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
-| `pull_handle.gd` | The arrow on a finished feature. It sends the next size only when the solid of the last size is ready. |
+| `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
 | `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
 | `section.gd`, `magnifier.gd` | Section view and magnifier |

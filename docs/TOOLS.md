@@ -186,7 +186,7 @@ To stop a tool, push B or say "cancel".
 | Select many elements | Selects all elements in a box. | Without a tool, pull the trigger on an empty area of the sketch and move the hand | |
 | Select a chain | Selects a line and all lines that touch it, and so on. | Without a tool, pull the trigger two times fast on a line of the sketch | |
 | Add, cut or new solid | Changes the operation of Pad, Revolve, Sweep, Loft and the solids. | Move the thumbstick up or down before you accept the shape. Later, use the row "Operation" in the table of the feature. | |
-| Pull arrow | Changes the size of a finished pad, pocket, fillet or chamfer. The solid changes while you pull. | Select a face of the feature. Pull the arrow, or push the thumbstick in to type the size. | |
+| Pull arrow | Moves a flat or round face. It changes the size, the dimension or the variable that controls the face. It also changes a fillet or a chamfer. The solid changes while you pull. | Select a face. Pull the arrow, or push the thumbstick in to type the size. | |
 | Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
 | Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | |
 | Change edges, Change faces | Changes the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |

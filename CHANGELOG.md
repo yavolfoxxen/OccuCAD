@@ -12,6 +12,9 @@ The newest version is first. No version has had a test in a headset.
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
 - Scans: open a point cloud from the Files panel, clean it, measure it and save it. You can rename and delete scan files in the panel. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
 - Core: a sketch plane can have an angle, or go through three points.
+- Pull a face: select a flat or round face and pull its arrow. The app changes the size, the dimension or the variable that controls the face.
+- Core: helix, for example for a spring, and thread on a cylinder or in a hole. The interface does not have them yet.
+- Core: draft tilts the faces of a solid, for example for a mold. The interface does not have it yet.
 
 ## 0.4.0 (2026-12-31)
 

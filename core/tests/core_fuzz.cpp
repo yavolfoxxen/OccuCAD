@@ -32,12 +32,12 @@ int main(int n, char** a) {
             else if (k == 18 && !bo.empty()) { c = {{"cmd", "sketch.project"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}}; if (R(2)) c["corners"] = {{X(), X(), X()}}; }
             else if (k < 20) c = {{"cmd", "sketch.close"}};
             else if (k < 23) { c = {{"cmd", "sketch.begin"}, {"plane", R(2) ? "XY" : "XZ"}}; if (!bo.empty() && R(2)) { c["body"] = pick(bo); c["face"] = 1 + R(8); } if (!R(3)) { c["angle"] = ex(); if (R(2)) c["edge"] = 1 + R(12); } else if (!R(5)) c["points"] = {{X(), X(), X()}, {X(), X(), X()}, {X(), X(), X()}}; }
-            else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft"}; c = {{"cmd", "feature.add"}, {"type", t[R(6)]}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; if (!bo.empty() && !R(3)) { c.erase("length"); c["to_body"] = pick(bo); c["to_face"] = 1 + R(8); } }
+            else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft", "helix"}; c = {{"cmd", "feature.add"}, {"type", t[R(7)]}, {"pitch", ex()}, {"turns", "2.5"}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; if (!bo.empty() && !R(3)) { c.erase("length"); c["to_body"] = pick(bo); c["to_face"] = 1 + R(8); } }
             else if (k == 27) c = {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "w"}, {"z", "12"}, {"at", {X(), X(), 0}}, {"op", R(2) ? "new" : "add"}};
             else if (k == 28) c = {{"cmd", "feature.add"}, {"type", R(2) ? "fillet" : "chamfer"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}, {"radius", ex()}};
             else if (k == 29) { const char* t[] = {"mirror", "polar", "path_pattern"}; c = {{"cmd", "feature.add"}, {"type", t[R(3)]}, {"source", R(2) ? pick(fe) : 0}, {"path", pick(sk)}, {"reversed", !R(3)}, {"keep_direction", !R(3)}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}}; }
             else if (k == 30) c = {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", R(2) ? "cut" : "add"}, {"body", pick(bo)}, {"body2", pick(bo)}};
-            else if (k == 31) c = {{"cmd", "feature.add"}, {"type", "shell"}, {"body", pick(bo)}, {"faces", {1 + R(6)}}, {"thickness", "1"}};
+            else if (k == 31) c = {{"cmd", "feature.add"}, {"type", R(3) ? R(2) ? "shell" : "draft" : "thread"}, {"pitch", "2"}, {"left", !R(2)}, {"body", pick(bo)}, {"faces", {1 + R(6)}}, {"thickness", "1"}, {"angle", ex()}, {"neutral_face", R(6)}};
             else if (k == 32) c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(5 + R(30))}};
             else if (k == 33) { c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"length", ex()}, {"radius", ex()}}; if (!bo.empty() && !R(3)) c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"to_body", pick(bo)}, {"to_face", 1 + R(8)}}; }
             else if (k == 38) { const int f = pick(fe); s.exec({{"cmd", "feature.show_before"}, {"feature", f}}); if (R(2)) s.wait(); c = {{"cmd", "feature.edit"}, {"feature", f}, {R(3) ? "edges" : "faces", {1 + R(12), 1 + R(12)}}}; }
@@ -47,6 +47,7 @@ int main(int n, char** a) {
             else if (k == 36) c = {{"cmd", "feature.move"}, {"feature", R(2) ? pick(fe) : pick(sk)}, {"before", R(2) ? pick(fe) : 0}};
             else c = {{"cmd", "feature.delete"}, {"feature", pick(fe)}, {"with_dependents", true}};
             if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});
+            if (bo.size() && !R(4)) { json h = s.exec({{"cmd", "face.handle"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); if (h["ok"] == true && !R(3)) { json e = h["edit"]; e[h["field"].get<std::string>()] = std::to_string(h["value"].get<double>() + h["scale"].get<double>() * X() / 10); s.exec(e); s.wait(); } }
             if (fe.size() && !R(4)) { s.exec({{"cmd", "feature.handle"}, {"feature", pick(fe)}}); s.exec({{"cmd", R(2) ? "face_info" : "edge_info"}, {"body", pick(bo)}, {"face", 1 + R(9)}, {"edge", 1 + R(9)}}); }
             log.push_back(c); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, i, c.dump().c_str()); std::fflush(stdout); }
             std::string before = s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump();
