@@ -1008,6 +1008,18 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     CHECK(!newPad.bodies.at(3).shape.IsEqual(after.bodies.at(3).shape));
     NEAR(volume(newPad.bodies.at(3).shape), 160 * PI, 1e-4);
 }
+static void wishes() {   // A tool adds many constraints. The redundant ones and the impossible ones must not stop the others.
+    for (bool impossible : {false, true}) {
+        Sketch s; std::vector<int> l; for (int i = 0; i < 40; ++i) { l.push_back(s.addLine({i * 10.0, 0}, {i * 10.0 + 8, 1})); s.addConstraint(Con::Distance, {l.back(), Edge}, {}, {}, "8"); }
+        auto con = [](Con t, Ref a, Ref b = {}, const std::string& e = "") { Constraint k; k.type = t; k.a = a; k.b = b; k.expr = e; return k; };
+        Sketch::Wish w; for (int q : l) w.push_back(con(Con::Horizontal, {q, Edge}));
+        for (int i : {3, 17, 30}) w.push_back(con(Con::Parallel, {l[i], Edge}, {l[i + 1], Edge}));   // Redundant
+        if (impossible) for (int i : {5, 25}) w.insert(w.begin() + i, con(Con::Distance, {l[i], Edge}, {}, "20"));
+        const int dof = s.solve({}).dof; const size_t before = s.cons.size(); SolveResult r = s.addWishes(w, {});
+        CHECK(r.ok); CHECK(r.redundant.empty()); CHECK(r.dof == dof - 40); CHECK(s.cons.size() == before + 40);
+        for (int q : l) { const Geometry* g = s.geo(q); NEAR(g->v[1], g->v[3], 1e-7); NEAR(std::hypot(g->v[2] - g->v[0], g->v[3] - g->v[1]), 8, 1e-7); }
+    }
+}
 static void randomCache() {   // After each random change, the kept results must agree with a new calculation.
     std::mt19937 r(141); auto n = [&](int k) { return (int)(r() % k); }; int kept = 0, all = 0, errors = 0, bad = 0;
     for (int t = 0; t < 25; ++t) {
@@ -1537,6 +1549,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"cache", cache},
         {"feature cache", featureCache},
         {"random cache", randomCache},
+        {"wishes", wishes},
         {"splines", splines},
         {"ellipses", ellipses},
         {"texts", texts},

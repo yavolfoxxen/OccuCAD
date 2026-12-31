@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- A parallel copy, a mirror copy or a polar copy of many curves is much quicker. In one very large sketch, the time went from 158 seconds to 5 seconds on a PC.
 - Correction: text files of scans with an intensity get the correct colors. The app reads the names of the columns in the header line.
 - "Compare with part" colors the points of a scan by their distance from the part. It shows the usual and the largest difference.
 - A change to one solid does not calculate independent booleans and body operations again.
