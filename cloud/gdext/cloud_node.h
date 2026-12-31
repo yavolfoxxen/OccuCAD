@@ -61,7 +61,6 @@ private:
     size_t budget_ = 500000, built_alive_ = 0, drawn_ = 0;
     double scale_ = 1, first_part_ = 1;
     Vector3 brush_; double brush_r_ = 0; Color brush_color_;
-    bool clip_ = false; Vector3 clip_p_, clip_n_;
     Dictionary params_;
 };
 }
