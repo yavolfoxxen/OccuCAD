@@ -35,6 +35,10 @@ const ASK := {
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
 const SIDES := ["One side", "Two sides", "Through all"]
+const OPS := ["new", "add", "cut"]
+const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
+## The user selects add, cut or new solid for these tools.
+const SHAPES := ["pad", "revolve", "sweep", "loft", "box", "cylinder", "sphere", "cone", "torus"]
 const HEADS := ["Plain", "Counterbore", "Countersink"]
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
 const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
@@ -57,6 +61,8 @@ var _size := 5.0             # Diameter of the hole, for the preview.
 var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
 
+var spoken2 := ""            # Second spoken size.
+var op := "new"              # Add, cut or new solid.
 var head := 0                # Type of hole.
 var source := 0              # Feature to copy with a mirror or a pattern. 0: the full solid.
 var handle := PullHandle.new()   # The arrow on a finished feature.
@@ -220,6 +226,7 @@ func action(t: String) -> void:
 	step = 0
 	data = {}
 	side = 0
+	op = "add" if t in ["pad", "revolve", "sweep", "loft"] and not bodies.is_empty() else "new"
 	picks.clear()
 	# Use the selection for the first steps.
 	head = 0
@@ -279,6 +286,7 @@ func select_sketch(id: int) -> void:
 func cancel() -> void:
 	source = 0
 	spoken = ""
+	spoken2 = ""
 	tool = "select"
 	step = 0
 	data = {}
@@ -339,6 +347,8 @@ func _take(h: Dictionary) -> void:
 				data["face"] = h["n"]
 		"at":
 			data["at"] = [h["p"].x, h["p"].y, h["p"].z]
+			data["on"] = h["body"]
+			data["top"] = h["top"]
 	ui.tick(0.5)
 	_advance()
 
@@ -350,7 +360,8 @@ func _advance() -> void:
 	elif spoken != "" and (w == "pull" or ASK.has(w)):
 		length = 1.0
 		data["length" if w == "pull" else w] = spoken
-		spoken = ""
+		spoken = spoken2
+		spoken2 = ""
 		_advance()
 	elif w == "pull":
 		if data.has("diameter"):
@@ -376,6 +387,11 @@ func _finish() -> void:
 	var one := side
 	var from := source
 	var back_side := length < 0.0
+	var op_ := op
+	var on := int(d.get("on", 0))
+	d.erase("on")
+	var top: bool = d.get("top", false)
+	d.erase("top")
 	cancel()
 	if t in ["new_sketch", "far_sketch"]:
 		d["cmd"] = "sketch.begin"
@@ -391,7 +407,7 @@ func _finish() -> void:
 				if t == "pocket" and one == 2:
 					d["through"] = true
 			if t == "pad":
-				d["op"] = "new" if bodies.is_empty() else "add"
+				d["op"] = op_
 		"hole":
 			d["type"] = t
 			if one == 2:
@@ -404,13 +420,18 @@ func _finish() -> void:
 			d["countersink"] = head == 2
 		"revolve", "sweep", "loft":
 			d["type"] = t
-			d["op"] = "new" if bodies.is_empty() else "add"
+			d["op"] = op_
 		"sweep_cut":
 			d["type"] = "sweep"
 			d["op"] = "cut"
 		"box", "cylinder", "sphere", "cone", "torus":
 			d["type"] = t
-			d["op"] = "new"
+			d["op"] = op_
+			if op_ != "new" and bodies.has(on):   # The solid below the pointer.
+				d["body"] = on
+			var tall: String = {"box": "z", "cylinder": "height", "cone": "height"}.get(t, "")
+			if op_ == "cut" and top and tall != "":   # On a top face, the cut goes down into the solid.
+				d["at"][2] -= float(ui.cad.exec({"cmd": "eval", "expr": d[tall]}).get("value", 0.0))
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
@@ -440,6 +461,8 @@ func prompt() -> String:
 		if tool != "hole":
 			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."
 		h += "  Thumbstick: %s." % _option()
+	if tool in SHAPES and not bodies.is_empty():
+		h += "  Thumbstick up or down: %s." % OP_NAME[op]
 	return "%s: %s" % [Actions.label(tool), h]
 
 # --- Each frame ---
@@ -474,6 +497,10 @@ func update(main: Variant, can_point: bool) -> void:
 	if pulls:
 		hover = null
 		reach = handle.label_at().distance_to(o) * ui.view.mm()
+	if can_point and tool in SHAPES and main.step.y != 0 and not bodies.is_empty():
+		op = OPS[posmod(OPS.find(op) - main.step.y, OPS.size())]
+		ui.toast(OP_NAME[op])
+		ui.tick(0.3)
 	if can_point:
 		if want() == "pull":
 			if _to_face:
@@ -656,7 +683,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			var p: Variant = h["p"] if not h.is_empty() else U.ray_plane(o, d, Vector3.ZERO, Vector3.BACK)
 			if p == null or (p as Vector3).length() > 5000.0:
 				return null
-			return {"kind": "at", "p": (p as Vector3).snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
+			return {"kind": "at", "body": int(h.get("body", 0)), "top": not h.is_empty() and (h["normal"] as Vector3).z > 0.7, "p": (p as Vector3).snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
 		"plane":
 			var h := _find_body(o, d)
 			# These tools accept only a base plane. Thus a solid does not hide the plane.
@@ -953,7 +980,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	elif w_ == "pull":
 		var v: SketchView = sketches[act]
 		var n := -1.0 if tool in ["pocket", "hole"] else 1.0
-		var c := U.C_BAD if tool in ["pocket", "hole"] else U.C_ACCENT
+		var c := U.C_BAD if tool in ["pocket", "hole"] or (tool in SHAPES and op == "cut") else U.C_ACCENT
 		var two := side == 1 and not _to_face
 		var lo := -length * 0.5 * n if two else 0.0
 		var hi := length * 0.5 * n if two else length * n
@@ -984,9 +1011,11 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		at = p1
 	elif w_ == "at" and hover != null:
 		var p: Vector3 = hover["p"]
-		r.dot3(p, w * 3.0, U.C_ACCENT)
+		r.dot3(p, w * 3.0, U.C_BAD if op == "cut" else U.C_ACCENT)
 		r.seg3(Vector3.ZERO, p, w * 0.6, Color(U.C_ACCENT, 0.5))
 		info = "%s, %s, %s" % [U.num(p.x), U.num(p.y), U.num(p.z)]
+		if not bodies.is_empty():
+			info += "\n" + OP_NAME[op]
 		at = p
 	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
 		if s["kind"] == "edge":

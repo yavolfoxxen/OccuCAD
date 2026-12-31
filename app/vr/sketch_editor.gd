@@ -43,7 +43,7 @@ const FITS := {
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
 	"tangent": ["LC", "CC", "PP"], "equal": ["LL", "CC"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS"],
 	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
-	"corner": ["LL"],
+	"corner": ["LL"], "distance_x": ["PP"], "distance_y": ["PP"],
 }
 const HOW := {
 	"dimension": "Select a line, a circle, or two elements. Then pull the trigger on an empty area.",
@@ -52,6 +52,7 @@ const HOW := {
 	"tangent": "Select a line and a circle, two circles, or two end points.", "equal": "Select two lines or two circles.",
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
+	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
@@ -70,6 +71,9 @@ var sides := 6
 var auto_snap := true
 var group := "All"
 
+const SPOKEN_SIZE := ["line", "circle", "rect", "rect_center", "slot"]   # These shapes can use a spoken size.
+
+var spoken2 := ""         # Second spoken size, for example the height of a box.
 var spoken := ""          # Size from a voice command, such as "circle twenty". The next shape uses it.
 
 var axis := 0             # Direction lock: 0 free, 1 horizontal, 2 vertical. The second thumbstick changes it.
@@ -85,6 +89,12 @@ var _precise_from := Vector2.ZERO
 var _press: Variant = null
 var _press_at := Vector2.ZERO
 var _drag := false
+var _box: Variant = null        # Second corner of the box that selects many elements.
+var _clock := 0.0
+var _pull_t := -1.0             # Time and element of the last selection. A fast second pull selects the chain.
+var _pull_ref := {}
+var _dim: Array = []            # Two points that wait for the direction of their dimension.
+var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
 var _edge: Variant = null       # Edge of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
 var _last_key := ""
@@ -100,6 +110,10 @@ func begin(sketch_id: int) -> void:
 
 func set_tool(t: String) -> void:
 	spoken = ""
+	spoken2 = ""
+	_dim = []
+	_dim_type = ""
+	_box = null
 	tool = t
 	placed.clear()
 	_first = null
@@ -109,6 +123,8 @@ func set_tool(t: String) -> void:
 
 func changed() -> void:
 	_dirty = true
+	if _dim.any(func(r: Dictionary) -> bool: return view.point_of(r) == null):
+		_dim = []
 	var left: Array[Dictionary] = []
 	for s in selection:
 		if s.has("constraint"):
@@ -135,6 +151,7 @@ func mm() -> float:
 # --- Each frame ---
 
 func update(main: Variant, can_point: bool, dt: float) -> void:
+	_clock += dt
 	var centre := view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0))
 	_w = clampf(ui.eye().distance_to(centre), 0.2, 3.0) * 0.0024 / mm()
 	var step := U.grid_step(mm())
@@ -430,6 +447,8 @@ func suggestions() -> Array[String]:
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
 	tools.insert(tools.find("tangent"), "coincident")
+	tools.erase("distance_x")   # "Dimension" also gives these.
+	tools.erase("distance_y")
 	for t: String in tools:
 		if not fit(t).is_empty():
 			out.append(t)
@@ -470,6 +489,9 @@ func action(t: String) -> void:
 	match t:
 		"delete":
 			_delete()
+		"select_all":
+			set_tool("select")
+			_select(view.lines.keys())
 		"construction":
 			var g := _geos()
 			if not g.is_empty():
@@ -529,12 +551,90 @@ func _delete() -> void:
 	selection.clear()
 	_dirty = true
 
+## Selects all these elements. Elements that are in the selection stay there.
+func _select(geos: Array) -> void:
+	for g: Variant in geos:
+		var ref := {"geo": int(g), "pos": 0}
+		if int(g) > 0 and not selection.has(ref) and not _geos().has(int(g)):
+			selection.append(ref)
+	_dirty = true
+	ui.tick(0.4)
+
+## The element and all elements that touch its ends, and so on.
+func _chain(from: int) -> Array:
+	var ends := {}
+	for q in view.points:
+		if int(q["pos"]) in [1, 2] and view.guides.has(q["geo"]) == view.guides.has(from):
+			var k := (q["p"] as Vector2).snappedf(1e-3)
+			if not ends.has(k):
+				ends[k] = []
+			ends[k].append(int(q["geo"]))
+	var out: Array = [from]
+	var more := true
+	while more:
+		more = false
+		for k: Vector2 in ends:
+			var l: Array = ends[k]
+			if l.any(func(g: int) -> bool: return out.has(g)):
+				for g: int in l:
+					if not out.has(g):
+						out.append(g)
+						more = true
+				ends.erase(k)
+				break
+	return out
+
+## The pointer selects the direction of a dimension between two points: above or below the points gives the
+## horizontal distance, at the side gives the vertical distance, and all other positions give the direct distance.
+func _dim_kind(p: Vector2) -> String:
+	if _dim_type != "":
+		return _dim_type
+	var a: Vector2 = view.point_of(_dim[0])
+	var b: Vector2 = view.point_of(_dim[1])
+	var r := Rect2(a, Vector2.ZERO).expand(b)
+	if r.size.x < 1e-6 or r.size.y < 1e-6:
+		return "distance"
+	var in_x := p.x > r.position.x and p.x < r.end.x
+	var in_y := p.y > r.position.y and p.y < r.end.y
+	return "distance_x" if in_x and not in_y else "distance_y" if in_y and not in_x else "distance"
+
+func _dim_value(t: String, r: Array) -> float:
+	var d: Vector2 = view.point_of(r[1]) - view.point_of(r[0])
+	return absf(d.x) if t == "distance_x" else absf(d.y) if t == "distance_y" else d.length()
+
+## Asks for the distance between two points in one direction.
+func _ask_distance(t: String, r: Array) -> void:
+	var a: Dictionary = r[0]
+	var b: Dictionary = r[1]
+	var d: Vector2 = view.point_of(b) - view.point_of(a)
+	if (t == "distance_x" and d.x < 0.0) or (t == "distance_y" and d.y < 0.0):   # The core measures from a to b.
+		a = r[1]
+		b = r[0]
+	ui.ask(Actions.label(t) if t != "distance" else "Distance", U.num(_dim_value(t, r)), func(e: String) -> void:
+		ui.exec({"cmd": "sketch.constrain", "type": t, "a": a, "b": b, "expr": e}))
+	_dim = []
+	_dim_type = ""
+	selection.clear()
+	_dirty = true
+
 func _apply(t: String, r: Array) -> void:
+	if t in ["distance_x", "distance_y"]:
+		_ask_distance(t, r)
+		return
+	if t == "dimension" and r.size() == 2 and letter(r[0]) == "P" and letter(r[1]) == "P":
+		_dim = r.duplicate()
+		_dim_type = ""
+		return
 	if t == "dimension":
 		_ask_dimension(r)
 		return
 	if t == "corner":
 		var a := r.duplicate()
+		if spoken != "":
+			ui.exec({"cmd": "sketch.fillet", "a": a[0]["geo"], "b": a[1]["geo"], "radius": spoken})
+			spoken = ""
+			selection.clear()
+			return
 		ui.ask("Radius of the corner", "5", func(e: String) -> void:
 			ui.exec({"cmd": "sketch.fillet", "a": a[0]["geo"], "b": a[1]["geo"], "radius": e}))
 		selection.clear()
@@ -659,6 +759,9 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		if main.trigger_down:
 			_press = hover
 			_press_at = p
+			_box = null
+		if main.trigger_held and _press == null and (_box != null or p.distance_to(_press_at) > _radius() * 2.0):
+			_box = p
 		if main.trigger_held and _press != null and _press.has("geo") and int(_press["geo"]) > 0:
 			var movable: bool = int(_press["pos"]) > 0 or view.types.get(_press["geo"]) == "circle" or view.types.get(_press["geo"]) == "point"
 			if not _drag and movable and p.distance_to(_press_at) > _radius() * 0.8:
@@ -668,6 +771,14 @@ func _buttons(main: Variant, p: Vector2) -> void:
 				ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": 1 if view.types.get(_press["geo"]) == "point" else _press["pos"], "to": U.arr(_on_axis(p, _press_at)), "live": true}, true)
 		if main.trigger_up:
 			_end_press()
+		return
+	if not _dim.is_empty():
+		if main.step.x != 0 and not main.low:
+			var l := ["distance", "distance_x", "distance_y"]
+			_dim_type = l[posmod(l.find(_dim_kind(p)) + main.step.x, 3)]
+			ui.tick(0.3)
+		if main.trigger_down or main.click_down:
+			_ask_distance(_dim_kind(p), _dim)
 		return
 	if not main.trigger_down:
 		return
@@ -712,15 +823,23 @@ func _end_press() -> void:
 	if _drag:
 		ui.exec({"cmd": "group.end"}, true)
 	elif tool == "select":
-		if _press == null:
+		if _box != null:
+			var r := Rect2(_press_at, Vector2.ZERO).expand(_box)
+			_select(view.lines.keys().filter(func(g: int) -> bool: return not (view.lines[g] as PackedVector2Array).is_empty() and Array(view.lines[g]).all(func(q: Vector2) -> bool: return r.has_point(q))))
+		elif _press == null:
 			if not selection.is_empty():
 				selection.clear()
 				_dirty = true
 		elif _press.has("constraint") and selection.has(_press) and edit_constraint(_press["constraint"]):
 			pass   # The second selection of a dimension opens the number pad.
+		elif _press == _pull_ref and _clock - _pull_t < 0.45 and int(_press.get("geo", 0)) > 0 and int(_press["pos"]) == 0:
+			_select(_chain(int(_press["geo"])))
 		else:
 			_toggle(_press)
 			ui.tick(0.4)
+		_pull_t = _clock
+		_pull_ref = _press if _press != null else {}
+	_box = null
 	_drag = false
 	_press = null
 
@@ -761,6 +880,39 @@ func _use_spoken() -> void:
 	elif tool == "line":
 		spoken = ""
 		_sized(e, func(v: float) -> Vector2: return a + Vector2(v, 0), [["distance", 0]])
+	elif tool in ["rect", "rect_center", "slot"]:
+		var t := tool
+		var h := spoken2
+		var make := func(s: String) -> void:
+			var y := _value(s)
+			if y <= 0.0:
+				ui.toast("The size must be more than 0.", true)
+			elif t == "slot":
+				_spoken_slot(a, e, s, y)
+			else:
+				var k := 0.5 if t == "rect_center" else 1.0
+				_sized(e, func(v: float) -> Vector2: return a + Vector2(v, y) * k, [["distance", 0], ["distance", 1, s]])
+		spoken = ""
+		spoken2 = ""
+		if h != "":
+			make.call(h)
+		else:
+			ui.ask("Width of the slot" if t == "slot" else "Height", "10", make)
+
+## Makes a slot from its length between the centres and its full width.
+func _spoken_slot(a: Vector2, e: String, w: String, y: float) -> void:
+	var v := _value(e)
+	if v <= 0.0:
+		return
+	_typed = true
+	ui.exec({"cmd": "group.begin", "name": "Slot"}, true)
+	_place({"p": a + Vector2(v, 0), "ref": null, "kind": 0})
+	_place({"p": a + Vector2(v, y * 0.5), "ref": null, "kind": 0})
+	if _last_ids.size() > 1:
+		ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": int(_last_ids[0]), "pos": 0}, "expr": e})
+		ui.exec({"cmd": "sketch.constrain", "type": "radius", "a": {"geo": int(_last_ids[1]), "pos": 0}, "expr": "(%s)/2" % w})
+	ui.exec({"cmd": "group.end"}, true)
+	_typed = false
 
 func _value(e: String) -> float:
 	var r: Dictionary = ui.exec({"cmd": "eval", "expr": e})
@@ -874,6 +1026,12 @@ func _commit() -> void:
 
 ## B: goes back one step. Gives false if there is nothing to stop.
 func back() -> bool:
+	if not _dim.is_empty():
+		_dim = []
+		_dim_type = ""
+		selection.clear()
+		_dirty = true
+		return true
 	if not placed.is_empty():
 		var chain := tool == "line"
 		placed.pop_back()
@@ -895,6 +1053,8 @@ func prompt() -> String:
 	if DRAW.has(tool):
 		var d: Array = DRAW[tool]
 		return "%s: %s" % [Actions.label(tool), d[mini(placed.size(), d.size() - 1)]]
+	if not _dim.is_empty():
+		return "Dimension: move above, below or to the side of the points. Pull the trigger."
 	if tool == "select":
 		if not selection.is_empty():
 			return "%d selected. The hand panel shows the commands that fit." % selection.size()
@@ -980,6 +1140,16 @@ func _draw_overlay(at: Variant) -> void:
 				var z := inv * q
 				l.append(Vector2(z.x, z.y))
 			r.path(l, _w * 2.0, U.C_ACCENT)
+	elif at != null and not _dim.is_empty():
+		var k := _dim_kind(at)
+		var refs: Array[Dictionary] = []
+		refs.assign(_dim)
+		var c := view._dimension(r, k, refs, _w * 1.4, U.C_ACCENT)
+		info = "%s %s mm" % [Actions.label(k) if k != "distance" else "Distance", U.num(_dim_value(k, _dim), 2)]
+		r.dot(c, _w * 1.5, U.C_ACCENT)
+	elif at != null and _box != null:
+		var b := Rect2(_press_at, Vector2.ZERO).expand(at)
+		r.path(PackedVector2Array([b.position, Vector2(b.end.x, b.position.y), b.end, Vector2(b.position.x, b.end.y), b.position]), _w, U.C_SNAP, 0, true)
 	elif at != null:
 		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
 		if hover != null:

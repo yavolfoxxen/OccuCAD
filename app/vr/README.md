@@ -40,6 +40,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Optional number pad.** `ui.offer()` opens the pad at the side after a shape. It does not stop the other tools, and the next pull of the trigger closes it. `ui.ask()` opens a pad that stops the other tools. A spoken variable also uses an optional pad, so the user can examine it.
+- **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A solid that cuts from a top face moves down by its height, because the core always makes it in the direction of +Z.
 - **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.

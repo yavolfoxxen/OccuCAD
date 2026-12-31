@@ -4,6 +4,10 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Sketch: pull a box to select many elements. Pull the trigger two times fast on a line to select the full chain. "Select all" is on the wheel.
+- Dimension: two points can have a direct, a horizontal or a vertical distance. The position of the pointer selects it.
+- Pad, Revolve, Sweep, Loft and all solids can add, cut or make a new solid. Move the thumbstick up or down. The table of the feature can change this later.
+- Voice: a box, a slot and a cylinder can have two sizes in one command, such as "box forty by twenty". Offset and Round corner use a spoken size. A message tells you if a tool cannot use it.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.
 - Correction: the app asks before Save replaces a different part. It proposes a name that is not in use, and knows the name of the part after a start.
