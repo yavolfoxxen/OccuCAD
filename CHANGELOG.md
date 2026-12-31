@@ -4,7 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.3.1 (2026-12-31)
 
-- Core: `sketch.snap` accepts `solid: true` to snap directly to edges, corners and hole centres of the solid. Sending such a ref to `sketch.add` copies the edge as a locked guide line and constrains the new shape in one undo step.
+- Snap to solid edges: in a sketch on a solid, the pointer snaps directly to edges, corners and hole centres of the solid, copying the edge as a guide line and adding the constraint in one undo step. Can be turned off with Solid snap on the hand panel.
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.

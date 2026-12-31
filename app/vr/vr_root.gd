@@ -271,7 +271,7 @@ func can(id: String) -> bool:
 func action(id: String) -> void:
 	tick(0.5)
 	# A new command stops the number pad, because its value is for the last command.
-	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view", "magnifier"]:
+	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier"]:
 		keypad.cancel()
 	match id:
 		"undo", "redo":
@@ -284,6 +284,9 @@ func action(id: String) -> void:
 		"auto_snap":
 			sketch.auto_snap = not sketch.auto_snap
 			toast("Automatic snap is on." if sketch.auto_snap else "Automatic snap is off. Hold A to snap.")
+		"solid_snap":
+			sketch.solid_snap = not sketch.solid_snap
+			toast("Snap to solid edges is on." if sketch.solid_snap else "Snap to solid edges is off.")
 		"variables":
 			_show_table("variables")
 		"history":
@@ -997,5 +1000,5 @@ func _show_prompt(dt: float) -> void:
 	var fact: String = part.facts() if active == 0 else ""
 	if fact != "":
 		t = fact if _toast_t <= 0.0 else t
-	hand_panel.show_state(t, bad, s, {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "magnifier": magnifier.on,
+	hand_panel.show_state(t, bad, s, {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "solid_snap": sketch.solid_snap, "magnifier": magnifier.on,
 		"no_undo": not state.get("can_undo", false), "no_redo": not state.get("can_redo", false)})

@@ -68,6 +68,7 @@ var hits: Array[Dictionary] = []
 var hover: Variant = null
 var sides := 6
 var auto_snap := true
+var solid_snap := true          # Snap directly to edges, corners and hole centres of the solid.
 var group := "All"
 
 var spoken := ""          # Size from a voice command, such as "circle twenty". The next shape uses it.
@@ -119,7 +120,7 @@ func changed() -> void:
 			left.append(s)
 	selection = left
 	for p in placed:
-		if p["ref"] == null or int(p["ref"]["geo"]) <= 0:
+		if p["ref"] == null or int(p["ref"].get("geo", 0)) <= 0:
 			continue
 		if not view.lines.has(int(p["ref"]["geo"])):
 			set_tool(tool)
@@ -275,7 +276,7 @@ func _same(k: Dictionary) -> int:
 func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	var r := _radius() * (3.0 if wide else 1.0)
 	var a: Variant = anchor()
-	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step}
+	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step, "solid": solid_snap}
 	if a != null:
 		cmd["anchor"] = U.arr(a)
 	var exact: Array[Dictionary] = []
@@ -287,7 +288,7 @@ func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 		if a != null and q.distance_to(a) < 1e-6:
 			continue
 		var ref: Variant = h.get("ref")
-		if ref is Dictionary and int(ref.get("geo", 0)) == 0:
+		if ref is Dictionary and int(ref.get("geo", 0)) == 0 and int(ref.get("body", 0)) == 0:
 			ref = null
 		(grid if k == GRID else curve if k == ON else exact).append({"p": q, "ref": ref, "kind": k})
 	if a == null:
@@ -861,7 +862,7 @@ func _commit() -> void:
 		var e: Variant = end["ref"]
 		var start: Variant = view.point_of(_first)
 		var tip_at: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": 2})
-		if (e != null and int(e["geo"]) == _first["geo"] and int(e["pos"]) == _first["pos"]) \
+		if (e != null and int(e.get("geo", 0)) == _first["geo"] and int(e.get("pos", 0)) == _first["pos"]) \
 				or (start != null and tip_at != null and (start as Vector2).distance_to(tip_at) < 1e-5):
 			_first = null
 			ui.toast("The shape is closed.")
@@ -1017,7 +1018,7 @@ func _draw_snaps(r: U.Ribbons, _at: Vector2) -> void:
 		var a: Vector2 = anchor()
 		var d := (c - a).normalized()
 		r.path(PackedVector2Array([a - d * _w * 40, c + d * _w * 60]), _w * 0.6, U.C_SNAP, 0, true)
-	if k & (TANGENT | PERP | ON) and cursor["ref"] != null and view.lines.has(int(cursor["ref"]["geo"])):
+	if k & (TANGENT | PERP | ON) and cursor["ref"] != null and view.lines.has(int(cursor["ref"].get("geo", 0))):
 		r.path(view.lines[int(cursor["ref"]["geo"])], _w * 1.6, Color(U.C_SNAP, 0.55))
 	if k == 0 or k == GRID:
 		r.seg(c - Vector2(_w * 6, 0), c + Vector2(_w * 6, 0), _w * 0.8, U.C_ACCENT)
