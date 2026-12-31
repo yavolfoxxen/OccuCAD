@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include <iterator>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -872,6 +873,64 @@ static void partInfo() {
     ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "2"}, {"y", "50"}, {"z", "50"}, {"op", "cut"}, {"body", 1}}); s.wait(); CHECK(info(1)["solids"] == 2 && info()["solids"] == 3);   // One body with two pieces
     CHECK(!s.exec({{"cmd", "part_info"}, {"body", 99}})["ok"].get<bool>());
 }
+static std::string fileText(const std::string& p) { std::ifstream f(p, std::ios::binary); return {std::istreambuf_iterator<char>(f), {}}; }
+static bool about(double a, double b) { return std::fabs(a - b) < 1e-3 * std::max(1.0, std::fabs(b)); }
+static void faceDxf() {   // The file of a face, read again as a sketch, gives the same area.
+    Session s; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "5"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "6"}, {"height", "5"}, {"at", {10, 0, 0}}, {"op", "cut"}}); s.wait();
+    json corner = json::array(); for (int e = 1; e <= 12; ++e) { auto i = ok(s, {{"cmd", "edge_info"}, {"body", 1}, {"edge", e}}); if (i["kind"] == "line" && about(i["length"], 5)) corner.push_back(e); }
+    ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", 1}, {"edges", {corner[0], corner[1]}}, {"radius", "4"}});
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{-15, 0}, {-8, 0}, {-15, 4}}}}); ok(s, {{"cmd", "sketch.close"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"op", "cut"}, {"body", 1}}); noErrors(s);
+    int tested = 0; const int n = (int)ok(s, {{"cmd", "face_features"}, {"body", 1}})["features"].size();
+    for (int f = 1; f <= n; ++f) {
+        auto i = ok(s, {{"cmd", "face_info"}, {"body", 1}, {"face", f}}); if (!i["planar"].get<bool>()) { CHECK(!s.exec({{"cmd", "export"}, {"path", "/tmp/face.dxf"}, {"body", 1}, {"face", f}})["ok"].get<bool>()); continue; }
+        ok(s, {{"cmd", "export"}, {"path", "/tmp/face.dxf"}, {"body", 1}, {"face", f}}); ++tested;
+        Session q; ok(q, {{"cmd", "import"}, {"path", "/tmp/face.dxf"}}); ok(q, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", 1}, {"length", "1"}}); noErrors(q); CHECK(std::fabs(vol(q) - i["area"].get<double>()) < 0.15);
+        if (i["area"].get<double>() > 1000) { const std::string d = fileText("/tmp/face.dxf"); CHECK(d.find("CIRCLE") != std::string::npos && d.find("\nARC") != std::string::npos); }
+    }
+    CHECK(tested >= 6); CHECK(!s.exec({{"cmd", "export"}, {"path", "/tmp/face.dxf"}, {"body", 9}, {"face", 1}})["ok"].get<bool>());
+}
+static void solidLooks() {
+    Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "5"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "h"}})["feature"];
+    const int b = ok(s, {{"cmd", "feature.add"}, {"type", "copy"}, {"body", a}, {"dx", "50"}, {"ry", "90"}})["feature"]; noErrors(s); CHECK(s.wait()->bodies.size() == 2 && about(vol(s, b), 1000));
+    ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "8"}}); CHECK(about(vol(s, b), 1600));   // The copy follows the first solid.
+    ok(s, {{"cmd", "solid.set"}, {"body", a}, {"name", "Lid <1> & \"x\""}, {"color", "#FF8000"}}); ok(s, {{"cmd", "solid.set"}, {"body", b}, {"hidden", true}});
+    auto look = [&](int i) { auto z = s.state()["solids"]; return z.value(std::to_string(i), json::object()); };
+    CHECK(look(a)["color"] == "#ff8000" && look(b)["hidden"] == true && look(b).size() == 1); CHECK(!s.exec({{"cmd", "solid.set"}, {"body", a}, {"color", "red"}})["ok"].get<bool>()); CHECK(!s.exec({{"cmd", "solid.set"}, {"body", 99}, {"hidden", true}})["ok"].get<bool>());
+    CHECK(look(a)["color"] == "#ff8000"); ok(s, {{"cmd", "undo"}}); CHECK(look(b).empty()); ok(s, {{"cmd", "redo"}}); CHECK(look(b)["hidden"] == true);
+    ok(s, {{"cmd", "solid.show"}, {"body", b}}); CHECK(look(a)["hidden"] == true && look(b).empty()); ok(s, {{"cmd", "solid.show"}}); CHECK(!look(a).contains("hidden") && look(a).size() == 2);
+    ok(s, {{"cmd", "solid.set"}, {"body", b}, {"color", "#0000ff"}});
+    for (const char* f : {"glb", "3mf", "step", "obj", "stl", "ply"}) ok(s, {{"cmd", "export"}, {"path", std::string("/tmp/look.") + f}});
+    CHECK(fileText("/tmp/look.obj").find("o Lid <1>") != std::string::npos);
+    { auto z = readZip(fileText("/tmp/look.3mf")); const std::string& m = z["3D/3dmodel.model"]; CHECK(m.find("displaycolor=\"#ff8000\"") != std::string::npos && m.find("name=\"Lid &lt;1&gt; &amp; &quot;x&quot;\" pid=\"3\" pindex=\"0\"") != std::string::npos && m.find("pindex=\"1\"") != std::string::npos); }
+    { const std::string g = fileText("/tmp/look.glb"); uint32_t n; std::memcpy(&n, g.data() + 12, 4); json j = json::parse(g.substr(20, n)); CHECK(j["materials"].size() == 2 && j["meshes"][1]["primitives"][0]["material"] == 1 && j["meshes"][0]["name"] == "Lid <1> & \"x\""); CHECK(about(j["materials"][1]["pbrMetallicRoughness"]["baseColorFactor"][2], 1)); }
+    { const std::string t = fileText("/tmp/look.step"); CHECK(t.find("COLOUR_RGB('',1.000000,0.501961,0.000000)") != std::string::npos && t.find("Lid <1>") != std::string::npos); }
+    for (const char* f : {"3mf", "step"}) { Session q; ok(q, {{"cmd", "import"}, {"path", std::string("/tmp/look.") + f}}); noErrors(q); CHECK(about(vol(q), 3200)); }
+    // The print side
+    auto side = [&](int body, double nx, double ny, double nz) { for (int f = 1; f <= 6; ++f) { auto i = ok(s, {{"cmd", "face_info"}, {"body", body}, {"face", f}})["normal"]; if (std::fabs(i[0].get<double>() - nx) + std::fabs(i[1].get<double>() - ny) + std::fabs(i[2].get<double>() - nz) < 1e-6) return f; } return 0; };
+    auto box = [&](const char* f, json more = json::object()) { json c = {{"cmd", "export"}, {"path", f}}; c.update(more); ok(s, c); Session q; ok(q, {{"cmd", "import"}, {"path", f}}); noErrors(q); auto i = ok(q, {{"cmd", "part_info"}}); return std::array<double, 7>{i["min"][0], i["min"][1], i["min"][2], i["max"][0], i["max"][1], i["max"][2], i["solids"]}; };
+    const int f = side(a, 1, 0, 0); ok(s, {{"cmd", "solid.set"}, {"body", a}, {"print_face", f}}); s.wait(); CHECK(look(a)["print_face"] == f);
+    auto q = box("/tmp/side.stl", {{"body", a}}); CHECK(about(q[2], 0) && about(q[5], 20) && about(q[4] - q[1], 10) && about(q[3] - q[0], 8));
+    q = box("/tmp/side.3mf"); CHECK(q[6] == 2 && about(q[2], 0) && about(q[5], 20) && about(q[3] - q[0], 8 + 5 + 8)); q = box("/tmp/side.step"); CHECK(about(q[2], -10 + 4));   // The STEP file keeps the model position.
+    ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"rz", "90"}, {"dy", "30"}}); s.wait(); CHECK(look(a)["print_face"] == side(a, 0, 1, 0)); ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "11"}}); s.wait(); CHECK(look(a)["print_face"] == side(a, 0, 1, 0));
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/look.vrcad"}});
+    { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/look.vrcad"}}); z.wait(); CHECK(z.state()["solids"] == s.state()["solids"]); json j = json::parse(fileText("/tmp/look.vrcad")); CHECK(j["version"] == 5); for (json bad : {json(3), json{{"color", 3}}, json{{"print", 1}}, json{{"color", "#zzzzzz"}}}) { j["solids"]["1"] = bad; std::ofstream("/tmp/look2.vrcad") << j.dump(); CHECK(!z.exec({{"cmd", "load"}, {"path", "/tmp/look2.vrcad"}})["ok"].get<bool>()); } }
+    // The saved part in a different part
+    { Session z; ok(z, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "77"}}); const int p = ok(z, {{"cmd", "import"}, {"path", "/tmp/look.vrcad"}, {"at", {0, 0, 100}}})["feature"]; noErrors(z); CHECK(about(vol(z, p), 2 * 2200)); CHECK(z.state()["variables"].size() == 1 && z.state()["variables"][0]["value"] == 77); CHECK(z.state()["features"][0]["file"] == "look.vrcad");
+      ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "2"}}); ok(s, {{"cmd", "save"}, {"path", "/tmp/look.vrcad"}}); CHECK(about(vol(z, p), 2 * 2200)); ok(z, {{"cmd", "import.reload"}, {"feature", p}, {"path", "/tmp/look.vrcad"}}); noErrors(z); CHECK(about(vol(z, p), 800)); ok(z, {{"cmd", "undo"}}); CHECK(about(vol(z, p), 4400));
+      Session e; ok(e, {{"cmd", "save"}, {"path", "/tmp/empty.vrcad"}}); ok(z, {{"cmd", "import.reload"}, {"feature", p}, {"path", "/tmp/empty.vrcad"}}); CHECK(z.wait()->errors.count(p)); }
+    ok(s, {{"cmd", "solid.set"}, {"body", a}, {"print_face", 0}, {"name", ""}, {"color", ""}}); CHECK(look(a).empty());
+}
+static void newSolids() {   // A mirror or a pattern that makes a new solid
+    Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"at", {20, 0, 0}}})["feature"]; const int h = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "2"}, {"height", "10"}, {"at", {20, 0, 0}}, {"op", "cut"}})["feature"];
+    const double v = 1000 - 40 * M_PI; const int m = ok(s, {{"cmd", "feature.add"}, {"type", "mirror"}, {"source", 0}, {"plane", "YZ"}, {"op", "new"}})["feature"]; noErrors(s); CHECK(about(vol(s, a), v) && about(vol(s, m), v));
+    const int l = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"body", a}, {"source", 0}, {"axis", "Y"}, {"count", "4"}, {"step", "20"}, {"op", "new"}})["feature"]; noErrors(s); CHECK(about(vol(s, l), 3 * v)); CHECK(ok(s, {{"cmd", "part_info"}, {"body", l}})["solids"] == 3);
+    const int t = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"sources", {a, h}}, {"axis", "Z"}, {"count", "3"}, {"step", "10"}, {"op", "new"}})["feature"]; noErrors(s); CHECK(about(vol(s, t), 2 * v)); CHECK(ok(s, {{"cmd", "part_info"}, {"body", t}})["solids"] == 1);   // The copies touch.
+    ok(s, {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", "add"}, {"body", a}, {"body2", t}}); noErrors(s); CHECK(about(vol(s, a), 3 * v)); CHECK(!s.wait()->bodies.count(t));
+    const int w = ok(s, {{"cmd", "feature.add"}, {"type", "mirror"}, {"source", h}, {"plane", "YZ"}, {"op", "new"}})["feature"]; CHECK(s.wait()->errors.count(w)); ok(s, {{"cmd", "undo"}});
+    ok(s, {{"cmd", "feature.edit"}, {"feature", m}, {"op", "add"}}); CHECK(!s.wait()->bodies.count(m)); noErrors(s);
+}
 static json areaList(Session& s, int k, int f = 0) { return ok(s, {{"cmd", "sketch.areas"}, {"sketch", k}, {"feature", f}}); }
 static void areaTest() {
     auto size = [](const json& a) { std::vector<double> v; for (auto& x : a["areas"]) v.push_back(x["size"]); std::sort(v.begin(), v.end()); return v; };
@@ -895,7 +954,7 @@ static void areaTest() {
         auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", rib}}); CHECK(h["origin"][0].get<double>() < 30);
         int on = 0; a = areaList(s, k, rib); for (auto& x : a["areas"]) if (x["selected"]) { ++on; CHECK(near(x["size"], 1500)); } CHECK(on == 1);
         ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "200"}}); CHECK(near(vol(s, base), 5 * (10000 - c) + 15 * 1500));
-        ok(s, {{"cmd", "save"}, {"path", "/tmp/areas.vrcad"}}); { std::ifstream i("/tmp/areas.vrcad"); CHECK(json::parse(i)["version"] == 4); } { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/areas.vrcad"}}); CHECK(near(vol(q, base), 5 * (10000 - c) + 15 * 1500)); }
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/areas.vrcad"}}); { std::ifstream i("/tmp/areas.vrcad"); CHECK(json::parse(i)["version"] == 5); } { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/areas.vrcad"}}); CHECK(near(vol(q, base), 5 * (10000 - c) + 15 * 1500)); }
         ok(s, {{"cmd", "feature.edit"}, {"feature", rib}, {"areas", json::array()}}); CHECK(!s.exec({{"cmd", "feature.edit"}, {"feature", rib}, {"areas", {{-50, 0}}}})["ok"].get<bool>()); ok(s, {{"cmd", "undo"}}); CHECK(near(vol(s, base), 5 * (10000 - c) + 15 * 1500));
         // A round corner keeps the area. Without the line between the areas, the rib area is gone or larger, but not a different one.
         ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.fillet"}, {"a", r[0]}, {"b", r[3]}, {"radius", "5"}}); const double cut = 25 - 25 * M_PI / 4;
@@ -1944,7 +2003,7 @@ static void sketchCopies() {   // Issue 200: extend, line pattern, copy and turn
     json q = ok(s, {{"cmd", "sketch.linear"}, {"ids", ids}, {"step", {20, 0}}, {"count", 4}, {"distance", "gap"}})["ids"]; CHECK(q.size() == 15); good(); is(q[4], 3, 19, 2.5); is(q[14], 3, 49, 2.5); is(q[10], 1, 45, 0);
     setVar(s, "gap", "12"); is(r[0], 1, 0, 0); is(r[2], 1, 8, 5); is(q[14], 3, 40, 2.5); is(q[10], 1, 36, 0); dim("diameter", h, "3"); { const json z = sk(s, k); int n = 0; for (auto& g : z["geos"]) if (g["type"] == "circle") { ++n; NEAR(g["radius"], 1.5, 1e-9); } CHECK(n == 4); } good();
     ok(s, {{"cmd", "sketch.drag"}, {"geo", r[0]}, {"pos", 1}, {"to", {-1, -2}}, {"live", true}}); { const json o = pointOf(s, k, r[0], 1), p = pointOf(s, k, q[10], 1); NEAR(p[0].get<double>() - o[0].get<double>(), 36, 1e-6); NEAR(p[1], o[1].get<double>(), 1e-6); }
-    ok(s, {{"cmd", "save"}, {"path", "/tmp/linear.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/linear.vrcad"}}); setVar(z, "gap", "20"); const json p = pointOf(z, k, q[14], 3), o = pointOf(z, k, h, 3); NEAR(p[0].get<double>() - o[0].get<double>(), 60, 1e-6); std::ifstream f("/tmp/linear.vrcad"); CHECK(json::parse(f)["version"] == 4); }
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/linear.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/linear.vrcad"}}); setVar(z, "gap", "20"); const json p = pointOf(z, k, q[14], 3), o = pointOf(z, k, h, 3); NEAR(p[0].get<double>() - o[0].get<double>(), 60, 1e-6); std::ifstream f("/tmp/linear.vrcad"); CHECK(json::parse(f)["version"] == 5); }
     ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "2"}}); noErrors(s); { const json z = sk(s, k); double w = 0, y = 0; for (int i : {0, 1}) for (int j : {0, 1}) { const json u = pointOf(s, k, r[i * 2], 1), v = pointOf(s, k, r[j * 2], 1); w = std::max(w, std::fabs(u[0].get<double>() - v[0].get<double>())); y = std::max(y, std::fabs(u[1].get<double>() - v[1].get<double>())); } NEAR(vol(s), 4 * 2 * (w * y - PI * 2.25), 1e-4); }
     // All types, also with one more constraint on a copy. Then the solver calculates the copy.
     fresh(); ids = json::array(); for (auto& [kind, p] : std::vector<std::pair<const char*, json>>{{"line", {{0, 0}, {5, 3}}}, {"arc3", {{0, 10}, {3, 13}, {6, 10}}}, {"ellipse", {{3, 20}, {8, 21}, {2, 23}}}, {"spline", {{0, 30}, {3, 33}, {6, 28}}}, {"point", {{0, 40}}}}) ids.push_back(add(kind, p)[0]);
@@ -1994,6 +2053,9 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"flat faces", flatFaces},
         {"closed", closedTest},
         {"areas", areaTest},
+        {"face drawing", faceDxf},
+        {"solid looks", solidLooks},
+        {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
         {"cache", cache},
