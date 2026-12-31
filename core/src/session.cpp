@@ -69,6 +69,7 @@ EdgeSig sig(const json& j) {
 const json& refs(const json& p, const char* k) { return p.contains("now") && p["now"].contains(k) ? p["now"][k] : p.at(k); }
 // Finds a flat or curved face, and keeps its new data.
 int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now) { std::vector<EdgeSig> e{sig(refs(p, k))}; if (!findItems(s, e, true)) return 0; now[k] = sig(e[0]); return e[0].index; }
+int edgeOf(const TopoDS_Shape& s, const json& p, const char* k, json& now) { std::vector<EdgeSig> e{sig(refs(p, k))}; if (!findItems(s, e, false)) return 0; now[k] = sig(e[0]); return e[0].index; }
 const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "hole", "box", "cylinder", "sphere", "cone", "torus"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z"}},
@@ -210,16 +211,38 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
     if (f.type == "mirror" || f.type == "polar" || f.type == "linear") {
         std::vector<gp_Trsf> ts;
         if (f.type == "mirror") {
-            gp_Trsf t; t.SetMirror((num(p, "plane_sketch") ? plane("plane_sketch") : basePlane(text(p, "plane", "YZ"))).Ax2()); ts.push_back(t);
+            gp_Ax2 ax2;
+            if (p.contains("plane_sig")) {
+                const TopoDS_Shape& b = s.bodies.at(bodyOf("plane_body"));
+                int i = faceOf(b, p, "plane_sig", s.now); if (!i) bad("The mirror face was not found");
+                FaceInfo fi = faceInfo(b, i); if (!fi.planar) bad("Select a flat face");
+                ax2 = gp_Ax2(gp_Pnt(fi.origin.x, fi.origin.y, fi.origin.z), gp_Dir(fi.normal.x, fi.normal.y, fi.normal.z));
+            } else ax2 = (num(p, "plane_sketch") ? plane("plane_sketch") : basePlane(text(p, "plane", "YZ"))).Ax2();
+            gp_Trsf t; t.SetMirror(ax2); ts.push_back(t);
         } else {
             std::string ax = text(p, "axis", f.type == "polar" ? "Z" : "X");
             gp_Dir dir = ax == "Y" ? gp_Dir(0, 1, 0) : ax == "Z" ? gp_Dir(0, 0, 1) : gp_Dir(1, 0, 0);
+            gp_Pnt orig(0, 0, 0);
+            if (p.contains("axis_sig")) {
+                const TopoDS_Shape& b = s.bodies.at(bodyOf("axis_body"));
+                if (flag(p, "axis_is_face")) {
+                    int i = faceOf(b, p, "axis_sig", s.now); if (!i) bad("The axis face was not found");
+                    EdgeSig cur = faceSig(b, i); if (cur.kind != 12) bad("Select a round face or a round edge");
+                    orig = gp_Pnt(cur.at.x, cur.at.y, cur.at.z); dir = gp_Dir(cur.dir.x, cur.dir.y, cur.dir.z);
+                } else {
+                    int i = edgeOf(b, p, "axis_sig", s.now); if (!i) bad("The axis edge was not found");
+                    EdgeSig cur = edgeSig(b, i);
+                    if (f.type == "polar") { if (cur.kind != 2) bad("Select a round face or a round edge"); orig = gp_Pnt(cur.at.x, cur.at.y, cur.at.z); }
+                    else if (cur.kind != 1) bad("Select a straight edge");
+                    dir = gp_Dir(cur.dir.x, cur.dir.y, cur.dir.z);
+                }
+            }
             double cv = value(p, "count", vars);
             if (cv < 2 || cv > 500) bad("The count must be from 2 to 500");
             int n = (int)std::lround(cv);
             double total = f.type == "polar" ? value(p, "angle", vars, "360") : 0, step = f.type == "linear" ? value(p, "step", vars) : 0;
             double da = total / (std::fabs(std::fabs(total) - 360) < 1e-9 ? n : n - 1) * kPi / 180;
-            for (int i = 1; i < n; ++i) { gp_Trsf t; if (f.type == "polar") t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), dir), da * i); else t.SetTranslation(gp_Vec(dir) * (step * i)); ts.push_back(t); }
+            for (int i = 1; i < n; ++i) { gp_Trsf t; if (f.type == "polar") t.SetRotation(gp_Ax1(orig, dir), da * i); else t.SetTranslation(gp_Vec(dir) * (step * i)); ts.push_back(t); }
         }
         int src = num(p, "source"); Tool tool;
         if (src) { auto it = s.tools.find(src); if (it == s.tools.end()) bad("Select a feature that adds or cuts material"); tool = it->second; }
@@ -715,9 +738,31 @@ void Session::checkFeature(const Feature& f) {
 }
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
-        for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "now") f.p[k] = x;
-        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
+        for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "plane_face" && k != "plane_body" && k != "plane_sig" && k != "axis_face" && k != "axis_edge" && k != "axis_body" && k != "axis_sig" && k != "axis_is_face" && k != "now") f.p[k] = x;
+        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch", "plane_body", "axis_body"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); }   // The user selected a different end.
+        if (num(c, "plane_face")) {
+            if (f.type != "mirror") bad("Only a mirror can use a face as its plane");
+            auto r = result(); int b = num(c, "plane_body"); if (!b) b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+            auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
+            if (!faceInfo(it->second.shape, num(c, "plane_face")).planar) bad("Select a flat face");
+            EdgeSig q = faceSig(it->second.shape, num(c, "plane_face")); if (op == "edit") q.count = 0;
+            f.p.erase("plane"); f.p.erase("plane_sketch");
+            f.p["plane_sig"] = sig(q); f.p["plane_body"] = b; f.p.erase("now");
+        }
+        if (num(c, "axis_face") || num(c, "axis_edge")) {
+            if (f.type != "polar" && f.type != "linear") bad("Only a pattern can use an edge or a face as its axis");
+            bool isFace = num(c, "axis_face") != 0;
+            if (f.type == "linear" && isFace) bad("Select a straight edge");
+            auto r = result(); int b = num(c, "axis_body"); if (!b) b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+            auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
+            EdgeSig q = isFace ? faceSig(it->second.shape, num(c, "axis_face")) : edgeSig(it->second.shape, num(c, "axis_edge"));
+            if (f.type == "polar" && ((isFace && q.kind != 12) || (!isFace && q.kind != 2))) bad("Select a round face or a round edge");
+            if (f.type == "linear" && q.kind != 1) bad("Select a straight edge");
+            if (op == "edit") q.count = 0;
+            f.p.erase("axis");
+            f.p["axis_sig"] = sig(q); f.p["axis_is_face"] = isFace; f.p["axis_body"] = b; f.p.erase("now");
+        }
         if (num(c, "to_face")) {
             if (f.type != "pad" && f.type != "pocket") bad("Only a pad or a pocket can stop at a face");
             auto r = result(); int b = num(c, "to_body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
@@ -756,13 +801,13 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (b && it == L.end()) bad("The feature does not exist");
         L.insert(it, m);
         std::set<int> seen;
-        for (auto& q : L) { for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body"}) if (int i = num(q.p, k); i && !seen.count(i)) bad(q.name + " must be after the features that it uses"); seen.insert(q.id); }
+        for (auto& q : L) { for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body", "plane_body", "axis_body"}) if (int i = num(q.p, k); i && !seen.count(i)) bad(q.name + " must be after the features that it uses"); seen.insert(q.id); }
         return json::object();
     }
     if (op == "suppress") { f->suppressed = flag(c, "on"); return json::object(); }
     if (op == "delete") {
         std::set<int> gone = {f->id}; std::string users;
-        for (auto& q : doc_.features) { bool u = false; for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body"}) u |= num(q.p, k) && gone.count(num(q.p, k)); if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
+        for (auto& q : doc_.features) { bool u = false; for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body", "plane_body", "axis_body"}) u |= num(q.p, k) && gone.count(num(q.p, k)); if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
         if (gone.size() > 1 && !flag(c, "with_dependents")) bad("These features use it: " + users);
         doc_.features.erase(std::remove_if(doc_.features.begin(), doc_.features.end(), [&](auto& q) { return gone.count(q.id) > 0; }), doc_.features.end());
         if (gone.count(active_)) active_ = 0;
