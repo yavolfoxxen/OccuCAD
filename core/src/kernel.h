@@ -68,6 +68,8 @@ Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true)
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
+// All edges with their numbers. onPlane: only the edges that are on the plane.
+std::vector<std::pair<int, Geometry>> projectEdges(const TopoDS_Shape& s, const gp_Ax3& plane, bool onPlane);
 int findEdge(const TopoDS_Shape& s, const EdgeSig& e);     // Gives 0 if the edge does not exist.
 // These two do the same work for many items, and are faster. findItems replaces the data with the new data. It gives false if an item is gone.
 bool findItems(const TopoDS_Shape& s, std::vector<EdgeSig>& items, bool faces);

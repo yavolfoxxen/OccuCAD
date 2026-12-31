@@ -79,7 +79,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `export` | `path`, `body` (optional, for one solid), `sketch` (for DXF) | The end of `path` selects the format. See "Files of other programs". |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
 | `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`, and possibly `skipped`. |
-| `group.begin`, `group.end` | | All commands between them are one undo step. `undo` closes an open group. |
+| `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
 | `group.cancel` | | Closes the group and brings back the part, the open sketch and the Redo steps from the time of `group.begin`. It is not an undo step. |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
@@ -115,8 +115,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
 | `sketch.unconstrain` | `constraint` | |
-| `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
-| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
+| `sketch.drag` | `geo`, `pos`, `to`, `ref` (optional). Or `refs`, `delta`. Also `live: true`. | Moves a point, a line, or the edge of a circle or an arc (its radius) to `to`. `ref` is the `ref` of a snap hit: the core then also adds the correct constraint. With `refs` (an array of `{geo, pos}`), all these points and curves move by the distance `delta`. A projected edge does not move. |
+| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional), `exclude` (optional), `solid` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. `exclude` is a point `{geo, pos}` that moves. The result then does not contain its curve or the curves that are connected to it. With `solid: true`, the result also contains hits on the solids before the sketch: the edges on the sketch plane, or all edges if the plane has none. Such a hit has `line` (the points of the edge), and its `ref` has `body` and `edge` with `geo: 0`. An intersection can also have `body2` and `edge2`. |
 
 Kinds for `sketch.add` and the points that they use:
 
@@ -130,13 +130,14 @@ Kinds for `sketch.add` and the points that they use:
 | `circle3` | three points on the circle |
 | `arc3` | start, point on the arc, end |
 | `arc_center` | center, start, end (counterclockwise) |
+| `arc_tangent` | start, end. `refs[0]` is the end point of the last line or arc, for example `{"geo": 3, "pos": 2}`. The arc starts there and is tangent to that line or arc. The core adds the tangent constraint. Error if the end is on the tangent line. |
 | `spline` | two points or more. A point that is less than 0.001 mm from the point before it is ignored |
 | `ellipse` | center, end of the first axis, end of the second axis. Only the distance of the third point from the first axis is important. As an alternative to the third point, `radius` gives half of the second axis. |
 | `polygon` | center, corner. `sides` gives the number of sides. |
 | `slot` | center 1, center 2. `radius` gives half of the width. |
 | `text` | start and end of the base line. Also send `text` (the words) and `outline`. |
 
-Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular).
+Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular). If the `ref` has `body` and `edge`, the core first copies the edge as a guide line, or uses the copy that the sketch already has. The number `edge` is for the solid before the sketch. Thus use the `ref` as it is, and do not use the number for other commands.
 
 Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`, `rotated`. A `distance` can also have two circles or arcs with a common center (position 0): it is the difference of the radii. `rotated` connects a copy of a round pattern to its initial curve: `a` is the curve, `b` the copy, `c` the center and `value` the angle. Only `sketch.polar` makes it.
 
@@ -260,6 +261,7 @@ A cut that removes no material shows an error.
 ```
 {
   "can_undo": bool, "can_redo": bool,
+  "undo_name": string, "redo_name": string,  # What the next step changed, for example "Fillet 2" or "width = 40". Empty: there is no step.
   "active_sketch": int,                      # 0 if no sketch is open
   "marker": int,                             # the last visible feature, or 0 if all features are visible
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary

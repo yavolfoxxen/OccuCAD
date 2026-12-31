@@ -1142,11 +1142,9 @@ std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int i) {
         return out;
     });
 }
-Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-    if (i < 1 || i > m.Extent()) fail("The edge does not exist");
+static Geometry projectOne(const TopoDS_Edge& edge, const gp_Ax3& ax) {
     return guard("Project", [&] {
-        BRepAdaptor_Curve c(TopoDS::Edge(m(i))); double a = c.FirstParameter(), b = c.LastParameter();
+        BRepAdaptor_Curve c(edge); double a = c.FirstParameter(), b = c.LastParameter();
         auto P = [&](const gp_Pnt& q) { gp_Vec v(ax.Location(), q); return V2{v.Dot(gp_Vec(ax.XDirection())), v.Dot(gp_Vec(ax.YDirection()))}; };
         Geometry g; V2 p = P(c.Value(a)), q = P(c.Value(b));
         if (c.GetType() == GeomAbs_Line) {
@@ -1168,6 +1166,27 @@ Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
         }
         return g;
     });
+}
+Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+    if (i < 1 || i > m.Extent()) fail("The edge does not exist");
+    return projectOne(TopoDS::Edge(m(i)), ax);
+}
+std::vector<std::pair<int, Geometry>> projectEdges(const TopoDS_Shape& s, const gp_Ax3& ax, bool onPlane) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+    std::vector<std::pair<int, Geometry>> out;
+    for (int i = 1; i <= m.Extent(); ++i) {
+        const TopoDS_Edge& e = TopoDS::Edge(m(i)); if (BRep_Tool::Degenerated(e)) continue;
+        try {
+            if (onPlane) {
+                BRepAdaptor_Curve c(e); const double a = c.FirstParameter(), b = c.LastParameter(); bool on = true;
+                for (int k = 0; k <= 4 && on; ++k) on = std::fabs(gp_Vec(ax.Location(), c.Value(a + (b - a) * k / 4)).Dot(gp_Vec(ax.Direction()))) < 1e-4;
+                if (!on) continue;
+            }
+            out.push_back({i, projectOne(e, ax)});
+        } catch (const std::exception&) {} catch (const Standard_Failure&) {}   // This edge is only a point on the plane.
+    }
+    return out;
 }
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double defl) {
     Mesh m = tessellate(s, defl);

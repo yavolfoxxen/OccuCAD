@@ -54,7 +54,7 @@ This procedure makes a plate with a hole.
 11. Select "Finish sketch". Then push "Hole" on the hand panel.
 12. Type the diameter and push OK. Pull the trigger to accept the hole through the full part.
 
-If a step is wrong, push X to undo it.
+If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
 ## The tool wheel
 
@@ -66,7 +66,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 
 | Item | Tools |
 |---|---|
-| Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
+| Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
 | Curve | 3-point arc, Spline, Centre arc, Fit to scan, Point, Text |
@@ -201,6 +201,8 @@ In a free view, the same thumbstick turns the model by 15 degrees. When you rele
 
 The pointer goes to near points automatically. To stop this, push "Auto snap" on the hand panel.
 
+In a sketch on a solid, the pointer also goes to the edges, corners and hole centers of the solid. If you set a point there, the app copies the edge as a guide line and connects the point to it. The guide line follows the solid. The pointer finds the edges on the sketch plane. If the plane has no edges, it finds all edges of the solids before the sketch. To stop this, push "Solid snap" on the hand panel.
+
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
 3. Move the thumbstick up or down to change the type: all, point, tangent, line, scan or grid.
@@ -214,7 +216,9 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 | Green line | The line cannot move. |
 | Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. |
 
-- To move a point, pull it with the trigger.
+- To move a point or a line, pull it with the trigger. To change the radius of a circle or an arc, pull its edge.
+- To move many elements together, select them. Then pull one of them. The constraints stay correct, so other elements can move too.
+- To connect a point, pull it to a different point or line and release the trigger at the snap mark. The app adds the constraint. One undo removes the movement and the constraint.
 - To change a dimension, select it. Then select it again.
 - To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
