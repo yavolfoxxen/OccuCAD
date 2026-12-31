@@ -147,7 +147,7 @@ func open_sketch() -> void:
 	frames(2)
 
 func tests() -> Array[String]:
-	return ["wheel", "find_tools", "lines", "snap", "shapes", "constraints", "select", "text", "keypad", "optional", "steady", "many", "feature", "behind", "view", "part", "tables", "voice", "robust"]
+	return ["wheel", "find_tools", "lines", "snap", "shapes", "constraints", "select", "text", "keypad", "optional", "steady", "dimension_side", "many", "feature", "behind", "view", "part", "tables", "voice", "robust"]
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -1313,6 +1313,23 @@ func t_robust() -> void:
 	print("One frame with %d elements: %.2f ms on this computer" % [geos().size(), (Time.get_ticks_usec() - t) / 200000.0])
 
 ## The rules for text in docs/INTERFACE.md: 16 points or more, and a contrast of 4.5 or more.
+## A dimension in the middle of the sketch always goes to the same side, also if a deleted line was above it or below it.
+func t_dimension_side() -> void:
+	var at: Array[Vector2] = []
+	for y: float in [-30.0, 30.0]:
+		var v: Node3D = load("res://vr/sketch_view.gd").new()
+		root.add_child(v)
+		var line := {"id": 1, "type": "line", "line": [[0, 0], [40, 0]]}
+		var other := {"id": 2, "type": "line", "line": [[0, y], [40, y]]}
+		var k := {"id": 5, "type": "distance", "a": {"geo": 1, "pos": 0}, "value": 40.0}
+		for all: Array in [[line, other], [line]]:
+			v.load_sketch({"geos": all, "constraints": [k]})
+			v.rebuild(1.0, [], false, true)
+			at.append(v.tags[0]["p"])
+		v.queue_free()
+	check(at[0].y * at[2].y < 0.0, "the dimension is on the outer side: %s" % [at])
+	check(at[1] == at[3], "the dimension in the middle has one side: %s" % [at])
+
 func text_sizes() -> void:
 	var P: GDScript = load("res://vr/hand_panel.gd")
 	var widest: Array = []   # Five of the widest names of each mode are in "My tools", with two usual tools. Seven of the widest names can have 15 points.

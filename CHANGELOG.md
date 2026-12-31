@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - The names on the wheel and in "My tools" are larger. A long name has two lines.
+- Correction: a dimension in the middle of a sketch could jump to the other side.
 
 ## 0.9.0 (2026-12-31)
 
