@@ -677,6 +677,7 @@ func run() -> void:
 	await typed_and_solid()
 	marks()
 	await sketch_on_scan()
+	await cancel_pad()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -1341,6 +1342,7 @@ func typed_and_solid() -> void:
 	# The voice command (issue 144).
 	ui.action("edit_body")
 	check(ui.part.tool == "select" and ui._toast_bad, "\"select solid\" without a feature gives a message: " + ui._toast)
+	await solid("the pocket again")   # The core calculates the solid in a second thread.
 	for n in range(1, 8):
 		if int(cad.exec({"cmd": "face_info", "body": 2, "face": n}).get("feature", 0)) == id:
 			ui.part.sel.assign([{"kind": "face", "body": 2, "n": n, "p": Vector3.ZERO}])
@@ -1383,6 +1385,8 @@ func sketch_on_scan() -> void:
 		var p := t * (Vector3(cos(a), sin(a), 0) * 20.0 * sqrt(i / 10000.0) if i % 4 else Vector3(cos(a) * 20.0, sin(a) * 20.0, -30.0 * i / 10000.0))
 		f.store_line("%.4f %.4f %.4f" % [p.x, p.y, p.z])
 	f.close()
+	var files: String = ui.files_dir
+	ui.files_dir = path.get_base_dir()
 	ui.open_scan(path)
 	var wait := func() -> void:
 		var start := Time.get_ticks_msec()
@@ -1398,7 +1402,6 @@ func sketch_on_scan() -> void:
 	frames(2)
 	ui.view.finish()
 	frames(2)
-	DirAccess.remove_absolute(path)
 	check(ui.active != 0, "a sketch on the scan: " + ui._toast)
 	var pl: Transform3D = ui.sketch.view.transform
 	check(absf(pl.basis.z.dot(t.basis.z)) > 0.9999 and absf((pl.origin - t.origin).dot(t.basis.z)) < 0.02, "the sketch is on the inclined plane: %s" % pl)
@@ -1418,5 +1421,44 @@ func sketch_on_scan() -> void:
 	frames(2)
 	check(ui.scan.node.visible and absf(volume() - PI * 400.0 * 30.0) < 400.0, "the solid and the scan are visible: %f" % volume())
 	await shot("scan_and_solid")
+	# The part file keeps the link. The open closes the old scan first.
+	var link: Dictionary = st()["scan"].duplicate(true)
+	var where: AABB = ui.scan.bounds()
+	check(link.get("file", "") == path.get_file(), "the part has a link: %s" % link)
+	var part_file := path.get_basename() + ".vrcad"
+	check(ui.exec({"cmd": "save", "path": part_file}).get("ok", false), "save")
+	ui.exec({"cmd": "new"})
+	frames()
+	check(st()["scan"].is_empty() and not ui.scan.node.visible, "a new part has no scan")
+	ui.scan.saved = ""   # As after a start of the app: the scan is not in memory.
+	ui.exec({"cmd": "load", "path": part_file})
+	await wait.call()
+	check(st()["scan"] == link and ui.scan.node.visible and not ui.scan.active, "the part opens its scan: %s, %s" % [st()["scan"], ui._toast])
+	check(ui.scan.bounds().position.distance_to(where.position) < 0.01, "the scan has the same position")
+	DirAccess.remove_absolute(part_file)
+	DirAccess.remove_absolute(path)
+	ui.files_dir = files
 	ui.scan.shown = false
 	frames()
+
+## Cancel in the number pad changes nothing, also not the Redo steps (issue 155).
+func cancel_pad() -> void:
+	ui.exec({"cmd": "new"})
+	for i in 2:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "at": [i * 30, 0, 0], "op": "new"})
+	ui.exec({"cmd": "undo"})
+	await solid("one box")
+	ui._dirty = false
+	ui._shown = int(st()["features"][0]["id"])
+	ui._show_table("feature")
+	press_item(ui.table, "size:z")
+	ui.keypad.enter("30", true)
+	frames(60)
+	check(st()["features"][0]["z"] == "30", "the model shows the new value")
+	ui.keypad.key("cancel")
+	frames()
+	check(st()["features"][0]["z"] == "10" and st()["can_redo"] and not ui._dirty and ui._live.is_empty(), "the old value and Redo come back: %s" % st()["features"][0])
+	ui.table.visible = false
+	ui.action("redo")
+	await solid("Redo after Cancel")
+	check(st()["features"].size() == 2 and st()["features"][0]["z"] == "10" and absf(volume() - 2000.0) < 1.0, "two boxes: %f" % volume())

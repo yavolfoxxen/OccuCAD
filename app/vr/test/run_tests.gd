@@ -649,7 +649,7 @@ func t_feature() -> void:
 	ui.frame(0.2)
 	check(last("feature.edit").get("live", false) and last("feature.edit")["length"] == "21", "the model shows the value before OK: %s" % [last("feature.edit")])
 	push("high")
-	check(not ui.keypad.visible and cad.log_[-1]["cmd"] == "undo" and cad.doc["features"][-1]["length"] == "20", "cancel brings the old value back: %s" % [cad.log_[-1]])
+	check(not ui.keypad.visible and cad.log_[-1]["cmd"] == "group.cancel" and cad.doc["features"][-1]["length"] == "20", "cancel brings the old value back: %s" % [cad.log_[-1]])
 	press_item(ui.table, "size:length")
 	type("25")
 	check(cad.log_[-1]["cmd"] == "group.end" and cad.doc["features"][-1]["length"] == "25" and ui._live.is_empty(), "OK keeps the new value")

@@ -358,7 +358,7 @@ To draw on a scan:
 4. Complete the sketch. The full scan is visible together with the part.
 5. To hide the scan, open the history and push "Hide" in the row of the scan. "Edit" opens the scan tools again.
 
-The part file does not contain the scan. After you open the part again, open the scan from the Files panel. If you turn the scan or change its size, the sketches do not move with it.
+The part file keeps the name of the scan, but not its points. Thus copy the two files together. When you open the part, the app also opens the scan. If you changed the scan, push "Save scan", so that the part uses the new file. "Remove" in the row of the scan removes the scan from the part, and does not delete its file. If you turn the scan or change its size, the sketches do not move with it.
 
 If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
 
