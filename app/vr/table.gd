@@ -7,6 +7,7 @@ var title := ""
 var rows: Array = []     # Each row: Array of cells {id, text, w (part of the width), off, col}
 var footer: Array = []   # Cells below the rows.
 var top := 0
+var picture: Callable    # Gives the texture for the "picture" of a cell. The table reads only the pictures that are visible.
 
 func show_rows(title_: String, rows_: Array, footer_: Array) -> void:
 	title = title_
@@ -23,7 +24,7 @@ func _cells(cells: Array, y: float, h: float) -> void:
 	var x := 20.0
 	for c: Dictionary in cells:
 		var w: float = 760.0 * c["w"]
-		items.append({"id": c.get("id", ""), "rect": Rect2(x, y, w - 6, h), "text": c["text"], "size": 28, "off": c.get("off", false),
+		items.append({"id": c.get("id", ""), "rect": Rect2(x, y, w - 6, h), "text": c.get("text", ""), "image": picture.call(c["picture"]) if c.has("picture") else null, "size": 28, "off": c.get("off", false),
 			"bg": c.get("bg", U.C_KEY if c.get("id", "") != "" else Color.TRANSPARENT), "col": c.get("col", U.C_TEXT), "align": c.get("align", 0)})
 		x += w
 

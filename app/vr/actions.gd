@@ -73,6 +73,14 @@ const LIST := {
 	"fit_view": {"label": "Fit view", "icon": [["l", 1,3, 1,1, 3,1], ["l", 5,1, 7,1, 7,3], ["l", 7,5, 7,7, 5,7], ["l", 3,7, 1,7, 1,5], ["d", 4,4]]},
 	"section": {"label": "Section view", "icon": [["l", 1,2.6, 4,1, 4,4.2, 1,5.8, 1,2.6], ["l", 5.4,0.6, 5.4,7.6], ["l", 4,4.2, 4,7], ["l", 6.4,2, 7.4,2], ["l", 6.4,4, 7.4,4], ["l", 6.4,6, 7.4,6]]},
 	"magnifier": {"label": "Magnifier", "icon": [["c", 3.4,3.4,2.4], ["l", 5.2,5.2, 7.4,7.4], ["l", 2.2,3.4, 4.6,3.4], ["l", 3.4,2.2, 3.4,4.6]]},
+	# Voice and the small cube start these views. They are not on a wheel.
+	"view_front": {"label": "Front view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_back": {"label": "Back view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_left": {"label": "Left view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_right": {"label": "Right view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_top": {"label": "Top view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_bottom": {"label": "Bottom view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_corner": {"label": "Corner view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
 	"undo": {"label": "Undo", "icon": [["a", 4,4.4,2.6, -150,90], ["l", 1.2,1.2, 1.7,3.3, 3.9,2.9]]},
 	"redo": {"label": "Redo", "icon": [["a", 4,4.4,2.6, 90,330], ["l", 6.8,1.2, 6.3,3.3, 4.1,2.9]]},
 	"select": {"label": "Select", "icon": [["l", 2,1, 2,6.4, 3.5,5.2, 4.6,7.4, 5.5,6.9, 4.5,4.8, 6.3,4.6, 2,1]]},
@@ -133,7 +141,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 static func phrases(in_sketch: bool) -> Dictionary:
 	var out := {}
 	for id: String in LIST:
-		if (id.ends_with("3d") and in_sketch) or (id.ends_with("2d") and not in_sketch):
+		if (id.ends_with("3d") and in_sketch) or (id.ends_with("2d") and not in_sketch) or (id.begins_with("view_") and in_sketch):
 			continue
 		out[(LIST[id]["label"] as String).to_lower().replace("3-", "three ")] = id
 	out.merge(SPOKEN, true)

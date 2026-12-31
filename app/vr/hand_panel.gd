@@ -20,7 +20,9 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	var wide := 570.0 / clampi(fits.size(), 6, MOST)
 	for i in mini(fits.size(), MOST):
 		items.append({"id": fits[i], "rect": Rect2(16 + i * wide, y, wide - 4, 84), "text": Actions.label(fits[i]), "icon": Actions.LIST[fits[i]]["icon"], "size": 17, "bg": Color("20734a")})
-	if fits.is_empty():
+	if fits.is_empty() and flags.has("alert"):
+		items.append({"id": "history", "rect": Rect2(16, y, 568, 84), "text": flags["alert"], "size": 24, "col": U.C_BAD, "bg": Color("4a3340")})
+	elif fits.is_empty():
 		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
 	for i in FIXED.size():

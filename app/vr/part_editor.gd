@@ -58,6 +58,7 @@ var hover: Variant = null
 var length := 10.0
 var side := 0
 var _size := 5.0             # Diameter of the hole, for the preview.
+var marked := 0              # Feature that the pointer shows in the history, or 0.
 var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
 
@@ -121,6 +122,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		d["edges"].mesh = ui.cad.body_edges(id)
 		d["tri"] = m.generate_triangle_mesh() if m != null and m.get_surface_count() > 0 else null
 		d.erase("flat")
+		d.erase("made")
 	for id: int in bodies.keys():
 		if not keep.has(id):
 			bodies[id]["node"].queue_free()
@@ -949,6 +951,10 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			for g: int in v.lines:
 				if not v.guides.has(g):
 					r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_ACCENT)
+	if marked != 0 and sketches.has(_sketch_of(marked)):   # The sketch is possibly hidden.
+		var v: SketchView = sketches[_sketch_of(marked)]
+		for g: int in v.lines:
+			r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_SNAP)
 	var al := _axis_length()
 	for a: String in AXES:
 		var c: Color = AXIS_COL[a]
@@ -1061,6 +1067,9 @@ func _highlight() -> void:
 		list.append([data["body"], 0, Color(U.C_ACCENT, 0.4)])
 	if hover != null and hover["kind"] in ["face", "body"]:
 		list.append([hover["body"], hover.get("n", 0), Color(1, 1, 1, 0.3)])
+	if marked != 0:
+		for f: Array in _faces_of(marked):
+			list.append([f[0], f[1], Color(U.C_SNAP, 0.35)])
 	var key := str(list)
 	if key == _face_key:
 		return
@@ -1076,3 +1085,29 @@ func _highlight() -> void:
 		r.v.append_array(p)
 		r.c.append_array(c)
 	r.commit(_face_mesh)
+
+## The faces that a feature made: [solid, face]. The result stays until the solid changes.
+func _faces_of(feature: int) -> Array:
+	var out := []
+	for id: int in bodies:
+		var b: Dictionary = bodies[id]
+		if b["tri"] == null:
+			continue
+		if not b.has("made"):
+			var made := {}
+			var seen := {}
+			for i in (b["tri"] as TriangleMesh).get_faces().size() / 3:
+				var n := int(ui.cad.pick_face(id, i))
+				if n > 0 and not seen.has(n):
+					seen[n] = true
+					var by := int(ui.cad.exec({"cmd": "face_info", "body": id, "face": n}).get("feature", 0))
+					if not made.has(by):
+						made[by] = []
+					made[by].append([id, n])
+			b["made"] = made
+		out.append_array(b["made"].get(feature, []))
+	return out
+
+## The sketch of a feature. A sketch gives itself. 0: there is no sketch.
+func _sketch_of(feature: int) -> int:
+	return feature if sketches.has(feature) else int(ui._feature(feature).get("sketch", 0))
