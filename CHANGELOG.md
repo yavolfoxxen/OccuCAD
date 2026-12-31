@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.4.0 (2026-12-31)
 
+- Correction: a shell with a wall that is too thick shows the error "Use a thinner wall".
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Sketch: pull a box to select many elements. Pull the trigger two times fast on a line to select the full chain. "Select all" is on the wheel.
 - Dimension: two points can have a direct, a horizontal or a vertical distance. The position of the pointer selects it.
