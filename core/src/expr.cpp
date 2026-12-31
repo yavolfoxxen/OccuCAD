@@ -96,7 +96,9 @@ bool evalWith(const std::string& t, const Lookup& l, double& out, std::string& e
 bool validName(const std::string& n) {
     if (n.empty() || !(std::isalpha((unsigned char)n[0]) || n[0] == '_')) return false;
     for (char c : n) if (!(std::isalnum((unsigned char)c) || c == '_')) return false;
-    return n != "pi";
+    // Refuse names of built-in functions and constants so rename cannot break expressions.
+    static const std::set<std::string> reserved = {"pi", "sin", "cos", "tan", "sqrt", "abs"};
+    return reserved.find(n) == reserved.end();
 }
 bool evalExpr(const std::string& t, const std::map<std::string, double>& vars, double& out, std::string& err) {
     err.clear();
