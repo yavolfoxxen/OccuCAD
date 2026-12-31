@@ -364,6 +364,47 @@ func run() -> void:
 	push("low", ui.left)
 	await solid("undo of the pull")
 	check(absf(volume() - 27000.0 - PI * 200.0) < 15.0, "one undo for the full pull: %f" % volume())
+	# A cylinder that cuts, and the same pad as a new solid.
+	var plain := volume()
+	ui.action("cylinder")
+	check(ui.part.op == "new", "a cylinder is a new solid first")
+	aim3(Vector3(5, 5, 30))
+	stick(Vector2(0, 1))
+	check(ui.part.op == "cut", "the thumbstick selects cut: %s" % ui.part.op)
+	await shot("cut_at")
+	pull()
+	type("4")
+	type("10")
+	await solid_any()
+	check(st()["features"][-1].get("op") == "cut" and absf(plain - volume() - PI * 160.0) < 6.0, "the cylinder cuts down into the solid: %f" % (plain - volume()))
+	var id_c: int = st()["features"][-1]["id"]
+	ui._shown = id_c
+	ui._show_table("feature")
+	frames(2)
+	press_item(ui.table, "op")
+	await solid_any()
+	check(st()["features"][-1]["op"] == "new" and errors.is_empty(), "the table changes the operation: %s" % [errors])
+	check(absf(volume() - plain - PI * 160.0) < 6.0, "volume with a new solid: %f" % (volume() - plain))
+	press_item(ui.table, "op")
+	await solid_any()
+	check(st()["features"][-1]["op"] == "add" and errors.is_empty(), "add: %s" % [errors])
+	ui.table.visible = false
+	cad.exec({"cmd": "feature.delete", "feature": id_c})
+	await solid_any()
+	# Horizontal distance and a spoken slot with the core.
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "point", "points": [[50, 10]]})
+	frames(2)
+	var pt: int = geos()[-1]["id"]
+	ui.sketch._ask_distance("distance_x", [{"geo": pt, "pos": 1}, {"geo": -1, "pos": 1}])
+	type("35")
+	check(absf(ui.sketch.view.point_of({"geo": pt, "pos": 1}).x - 35.0) < 1e-3, "horizontal distance: %s" % [ui.sketch.view.point_of({"geo": pt, "pos": 1})])
+	ui.voice_command("slot thirty by eight", "slot", "", "30", "8")
+	click2(Vector2(0, -50))
+	check(cons("radius").size() == 1 and cons("distance").size() == 1 and (ui.sketch.view.data["conflicts"] as Array).is_empty(), "spoken slot: %s" % [cons("distance")])
+	ui.action("finish_sketch")
+	cad.exec({"cmd": "feature.delete", "feature": int(st()["features"][-1]["id"])})
+	await solid_any()
 	# A fillet with a size that is too large.
 	var solid_id: int = ui.part.bodies.keys()[0]
 	var edge_n := int(cad.pick_edge(solid_id, Vector3(15, -15, 15), 0.5))

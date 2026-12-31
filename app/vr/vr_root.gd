@@ -320,8 +320,8 @@ func action(id: String) -> void:
 				if exec({"cmd": "sketch.close"}).get("ok", false):
 					part.select_sketch(id_)
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "delete", "construction", "offset"]):
-				if id != "select" and id != "delete":
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset"]):
+				if not id in ["select", "select_all", "delete"]:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch"]):
@@ -517,6 +517,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			title = str(f.get("name", ""))
 			for s: String in _feature_sizes(f):
 				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
+			if PartEditor.SHAPES.has(f.get("type")):
+				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
 				if f.get("to_face", false) and o != "through":   # The face gives the direction.
 					continue
@@ -667,6 +669,9 @@ func _on_table(id: String) -> void:
 		"size":
 			var id_ := _shown
 			ask(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": id_, a: e}), "\u00b0" if a == "angle" else "" if a == "count" else "mm")
+		"op":   # Each push gives the next operation.
+			var ops := PartEditor.OPS
+			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
 		"option":
 			var now: bool = _feature(_shown).get(a, false)
 			var cmd := {"cmd": "feature.edit", "feature": _shown, a: not now}
@@ -758,10 +763,10 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 			keypad.enter(text, true)
 		return
 	var v: Dictionary = value if value is Dictionary else {"id": Actions.phrases(active != 0).get(text.to_lower(), "")}
-	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")))
+	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")), str(v.get("expr2", "")))
 
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
-func voice_command(text: String, id: String, name_: String, expr: String) -> void:
+func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "") -> void:
 	if keypad.visible and keypad.optional:
 		if id == "ok" or (id == "dimension" and expr != ""):   # "okay", or "size twenty"
 			if expr != "":
@@ -796,11 +801,26 @@ func voice_command(text: String, id: String, name_: String, expr: String) -> voi
 				toast("No command agrees with \"%s\"." % text, true)
 				return
 			_toast_t = 0.0
+			var uses := true
 			if active == 0:
-				part.spoken = expr
-			action(id)
-			if active != 0 and sketch.tool == id:
-				sketch.spoken = expr
+				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k))
+				part.spoken = expr if uses else ""
+				part.spoken2 = expr2 if uses else ""
+				action(id)
+			else:
+				action(id)
+				if expr != "" and id == "dimension" and not sketch._dim.is_empty():
+					sketch._ask_distance("distance", sketch._dim)
+				if expr != "" and keypad.blocks():   # The tool asks for its size immediately.
+					keypad.enter(expr, true)
+					keypad.key("ok")
+				elif sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id == "corner"):
+					sketch.spoken = expr
+					sketch.spoken2 = expr2
+				else:
+					uses = false
+			if expr != "" and not uses:
+				toast("%s does not use the spoken size now." % Actions.label(id), true)
 	if _toast_t <= 0.0:
 		toast("\"%s\"" % text)
 

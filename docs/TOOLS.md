@@ -48,6 +48,9 @@ To stop a tool, push B or say "cancel".
 | Middle | Keeps a point at the middle of a line. | Select a point and a line. | Constrain > More > Middle | "middle" |
 | Symmetric | Keeps two points at equal distances from a line or a point. | Select two points. Then select the mirror line or the centre point. | Constrain > More > Symmetric | "symmetric", "symmetry" |
 | Lock position | Stops the movement of a point. | Select a point. | Constrain > More > Lock position | "lock position" |
+| Horizontal distance | Sets the horizontal distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Horizontal distance | "horizontal distance" |
+| Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |
+| Select all | Selects all elements of the sketch. | Automatic | Constrain > More > Select all | "select all" |
 
 ### Change
 
@@ -166,6 +169,9 @@ To stop a tool, push B or say "cancel".
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
 | Set a variable | Makes or changes a variable. The app shows a spoken value, and you accept it. | Hand panel: "Variables" | "set width to forty" |
+| Select many elements | Selects all elements in a box. | Without a tool, pull the trigger on an empty area of the sketch and move the hand | |
+| Select a chain | Selects a line and all lines that touch it, and so on. | Without a tool, pull the trigger two times fast on a line of the sketch | |
+| Add, cut or new solid | Changes the operation of Pad, Revolve, Sweep, Loft and the solids. | Move the thumbstick up or down before you accept the shape. Later, use the row "Operation" in the table of the feature. | |
 | Pull arrow | Changes the size of a finished pad, pocket, fillet or chamfer. The solid changes while you pull. | Select a face of the feature. Pull the arrow, or push the thumbstick in to type the size. | |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
 | Automatic save | Saves the part, and opens it again at the next start. | Automatic | |

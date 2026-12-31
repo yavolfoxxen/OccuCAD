@@ -147,7 +147,7 @@ func open_sketch() -> void:
 	frames(2)
 
 func tests() -> Array[String]:
-	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "view", "part", "tables", "voice", "robust"]
+	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "many", "view", "part", "tables", "voice", "robust"]
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -470,6 +470,52 @@ func t_steady() -> void:
 	ui.view.finish()
 	var up := Basis(ui.view.turn).z
 	check(up.is_equal_approx(Vector3.UP) and absf(rad_to_deg(ui.view._yaw()) - 45.0) < 0.01, "the model becomes level: %s %f" % [up, rad_to_deg(ui.view._yaw())])
+
+## Box, chain, all, and the direction of a dimension.
+func t_many() -> void:
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-60, -20], [-30, 0]]})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[40, 20], [45, 20]]})
+	cad.exec({"cmd": "sketch.add", "kind": "point", "points": [[0, -30]]})
+	ui.sketch.action("select")
+	aim2(Vector2(-70, -28))
+	ui.right.trigger = 1.0
+	frames()
+	aim2(Vector2(-22, 8))
+	await shot("box_select")
+	ui.right.trigger = 0.0
+	frames()
+	check(ui.sketch.selection.size() == 4, "a box selects the lines in it: %s" % [ui.sketch.selection])
+	click2(Vector2(10, 40))
+	check(ui.sketch.selection.is_empty(), "a pull on an empty area removes the selection")
+	aim2(Vector2(-45, -20))
+	pull()
+	pull()
+	check(ui.sketch.selection.size() == 4, "two fast pulls select the chain: %s" % [ui.sketch.selection])
+	ui.action("select_all")
+	check(ui.sketch.selection.size() == 6, "select all: %s" % [ui.sketch.selection])
+	ui.sketch.action("select")
+	ui.sketch.selection.clear()
+	ui.sketch.action("dimension")
+	click2(Vector2(-30, 0))
+	click2(Vector2(0, -30))
+	aim2(Vector2(-15, 25))
+	check(ui.sketch._dim_kind(ui.sketch.cursor["p"]) == "distance_x", "above the points: horizontal distance")
+	await shot("dimension_x")
+	aim2(Vector2(25, -15))
+	check(ui.sketch._dim_kind(ui.sketch.cursor["p"]) == "distance_y", "at the side: vertical distance")
+	pull()
+	check(ui.keypad.title == "Vertical distance" and ui.keypad.text == "30", "value of the vertical distance: %s" % ui.keypad.text)
+	type("25")
+	check(last("sketch.constrain")["type"] == "distance_y" and last("sketch.constrain")["expr"] == "25", "vertical distance")
+	ui._on_voice("command", "box forty by twenty", {"id": "rect", "name": "", "expr": "40", "expr2": "20"})
+	click2(Vector2(0, 40))
+	check(last("sketch.add")["kind"] == "rect" and last("sketch.constrain")["expr"] == "20", "two spoken sizes: %s" % [last("sketch.add")])
+	ui._on_voice("command", "slot thirty by eight", {"id": "slot", "name": "", "expr": "30", "expr2": "8"})
+	click2(Vector2(0, -50))
+	check(last("sketch.add")["kind"] == "slot" and absf(float(last("sketch.add")["radius"]) - 4.0) < 1e-6, "spoken slot: %s" % [last("sketch.add")])
+	ui._on_voice("command", "polygon ten", {"id": "polygon", "name": "", "expr": "10"})
+	check(ui._toast.contains("spoken size"), "a message for a tool without a spoken size: " + ui._toast)
 
 func t_view() -> void:
 	open_sketch()
