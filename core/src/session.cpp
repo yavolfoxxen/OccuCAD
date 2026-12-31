@@ -578,11 +578,51 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     Feature* f = doc_.find(active_); if (!f || !f->sketch) bad("Open a sketch first");
     if (op == "snap") {
         V2 anchor; bool has = c.contains("anchor") && c["anchor"].is_array(); if (has) anchor = pt(c["anchor"]);
-        json h = json::array();
-        for (auto& x : f->sketch->snap(pt(c.at("point")), c.value("radius", 2.0), num(c, "mask", 511), c.value("grid", 0.0), has ? &anchor : nullptr)) {
+        V2 p = pt(c.at("point")); double radius = c.value("radius", 2.0), grid = c.value("grid", 0.0); int mask = num(c, "mask", 511);
+        struct Hit { int kind; V2 p; json ref; double dist; };
+        std::vector<Hit> all;
+        for (auto& x : f->sketch->snap(p, radius, mask, grid, has ? &anchor : nullptr)) {
             json r = jr(x.ref); r["kind"] = x.kind; if (x.geo2) r["geo2"] = x.geo2;
-            h.push_back({{"kind", x.kind}, {"point", jp(x.p)}, {"ref", r}});
+            all.push_back({x.kind, x.p, std::move(r), x.dist});
         }
+        if (flag(c, "solid")) {
+            auto res = result(); if (!res->planes.count(active_)) res = wait();
+            if (res->planes.count(active_)) {
+                if (solidSnap_.serial != res->serial || solidSnap_.sketch != active_) {
+                    solidSnap_ = SolidSnap{res->serial, active_, Sketch(), {}};
+                    // Only snap to solids that existed before this sketch, to avoid cycles.
+                    std::set<int> allowed;
+                    int prevFeat = 0;
+                    for (auto& q : doc_.features) { if (q.id == active_) break; prevFeat = q.id; }
+                    if (prevFeat) for (auto& [fid, bm] : res->steps) if (fid == prevFeat) for (auto& [bid, _] : bm) allowed.insert(bid);
+                    std::vector<int> order;
+                    int fb = num(f->p, "face_body");
+                    if (fb && allowed.count(fb) && res->bodies.count(fb)) order.push_back(fb);
+                    for (int bid : allowed) if (bid != fb && res->bodies.count(bid)) order.push_back(bid);
+                    const gp_Ax3& plane = res->planes.at(active_);
+                    for (int bid : order) {
+                        for (auto& [ei, g] : projectEdges(res->bodies.at(bid).shape, plane)) {
+                            g.id = solidSnap_.projected.nextId++;
+                            solidSnap_.projected.geos.push_back(std::move(g));
+                            solidSnap_.src.push_back({bid, ei});
+                        }
+                    }
+                }
+                for (auto& x : solidSnap_.projected.snap(p, radius, mask & ~SnapGrid, 0.0, has ? &anchor : nullptr)) {
+                    if (x.ref.geo <= 0 || x.geo2) continue;
+                    bool dup = false;
+                    for (auto& e : all) if (std::hypot(e.p.x - x.p.x, e.p.y - x.p.y) < 1e-5) { dup = true; break; }
+                    if (dup) continue;
+                    auto [bid, ei] = solidSnap_.src[x.ref.geo - 1];
+                    json r = {{"body", bid}, {"edge", ei}, {"pos", x.ref.pos}, {"kind", x.kind}};
+                    all.push_back({x.kind, x.p, std::move(r), x.dist});
+                }
+                auto rank = [](int k) { return k == SnapGrid ? 2 : k == SnapOnCurve ? 1 : 0; };
+                std::stable_sort(all.begin(), all.end(), [&](auto& a, auto& b) { return rank(a.kind) != rank(b.kind) ? rank(a.kind) < rank(b.kind) : a.dist < b.dist; });
+            }
+        }
+        json h = json::array();
+        for (auto& x : all) h.push_back({{"kind", x.kind}, {"point", jp(x.p)}, {"ref", x.ref}});
         return {{"hits", h}};
     }
     if (op == "guide") {
@@ -597,6 +637,12 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     auto soft = [&](Con t, Ref a, Ref b = {}, Ref k = {}) {
         Sketch q = s; q.addConstraint(t, a, b, k); SolveResult r = q.solve(v);
         if (r.ok && r.redundant.size() <= oldRedundant) { s = q; now = r; }
+    };
+    auto lockProjected = [&](const Geometry& g) {
+        if (g.type == Geo::Circle) { s.addConstraint(Con::Lock, {g.id, Center}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
+        else if (g.type == Geo::Spline) for (size_t i = 0; i < g.pts.size(); ++i) s.addConstraint(Con::Lock, {g.id, Knot + (int)i});
+        else if (g.type == Geo::Arc) { s.addConstraint(Con::Lock, {g.id, Start}); s.addConstraint(Con::Lock, {g.id, End}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
+        else { s.addConstraint(Con::Lock, {g.id, Start}); if (g.type == Geo::Line) s.addConstraint(Con::Lock, {g.id, End}); }
     };
     if (op == "add") {
         std::string kind = text(c, "kind"); std::vector<V2> P; if (c.contains("points")) for (auto& q : c["points"]) P.push_back(pt(q));
@@ -632,6 +678,21 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         for (size_t i = 0; i < P.size() && i < R.size(); ++i) {
             if (!R[i].is_object() || !at[i].geo) continue;
             Ref r{num(R[i], "geo"), num(R[i], "pos")}; int k = num(R[i], "kind"), g2 = num(R[i], "geo2");
+            if (!r.geo && num(R[i], "body") > 0 && num(R[i], "edge") > 0) {
+                int bid = num(R[i], "body"), ei = num(R[i], "edge");
+                auto res = result(); if (!res->planes.count(active_)) res = wait();
+                auto it = res->bodies.find(bid);
+                if (it != res->bodies.end() && res->planes.count(active_)) {
+                    int reused = 0;
+                    for (auto& g : s.geos) if (g.extBody == bid && findEdge(it->second.shape, g.ext) == ei) { reused = g.id; break; }
+                    if (reused) r.geo = reused;
+                    else {
+                        Geometry g = projectEdge(it->second.shape, ei, res->planes.at(active_));
+                        g.id = s.nextId++; g.construction = true; g.extBody = bid; g.ext = edgeSig(it->second.shape, ei);
+                        s.geos.push_back(g); lockProjected(g); r.geo = g.id;
+                    }
+                }
+            }
             if (!r.geo || (r.geo > 0 && !s.geo(r.geo))) continue;
             const Geometry* target = r.geo > 0 ? s.geo(r.geo) : nullptr;
             if (at[i].pos == Edge) { if (r.pos != Edge) soft(Con::PointOnObject, r, at[i]); else if (k == SnapTangent || k == SnapQuadrant) soft(Con::Tangent, r, at[i]); continue; }
@@ -665,11 +726,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
         std::vector<int> made;
         for (int e : ints(c, "edges")) { Geometry g = projectEdge(it->second.shape, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(it->second.shape, e); s.geos.push_back(g); made.push_back(g.id);
-            // A projected edge must not move.
-            if (g.type == Geo::Circle) { s.addConstraint(Con::Lock, {g.id, Center}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
-            else if (g.type == Geo::Spline) for (size_t i = 0; i < g.pts.size(); ++i) s.addConstraint(Con::Lock, {g.id, Knot + (int)i});
-            else if (g.type == Geo::Arc) { s.addConstraint(Con::Lock, {g.id, Start}); s.addConstraint(Con::Lock, {g.id, End}); char b[40]; std::snprintf(b, sizeof b, "%.12g", g.v[2]); s.addConstraint(Con::Radius, {g.id, Edge}, {}, {}, b); }
-            else { s.addConstraint(Con::Lock, {g.id, Start}); if (g.type == Geo::Line) s.addConstraint(Con::Lock, {g.id, End}); } }
+            lockProjected(g); }
         if (made.empty()) bad("Select one edge or more"); out["ids"] = made;
     }
     else if (op == "constrain") {

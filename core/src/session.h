@@ -81,6 +81,9 @@ private:
     struct Shown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; std::shared_ptr<const json> out; std::shared_ptr<const Sketch> tested; };
     std::map<int, Solved> solve_;
     std::map<int, Shown> shown_;
+    // Cached projection of solid edges for sketch.snap with solid=true.
+    struct SolidSnap { uint64_t serial = 0; int sketch = 0; Sketch projected; std::vector<std::pair<int, int>> src; };
+    SolidSnap solidSnap_;
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;
