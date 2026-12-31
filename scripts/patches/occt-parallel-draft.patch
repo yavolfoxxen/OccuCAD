@@ -1,0 +1,15 @@
+diff --git a/src/Draft/Draft_Modification_1.cxx b/src/Draft/Draft_Modification_1.cxx
+index 8b02ac63..8420c381 100644
+--- a/src/Draft/Draft_Modification_1.cxx
++++ b/src/Draft/Draft_Modification_1.cxx
+@@ -1515,7 +1515,9 @@ void Draft_Modification::Perform()
+       {
+         Extrema_ExtCS extr(AC, AS, Precision::PConfusion(), Precision::PConfusion());
+ 
+-        if (!extr.IsDone() || extr.NbExt() == 0)
++        // Changed by the OccuCAD contributors on 2026-12-31: a curve that is parallel to the surface gives a distance, but
++        // no point. extr.Points() then stopped the program.
++        if (!extr.IsDone() || extr.IsParallel() || extr.NbExt() == 0)
+         {
+           errStat  = Draft_VertexRecomputation;
+           badShape = TVV;
