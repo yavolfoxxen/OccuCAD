@@ -20,6 +20,7 @@ const LIST := {
 	"scan_invert": {"label": "Invert selection", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,7, 7,1], ["d", 5.4,5.4]]},
 	"scan_clear": {"label": "Clear selection", "icon": [["c", 4,4,3.2], ["l", 2.6,2.6, 5.4,5.4], ["l", 5.4,2.6, 2.6,5.4]]},
 	"scan_plane": {"label": "Fit plane", "icon": [["l", 0.8,4.4, 4,2.4, 7.2,4.4, 4,6.4, 0.8,4.4], ["d", 3,4.2], ["d", 5,4.6]]},
+	"scan_solid": {"label": "Make solid", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4], ["d", 4,2.6]]},
 	"scan_sketch": {"label": "Sketch on plane", "icon": [["l", 0.8,5.4, 4,3.6, 7.2,5.4, 4,7.2, 0.8,5.4], ["l", 3.4,5.2, 6.4,1.4], ["d", 3.2,5.4]]},
 	"scan_cylinder": {"label": "Fit cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2], ["d", 4,5]]},
 	"scan_ball": {"label": "Fit sphere", "icon": [["c", 4,4,3.2], ["d", 2.4,3], ["d", 5.4,3.4], ["d", 4,6]]},
@@ -33,6 +34,7 @@ const LIST := {
 	"scan_compare": {"label": "Compare with part", "icon": [["l", 1,6.6, 1,3, 4,1.4, 7,3, 7,6.6, 1,6.6], ["d", 1.8,2], ["d", 4,0.6], ["d", 6.2,2], ["d", 4,4.4]]},
 	"scan_range": {"label": "Color range", "icon": [["l", 0.8,3, 7.2,3, 7.2,5, 0.8,5, 0.8,3], ["l", 2.4,3, 2.4,5], ["l", 4,2.2, 4,5.8], ["l", 5.6,3, 5.6,5]]},
 	"scan_area": {"label": "Open area", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 3.4,2.4, 5.8,2.4, 5.8,4.8, 3.4,4.8, 3.4,2.4], ["d", 4.2,3.2], ["d", 5,3.2], ["d", 4.2,4], ["d", 5,4], ["d", 2,6]]},
+	"scan_mark": {"label": "Largest difference", "icon": [["l", 0.8,6.4, 2.6,6, 4,2.6, 5.4,6, 7.2,6.4], ["c", 4,2.6,1.6], ["d", 4,2.6]]},
 	"scan_save": {"label": "Save scan", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"scan_close": {"label": "Close scan", "icon": [["l", 1,1, 1,7, 4.4,7], ["l", 1,1, 4.4,1], ["l", 3,4, 7,4], ["l", 5.6,2.6, 7,4, 5.6,5.4]]},
 }
@@ -40,18 +42,18 @@ const WHEEL_SCAN := [
 	"scan_sphere",
 	["Clean", "scan_clean", ["scan_clean", "scan_groups", "scan_outliers", "scan_table", "scan_thin", "scan_smooth"]],
 	"scan_keep",
-	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_variable", "scan_compare", "scan_range", "scan_sketch"]],
+	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_variable", "scan_compare", "scan_range", "scan_sketch", "scan_solid"]],
 	["Scan", "scan_save", ["scan_save", "scan_level", "scan_front", "scan_zero", "scan_scale", "scan_unit", "scan_area", "scan_close"]],
 	"scan_cut",
 	"scan_delete",
-	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground"]],
+	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground", "scan_mark"]],
 ]
 ## More words that a user can say in the scan mode.
 const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
 	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
-	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range",
+	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range", "show largest difference": "scan_mark", "next difference": "scan_mark",
 	"area": "scan_area", "load area": "scan_area", "show all points": "scan_area", "full file": "scan_area",
-	"sketch": "scan_sketch", "new sketch": "scan_sketch",
+	"solid": "scan_solid", "make a solid": "scan_solid", "sketch": "scan_sketch", "new sketch": "scan_sketch",
 	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
 const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
 	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan", "front": "Turn the scan", "compare": "Compare the scan with the part"}
@@ -60,6 +62,9 @@ const C_ADD := Color("ffb22e")
 const C_REMOVE := Color("6db6ff")
 const C_SLICE := Color(0.62, 0.45, 0.2)   # Darker than the lines of the sketch
 const MOST := 6000             # Largest number of points near a sketch.
+const SIDES := ["outside", "inside"]
+const SHAPES := {"scan_plane": "plane", "scan_cylinder": "cylinder", "scan_ball": "sphere"}
+const CUT_STRAIGHT := 5.0      # The same for the cut plane, which the hand holds.
 const STRAIGHT := 0.5          # A plane with a smaller angle to a main plane, in degrees, becomes parallel to it.
 
 var ui: Node
@@ -77,6 +82,7 @@ var can_undo := false
 var shown := false             # The scan stays visible with the part.
 var near := PackedVector2Array()   # Points near the plane of the open sketch, on that plane. The sequence follows x.
 var can_redo := false
+var live := false              # The scan has the colors of the comparison, also while the user changes the part.
 var extensions: PackedStringArray = []
 
 var _stroke := false
@@ -87,7 +93,17 @@ var _slow_from: Variant = null # Position of the hand at the start of the slow m
 var _from: Variant = null      # First corner of the box, or first point of a distance
 var _helper: MeshInstance3D    # Box, plane, cylinder or ball
 var _fit := {}
+var _at: Variant = null        # The point of the surface that gave the shape, or null: the selection gave it.
 var _diff := {}                # The result of the last comparison with the part
+var _solids: Array = []        # The meshes of the last comparison
+var _solids_t := 0             # Time of their last change
+var _lent := false             # The scan is visible with the part only because of its colors.
+var _old := false              # The part is different now. The app must do the comparison again.
+var _auto := false             # The app does the comparison again now. The user can continue to work.
+var _range := 0.0              # The distance with the full color
+var _extent := 100.0           # Size of the scan
+var _marks: Array[Dictionary] = []   # The largest difference outside and inside: {label, dot}
+var _mark := 1                 # The mark that the view shows
 var _before := {}              # The scan before the load that operates now: {file, saved, active, shown}
 var _slice: MeshInstance3D     # The points in `near`
 var _slice_for: Variant = null # Plane of `near`, or null
@@ -118,6 +134,24 @@ func setup() -> void:
 	_helper.material_override = m
 	_helper.visible = false
 	node.add_child(_helper)
+	for c: Color in [Color("ff7ae6"), Color("8a9dff")]:   # The colors of points outside and inside, but lighter
+		var l := Label3D.new()
+		l.font_size = 34
+		l.pixel_size = 0.0004
+		l.outline_size = 16
+		l.no_depth_test = true
+		l.render_priority = 20
+		l.outline_render_priority = 19
+		l.modulate = c
+		l.visible = false
+		node.add_child(l)
+		var dot := MeshInstance3D.new()
+		dot.mesh = SphereMesh.new()
+		dot.material_override = U.flat_material(true, 18)
+		(dot.material_override as StandardMaterial3D).albedo_color = c
+		dot.visible = false
+		node.add_child(dot)
+		_marks.append({"label": l, "dot": dot})
 	_slice = MeshInstance3D.new()
 	var p := StandardMaterial3D.new()
 	p.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -184,6 +218,7 @@ func attach(path: String, from: Dictionary) -> void:
 		file = path
 		saved = ""
 		shown = true
+		_lent = false
 		_quiet = true
 		_forget()
 
@@ -198,7 +233,7 @@ func link() -> Dictionary:
 
 ## True if there are points that the user can show again.
 func loaded() -> bool:
-	return node != null and file != "" and not state.get("busy", false) and int(state.get("alive", 0)) > 0
+	return node != null and file != "" and (_auto or not state.get("busy", false)) and int(state.get("alive", 0)) > 0
 
 func _forget() -> void:
 	near.clear()
@@ -214,9 +249,11 @@ func show_with(sketch: Node3D) -> void:
 	var on := shown and loaded()
 	node.visible = on and sketch == null
 	_slice.visible = on and sketch != null
+	_follow(on, sketch != null)
+	_show_marks(on and sketch == null)
 	if not _slice.visible:
 		return
-	if _slice_for == sketch.transform:
+	if _slice_for == sketch.transform or state.get("busy", false):
 		return
 	_forget()
 	_slice_for = sketch.transform
@@ -233,6 +270,62 @@ func show_with(sketch: Node3D) -> void:
 		a[Mesh.ARRAY_VERTEX] = all
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_POINTS, a)
 	_slice.mesh = m
+
+## Does the comparison again after a change of the part. It waits until the part does not change, and the display continues.
+func _follow(on: bool, sketch: bool) -> void:
+	if not live or not on:
+		return
+	var now: Array = ui.part.bodies.values().map(func(b: Dictionary) -> Variant: return b["mesh"])
+	if now != _solids:
+		_solids = now
+		_solids_t = Time.get_ticks_msec()
+		_old = true
+	if _auto and (_old or sketch):   # The result has no use now, or the sketch needs the points.
+		_old = true
+		node.call("exec", {"cmd": "cancel"})
+	if not _old or sketch or state.get("busy", false) or Time.get_ticks_msec() - _solids_t < 300:
+		return
+	_old = false
+	var f := _faces()
+	if f.is_empty():
+		node.call("exec", {"cmd": "compare.off"})
+		_diff = {}
+	else:   # Two threads. The other processors stay free for the display.
+		_auto = node.call("exec", {"cmd": "compare", "faces": f, "range": _range, "threads": 2}).get("ok", false)
+	_read()
+
+## True if the user must see the points in the solids.
+func colored() -> bool:
+	return live and shown and not active and loaded()
+
+func _marked(i: int) -> bool:
+	return live and not _old and not _auto and absf(_diff.get(SIDES[i], 0.0)) > 1e-4 and (_diff[SIDES[i]] > 0.0) == (i == 0)
+
+## The marks have the same size at each distance.
+func _show_marks(on: bool) -> void:
+	for i in _marks.size():
+		var l: Label3D = _marks[i]["label"]
+		var dot: MeshInstance3D = _marks[i]["dot"]
+		l.visible = on and _marked(i)
+		dot.visible = l.visible
+		if not l.visible:
+			continue
+		l.text = "%s %s" % [_length(absf(_diff[SIDES[i]])), SIDES[i]]
+		var at: Vector3 = node.to_global(_diff[SIDES[i] + "_at"])
+		var d: float = maxf(0.05, ui.eye().distance_to(at)) / 0.6
+		var b := U.facing(at, ui.eye())
+		dot.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.006 * d), at)
+		l.global_transform = Transform3D(b.scaled(Vector3.ONE * d), at + b.y * 0.016 * d)
+
+## Moves the view to the largest difference outside, then to the largest difference inside.
+func _next_mark() -> void:
+	for i in [1 - _mark, _mark]:
+		if _marked(i):
+			_mark = i
+			var v := absf(_diff[SIDES[i]])
+			ui.view.fit(_diff[SIDES[i] + "_at"], clampf(v * 8.0, _extent * 0.1, maxf(_extent * 0.1, _extent)), ui.head)
+			ui.toast("Largest difference %s: %s." % [SIDES[i], _length(v)])
+			return
 
 ## Box around the points near the open sketch.
 func near_box() -> Rect2:
@@ -289,41 +382,134 @@ static func usual(v: float, error: float) -> float:
 			return q
 	return snappedf(v / k, 0.001 if U.inches else 0.01) * k
 
-## Makes a sketch on the plane that the user found. The scan stays visible with the part.
-func _sketch() -> void:
-	if _fit.get("shape", "") != "plane":
-		ui.toast("Select Fit plane first.", true)
-		return
-	var o: Vector3 = _fit["point"]
-	var n: Vector3 = (_fit["direction"] as Vector3).normalized()
+## A direction that is almost a main axis becomes this axis. The error of the scan must not turn the sketch.
+static func _straight(n: Vector3, angle: float) -> Vector3:
 	for axis: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
-		if absf(n.dot(axis)) > cos(deg_to_rad(STRAIGHT)):   # The error of the scan must not turn the sketch.
-			n = axis
+		if absf(n.dot(axis)) > cos(deg_to_rad(angle)):
+			return axis * signf(n.dot(axis))
+	return n.normalized()
+
+## Makes a sketch on the plane that the user found, or on the cut plane. On a cylinder, the sketch is at a right angle to the axis,
+## with a circle. On a sphere, it is horizontal, with a point at the center. The scan stays visible with the part.
+func _sketch() -> void:
+	match _fit.get("shape", "cut" if state.get("clip", false) else ""):
+		"plane":
+			_open_sketch(_fit["point"], _fit["direction"])
+		"cut":
+			_open_sketch(state["clip_point"], state["clip_normal"])
+		"cylinder":
+			_ask_size("Diameter", _fit["radius"] * 2.0, _error(), func(e: String) -> void: _open_sketch(_near_end(), _fit["direction"], _near_end(), e))
+		"sphere":
+			_open_sketch(_fit["point"], Vector3.BACK, _fit["point"])
+		_:
+			ui.toast("Select Fit plane first, or set the cut plane.", true)
+
+## Makes a solid cylinder or a solid sphere from the shape that the user found.
+func _solid() -> void:
+	if not _fit.get("shape", "") in ["cylinder", "sphere"]:
+		ui.toast("Find a cylinder or a sphere first.", true)
+		return
+	_ask_size("Diameter", _fit["radius"] * 2.0, _error(), func(e: String) -> void:
+		if _fit["shape"] == "cylinder":
+			_ask_size("Length", _fit["length"], maxf(_error(), float(state.get("spacing", 0.0)) * 2.0), func(l: String) -> void: _open_sketch(_near_end(), _fit["direction"], _near_end(), e, l))
+			return
+		var at: Vector3 = _fit["point"]
+		_to_part()
+		var r: Dictionary = ui.exec({"cmd": "feature.add", "type": "sphere", "radius": "(%s) / 2" % e, "at": [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)], "op": "new"})
+		ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
+		if r.get("ok", false):
+			ui.toast("The sphere is a new solid. To add it or to cut with it, open its table in the history."))
+
+## The usual error of the shape, and not less than 0.3 percent of its size.
+func _error() -> float:
+	return maxf(2.0 * _fit["rms"], _fit["radius"] * 0.006)
+
+## Asks for a size and proposes the nearest usual value. The user can type an expression or a variable.
+func _ask_size(title: String, v: float, error: float, done: Callable) -> void:
+	ui.ask(title, U.expr(usual(v, error)), func(e: String) -> void:
+		if float(ui.cad.exec({"cmd": "eval", "expr": e}).get("value", 0.0)) > 0.0:
+			done.call(e)
+		else:
+			ui.toast("The value must be more than 0.", true))
+
+## The end of the cylinder that is nearest to the user.
+func _near_end() -> Vector3:
+	var half: Vector3 = (_fit["direction"] as Vector3).normalized() * _fit["length"] * 0.5
+	var a: Vector3 = _fit["point"] + half
+	var b: Vector3 = _fit["point"] - half
+	var eye: Vector3 = node.to_local(ui.eye())
+	return a if a.distance_to(eye) < b.distance_to(eye) else b
+
+## Stops the scan mode and keeps the scan visible with the part. This starts a group of commands.
+func _to_part() -> void:
+	close()
+	shown = true
+	_lent = false
+	ui.exec({"cmd": "group.begin"})
+	ui.link_scan()
+
+## center: the position of a circle with this diameter, or of a point if there is no diameter. length: also make a solid cylinder that goes away from the user.
+func _open_sketch(o: Vector3, n: Vector3, center: Variant = null, diameter := "", length := "") -> void:
+	n = _straight(n, STRAIGHT)
 	if n.dot(node.to_local(ui.eye()) - o) < 0.0:   # The front of the sketch points to the user.
 		n = -n
 	var x := Vector3.BACK.cross(n)   # Horizontal
 	x = x.normalized() if x.length() > 0.01 else Vector3.RIGHT
 	var y := n.cross(x)
+	var main: bool = n.abs().is_equal_approx(n.abs().round())
+	if center != null and main:   # The position then has the same zero point as the part.
+		o = n * n.dot(o)
 	var points: Array = [o, o + x * 10.0, o + y * 10.0].map(func(p: Vector3) -> Array: return [p.x, p.y, p.z])
 	var why := " The scan has changes." if not _saved else " This area does not have its own file." if saved == "" else ""
-	close()
-	shown = true
-	ui.exec({"cmd": "group.begin"})
-	ui.link_scan()
+	_to_part()
 	var r: Dictionary = ui.exec({"cmd": "sketch.begin", "points": points})
-	ui.exec({"cmd": "group.end"})
-	if r.get("ok", false):
-		show_with(ui.sketch.view)
-		ui.fit()
-		ui.toast("The points of the scan near the sketch are visible." + (why + " Save the scan, so that the part can open it again." if why != "" else ""))
+	if r.get("ok", false) and center != null:
+		_place(Vector2((center - o).dot(x), (center - o).dot(y)), diameter)
+	if r.get("ok", false) and length != "":
+		var id: int = r["sketch"]
+		ui.exec({"cmd": "sketch.close"})
+		r = ui.exec({"cmd": "feature.add", "type": "pad", "sketch": id, "length": length, "reversed": true, "op": "new"})
+	ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
+	if not r.get("ok", false):
+		return
+	if length != "":
+		ui.toast("The cylinder is a new solid.")
+		return
+	show_with(ui.sketch.view)
+	ui.fit()
+	ui.toast("The points of the scan near the sketch are visible." + (why + " Save the scan, so that the part can open it again." if why != "" else ""))
+
+## Puts a circle or a point in the open sketch. Two dimensions give its position, so the user can change them to exact values.
+func _place(p: Vector2, diameter: String) -> void:
+	p = p.snapped(Vector2(0.01, 0.01))
+	var cmd := {"cmd": "sketch.add", "kind": "point", "points": [p]}
+	if diameter != "":
+		cmd.merge({"kind": "circle", "radius": float(ui.cad.exec({"cmd": "eval", "expr": diameter}).get("value", 10.0)) * 0.5}, true)
+	var ids: Array = ui.exec(cmd).get("ids", [])
+	if ids.is_empty():
+		return
+	var at := {"geo": int(ids[0]), "pos": 3 if diameter != "" else 1}
+	var zero := {"geo": -1, "pos": 1}
+	for i in 2:
+		if absf(p[i]) < 0.005:   # On the axis
+			ui.exec({"cmd": "sketch.constrain", "type": "point_on", "a": at, "b": {"geo": -2 if i == 0 else -1, "pos": 0}})
+		else:   # The core measures from a to b.
+			ui.exec({"cmd": "sketch.constrain", "type": "distance_x" if i == 0 else "distance_y", "a": zero if p[i] > 0.0 else at, "b": at if p[i] > 0.0 else zero, "expr": U.num(absf(p[i]), 2)})
+	if diameter != "":
+		ui.exec({"cmd": "sketch.constrain", "type": "diameter", "a": {"geo": int(ids[0]), "pos": 0}, "expr": diameter})
 
 func close() -> void:
 	if state.get("busy", false):
 		node.call("exec", {"cmd": "cancel"})
-	elif state.get("compared", false):   # The part can change now.
-		node.call("exec", {"cmd": "compare.off"})
-		_read()
+	elif live:
+		_lent = _lent or not shown
+		shown = true
+		ui.toast("The colors stay with the part. To hide the scan, open the history.")
+	elif _lent:
+		_lent = false
+		shown = false
 	active = false
+	_show_marks(false)
 	_forget()
 	_end_stroke()
 	_reset()
@@ -374,8 +560,10 @@ func _exec(cmd: Dictionary) -> Dictionary:
 	return r
 
 func _read() -> void:
-	state = node.call("get_state")
+	state.merge(node.call("get_state"), true)   # During a slow command, the other data stay.
 	if not state.get("busy", false):
+		if active and not state["compared"]:   # The user moved the scan.
+			live = false
 		can_undo = state["can_undo"]
 		can_redo = state["can_redo"]
 
@@ -390,14 +578,18 @@ func can(id: String) -> bool:
 			return state.get("compared", false) or not ui.part.bodies.is_empty()
 		"scan_range":
 			return state.get("compared", false)
+		"scan_mark":
+			return _marked(0) or _marked(1)
 		"scan_ground":
 			return state.get("has_classes", false)
 		"scan_variable":
 			return _fit.get("radius", 0.0) > 0.0
 		"scan_sketch":
-			return _fit.get("shape", "") == "plane"
+			return not _fit.is_empty() or state.get("clip", false)
 		"scan_area":
 			return int(state.get("step", 1)) > 1 or state.get("area", false)
+		"scan_solid":
+			return _fit.get("shape", "") in ["cylinder", "sphere"]
 		"scan_zero":
 			return n > 0 or _fit.get("shape", "plane") != "plane"
 	return LIST.has(id)
@@ -409,7 +601,8 @@ func action(id: String) -> void:
 		return
 	if not id in ["scan_close", "scan_area"]:
 		_sure = false
-	if not id in ["scan_variable", "scan_sketch", "scan_zero"]:
+	var at: Variant = _at if _fit.get("shape", "") == "plane" else null
+	if not id in ["scan_variable", "scan_sketch", "scan_solid", "scan_zero", "scan_mark"]:
 		_fit = {}
 		_helper.visible = false
 	match id:
@@ -458,27 +651,32 @@ func action(id: String) -> void:
 			_exec({"cmd": "select.clear"})
 		"scan_ground":
 			_exec({"cmd": "select.class", "classes": [2]})
-		"scan_plane":
-			_exec({"cmd": "fit", "shape": "plane"})
-		"scan_cylinder":
-			_exec({"cmd": "fit", "shape": "cylinder"})
-		"scan_ball":
-			_exec({"cmd": "fit", "shape": "sphere"})
+		"scan_plane", "scan_cylinder", "scan_ball":
+			if int(state.get("selected", 0)) > 0:
+				_find_shape(id)
+			else:   # The user points to the surface.
+				tool = id
+				_from = null
 		"scan_sketch":
 			_sketch()
-		"scan_level":
-			_exec({"cmd": "level"})
-		"scan_front":
-			_exec({"cmd": "front"})
+		"scan_solid":
+			_solid()
+		"scan_level", "scan_front":
+			_exec({"cmd": id.trim_prefix("scan_")}.merged({"point": at} if at != null else {}))
 		"scan_zero":
 			_zero()
 		"scan_compare":
 			if state.get("compared", false):
+				live = false
 				_exec({"cmd": "compare.off"})
 			else:
 				_compare()
 		"scan_range":
-			_ask("Difference with the full color", _text(float(state["range"])), func(v: float) -> void: _exec({"cmd": "compare.range", "range": v}))
+			_ask("Difference with the full color", _text(float(state["range"])), func(v: float) -> void:
+				if _exec({"cmd": "compare.range", "range": v}).get("ok", false):
+					_range = v)
+		"scan_mark":
+			_next_mark()
 		"scan_unit":
 			var u: String = UNITS[(UNITS.find(state.get("unit", "mm")) + 1) % UNITS.size()]
 			if _exec({"cmd": "unit", "unit": u}).get("ok", false):
@@ -499,6 +697,13 @@ func action(id: String) -> void:
 				_sure = false
 				close()
 
+## Finds a shape. at: a point on its surface. null: use the selection, or all points.
+func _find_shape(id: String, at: Variant = null) -> void:
+	_fit = {}
+	_helper.visible = false
+	_at = at
+	_exec({"cmd": "fit", "shape": SHAPES[id]}.merged({"point": at} if at != null else {}))
+
 ## Moves the center of the shape that the user found, or of the selection, to X = 0 and Y = 0. The height stays.
 func _zero() -> void:
 	var c: Vector3
@@ -517,14 +722,20 @@ func _zero() -> void:
 
 ## Colors the points by their distance from the solids of the part.
 func _compare() -> void:
+	var faces := _faces()
+	if faces.is_empty():
+		ui.toast("Make a solid first. Then compare it with the scan.", true)
+		return
+	_solids = ui.part.bodies.values().map(func(b: Dictionary) -> Variant: return b["mesh"])
+	_old = false
+	_exec({"cmd": "compare", "faces": faces})
+
+func _faces() -> PackedVector3Array:
 	var faces := PackedVector3Array()
 	for b: Dictionary in ui.part.bodies.values():
 		if b.get("solid", false):
 			faces.append_array((b["mesh"] as Mesh).get_faces())
-	if faces.is_empty():
-		ui.toast("Make a solid first. Then compare it with the scan.", true)
-		return
-	_exec({"cmd": "compare", "faces": faces})
+	return faces
 
 ## Never changes the original file: part.ply, part_clean.ply, part_clean_2.ply
 func _free_name() -> String:
@@ -557,7 +768,12 @@ func _ask(title: String, value: String, done: Callable, unit: String = "mm") -> 
 			ui.toast("The value must be more than 0.", true), unit)
 
 func _on_finished(cmd: String, r: Dictionary) -> void:
+	var again := _auto and cmd == "compare"
+	_auto = false
 	_read()
+	if again:   # The user does other work. A result that is too old or an error gives no message.
+		_diff = r if r.get("ok", false) else {}
+		return
 	if not r.get("ok", false):
 		ui.toast(str(r.get("error", "")), true)
 		ui.tick(0.9, 0.12)
@@ -573,6 +789,8 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 	match cmd:
 		"load":
 			_saved = true
+			live = false
+			_diff = {}
 			saved = "" if r.get("area", false) else file
 			if _quiet:
 				_quiet = false
@@ -608,6 +826,10 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 			_show_fit(r)
 		"compare":
 			_diff = r
+			_range = r["range"]
+			_extent = maxf(1.0, bounds().get_longest_axis_size())
+			_mark = 1
+			live = true
 			ui.toast("Usual difference: %s. Largest: %s outside, %s inside." % [_length(r["usual"]), _length(maxf(0.0, r["outside"])), _length(maxf(0.0, -float(r["inside"])))])
 
 func _show_fit(r: Dictionary) -> void:
@@ -644,6 +866,8 @@ func _fit_view() -> void:
 func update(main: Variant, free: bool, dt: float) -> void:
 	if not active or node == null:
 		return
+	_follow(not _stroke, false)   # A variable can change the part.
+	_show_marks(true)
 	if state.get("busy", false):
 		state["progress"] = node.call("get_state")["progress"]
 		free = false
@@ -681,6 +905,11 @@ func update(main: Variant, free: bool, dt: float) -> void:
 				var hit: Variant = _pick(o, d)
 				if hit != null:
 					_exec({"cmd": "select.grow", "point": hit})
+		"scan_plane", "scan_cylinder", "scan_ball":
+			if free and main.trigger_down:
+				var hit: Variant = _pick(o, d)
+				if hit != null:
+					_find_shape(tool, hit)
 		"scan_scale":
 			if free and main.trigger_down:
 				_distance(_pick(o, d))
@@ -754,7 +983,7 @@ func _cut(main: Variant, free: bool, o: Vector3, d: Vector3) -> void:
 	if state.get("busy", false):
 		return
 	var inv := node.global_transform.affine_inverse()
-	node.call("exec", {"cmd": "clip", "on": true, "point": inv * (o + d * reach), "normal": (inv.basis * -d).normalized()})
+	node.call("exec", {"cmd": "clip", "on": true, "point": inv * (o + d * reach), "normal": _straight(inv.basis * -d, CUT_STRAIGHT)})
 	if free and main.trigger_down:
 		tool = "scan_sphere"
 		_read()
@@ -798,8 +1027,10 @@ func _info(tip: Vector3) -> void:
 		t = "Second point"
 	ui.show_info(tip if t != "" else null, t, "")
 
-## Push of the thumbstick: type the size of the sphere.
+## Push of the thumbstick: type the size of the sphere, or find a shape in all points.
 func next() -> void:
+	if SHAPES.has(tool) and not state.get("busy", false):
+		_find_shape(tool)
 	if tool == "scan_sphere" and not state.get("busy", false):
 		var mm: float = 1.0 / node.global_basis.x.length()
 		_ask("Radius of the sphere", _text(radius * mm), func(v: float) -> void:
@@ -842,6 +1073,8 @@ func prompt() -> String:
 			_:
 				return "Sphere. Diameter %s. %s" % [_length(_fit["radius"] * 2.0), e]
 	match tool:
+		"scan_plane", "scan_cylinder", "scan_ball":
+			return "Point to the surface of the %s. Pull the trigger. To use all points, push the thumbstick in." % {"scan_plane": "plane", "scan_cylinder": "cylinder or the hole", "scan_ball": "sphere"}[tool]
 		"scan_box":
 			return "Hold the trigger at one corner. Move to the opposite corner. Release."
 		"scan_area":
@@ -865,12 +1098,14 @@ func suggestions() -> Array[String]:
 	if state.get("busy", false) or state.is_empty():
 		return out
 	if not _fit.is_empty():
-		out.append_array(["scan_variable", "scan_zero"] if _fit["shape"] != "plane" else ["scan_sketch", "scan_level", "scan_front"])
+		out.append_array(["scan_solid", "scan_sketch", "scan_variable", "scan_zero"] if _fit["shape"] != "plane" else ["scan_sketch", "scan_level", "scan_front"])
 	elif state.get("selected", 0) > 0:
 		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder", "scan_zero"])
 	else:
 		if state.get("compared", false):
-			out.append_array(["scan_compare", "scan_range"])
+			out.append_array(["scan_mark", "scan_range", "scan_compare"])
+		if state.get("clip", false):
+			out.append("scan_sketch")
 		out.append("scan_area")
 		out.append_array(["scan_clean", "scan_table", "scan_box", "scan_cut", "scan_level", "scan_save", "scan_close"])
 	return out.filter(func(t: String) -> bool: return can(t))

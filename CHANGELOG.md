@@ -22,9 +22,12 @@ The newest version is first. No version has had a test in a headset.
 - Export asks first if a feature has an error, and it can show this feature. The table shows the size of the part and the number of separate solids.
 - Export can make one file for the selected solid, or one file for each solid. The file names contain the names of the solids.
 - Correction: "Make variable" in the scan mode uses a new name for each measurement. Before, the second diameter could change the first variable, and thus the part.
+- "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
 - "Extend" makes a line or an arc in a sketch longer until it touches the next curve. The app shows the new part before the trigger. In "Trim", the thumbstick changes to "Extend".
 - "Line pattern" in a sketch makes copies in one direction. One dimension sets the distance, and it can use a variable. An older app cannot open a part with such a pattern.
 - "Copy" and "Turn" in a sketch copy or turn the selected elements. The sizes and the constraints between them stay. "Round pattern" is now also in the group "Copy" of the wheel "Change", in the same direction.
+- Scans: "Fit plane", "Fit cylinder" and "Fit sphere" find the shape below the pointer. A selection is not necessary.
+- Scans: "Make solid" makes a cylinder or a sphere from the shape. "Sketch on plane" also operates on a cylinder, a sphere and the cut plane.
 
 ## 0.6.0 (2026-12-31)
 

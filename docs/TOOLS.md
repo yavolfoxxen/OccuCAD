@@ -234,19 +234,21 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Keep only these | Deletes all visible points that are not selected. Hidden points do not change. | Keep only these | "keep only these", "keep", "keep selection" |
 | Invert selection | Selects the points that are not selected. | Select > Invert selection | "invert selection", "invert" |
 | Clear selection | Removes the selection. | Select > Clear selection | "clear selection", "select nothing" |
-| Fit plane | Finds a plane in the selection. It shows the angle. | Measure > Fit plane | "fit plane" |
-| Fit cylinder | Finds a cylinder in the selection. It shows the diameter and the length. | Measure > Fit cylinder | "fit cylinder" |
-| Fit sphere | Finds a sphere in the selection. It shows the diameter. | Measure > Fit sphere | "fit sphere" |
+| Fit plane | Finds a plane. Point to its surface and pull the trigger. If points are selected, the tool uses them immediately. To use all points, push the thumbstick in. It shows the angle. | Measure > Fit plane | "fit plane" |
+| Fit cylinder | Finds a cylinder. Point to its surface and pull the trigger. If points are selected, the tool uses them immediately. To use all points, push the thumbstick in. It shows the diameter and the length. | Measure > Fit cylinder | "fit cylinder" |
+| Fit sphere | Finds a sphere. Point to its surface and pull the trigger. If points are selected, the tool uses them immediately. To use all points, push the thumbstick in. It shows the diameter. | Measure > Fit sphere | "fit sphere" |
 | Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Scan > Set as bottom | "set as bottom", "bottom" |
 | Set as front | Turns the scan around Z, so that the selected surface points to the front. It is then parallel to a main plane. | Scan > Set as front | "set as front", "front", "turn to front" |
 | Set as zero | Moves the axis of a cylinder, the center of a sphere, or the center of the selection to X = 0 and Y = 0. | Scan > Set as zero | "set as zero", "zero", "set zero point" |
 | Set true size | Changes the size of the scan. Select two points and type their true distance. | Scan > Set true size | "set true size", "true size" |
 | Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Scan > Change unit | "change unit", "unit" |
 | Open area | For a file with more than 5 million points. Hold the trigger at one corner of an area, and release it at the opposite corner. The app then reads all points of this area. Select it again to go back to the full file. | Scan > Open area | "open area", "area", "load area", "show all points", "full file" |
-| Sketch on plane | Makes a sketch on the plane that "Fit plane" found. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
+| Make solid | Makes a solid from the cylinder or the sphere that the app found. The app proposes a usual size. | Measure > Make solid | "make solid", "solid", "make a solid" |
+| Sketch on plane | Makes a sketch on the plane that "Fit plane" found, or on the cut plane. A cylinder gives a sketch with a circle, and a sphere gives a sketch with a point. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
 | Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
 | Ground points | Selects the points that a survey marks as ground. | Select > Ground points | "ground points" |
 | Compare with part | Colors each point by its distance from the part. Green: on the surface. Yellow and pink: outside. Light and dark blue: inside. Select it again to show the normal colors. | Measure > Compare with part | "compare with part", "compare", "compare with solid", "show differences" |
+| Largest difference | Moves the view to the largest difference outside. Select it again for the largest difference inside. It also operates after "Close scan", while the colors are visible. | Select > Largest difference | "largest difference", "show largest difference", "next difference" |
 | Color range | Changes the distance that has the full color. | Measure > Color range | "color range", "colour range" |
 | Save scan | Saves the scan in a new file with `_clean` in its name. The original file does not change. | Scan > Save scan | "save scan", "save" |
 | Close scan | Closes the scan and shows the part. | Scan > Close scan | "close scan", "close", "finish", "done" |
