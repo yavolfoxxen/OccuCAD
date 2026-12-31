@@ -11,7 +11,7 @@ This module changes speech to numbers, variable names and commands. All the work
 5. The library compares the permitted phrase with the free phrase. If the difference is large, the module refuses the phrase.
 6. `src/phrases.cpp` changes the words to text for the CAD core.
 
-The library uses one worker thread with a low priority, so that the headset keeps its frame rate.
+The library uses one worker thread. ONNX Runtime uses two threads for the model (`threads`). All of them have a low priority, so that the headset keeps its frame rate.
 
 ## Interface
 
@@ -24,7 +24,7 @@ The library uses one worker thread with a low priority, so that the headset keep
 | `is_listening() -> bool` | True while the microphone is on. |
 | `set_variables(names: PackedStringArray)` | Gives the variable names that the user can say. The module does this automatically if `/root/Main/Cad` exists. |
 | `set_commands(phrases: Dictionary)` | Replaces the command list. Key: spoken phrase in lower case, without digits. Value: command id. |
-| `auto_stop: bool` | If true, a pause of 1.2 seconds stops the microphone. Set it to false if the user holds a button to speak. |
+| `auto_stop: bool` | If true, a pause of 1.2 seconds stops the microphone. Set it to false if the user holds a button to speak. The VR interface does not set it, so a pause stops the microphone there too. |
 | signal `partial(text)` | The words up to now. |
 | signal `result(mode, text, value)` | See the table below. |
 | signal `failed(reason)` | A text for the user. |
@@ -53,7 +53,7 @@ Show the result to the user before you use it. Short words can sound almost the 
 | "extrude ten millimeters" | id `pad`, expr `10 mm` |
 | "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
 
-`model/commands.txt` has the initial command list.
+`model/commands.txt` has the initial command list. In the app, the VR interface replaces it with the list in `app/vr/actions.gd`.
 A new name in a command must use the words in `nameWords()` in `src/phrases.cpp`. The `name` mode also accepts other words.
 
 ## Build

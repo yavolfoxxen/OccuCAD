@@ -1,0 +1,89 @@
+# The `.vrcad` file format
+
+A `.vrcad` file is one JSON object in UTF-8. The code is in `documentToJson` and `documentFromJson` in `core/src/session.cpp`.
+
+The file contains the steps to make the part. It does not contain solids, because the core calculates them again.
+
+## Top level
+
+| Key | Contents |
+|---|---|
+| `format` | Always `"vrcad"` |
+| `version` | `1` |
+| `vars` | Array of `[name, expr]` |
+| `features` | Array of features, in the sequence of the history |
+| `next` | The id for the next feature |
+
+## Feature
+
+| Key | Contents |
+|---|---|
+| `id` | Number. A body has the id of the feature that made it. |
+| `type` | A feature type from [INTERFACE.md](INTERFACE.md#feature-commands), or `sketch` |
+| `name` | Name for the user |
+| `off` | `true` if the user stopped the feature |
+| `p` | The fields of the feature. They are the same as in `feature.add`. |
+| `sketch` | Only for the type `sketch`. See below. |
+
+`p` can also contain data that the core adds:
+
+| Key in `p` | Contents |
+|---|---|
+| `edge_sigs` | The edges of a fillet or a chamfer. Each edge is `{"i": number, "n": number of edges in the body, "m": middle point, "l": length}`. |
+| `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |
+| `cap`, `cap_end` | The sketch is on an end of the pad `cap`. `cap_end` is `true` for the end in the direction of the normal. |
+
+## Sketch
+
+| Key | Contents |
+|---|---|
+| `geos` | Array of geometry |
+| `cons` | Array of constraints |
+| `next` | The id for the next geometry or constraint |
+
+### Geometry
+
+| Key | Contents |
+|---|---|
+| `id` | Number, 1 or more. In a constraint, 0 is no geometry, -1 is the X axis and -2 is the Y axis. |
+| `t` | Type. See the table below. |
+| `v` | Five numbers. See the table below. Unused numbers are 0. |
+| `c` | `true` for a guide line |
+| `p` | Only for a spline: the points `[x, y]` |
+| `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs` |
+
+| `t` | Type | `v` |
+|---|---|---|
+| 0 | point | x, y |
+| 1 | line | x1, y1, x2, y2 |
+| 2 | circle | center x, center y, radius |
+| 3 | arc | center x, center y, radius, start angle, end angle. Angles are in radians, counterclockwise. |
+| 4 | spline | Not used. See `p`. |
+
+### Constraint
+
+| Key | Contents |
+|---|---|
+| `id` | Number |
+| `t` | Type. See the table below. |
+| `r` | Six numbers: geometry and position of `a`, `b` and `c`. [INTERFACE.md](INTERFACE.md#the-vrcad-node) has the positions. |
+| `e` | The expression of a dimension, or an empty text |
+| `v` | The last value |
+
+| `t` | Type | `t` | Type |
+|---|---|---|---|
+| 0 | `coincident` | 8 | `symmetric` |
+| 1 | `point_on` | 9 | `distance` |
+| 2 | `horizontal` | 10 | `distance_x` |
+| 3 | `vertical` | 11 | `distance_y` |
+| 4 | `parallel` | 12 | `radius` |
+| 5 | `perpendicular` | 13 | `diameter` |
+| 6 | `tangent` | 14 | `angle` |
+| 7 | `equal` | 15 | `lock` |
+
+## Rules for changes
+
+1. Do not change the numbers in the `t` tables. Add new types at the end.
+2. If an old app cannot read the new file correctly, increase `version`. The app refuses a file with a higher version.
+3. The core must continue to read all older versions. Users have files on their headsets.
+4. Update this document in the same commit.
