@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Finds a face or an edge again after the model changed. docs/DESIGN.md explains the method.
 #include "kernel.h"
+#include <algorithm>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
@@ -133,6 +136,43 @@ bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i) {
         EdgeSig e = b.at(n); for (int k = 1; k <= a.count(); ++k) if (!a.skip(k) && sameGeometry(a.at(k), e)) return true;
     } catch (const Standard_Failure&) {}
     return false;
+}
+// The ends of an edge. A closed edge, for example a circle, has no ends. The seam of a cylinder is not an edge that the user sees.
+static std::vector<TopoDS_Vertex> ends(const TopoDS_Shape& s, const TopoDS_Edge& e) {
+    if (BRep_Tool::Degenerated(e)) return {};
+    for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) if (BRep_Tool::IsClosed(e, TopoDS::Face(f.Current()))) return {};
+    TopoDS_Vertex a, b; TopExp::Vertices(e, a, b); if (a.IsNull() || b.IsNull() || a.IsSame(b)) return {};
+    return {a, b};
+}
+Corner cornerNear(const TopoDS_Shape& s, Vec3 p) {
+    try {
+        TopTools_IndexedMapOfShape edges; TopExp::MapShapes(s, TopAbs_EDGE, edges);
+        TopTools_IndexedDataMapOfShapeListOfShape m; TopExp::MapShapesAndAncestors(s, TopAbs_VERTEX, TopAbs_EDGE, m);
+        std::vector<std::pair<double, int>> near; for (int i = 1; i <= m.Extent(); ++i) near.push_back({len(sub(v3(BRep_Tool::Pnt(TopoDS::Vertex(m.FindKey(i))).XYZ()), p)), i});
+        std::sort(near.begin(), near.end());
+        for (auto& [d, i] : near) {
+            std::vector<int> n;
+            for (TopTools_ListOfShape l = m(i); !l.IsEmpty(); l.RemoveFirst()) if (!ends(s, TopoDS::Edge(l.First())).empty()) if (int k = edges.FindIndex(l.First()); std::find(n.begin(), n.end(), k) == n.end()) n.push_back(k);
+            if (n.size() < 2) continue;
+            std::sort(n.begin(), n.end()); auto e = itemSigs(s, {n[0], n[1]}, false);
+            return {e[0], e[1], v3(BRep_Tool::Pnt(TopoDS::Vertex(m.FindKey(i))).XYZ())};
+        }
+    } catch (const Standard_Failure&) {}
+    throw KernelError{"This solid has no corner"};
+}
+bool findCorner(const TopoDS_Shape& s, Corner& c) {
+    std::vector<EdgeSig> e{c.a, c.b}; if (!findItems(s, e, false)) return false;
+    try {
+        TopTools_IndexedMapOfShape edges; TopExp::MapShapes(s, TopAbs_EDGE, edges);
+        double low = 1e300; Vec3 at;   // Two edges can have two common ends, for example a half circle and its line.
+        for (auto& u : ends(s, TopoDS::Edge(edges(e[0].index)))) for (auto& w : ends(s, TopoDS::Edge(edges(e[1].index)))) if (u.IsSame(w)) { Vec3 q = v3(BRep_Tool::Pnt(u).XYZ()); if (double d = len(sub(q, c.p)); d < low) { low = d; at = q; } }
+        if (low == 1e300) return false;
+        c = {e[0], e[1], at}; return true;
+    } catch (const Standard_Failure&) { return false; }
+}
+Geometry projectCorner(const Corner& c, const gp_Ax3& ax) {
+    gp_Vec v(ax.Location(), gp_Pnt(c.p.x, c.p.y, c.p.z)); Geometry g; g.type = Geo::Point; g.corner = c;
+    g.v[0] = v.Dot(gp_Vec(ax.XDirection())); g.v[1] = v.Dot(gp_Vec(ax.YDirection())); g.v[2] = g.v[0]; g.v[3] = g.v[1]; return g;
 }
 Vec3 edgeOut(const TopoDS_Shape& s, int edge) {
     try {

@@ -51,6 +51,8 @@ struct Result {
 class Evaluator {
 public:
     Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0, int view = 0);   // view: show the bodies before this feature
+    // Calculates one feature again with other sizes. It gives the solids after the feature. Not for a feature that repeats another feature.
+    static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes);
 private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; };
     struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::string error; json now = json::object(); };
@@ -109,6 +111,7 @@ private:
     void resolveSketches();
     void checkFeature(const Feature& f);
     json inputs(int feature);
+    json faceHandle(int body, int face);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars();
 };

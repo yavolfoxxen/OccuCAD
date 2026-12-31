@@ -6,6 +6,14 @@ The newest version is first. No version has had a test in a headset.
 
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
 - Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
+- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
+- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
+- Core: a corner of the solid can be a point in a sketch. The point follows the solid.
+- Core: a sketch plane can have an angle, or go through three points.
+- Core: pull a face to change the size, the dimension or the variable that controls it. The interface does not have it yet.
+- Core: helix, for example for a spring, and thread on a cylinder or in a hole. The interface does not have them yet.
+- Core: draft tilts the faces of a solid, for example for a mold. The interface does not have it yet.
+- Core: pattern along a path. The interface does not have it yet.
 
 ## 0.4.0 (2026-12-31)
 ## Not released

@@ -1134,7 +1134,7 @@ bool Sketch::updateExternal(int id, const Geometry& now, const EdgeSig& sig) {
     for (size_t i = 0; i < now.pts.size(); ++i) change = std::max(change, dist(g->pts[i], now.pts[i]));
     if (change < 1e-7) return false;
     for (int i = 0; i < 5; ++i) g->v[i] = now.v[i];
-    g->pts = now.pts; g->ext = sig;
+    g->pts = now.pts; g->ext = sig; g->corner = now.corner;
     for (auto& c : cons) if (c.a.geo == id && c.type == Con::Radius && !c.b.geo) { char b[40]; std::snprintf(b, sizeof b, "%.12g", now.v[2]); c.expr = b; }
     return true;
 }
