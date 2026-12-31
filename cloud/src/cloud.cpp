@@ -355,7 +355,11 @@ void Cloud::place(const Affine& a) {
     for (V3& p : pos) p = a(p).f();
     for (size_t b = 0; b < blocks.size(); ++b) boxes(b);
     spacing_ *= length(a.m[0]);
-    clip_ = false;
+    if (clip_) {
+        // The cut plane moves with the scan. The same points stay hidden.
+        clip_p_ = a(clip_p_);
+        clip_n_ = unit(D3(dot(a.m[0], clip_n_), dot(a.m[1], clip_n_), dot(a.m[2], clip_n_)));
+    }
     tree_.reset();
 }
 
