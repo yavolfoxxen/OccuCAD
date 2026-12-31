@@ -141,15 +141,18 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and (_save_timer > 0.0 or _changed):
 		_save_timer = 0.0
 		_changed = false
-		_autosave()
+		_autosave(false)
 
 
-func _autosave() -> void:
+# With "background", a different thread writes the file, because a part with a large mesh needs much time.
+func _autosave(background := true) -> void:
 	# A file from a different program can stop the app. Keep the part before the import until the file is read.
 	if _vr != null and _vr.get("importing") != 0:
 		_save_timer = AUTOSAVE_DELAY
 		return
-	var r: Dictionary = cad.exec({"cmd": "save", "path": ProjectSettings.globalize_path(AUTOSAVE)})
+	var r: Dictionary = cad.exec({"cmd": "save", "path": ProjectSettings.globalize_path(AUTOSAVE), "background": background})
+	if r.get("last_error", "") != "":
+		push_warning("Autosave: " + str(r.last_error))
 	if not r.ok:
 		push_warning("Autosave: " + str(r.error))
 	else:
