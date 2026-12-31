@@ -288,6 +288,12 @@ static bool measured(const Sketch& s, const Constraint& k, double& out) {
         default: return false;
     }
 }
+void Sketch::measureReferences() {
+    for (auto& k : cons) if (double x; k.reference && measured(*this, k, x)) {
+        if (k.type == Con::Angle) { x = std::fmod(x, 360); if (x < -1e-9) x += 360; }
+        k.value = std::fabs(x) < 1e-12 ? 0 : x;
+    }
+}
 // Gives true if a line points in the opposite direction, or if a corner of two lines turns to the other side.
 static bool turnedOver(const Sketch& before, const Sketch& now) {
     auto dir = [](const Sketch& s, int id, V2& d) {
@@ -706,6 +712,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         auto& k = cons[i]; const int tag = k.id;
         double val = 0;
         newValue[i] = k.value;
+        if (k.reference) continue;
         if (!k.expr.empty()) {
             if (!evalExpr(k.expr, vars, val, res.error)) return res;
             if (fixed) if (auto it = fixed->find(k.id); it != fixed->end()) val = it->second;
@@ -930,6 +937,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         for (int e : {0, 1}) if (!slot[b->id].turns[e]) b->tan[e] = {a->tan[e].x * co - a->tan[e].y * si, a->tan[e].x * si + a->tan[e].y * co};
     }
     for (size_t i = 0; i < cons.size(); ++i) cons[i].value = newValue[i];
+    measureReferences();
     res.ok = true;
     return res;
 }
@@ -1271,7 +1279,7 @@ std::vector<int> Sketch::addCorners(const std::vector<int>& lines, const std::ve
         const int sized = cut ? guide : id;
         if (!first) first = sized;
         else {   // The same size as the first corner
-            std::erase_if(cons, [&](const Constraint& k) { return k.a.geo == sized && !k.b.geo && k.a.pos == Edge && (k.type == Con::Radius || k.type == Con::Distance); });
+            std::erase_if(cons, [&](const Constraint& k) { return k.a.geo == sized && !k.b.geo && k.a.pos == Edge && !k.reference && (k.type == Con::Radius || k.type == Con::Distance); });
             addConstraint(Con::Equal, {first, Edge}, {sized, Edge});
         }
         out.push_back(id);
@@ -1280,7 +1288,7 @@ std::vector<int> Sketch::addCorners(const std::vector<int>& lines, const std::ve
 }
 void Sketch::lockEdge(int id) {
     Geometry* g = geo(id); if (!g || !g->extBody) return;
-    cons.erase(std::remove_if(cons.begin(), cons.end(), [&](const Constraint& c) { return c.a.geo == id && !c.b.geo && (c.type == Con::Lock || c.type == Con::Radius); }), cons.end());
+    cons.erase(std::remove_if(cons.begin(), cons.end(), [&](const Constraint& c) { return c.a.geo == id && !c.b.geo && !c.reference && (c.type == Con::Lock || c.type == Con::Radius); }), cons.end());
     if (g->type == Geo::Arc) addConstraint(Con::Lock, {id, Center});
     for (int e : {Start, End}) if (!(g->cut & e)) addConstraint(Con::Lock, {id, e});
     if (g->type == Geo::Arc && g->cut == 3) { char b[40]; std::snprintf(b, sizeof b, "%.12g", g->v[2]); addConstraint(Con::Radius, {id, Edge}, {}, {}, b); }
@@ -1657,7 +1665,7 @@ std::vector<int> Sketch::copy(const std::vector<int>& ids, V2 d, std::map<int, i
         if (c.type == Con::Lock || !to.count(c.a.geo) || (c.type == Con::Radius && fixed.count(c.a.geo))) continue;   // A copy can move, also the copy of a projected edge.
         if ((c.b.geo && !to.count(c.b.geo)) || (c.c.geo && !to.count(c.c.geo))) continue;
         auto m = [&](Ref r) { return r.geo ? Ref{to[r.geo], r.pos} : r; };
-        addConstraint(c.type, m(c.a), m(c.b), m(c.c), c.expr); cons.back().value = c.value;
+        addConstraint(c.type, m(c.a), m(c.b), m(c.c), c.expr); cons.back().value = c.value; cons.back().reference = c.reference;
     }
     if (made) *made = to;
     return out;
@@ -1857,7 +1865,7 @@ bool Sketch::updateExternal(int id, const Geometry& edge, const EdgeSig& sig) {
     if (change < 1e-7) return false;
     for (int i = 0; i < 5; ++i) g->v[i] = now.v[i];
     g->pts = g->cut ? full : now.pts; g->ext = sig; g->corner = now.corner;
-    for (auto& c : cons) if (c.a.geo == id && c.type == Con::Radius && !c.b.geo) { char b[40]; std::snprintf(b, sizeof b, "%.12g", now.v[2]); c.expr = b; }
+    for (auto& c : cons) if (c.a.geo == id && c.type == Con::Radius && !c.b.geo && !c.reference) { char b[40]; std::snprintf(b, sizeof b, "%.12g", now.v[2]); c.expr = b; }
     return true;
 }
 }

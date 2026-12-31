@@ -17,7 +17,7 @@ int main(int n, char** a) {
             int act = st["active_sketch"]; if (act) { for (auto& g : st["sketches"][std::to_string(act)]["geos"]) ge.push_back(g["id"]); for (auto& k : st["sketches"][std::to_string(act)]["constraints"]) co.push_back(k["id"]); }
             auto pick = [&](std::vector<int>& v) { return v.empty() ? 0 : v[R((int)v.size())]; };
             auto ref = [&] { int g = R(6) ? pick(ge) : -1 - R(2); return json{{"geo", g}, {"pos", R(4)}}; };
-            auto ex = [&] { const char* e[] = {"5", "10", "w", "w/2+1", "3.5", "0", "-4", "90", "2"}; return std::string(e[R(9)]); };
+            auto ex = [&] { const char* e[] = {"5", "10", "w", "w/2+1", "3.5", "0", "-4", "90", "2", "p*2"}; return std::string(e[R(10)]); };
             json c; int k = act ? R(20) : 20 + R(20);
             const char* kinds[] = {"point", "line", "line", "line", "rect", "rect_center", "circle", "circle3", "arc3", "arc_center", "spline", "polygon", "slot", "ellipse", "text"};
             const char* cons[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock"};
@@ -31,6 +31,7 @@ int main(int n, char** a) {
                 else if (m == 2) c = {{"cmd", "sketch.copy"}, {"ids", some}, {"delta", {X(), X()}}, {"base", ref()}, {"ref", ref()}};
                 else c = {{"cmd", "sketch.turn"}, {"ids", some}, {"center", {X(), X()}}, {"angle", ex()}};
             }
+            else if (k == 17 && R(2)) { if (R(2)) c = {{"cmd", "sketch.reference"}, {"constraint", pick(co)}, {"on", R(3) > 0}}; else c = {{"cmd", "sketch.name_size"}, {"constraint", pick(co)}, {"name", R(3) ? std::string(1, char('p' + R(3))) : ""}}; }   // Issue 229
             else if (k == 12 && R(2)) { const char* d = R(2) ? "fillet" : "chamfer"; c = {{"cmd", std::string("sketch.") + d}, {"radius", ex()}, {"distance", ex()}, {"ids", ge}}; if (R(2)) { c.erase("ids"); c["points"] = {ref(), ref()}; } }   // Issue 221
             else if (k == 12) c = {{"cmd", "sketch.fillet"}, {"a", pick(ge)}, {"b", pick(ge)}, {"radius", ex()}};
             else if (k == 13) c = {{"cmd", R(2) ? "sketch.mirror" : "sketch.polar"}, {"ids", {pick(ge)}}, {"axis", ref()}, {"center", {0, 0}}, {"count", 4}, {"angle", 360}};

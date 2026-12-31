@@ -64,6 +64,8 @@ struct Constraint {
     Ref a, b, c;          // c is the mirror line or the center point of Symmetric.
     std::string expr;     // Value of a dimension. It can use variables.
     double value = 0;     // Last result of expr.
+    bool reference = false;  // The dimension only shows its value. "expr" is empty, and the solver ignores it.
+    std::string name;     // Only for a reference: later sketches and features can use its value with this name.
     int side = 0;         // Only during solve(): the side of the line for a point or a circle. 1 left, -1 right, 0 the side in the geometry now.
 };
 struct SolveResult { bool ok = false; int dof = -1; std::vector<int> freeGeos; std::vector<int> conflicting, redundant; std::string error; };
@@ -79,6 +81,7 @@ struct Sketch {
     std::vector<Constraint> cons;
     int nextId = 1;
 
+    void measureReferences();             // Calculates the value of each reference dimension from the geometry.
     int addPoint(V2 p);
     int addLine(V2 a, V2 b);
     int addCircle(V2 c, double r);

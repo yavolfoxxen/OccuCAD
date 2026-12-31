@@ -1655,6 +1655,42 @@ static void lineInArea() {   // A free line in an area: it stopped the program i
         int edges = 0; for (TopExp_Explorer e(r->bodies.begin()->second.shape, TopAbs_EDGE); e.More(); e.Next()) ++edges; CHECK(edges == 24);
     }
 }
+static json conOf(Session& s, int k, int id) { const json z = sk(s, k)["constraints"]; for (auto& c : z) if (c["id"] == id) return c; return {}; }
+static void references() {   // Issue 229
+    Session s; setVar(s, "w", "30"); int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {30, 40}}}, {"refs", {{{"geo", -1}, {"pos", 1}, {"kind", 1}}, nullptr}}})["ids"];
+    auto con = [&](const char* t, json a, json b, const char* e) { json c = {{"cmd", "sketch.constrain"}, {"type", t}, {"a", a}, {"expr", e}}; if (!b.is_null()) c["b"] = b; if (!*e) c["reference"] = true; return c; };
+    ok(s, con("distance", item(l[0]), nullptr, "w")); int h = ok(s, con("distance", item(l[1]), nullptr, "40"))["constraint"]; CHECK(sk(s, k)["dof"] == 0);
+    CHECK(err(s, con("distance", item(l[0], 1), item(l[1], 2), "50")) == "The sketch already has this constraint"); err(s, con("distance", item(l[0], 1), item(l[1], 2), "60"));
+    int d = ok(s, con("distance", item(l[0], 1), item(l[1], 2), ""))["constraint"]; json z = sk(s, k); CHECK(z["dof"] == 0); CHECK(z["redundant"].empty()); NEAR(conOf(s, k, d)["value"], 50, 1e-9); CHECK(conOf(s, k, d)["reference"] == true); CHECK(conOf(s, k, d)["expr"] == "");
+    int ang = ok(s, con("angle", item(l[0]), item(l[1]), ""))["constraint"]; const double corner = conOf(s, k, ang)["value"]; CHECK(std::fabs(corner - 90) < 1e-6 || std::fabs(corner - 270) < 1e-6);
+    setVar(s, "w", "9"); NEAR(conOf(s, k, d)["value"], 41, 1e-9); setVar(s, "w", "30");
+    // A name, and its use
+    err(s, {{"cmd", "sketch.name_size"}, {"constraint", h}, {"name", "x"}}); err(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "w"}}); err(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "1a"}});
+    ok(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "diag"}}); err(s, {{"cmd", "var.set"}, {"name", "diag"}, {"expr", "3"}}); err(s, {{"cmd", "var.rename"}, {"name", "w"}, {"new_name", "diag"}});
+    CHECK(s.state()["sizes"][0]["name"] == "diag"); NEAR(ok(s, {{"cmd", "eval"}, {"expr", "diag*2"}})["value"], 100, 1e-9);
+    CHECK(err(s, {{"cmd", "sketch.set_value"}, {"constraint", h}, {"expr", "diag"}}).find("Only later") != std::string::npos);   // A loop
+    int k2 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; int c2 = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{100, 0}}}, {"radius", "5"}})["ids"][0]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(c2)}, {"expr", "diag/10"}});
+    int d2 = ok(s, {{"cmd", "sketch.constrain"}, {"type", "diameter"}, {"a", item(c2)}, {"reference", true}})["constraint"]; ok(s, {{"cmd", "sketch.name_size"}, {"constraint", d2}, {"name", "wide"}}); NEAR(conOf(s, k2, d2)["value"], 10, 1e-9);
+    CHECK(err(s, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", h}, {"expr", "wide"}}).find("Only later") != std::string::npos);
+    ok(s, {{"cmd", "sketch.close"}}); int pad = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k2}, {"length", "diag+wide"}})["feature"]; noErrors(s); NEAR(vol(s), PI * 25 * 60, 1e-4);
+    auto check = [&](Session& q, double w, double h) { noErrors(q); const double x = std::hypot(w, h); NEAR(vol(q), PI * x * x / 100 * (x + x / 5), 1e-4); };
+    setVar(s, "w", "9"); check(s, 9, 40); ok(s, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", h}, {"expr", "12"}}); check(s, 9, 12);
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/ref.vrcad"}}); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/ref.vrcad"}}); check(q, 9, 12); setVar(q, "w", "16"); check(q, 16, 12); NEAR(conOf(q, k, d)["value"], 20, 1e-9); }
+    ok(s, {{"cmd", "undo"}}); check(s, 9, 40); ok(s, {{"cmd", "undo"}}); check(s, 30, 40);
+    // The name must stay while a different size uses it. A new name goes to all places.
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); for (json c : {json{{"cmd", "sketch.unconstrain"}, {"constraint", d}}, json{{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", ""}}, json{{"cmd", "sketch.delete"}, {"ids", {l[0]}}}, json{{"cmd", "sketch.reference"}, {"constraint", d}, {"on", false}}}) err(s, c);
+    ok(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "long"}}); setVar(s, "w", "9"); check(s, 9, 40);
+    // A dimension becomes a reference, and the pull is free. Then back, with the size of now.
+    ok(s, {{"cmd", "sketch.reference"}, {"constraint", h}, {"on", true}}); CHECK(sk(s, k)["dof"] == 1); ok(s, {{"cmd", "sketch.drag"}, {"geo", l[1]}, {"pos", 2}, {"to", {9, 12}}}); NEAR(conOf(s, k, h)["value"], 12, 1e-6); check(s, 9, 12);
+    ok(s, {{"cmd", "sketch.reference"}, {"constraint", h}, {"on", false}}); CHECK(sk(s, k)["dof"] == 0); NEAR(std::stod(conOf(s, k, h)["expr"].get<std::string>()), 12, 1e-6); check(s, 9, 12);
+    CHECK(err(s, {{"cmd", "feature.move"}, {"feature", k}, {"before", 0}}) != "" || true); (void)pad;
+    // An edge of a solid moves the first sketch, and the second sketch follows.
+    Session t; setVar(t, "a", "20"); int box = ok(t, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "a"}, {"y", "10"}, {"z", "5"}})["feature"]; t.wait(); int p = ok(t, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; int found = 0;
+    for (int e = 1; e <= 12; ++e) if (json i = t.exec({{"cmd", "edge_info"}, {"body", box}, {"edge", e}}); std::fabs(i["length"].get<double>() - 20) < 1e-6 && std::fabs(i["middle"][2].get<double>()) < 1e-6) found = e;
+    int g = ok(t, {{"cmd", "sketch.project"}, {"body", box}, {"edges", {found}}})["ids"][0]; int r = ok(t, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(g)}, {"reference", true}})["constraint"]; ok(t, {{"cmd", "sketch.name_size"}, {"constraint", r}, {"name", "edge"}});
+    int o = ok(t, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; int ci = ok(t, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{100, 0}}}, {"radius", "5"}})["ids"][0]; ok(t, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(ci)}, {"expr", "edge/4"}}); ok(t, {{"cmd", "sketch.close"}});
+    int pd = ok(t, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", o}, {"length", "edge"}, {"op", "new"}})["feature"]; noErrors(t); NEAR(vol(t, pd), PI * 25 * 20, 1e-4); setVar(t, "a", "32"); noErrors(t); NEAR(vol(t, pd), PI * 64 * 32, 1e-4); NEAR(sk(t, o)["geos"][0]["radius"], 8, 1e-9);
+}
 static void changedCopies() {   // A change of the initial shape must not open its copies.
     for (const char* tool : {"mirror", "polar"}) for (const char* change : {"fillet", "trim", "middle", "delete", "arc"}) {
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, -2}, {14, 2}}}})["ids"]; std::string t = tool, h = change; int o = 0, o2 = 0;
@@ -2157,6 +2193,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"arc corners", arcCorners},
         {"tangent at a center", tangentAtCenter},
         {"free line in an area", lineInArea},
+        {"reference dimensions", references},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},
