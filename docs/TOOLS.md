@@ -138,6 +138,8 @@ To stop a tool, push B or say "cancel".
 | Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
 | Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "make larger" |
 | Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
+| True size | Shows the part in its real size. The centre of the part stays in its position. | Start the tool. Then hold the grip of the second hand to put the part on a table. | Data > View > True size | "true size", "real size", "life size" |
+| Real room | Shows the real room behind the part. The app does not get the pictures of the cameras. | Start the tool. To hide the room, start the tool again. | Data > View > Real room | "real room", "passthrough", "show my room" |
 | Delete | Removes the selected sketch. To remove a different feature, use the history. | Select the sketch first. Start the tool. | Data > Delete | "delete", "delete selection" |
 | Help | Shows the controls, examples for voice, and the licenses. It also starts the lesson for the first part. | Start the tool. | Data > Help | "help" |
 

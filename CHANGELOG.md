@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
 - Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
 - Correction: after Undo or Redo of "Open" or "New part", the Files panel shows the name of the part that came back.
 

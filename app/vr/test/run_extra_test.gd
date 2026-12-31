@@ -11,7 +11,7 @@ func _initialize() -> void:
 		quit(1))
 
 func tests() -> Array[String]:
-	return ["again", "make_variable", "section", "magnifier", "files", "fits", "views", "history", "pad_variable", "lesson"]
+	return ["again", "make_variable", "section", "magnifier", "files", "fits", "views", "history", "pad_variable", "lesson", "room"]
 
 ## A block of 60 x 40 x 20 mm.
 func block() -> void:
@@ -579,3 +579,36 @@ func t_lesson() -> void:
 	DirAccess.remove_absolute(copy)
 	for d: String in ["pictures", ""]:
 		DirAccess.remove_absolute(ui.files_dir.path_join(d))
+
+class FakeHeadset:
+	var modes := [XRInterface.XR_ENV_BLEND_MODE_OPAQUE]
+	var environment_blend_mode := XRInterface.XR_ENV_BLEND_MODE_OPAQUE
+	func get_supported_environment_blend_modes() -> Array:
+		return modes
+
+func t_room() -> void:
+	var x := FakeHeadset.new()
+	ui.room.xr = x
+	ui.action("real_room")
+	check(not ui.room.on and ui._toast_bad and not root.transparent_bg, "a headset without this function gives a message")
+	x.modes.append(XRInterface.XR_ENV_BLEND_MODE_ALPHA_BLEND)
+	block()
+	ui.voice_command("passthrough", "real_room", "", "")
+	var e: Environment = ui.get_node("Environment").environment
+	check(ui.room.on and x.environment_blend_mode == XRInterface.XR_ENV_BLEND_MODE_ALPHA_BLEND and root.transparent_bg and e.background_color.a == 0.0, "the real room is visible")
+	await shot("room")
+	ui.action("real_room")
+	check(not ui.room.on and x.environment_blend_mode == XRInterface.XR_ENV_BLEND_MODE_OPAQUE and not root.transparent_bg and e.background_color.a == 1.0, "the real room is hidden")
+	var c: Vector3 = ui.model.global_transform * ui.part.bounds().get_center()
+	ui.action("true_size")
+	ui.view.finish()
+	check(is_equal_approx(ui.view.zoom, 1.0) and c.distance_to(ui.model.global_transform * ui.part.bounds().get_center()) < 1e-5, "true size: the centre stays")
+	var a: Vector3 = ui.model.global_transform * Vector3(-30, 0, 0)
+	check(absf(a.distance_to(ui.model.global_transform * Vector3(30, 0, 0)) - 0.06) < 1e-5, "60 mm are 6 cm in the room")
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[10, 10], [90, 50]]})
+	frames(2)
+	c = ui.sketch.view.to_global(Vector3(50, 30, 0))
+	ui.action("true_size")
+	ui.view.finish()
+	check(is_equal_approx(ui.view.zoom, 1.0) and c.distance_to(ui.sketch.view.to_global(Vector3(50, 30, 0))) < 1e-5, "true size in a sketch")

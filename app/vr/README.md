@@ -72,6 +72,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `pull_handle.gd` | The arrow on a finished feature. It sends the next size only when the solid of the last size is ready. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
 | `section.gd`, `magnifier.gd` | Section view and magnifier |
+| `room.gd` | The real room behind the model (passthrough) |
 | `lesson.gd` | The lesson for the first part |
 | `view_cube.gd` | Small cube for the standard views |
 | `picture.gd` | Picture of a part for the Files panel |

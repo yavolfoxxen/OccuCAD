@@ -18,6 +18,7 @@ const Section := preload("section.gd")
 const Magnifier := preload("magnifier.gd")
 const Picture := preload("picture.gd")
 const ViewCube := preload("view_cube.gd")
+const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
 const HelpPanel := preload("help_panel.gd")
 
@@ -60,6 +61,7 @@ var keypad := Keypad.new()
 var table := Table.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
+var room := Room.new()
 var hand_panel := HandPanel.new()
 var cube := ViewCube.new()
 var active := 0            # Sketch that is open, or 0.
@@ -163,6 +165,7 @@ func _build() -> void:
 	hand_panel.set_priority(40)
 	help.pressed.connect(_on_help)
 	lesson.ui = self
+	room.ui = self
 	lesson.pressed.connect(func(id: String) -> void: lesson.stop(id == "back"))
 	_ray = _line_node(Color(1, 1, 1, 0.55))
 	_dot = MeshInstance3D.new()
@@ -312,7 +315,7 @@ func can(id: String) -> bool:
 func action(id: String) -> void:
 	tick(0.5)
 	# A new command stops the number pad, because its value is for the last command.
-	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view", "magnifier"] and not ViewCube.SIDES.has(id):
+	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
 	match id:
 		"undo", "redo":
@@ -355,6 +358,13 @@ func action(id: String) -> void:
 			_make_variable()
 		"fit_view":
 			fit()
+		"true_size":
+			_true_size()
+		"real_room":
+			if not room.show_real(not room.on):
+				toast("This headset cannot show the real room.", true)
+			else:
+				toast("The real room is visible. Start the tool again to hide it." if room.on else "The real room is hidden.")
 		"finish_sketch":
 			if active != 0:
 				var id_ := active
@@ -424,6 +434,16 @@ func fit() -> void:
 	else:
 		var b := part.bounds()
 		view.fit(b.get_center(), b.get_longest_axis_size(), head)
+
+## The centre of the part or of the sketch stays in its position.
+func _true_size() -> void:
+	view.finish()
+	var c := model.global_transform * part.bounds().get_center()
+	if active != 0:
+		var m: Vector2 = sketch.view.bounds().get_center()
+		c = sketch.view.to_global(Vector3(m.x, m.y, 0))
+	view.go(c + (view.pos - c) / view.zoom, view.turn, 1.0)
+	toast("True size. To put the part on a table, hold the grip of the second hand.")
 
 ## Turns the model so that this side points to the user. The centre of the part stays in its position.
 func show_side(side: Vector3) -> void:
