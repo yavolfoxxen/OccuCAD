@@ -11,7 +11,7 @@ func _initialize() -> void:
 		quit(1))
 
 func tests() -> Array[String]:
-	return ["again", "make_variable", "section", "magnifier"]
+	return ["again", "make_variable", "section", "magnifier", "files", "fits"]
 
 ## A block of 60 x 40 x 20 mm.
 func block() -> void:
@@ -189,3 +189,99 @@ func t_magnifier() -> void:
 	ui.voice_command("magnifier", "magnifier", "", "")
 	frames()
 	check(not ui.magnifier.on and not ui.magnifier._back.visible, "voice stops the magnifier")
+
+## The mock core does not write files, so this function makes one.
+func write(n: String) -> void:
+	FileAccess.open(ui.files_dir.path_join(n), FileAccess.WRITE).store_string("{}")
+
+func t_files() -> void:
+	ui.files_dir = OS.get_user_data_dir().path_join("test_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(ui.files_dir)
+	write("Part_1.vrcad")
+	write("part_2.stl")
+	ui.action("files")
+	press_item(ui.table, "save")
+	check(ui.keypad.text == "part_3", "the app gives a name that is not in use: " + ui.keypad.text)
+	type("part_1")
+	check(ui._table_kind == "message" and last("save").is_empty(), "a used name gives a question, also with a different size of letters")
+	await shot("replace")
+	press_item(ui.table, "answer:0")
+	check(ui.keypad.visible and ui.keypad.text == "part_3" and last("save").is_empty(), "do not replace: type a different name")
+	type("part_1")
+	press_item(ui.table, "answer:1")
+	check(str(last("save").get("path", "")).ends_with("/part_1.vrcad") and ui.part_name() == "part_1", "replace")
+	cad.log_.clear()
+	press_item(ui.table, "save")
+	type("part_1")
+	check(not last("save").is_empty(), "the same part: no question")
+	write("other.vrcad")
+	write("other.stl")
+	ui._show_table("files")
+	press_item(ui.table, "open:other")
+	check(ui.part_name() == "other", "open a part")
+	ui.action("undo")
+	check(ui.part_name() == "", "after undo, the name is not certain")
+	cad.log_.clear()
+	ui.action("files")
+	press_item(ui.table, "save")
+	type("other")
+	check(ui._table_kind == "message" and last("save").is_empty(), "undo of \"open\", then save: a question")
+	press_item(ui.table, "answer:0")
+	ui.keypad.cancel()
+	ui.action("files")
+	press_item(ui.table, "stl")
+	check(ui._table_kind == "message" and last("export_stl").is_empty(), "the same question for an STL file")
+	press_item(ui.table, "answer:1")
+	check(not last("export_stl").is_empty(), "replace the STL file")
+	press_item(ui.table, "clear")
+	ui.action("files")
+	press_item(ui.table, "step")
+	check(str(last("export_step").get("path", "")).ends_with("/part_3.step"), "a part without a name gets a free name: %s" % [last("export_step")])
+	# The last part did not open.
+	var p: String = ui.files_dir.path_join("lost.tmp")
+	write("lost.tmp")
+	ui.recover(p, "The app cannot read the last part.")
+	frames(2)
+	await shot("recover")
+	check(FileAccess.file_exists(ui.files_dir.path_join("recovered_1.vrcad")) and not FileAccess.file_exists(p), "the file is in the Files panel")
+	press_item(ui.table, "answer:0")
+	check(not ui.table.find("open:recovered_1").is_empty(), "the user can open it")
+	ui.restored("bracket")
+	check(ui.part_name() == "bracket", "the name of the part after a start")
+	for f in DirAccess.get_files_at(ui.files_dir):
+		DirAccess.remove_absolute(ui.files_dir.path_join(f))
+	DirAccess.remove_absolute(ui.files_dir)
+
+## Each selection in FITS must show its tools on the hand panel.
+func t_fits() -> void:
+	open_sketch()
+	for y: int in [0, 20, 40]:
+		cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[-40, y], [0, y + 5]]})
+	for x: int in [20, 50]:
+		cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[x, 0], [x + 8, 0]]})
+	frames(2)
+	var of := {"L": [], "C": [], "P": []}
+	for g: Dictionary in geos():
+		of["L" if g["type"] == "line" else "C"].append({"geo": g["id"], "pos": 0})
+		if g["type"] == "line":
+			of["P"].append({"geo": g["id"], "pos": 1})
+	for t: String in ui.sketch.FITS:
+		for f: String in ui.sketch.FITS[t]:
+			if f.contains("S"):   # The mock test has no spline.
+				continue
+			var n := {"L": 0, "C": 0, "P": 0}
+			ui.sketch.selection.clear()
+			for c in f:
+				ui.sketch.selection.append(of[c][n[c]])
+				n[c] += 1
+			var s: Array = ui.sketch.suggestions()
+			check(s.has(t) and s.has("delete") and s.size() <= 7, "%s for %s: %s" % [t, f, s])
+			if f == "PP":
+				check(s.find("coincident") < s.find("tangent"), "\"Same point\" is before \"Tangent\"")
+				ui._toast_t = 0.0
+				frames(2)
+				check(not ui.hand_panel.find(t).is_empty(), "the hand panel shows " + t)
+	ui.sketch.selection.assign([of["L"][0], of["L"][1]])
+	frames(2)
+	await shot("fits")
+	ui.sketch.selection.clear()

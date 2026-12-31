@@ -4,6 +4,7 @@ extends RefCounted
 
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
+const HandPanel := preload("hand_panel.gd")
 const SketchView := preload("sketch_view.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
@@ -40,7 +41,7 @@ const VARIANTS := [["circle", "circle3"], ["rect", "rect_center", "polygon", "sl
 const FITS := {
 	"dimension": ["L", "C", "PP", "PL", "LL"],
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
-	"tangent": ["LC", "CC", "PP"], "equal": ["LL", "CC"], "coincident": ["PP"], "point_on": ["PL", "PC"],
+	"tangent": ["LC", "CC", "PP"], "equal": ["LL", "CC"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS"],
 	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
 	"corner": ["LL"],
 }
@@ -49,7 +50,7 @@ const HOW := {
 	"horizontal": "Select a line or two points.", "vertical": "Select a line or two points.",
 	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
 	"tangent": "Select a line and a circle, two circles, or two end points.", "equal": "Select two lines or two circles.",
-	"coincident": "Select two points.", "point_on": "Select a point and a line.", "midpoint": "Select a point and a line.",
+	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
 	"project": "Point to an edge of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger.",
@@ -426,16 +427,15 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if selection.is_empty():
 		return out
-	for t: String in FITS:
-		if not fit(t).is_empty() and out.size() < 4:
+	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
+	tools.erase("coincident")
+	tools.insert(tools.find("tangent"), "coincident")
+	for t: String in tools:
+		if not fit(t).is_empty():
 			out.append(t)
 	if _geos().size() > 0:
-		if out.size() < 5:
-			out.append("construction")
-		if out.size() < 5:
-			out.append("offset")
-		if out.size() < 5:
-			out.append("mirror2d")
+		out.append_array(["construction", "offset", "mirror2d"])
+	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
 	out.append("delete")
 	return out
 
