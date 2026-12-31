@@ -172,6 +172,26 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
             if (!BRepCheck_Analyzer(f).IsValid()) fail("The sketch curves cross each other");
             faces.push_back(f);
         }
+        // Two closed shapes can overlap. Then each face is correct, but the solids share space.
+        // Join faces that have a common area. Faces that only touch stay separate.
+        for (size_t i = 0; faces.size() > 1 && i < faces.size(); ++i) for (size_t j = i + 1; j < faces.size();) {
+            Bnd_Box a, b; BRepBndLib::Add(faces[i], a); BRepBndLib::Add(faces[j], b);
+            bool joined = false;
+            if (!a.IsOut(b)) {
+                BRepAlgoAPI_Common c(faces[i], faces[j]); c.SetFuzzyValue(1e-6); c.Build();
+                if (c.IsDone() && !c.HasErrors() && area(c.Shape()) > 1e-7) {
+                    BRepAlgoAPI_Fuse u(faces[i], faces[j]); u.SetFuzzyValue(1e-6); u.Build();
+                    if (!u.IsDone() || u.HasErrors()) fail("The closed shapes overlap, and the core cannot join them");
+                    ShapeUpgrade_UnifySameDomain un(u.Shape(), true, true, false); un.Build();
+                    std::vector<TopoDS_Shape> parts;
+                    for (TopExp_Explorer e(un.Shape(), TopAbs_FACE); e.More(); e.Next()) parts.push_back(e.Current());
+                    if (parts.size() != 1) { fail("The closed shapes overlap, and the core cannot join them"); }
+                    faces[i] = parts[0]; faces.erase(faces.begin() + j); joined = true;
+                }
+            }
+            if (joined) { i = size_t(-1); break; }   // Start again. The joined face can overlap a face that it did not overlap before.
+            ++j;
+        }
         return compound(faces);
     });
 }
