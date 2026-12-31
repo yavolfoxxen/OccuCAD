@@ -159,6 +159,7 @@ private:
         const auto it = parts.find(peek());
         if (it != parts.end()) { d = it->second; ++i_; }
         else if (eat("thirty second") || eat("thirty seconds")) d = 32;
+        else if (eat("sixty fourth") || eat("sixty fourths")) d = 64;
         if (!d) { i_ = save; return false; }
         v = double(n) / d;
         return true;
@@ -179,7 +180,13 @@ private:
     bool quantity(std::string& out) {
         double v = 0, f;
         std::string u;
-        if (fraction(v)) {
+        const auto is = [&](const char* a, const char* b) { return peek(1) == a || peek(1) == b; };
+        const bool one = (peek() == "a" || peek() == "an") && (is("inch", "inches") || is("foot", "feet"));  // "an inch"
+        const auto andPart = [&](double& x) {  // "and a half"
+            const size_t save = i_;
+            if (eat("and") && fraction(f)) x += f; else i_ = save;
+        };
+        if (!one && fraction(v)) {
             const size_t save = i_;
             eat("of");
             eat("the");
@@ -190,7 +197,8 @@ private:
             eat("an") || eat("a");
             if (!unit(v, u)) i_ = save;
         } else {
-            const bool have = whole(v);
+            if (one) v = 1, ++i_;
+            const bool have = one || whole(v);
             if (eat("point")) {
                 std::string d = ".";
                 while (value() >= 0) {
@@ -203,15 +211,15 @@ private:
                 v += std::stod(d);
             } else if (!have) return false;
             else {
-                const size_t save = i_;
-                if (!eat("and") || !fraction(f)) i_ = save; else v += f;
+                andPart(v);
             }
             if (eat("foot") || eat("feet")) {
                 double in = 0;
-                if (below1000(in)) eat("inches") || eat("inch");
+                if (below1000(in)) { andPart(in); eat("inches") || eat("inch"); }
+                else andPart(v);  // "a foot and a half"
                 v = v * 12 + in;
                 u = "in";
-            } else unit(v, u);
+            } else if (unit(v, u) && w_[i_ - 1].rfind("inch", 0) == 0) andPart(v);
         }
         out = text(v) + (u.empty() ? "" : " " + u);
         return true;
@@ -260,7 +268,14 @@ bool readSizes(const std::string& id, const Words& w, const std::vector<std::str
     if (first(0, w.size())) return true;
     for (size_t i = 1; i + 1 < w.size(); ++i) {
         const size_t next = w[i] == "by" || w[i] == "and" ? i + 1 : i;
-        if (w[i] == "by" && !rule->second.empty() && value(0, i, c.expr) && value(next, w.size(), c.expr2)) return true;
+        if (w[i] == "by" && !rule->second.empty() && value(0, i, c.expr) && value(next, w.size(), c.expr2)) {
+            // "two by three inches": the unit is for the two numbers.
+            const auto number = [](const std::string& s) { return !s.empty() && s.find_first_not_of("-.0123456789") == std::string::npos; };
+            const size_t space = c.expr2.find(' ');
+            if (space != std::string::npos && number(c.expr) && number(c.expr2.substr(0, space)) &&
+                c.expr2.find_first_not_of("abcdefghijklmnopqrstuvwxyz", space + 1) == std::string::npos) c.expr += c.expr2.substr(space);
+            return true;
+        }
         if (first(0, i) && second(next, w.size())) return true;
         if (second(0, i) && first(next, w.size())) return true;
     }
@@ -305,7 +320,7 @@ bool wordsToCommand(const std::string& words, const std::vector<std::string>& va
         if (at < w.size() && w[at] == "tool") ++at;
         Command found{k.second, "", "", ""};
         const Words rest(w.begin() + long(at), w.end());
-        if (!rest.empty() && (isAction(k.second) || !readSizes(k.second, rest, vars, found))) continue;
+        if (!rest.empty() && (!takesValue(k.second) || !readSizes(k.second, rest, vars, found))) continue;
         best = p.size();
         c = found;
     }
