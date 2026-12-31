@@ -359,14 +359,7 @@ void Cloud::swapStep(Step& s) {
         const Affine a = s.back;
         std::swap(origin, s.old_origin);
         std::swap(info.unit, s.old_unit);
-        // The opposite movement: for equal scale k, the inverse matrix is the transposed matrix divided by k squared.
-        const double k = 1 / dot(a.m[0], a.m[0]);
-        Affine o;
-        o.m[0] = D3(a.m[0].x, a.m[1].x, a.m[2].x) * k;
-        o.m[1] = D3(a.m[0].y, a.m[1].y, a.m[2].y) * k;
-        o.m[2] = D3(a.m[0].z, a.m[1].z, a.m[2].z) * k;
-        o.t = D3(dot(o.m[0], a.t), dot(o.m[1], a.t), dot(o.m[2], a.t)) * -1;
-        s.back = o;
+        s.back = inverse(a);
         place(a);
     }
     if (s.old_spacing > 0) { spacing_ = s.old_spacing; s.old_spacing = spacing; }
@@ -400,6 +393,7 @@ void Cloud::boxes(size_t b) {
 }
 
 void Cloud::place(const Affine& a) {
+    to_file_ = to_file_ * inverse(a);
     for (V3& p : pos) p = a(p).f();
     for (size_t b = 0; b < blocks.size(); ++b) boxes(b);
     spacing_ *= length(a.m[0]);

@@ -2,6 +2,7 @@
 // LAS and LAZ files, for example the lidar surveys of the USGS. The library laz-perf removes the compression.
 #include "sink.h"
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <lazperf/excepts.hpp>
 #include <lazperf/lazperf.hpp>
@@ -67,7 +68,7 @@ void unitsOf(const std::string& wkt, const std::vector<char>& keys, double& flat
 }
 }
 
-void readLas(const std::string& path, Sink& s, LoadInfo& info, Task& t) {
+void readLas(const std::string& path, Sink& s, LoadInfo& info, FileIndex& index, Task& t) {
     try {
         lazperf::reader::named_file f(path);
         const lazperf::header14 h = f.header();
@@ -102,19 +103,19 @@ void readLas(const std::string& path, Sink& s, LoadInfo& info, Task& t) {
         info.unit = flat == 0 || std::fabs(flat - 1) < 1e-6 ? "m" : std::fabs(flat - 0.3048) < 1e-9 ? "ft" : std::fabs(flat - 1200.0 / 3937.0) < 1e-9 ? "usft" : "m";
         if (info.unit == "m" && flat > 0) { sx *= flat; sy *= flat; sz *= flat; }
 
-        // Each thread reads its own parts. A point has a fixed place, so the threads do not wait for each other.
-        const size_t want = size_t((n + s.step - 1) / s.step), step = s.step;
-        s.first = {std::floor((h.minx + h.maxx) / 2 * sx), std::floor((h.miny + h.maxy) / 2 * sy), std::floor(h.minz * sz)};
+        double x0 = h.minx * sx, x1 = h.maxx * sx, y0 = h.miny * sy, y1 = h.maxy * sy;
+        if (s.crop) { x0 = std::max(x0, s.lo.x); x1 = std::min(x1, s.hi.x); y0 = std::max(y0, s.lo.y); y1 = std::min(y1, s.hi.y); }
+        s.first = {std::floor((x0 + x1) / 2), std::floor((y0 + y1) / 2), std::floor(h.minz * sz)};
         if (!std::isfinite(s.first.x + s.first.y + s.first.z)) throw Error("The file is damaged.");
         s.has_first = true;
-        s.pos.assign(want, V3{NAN, 0, 0});
-        s.cls.assign(want, 0);
-        s.state.assign(want, 0);
-        std::vector<uint16_t> color(at.rgb >= 0 ? want * 3 : 0);
-        std::vector<uint16_t> light(want);
-        auto put = [&](const char* p, uint64_t i) {
-            if (i % step) return;
-            const size_t k = size_t(i / step);
+        std::vector<uint16_t> color;
+        auto room = [&](size_t want) {
+            s.pos.assign(want, V3{NAN, 0, 0});
+            s.cls.assign(want, 0);
+            s.state.assign(want, 0);
+            if (at.rgb >= 0) color.assign(want * 3, 0);
+        };
+        auto put = [&](const char* p, size_t k) {
             const double x = (get<int32_t>(p) * h.scale.x + h.offset.x) * sx, y = (get<int32_t>(p + 4) * h.scale.y + h.offset.y) * sy, z = (get<int32_t>(p + 8) * h.scale.z + h.offset.z) * sz;
             s.pos[k] = {float(x - s.first.x), float(y - s.first.y), float(z - s.first.z)};
             const uint8_t c = uint8_t(p[at.cls]);
@@ -122,21 +123,18 @@ void readLas(const std::string& path, Sink& s, LoadInfo& info, Task& t) {
             const bool withheld = at.wide ? (uint8_t(p[at.flags]) & 4) : (c & 128);
             // The survey already knows its bad points: "withheld", class 7 (low noise) and class 18 (high noise).
             if (withheld || s.cls[k] == 7 || s.cls[k] == 18) s.state[k] = kSelected;
-            light[k] = get<uint16_t>(p + 12);
             if (at.rgb >= 0) for (int j = 0; j < 3; ++j) color[k * 3 + size_t(j)] = get<uint16_t>(p + at.rgb + 2 * j);
         };
+        // The parts of the file. A thread can read each part without the other parts.
+        struct Chunk { uint64_t first, count, offset, size; };
+        std::vector<Chunk> chunks;
         if (!packed) {
-            constexpr size_t kPiece = 50000;
-            parallel(t, size_t(n), [&](size_t a, size_t b) {
-                std::ifstream in(path, std::ios::binary);
-                std::vector<char> buf((b - a) * len);
-                in.seekg(std::streamoff(h.point_offset + uint64_t(a) * len));
-                if (!in.read(buf.data(), std::streamsize(buf.size()))) throw Error("The file is not complete.");
-                for (size_t i = a; i < b; ++i) put(&buf[(i - a) * len], i);
-            }, kPiece);
+            constexpr uint64_t kPiece = 50000;
+            for (uint64_t i = 0; i < n; i += kPiece) {
+                const uint64_t c = std::min(kPiece, n - i);
+                chunks.push_back({i, c, h.point_offset + i * len, c * len});
+            }
         } else {
-            struct Chunk { uint64_t first, count, offset, size; };
-            std::vector<Chunk> chunks;
             const lazperf::laz_vlr v = f.lazVlr();
             raw.seekg(std::streamoff(h.point_offset));
             int64_t table = 0;
@@ -163,35 +161,112 @@ void readLas(const std::string& path, Sink& s, LoadInfo& info, Task& t) {
                 pos += c.offset;
             }
             if (first != n) throw Error("The file is not complete.");
-            parallel(t, chunks.size(), [&](size_t a, size_t b) {
-                std::ifstream in(path, std::ios::binary);
-                std::vector<char> buf, p(len);
-                for (size_t c = a; c < b; ++c) {
-                    if (t.stop) return;
-                    // After the end of the data, laz-perf gets zeros. Then a file that is too short gives bad points, not a crash.
-                    const Chunk& k = chunks[c];
-                    buf.assign(size_t(k.size), 0);
-                    in.seekg(std::streamoff(k.offset));
-                    if (!in.read(buf.data(), std::streamsize(k.size))) throw Error("The file is not complete.");
-                    size_t got = 0;
-                    auto cb = [&](unsigned char* out, size_t m) {
-                        const size_t left = std::min(m, buf.size() - got);
-                        std::memcpy(out, buf.data() + got, left);
-                        std::memset(out + left, 0, m - left);
-                        got += left;
-                    };
-                    auto d = lazperf::build_las_decompressor(cb, format, int(len) - at.size);
-                    if (!d) throw Error("This LAZ point format is not known.");
-                    for (uint64_t i = 0; i < k.count; ++i) { d->decompress(p.data()); put(p.data(), k.first + i); }
+        }
+        // Calls f(record, number in the file) for each point of a part.
+        auto each = [&](const Chunk& k, auto f) {
+            std::ifstream in(path, std::ios::binary);
+            std::vector<char> buf(size_t(k.size), 0), p(len);
+            in.seekg(std::streamoff(k.offset));
+            if (!in.read(buf.data(), std::streamsize(k.size))) throw Error("The file is not complete.");
+            if (!packed) { for (uint64_t i = 0; i < k.count; ++i) f(&buf[size_t(i) * len], k.first + i); return; }
+            // After the end of the data, laz-perf gets zeros. Then a file that is too short gives bad points, not a crash.
+            size_t got = 0;
+            auto cb = [&](unsigned char* out, size_t m) {
+                const size_t left = std::min(m, buf.size() - got);
+                std::memcpy(out, buf.data() + got, left);
+                std::memset(out + left, 0, m - left);
+                got += left;
+            };
+            auto d = lazperf::build_las_decompressor(cb, format, int(len) - at.size);
+            if (!d) throw Error("This LAZ point format is not known.");
+            for (uint64_t i = 0; i < k.count; ++i) { d->decompress(p.data()); f(p.data(), k.first + i); }
+        };
+        std::error_code none;
+        const int64_t time = int64_t(std::filesystem::last_write_time(path, none).time_since_epoch().count());
+        const bool same = index.path == path && index.bytes == int64_t(bytes) && index.time == time && index.boxes.size() == chunks.size();
+        std::vector<std::array<int32_t, 4>> boxes(chunks.size(), {INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN});
+        auto measure = [](std::array<int32_t, 4>& b, const char* p) {
+            const int32_t x = get<int32_t>(p), y = get<int32_t>(p + 4);
+            b = {std::min(b[0], x), std::min(b[1], y), std::max(b[2], x), std::max(b[3], y)};
+        };
+        if (!s.crop) {
+            // A point has a fixed place, so the threads do not wait for each other.
+            const size_t step = s.step;
+            room(size_t((n + step - 1) / step));
+            parallel(t, chunks.size(), [&](size_t c, size_t) {
+                std::array<int32_t, 4> box = boxes[c];
+                each(chunks[c], [&](const char* p, uint64_t i) { measure(box, p); if (i % step == 0) put(p, size_t(i / step)); });
+                boxes[c] = box;
+            }, 1);
+        } else {
+            // The number of points in the area is not known before the end. If there are too many, keep one point in 2, 4, 8 and so on.
+            auto inside = [&](double x, double y) {
+                x = (x * h.scale.x + h.offset.x) * sx; y = (y * h.scale.y + h.offset.y) * sy;
+                return x >= s.lo.x && x <= s.hi.x && y >= s.lo.y && y <= s.hi.y;
+            };
+            const size_t used = std::min(len, size_t(at.size));
+            struct Part { std::vector<uint32_t> id; std::vector<char> data; };
+            std::vector<Part> parts(chunks.size());
+            std::mutex lock;
+            std::atomic<size_t> gap{1};
+            std::vector<size_t> finished;
+            size_t total = 0;
+            auto thin = [&](size_t c) {
+                Part& p = parts[c];
+                size_t m = 0;
+                for (size_t k = 0; k < p.id.size(); ++k) {
+                    if ((chunks[c].first + p.id[k]) % gap) continue;
+                    if (m != k) { p.id[m] = p.id[k]; std::memcpy(&p.data[m * used], &p.data[k * used], used); }
+                    ++m;
+                }
+                p.id.resize(m); p.data.resize(m * used);
+            };
+            parallel(t, chunks.size(), [&](size_t c, size_t) {
+                if (same) {      // Does the box of this part touch the area?
+                    const auto& b = index.boxes[c];
+                    const double x0 = (b[0] * h.scale.x + h.offset.x) * sx, x1 = (b[2] * h.scale.x + h.offset.x) * sx, y0 = (b[1] * h.scale.y + h.offset.y) * sy, y1 = (b[3] * h.scale.y + h.offset.y) * sy;
+                    if (std::max(x0, x1) < s.lo.x || std::min(x0, x1) > s.hi.x || std::max(y0, y1) < s.lo.y || std::min(y0, y1) > s.hi.y) return;
+                }
+                Part& mine = parts[c];
+                std::array<int32_t, 4> box = boxes[c];
+                each(chunks[c], [&](const char* p, uint64_t i) {
+                    measure(box, p);
+                    if (i % gap || !inside(get<int32_t>(p), get<int32_t>(p + 4))) return;
+                    mine.id.push_back(uint32_t(i - chunks[c].first));
+                    mine.data.insert(mine.data.end(), p, p + used);
+                    if (mine.id.size() > s.most()) { std::lock_guard<std::mutex> l(lock); thin(c); if (mine.id.size() > s.most()) { gap = gap * 2; thin(c); } }
+                });
+                boxes[c] = box;
+                std::lock_guard<std::mutex> l(lock);
+                thin(c);
+                finished.push_back(c);
+                total += mine.id.size();
+                while (total > s.most()) {
+                    gap = gap * 2;
+                    total = 0;
+                    for (size_t q : finished) { thin(q); parts[q].data.shrink_to_fit(); total += parts[q].id.size(); }
                 }
             }, 1);
+            total = 0;
+            for (size_t c = 0; c < parts.size(); ++c) { thin(c); total += parts[c].id.size(); }
+            if (!total) throw Error("There are no points in this area.");
+            room(total);
+            size_t k = 0;
+            for (Part& p : parts) {
+                for (size_t q = 0; q < p.id.size(); ++q) put(&p.data[q * used], k++);
+                p = Part();
+            }
+            s.step = gap;
+        }
+        if (!same) {
+            index.path = path; index.bytes = int64_t(bytes); index.time = time; index.boxes = std::move(boxes);
         }
         // Color: 16 bits. Some programs write only 8 bits.
         const uint16_t most = color.empty() ? 0 : *std::max_element(color.begin(), color.end());
         if (most > 0) {
             const int shift = most > 255 ? 8 : 0;
-            s.rgb.resize(want);
-            for (size_t k = 0; k < want; ++k) s.rgb[k] = {uint8_t(color[k * 3] >> shift), uint8_t(color[k * 3 + 1] >> shift), uint8_t(color[k * 3 + 2] >> shift)};
+            s.rgb.resize(s.pos.size());
+            for (size_t k = 0; k < s.rgb.size(); ++k) s.rgb[k] = {uint8_t(color[k * 3] >> shift), uint8_t(color[k * 3 + 1] >> shift), uint8_t(color[k * 3 + 2] >> shift)};
         }
         info.format = packed ? "LAZ" : "LAS";
     } catch (const lazperf::error& e) {

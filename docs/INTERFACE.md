@@ -85,6 +85,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
+| `part_info` | `body` (optional) | `solids` (the number of separate solids) and, if there is a solid, `min` and `max` of the full part in mm. Use it before an export. |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal`, `xdir`, `centers`. A sketch on a flat face has its origin at `origin` and its X axis along `xdir`. `centers` has the centers of the round edges of a flat face. |
 | `edge_group` | `body`, and `face`, or `edges`, or nothing more | `edges`. With `face`: all sharp edges of the face, also of its holes. With `edges`: these edges and all sharp edges that continue from them in the same direction (2 degrees). Without the two: all sharp edges of the solid. An edge is sharp if its two faces have an angle there. |
@@ -108,6 +109,11 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.fillet` | `a`, `b` (line ids), `radius` (expr) | `ids`. The arc gets a `radius` constraint. A guide point at the old corner keeps the constraints and the dimensions. |
 | `sketch.mirror` | `ids`, `axis` (Ref) | `ids`. A point on the mirror line is connected to its copy. A curve that is its own copy gives no new curve. |
 | `sketch.polar` | `ids`, `center` (`[x, y]`), `count`, `angle` (360 if you do not give it) | `ids`. Each copy follows its initial curve with one `rotated` constraint. If there is no point at the center, the core adds a locked guide point. |
+| `sketch.linear` | `ids`, `step` (`[x, y]`), `count` (with the initial curves), `distance` (expr, optional) | `ids`. A guide line gives the direction and the distance between the copies. `step` is its direction, and its length if you do not give `distance`. `distance` becomes a dimension of the guide line. Each copy follows its initial curve with one `shifted` constraint. |
+| `sketch.copy` | `ids`, `delta` (`[x, y]`), `base` (Ref) and `ref` (Ref or snap hit, both optional) | `ids`. The copy gets the constraints between the selected curves. If you give `base`, a point of the curves, and `ref`, the copy of this point is connected to `ref`. A copy of a model edge can move. |
+| `sketch.turn` | `ids`, `center` (`[x, y]`), `angle` (expr, degrees) | Turns the curves. The constraints between them stay. `horizontal` and `vertical` change if necessary, for example into an `angle` with the X axis. A constraint to a different curve stays only if it is still correct. |
+| `sketch.extend` | `geo`, `point` | Makes a line or an arc longer to the next curve. `point` selects the end. The new end gets `point_on` or `coincident`. A length dimension of the line goes away. |
+| `sketch.extension` | `geo`, `point` | `line` (points of the part that `sketch.extend` adds, or `[]`), `pos` (the end) and `other` (the id of the next curve). It changes nothing. |
 | `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids`. Each copy gets the distance as a dimension, if the dimension is not redundant. Where the initial curves are `tangent`, the copies are also `tangent`. |
 | `sketch.project` | `body`, `edges` or `corners` (or both), `solid` (optional) | `ids`. Copies model edges and corners into the sketch. `corners` is an Array of `[x, y, z]`. The core uses the corner of the body that is nearest to each point. A corner becomes a point. They are locked. They follow later changes of the model. The edge must be in the solid before the sketch in the history. If not, the command gives an error. |
 | `sketch.text` | `geo`, `text`, `outline` | Changes the letters of a text. The base line and its constraints stay. |
@@ -115,6 +121,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
 | `sketch.unconstrain` | `constraint` | |
+| `sketch.areas` | `sketch` (optional), `feature` (optional) | `areas` and `lost`. See "Selected areas of a sketch". |
 | `sketch.drag` | `geo`, `pos`, `to`, `ref` (optional). Or `refs`, `delta`. Also `live: true`. | Moves a point, a line, or the edge of a circle or an arc (its radius) to `to`. `ref` is the `ref` of a snap hit: the core then also adds the correct constraint. With `refs` (an array of `{geo, pos}`), all these points and curves move by the distance `delta`. A projected edge does not move. |
 | `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional), `exclude` (optional), `solid` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. `exclude` is a point `{geo, pos}` that moves. The result then does not contain its curve or the curves that are connected to it. With `solid: true`, the result also contains hits on the solids before the sketch: the edges on the sketch plane, or all edges if the plane has none. Such a hit has `line` (the points of the edge), and its `ref` has `body` and `edge` with `geo: 0`. An intersection can also have `body2` and `edge2`. |
 
@@ -139,7 +146,7 @@ Kinds for `sketch.add` and the points that they use:
 
 Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular). If the `ref` has `body` and `edge`, the core first copies the edge as a guide line, or uses the copy that the sketch already has. The number `edge` is for the solid before the sketch. Thus use the `ref` as it is, and do not use the number for other commands.
 
-Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`, `rotated`. A `distance` can also have two circles or arcs with a common center (position 0): it is the difference of the radii. `rotated` connects a copy of a round pattern to its initial curve: `a` is the curve, `b` the copy, `c` the center and `value` the angle. Only `sketch.polar` makes it.
+Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`, `rotated`, `shifted`. A `distance` can also have two circles or arcs with a common center (position 0): it is the difference of the radii. `rotated` connects a copy of a round pattern to its initial curve: `a` is the curve, `b` the copy, `c` the center and `value` the angle. Only `sketch.polar` makes it. `shifted` connects a copy of a line pattern to its initial curve: `a` is the curve, `b` the copy, `c` the guide line and `value` the number of steps. Only `sketch.linear` makes it.
 
 A spline accepts `tangent` only at its start or end (positions 1 and 2). The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
 
@@ -208,6 +215,18 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 **A solid that moved.** Later features and sketches on a face go with the solid when a `transform` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the `transform`.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
+
+**Selected areas of a sketch.** The curves of a sketch divide the plane into areas. Two circles that overlap give three areas, and a line across a box gives two. `sketch.areas` gives an Array `areas`. Each item has:
+
+- `at`: a point `[x, y]` in the area
+- `size`: the area in mm²
+- `curves`: the ids of the curves around the area
+- `triangles`: `[x1, y1, x2, y2, ...]`, three points for each triangle, for the display and the pointer
+- `selected`: true if the feature in `feature` uses this area.
+
+`lost` is true if the feature uses an area that is not there now. The command also operates with a sketch that has open ends.
+
+`pad`, `pocket`, `revolve`, `groove`, `helix` and `sweep` accept `areas`: an Array with one point `[x, y]` for each area. Use `at`. `feature.add` and `feature.edit` find the area at each point, and the core then keeps the area, not the point. An empty Array selects all shapes. A new `sketch` also removes the selection. Areas with a common line become one shape. In the state, `area_count` is the number of selected areas. If an area is gone after a change of the sketch, the feature shows an error.
 
 **Files of other programs.**
 

@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror or a pattern with `sources`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `5` if a mirror or a pattern has `sources`, a feature has `areas`, or a sketch has a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -112,7 +112,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | 5 | `perpendicular` | 13 | `diameter` |
 | 6 | `tangent` | 14 | `angle` |
 | 7 | `equal` | 15 | `lock` |
-| 16 | `rotated`. `v` is the angle of the copy in degrees. | | |
+| 16 | `rotated`. `v` is the angle of the copy in degrees. | 17 | `shifted`. `v` is the number of steps from the initial curve. |
 
 ## Rules for changes
 

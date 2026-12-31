@@ -202,7 +202,7 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 			doc = {"next": doc["next"], "active": 0, "sketches": {}, "features": [], "variables": [], "bodies": {}}
 			if k == "load":
 				doc["variables"].append({"name": str(c["path"]).get_file().get_basename(), "expr": "1", "value": 1.0})
-		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.suppress", "save", "export":
+		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.linear", "sketch.copy", "sketch.turn", "sketch.extend", "sketch.fillet", "feature.rename", "feature.suppress", "save", "export":
 			return {"ok": true, "ids": []}
 		"scan.set":
 			doc["scan"] = {} if c["file"] == "" else {"file": c["file"], "unit": c.get("unit", ""), "origin": c.get("origin", [0.0, 0.0, 0.0])}

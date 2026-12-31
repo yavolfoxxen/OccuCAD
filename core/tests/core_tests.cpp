@@ -863,6 +863,80 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+static void partInfo() {
+    Session s; auto info = [&](int b = 0) { return ok(s, {{"cmd", "part_info"}, {"body", b}}); };
+    CHECK(info()["solids"] == 0 && !info().contains("min"));
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "5"}}); int c = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "4"}, {"at", {50, 0, 0}}, {"op", "new"}})["feature"]; s.wait();
+    auto a = info(), b = info(c); CHECK(a["solids"] == 2 && b["solids"] == 1);
+    CHECK(std::fabs(a["max"][0].get<double>() - 54) < 1e-4 && std::fabs(a["min"][0].get<double>() + 10) < 1e-4 && std::fabs(a["max"][2].get<double>() - 5) < 1e-4 && std::fabs(b["min"][0].get<double>() - 46) < 1e-4);
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "2"}, {"y", "50"}, {"z", "50"}, {"op", "cut"}, {"body", 1}}); s.wait(); CHECK(info(1)["solids"] == 2 && info()["solids"] == 3);   // One body with two pieces
+    CHECK(!s.exec({{"cmd", "part_info"}, {"body", 99}})["ok"].get<bool>());
+}
+static json areaList(Session& s, int k, int f = 0) { return ok(s, {{"cmd", "sketch.areas"}, {"sketch", k}, {"feature", f}}); }
+static void areaTest() {
+    auto size = [](const json& a) { std::vector<double> v; for (auto& x : a["areas"]) v.push_back(x["size"]); std::sort(v.begin(), v.end()); return v; };
+    auto near = [](double a, double b) { return std::fabs(a - b) < 1e-3 * std::max(1.0, std::fabs(b)); };
+    auto add = [](Session& s, const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"]; };
+    auto error = [](Session& s, int f) { auto r = s.wait(); return r->errors.count(f) ? r->errors.at(f) : std::string(); };
+    {   // A plate with a rib line, a hole, and two circles that overlap
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "100"}});
+        auto r = add(s, "rect", {{0, 0}, {100, 50}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", r[0]}, {"pos", 1}}}});
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r[0]}, {"pos", 0}}}, {"expr", "w"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r[1]}, {"pos", 0}}}, {"expr", "50"}});
+        auto l = add(s, "line", {{30, -5}, {30, 55}}); add(s, "circle", {{70, 25}, {80, 25}});
+        auto a = areaList(s, k); auto z = size(a); const double c = 100 * M_PI; CHECK(z.size() == 3); if (z.size() != 3) return;
+        CHECK(near(z[0], c) && near(z[1], 1500) && near(z[2], 3500 - c)); CHECK(!a["lost"].get<bool>());
+        for (auto& x : a["areas"]) { double sum = 0; auto& q = x["triangles"]; for (size_t i = 0; i + 5 < q.size(); i += 6) { double A[6]; for (int j = 0; j < 6; ++j) A[j] = q[i + j]; sum += std::fabs((A[2] - A[0]) * (A[5] - A[1]) - (A[4] - A[0]) * (A[3] - A[1])) / 2; } CHECK(std::fabs(sum - x["size"].get<double>()) < 5); }
+        ok(s, {{"cmd", "sketch.close"}});
+        int base = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"areas", {{10, 10}, {50, 10}}}})["feature"];
+        CHECK(near(vol(s, base), 5 * (5000 - c))); CHECK(error(s, base).empty());
+        CHECK(s.wait()->bodies.at(base).mesh->edges.size() == 15 - 1 || s.wait()->bodies.at(base).mesh->edges.size() == 15);   // The line between the areas makes no edge.
+        int rib = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "20"}, {"areas", {{10, 10}, {12, 12}}}, {"body", base}})["feature"];   // Two points in one area
+        CHECK(near(vol(s, base), 5 * (5000 - c) + 15 * 1500)); auto st = s.state(); CHECK(st["features"][1]["area_count"] == 2); CHECK(st["features"][2]["area_count"] == 1); CHECK(!st["features"][1].contains("areas"));
+        auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", rib}}); CHECK(h["origin"][0].get<double>() < 30);
+        int on = 0; a = areaList(s, k, rib); for (auto& x : a["areas"]) if (x["selected"]) { ++on; CHECK(near(x["size"], 1500)); } CHECK(on == 1);
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "200"}}); CHECK(near(vol(s, base), 5 * (10000 - c) + 15 * 1500));
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/areas.vrcad"}}); { std::ifstream i("/tmp/areas.vrcad"); CHECK(json::parse(i)["version"] == 5); } { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/areas.vrcad"}}); CHECK(near(vol(q, base), 5 * (10000 - c) + 15 * 1500)); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", rib}, {"areas", json::array()}}); CHECK(!s.exec({{"cmd", "feature.edit"}, {"feature", rib}, {"areas", {{-50, 0}}}})["ok"].get<bool>()); ok(s, {{"cmd", "undo"}}); CHECK(near(vol(s, base), 5 * (10000 - c) + 15 * 1500));
+        // A round corner keeps the area. Without the line between the areas, the rib area is gone or larger, but not a different one.
+        ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.fillet"}, {"a", r[0]}, {"b", r[3]}, {"radius", "5"}}); const double cut = 25 - 25 * M_PI / 4;
+        CHECK(near(vol(s, base), 5 * (10000 - c - cut) + 15 * (1500 - cut))); CHECK(error(s, rib).empty());
+        ok(s, {{"cmd", "sketch.delete"}, {"ids", {r[3]}}}); s.wait(); CHECK(error(s, base).find("area") != std::string::npos); CHECK(areaList(s, k, rib)["lost"].get<bool>()); ok(s, {{"cmd", "undo"}});
+        add(s, "line", {{-5, 25}, {25, 25}}); CHECK(error(s, rib).empty()); add(s, "line", {{25, 25}, {205, 25}}); CHECK(error(s, base).find("area") != std::string::npos);   // Now two areas are there. The core does not select one.
+        ok(s, {{"cmd", "undo"}}); CHECK(error(s, rib).empty()); (void)l;
+    }
+    {   // Circles that overlap, boxes with a common side, a text, an ellipse and a spline
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; add(s, "circle", {{0, 0}, {10, 0}}); add(s, "circle", {{10, 0}, {20, 0}});
+        const double lens = 200 * (M_PI / 3 - std::sqrt(3) / 4); auto z = size(areaList(s, k)); CHECK(z.size() == 3 && near(z[2], 100 * M_PI - lens) && near(z[0], lens));
+        add(s, "rect", {{50, 0}, {60, 10}}); add(s, "rect", {{60, 0}, {80, 10}}); add(s, "rect", {{52, 2}, {55, 5}}); z = size(areaList(s, k)); CHECK(z.size() == 6 && near(z[0], 9) && near(z[1], 91) && near(z[5], 200));
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", {{5, 0}, {53, 3}, {70, 5}}}})["feature"]; CHECK(near(vol(s, f), lens + 209));
+        int g = ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"axis", -2}, {"areas", {{70, 5}}}, {"op", "new"}})["feature"]; CHECK(near(vol(s, g), M_PI * 10 * (6400 - 3600)));
+        CHECK(!s.exec({{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k}, {"areas", {{70, 5}}}})["ok"].get<bool>());
+        for (json bad : {json("a"), json{{1}}, json{{"a", 2}}, json(4)}) CHECK(!s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"areas", bad}})["ok"].get<bool>());
+    }
+    {   // Random closed sketches: all areas together agree with a feature that uses all shapes, if no shape is in a different one.
+        std::mt19937 r(11); auto n = [&](int k) { return (int)(r() % k); };
+        for (int t = 0; t < 40; ++t) {
+            Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+            for (int i = 0; i < 3; ++i) { double x = n(20), y = n(20); if (n(2)) add(s, "circle", {{x, y}, {x + 11 + n(5), y + 0.3}}); else add(s, "rect", {{x - 9.5, y - 9.5}, {x + 8 + n(9), y + 9 + n(6)}}); }
+            json all = json::array(); double sum = 0; const json l = areaList(s, k); for (auto& a : l["areas"]) { all.push_back(a["at"]); sum += a["size"].get<double>(); } CHECK(!all.empty());
+            int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", all}})["feature"]; CHECK(near(vol(s, f), sum));
+            int g = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"op", "new"}})["feature"]; s.wait(); if (error(s, g).empty()) CHECK(vol(s, g) < sum * 1.001);
+            for (auto& at : all) { int q = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", {at}}, {"op", "new"}})["feature"]; sum -= vol(s, q); } CHECK(std::fabs(sum) < 1e-2);
+        }
+    }
+    {   // A text, an ellipse and a spline. A spline or a line with an open end does not make an area.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "text"}, {"points", {{0, 0}, {10, 0}}}, {"text", "o"}, {"outline", {{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, {{0.2, 0.2}, {0.2, 0.8}, {0.8, 0.8}, {0.8, 0.2}}}}});
+        add(s, "ellipse", {{30, 0}, {40, 0}, {30, 5}}); add(s, "spline", {{30, -8}, {31, 0}, {30, 8}}); add(s, "spline", {{60, 0}, {65, 5}, {70, 0}});
+        auto z = size(areaList(s, k)); CHECK(z.size() == 4 && near(z[0], 36) && near(z[1], 64) && near(z[2] + z[3], 50 * M_PI)); if (z.size() != 4) for (double x : z) std::printf("  %g\n", x);
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", {{1, 1}}}})["feature"]; CHECK(near(vol(s, f), 64));
+        int e = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; CHECK(!s.exec({{"cmd", "sketch.areas"}, {"sketch", e}})["ok"].get<bool>() || areaList(s, e)["areas"].empty()); add(s, "line", {{0, 0}, {5, 5}}); CHECK(areaList(s, e)["areas"].empty());
+    }
+    {   // Time for many curves
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; add(s, "rect", {{0, 0}, {120, 120}}); for (int i = 0; i < 100; ++i) add(s, "circle", {{7 + 11.7 * (i % 10), 7 + 11.7 * (i / 10)}, {10 + 11.7 * (i % 10), 7 + 11.7 * (i / 10)}});
+        auto a = std::chrono::steady_clock::now(); CHECK(areaList(s, k)["areas"].size() == 101); std::printf("  101 areas: %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
+    }
+}
 static void closedTest() {   // state() must give the same value of "closed" as sketchFace.
     std::mt19937 r(3); auto n = [&](int k) { return (int)(r() % k); }; int closed = 0, open = 0;
     for (int t = 0; t < 150; ++t) {
@@ -1848,6 +1922,49 @@ static void reuseMoved() {
     same(); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "25"}}); same(); ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"rz", "75"}}); same();
     ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "22"}}); same(); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "35"}}); same(); ok(s, {{"cmd", "undo"}}); same(); std::remove(path.c_str());
 }
+static void sketchCopies() {   // Issue 200: extend, line pattern, copy and turn
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"]; };
+    auto is = [&](int id, int pos, double x, double y) { const json p = pointOf(s, k, id, pos); NEAR(p[0], x, 1e-5); NEAR(p[1], y, 1e-5); };
+    auto count = [&](const char* type) { int n = 0; const json z = sk(s, k); for (auto& c : z["constraints"]) n += c["type"] == type; return n; };
+    auto good = [&] { const json z = sk(s, k); CHECK(z["conflicts"].empty() && z["redundant"].empty()); };
+    auto dim = [&](const char* type, int g, const char* e) { return ok(s, {{"cmd", "sketch.constrain"}, {"type", type}, {"a", {{"geo", g}, {"pos", 0}}}, {"expr", e}})["constraint"].get<int>(); };
+    auto fresh = [&] { ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "sketch.begin"}}); };
+    // Extend a line to a line, a circle and an arc. The preview shows the added part and changes nothing.
+    int a = add("line", {{0, 0}, {10, 2}})[0], b = add("line", {{30, -20}, {31, 20}})[0]; dim("distance", a, "12"); const json start = sk(s, k); const json a1 = pointOf(s, k, a, 1), a2 = pointOf(s, k, a, 2); const double sx = a1[0], sy = a1[1], slope = (a2[1].get<double>() - sy) / (a2[0].get<double>() - sx);
+    json e = ok(s, {{"cmd", "sketch.extension"}, {"geo", a}, {"point", {9, 2}}}); CHECK(e["line"].size() == 2 && e["pos"] == 2 && e["other"] == b); CHECK(sk(s, k)["geos"] == start["geos"]);
+    ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {9, 2}}}); is(a, 1, sx, sy); { const json p = pointOf(s, k, a, 2); CHECK(p[0] > 30.0); NEAR(sy + (p[0].get<double>() - sx) * slope, p[1], 1e-5); } CHECK(count("distance") == 0 && count("point_on") == 1); good();
+    CHECK(s.exec({{"cmd", "sketch.extend"}, {"geo", a}, {"point", {0, 0}}})["ok"] == false); CHECK(ok(s, {{"cmd", "sketch.extension"}, {"geo", a}, {"point", {0, 0}}})["line"].empty());
+    fresh(); a = add("line", {{0, 0}, {10, 0}})[0]; const int c = add("circle", {{30, 0}, {35, 0}})[0]; ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {8, 0}}}); is(a, 2, 25, 0); (void)c; good();
+    fresh(); a = add("arc_center", {{0, 0}, {10, 0}, {0, 10}})[0]; b = add("line", {{-20, 5}, {0, 5}})[0]; ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {0, 10}}}); is(a, 1, 10, 0); is(a, 2, -std::sqrt(75), 5); is(a, 3, 0, 0); good();
+    ok(s, {{"cmd", "undo"}}); add("line", {{5, -20}, {5, 0}}); ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {10, 0}}}); is(a, 1, 5, -std::sqrt(75)); is(a, 2, 0, 10); good();
+    fresh(); a = add("line", {{0, 0}, {10, 0}})[0]; b = add("line", {{20, 0}, {20, 15}})[0]; ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {10, 0}}}); is(a, 2, 20, 0); CHECK(count("coincident") == 1); good();   // To the end of a line
+    // Line pattern: the copies follow the initial shape, the distance and the variable.
+    fresh(); setVar(s, "gap", "15"); const json r = add("rect", {{0, 0}, {8, 5}}); const int h = add("circle", {{4, 2.5}, {5, 2.5}})[0]; json ids = r; ids.push_back(h);
+    json q = ok(s, {{"cmd", "sketch.linear"}, {"ids", ids}, {"step", {20, 0}}, {"count", 4}, {"distance", "gap"}})["ids"]; CHECK(q.size() == 15); good(); is(q[4], 3, 19, 2.5); is(q[14], 3, 49, 2.5); is(q[10], 1, 45, 0);
+    setVar(s, "gap", "12"); is(r[0], 1, 0, 0); is(r[2], 1, 8, 5); is(q[14], 3, 40, 2.5); is(q[10], 1, 36, 0); dim("diameter", h, "3"); { const json z = sk(s, k); int n = 0; for (auto& g : z["geos"]) if (g["type"] == "circle") { ++n; NEAR(g["radius"], 1.5, 1e-9); } CHECK(n == 4); } good();
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", r[0]}, {"pos", 1}, {"to", {-1, -2}}, {"live", true}}); { const json o = pointOf(s, k, r[0], 1), p = pointOf(s, k, q[10], 1); NEAR(p[0].get<double>() - o[0].get<double>(), 36, 1e-6); NEAR(p[1], o[1].get<double>(), 1e-6); }
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/linear.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/linear.vrcad"}}); setVar(z, "gap", "20"); const json p = pointOf(z, k, q[14], 3), o = pointOf(z, k, h, 3); NEAR(p[0].get<double>() - o[0].get<double>(), 60, 1e-6); std::ifstream f("/tmp/linear.vrcad"); CHECK(json::parse(f)["version"] == 5); }
+    ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "2"}}); noErrors(s); { const json z = sk(s, k); double w = 0, y = 0; for (int i : {0, 1}) for (int j : {0, 1}) { const json u = pointOf(s, k, r[i * 2], 1), v = pointOf(s, k, r[j * 2], 1); w = std::max(w, std::fabs(u[0].get<double>() - v[0].get<double>())); y = std::max(y, std::fabs(u[1].get<double>() - v[1].get<double>())); } NEAR(vol(s), 4 * 2 * (w * y - PI * 2.25), 1e-4); }
+    // All types, also with one more constraint on a copy. Then the solver calculates the copy.
+    fresh(); ids = json::array(); for (auto& [kind, p] : std::vector<std::pair<const char*, json>>{{"line", {{0, 0}, {5, 3}}}, {"arc3", {{0, 10}, {3, 13}, {6, 10}}}, {"ellipse", {{3, 20}, {8, 21}, {2, 23}}}, {"spline", {{0, 30}, {3, 33}, {6, 28}}}, {"point", {{0, 40}}}}) ids.push_back(add(kind, p)[0]);
+    q = ok(s, {{"cmd", "sketch.linear"}, {"ids", ids}, {"step", {3, 30}}, {"count", 3}})["ids"]; CHECK(q.size() == 10); good();
+    for (int i : {5, 6, 7, 8, 9}) { const json u = pointOf(s, k, ids[i - 5], i == 7 ? 3 : 1), v = pointOf(s, k, q[i], i == 7 ? 3 : 1); NEAR(v[0].get<double>() - u[0].get<double>(), 6, 1e-5); NEAR(v[1].get<double>() - u[1].get<double>(), 60, 1e-5); }
+    for (int i : {5, 6, 8}) { ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", q[i]}, {"pos", 1}}}}); good(); }
+    for (auto* n : {"0", "1"}) CHECK(s.exec({{"cmd", "sketch.linear"}, {"ids", ids}, {"step", {5, 0}}, {"count", n}})["ok"] == false);
+    // Copy: the constraints between the curves, and the connection to a snap point
+    fresh(); const json w = add("rect", {{0, 0}, {10, 6}}); dim("distance", w[0], "10"); dim("distance", w[1], "6"); const int t = add("line", {{40, 40}, {50, 45}})[0]; const int before = count("coincident");
+    q = ok(s, {{"cmd", "sketch.copy"}, {"ids", w}, {"delta", {40, 40}}, {"base", {{"geo", w[0]}, {"pos", 1}}}, {"ref", {{"geo", t}, {"pos", 1}, {"kind", 1}}}})["ids"]; good();
+    CHECK(q.size() == 4 && count("distance") == 4 && count("horizontal") == 4 && count("coincident") == 2 * before + 1); is(q[1], 2, 50, 46); ok(s, {{"cmd", "sketch.drag"}, {"geo", t}, {"pos", 1}, {"to", {42, 41}}}); is(q[1], 2, 52, 47); is(w[1], 2, 10, 6);
+    // Turn: by a quarter, and by any angle. The sizes stay.
+    ok(s, {{"cmd", "sketch.turn"}, {"ids", w}, {"center", {0, 0}}, {"angle", "90"}}); good(); is(w[1], 2, -6, 10); CHECK(count("horizontal") == 4);
+    ok(s, {{"cmd", "sketch.turn"}, {"ids", w}, {"center", {0, 0}}, {"angle", "-60"}}); good(); { const double an = std::atan2(10, -6) - PI / 3, l = std::hypot(10, 6); is(w[1], 2, l * std::cos(an), l * std::sin(an)); } CHECK(count("horizontal") == 2 && count("angle") == 1 && count("distance") == 4);
+    ok(s, {{"cmd", "sketch.turn"}, {"ids", w}, {"center", {0, 0}}, {"angle", "-30"}}); good(); is(w[1], 2, 10, 6);
+    // A connection to a different curve stays only if it is still correct.
+    fresh(); a = add("line", {{0, 0}, {10, 0}})[0]; b = add("line", {{10, 0}, {10, 8}})[0]; const int d = add("line", {{0, 0}, {0, -5}})[0]; for (auto [x, xp, y, yp] : {std::array{a, 2, b, 1}, std::array{a, 1, d, 1}}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", x}, {"pos", xp}}}, {"b", {{"geo", y}, {"pos", yp}}}});
+    ok(s, {{"cmd", "sketch.turn"}, {"ids", {a}}, {"center", {0, 0}}, {"angle", "45"}}); good(); CHECK(count("coincident") == 1); is(a, 2, std::sqrt(50), std::sqrt(50)); is(b, 1, 10, 0); is(d, 1, 0, 0);
+    ok(s, {{"cmd", "undo"}}); CHECK(count("coincident") == 2 && s.state()["redo_name"] == "Turn");
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -1876,6 +1993,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"groups", groups},
         {"flat faces", flatFaces},
         {"closed", closedTest},
+        {"areas", areaTest},
+        {"part info", partInfo},
         {"quick drag", quickDrag},
         {"cache", cache},
         {"feature cache", featureCache},
@@ -1883,7 +2002,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"wishes", wishes},
         {"splines", splines},
         {"ellipses", ellipses},
-        {"texts", texts}, {"pulling", pulling}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
+        {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},

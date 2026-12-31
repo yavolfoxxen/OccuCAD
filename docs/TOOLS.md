@@ -63,11 +63,15 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Trim | Removes the part of a curve between two intersections. | Point to the part. Pull the trigger. | Change > Trim | "trim" |
+| Trim | Removes the part of a curve between two intersections. | Point to the part. Pull the trigger. Thumbstick left or right: "Extend". | Change > Trim | "trim" |
+| Extend | Makes a line or an arc longer until it touches the next curve. The new end stays connected to that curve. | Point to the line or the arc, near its end. A dashed line shows the new part. Pull the trigger. Thumbstick left or right: "Trim". | Curve > Extend | "extend", "make longer" |
 | Round corner | Makes a corner round. | Select two lines that touch. Type the radius. | Change > Round corner | "round corner" |
 | Offset | Makes a parallel copy of curves. | Select the curves first. Start the tool. Type the distance. A negative value goes in. | Change > Offset | "offset", "parallel copy" |
 | Mirror | Makes a symmetrical copy. | Select the curves first. Start the tool. Select the mirror line. | Change > Mirror | "mirror" |
-| Round pattern | Makes copies around a point (rotational symmetry). | Select the curves first. Start the tool. Select the centre point. Type the number of copies. | Change > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
+| Round pattern | Makes copies around a point (rotational symmetry). | Select the curves first. Start the tool. Select the centre point. Type the number of copies. | Change > Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
+| Line pattern | Makes copies in one direction. All copies follow the first shape. One dimension sets the distance between the copies, and it can use a variable. | Select the curves first. Start the tool. Set two points: the direction and the distance. Thumbstick up or down: number of copies, with the first shape. Push the thumbstick in to type the distance. | Change > Copy > Line pattern | "line pattern", "repeat" |
+| Copy | Makes a copy with the same sizes and constraints. The copy is independent. | Select the curves first. Start the tool. Set a point of the curves, then its new position. At a snap point, the copy is connected to this point. Each pull of the trigger makes one more copy. Push B to stop. | Change > Copy > Copy | "copy", "duplicate", "move copy" |
+| Turn | Turns the selected curves around a point. Their sizes and the constraints between them stay. | Select the curves first. Start the tool. Set the centre, then a point on the curves, then the new position. For an exact angle, push the thumbstick in after the centre. | Change > Copy > Turn | "turn", "rotate" |
 | Model edges | Copies an edge or a corner of the solid into the sketch. A corner becomes a point. The copy follows the solid. | Point to an edge or a corner. Pull the trigger. | Change > Model edges | "model edges", "project", "use edge", "copy corner" |
 | Guide line | Changes lines to guide lines, or back. A guide line does not become part of the solid. | Select the lines first. Start the tool. | Change > Guide line | "guide line" |
 | Delete | Removes the selected curves or constraints. | Select them first. Start the tool. | Change > Delete | "delete", "delete selection" |
@@ -238,6 +242,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Set as zero | Moves the axis of a cylinder, the center of a sphere, or the center of the selection to X = 0 and Y = 0. | Scan > Set as zero | "set as zero", "zero", "set zero point" |
 | Set true size | Changes the size of the scan. Select two points and type their true distance. | Scan > Set true size | "set true size", "true size" |
 | Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Scan > Change unit | "change unit", "unit" |
+| Open area | For a file with more than 5 million points. Hold the trigger at one corner of an area, and release it at the opposite corner. The app then reads all points of this area. Select it again to go back to the full file. | Scan > Open area | "open area", "area", "load area", "show all points", "full file" |
 | Make solid | Makes a solid from the cylinder or the sphere that the app found. The app proposes a usual size. | Measure > Make solid | "make solid", "solid", "make a solid" |
 | Sketch on plane | Makes a sketch on the plane that "Fit plane" found, or on the cut plane. A cylinder gives a sketch with a circle, and a sphere gives a sketch with a point. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
 | Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
