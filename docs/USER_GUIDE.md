@@ -69,13 +69,15 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
-| Curve | 3-point arc, Spline, Centre arc, Fit to scan, Point, Text |
+| Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
-| Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
+| Change | Trim, Round corner, Offset, Mirror, Copy, Model edges, Guide line, Delete. In "Copy": Line pattern, Copy, Round pattern, Turn. |
 | Finish sketch | Closes the sketch |
 
-Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides.
+Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and back.
+
+To copy or turn elements, select them first. The hand panel then also shows "Copy", "Line pattern" and "Turn". The app shows the result before you pull the trigger. In a line pattern, all copies follow the first shape, and one dimension sets the distance. To make a sketch without this connection, use "Copy".
 
 ### In the part
 
