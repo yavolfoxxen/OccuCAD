@@ -6,11 +6,26 @@
 #include <set>
 namespace vrcad {
 namespace {
+const std::set<std::string> kFunctions = {"sin", "cos", "tan", "sqrt", "abs"};
 constexpr double kPi = 3.14159265358979323846;
 using Lookup = std::function<bool(const std::string&, double&, std::string&)>;
 struct Parser {
     const std::string& s; const Lookup& look; std::string& err; size_t i = 0;
-    int depth = 0;
+    int depth = 0; bool divisor = false;
+    static double unit(const std::string& u) { return u == "mm" || u == "deg" ? 1 : u == "cm" ? 10 : u == "m" ? 1000 : u == "in" ? 25.4 : 0; }
+    // "3/8 in" and "1 1/2 in": the unit belongs to the full fraction. After "/", the first number is a divisor, and this rule is not applicable.
+    bool fraction(double& v) {
+        size_t p = i; auto space = [&] { while (p < s.size() && std::isspace((unsigned char)s[p])) ++p; };
+        auto number = [&](double& x, bool whole) { size_t b = p; while (p < s.size() && (std::isdigit((unsigned char)s[p]) || (!whole && s[p] == '.'))) ++p; const std::string n = s.substr(b, p - b); if (n.empty() || n == ".") return false; char* e = nullptr; x = std::strtod(n.c_str(), &e); return !*e; };
+        double whole = 0, a = 0, b = 0; if (!number(a, false)) return false;
+        const bool wide = p < s.size() && std::isspace((unsigned char)s[p]); space();
+        if (p < s.size() && std::isdigit((unsigned char)s[p])) { if (!wide || a != std::floor(a)) return false; whole = a; if (!number(a, true)) return false; space(); }
+        if (p >= s.size() || s[p] != '/') return false;
+        ++p; space(); if (!number(b, false)) return false;
+        space(); size_t w = p; while (p < s.size() && std::isalpha((unsigned char)s[p])) ++p;
+        const double u = unit(s.substr(w, p - w)); if (u == 0 || b == 0 || (p < s.size() && (std::isalnum((unsigned char)s[p]) || s[p] == '_'))) return false;
+        v = (whole + a / b) * u; i = p; return true;
+    }
     void ws() { while (i < s.size() && std::isspace((unsigned char)s[i])) ++i; }
     bool eat(char c) { ws(); if (i < s.size() && s[i] == c) { ++i; return true; } return false; }
     bool fail(const std::string& m) { if (err.empty()) err = m; return false; }
@@ -28,7 +43,7 @@ struct Parser {
         for (;;) {
             double r;
             if (eat('*')) { if (!unary(r)) return false; v *= r; }
-            else if (eat('/')) { if (!unary(r)) return false; if (r == 0) return fail("Division by zero"); v /= r; }
+            else if (eat('/')) { divisor = true; const bool ok = unary(r); divisor = false; if (!ok) return false; if (r == 0) return fail("Division by zero"); v /= r; }
             else return true;
         }
     }
@@ -49,9 +64,10 @@ struct Parser {
     bool atom(double& v) {
         ws();
         if (i >= s.size()) return fail("A value is missing");
-        if (eat('(')) { if (!sum(v)) return false; return eat(')') || fail("A ) is missing"); }
+        if (eat('(')) { divisor = false; if (!sum(v)) return false; return eat(')') || fail("A ) is missing"); }
         if (std::isdigit((unsigned char)s[i]) || s[i] == '.') {
-            size_t b = i;
+            if (!divisor && fraction(v)) return true;
+            divisor = false; size_t b = i;
             while (i < s.size() && (std::isdigit((unsigned char)s[i]) || s[i] == '.')) ++i;
             std::string n = s.substr(b, i - b);
             char* e = nullptr;
@@ -60,8 +76,8 @@ struct Parser {
             size_t save = i; ws(); b = i;
             while (i < s.size() && std::isalpha((unsigned char)s[i])) ++i;
             std::string u = s.substr(b, i - b);
-            if (u == "mm" || u == "deg" || u.empty()) { if (u.empty()) i = save; }
-            else if (u == "cm") v *= 10; else if (u == "m") v *= 1000; else if (u == "in") v *= 25.4;
+            if (u.empty()) i = save;
+            else if (unit(u) != 0) v *= unit(u);
             else return fail("Unknown unit: " + u);
             return true;
         }
@@ -70,7 +86,7 @@ struct Parser {
             while (i < s.size() && (std::isalnum((unsigned char)s[i]) || s[i] == '_')) ++i;
             std::string n = s.substr(b, i - b);
             if (eat('(')) {
-                double a; if (!sum(a)) return false;
+                divisor = false; double a; if (!sum(a)) return false;
                 if (!eat(')')) return fail("A ) is missing");
                 if (n == "sin") v = std::sin(a * kPi / 180); else if (n == "cos") v = std::cos(a * kPi / 180);
                 else if (n == "tan") v = std::tan(a * kPi / 180); else if (n == "sqrt") v = std::sqrt(a);
@@ -96,7 +112,7 @@ bool evalWith(const std::string& t, const Lookup& l, double& out, std::string& e
 bool validName(const std::string& n) {
     if (n.empty() || !(std::isalpha((unsigned char)n[0]) || n[0] == '_')) return false;
     for (char c : n) if (!(std::isalnum((unsigned char)c) || c == '_')) return false;
-    return n != "pi";
+    return n != "pi" && !kFunctions.count(n);
 }
 bool evalExpr(const std::string& t, const std::map<std::string, double>& vars, double& out, std::string& err) {
     err.clear();

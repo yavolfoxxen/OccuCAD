@@ -136,8 +136,11 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
         for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == r.geo) { int n = (int)s.geo(r.geo)->pts.size(); return r.pos == Start || r.pos == Knot ? (int)(2 * i) : r.pos == End || (n && r.pos == Knot + n - 1) ? (int)(2 * i + 1) : -1; }
         return -1;
     };
+    // Two equal curves, for example of two equal boxes, must not make a closed shape together.
+    auto middle = [&](int e) { BRepAdaptor_Curve c(open[(size_t)e]); return c.Value((c.FirstParameter() + c.LastParameter()) / 2); };
+    auto twins = [&](int a, int b) { auto near = [&](int x, int y) { return std::hypot(ends[x].p.x - ends[y].p.x, ends[x].p.y - ends[y].p.y) < 1e-4; }; return near(a, b) && near(a ^ 1, b ^ 1) && middle(a / 2).Distance(middle(b / 2)) < 1e-4; };
     auto link = [&](int a, int b) {
-        if (a < 0 || b < 0 || a / 2 == b / 2 || ends[a].pair >= 0 || ends[b].pair >= 0 || std::hypot(ends[a].p.x - ends[b].p.x, ends[a].p.y - ends[b].p.y) > 1e-4) return;
+        if (a < 0 || b < 0 || a / 2 == b / 2 || ends[a].pair >= 0 || ends[b].pair >= 0 || std::hypot(ends[a].p.x - ends[b].p.x, ends[a].p.y - ends[b].p.y) > 1e-4 || twins(a, b)) return;
         ends[a].pair = b; ends[b].pair = a;
     };
     for (auto& k : s.cons) if (k.type == Con::Coincident || (k.type == Con::Tangent && k.a.pos != Edge && k.b.pos != Edge)) link(endOf(k.a), endOf(k.b));
@@ -225,6 +228,22 @@ bool nearBorder(Loop& a, Loop& b, const gp_Ax3& ax) {
     }
     return false;
 }
+// Two times the area in a closed line, divided by its length. If this is almost 0, the line goes back on itself or makes a figure 8.
+// For such a line, BRepTopAdaptor_FClass2d can read outside its list of points and stop the app. Thus this test must be before BRepBuilderAPI_MakeFace.
+double thickness(const TopoDS_Wire& w, const gp_Ax3& ax) {
+    static const double X[] = {-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526}, W[] = {0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538};
+    double area = 0, length = 0; gp_XYZ o; bool first = true;
+    for (TopExp_Explorer e(w, TopAbs_EDGE); e.More(); e.Next()) {
+        BRepAdaptor_Curve c(TopoDS::Edge(e.Current())); const int n = c.NbIntervals(GeomAbs_C2), cut = c.GetType() == GeomAbs_Line ? 1 : 4; TColStd_Array1OfReal t(1, n + 1); c.Intervals(t, GeomAbs_C2);
+        if (first) { o = c.Value(t(1)).XYZ(); first = false; }
+        const double k = e.Current().Orientation() == TopAbs_REVERSED ? -1 : 1;
+        for (int i = 1; i <= n; ++i) for (int j = 0; j < cut; ++j) {
+            const double h = (t(i + 1) - t(i)) / cut / 2, m = t(i) + h * (2 * j + 1);
+            for (int g = 0; g < 4; ++g) { gp_Pnt p; gp_Vec d; c.D1(m + h * X[g], p, d); area += k * h * W[g] * ((p.XYZ() - o) ^ d.XYZ()).Dot(ax.Direction().XYZ()); length += h * W[g] * d.Magnitude(); }
+        }
+    }
+    return length > 0 ? std::fabs(area) / length : 0;
+}
 TopoDS_Shape flat(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {   // A boolean operation for two flat shapes
     BRepAlgoAPI_Fuse f; BRepAlgoAPI_Common c; BRepAlgoAPI_Cut d; BRepAlgoAPI_BooleanOperation* o = op == '&' ? (BRepAlgoAPI_BooleanOperation*)&c : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&d : &f;
     TopTools_ListOfShape x, y; x.Append(a); y.Append(b); o->SetArguments(x); o->SetTools(y); o->SetNonDestructive(true); o->SetFuzzyValue(1e-6); o->Build();
@@ -242,9 +261,7 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
             TopoDS_Wire w = TopoDS::Wire(wires->Value(i));
             TopoDS_Vertex a, b; TopExp::Vertices(w, a, b);
             if (a.IsNull() || !a.IsSame(b)) { ++open; continue; }
-            // A line that crosses itself can have a total area of zero, for example the shape of an 8. OpenCASCADE stops the app if it examines such a face.
-            BRepBuilderAPI_MakeFace flat(plane, w, false); GProp_GProps length; BRepGProp::LinearProperties(w, length);
-            if (flat.IsDone() && area(flat.Face()) < 1e-5 * length.Mass()) fail("The sketch curves cross each other");
+            if (thickness(w, ax) < 1e-5) fail("The sketch curves cross each other or have no area between them");
             BRepBuilderAPI_MakeFace m(plane, w, true);
             if (!m.IsDone()) { ++open; continue; }
             loops.push_back({w, m.Face()});
@@ -262,6 +279,7 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
                 if (nearBorder(a, b, ax)) {
                     for (auto* l : {&a, &b}) if (!BRepCheck_Analyzer(l->f).IsValid()) fail("The sketch curves cross each other");
                     const double c = area(flat(a.f, b.f, '&')); in = c > (1 - 1e-6) * b.a;
+                    if (in && a.a - b.a < 1e-6 * a.a) { loops.erase(loops.begin() + (std::ptrdiff_t)i); again = true; break; }   // The same shape two times is one shape.
                     if (!in) {   // Shapes with a common area or a common edge become one shape. Shapes with only a common point stay.
                         TopoDS_Shape u = flat(a.f, b.f, '+'); ShapeUpgrade_UnifySameDomain k(u, true, true, false); k.Build(); u = k.Shape();
                         int faces = 0; for (TopExp_Explorer e(u, TopAbs_FACE); e.More(); e.Next()) ++faces;

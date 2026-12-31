@@ -126,7 +126,8 @@ std::string renameIn(const std::string& s, const std::string& a, const std::stri
     for (size_t i = 0; i < s.size();) {
         if (std::isalpha((unsigned char)s[i]) || s[i] == '_') {
             size_t k = i; while (k < s.size() && (std::isalnum((unsigned char)s[k]) || s[k] == '_')) ++k;
-            std::string w = s.substr(i, k - i); r += w == a && (k >= s.size() || s[k] != '(') ? b : w; i = k;
+            std::string w = s.substr(i, k - i); size_t q = k; while (q < s.size() && std::isspace((unsigned char)s[q])) ++q;   // "sin (30)" is a function.
+            r += w == a && (q >= s.size() || s[q] != '(') ? b : w; i = k;
         } else if (std::isdigit((unsigned char)s[i]) || s[i] == '.') {   // A unit after a number is not a variable.
             while (i < s.size() && (std::isdigit((unsigned char)s[i]) || s[i] == '.')) r += s[i++];
             while (i < s.size() && s[i] == ' ') r += s[i++];
@@ -141,10 +142,10 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 3: a pattern along a path, a draft, a helix, a thread, an inclined sketch plane, or a copied corner. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, or a copied corner. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) {
-        if (f.type == "path_pattern" || f.type == "draft" || f.type == "helix" || f.type == "thread") return 3;
+        if (f.type == "path_pattern" || f.type == "draft" || f.type == "helix" || f.type == "thread" || flag(f.p, "down")) return 3;
         if (f.sketch) { if (f.p.contains("angle") || f.p.contains("points") || f.p.contains("corners")) return 3; for (auto& g : f.sketch->geos) if (g.isCorner()) return 3; }
     }
     for (auto& f : d.features) if (flag(f.p, "auto_body")) return 2;
@@ -330,9 +331,9 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     // Without "body", the core selects the solid: first the solid of the sketch face, then the solid that the shape touches.
     bool find = false; int body = fresh ? f.id : 0;
     if (!fresh && flag(p, "auto_body")) {
-        if (auto* k = d.find(num(p, "sketch"))) for (auto* q : {"corner_body", "edge_body", "face_body"}) if (s.bodies.count(num(k->p, q))) body = num(k->p, q);
-        else if (s.bodies.size() == 1) body = lastBody();
-        else find = true;
+        if (auto* k = d.find(num(p, "sketch"))) for (auto* q : {"face_body", "edge_body", "corner_body"}) if (!body && s.bodies.count(num(k->p, q))) body = num(k->p, q);
+        if (!body && s.bodies.size() == 1) body = lastBody();
+        find = !body;
     } else if (!fresh) body = bodyOf("body");
     auto across = [&](const gp_Pnt& o) {   // A length that goes through the solid, or through all solids that are possible
         double r = 0;
@@ -373,6 +374,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     else {
         gp_Ax3 a = basePlane(text(p, "plane", "XY"));
         if (p.contains("at") && p["at"].is_array() && p["at"].size() == 3) a.Translate(gp_Vec(p["at"][0].get<double>(), p["at"][1].get<double>(), p["at"][2].get<double>()));
+        if (flag(p, "down") && (f.type == "box" || f.type == "cylinder" || f.type == "cone")) a = gp_Ax3(a.Location(), a.Direction().Reversed(), a.XDirection());
         if (f.type == "box") t = makeBox(a, value(p, "x", vars), value(p, "y", vars), value(p, "z", vars));
         else if (f.type == "cylinder") t = makeCylinder(a, value(p, "radius", vars), value(p, "height", vars));
         else if (f.type == "sphere") t = makeSphere(a, value(p, "radius", vars));
@@ -450,7 +452,11 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             }
             if (n < steps_.size()) steps_[n] = cur; else steps_.push_back(cur);
         }
-        if (!cur.error.empty()) r.errors[f.id] = cur.error;
+        if (!cur.error.empty()) {   // If the cause is an earlier feature, tell its name.
+            std::string e = cur.error; std::vector<int> uses; for (auto* k : kUses) if (int i = num(f.p, k)) uses.push_back(i); if (f.p.contains("now")) uses.push_back(num(f.p["now"], "body"));
+            for (int i : uses) if (auto* q = d.find(i)) { if (q->suppressed) { e = f.name + " needs " + q->name + ", but " + q->name + " is hidden. Show " + q->name + " again, or undo"; break; } if (r.errors.count(i)) { e = f.name + " needs " + q->name + ", but " + q->name + " has an error. Correct " + q->name + " first"; break; } }
+            r.errors[f.id] = e;
+        }
         else if (!cur.now.empty()) r.now[f.id] = cur.now;
         r.steps.push_back({f.id, cur.bodies});
         ++n;
@@ -583,9 +589,13 @@ json Session::exec(const json& c) {
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
-        if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
+        if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
         static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
+        if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
+            json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
+            r["ok"] = true; return r;
+        }
         before = doc_;
         json r = dispatch(c);
         // One movement of the hand is one undo step.
@@ -595,7 +605,7 @@ json Session::exec(const json& c) {
         if (!flag(c, "live")) view_ = 0;   // The change is complete.
         // During a drag the solids wait. The next command, for example sketch.close, updates them.
         dragging_ = cmd == "sketch.drag" && flag(c, "live");
-        if (!dragging_ && cmd != "feature.rename" && cmd != "sketch.open") submit();
+        if (!dragging_) submit();   // Also for a new name: the app saves the part when the result comes.
         r["ok"] = true;
         return r;
     } catch (const KernelError& e) { return rollback(e.text); }
@@ -1035,12 +1045,12 @@ json Session::featureCmd(const std::string& op, const json& c) {
         Feature f; f.type = text(c, "type"); if (!kNames.count(f.type) || f.type == "sketch") bad("Unknown feature: " + f.type);
         f.id = doc_.nextId++; int n = 1; for (auto& x : doc_.features) n += x.type == f.type; f.name = kNames.at(f.type) + " " + std::to_string(n);
         fields(f); if ((f.type == "fillet" || f.type == "chamfer") && !f.p.contains("edge_sigs")) bad("Select one edge or more");
-        if (f.p.contains("sketch") && !num(f.p, "body") && text(f.p, "op") != "new") { f.p.erase("body"); f.p["auto_body"] = true; }
+        if (kSolid.count(f.type) && !num(f.p, "body") && text(f.p, "op") != "new") { f.p.erase("body"); f.p["auto_body"] = true; }
         checkFeature(f); doc_.insert(f); if (kSolid.count(f.type) && num(c, "sketch") == active_) active_ = 0;
         return {{"feature", f.id}};
     }
     Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist");
-    if (op == "edit") { fields(*f); checkFeature(*f); return json::object(); }
+    if (op == "edit") { fields(*f); if (c.contains("op") && kSolid.count(f->type) && !num(f->p, "body") && text(f->p, "op") != "new") { f->p.erase("body"); f->p["auto_body"] = true; } checkFeature(*f); return json::object(); }
     if (op == "rename") { std::string n = text(c, "name"); if (n.empty()) bad("Give a name"); f->name = n; return json::object(); }
     if (op == "move") {   // Changes the position in the history. "before" is a feature id, or 0 for the end.
         int b = num(c, "before"); Feature m = *f; auto& L = doc_.features; const size_t at = size_t(f - L.data()); size_t shown = doc_.visible(); const bool seenNow = at < shown;
