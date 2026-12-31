@@ -386,7 +386,10 @@ func _on_state(st: Dictionary) -> void:
 func _on_model(r: Dictionary) -> void:
 	part.load_bodies(r.get("bodies", []), r.get("changed"))
 	var e: Dictionary = r.get("errors", {})
+	part.handle.result(e)
 	for k: Variant in e:
+		if part.handle.held:   # The arrow becomes red.
+			break
 		toast(str(e[k]), true)
 		tick(0.9, 0.12)
 		break

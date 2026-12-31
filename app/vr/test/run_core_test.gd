@@ -53,6 +53,10 @@ func solid(what: String) -> void:
 	frames(2)
 	check(errors.is_empty(), "%s: %s" % [what, errors])
 
+func solid_any() -> void:
+	await create_timer(0.4).timeout
+	frames(2)
+
 func volume() -> float:
 	var v := 0.0
 	for b: int in ui.part.bodies:
@@ -340,5 +344,49 @@ func run() -> void:
 	var file := ProjectSettings.globalize_path("user://test.3mf")
 	check(cad.exec({"cmd": "export_3mf", "path": file}).get("ok", false) and FileAccess.file_exists(file), "3MF file")
 	DirAccess.remove_absolute(file)
+	# The arrow on a finished pad: the solid changes before the release, and one undo is sufficient.
+	aim3(Vector3(60, 0, 8))
+	ui.part.sel.clear()
+	pull()
+	var h: RefCounted = ui.part.handle
+	check(h.valid and absf(h.value - 8.0) < 0.01, "the pad has an arrow: %f" % h.value)
+	await shot("pull_handle")
+	aim3(h._tip() + Vector3(0, 0, 0.7 * h.REACH * h._eye.distance_to(h._tip())))
+	check(h.hover, "the arrow is below the pointer")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(h._tip() + Vector3(0, 0, 0.7 * h.REACH * h._eye.distance_to(h._tip()) + 12.0))
+	await solid("pull")
+	check(h.held and h.value > 15.0 and h.value < 25.0, "the arrow follows the hand: %f" % h.value)
+	check(absf(volume() - 27000.0 - PI * 25.0 * h.value) < 40.0, "the solid changes before the release: %f" % volume())
+	ui.right.trigger = 0.0
+	frames(2)
+	await solid("release")
+	check(not h.held and h.valid, "the arrow stays")
+	push("low", ui.left)
+	await solid("undo of the pull")
+	check(absf(volume() - 27000.0 - PI * 200.0) < 15.0, "one undo for the full pull: %f" % volume())
+	# A fillet with a size that is too large.
+	var solid_id: int = ui.part.bodies.keys()[0]
+	var edge_n := int(cad.pick_edge(solid_id, Vector3(15, -15, 15), 0.5))
+	var made: Dictionary = cad.exec({"cmd": "feature.add", "type": "fillet", "body": solid_id, "edges": [edge_n], "radius": "3"})
+	check(made.get("ok", false), "fillet: %s" % [made])
+	await solid("fillet")
+	h.show_feature(int(made["feature"]))
+	check(h.valid and absf(h.value - 3.0) < 0.01, "the fillet has an arrow")
+	var before := volume()
+	aim3(h._tip() + h._dir * 0.7 * h.REACH * h._eye.distance_to(h._tip()))
+	check(h.hover, "the arrow of the fillet is below the pointer")
+	await shot("pull_fillet")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(h._tip() + h._dir * (0.7 * h.REACH * h._eye.distance_to(h._tip()) + 60.0))
+	await solid_any()
+	check(h.bad, "the arrow is red for a size that is too large: %f" % h.value)
+	ui.right.trigger = 0.0
+	frames(2)
+	await solid_any()
+	frames(2)
+	check(not h.held and errors.is_empty() and absf(volume() - before) < 1.0, "the last correct size stays: %s %f" % [errors, volume() - before])
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)

@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
+
 ## 0.3.0 (2026-12-31)
 
 - The app is faster: it keeps data that did not change, and the calculations have a low priority.

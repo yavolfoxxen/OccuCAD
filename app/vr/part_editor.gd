@@ -5,6 +5,7 @@ extends RefCounted
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const SketchView := preload("sketch_view.gd")
+const PullHandle := preload("pull_handle.gd")
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
@@ -56,6 +57,7 @@ var spoken := ""             # Size from a voice command, such as "extrude ten".
 
 var head := 0                # Type of hole.
 var source := 0              # Feature to copy with a mirror or a pattern. 0: the full solid.
+var handle := PullHandle.new()   # The arrow on a finished feature.
 var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var _hit := {}               # The solid below the pointer.
@@ -67,6 +69,7 @@ var _mat: StandardMaterial3D
 var _edge_mat: StandardMaterial3D
 
 func setup() -> void:
+	handle.ui = ui
 	for a: Array in [[_face_mesh, 3], [_over, 4]]:
 		var m := MeshInstance3D.new()
 		m.mesh = a[0]
@@ -111,8 +114,10 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 	_face_key = ""
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch")   # Face numbers can change.
 	picks.clear()
+	handle.refresh()
 
 func load_state(st: Dictionary) -> void:
+	handle.refresh()
 	_used.clear()
 	for f: Dictionary in st.get("features", []):
 		for k: String in ["sketch", "sketch2", "path"]:
@@ -256,8 +261,9 @@ func back() -> bool:
 	if tool != "select":
 		cancel()
 		return true
-	if not sel.is_empty():
+	if not sel.is_empty() or handle.valid:
 		sel.clear()
+		handle.clear()
 		return true
 	return false
 
@@ -391,6 +397,8 @@ func _option() -> String:
 
 func prompt() -> String:
 	if tool == "select":
+		if sel.is_empty() and handle.valid:
+			return "Pull the arrow to change the size, or push the thumbstick in to type it."
 		if sel.is_empty():
 			return "Select a sketch, a face or an edge. Hold B for the tools."
 		return "%d selected. The hand panel shows the commands that fit." % sel.size()
@@ -420,24 +428,45 @@ func update(main: Variant, can_point: bool) -> void:
 		reach = _hit["t"] * ui.view.mm()
 	elif hover != null and hover.has("p"):
 		reach = (hover["p"] as Vector3).distance_to(o) * ui.view.mm()
+	_select_handle()
+	var pulls := handle.update(o, d, eye, main, can_point)
+	if pulls:
+		hover = null
+		reach = handle.label_at().distance_to(o) * ui.view.mm()
 	if can_point:
 		if want() == "pull":
 			if _to_face:
 				_pull_to_face(main)
 			else:
 				_pull(o, d, main)
-		elif main.trigger_down:
+		elif main.trigger_down and not pulls:
 			_click()
+		elif main.click_down and tool == "select" and handle.valid:
+			handle.type_value()
 		if tool != "select" and ((main.low_down and not _to_face) or main.click_down):
 			next()
 	if want() != was:   # The element below the pointer was for the last step.
 		hover = null
 	_draw(o, d, eye)
 
+## The arrow is on the feature of the selected face or edge, or on the feature that the table shows.
+## When the solid changes, the selection becomes empty, but the arrow stays.
+func _select_handle() -> void:
+	var id := handle.feature
+	if tool != "select":
+		id = 0
+	elif ui.table.visible and ui._table_kind == "feature":
+		id = ui._shown
+	elif not sel.is_empty():
+		facts()   # This also reads the feature.
+		id = int(sel[0].get("feature", 0)) if sel.size() == 1 else 0
+	handle.show_feature(id)
+
 func _click() -> void:
 	if tool == "select":
 		if hover == null:
 			sel.clear()
+			handle.clear()
 			return
 		ui.tick(0.4)
 		if hover["kind"] == "sketch":
@@ -660,6 +689,7 @@ func facts() -> String:
 		if r.get("ok", false):
 			var radius := float(r.get("radius", 0.0))
 			out = "Diameter %s mm, " % U.num(radius * 2.0, 2) if radius > 0.0 else ""
+			s["feature"] = int(r.get("feature", 0))
 			s["value"] = ["diameter", radius * 2.0] if radius > 0.0 else ["length", float(r["length"])] if s["kind"] == "edge" else ["area", float(r["area"])]
 			if s["kind"] == "edge":
 				out += "length %s mm" % U.num(r["length"], 2)
@@ -903,6 +933,10 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		r.dot3(b, w * 3.0, U.C_SNAP)
 		info = "%s mm" % U.num(m["distance"], 2)
 		at = (a + b) * 0.5
+	var size := handle.draw(r, d)
+	if size != "" and at == null:
+		info = size
+		at = handle.label_at()
 	_highlight()
 	r.commit(_over)
 	ui.show_info(ui.model.global_transform * (at as Vector3) if at != null else null, info, "")

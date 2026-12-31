@@ -102,6 +102,17 @@ Before the first point, move the thumbstick left or right to change between simi
 
 The variable is a number. It does not change when the part changes. The two elements can be on different solids. The tools on the hand panel use the last element.
 
+## Change a finished feature
+
+1. Stop the tool with B.
+2. Select a face of a pad, a pocket, a fillet or a chamfer. An arrow shows the size.
+3. Point to the arrow. Hold the trigger and pull. The solid changes while you pull.
+4. Release the trigger.
+
+The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
+
+To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
+
 ## Size after a shape
 
 After a line, a circle, an arc or a box, a number pad opens at the side. It shows the size of the shape.
