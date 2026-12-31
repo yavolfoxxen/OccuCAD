@@ -614,6 +614,13 @@ static void damaged() {
     }
     std::printf("  %zu places, %d files opened\n", places.size(), opened); std::remove(path.c_str());
 }
+// Lines that go to a point and back again have an area of zero. This stopped the app.
+static void noArea() {
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const double e = 7.62939453e-6, h = e / 2;
+    for (auto& p : std::vector<json>{{{45, -30}, {-35, -10}}, {{-35, -10}, {45, -30}}, {{5, -20}, {-35, -10}}, {{-35, -10}, {-35 - e, -10}}}) ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", p}});
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{5, -20}, {-35 - e, -10}, {-35 - h, -10}, {-35 - e, -10}, {5, -20}}}});
+    s.state(); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; CHECK(s.wait()->errors.count(p));
+}
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -642,6 +649,7 @@ int main() {
         {"along a path", along},
         {"change edges", changeEdges},
         {"marker", marker},
+        {"no area", noArea},
         {"speed", speed},
     };
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }

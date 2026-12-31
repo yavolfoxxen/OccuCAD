@@ -233,6 +233,9 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
             TopoDS_Wire w = TopoDS::Wire(wires->Value(i));
             TopoDS_Vertex a, b; TopExp::Vertices(w, a, b);
             if (a.IsNull() || !a.IsSame(b)) { ++open; continue; }
+            // A line that crosses itself can have a total area of zero, for example the shape of an 8. OpenCASCADE stops the app if it examines such a face.
+            BRepBuilderAPI_MakeFace flat(plane, w, false); GProp_GProps length; BRepGProp::LinearProperties(w, length);
+            if (flat.IsDone() && area(flat.Face()) < 1e-5 * length.Mass()) fail("The sketch curves cross each other");
             BRepBuilderAPI_MakeFace m(plane, w, true);
             if (!m.IsDone()) { ++open; continue; }
             loops.push_back({w, m.Face()});
