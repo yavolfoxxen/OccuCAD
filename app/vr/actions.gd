@@ -152,6 +152,7 @@ const LIST := {
 	"save": {"label": "Save", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"save_as": {"label": "Save as", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,3.4, 5.6,3.4], ["l", 2.4,5.2, 5.6,5.2]]},
 	"files": {"label": "Files", "icon": [["l", 1,2, 3,2, 3.8,3, 7,3, 7,6.8, 1,6.8, 1,2]]},
+	"lessons": {"label": "Lessons", "icon": [["l", 0.8,3, 4,1.4, 7.2,3, 4,4.6, 0.8,3], ["l", 2.2,3.8, 2.2,6, 4,6.8, 5.8,6, 5.8,3.8], ["l", 7.2,3, 7.2,5.6]]},
 	"help": {"label": "Help", "icon": [["c", 4,4,3.3], ["a", 4,3.2,1.2, 180,400], ["l", 4.6,4.2, 4,5], ["d", 4,6]]},
 }
 
@@ -314,6 +315,9 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"make a box": "box",
 	"make a cylinder": "cylinder",
 	"delete selection": "delete",
+	"lesson": "lessons",
+	"tutorial": "lessons",
+	"show me how": "lessons",
 	"loft between sketches": "loft",
 	"sections of the loft": "edit_sections",
 	"taper": "taper",

@@ -21,6 +21,7 @@ const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
+const Lessons := preload("lessons.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
 const Supports := preload("supports.gd")
@@ -62,7 +63,7 @@ const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
 ## These commands also operate in the scan mode.
-const IN_SCAN := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help"]
+const IN_SCAN := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help", "lessons"]
 const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
@@ -98,6 +99,7 @@ var keypad := Keypad.new()
 var table := Table.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
+var lessons_done: Array = []
 var room := Room.new()
 var hand_panel := HandPanel.new()
 var hand_labels := HandLabels.new()
@@ -178,6 +180,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 		hand_labels.on = c.get_value("hand", "labels", true)
 		frame_times.on = c.get_value("hand", "frame_times", false)
 		help.times = frame_times.on
+		lessons_done = c.get_value("lessons", "done", [])
 		if first:
 			_open_help.call_deferred()
 
@@ -224,7 +227,11 @@ func _build() -> void:
 	help.pressed.connect(_on_help)
 	lesson.ui = self
 	room.ui = self
-	lesson.pressed.connect(func(id: String) -> void: lesson.stop(id == "back"))
+	lesson.pressed.connect(func(id: String) -> void:
+		if id == "lessons":
+			action(id)
+		else:
+			lesson.stop(id == "back"))
 	_ray = _line_node(Color(1, 1, 1, 0.55))
 	_dot = MeshInstance3D.new()
 	var b := SphereMesh.new()
@@ -548,6 +555,8 @@ func action(id: String) -> void:
 				sketch.name_dimension()
 			else:
 				_make_variable()
+		"lessons":
+			_show_table("lessons")
 		"fit_view":
 			fit()
 		"true_size":
@@ -821,6 +830,8 @@ func _check(t: String, is_name: bool) -> Dictionary:
 # --- Panels ---
 
 func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
+	if p == table and lesson.on:   # The table must not hide the lesson.
+		right_ += 0.08
 	var fwd := -head.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
@@ -836,6 +847,18 @@ func _open_help() -> void:
 	_place_panel(help, 0.6, 0.0, -0.08)
 	_save_settings()
 
+func start_lesson(id: String) -> void:
+	table.visible = false
+	if keypad.visible:
+		keypad.cancel()
+	if lesson.on:
+		lesson._close_scan()
+	if not _leave_scan():
+		return
+	lesson.start(id)
+	if lesson.on:
+		_place_panel(lesson, 0.62, -0.36, 0.0)
+
 func _on_help(id: String) -> void:
 	match id:
 		"close":
@@ -846,15 +869,8 @@ func _on_help(id: String) -> void:
 			help.visible = false
 			if lesson.on:
 				lesson.stop(true)
-				return
-			table.visible = false
-			if keypad.visible:
-				keypad.cancel()
-			if not _leave_scan():
-				return
-			lesson.start()
-			if lesson.on:
-				_place_panel(lesson, 0.75, -0.3, 0.0)
+			else:
+				_show_table("lessons")
 		"swap":
 			_swap()
 			help.show_page()
@@ -900,6 +916,7 @@ func _save_settings() -> void:
 	c.set_value("hand", "labels", hand_labels.on)
 	c.set_value("hand", "frame_times", frame_times.on)
 	c.set_value("units", "inches", U.inches)
+	c.set_value("lessons", "done", lessons_done)
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
@@ -1192,6 +1209,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 			rows = [[{"id": "scan:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "srename", "text": "Rename", "w": 1.0}],
 				[{"id": "sdelete", "text": "Delete", "w": 1.0, "bg": Color("4a3340")}]]
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
+		"lessons":
+			title = "Lessons"
+			for l: String in Lessons.LIST:
+				var row: Dictionary = Lessons.LIST[l]
+				rows.append([{"id": "learn:" + l, "text": row["title"], "w": 0.3, "bg": U.C_KEY if lessons_done.has(l) else Color("20734a")}, {"text": row["about"], "w": 0.56}, {"text": "Done" if lessons_done.has(l) else "%d min" % row["minutes"], "w": 0.14, "col": U.C_ACCENT if lessons_done.has(l) else U.C_DIM}])
+			rows.append([{"text": "The app keeps your part safe, and opens it again after the lesson.", "w": 1.0, "col": U.C_DIM}])
 		"message":
 			title = _message["title"]
 			for l: String in hand_panel._wrap(_message["text"], 730.0, 28):
@@ -2039,6 +2062,8 @@ func _on_table(id: String) -> void:
 		"supports":
 			part.action("supports")
 			_show_table(_table_kind, false)
+		"learn":
+			start_lesson(a)
 		"full_face":   # With a length, the thread does not use the full face.
 			var tid := _shown
 			if str(_feature(tid).get("length", "")) != "":
