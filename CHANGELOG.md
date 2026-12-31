@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Correction: if a file has incorrect data in a feature, the app shows "The file is damaged" and keeps the open part (issue 71).
+
 ## 0.3.1 (2026-12-31)
 
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
