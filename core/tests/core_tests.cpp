@@ -1833,6 +1833,49 @@ static void reuseMoved() {
     same(); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "25"}}); same(); ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"rz", "75"}}); same();
     ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "22"}}); same(); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "35"}}); same(); ok(s, {{"cmd", "undo"}}); same(); std::remove(path.c_str());
 }
+static void sketchCopies() {   // Issue 200: extend, line pattern, copy and turn
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"]; };
+    auto is = [&](int id, int pos, double x, double y) { const json p = pointOf(s, k, id, pos); NEAR(p[0], x, 1e-5); NEAR(p[1], y, 1e-5); };
+    auto count = [&](const char* type) { int n = 0; const json z = sk(s, k); for (auto& c : z["constraints"]) n += c["type"] == type; return n; };
+    auto good = [&] { const json z = sk(s, k); CHECK(z["conflicts"].empty() && z["redundant"].empty()); };
+    auto dim = [&](const char* type, int g, const char* e) { return ok(s, {{"cmd", "sketch.constrain"}, {"type", type}, {"a", {{"geo", g}, {"pos", 0}}}, {"expr", e}})["constraint"].get<int>(); };
+    auto fresh = [&] { ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "sketch.begin"}}); };
+    // Extend a line to a line, a circle and an arc. The preview shows the added part and changes nothing.
+    int a = add("line", {{0, 0}, {10, 2}})[0], b = add("line", {{30, -20}, {31, 20}})[0]; dim("distance", a, "12"); const json start = sk(s, k); const json a1 = pointOf(s, k, a, 1), a2 = pointOf(s, k, a, 2); const double sx = a1[0], sy = a1[1], slope = (a2[1].get<double>() - sy) / (a2[0].get<double>() - sx);
+    json e = ok(s, {{"cmd", "sketch.extension"}, {"geo", a}, {"point", {9, 2}}}); CHECK(e["line"].size() == 2 && e["pos"] == 2 && e["other"] == b); CHECK(sk(s, k)["geos"] == start["geos"]);
+    ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {9, 2}}}); is(a, 1, sx, sy); { const json p = pointOf(s, k, a, 2); CHECK(p[0] > 30.0); NEAR(sy + (p[0].get<double>() - sx) * slope, p[1], 1e-5); } CHECK(count("distance") == 0 && count("point_on") == 1); good();
+    CHECK(s.exec({{"cmd", "sketch.extend"}, {"geo", a}, {"point", {0, 0}}})["ok"] == false); CHECK(ok(s, {{"cmd", "sketch.extension"}, {"geo", a}, {"point", {0, 0}}})["line"].empty());
+    fresh(); a = add("line", {{0, 0}, {10, 0}})[0]; const int c = add("circle", {{30, 0}, {35, 0}})[0]; ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {8, 0}}}); is(a, 2, 25, 0); (void)c; good();
+    fresh(); a = add("arc_center", {{0, 0}, {10, 0}, {0, 10}})[0]; b = add("line", {{-20, 5}, {0, 5}})[0]; ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {0, 10}}}); is(a, 1, 10, 0); is(a, 2, -std::sqrt(75), 5); is(a, 3, 0, 0); good();
+    ok(s, {{"cmd", "undo"}}); add("line", {{5, -20}, {5, 0}}); ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {10, 0}}}); is(a, 1, 5, -std::sqrt(75)); is(a, 2, 0, 10); good();
+    fresh(); a = add("line", {{0, 0}, {10, 0}})[0]; b = add("line", {{20, 0}, {20, 15}})[0]; ok(s, {{"cmd", "sketch.extend"}, {"geo", a}, {"point", {10, 0}}}); is(a, 2, 20, 0); CHECK(count("coincident") == 1); good();   // To the end of a line
+    // Line pattern: the copies follow the initial shape, the distance and the variable.
+    fresh(); setVar(s, "gap", "15"); const json r = add("rect", {{0, 0}, {8, 5}}); const int h = add("circle", {{4, 2.5}, {5, 2.5}})[0]; json ids = r; ids.push_back(h);
+    json q = ok(s, {{"cmd", "sketch.linear"}, {"ids", ids}, {"step", {20, 0}}, {"count", 4}, {"distance", "gap"}})["ids"]; CHECK(q.size() == 15); good(); is(q[4], 3, 19, 2.5); is(q[14], 3, 49, 2.5); is(q[10], 1, 45, 0);
+    setVar(s, "gap", "12"); is(r[0], 1, 0, 0); is(r[2], 1, 8, 5); is(q[14], 3, 40, 2.5); is(q[10], 1, 36, 0); dim("diameter", h, "3"); { const json z = sk(s, k); int n = 0; for (auto& g : z["geos"]) if (g["type"] == "circle") { ++n; NEAR(g["radius"], 1.5, 1e-9); } CHECK(n == 4); } good();
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", r[0]}, {"pos", 1}, {"to", {-1, -2}}, {"live", true}}); { const json o = pointOf(s, k, r[0], 1), p = pointOf(s, k, q[10], 1); NEAR(p[0].get<double>() - o[0].get<double>(), 36, 1e-6); NEAR(p[1], o[1].get<double>(), 1e-6); }
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/linear.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/linear.vrcad"}}); setVar(z, "gap", "20"); const json p = pointOf(z, k, q[14], 3), o = pointOf(z, k, h, 3); NEAR(p[0].get<double>() - o[0].get<double>(), 60, 1e-6); std::ifstream f("/tmp/linear.vrcad"); CHECK(json::parse(f)["version"] == 4); }
+    ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "2"}}); noErrors(s); { const json z = sk(s, k); double w = 0, y = 0; for (int i : {0, 1}) for (int j : {0, 1}) { const json u = pointOf(s, k, r[i * 2], 1), v = pointOf(s, k, r[j * 2], 1); w = std::max(w, std::fabs(u[0].get<double>() - v[0].get<double>())); y = std::max(y, std::fabs(u[1].get<double>() - v[1].get<double>())); } NEAR(vol(s), 4 * 2 * (w * y - PI * 2.25), 1e-4); }
+    // All types, also with one more constraint on a copy. Then the solver calculates the copy.
+    fresh(); ids = json::array(); for (auto& [kind, p] : std::vector<std::pair<const char*, json>>{{"line", {{0, 0}, {5, 3}}}, {"arc3", {{0, 10}, {3, 13}, {6, 10}}}, {"ellipse", {{3, 20}, {8, 21}, {2, 23}}}, {"spline", {{0, 30}, {3, 33}, {6, 28}}}, {"point", {{0, 40}}}}) ids.push_back(add(kind, p)[0]);
+    q = ok(s, {{"cmd", "sketch.linear"}, {"ids", ids}, {"step", {3, 30}}, {"count", 3}})["ids"]; CHECK(q.size() == 10); good();
+    for (int i : {5, 6, 7, 8, 9}) { const json u = pointOf(s, k, ids[i - 5], i == 7 ? 3 : 1), v = pointOf(s, k, q[i], i == 7 ? 3 : 1); NEAR(v[0].get<double>() - u[0].get<double>(), 6, 1e-5); NEAR(v[1].get<double>() - u[1].get<double>(), 60, 1e-5); }
+    for (int i : {5, 6, 8}) { ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", q[i]}, {"pos", 1}}}}); good(); }
+    for (auto* n : {"0", "1"}) CHECK(s.exec({{"cmd", "sketch.linear"}, {"ids", ids}, {"step", {5, 0}}, {"count", n}})["ok"] == false);
+    // Copy: the constraints between the curves, and the connection to a snap point
+    fresh(); const json w = add("rect", {{0, 0}, {10, 6}}); dim("distance", w[0], "10"); dim("distance", w[1], "6"); const int t = add("line", {{40, 40}, {50, 45}})[0]; const int before = count("coincident");
+    q = ok(s, {{"cmd", "sketch.copy"}, {"ids", w}, {"delta", {40, 40}}, {"base", {{"geo", w[0]}, {"pos", 1}}}, {"ref", {{"geo", t}, {"pos", 1}, {"kind", 1}}}})["ids"]; good();
+    CHECK(q.size() == 4 && count("distance") == 4 && count("horizontal") == 4 && count("coincident") == 2 * before + 1); is(q[1], 2, 50, 46); ok(s, {{"cmd", "sketch.drag"}, {"geo", t}, {"pos", 1}, {"to", {42, 41}}}); is(q[1], 2, 52, 47); is(w[1], 2, 10, 6);
+    // Turn: by a quarter, and by any angle. The sizes stay.
+    ok(s, {{"cmd", "sketch.turn"}, {"ids", w}, {"center", {0, 0}}, {"angle", "90"}}); good(); is(w[1], 2, -6, 10); CHECK(count("horizontal") == 4);
+    ok(s, {{"cmd", "sketch.turn"}, {"ids", w}, {"center", {0, 0}}, {"angle", "-60"}}); good(); { const double an = std::atan2(10, -6) - PI / 3, l = std::hypot(10, 6); is(w[1], 2, l * std::cos(an), l * std::sin(an)); } CHECK(count("horizontal") == 2 && count("angle") == 1 && count("distance") == 4);
+    ok(s, {{"cmd", "sketch.turn"}, {"ids", w}, {"center", {0, 0}}, {"angle", "-30"}}); good(); is(w[1], 2, 10, 6);
+    // A connection to a different curve stays only if it is still correct.
+    fresh(); a = add("line", {{0, 0}, {10, 0}})[0]; b = add("line", {{10, 0}, {10, 8}})[0]; const int d = add("line", {{0, 0}, {0, -5}})[0]; for (auto [x, xp, y, yp] : {std::array{a, 2, b, 1}, std::array{a, 1, d, 1}}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", x}, {"pos", xp}}}, {"b", {{"geo", y}, {"pos", yp}}}});
+    ok(s, {{"cmd", "sketch.turn"}, {"ids", {a}}, {"center", {0, 0}}, {"angle", "45"}}); good(); CHECK(count("coincident") == 1); is(a, 2, std::sqrt(50), std::sqrt(50)); is(b, 1, 10, 0); is(d, 1, 0, 0);
+    ok(s, {{"cmd", "undo"}}); CHECK(count("coincident") == 2 && s.state()["redo_name"] == "Turn");
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -1868,7 +1911,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"wishes", wishes},
         {"splines", splines},
         {"ellipses", ellipses},
-        {"texts", texts}, {"pulling", pulling}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
+        {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},

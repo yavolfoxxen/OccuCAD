@@ -55,7 +55,8 @@ struct Ref { int geo = 0; int pos = Edge; };
 enum class Con : int {
     Coincident, PointOnObject, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal,
     Symmetric, Distance, DistanceX, DistanceY, Radius, Diameter, Angle, Lock,
-    Rotated               // b is a turned copy of curve a around point c. "value" is the angle in degrees. Only polar() makes it.
+    Rotated,              // b is a turned copy of curve a around point c. "value" is the angle in degrees. Only polar() makes it.
+    Shifted               // b is a moved copy of curve a. The distance is "value" times the guide line c, from its start to its end. Only linear() makes it.
 };
 struct Constraint {
     int id = 0;
@@ -100,6 +101,18 @@ struct Sketch {
     void reconnect(const std::vector<int>& ids, Wish& wish) const; // After the initial curve is gone, connects the ends of its copies.
     std::vector<int> mirror(const std::vector<int>& ids, Ref axis, Wish* wish = nullptr); // Adds copies with symmetric constraints.
     std::vector<int> polar(const std::vector<int>& ids, V2 center, int count, double totalDeg, Wish* wish = nullptr);
+    // Copies in one direction. A guide line gives the distance between them. Its length gets the dimension "text".
+    std::vector<int> linear(const std::vector<int>& ids, V2 step, int count, const std::string& text = "", Wish* wish = nullptr);
+    // Copies the curves and the constraints between them. "made" gives the copy of each curve.
+    std::vector<int> copy(const std::vector<int>& ids, V2 delta, std::map<int, int>* made = nullptr);
+    // Turns the curves around a point. The constraints between them stay correct. A constraint to a different curve goes away if it is not correct now.
+    bool turn(const std::vector<int>& ids, V2 center, double degrees);
+    // Finds the part that extend() adds: from the end of the curve that is near p to the next curve.
+    struct Extension { bool found = false; int pos = 0, other = 0; V2 to; Geometry part; };
+    Extension extension(int id, V2 p) const;
+    bool extend(int id, V2 p);
+    void connectEnd(int id, int pos, int other);   // The end is on the curve "other" now. Adds the constraint.
+    void freeEnd(int id, int pos, bool copies);    // Removes the constraints that hold this end. copies: keep the constraints of its copies.
     std::vector<int> offset(const std::vector<int>& ids, double d, const std::string& text = "", Wish* wish = nullptr); // Copies closed or open chains at a distance. + is out.
     SolveResult addWishes(const Wish& wish, const std::map<std::string, double>& vars); // Solves, then adds each constraint that removes a free movement.
     bool trimSpline(const Geometry& o, V2 p);

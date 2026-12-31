@@ -7,6 +7,9 @@ The newest version is first. No version has had a test in a headset.
 - "Set as front" turns a scan, so that a surface is parallel to a main plane. "Set as zero" puts a hole, a pin or the selection at X = 0 and Y = 0.
 - "Fit to scan" in a sketch finds a line, a circle or an arc in the points of the scan, and proposes a round size.
 - The wheel for scans: the tools that move a scan are now in the group "Scan". "Compare with part" and "Color range" are in the group "Measure".
+- "Extend" makes a line or an arc in a sketch longer until it touches the next curve. The app shows the new part before the trigger. In "Trim", the thumbstick changes to "Extend".
+- "Line pattern" in a sketch makes copies in one direction. One dimension sets the distance, and it can use a variable. An older app cannot open a part with such a pattern.
+- "Copy" and "Turn" in a sketch copy or turn the selected elements. The sizes and the constraints between them stay. "Round pattern" is now also in the group "Copy" of the wheel "Change", in the same direction.
 - The text after Undo and Redo tells what changed, for example "Undo: Fillet 2" or "Undo: width = 40".
 - The snap in a sketch also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. "Solid snap" on the hand panel turns it off.
 - Pull a line to move it. If more than one element is selected, all of them move. A pulled point snaps to points and lines, and connects when you release it. One undo removes the movement and the constraint. The edge of an arc changes its radius.
