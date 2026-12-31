@@ -139,6 +139,7 @@ static func flat_material(on_top: bool = true, priority: int = 0) -> StandardMat
 class Ribbons:
 	var v := PackedVector3Array()
 	var c := PackedColorArray()
+	static var _discs := {}   # Number of sides -> triangles of a disc with radius 1.
 
 	# These functions operate in each frame. Thus they do not make temporary arrays.
 	func quad(a: Vector2, b: Vector2, d: Vector2, e: Vector2, col: Color, z: float) -> void:
@@ -181,10 +182,7 @@ class Ribbons:
 			return
 		var k := v.size()
 		v.resize(k + n * 6)
-		var fill := PackedColorArray()
-		fill.resize(n * 6)
-		fill.fill(col)
-		c.append_array(fill)
+		_fill(n * 6, col)
 		var a := p[0]
 		for i in range(1, n + 1):
 			var b := p[i]
@@ -203,16 +201,21 @@ class Ribbons:
 			a = b
 
 	func dot(p: Vector2, r: float, col: Color, z: float = 0.0, sides: int = 10) -> void:
-		var m := Vector3(p.x, p.y, z)
-		var last := m + Vector3(r, 0, 0)
-		for i in range(1, sides + 1):
-			var q := Vector2.from_angle(TAU * i / sides) * r
-			var next := m + Vector3(q.x, q.y, 0)
-			v.append(m)
-			v.append(last)
-			v.append(next)
-			last = next
-		_color(sides * 3, col)
+		if not _discs.has(sides):
+			var d := PackedVector3Array()
+			for i in sides:
+				var a := Vector2.from_angle(TAU * i / sides)
+				var b := Vector2.from_angle(TAU * (i + 1) / sides)
+				d.append_array([Vector3.ZERO, Vector3(a.x, a.y, 0), Vector3(b.x, b.y, 0)])
+			_discs[sides] = d
+		v.append_array(Transform3D(Basis.from_scale(Vector3(r, r, r)), Vector3(p.x, p.y, z)) * (_discs[sides] as PackedVector3Array))
+		_fill(sides * 3, col)
+
+	func _fill(n: int, col: Color) -> void:
+		var f := PackedColorArray()
+		f.resize(n)
+		f.fill(col)
+		c.append_array(f)
 
 	func ring(p: Vector2, r: float, w: float, col: Color, z: float = 0.0) -> void:
 		var q := PackedVector2Array()

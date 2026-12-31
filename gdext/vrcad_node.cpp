@@ -55,12 +55,14 @@ Dictionary VrCad::exec(const Dictionary& cmd) {
     return toVariant(r);
 }
 // A sketch for the interface. The lines are packed arrays, because an Array for each point takes much time.
-static Dictionary sketchVariant(const json& s) {
-    Dictionary d;
+// old and before are the last data of this sketch. A curve that did not change keeps its dictionary.
+static Dictionary sketchVariant(const json& s, const json* old, const Dictionary& before) {
+    Dictionary d; const json none = json::array(); const json& was = old ? old->at("geos") : none; const Array kept = before.get("geos", Array());
     for (auto& [k, x] : s.items()) {
         if (k != "geos") { d[String::utf8(k.c_str())] = toVariant(x); continue; }
         Array geos;
-        for (auto& g : x) {
+        for (size_t n = 0; n < x.size(); ++n) {
+            auto& g = x[n]; if (n < was.size() && was[n] == g) { geos.push_back(kept[(int64_t)n]); continue; }
             Dictionary o;
             for (auto& [n, y] : g.items()) {
                 if (n != "line") { o[String::utf8(n.c_str())] = toVariant(y); continue; }
@@ -82,7 +84,7 @@ Dictionary VrCad::get_state() {
     std::map<int, std::pair<std::shared_ptr<const json>, Dictionary>> kept;
     for (auto& [id, s] : now) {
         auto old = sketches_.find(id);
-        auto& k = kept[id]; k = old != sketches_.end() && old->second.first == s ? old->second : std::pair{s, sketchVariant(*s)};
+        auto& k = kept[id]; if (old == sketches_.end()) k = {s, sketchVariant(*s, nullptr, Dictionary())}; else if (old->second.first == s) k = old->second; else k = {s, sketchVariant(*s, old->second.first.get(), old->second.second)};
         all[String::num_int64(id)] = k.second;
     }
     sketches_ = std::move(kept); d["sketches"] = all; state_ = d;
