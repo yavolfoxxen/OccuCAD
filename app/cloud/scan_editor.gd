@@ -19,6 +19,7 @@ const LIST := {
 	"scan_invert": {"label": "Invert selection", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,7, 7,1], ["d", 5.4,5.4]]},
 	"scan_clear": {"label": "Clear selection", "icon": [["c", 4,4,3.2], ["l", 2.6,2.6, 5.4,5.4], ["l", 5.4,2.6, 2.6,5.4]]},
 	"scan_plane": {"label": "Fit plane", "icon": [["l", 0.8,4.4, 4,2.4, 7.2,4.4, 4,6.4, 0.8,4.4], ["d", 3,4.2], ["d", 5,4.6]]},
+	"scan_sketch": {"label": "Sketch on plane", "icon": [["l", 0.8,5.4, 4,3.6, 7.2,5.4, 4,7.2, 0.8,5.4], ["l", 3.4,5.2, 6.4,1.4], ["d", 3.2,5.4]]},
 	"scan_cylinder": {"label": "Fit cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2], ["d", 4,5]]},
 	"scan_ball": {"label": "Fit sphere", "icon": [["c", 4,4,3.2], ["d", 2.4,3], ["d", 5.4,3.4], ["d", 4,6]]},
 	"scan_level": {"label": "Set as bottom", "icon": [["l", 0.8,6.6, 7.2,6.6], ["l", 4,1, 4,5.2], ["l", 2.8,4, 4,5.2, 5.2,4]]},
@@ -33,7 +34,7 @@ const WHEEL_SCAN := [
 	"scan_sphere",
 	["Clean", "scan_clean", ["scan_clean", "scan_groups", "scan_outliers", "scan_table", "scan_thin", "scan_smooth"]],
 	"scan_keep",
-	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_level", "scan_scale", "scan_unit", "scan_variable"]],
+	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_level", "scan_scale", "scan_unit", "scan_variable", "scan_sketch"]],
 	["Scan", "scan_save", ["scan_save", "scan_close"]],
 	"scan_cut",
 	"scan_delete",
@@ -42,12 +43,16 @@ const WHEEL_SCAN := [
 ## More words that a user can say in the scan mode.
 const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
 	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level",
+	"sketch": "scan_sketch", "new sketch": "scan_sketch",
 	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
 const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
 	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan"}
 const UNITS := ["mm", "cm", "m", "in", "ft"]
 const C_ADD := Color("ffb22e")
 const C_REMOVE := Color("6db6ff")
+const C_SLICE := Color(0.62, 0.45, 0.2)   # Darker than the lines of the sketch
+const MOST := 6000             # Largest number of points near a sketch.
+const STRAIGHT := 0.5          # A plane with a smaller angle to a main plane, in degrees, becomes parallel to it.
 
 var ui: Node
 var active := false
@@ -59,6 +64,8 @@ var node: Node3D               # VrCloud
 var state := {}
 var file := ""
 var can_undo := false
+var shown := false             # The scan stays visible with the part.
+var near := PackedVector2Array()   # Points near the plane of the open sketch, on that plane. The sequence follows x.
 var can_redo := false
 var extensions: PackedStringArray = []
 
@@ -70,6 +77,8 @@ var _slow_from: Variant = null # Position of the hand at the start of the slow m
 var _from: Variant = null      # First corner of the box, or first point of a distance
 var _helper: MeshInstance3D    # Box, plane, cylinder or ball
 var _fit := {}
+var _slice: MeshInstance3D     # The points in `near`
+var _slice_for: Variant = null # Plane of `near`, or null
 var _saved := true
 var _sure := false             # The user pushed "Close scan" one time.
 
@@ -95,6 +104,16 @@ func setup() -> void:
 	_helper.material_override = m
 	_helper.visible = false
 	node.add_child(_helper)
+	_slice = MeshInstance3D.new()
+	var p := StandardMaterial3D.new()
+	p.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	p.use_point_size = true
+	p.point_size = 4.0
+	p.albedo_color = C_SLICE
+	_slice.material_override = p
+	_slice.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_slice.visible = false
+	ui.model.add_child(_slice)
 	node.visible = false
 
 ## Opens a file and starts the scan mode. Gives false if this is not possible.
@@ -111,15 +130,108 @@ func open(path: String) -> bool:
 		return false
 	_sure = false
 	file = path
+	shown = false
+	resume()
+	return true
+
+## Starts the scan mode again with the same points.
+func resume() -> void:
 	active = true
 	node.visible = true
+	_forget()
 	_reset()
-	return true
+
+## True if there are points that the user can show again.
+func loaded() -> bool:
+	return node != null and file != "" and not state.get("busy", false) and int(state.get("alive", 0)) > 0
+
+func _forget() -> void:
+	near.clear()
+	_slice_for = null
+	if _slice != null:
+		_slice.visible = false
+
+## The scan together with the part. sketch is the view of the open sketch, or null. Call this in each frame.
+## A sketch shows only the points near its plane.
+func show_with(sketch: Node3D) -> void:
+	if node == null or active:
+		return
+	var on := shown and loaded()
+	node.visible = on and sketch == null
+	_slice.visible = on and sketch != null
+	if not _slice.visible:
+		return
+	if _slice_for == sketch.transform:
+		return
+	_forget()
+	_slice_for = sketch.transform
+	_slice.visible = true
+	var r: Dictionary = node.call("exec", {"cmd": "slice", "point": sketch.transform.origin, "normal": sketch.transform.basis.z, "max_points": MOST})
+	var all: PackedVector3Array = r.get("points", PackedVector3Array())
+	for p in all * sketch.transform:   # The same as the inverse of the transform for each point.
+		near.append(Vector2(p.x, p.y))
+	near.sort()
+	var m := ArrayMesh.new()
+	if not all.is_empty():
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = all
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_POINTS, a)
+	_slice.mesh = m
+
+## Box around the points near the open sketch.
+func near_box() -> Rect2:
+	var r := Rect2()
+	if _slice != null and _slice.visible and not near.is_empty():
+		r = Rect2(near[0], Vector2.ZERO)
+		for p in near:
+			r = r.expand(p)
+	return r
+
+## The point of the scan that is nearest to p on the open sketch, or null.
+func snap(p: Vector2, radius_: float) -> Variant:
+	if _slice == null or not _slice.visible:
+		return null
+	var best: Variant = null
+	var d := radius_ * radius_
+	for i in range(near.bsearch(Vector2(p.x - radius_, -INF)), near.size()):
+		var q := near[i]
+		if q.x > p.x + radius_:
+			break
+		if q.distance_squared_to(p) < d:
+			d = q.distance_squared_to(p)
+			best = q
+	return best
+
+## Makes a sketch on the plane that the user found. The scan stays visible with the part.
+func _sketch() -> void:
+	if _fit.get("shape", "") != "plane":
+		ui.toast("Select Fit plane first.", true)
+		return
+	var o: Vector3 = _fit["point"]
+	var n: Vector3 = (_fit["direction"] as Vector3).normalized()
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+		if absf(n.dot(axis)) > cos(deg_to_rad(STRAIGHT)):   # The error of the scan must not turn the sketch.
+			n = axis
+	if n.dot(node.to_local(ui.eye()) - o) < 0.0:   # The front of the sketch points to the user.
+		n = -n
+	var x := Vector3.BACK.cross(n)   # Horizontal
+	x = x.normalized() if x.length() > 0.01 else Vector3.RIGHT
+	var y := n.cross(x)
+	var points: Array = [o, o + x * 10.0, o + y * 10.0].map(func(p: Vector3) -> Array: return [p.x, p.y, p.z])
+	var changes := not _saved
+	close()
+	shown = true
+	if ui.exec({"cmd": "sketch.begin", "points": points}).get("ok", false):
+		show_with(ui.sketch.view)
+		ui.fit()
+		ui.toast("The points of the scan near the sketch are visible." + (" The scan has changes: save it later." if changes else ""))
 
 func close() -> void:
 	if state.get("busy", false):
 		node.call("exec", {"cmd": "cancel"})
 	active = false
+	_forget()
 	_end_stroke()
 	_reset()
 	if node != null:
@@ -184,6 +296,8 @@ func can(id: String) -> bool:
 			return state.get("has_classes", false)
 		"scan_variable":
 			return _fit.get("radius", 0.0) > 0.0
+		"scan_sketch":
+			return _fit.get("shape", "") == "plane"
 	return LIST.has(id)
 
 func action(id: String) -> void:
@@ -193,7 +307,7 @@ func action(id: String) -> void:
 		return
 	if id != "scan_close":
 		_sure = false
-	if id != "scan_variable":
+	if not id in ["scan_variable", "scan_sketch"]:
 		_fit = {}
 		_helper.visible = false
 	match id:
@@ -238,13 +352,15 @@ func action(id: String) -> void:
 			_exec({"cmd": "fit", "shape": "cylinder"})
 		"scan_ball":
 			_exec({"cmd": "fit", "shape": "sphere"})
+		"scan_sketch":
+			_sketch()
 		"scan_level":
 			_exec({"cmd": "level"})
 		"scan_unit":
 			var u: String = UNITS[(UNITS.find(state.get("unit", "mm")) + 1) % UNITS.size()]
 			if _exec({"cmd": "unit", "unit": u}).get("ok", false):
 				_fit_view()
-				ui.toast("Unit of the file: %s. Size: %s" % [u, _size()])
+				ui.toast("Unit of the file: %s. Size: %s%s" % [u, _size(), _stay()])
 		"scan_variable":
 			var v := _text(_fit["radius"] * 2.0)
 			ui.ask("Name for the diameter %s" % v, "diameter_1", func(n: String) -> void:
@@ -318,7 +434,7 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 			ui.toast("%s points removed." % _many(r["count"]))
 		"level":
 			_fit_view()
-			ui.toast("The bottom of the scan is now at Z = 0.")
+			ui.toast("The bottom of the scan is now at Z = 0." + _stay())
 		"fit":
 			_show_fit(r)
 
@@ -481,7 +597,7 @@ func _distance(p: Variant) -> void:
 		if _exec({"cmd": "transform", "transform": Transform3D(Basis.from_scale(Vector3.ONE * k), Vector3.ZERO)}).get("ok", false):
 			_fit_view()
 			tool = "scan_sphere"
-			ui.toast("New size: %s." % _size()))
+			ui.toast("New size: %s.%s" % [_size(), _stay()]))
 
 func _info(tip: Vector3) -> void:
 	var t := ""
@@ -555,12 +671,16 @@ func suggestions() -> Array[String]:
 	if state.get("busy", false) or state.is_empty():
 		return out
 	if not _fit.is_empty():
-		out.append_array(["scan_variable", "scan_level"] if _fit["shape"] != "plane" else ["scan_level"])
+		out.append_array(["scan_variable", "scan_level"] if _fit["shape"] != "plane" else ["scan_sketch", "scan_level"])
 	elif state.get("selected", 0) > 0:
 		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder"])
 	else:
 		out.append_array(["scan_clean", "scan_table", "scan_box", "scan_cut", "scan_level", "scan_save", "scan_close"])
 	return out.filter(func(t: String) -> bool: return can(t))
+
+## A sketch on the scan has a fixed position.
+func _stay() -> String:
+	return " The sketches do not move with the scan." if shown else ""
 
 func _size() -> String:
 	var s := bounds().size

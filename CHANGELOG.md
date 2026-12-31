@@ -12,7 +12,7 @@ The newest version is first. No version has had a test in a headset.
 - A drag in a sketch with many connected curves is 3 times faster (100 equal circles).
 - Correction: a size in a sketch that has a point on a spline does not make the app stop responding.
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
-- Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
+- Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
 - `3/8 in` and `1 1/2 in` give the correct size. Before, the unit belonged only to the last number.
 - Correction: Redo operates after you open or close a sketch.
@@ -31,6 +31,7 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: Text. A pad makes solid letters, and a pocket engraves them. You can type or say the words, set the height, and change the words later. It is on the wheel in "Curve".
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
+- "Sketch on plane" makes a sketch on a flat area of a scan. The sketch shows the points of the scan near it, and lines snap to them. The scan can stay visible together with the part.
 - Scans: open a point cloud from the Files panel, clean it, measure it and save it. You can rename and delete scan files in the panel. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
 - Thread: select a cylinder or a round hole. The app proposes the standard pitch. It is on the wheel in "Edges".
 - Helix: makes a spring from a closed sketch. It is on the wheel in "Add".
