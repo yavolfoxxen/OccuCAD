@@ -598,6 +598,17 @@ static void pulls() {   // Pull a face. The correct size changes, and the face m
         Sketch s; s.addSpline({{0, 0}, {1, 1}}); s.geos.back().pts = {{5, -20}, {-35, -10}, {-35 + e, -10}, {-35, -10}, {5, -20}};
         bool refused = false; try { sketchFace(s, basePlane("XY")); } catch (const KernelError&) { refused = true; } CHECK(refused);
     }
+    // The fast test for lines and arcs gives the same result as BRepCheck_Analyzer (#139).
+    auto closed = [](const Sketch& s) { try { sketchFace(s, basePlane("XY")); return true; } catch (const KernelError&) { return false; } };
+    auto poly = [](std::vector<V2> p) { Sketch s; for (size_t i = 0; i < p.size(); ++i) s.addLine(p[i], p[(i + 1) % p.size()]); return s; };
+    CHECK(closed(poly({{0, 0}, {10, 0}, {10, 10}, {0, 10}}))); CHECK(!closed(poly({{0, 0}, {10, 10}, {10, 0}, {0, 12}})));
+    CHECK(!closed(poly({{0, 0}, {10, 0}, {0, 1e-5}}))); CHECK(!closed(poly({{0, 0}, {10, 0}, {10, 5}, {5, -1}, {0, 5}})));
+    for (double y : {4.0, -4.0, -11.0}) {   // The middle of an arc between two sides of a rectangle. At -11 the arc crosses the lower side.
+        Sketch s; s.addLine({0, 10}, {0, 0}); s.addLine({0, 0}, {20, 0}); s.addLine({20, 0}, {20, 10}); s.addArc3({20, 10}, {10, 10 + y}, {0, 10}); CHECK(closed(s) == (y > -10));
+    }
+    {   // A slot: each arc is tangent to the two lines.
+        Sketch s; s.addLine({0, 0}, {20, 0}); s.addArc3({20, 0}, {25, 5}, {20, 10}); s.addLine({20, 10}, {0, 10}); s.addArc3({0, 10}, {-5, 5}, {0, 0}); s.addCircle({0, 5}, 2); CHECK(closed(s));
+    }
     {   // A cut that goes down from the top face gets deeper with the height (#124).
         Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "20"}})["feature"];
         for (auto [c, one] : {std::pair{json{{"type", "box"}, {"x", "4"}, {"y", "6"}, {"z", "5"}}, 24.0}, std::pair{json{{"type", "cylinder"}, {"radius", "2"}, {"height", "5"}}, 4 * PI}, std::pair{json{{"type", "cone"}, {"radius", "3"}, {"radius2", "0"}, {"height", "5"}}, 3 * PI}}) {

@@ -14,6 +14,7 @@ The newest version is first. No version has had a test in a headset.
 - Core: a box, a cylinder or a cone can go down from its position. Then a larger height makes a cut deeper.
 - A closed spline that goes back on itself does not stop the app. The app gives an error.
 - A sketch with a point on a spline does not stop the app during a calculation.
+- Each command in a closed sketch is quicker. For a rectangle with 100 circles, the test of the shape is approximately 2.7 times as fast.
 - A variable cannot have the name of a function.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
 - Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
