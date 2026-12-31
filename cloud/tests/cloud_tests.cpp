@@ -164,6 +164,77 @@ static void test_select() {
     CHECK(back > 1 && back < 50);
 }
 
+static void test_clip_movement() {
+    Task t;
+    std::vector<V3> p;
+    std::vector<Color> colors;
+    for (int x = 0; x < 12; ++x) for (int y = 0; y < 12; ++y) {
+        p.push_back({float(x), float(y), 10.f});
+        colors.push_back({uint8_t(x <= 5 ? 1 : 2), 0, 0});
+    }
+    const auto selected_visible = [](const Cloud& c) {
+        size_t expected = 0;
+        for (size_t i = 0; i < c.size(); ++i) {
+            if (c.state[i] & kDeleted) continue;
+            const bool visible = c.rgb[i].r == 1;
+            if (visible) ++expected;
+            if (((c.state[i] & kSelected) != 0) != visible) return false;
+        }
+        return c.selected() == expected;
+    };
+    const auto select_all = [](Cloud& c) {
+        c.box(Affine(), {100000, 100000, 100000}, Mode::Replace);
+    };
+    for (int kind = 0; kind < 4; ++kind) {
+        Cloud c;
+        c.set(p, colors, t);
+        c.info.unit = "mm";
+        c.clip(true, {5.5, 0, 0}, {1, 0, 0});
+        if (kind == 0) {
+            Affine a;
+            a.m[0] = {0, -2, 0}; a.m[1] = {2, 0, 0}; a.m[2] = {0, 0, 2};
+            a.t = {100, -50, 20};
+            c.transform(a);
+        } else if (kind == 1) c.setUnit("cm");
+        else if (kind == 2) c.level(t);
+        else {
+            // Reflection with a change of size.
+            Affine a;
+            a.m[0] = {-0.5, 0, 0}; a.m[1] = {0, 0.5, 0}; a.m[2] = {0, 0, 0.5};
+            c.transform(a);
+        }
+        select_all(c);
+        CHECK(selected_visible(c));
+        CHECK(c.undo());                                      // Undo the selection.
+        CHECK(c.undo());                                      // Undo the movement.
+        D3 hit;
+        CHECK(c.pick({2, 2, 110}, {0, 0, -1}, 0.001, hit));
+        CHECK(!c.pick({8, 2, 110}, {0, 0, -1}, 0.001, hit));
+        CHECK(c.redo());                                      // Redo the movement.
+        select_all(c);
+        CHECK(selected_visible(c));
+        CHECK(c.erase() == 72);
+        CHECK(c.alive() == 72);
+        for (size_t i = 0; i < c.size(); ++i)
+            if (c.rgb[i].r == 2) CHECK(!(c.state[i] & kDeleted));
+    }
+    // Set a new cut plane after the movement. Undo moves this plane back with the scan.
+    Cloud c;
+    c.set(p, colors, t);
+    Affine a;
+    a.t = {100, 0, 0};
+    c.transform(a);
+    c.clip(true, {105.5, 0, 0}, {1, 0, 0});
+    CHECK(c.undo());
+    select_all(c);
+    CHECK(selected_visible(c));
+    c.clip(false);
+    c.transform(a);
+    CHECK(c.undo());
+    c.box(Affine(), {100000, 100000, 100000}, Mode::Replace);
+    CHECK(c.selected() == c.alive());
+}
+
 static void test_fit() {
     const Scene s = scene(200000, 0.03);
     Task t;
@@ -216,6 +287,7 @@ static void test_fit() {
     const double sp = c.spacing();
     c.transform(big);
     CHECK(close(c.spacing(), sp * 10, 1e-6 * sp)); c.undo(); CHECK(close(c.spacing(), sp, 1e-6 * sp));
+    test_clip_movement();
 }
 
 static void test_change() {

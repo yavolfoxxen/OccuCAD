@@ -65,6 +65,9 @@ public:
     void invert();
     void clearSelection();
     void clip(bool on, D3 point = {}, D3 normal = {});                    // The side of the normal is hidden.
+    bool clipped() const { return clip_; }
+    D3 clipPoint() const { return clip_p_; }
+    D3 clipNormal() const { return clip_n_; }
 
     // Changes
     size_t erase();                                                       // Deletes the selected points.

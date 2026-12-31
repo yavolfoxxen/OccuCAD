@@ -83,7 +83,7 @@ void VrCloud::finish() {
     busy_ = false;
     const Dictionary r = error_.empty() ? result_ : fail(text(error_));
     result_ = Dictionary();
-    if (job_name_ == "load" && error_.empty()) { clip_ = false; restart_display(); }
+    if (job_name_ == "load" && error_.empty()) restart_display();
     changed_ = true;
     emit_signal("finished", job_name_, r);
 }
@@ -197,9 +197,10 @@ Dictionary VrCloud::exec(const Dictionary& c) {
         if (cmd == "transform") { cloud_.transform(affine(c.get("transform", Transform3D()))); return good(); }
         if (cmd == "unit") { cloud_.setUnit(String(c.get("unit", "mm")).utf8().get_data()); return good(); }
         if (cmd == "clip") {
-            clip_ = c.get("on", true);
-            clip_p_ = c.get("point", Vector3()); clip_n_ = Vector3(c.get("normal", Vector3(0, 0, 1))).normalized();
-            cloud_.clip(clip_, d3(clip_p_), d3(clip_n_));
+            const bool on = c.get("on", true);
+            const Vector3 point = c.get("point", Vector3());
+            const Vector3 normal = Vector3(c.get("normal", Vector3(0, 0, 1))).normalized();
+            cloud_.clip(on, d3(point), d3(normal));
             uniforms();
             return good();
         }
@@ -247,7 +248,7 @@ Dictionary VrCloud::get_state() const {
     d["path"] = path_;
     d["points"] = int64_t(cloud_.size()); d["alive"] = int64_t(cloud_.alive()); d["selected"] = int64_t(cloud_.selected());
     d["can_undo"] = cloud_.canUndo(); d["can_redo"] = cloud_.canRedo();
-    d["spacing"] = cloud_.spacing(); d["color"] = cloud_.has_color; d["has_classes"] = !cloud_.cls.empty(); d["clip"] = clip_;
+    d["spacing"] = cloud_.spacing(); d["color"] = cloud_.has_color; d["has_classes"] = !cloud_.cls.empty(); d["clip"] = cloud_.clipped();
     d["format"] = text(cloud_.info.format); d["unit"] = text(cloud_.info.unit); d["unit_known"] = cloud_.info.unit_known;
     d["in_file"] = int64_t(cloud_.info.in_file); d["step"] = int64_t(cloud_.info.step); d["note"] = text(cloud_.info.note);
     d["compared"] = cloud_.compared(); d["range"] = cloud_.compareRange();
@@ -436,7 +437,8 @@ void VrCloud::uniforms() {
         for (int64_t k = 0; k < keys.size(); ++k) rs->material_set_param(materials_[i], keys[k], params_[keys[k]]);
         rs->material_set_param(materials_[i], "brush", Vector4(brush_.x, brush_.y, brush_.z, real_t(brush_r_)));
         rs->material_set_param(materials_[i], "brush_color", brush_color_);
-        rs->material_set_param(materials_[i], "cut", clip_ ? Vector4(clip_n_.x, clip_n_.y, clip_n_.z, clip_n_.dot(clip_p_)) : Vector4(0, 0, 0, 1));
+        const D3 n = cloud_.clipNormal();
+        rs->material_set_param(materials_[i], "cut", cloud_.clipped() ? Vector4(real_t(n.x), real_t(n.y), real_t(n.z), real_t(dot(n, cloud_.clipPoint()))) : Vector4(0, 0, 0, 1));
     }
 }
 
