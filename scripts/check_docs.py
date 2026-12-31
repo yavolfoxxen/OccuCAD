@@ -106,23 +106,25 @@ for name, start, end, other in (("WHEEL_SKETCH", "## Tools in a sketch", "## Too
             problems.append(f"docs/TOOLS.md: the words for \"{labels[tool]}\" are {', '.join(sorted(say))}")
     problems += [f"docs/TOOLS.md: the tool \"{t}\" is not on the wheel ({start[3:]})" for t in rows]
 
-# Tools and commands of the scans
-scan = read("app/cloud/scan_editor.gd")
-labels = dict(re.findall(r'^\t"(\w+)": \{"label": "([^"]+)"', scan, re.M))
-words = {v.lower(): k for k, v in labels.items()}
-words.update(re.findall(r'"([^"]+)": "(\w+)"', block(scan, "const SPOKEN", "}")))
-rows = {c[0]: c for c in (r.split(" | ") for r in re.findall(r"^\| (.+) \|$", tools[tools.index("## Tools for a scan"):], re.M))}
-for tool, way in leaves(ast.literal_eval(block(scan, "const WHEEL_SCAN := ", "\n]")[len("const WHEEL_SCAN := "):] + "]")):
-    row = rows.get(labels[tool])
-    if row is None:
-        problems.append(f"docs/TOOLS.md: the scan tool \"{labels[tool]}\" is missing")
-        continue
-    if row[2] != way:
-        problems.append(f"docs/TOOLS.md: the way to the scan tool \"{labels[tool]}\" on the wheel is {way}")
-    say = {w for w, k in words.items() if k == tool}
-    if set(re.findall(r'"([^"]+)"', row[3])) != say:
-        problems.append(f"docs/TOOLS.md: the words for the scan tool \"{labels[tool]}\" are {', '.join(sorted(say))}")
+# Tools and commands of the scans and of the sculptures
+for name, file, wheel in (("scan", "app/cloud/scan_editor.gd", "WHEEL_SCAN"), ("sculpture", "app/sculpt/sculpt_editor.gd", "WHEEL")):
+    scan = read(file)
+    labels = dict(re.findall(r'^\t"(\w+)": \{"label": "([^"]+)"', scan, re.M))
+    words = {v.lower(): k for k, v in labels.items()}
+    words.update(re.findall(r'"([^"]+)": "(\w+)"', block(scan, "const SPOKEN", "}")))
+    rows = {c[0]: c for c in (r.split(" | ") for r in re.findall(r"^\| (.+) \|$", tools[tools.index(f"## Tools for a {name}"):].split("\n## ")[0], re.M))}
+    for tool, way in leaves(ast.literal_eval(block(scan, "const " + wheel + " := ", "\n]")[len("const " + wheel + " := "):] + "]")):
+        row = rows.get(labels[tool])
+        if row is None:
+            problems.append(f"docs/TOOLS.md: the {name} tool \"{labels[tool]}\" is missing")
+            continue
+        if row[2] != way:
+            problems.append(f"docs/TOOLS.md: the way to the {name} tool \"{labels[tool]}\" on the wheel is {way}")
+        say = {w for w, k in words.items() if k == tool}
+        if set(re.findall(r'"([^"]+)"', row[3])) != say:
+            problems.append(f"docs/TOOLS.md: the words for the {name} tool \"{labels[tool]}\" are {', '.join(sorted(say))}")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("cloud/gdext/cloud_node.cpp")), "docs/POINT_CLOUDS.md", "command")
+need(re.findall(r'\bcmd == "([\w.]+)"', read("sculpt/gdext/clay_node.cpp")), "docs/SCULPTING.md", "command")
 
 # The advice for the errors of the core
 source = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "core/src").glob("*.cpp")))

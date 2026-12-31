@@ -9,8 +9,9 @@ const START := {
 	"sketch": ["line", "rect", "circle", "dimension", "trim", "corner", "finish_sketch"],
 	"part": ["new_sketch", "pad", "pocket", "hole", "fillet", "mirror3d", "move_solid"],
 	"scan": ["scan_sphere", "scan_box", "scan_delete", "scan_clean", "scan_cylinder", "scan_level", "scan_close"],
+	"clay": ["clay_add", "clay_smooth", "clay_move", "clay_inflate", "clay_mirror", "clay_size", "clay_done"],
 }
-const FIXED := ["finish_sketch", "scan_close"]
+const FIXED := ["finish_sketch", "scan_close", "clay_done"]
 ## These are always on the panel, or they are not tools.
 const NEVER := ["undo", "redo", "lock_view", "variables", "history", "help", "magnifier", "delete", "select", "select_all"]
 

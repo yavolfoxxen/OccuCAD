@@ -9,6 +9,9 @@ The newest version is first. No version has had a test in a headset.
 - "Help" has a list of all tools, with a hint and the way on the wheel.
 - Approximately 90 errors now also tell you what to do next.
 - "Gear" makes an external or an internal gear from the module and the number of teeth. The table shows the pitch diameter, and adds a second gear that fits (#248). An older app cannot open a part that has it.
+- "Sculpture" makes organic shapes from digital clay, with brushes such as "Clay", "Smooth clay", "Move clay" and "Crease". It starts with a ball or with a copy of a solid, and it is an object in the part. An older app cannot open such a part.
+- "Final part" shows the solids and the sculptures together: joined, cut or intersected. STL, 3MF, OBJ, PLY and GLB files contain this result. The objects stay separate in the part, and the edges of the solids stay exact.
+- On the wheel, "Ring" is now in the group "More" of "Solid", together with "Sculpture".
 - "Trim" can remove a part of an ellipse (#244).
 - "Chamfer" can have two sizes, or a size and an angle. The purple key on the number pad changes the type. An arrow on each face shows its size, and "Change the two faces" exchanges them. You can say "chamfer two by three" (#242). An older app cannot open a part that has it.
 - "Point pattern" copies features to each point and each circle center of a sketch (#243). An older app cannot open a part that has it.
@@ -22,6 +25,11 @@ The newest version is first. No version has had a test in a headset.
 - Correction: rarely, a fillet stopped the app. Now it gives an error.
 - A new command, for example "Undo", stops a slow calculation of a solid. Before, the app waited for the end of the feature. The hand panel tells you when a calculation needs more than 1.5 seconds. An export does not wait more than 5 seconds for a solid. A feature that needs more than 2 minutes or too much memory gives an error (#257, #258).
 - "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
+- A pad or a pocket can have inclined sides, for example for a part that must come out of a mold. Push "Inclined sides" while you pull. It operates with arcs, splines and text. If the sides touch, the message gives the largest possible length (#238).
+- A loft can go through more than two sketches. It can end at a point, it can be smooth, and it can close to a ring. The table of the loft moves and removes sections (#239).
+- An older app cannot open a part that has inclined sides or a loft of this type.
+- Correction: a constraint that does not agree with the others could make a line extremely long, and the app could not open the saved part again. Now it gives an error.
+- Correction: rarely, a pad from selected areas of a sketch was not correct where two curves almost touch.
 
 ## 0.8.0 (2026-12-31)
 

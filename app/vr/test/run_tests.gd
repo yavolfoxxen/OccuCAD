@@ -205,7 +205,7 @@ func t_find_tools() -> void:
 	const MyTools := preload("../my_tools.gd")
 	const MockMode := preload("mock_mode.gd")
 	const Scan := preload("res://cloud/scan_editor.gd")
-	for w: Array in [Actions.WHEEL_SKETCH, Actions.WHEEL_PART, Scan.WHEEL]:
+	for w: Array in [Actions.WHEEL_SKETCH, Actions.WHEEL_PART, Scan.WHEEL, ui.clay.WHEEL]:
 		for id: String in Actions.leaves(w):
 			var h := Actions.hint(id)
 			check(h.length() > 8 and h.length() <= 75 and h.ends_with("."), "short hint for %s: \"%s\"" % [id, h])
@@ -310,12 +310,12 @@ func t_find_tools() -> void:
 	check(ui.mode_name() == "part", "the new mode is not active")
 	mode.active = true
 	frames(2)
-	check(ui.mode_name() == "clay" and Actions.label("clay_add") == "Add clay" and Actions.hint("clay_add") == "Adds material.", "the names of the added mode")
-	check(ui.hand_panel.items[1]["text"] == "Clay.", "the text of the added mode: " + ui.hand_panel.items[1]["text"])
-	press_item(ui.hand_panel, "clay_smooth")
+	check(ui.mode_name() == "demo" and Actions.label("demo_add") == "Add demo" and Actions.hint("demo_add") == "Adds material.", "the names of the added mode")
+	check(ui.hand_panel.items[1]["text"] == "Demo.", "the text of the added mode: " + ui.hand_panel.items[1]["text"])
+	press_item(ui.hand_panel, "demo_smooth")
 	push("low", ui.left)
 	ui.action("pad")
-	check(mode.log_ == ["clay_smooth", "undo"] and ui._toast.contains("Close clay"), "the added mode gets the tools and Undo: %s %s" % [mode.log_, ui._toast])
+	check(mode.log_ == ["demo_smooth", "undo"] and ui._toast.contains("Close demo"), "the added mode gets the tools and Undo: %s %s" % [mode.log_, ui._toast])
 	check("save" in ui._also() and not "save" in ui.IN_MODES, "a command of the app that this mode also has")
 	flick([[2, 4]])
 	check(not mode.active and ui.mode_name() == "part", "the bottom of the wheel ends the mode")
@@ -451,7 +451,7 @@ func t_text() -> void:
 
 func t_shapes() -> void:
 	open_sketch()
-	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["ellipse", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 1], ["point", 1, 1]]:
+	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["ellipse", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 4], ["point", 1, 1]]:
 		var n := geos().size()
 		ui.sketch.action(s[0])
 		var p := [Vector2(-40, -30), Vector2(10, -20), Vector2(-20, 25)]
@@ -752,7 +752,7 @@ func t_feature() -> void:
 	ui.part.cancel()
 	ui._toast_t = 0.0
 	frames()
-	check(str(ui.part.suggestions()) == str(["new_sketch", "box", "cylinder", "open_part", "import"]), "the first steps of an empty part: %s" % [ui.part.suggestions()])
+	check(str(ui.part.suggestions()) == str(["new_sketch", "box", "cylinder", "sculpture", "open_part", "import"]), "the first steps of an empty part: %s" % [ui.part.suggestions()])
 	await shot("first_steps")
 	ui.action("import")
 	check(ui.table.visible and ui._table_kind == "imports", "import from the hand panel")

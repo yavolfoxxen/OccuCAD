@@ -954,7 +954,8 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     // With drag, the solver cannot always reach the target. The geometry stays correct.
     if (st != GCS::SolveStatus::Success && st != GCS::SolveStatus::Converged) { res.error = "The solver found no solution"; return res; }
     sys.applySolution();
-    for (double* p : unknown) if (!std::isfinite(*p)) { res.error = "The solver found no solution"; return res; }
+    for (double* p : unknown) if (!(std::fabs(*p) < 1e8)) {   // Constraints that do not agree can move a point almost without end. A file with this point does not open.
+        res.error = "The solver found no solution"; return res; }
     for (auto& [id, s] : slot) {
         if (s.type == Geo::Line && id > 0 && std::hypot(*s.l.p1.x - *s.l.p2.x, *s.l.p1.y - *s.l.p2.y) < 1e-6) { res.error = "A line has no length"; return res; }
         if (auto* c = id > 0 ? circ({id, Edge}) : nullptr; c && *c->rad < 1e-6) { res.error = "A circle has no radius"; return res; }

@@ -80,7 +80,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 |---|---|---|
 | `new`, `undo`, `redo` | | |
 | `save`, `load` | `path`. For `save`, also `background` (bool, optional) | With `background`, a different thread writes the file, and the command does not wait. The result then has `last_error`: the error of an earlier save of this type, or "". A later `save` without `background`, a `load` and the end of the app wait until the file is complete. |
-| `export` | `path`, `body` (optional, for one solid), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". |
+| `export` | `path`, `body` (optional, for one solid), `meshes` and `skip` (optional), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". `meshes` adds objects from PLY files, for example sculptures: `path`, `name`, `color` and `body` (optional: the solid that gives the print side). A STEP, IGES or BREP file cannot contain them. `skip` has the bodies that do not go into the file. |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
 | `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`, and possibly `skipped`. |
 | `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
@@ -200,12 +200,15 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
 | `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
-| `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. A symmetric pad extends half of `value` in each direction. `scale` is 1, or smaller or larger if a later `scale` changed the solid: a movement of `d` mm in the model changes the value by `scale * d`. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. Other features give an error, also a feature with `through` or `to_face`. |
+| `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. If a chamfer has two sizes or an angle, the arrow is on the face that has this size. `side` = 2 then gives the arrow for `radius2`. A symmetric pad extends half of `value` in each direction. `scale` is 1, or smaller or larger if a later `scale` changed the solid: a movement of `d` mm in the model changes the value by `scale * d`. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. Other features give an error, also a feature with `through` or `to_face`. |
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
 | `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `material` (a name), `density` (in g/cm³, 0 to 100), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
 | `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
+| `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. |
+| `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
+| `sculpture.delete` | `sculpture` | Deletes the sculpture |
 | `face.handle` | `body`, `face` | The arrow that pulls a face. See "Pull a face". |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
@@ -217,10 +220,11 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see "Up to a face"). For the second direction: `length2`, `through2`, `to_body2` and `to_face2` (see "Two directions"). |
 | `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed`, `angle2` (optional: an angle in the opposite direction; the two angles together are 360 or less) |
 | `pad`, `pocket` as a wall | Also `thin` (expr) and `thin_side` (`both`, `one` or `other`; `both` if you do not give it). `one` is to the left of the line. The sketch can have open ends, and all its lines become walls. `areas` does not operate with it. `thin` = "" makes a full shape again. |
+| `pad`, `pocket` with inclined sides | Also `taper` (expr, degrees from -80 to 80). See "Inclined sides". |
 | `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, `path` (a second sketch). There is an error if the path turns too tightly for the shape. |
-| `loft` | `sketch`, `sketch2` |
+| `loft` | `sketches` (Array of two or more sketch ids, in sequence), `smooth`, `closed`. The older form `sketch`, `sketch2` also works. See "Loft". |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
 | `box` | `plane`, `x`, `y`, `z`, `at`, `down` |
 | `cylinder` | `plane`, `radius`, `height`, `at`, `down` |
@@ -304,7 +308,24 @@ If the plane or the line does not divide the solid, the feature shows an error. 
 
 **A solid that moved.** Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
 
-**Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
+**Inclined sides.** `taper` is the angle between the sides of a pad or a pocket and the normal of the sketch. The shape at the sketch does not change.
+
+- With a positive angle, the shape becomes smaller away from the sketch. A hole in the shape becomes larger. Thus the walls become thinner, as for a part that comes out of a mold. A negative angle does the opposite.
+- With a second direction or `symmetric`, the shape becomes smaller in the two directions.
+- It operates with all curves, text, `thin`, `areas`, `through` and an end at a face. A spline, an ellipse or a text gets sides from arcs. Their distance from the curve is 0.005 mm or less. Thus one spline can give more than one face.
+- A small round corner can end in a point before the end of the pad. The sides next to it then meet in a sharp corner.
+- If the sides touch before the end, the feature shows an error with the largest possible length.
+- `taper` = "" or 0 makes straight sides again.
+
+**Loft.** `sketches` gives all sections in sequence. To add, remove or move a section, send `feature.edit` with the full new Array. `get_state` gives `sketches` for each loft.
+
+- The first or the last sketch can have only one point (and guide lines). The loft then ends in this point. The other sketches must have one closed shape without holes.
+- Without `smooth`, the surfaces between two sketches are straight. With `smooth`, they are curves through all sketches.
+- `closed` connects the last sketch to the first one. It needs three sketches or more. With `smooth`, there is no bend at the first sketch.
+- If the number of shapes or holes is different, the error gives the name of the sketch.
+- Each sketch can be in the loft only one time.
+
+**Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, all sketches must have the same number of shapes and holes.
 
 **Selected areas of a sketch.** The curves of a sketch divide the plane into areas. Two circles that overlap give three areas, and a line across a box gives two. `sketch.areas` gives an Array `areas`. Each item has:
 
@@ -405,6 +426,7 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
   "marker": int,                             # the last visible feature, or 0 if all features are visible
   "solids": {"1": {"name", "color", "hidden", "print_face"}},   # only the solids and the fields that have a value. The key is the body.
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary
+  "sculptures": [{"id", "name", "color", "hidden", "how", "replaces", "stamp"}],   # "stamp" is different after each change of the data
   "show_before": int,                        # the feature of `feature.show_before`, or 0
   "variables": [{"name", "expr", "value"}],
   "sizes": [{"name", "value", "sketch", "constraint"}],   // the reference dimensions with a name
@@ -457,7 +479,7 @@ The app is always in exactly one mode: the part, a sketch, or an added mode such
 6. B goes back one step. `back()` gives false if there is nothing to stop. The wheel then opens.
 7. The trigger draws or selects. A holds the snap or accepts. A push of the thumbstick opens the number pad or completes a step.
 
-An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `app/cloud/scan_editor.gd` is the example, and `app/vr/test/mock_mode.gd` is the smallest one.
+An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `app/cloud/scan_editor.gd` and `app/sculpt/sculpt_editor.gd` are the examples, and `app/vr/test/mock_mode.gd` is the smallest one.
 
 | Name | Description |
 |---|---|
@@ -473,7 +495,9 @@ An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `
 | `prompt()`, `suggestions()` | The text and the tools on the hand panel. |
 | `phrases()` | The spoken words: words to id. |
 | `undo()`, `redo()`, `can_undo`, `can_redo` | The changes of the mode. They are not changes of the part. |
+| `hint()` | Optional: the text on the hand panel if there are no tools to show. |
+| `viewing` | Optional: true while the mode only shows a result. The mode then gets the trigger and B, but the wheel has the tools of the part. |
 | `bounds()` | The size of the data, for "Fit view". |
 | `update(main, free, dt)` | Each frame. `free` is false while the user points to a panel or uses the wheel. |
 
-The commands in `IN_MODES` (`vr_root.gd`), for example "Files" and "Fit view", operate in each mode. `added_mode()` gives the open added mode or null, `mode_name()` gives its name, and `editor()` gives the object that gets the tools now.
+The commands in `IN_MODES` (`vr_root.gd`), for example "Files" and "Fit view", operate in each mode. `added_mode()` gives the open added mode or null, `_mode()` also gives a mode with `viewing`, `mode_name()` gives its name, and `editor()` gives the object that gets the tools now.

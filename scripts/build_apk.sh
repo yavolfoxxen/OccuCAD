@@ -17,6 +17,7 @@ S
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEY" GODOT_ANDROID_KEYSTORE_RELEASE_USER=occucad GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PASS"
 [ -x "$REPO/app/voice/get_model.sh" ] || [ -f "$REPO/app/voice/get_model.sh" ] && bash "$REPO/app/voice/get_model.sh"
 "$REPO/cloud/build.sh" arm64
+"$REPO/sculpt/build.sh" arm64
 NEW=$(find "$REPO/app/voice/src" "$REPO/app/voice/CMakeLists.txt" -newer "$REPO/app/voice/bin/liboccuvoice.android.arm64.so" | head -1)
 [ -z "$NEW" ] || { echo "The voice library is older than $NEW. Run app/voice/build.sh arm64 first."; exit 1; }
 cd "$REPO/app"

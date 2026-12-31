@@ -30,6 +30,7 @@ fi
 clone() { [ -d "$R/src/$3" ] || git clone -q --depth 1 -b "$2" "$1" "$R/src/$3"; }
 clone https://github.com/Open-Cascade-SAS/OCCT V7_9_3 occt
 clone https://github.com/godotengine/godot-cpp 10.0.1-stable godot-cpp
+clone https://github.com/elalish/manifold v3.5.5 manifold
 clone https://gitlab.com/libeigen/eigen 3.4.0 eigen
 # The Boost headers come from the system (Ubuntu 24.04: libboost-dev, Boost 1.83).
 mkdir -p "$R/src/boost_inc"; ln -sfn /usr/include/boost "$R/src/boost_inc/boost"

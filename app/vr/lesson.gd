@@ -20,7 +20,7 @@ func start() -> void:
 	if ui.active != 0 and not ui.exec({"cmd": "sketch.close"}).get("ok", false):
 		return
 	var before := {}
-	if not ui.state.get("features", []).is_empty() or not ui.state.get("variables", []).is_empty() or not (ui.state.get("scan", {}) as Dictionary).is_empty():
+	if not ui.state.get("features", []).is_empty() or not ui.state.get("sculptures", []).is_empty() or not ui.state.get("variables", []).is_empty() or not (ui.state.get("scan", {}) as Dictionary).is_empty():
 		var n: String = ui.part_name()
 		before = {"name": n, "dirty": ui._dirty or n == "", "path": ui._path(n + ".vrcad"), "copy": ""}
 		if before["dirty"]:   # Keep the changes in a file. Thus the part is safe also if the app stops.

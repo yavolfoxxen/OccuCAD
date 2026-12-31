@@ -29,8 +29,8 @@ func frames(n: int = 1) -> void:
 
 func _initialize() -> void:
 	super()
-	create_timer(45.0).timeout.connect(func() -> void:
-		print("FAIL: the test did not complete in 45 seconds")
+	create_timer(150.0).timeout.connect(func() -> void:
+		print("FAIL: the test did not complete in 150 seconds")
 		quit(1))
 
 func open_sketch() -> void:
@@ -729,6 +729,8 @@ func run() -> void:
 	await scale_solid()
 	await examine_fit()
 	await gears()
+	await inclined_sides()
+	await loft_sections()
 	await cut_lines()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -1537,7 +1539,7 @@ func sketch_areas() -> void:
 	ui.sync()
 	p.select_sketch(p.sketches.keys()[0])
 	ui.action("pad")
-	check(p.want() == "pull" and p.suggestions() == ["wall", "areas"], "the hand panel shows the shapes in the pull step: %s" % [p.suggestions()])
+	check(p.want() == "pull" and p.suggestions() == ["wall", "areas", "taper"], "the hand panel shows the shapes in the pull step: %s" % [p.suggestions()])
 	ui.action("areas")
 	aim3(Vector3(0, 0, 0))
 	pull()
@@ -3922,3 +3924,117 @@ func gears() -> void:
 	part.sel.assign([{"kind": "face", "body": part.bodies.keys()[1], "n": 1, "p": Vector3.ZERO}])
 	check(part.facts().contains("pitch diameter of the gear 34"), "the hand panel has the pitch diameter: %s" % part.facts())
 	part.sel.clear()
+
+## A pad with inclined sides, during the pull and later (issue 238).
+func inclined_sides() -> void:
+	var part: RefCounted = ui.part
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-20, -10], [20, 10]]})
+	cad.exec({"cmd": "sketch.close"})
+	ui.sync()
+	await frames(2)
+	side_view()
+	part.select_sketch(part.sketches.keys()[0])
+	ui.action("pad")
+	check("taper" in part.suggestions(), "the hand panel has the tool during the pull: %s" % [part.suggestions()])
+	ui.action("taper")
+	check(ui.keypad.visible and part.want() == "pull", "the pad asks for the angle")
+	ui.keypad.text = "45"
+	ui.keypad.key("ok")
+	check(part.want() == "pull" and part.data["taper"] == "45", "the pull continues: %s" % [part.data])
+	aim3(Vector3(0, 0, 5))
+	await frames(2)
+	await shot("taper_pull")
+	push("click")
+	ui.keypad.text = "4"
+	ui.keypad.key("ok")
+	await solid("inclined sides")
+	check(absf(volume() - 4.0 / 6.0 * (800.0 + 4.0 * 36.0 * 16.0 + 32.0 * 12.0)) < 0.5, "the volume with inclined sides: %s" % volume())
+	ui.action("select")
+	check(part.target() != 0, "the last feature is the pad")
+	ui.action("taper")
+	check(ui.keypad.visible and ui.keypad.text == "45", "the pad shows the angle: %s" % ui.keypad.text)
+	ui.keypad.text = "-45"
+	ui.keypad.key("ok")
+	await solid("the sides go out")
+	check(absf(volume() - 4.0 / 6.0 * (800.0 + 4.0 * 44.0 * 24.0 + 48.0 * 28.0)) < 0.5, "a negative angle: %s" % volume())
+	ui.voice_command("taper five", "taper", "", "5")
+	await solid("five degrees")
+	check(st()["features"][-1].get("taper") == "5" and part.spoken == "", "the voice gives the angle: %s" % [st()["features"][-1]])
+	ui._shown = part.target()
+	press_table("unset:taper")
+	await solid("straight sides")
+	check(absf(volume() - 3200.0) < 0.5 and not st()["features"][-1].has("taper"), "the table removes the angle: %s" % volume())
+
+## A loft through many sketches, to a point, and its sections in the history (issue 239).
+func loft_sections() -> void:
+	var part: RefCounted = ui.part
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	var half := [15, 8, 12]
+	var ids: Array[int] = []
+	for i in 4:
+		cad.exec({"cmd": "sketch.begin", "plane": "XY", "offset": str(i * 20)})
+		if i < 3:
+			cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-half[i], -half[i]], [half[i], half[i]]]})
+		else:
+			cad.exec({"cmd": "sketch.add", "kind": "point", "points": [[0, 0]]})
+		cad.exec({"cmd": "sketch.close"})
+		ids.append(int(st()["features"][-1]["id"]))
+	ui.sync()
+	await frames(2)
+	side_view()
+	part.select_sketch(ids[0])
+	ui.action("loft")
+	check(part.want() == "sketches?" and part.picks.size() == 1, "the selected sketch is the first section: %s" % [part.picks])
+	push("low")
+	check(part.tool == "loft" and ui._toast_bad, "one section is not sufficient")
+	for i in [1, 2, 3]:
+		aim3(Vector3(half[i] if i < 3 else 0, half[i] if i < 3 else 0, i * 20))
+		check(part.hover != null and part.hover["id"] == ids[i], "the pointer finds the sketch %d: %s" % [i, part.hover])
+		pull()
+	check(part.picks.map(func(p: Dictionary) -> int: return p["id"]) == ids, "the sequence of the sections: %s" % [part.picks])
+	await shot("loft_select")
+	push("low")
+	await solid("a loft with four sections")
+	var f: Dictionary = st()["features"][-1]
+	check(f["type"] == "loft" and part.sections(f) == ids, "the loft: %s %s" % [f, ui._toast])
+	var frustum := func(a: float, b: float) -> float: return 20.0 / 3.0 * (a * a + b * b + a * b)
+	var straight: float = frustum.call(30.0, 16.0) + frustum.call(16.0, 24.0) + frustum.call(24.0, 0.0)
+	check(absf(volume() - straight) < 1.0, "straight sides: %s, not %s" % [volume(), straight])
+	check(not part.sketches[ids[2]].visible, "the model hides all sketches of the loft")
+	ui._shown = int(f["id"])
+	press_table("option:smooth")
+	await solid("a smooth loft")
+	check(absf(volume() - straight) > 10.0, "the sides are curves: %s" % volume())
+	await shot("loft_smooth")
+	press_table("option:smooth")
+	press_table("section_off:3")
+	await solid("without the point")
+	check(absf(volume() - frustum.call(30.0, 16.0) - frustum.call(16.0, 24.0)) < 1.0, "the table removes a section: %s" % volume())
+	press_table("section_up:2")
+	await solid("a different sequence")
+	check(part.sections(st()["features"][-1]) == [ids[0], ids[2], ids[1]], "the table moves a section")
+	press_table("elements")
+	await frames(2)
+	check(part.tool == "edit_sections" and part.picks.size() == 3, "the user selects the sections again: %s" % [part.picks])
+	check(part.sketches[ids[1]].visible, "the sketches are visible")
+	aim3(Vector3(half[2], half[2], 40))
+	pull()
+	check(part.picks.size() == 2, "a second pull removes the section: %s" % [part.picks])
+	push("low")
+	await solid("two sections")
+	check(part.tool == "select" and part.sections(st()["features"][-1]) == [ids[0], ids[1]], "the loft has two sections: %s" % [st()["features"][-1]])
+	# A closed loft with two sections is not possible.
+	ui.action("select")
+	part.select_sketch(ids[0])
+	ui.action("loft")
+	part.loft_type = 2
+	aim3(Vector3(half[1], half[1], 20))
+	pull()
+	push("low")
+	check(part.tool == "loft" and ui._toast_bad, "a closed loft needs three sections")
+	part.loft_type = 0
+	ui.action("select")

@@ -92,7 +92,7 @@ func _gap() -> float:
 func update() -> void:
 	if not on:
 		return
-	var here: bool = ui.active == 0 and not ui.scan.active
+	var here: bool = ui.active == 0 and ui._mode() == null
 	_node.visible = here and int(ui.state.get("show_before", 0)) == 0
 	_mark.visible = _node.visible and chosen >= 0 and chosen < pairs().size()
 	if not here or not _node.visible:

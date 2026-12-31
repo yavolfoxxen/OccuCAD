@@ -6,6 +6,7 @@ extends RefCounted
 ## ["a", x,y,r, start degrees, end degrees] arc, ["d", x,y] point.
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const Hints := preload("hints.gd")
+const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const LIST := {
 	# Sketch: draw
 	"line": {"label": "Line", "icon": [["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]]},
@@ -70,6 +71,8 @@ const LIST := {
 	"sphere": {"label": "Sphere", "icon": [["c", 4,4,3.2], ["l", 0.8,4, 2.4,4.9, 5.6,4.9, 7.2,4]]},
 	"cone": {"label": "Cone", "icon": [["l", 4,0.8, 1.2,6], ["l", 4,0.8, 6.8,6], ["l", 1.2,6, 2.6,7.2, 5.4,7.2, 6.8,6, 5.4,5, 2.6,5, 1.2,6]]},
 	"gear": {"label": "Gear", "icon": [["c", 4,4,2.3], ["c", 4,4,0.8], ["l", 4,1.7, 4,0.6], ["l", 4,6.3, 4,7.4], ["l", 1.7,4, 0.6,4], ["l", 6.3,4, 7.4,4], ["l", 2.4,2.4, 1.6,1.6], ["l", 5.6,5.6, 6.4,6.4], ["l", 5.6,2.4, 6.4,1.6], ["l", 2.4,5.6, 1.6,6.4]]},
+	"sculpture": {"label": "Sculpture", "icon": [["a", 3,4.6,2.4, 40,330], ["a", 5.4,3.6,1.6, 180,470], ["l", 4.6,7, 7.4,4.8], ["d", 2.4,4]]},
+	"final_part": {"label": "Final part", "icon": [["l", 0.8,3.4, 4.2,3.4, 4.2,6.8, 0.8,6.8, 0.8,3.4], ["a", 5,3.2,2.2, 170,440], ["l", 5.6,6.2, 6.4,7, 7.6,5.4]]},
 	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
 	"angle_sketch": {"label": "Sketch at angle", "icon": [["l", 1,6.8, 7,6.8], ["l", 1,6.8, 6,1.6], ["a", 1,6.8,3.4, -46,0]]},
 	"model_plane": {"label": "Sketch on shape", "icon": [["l", 0.8,2.2, 0.8,7.2], ["l", 7.2,0.8, 7.2,5.8], ["l", 2.6,3, 5.4,1.6, 5.4,5, 2.6,6.4, 2.6,3]]},
@@ -141,6 +144,8 @@ const LIST := {
 	"smooth_edges": {"label": "Smooth edges", "icon": [["l", 1,7, 1,4], ["a", 4,4,3, 90,180], ["l", 4,1, 7,1], ["d", 1,7], ["d", 7,1]]},
 	"all_edges": {"label": "All edges", "icon": [["l", 1,2.6, 3,1, 7,1, 7,5, 5,6.8, 1,6.8, 1,2.6, 5,2.6, 7,1], ["l", 5,2.6, 5,6.8]]},
 	"areas": {"label": "Select shapes", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1, 4,7], ["l", 1,4, 4,4], ["l", 5,3.8, 5.8,4.8, 7.2,2.6]]},
+	"edit_sections": {"label": "Change sections", "icon": [["l", 2.8,1, 5.2,1, 7,7, 1,7, 2.8,1], ["l", 1.9,4, 6.1,4]]},
+	"taper": {"label": "Inclined sides", "icon": [["l", 1,7, 2.6,1, 5.4,1, 7,7, 1,7], ["l", 1,5, 1,1], ["l", 7,5, 7,1]]},
 	"edit_faces": {"label": "Change faces", "icon": [["l", 1,2.6, 3,1, 7,1, 5,2.6, 1,2.6], ["l", 1,2.6, 1,6.6, 3,6.6], ["l", 4.2,7, 4.6,5.6, 6.6,3.6, 7.4,4.4, 5.4,6.4, 4.2,7]]},
 	"hide_feature": {"label": "Hide feature", "icon": [["l", 0.7,4, 2.4,2.2, 5.6,2.2, 7.3,4, 5.6,5.8, 2.4,5.8, 0.7,4], ["l", 1.4,7, 6.6,1]]},
 	"copy_feature": {"label": "Copy feature", "icon": [["l", 1,1, 5,1, 5,5, 1,5, 1,1], ["l", 5,3, 7,3, 7,7, 3,7, 3,5]]},
@@ -172,9 +177,9 @@ const WHEEL_PART := [
 	"new_sketch",
 	["Add", "pad", [["Pad", "pad", ["pad", "wall", "rib"]], "revolve", "sweep", "helix", "loft"]],
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
-	["Solid", "box", ["box", "cylinder", "sphere", "cone", ["Ring", "torus", ["torus", "gear"]]]],
+	["Solid", "box", ["box", "cylinder", "sphere", "cone", ["More", "torus", ["torus", "gear", "sculpture"]]]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
-	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", ""]], "solids", "common", ["Print", "print_side", ["print_side", "weight", "supports", "fit_check"]]]],
+	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", ""]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "", "supports", "", "fit_check", ""]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
@@ -182,14 +187,14 @@ const WHEEL_PART := [
 ## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
 static var more: Array[Dictionary] = []
 
-## The tools of the scan mode are in their own file.
+## The tools of the scan mode and the sculpt mode are in their own files.
 static func _entry(id: String) -> Dictionary:
 	if LIST.has(id):
 		return LIST[id]
-	for l: Dictionary in more:
+	for l: Dictionary in [ScanEditor.LIST, SculptEditor.LIST] + more:
 		if l.has(id):
 			return l[id]
-	return ScanEditor.LIST.get(id, {})
+	return {}
 
 static func label(id: String) -> String:
 	return _entry(id).get("label", id)
@@ -341,9 +346,19 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"make a cylinder": "cylinder",
 	"delete selection": "delete",
 	"loft between sketches": "loft",
+	"sections of the loft": "edit_sections",
+	"taper": "taper",
+	"angle of the sides": "taper",
 	"draw a curve": "spline",
 	"draw a spline": "spline",
 	"torus": "torus",
+	"clay": "sculpture",
+	"sculpt": "sculpture",
+	"new sculpture": "sculpture",
+	"make a sculpture": "sculpture",
+	"show final part": "final_part",
+	"show the final part": "final_part",
+	"combine everything": "final_part",
 	"make a cone": "cone",
 	"make a ring": "torus",
 	"make a gear": "gear",
