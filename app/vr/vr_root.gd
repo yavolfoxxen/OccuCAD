@@ -1955,6 +1955,8 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
 		transfer.resumed()
+	if scan != null and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		scan.keep_copy()
 
 func _process(dt: float) -> void:
 	if cad == null:

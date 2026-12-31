@@ -1,0 +1,17 @@
+diff --git a/lib/Alembic/AbcCoreOgawa/ReadUtil.cpp b/lib/Alembic/AbcCoreOgawa/ReadUtil.cpp
+index 3012d00..f6d9b99 100644
+--- a/lib/Alembic/AbcCoreOgawa/ReadUtil.cpp
++++ b/lib/Alembic/AbcCoreOgawa/ReadUtil.cpp
+@@ -73,6 +73,12 @@ ReadDimensions( Ogawa::IDataPtr iDims,
+         ABCA_THROW("ReadDimensions invalid: Null IDataPtr iDims.");
+         return;
+     }
++    // OccuCAD: a damaged file can have a type without a size.
++    else if ( iDataType.getNumBytes() == 0 )
++    {
++        ABCA_THROW("ReadDimensions invalid: the data type has no size.");
++        return;
++    }
+     // find it based on of the size of the data
+     else if ( iDims->getSize() == 0 )
+     {

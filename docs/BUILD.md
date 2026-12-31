@@ -19,7 +19,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 | Eigen | 3.4.0 |
 | Boost (headers) | 1.83 |
 | Android NDK | 29.0.14206865 |
-| laz-perf, Alembic, Imath | 3.4.0, 1.8.13, 3.2.2. `cloud/build.sh` gets them. |
+| laz-perf, Alembic, Imath | 3.4.0, 1.8.13, 3.2.2. `cloud/build.sh` gets them and adds the corrections in `scripts/patches/`. |
 | nanoflann | 1.10.0. It is in `cloud/third_party/`. |
 
 ## Build and test on a PC
