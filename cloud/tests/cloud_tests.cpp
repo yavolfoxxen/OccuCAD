@@ -1,0 +1,399 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Tests of the point cloud library with artificial scans.
+// Use: cloud_tests                 all tests
+//      cloud_tests <file> [...]    read real files and show the times
+#include "../src/cloud.h"
+#include <Alembic/AbcCoreOgawa/All.h>
+#include <Alembic/AbcGeom/All.h>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <lazperf/writers.hpp>
+#include <random>
+using namespace occucloud;
+static int fails = 0, checks = 0;
+#define CHECK(c) do { ++checks; if (!(c)) { ++fails; std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+static bool close(double a, double b, double tol) { return std::fabs(a - b) <= tol; }
+template <class F> static std::string fails_with(F f) { try { f(); } catch (const Error& e) { return e.what(); } return ""; }
+struct Clock {
+    std::chrono::steady_clock::time_point t = std::chrono::steady_clock::now();
+    double s() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); }
+};
+static std::string dir;
+
+// A part on a table: a box of 100 x 60 x 40 mm, a cylinder with radius 15 on it, the table, bad points and a floating piece.
+struct Scene { std::vector<V3> p; std::vector<uint8_t> kind; };   // 0 part, 1 table, 2 bad point, 3 piece
+static Scene scene(size_t n, double noise = 0.05) {
+    std::mt19937 r(5);
+    std::uniform_real_distribution<double> u(0, 1);
+    std::normal_distribution<double> g(0, noise);
+    Scene s;
+    auto add = [&](D3 p, int k) { s.p.push_back(p.f()); s.kind.push_back(uint8_t(k)); };
+    for (size_t i = 0; i < n; ++i) {
+        const double a = u(r), b = u(r), w = u(r) * 40000;   // The sides have equal density.
+        const double x = a * 100 - 50, y = b * 60 - 30;
+        if (w < 6000) add({x, y, 40 + g(r)}, 0);
+        else if (w < 14000) add({x, w < 10000 ? -30 + g(r) : 30 + g(r), b * 40}, 0);
+        else if (w < 18800) add({w < 16400 ? -50 + g(r) : 50 + g(r), y, a * 40}, 0);
+        else if (w < 21600) { const double q = a * 6.283185307, l = 15 + g(r); add({l * std::cos(q), l * std::sin(q), 40 + b * 30}, 0); }
+        else add({a * 160 - 80, b * 115 - 57.5, g(r)}, 1);
+    }
+    for (size_t i = 0; i < n / 50; ++i) add({u(r) * 240 - 120, u(r) * 200 - 100, u(r) * 150 + 4}, 2);
+    for (size_t i = 0; i < n / 400; ++i) add({110 + u(r) * 4, 80 + u(r) * 4, 100 + g(r)}, 3);
+    return s;
+}
+// The library changes the sequence of the points. The color keeps the kind and the number.
+static std::vector<Color> tag(const Scene& s) { std::vector<Color> c; for (uint8_t k : s.kind) c.push_back({k, 1, 2}); return c; }
+
+static void test_filters() {
+    const Scene s = scene(200000);
+    Task t;
+    t.threads = 4;
+    Cloud c;
+    c.set(s.p, tag(s), t);
+    std::printf("spacing %.3f, blocks %zu\n", c.spacing(), c.blocks.size());
+    CHECK(close(c.spacing(), std::sqrt(40000.0 / 200000), 0.12));
+    auto rate = [&](double& good, double& bad) {
+        size_t n[4] = {}, m[4] = {};
+        for (size_t i = 0; i < c.size(); ++i) { ++n[c.rgb[i].r]; if (c.state[i] & kSelected) ++m[c.rgb[i].r]; }
+        good = double(m[0] + m[1]) / double(n[0] + n[1]);
+        bad = double(m[2] + m[3]) / double(n[2] + n[3]);
+    };
+    double good, bad;
+    c.markOutliers(8, 6, Mode::Replace, t);
+    rate(good, bad);
+    std::printf("outliers: %.4f of the bad points, %.6f of the good points\n", bad, good);
+    CHECK(good < 0.001);
+    c.markSmallGroups(0, 0, Mode::Replace, t);
+    rate(good, bad);
+    std::printf("groups:   %.4f of the bad points, %.6f of the good points\n", bad, good);
+    CHECK(bad > 0.9); CHECK(good < 0.001);
+    CHECK(c.undo()); CHECK(c.undo()); CHECK(c.selected() == 0); CHECK(!c.canUndo());
+    CHECK(c.markClean(t) > 0);
+    rate(good, bad);
+    std::printf("clean:    %.4f of the bad points, %.6f of the good points\n", bad, good);
+    CHECK(bad > 0.97); CHECK(good < 0.001);
+    const size_t before = c.alive(), sel = c.selected();
+    CHECK(c.erase() == sel); CHECK(c.alive() == before - sel); CHECK(c.selected() == 0);
+    // A clean scan must stay almost complete. The usual filter removes more than 5 percent here.
+    c.markOutliers(8, 6, Mode::Replace, t);
+    std::printf("second pass: %zu of %zu\n", c.selected(), c.alive());
+    CHECK(double(c.selected()) < 0.003 * double(c.alive()));
+    CHECK(c.undo());
+    // The table is the largest plane.
+    FitResult f;
+    c.markPlane(0.3, Mode::Replace, t, &f);
+    CHECK(close(std::fabs(f.dir.z), 1, 1e-4)); CHECK(close(f.point.z, 0, 0.02));
+    rate(good, bad);
+    c.erase();
+    size_t table = 0, part = 0;
+    for (size_t i = 0; i < c.size(); ++i) if (!(c.state[i] & kDeleted)) { table += c.rgb[i].r == 1; part += c.rgb[i].r == 0; }
+    CHECK(table < 100); CHECK(part > 100000);
+    // All steps back and forward
+    while (c.undo()) {}
+    CHECK(c.alive() == s.p.size()); CHECK(c.selected() == 0);
+    while (c.redo()) {}
+    size_t alive = 0;
+    for (uint8_t v : c.state) alive += !(v & kDeleted);
+    CHECK(c.alive() == alive); CHECK(alive == table + part + size_t(std::count_if(c.state.begin(), c.state.end(), [](uint8_t v) { return !(v & kDeleted); })) - table - part);
+    t.stop = true;
+    CHECK(!fails_with([&] { c.markOutliers(8, 6, Mode::Replace, t); }).empty());
+}
+
+static void test_select() {
+    const Scene s = scene(100000);
+    Task t;
+    Cloud c;
+    c.set(s.p, tag(s), t);
+    auto inside = [&](auto f) { size_t n = 0; for (const V3& p : c.pos) n += f(p); return n; };
+    const D3 q(20, 10, 40);
+    c.sphere(q, q, 8, Mode::Add);
+    CHECK(c.selected() == inside([&](const V3& p) { return dist2(p, q.f()) <= 64; }));
+    CHECK(c.selected() > 100);
+    // A fast movement selects also the points between the two positions.
+    c.begin();
+    c.sphere({-40, 0, 40}, {40, 0, 40}, 5, Mode::Add);
+    c.sphere({40, 0, 40}, {40, 20, 40}, 5, Mode::Add);
+    c.end();
+    const size_t n = c.selected();
+    CHECK(n > 3000);
+    c.undo();
+    CHECK(c.selected() < n); c.redo(); CHECK(c.selected() == n);
+    c.sphere({0, 0, 40}, {0, 0, 40}, 500, Mode::Remove);
+    CHECK(c.selected() == 0);
+    Affine turn;    // A box with an angle of 30 degrees
+    const double a = 0.5235987756;
+    turn.m[0] = {std::cos(a), std::sin(a), 0}; turn.m[1] = {-std::sin(a), std::cos(a), 0};
+    turn.t = {-10, 0, -40};
+    c.box(turn, {20, 10, 5}, Mode::Replace);
+    CHECK(c.selected() == inside([&](const V3& p) { const D3 k = turn(p); return std::fabs(k.x) <= 20 && std::fabs(k.y) <= 10 && std::fabs(k.z) <= 5; }));
+    CHECK(c.keep() > 0);
+    CHECK(c.selected() == 0);
+    CHECK(c.alive() == inside([&](const V3& p) { const D3 k = turn(p); return std::fabs(k.x) <= 20 && std::fabs(k.y) <= 10 && std::fabs(k.z) <= 5; }));
+    c.undo();
+    CHECK(c.alive() == s.p.size());
+    c.half({0, 0, 20}, {0, 0, 1}, Mode::Replace);
+    CHECK(c.selected() == inside([](const V3& p) { return p.z > 20; }));
+    c.invert();
+    CHECK(c.selected() == inside([](const V3& p) { return p.z <= 20; }));
+    // The cut plane protects the hidden points.
+    c.clearSelection();
+    c.clip(true, {0, 0, 0}, {1, 0, 0});
+    c.sphere({0, 0, 40}, {0, 0, 40}, 1000, Mode::Add);
+    CHECK(c.selected() == inside([](const V3& p) { return p.x <= 0; }));
+    D3 hit;
+    CHECK(c.pick({-30, 0, 300}, {0, 0, -1}, 0.01, hit)); CHECK(close(hit.x, -30, 3)); CHECK(hit.z > 39);
+    CHECK(!c.pick({30, 0, 300}, {0, 0, -1}, 0.01, hit));
+    c.clip(false);
+    c.clearSelection();
+    c.grow({112, 82, 100}, 0, Mode::Replace, t);    // The floating piece
+    size_t piece = 0, other = 0;
+    for (size_t i = 0; i < c.size(); ++i) if (c.state[i] & kSelected) ++(c.rgb[i].r == 3 ? piece : other);
+    CHECK(piece == 250); CHECK(other < 10);
+    const std::vector<V3> cut = c.slice({0, 0, 55}, {0, 0, 1}, 1, 100000);
+    size_t on = 0;
+    for (const V3& p : cut) { CHECK(close(p.z, 55, 1e-4)); on += close(std::sqrt(p.x * p.x + p.y * p.y), 15, 0.4); }
+    CHECK(on > 100);
+    CHECK(c.slice({0, 0, 20}, {0, 0, 1}, 5, 1000).size() <= 1000);
+    // A limit for the memory of the undo steps
+    c.undo_limit = 100000;
+    for (int i = 0; i < 50; ++i) c.invert();
+    int back = 0;
+    while (c.undo()) ++back;
+    CHECK(back > 1 && back < 50);
+}
+
+static void test_fit() {
+    const Scene s = scene(200000, 0.03);
+    Task t;
+    t.threads = 4;
+    Cloud c;
+    c.set(s.p, tag(s), t);
+    Affine none;
+    none.t = {0, 0, -58};
+    c.box(none, {20, 20, 10}, Mode::Replace);
+    FitResult f = c.fit("cylinder", 0.2, t);
+    std::printf("cylinder: radius %.4f, axis %.4f %.4f %.5f, at %.3f %.3f, rms %.3f, %zu of %zu\n", f.radius, f.dir.x, f.dir.y, f.dir.z, f.point.x, f.point.y, f.rms, f.used, f.given);
+    CHECK(close(f.radius, 15, 0.01)); CHECK(std::fabs(f.dir.z) > 0.99999); CHECK(close(f.point.x, 0, 0.02)); CHECK(close(f.point.y, 0, 0.02)); CHECK(close(f.length, 20, 1.5));
+    none.t = {0, 0, -40};
+    c.box(none, {48, 28, 0.5}, Mode::Replace);
+    f = c.fit("plane", 0.2, t);
+    CHECK(close(f.point.z, 40, 0.01)); CHECK(std::fabs(f.dir.z) > 0.99999);
+    // A sphere, only a part of it, with 20 percent bad points
+    std::mt19937 r(3);
+    std::normal_distribution<double> g(0, 1);
+    std::vector<V3> p;
+    while (p.size() < 5000) { const D3 d = unit(D3(g(r), g(r), g(r))); if (d.z > 0.3) p.push_back((D3(100, 200, 300) + d * (25 + 0.02 * g(r))).f()); }
+    for (int i = 0; i < 1000; ++i) p.push_back((D3(100, 200, 320) + D3(g(r), g(r), g(r)) * 10).f());
+    c.set(p, {}, t);
+    f = c.fit("sphere", 0.1, t);
+    CHECK(close(f.radius, 25, 0.02)); CHECK(length(f.point - D3(100, 200, 300)) < 0.03);
+    CHECK(!fails_with([&] { c.fit("cone", 0.1, t); }).empty());
+    // Level: turn a scene, then find the table again.
+    Scene q = scene(100000);
+    Affine turn;
+    const double a = 0.7;
+    turn.m[1] = {0, std::cos(a), -std::sin(a)}; turn.m[2] = {0, std::sin(a), std::cos(a)}; turn.t = {5, 6, 7};
+    for (V3& v : q.p) v = turn(v).f();
+    c.set(q.p, tag(q), t);
+    const std::vector<V3> old = c.pos;
+    c.level(t);
+    double most = 0, low = 1e9;
+    for (size_t i = 0; i < c.size(); ++i) if (c.rgb[i].r == 1) most = std::max(most, std::fabs(double(c.pos[i].z)));
+    for (size_t i = 0; i < c.size(); ++i) if (c.rgb[i].r == 0) low = std::min(low, double(c.pos[i].z));
+    CHECK(most < 0.4); CHECK(low > -0.4);
+    c.undo();
+    double diff = 0;
+    for (size_t i = 0; i < old.size(); ++i) diff = std::max(diff, double(std::sqrt(dist2(old[i], c.pos[i]))));
+    CHECK(diff < 1e-3);
+    c.redo(); c.undo();
+    Affine wrong;
+    wrong.m[0] = {2, 0, 0};
+    CHECK(!fails_with([&] { c.transform(wrong); }).empty());
+    Affine big;
+    for (int i = 0; i < 3; ++i) big.m[i] = big.m[i] * 10;
+    const double sp = c.spacing();
+    c.transform(big);
+    CHECK(close(c.spacing(), sp * 10, 1e-6 * sp)); c.undo(); CHECK(close(c.spacing(), sp, 1e-6 * sp));
+}
+
+static void test_change() {
+    const Scene s = scene(100000, 0.2);
+    Task t;
+    t.threads = 4;
+    Cloud c;
+    c.set(s.p, tag(s), t);
+    auto rough = [&] {     // Mean distance from the top of the box
+        double e = 0;
+        size_t n = 0;
+        for (const V3& p : c.pos) if (std::fabs(p.x) < 45 && std::fabs(p.y) < 25 && p.x * p.x + p.y * p.y > 400 && close(p.z, 40, 1)) { e += std::fabs(p.z - 40); ++n; }
+        return e / double(n);
+    };
+    const double before = rough();
+    const std::vector<V3> old = c.pos;
+    c.smooth(3, t);
+    std::printf("smooth: %.3f to %.3f mm\n", before, rough());
+    CHECK(rough() < before * 0.5);
+    const double after = rough();
+    c.undo(); CHECK(std::memcmp(old.data(), c.pos.data(), old.size() * sizeof(V3)) == 0);
+    c.redo(); CHECK(close(rough(), after, 1e-9));
+    c.undo();
+    const size_t n = c.downsample(2, t);
+    CHECK(n > 0); CHECK(c.alive() < 40000);
+    c.undo(); CHECK(c.alive() == s.p.size());
+    for (const Block& b : c.blocks) for (uint32_t i = b.first; i < b.first + b.count; ++i)
+        if (c.pos[i].x < b.lo.x || c.pos[i].x > b.hi.x || c.pos[i].z < b.lo.z || c.pos[i].z > b.hi.z) { CHECK(false); return; }
+}
+
+static void write(const std::string& name, const std::string& text) { std::ofstream(dir + name, std::ios::binary) << text; }
+
+static void test_files() {
+    Task t;
+    t.threads = 2;
+    LoadOptions mm;
+    mm.unit = "mm";
+    const Scene s = scene(20000);
+    Cloud a;
+    a.set(s.p, tag(s), t);
+    a.half({0, 0, 60}, {0, 0, 1}, Mode::Replace);
+    a.erase();
+    for (const char* e : {"ply", "pcd", "xyz"}) {
+        const std::string f = dir + "round." + e;
+        a.save(f, t);
+        Cloud b;
+        const LoadInfo i = b.load(f, mm, t);
+        CHECK(b.size() == a.alive()); CHECK(b.has_color); CHECK(i.step == 1); CHECK(i.in_file == a.alive());
+        double sa = 0, sb = 0, ca = 0, cb = 0;
+        for (size_t k = 0; k < a.size(); ++k) if (!(a.state[k] & kDeleted)) { sa += a.pos[k].x + 2 * a.pos[k].y + 3 * a.pos[k].z; ca += a.rgb[k].r * 100 + a.rgb[k].b; }
+        for (size_t k = 0; k < b.size(); ++k) { sb += b.pos[k].x + 2 * b.pos[k].y + 3 * b.pos[k].z; cb += b.rgb[k].r * 100 + b.rgb[k].b; }
+        CHECK(close(sa, sb, 1)); CHECK(ca == cb);
+    }
+    auto load = [&](const std::string& n, const std::string& text, Cloud& c, const LoadOptions& o = {}) { write(n, text); return c.load(dir + n, o, t); };
+    Cloud c;
+    LoadInfo i = load("a.ply", "ply\nformat ascii 1.0\nelement camera 1\nproperty float q\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nproperty float nx\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n5\n0 0 0 1 255 0 7\n1 0 0 1 0 255 7\n0 1 0 1 0 0 255\n3 0 1 2\n", c);
+    CHECK(c.size() == 3); CHECK(i.unit == "m"); CHECK(!i.unit_known); CHECK(c.rgb[0].b == 7 || c.rgb[1].b == 7 || c.rgb[2].b == 7);
+    D3 lo, hi;
+    c.bounds(lo, hi);
+    CHECK(close(hi.x, 1000, 1e-3));
+    load("n.xyz", "# header\nx,y,z\n1,2,3\n4,5,6\n7,8,9\n", c, mm);
+    CHECK(c.size() == 3); CHECK(!c.has_color);
+    i = load("p.pts", "2\n1 2 3 -500 10 20 30\n4 5 6 -400 40 50 60\n", c, mm);
+    CHECK(c.size() == 2); CHECK(c.has_color); CHECK(c.rgb[0].b + c.rgb[1].b == 90);
+    load("normal.xyz", "0 0 0 0 0 1\n1 0 0 0 0 1\n0 1 0 1 0 0\n", c, mm);
+    CHECK(!c.has_color);
+    load("float.xyz", "0 0 0 0.5 0.25 1\n1 0 0 0.5 0.25 0.1\n0 1 0 0.1 0.2 0\n", c, mm);
+    CHECK(c.has_color);
+    i = load("nan.pcd", "# .PCD v.7\nVERSION .7\nFIELDS x y z rgb\nSIZE 4 4 4 4\nTYPE F F F F\nCOUNT 1 1 1 1\nWIDTH 3\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS 3\nDATA ascii\n0 0 1 4210752\nnan nan nan 4210752\n1 2 3 4210752\n", c, mm);
+    CHECK(c.size() == 2); CHECK(c.has_color); CHECK(c.rgb[0].r == 128 && c.rgb[0].g == 128 && c.rgb[0].b == 128);
+    // COLMAP
+    i = load("points3D.txt", "# 3D point list with one line of data per point:\n#   POINT3D_ID, X, Y, Z, R, G, B, ERROR, TRACK[] as (IMAGE_ID, POINT2D_IDX)\n# Number of points: 2, mean track length: 3\n63390 1.5 0.25 0.5 115 121 122 1.33927 16 6542 15 7345\n63376 2.0 0.1 -0.5 102 209 250 1.73449 16 6519\n", c);
+    CHECK(i.format == "COLMAP"); CHECK(c.size() == 2); CHECK(close(std::max(c.pos[0].x, c.pos[1].x), 2000, 1e-3)); CHECK(c.rgb[0].r + c.rgb[1].r == 217);
+    std::string b;
+    auto put = [&](auto v) { b.append(reinterpret_cast<const char*>(&v), sizeof v); };
+    put(uint64_t(2));
+    for (int k = 0; k < 2; ++k) { put(uint64_t(k)); put(1.0 + k); put(2.0); put(3.0); put(uint8_t(10)); put(uint8_t(20)); put(uint8_t(30)); put(0.5); put(uint64_t(k + 1)); for (int j = 0; j <= k; ++j) { put(uint32_t(1)); put(uint32_t(2)); } }
+    i = load("points3D.bin", b, c, mm);
+    CHECK(c.size() == 2); CHECK(c.rgb[0].g == 20); CHECK(close(c.pos[0].x + c.pos[1].x, 3, 1e-6));
+    CHECK(!fails_with([&] { load("points3D.bin", b.substr(0, 90), c); }).empty());
+    CHECK(c.size() == 2);   // An error does not remove the last scan.
+    // Meshroom: USD text and SfMData
+    i = load("dense.usda", "#usda 1.0\n(\n    upAxis = \"Y\"\n)\ndef Xform \"root\"\n{\n    int[] av:ids = [1, 2, 3]\n    def Points \"Landmarks\"\n    {\n        point3f[] points = [(1, 2, 3), (-4.5, 5e-1, 6), (7, 8, 9)]\n        color3f[] primvars:displayColor = [(1, 0, 0), (0, 1, 0), (0, 0, 1)] (\n            interpolation = \"vertex\"\n        )\n        float[] widths = [1, 1, 1]\n    }\n}\n", c, mm);
+    CHECK(i.format == "USD"); CHECK(c.size() == 3); CHECK(c.has_color);
+    for (size_t k = 0; k < 3; ++k) if (close(c.pos[k].x, -4.5, 1e-6)) CHECK(c.rgb[k].g == 255 && c.rgb[k].r == 0 && close(c.pos[k].y, 0.5, 1e-6));
+    CHECK(!fails_with([&] { load("dense.usdc", "PXR-USDC", c); }).empty());
+    i = load("sfm.sfm", "{\"version\":[\"1\",\"2\",\"7\"],\"views\":[{\"X\":[\"9\",\"9\",\"9\"]}],\"structure\":[{\"landmarkId\":\"3\",\"color\":[\"10\",\"20\",\"30\"],\"X\":[\"1.5\",\"2\",\"3\"],\"observations\":[{\"observationId\":\"1\",\"x\":[\"5\",\"6\"]}]},{\"landmarkId\":\"4\",\"color\":[\"1\",\"2\",\"3\"],\"X\":[\"-1.5\",\"2\",\"3\"]}],\"poses\":[]}", c, mm);
+    CHECK(i.format == "SfMData"); CHECK(c.size() == 2); CHECK(c.rgb[0].r + c.rgb[1].r == 11);
+    {
+        namespace G = Alembic::AbcGeom;
+        Alembic::Abc::OArchive ar(Alembic::AbcCoreOgawa::WriteArchive(), dir + "dense.abc");
+        G::OXform x(ar.getTop(), "mvgRoot");
+        G::XformSample xs;
+        xs.setTranslation({10, 0, 0});
+        x.getSchema().set(xs);
+        G::OPoints o(x, "particleShape1");
+        std::vector<Imath::V3f> p{{1, 2, 3}, {4, 5, 6}};
+        std::vector<uint64_t> id{0, 1};
+        std::vector<Imath::C3f> col{{1, 0, 0}, {0, 1, 0}};
+        o.getSchema().set(G::OPointsSchema::Sample(G::V3fArraySample(p), Alembic::Abc::UInt64ArraySample(id)));
+        G::OC3fGeomParam(o.getSchema().getArbGeomParams(), "color", false, G::kVertexScope, 1).set(G::OC3fGeomParam::Sample(Alembic::Abc::C3fArraySample(col), G::kVertexScope));
+    }
+    i = c.load(dir + "dense.abc", mm, t);
+    CHECK(i.format == "Alembic"); CHECK(c.size() == 2); CHECK(close(c.pos[0].x + c.pos[1].x, 25, 1e-5)); CHECK(c.rgb[0].r + c.rgb[1].r == 255);
+    CHECK(!fails_with([&] { load("bad.abc", "abc", c); }).empty());
+    // LAZ, the same as a USGS file: LAS 1.4, format 6, large map coordinates in feet, noise classes
+    {
+        lazperf::writer::named_file::config cfg(lazperf::vector3(0.01, 0.01, 0.01), lazperf::vector3(1500000, 600000, 0), 50000);
+        cfg.pdrf = 6; cfg.minor_version = 4;
+        lazperf::writer::named_file w(dir + "usgs.laz", cfg);
+        for (int k = 0; k < 120000; ++k) {
+            char p[30] = {};
+            const int32_t v[3] = {(k % 400) * 100, (k / 400) * 100, k == 5 ? 90000 : 100 + k % 7};
+            std::memcpy(p, v, 12);
+            p[14] = 0x11; p[16] = char(k == 5 ? 18 : k % 2 ? 2 : 1);
+            w.writePoint(p);
+        }
+        w.close();
+    }
+    i = c.load(dir + "usgs.laz", {}, t);
+    CHECK(i.format == "LAZ"); CHECK(c.size() == 120000); CHECK(i.unit == "m");
+    CHECK(c.selected() == 1);    // The noise point is already selected.
+    CHECK(c.classCounts()[2] == 59999);
+    CHECK(length(c.origin) > 1e9);
+    c.classes({2}, Mode::Replace);
+    CHECK(c.selected() == 59999);
+    c.erase();
+    c.save(dir + "usgs.ply", t);
+    Cloud d;
+    d.load(dir + "usgs.ply", {}, t);
+    CHECK(d.size() == 60001); CHECK(d.classCounts()[1] == 60000);
+    D3 l1, h1, l2, h2;
+    c.bounds(l1, h1); d.bounds(l2, h2);
+    CHECK(length(l1 + c.origin - l2 - d.origin) < 0.5);     // Map coordinates stay accurate: 0.5 mm in 1.6 million metres
+    LoadOptions few;
+    few.max_points = 10000;
+    i = c.load(dir + "usgs.laz", few, t);
+    CHECK(c.size() <= 10000 && c.size() > 9000); CHECK(i.step == 12); CHECK(i.in_file == 120000);
+    i = c.load(dir + "round.xyz", few, t);
+    CHECK(c.size() <= 10000 && c.size() > 4000); CHECK(i.step > 1);
+    // Damaged files must give an error, not a crash.
+    std::ifstream z(dir + "usgs.laz", std::ios::binary), y(dir + "round.ply", std::ios::binary);
+    const std::string laz((std::istreambuf_iterator<char>(z)), {}), ply((std::istreambuf_iterator<char>(y)), {});
+    for (size_t k : {size_t(0), size_t(3), size_t(100), size_t(227), size_t(400), laz.size() / 2, laz.size() - 5}) CHECK(!fails_with([&] { load("cut.laz", laz.substr(0, k), c); }).empty());
+    for (size_t k : {size_t(0), size_t(3), size_t(100), ply.size() / 2, ply.size() - 1}) CHECK(!fails_with([&] { load("cut.ply", ply.substr(0, k), c); }).empty());
+    CHECK(!fails_with([&] { load("huge.ply", "ply\nformat binary_little_endian 1.0\nelement vertex 99999999999\nproperty float x\nproperty float y\nproperty float z\nend_header\n", c); }).empty());
+    CHECK(!fails_with([&] { load("text.xyz", "hello\nworld\n", c); }).empty());
+    CHECK(!fails_with([&] { c.load(dir + "missing.ply", {}, t); }).empty());
+    CHECK(!fails_with([&] { c.load(dir + "missing.laz", {}, t); }).empty());
+}
+
+static void show(const std::string& path) {
+    Task t;
+    t.threads = 4;
+    Cloud c;
+    Clock k;
+    const LoadInfo i = c.load(path, {}, t);
+    const double load = k.s();
+    D3 lo, hi;
+    c.bounds(lo, hi);
+    std::printf("%s\n  %s, unit %s (%s), %zu points in the file, %zu in memory, load %.2f s\n  size %.1f x %.1f x %.1f m, spacing %.0f mm, %zu blocks, color %d, selected %zu\n", path.c_str(), i.format.c_str(), i.unit.c_str(),
+        i.unit_known ? "known" : "not known", i.in_file, c.size(), load, (hi.x - lo.x) / 1000, (hi.y - lo.y) / 1000, (hi.z - lo.z) / 1000, c.spacing(), c.blocks.size(), c.has_color, c.selected());
+    for (const auto& q : c.classCounts()) std::printf("  class %d: %zu\n", q.first, q.second);
+    k = {};
+    const size_t n = c.markClean(t);
+    std::printf("  clean: %zu points (%.2f %%), %.2f s\n", n, 100.0 * double(n) / double(c.alive()), k.s());
+}
+
+int main(int n, char** a) {
+    if (n > 1) {
+        for (int i = 1; i < n; ++i) try { show(a[i]); } catch (const Error& e) { std::printf("%s\n  ERROR: %s\n", a[i], e.what()); }
+        return 0;
+    }
+    char d[] = "/tmp/cloud_testsXXXXXX";
+    if (!mkdtemp(d)) return 1;
+    dir = std::string(d) + "/";
+    try { test_filters(); test_select(); test_fit(); test_change(); test_files(); }
+    catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
+    std::printf("%d checks, %d failures\n", checks, fails);
+    return fails ? 1 : 0;
+}

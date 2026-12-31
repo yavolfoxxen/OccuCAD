@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// The points of one scan, the selection, the filters and the list of undo steps. This file does not use Godot.
+// All sizes are in millimetres. Positions are relative to `origin`.
+#pragma once
+#include "geom.h"
+#include "parallel.h"
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+namespace occucloud {
+enum : uint8_t { kSelected = 1, kDeleted = 2 };          // Bits of the state of a point.
+enum : uint8_t { kStateChanged = 1, kShapeChanged = 2 };  // What the display must do for a block.
+enum class Mode { Add, Remove, Replace };
+
+struct Color { uint8_t r = 190, g = 190, b = 190; };
+struct Block { uint32_t first = 0, count = 0; V3 lo, hi; };
+
+struct LoadOptions {
+    std::string unit = "auto";     // auto, mm, cm, m, in, ft, usft
+    size_t max_points = 5000000;   // A larger file is thinned.
+};
+struct LoadInfo {
+    std::string format, unit;
+    bool unit_known = false;       // false: the file does not tell its unit. The app must ask the user.
+    size_t in_file = 0, step = 1;  // The app keeps one point in `step` points.
+    std::string note;
+};
+struct FitResult {
+    std::string shape;
+    D3 point, dir;                 // Plane: a point and the normal. Cylinder: a point on the axis and the direction. Sphere: the centre.
+    double radius = 0, rms = 0, length = 0;
+    size_t used = 0, given = 0;
+};
+struct Tree;  // Search structure for near points.
+
+class Cloud {
+public:
+    Cloud();
+    ~Cloud();
+
+    // Files
+    LoadInfo load(const std::string& path, const LoadOptions& o, Task& t);
+    void save(const std::string& path, Task& t);                          // PLY, XYZ or PCD, from the extension.
+    static const std::vector<std::string>& extensions();
+    void set(std::vector<V3> pos, std::vector<Color> rgb, Task& t);        // For the tests and for artificial data.
+
+    // Selection. Points that the cut plane hides do not change.
+    void sphere(D3 a, D3 b, double radius, Mode m);                       // A sphere that moves from a to b.
+    void box(const Affine& to_box, D3 half, Mode m);                      // Points with |to_box(p)| <= half.
+    void half(D3 point, D3 normal, Mode m);                               // Points on the side of the normal.
+    void classes(const std::vector<int>& list, Mode m);                   // Classes of a lidar survey.
+    void grow(D3 seed, double distance, Mode m, Task& t);                 // All points that touch the point at the seed.
+    void invert();
+    void clearSelection();
+    void clip(bool on, D3 point = {}, D3 normal = {});                    // The side of the normal is hidden.
+
+    // Changes
+    size_t erase();                                                       // Deletes the selected points.
+    size_t keep();                                                        // Deletes all other visible points.
+    void transform(const Affine& a);                                      // Turn, movement and equal scale.
+    size_t downsample(double cell, Task& t);                              // Keeps one point in each cube.
+    void smooth(double radius, Task& t);
+    FitResult level(Task& t);                                             // Turns the scan. The plane of the selection becomes Z = 0.
+
+    // Filters. Each one selects the points that it finds, and gives their number.
+    size_t markOutliers(int k, double n, Mode m, Task& t);
+    size_t markSmallGroups(double cell, size_t min_points, Mode m, Task& t);
+    size_t markPlane(double tolerance, Mode m, Task& t, FitResult* plane = nullptr);
+    size_t markClean(Task& t);                                            // Small groups, then outliers.
+
+    // Measurement
+    FitResult fit(const std::string& shape, double tolerance, Task& t) const;
+    std::vector<V3> slice(D3 point, D3 normal, double thickness, size_t max_points) const;
+    bool pick(D3 from, D3 dir, double angle, D3& hit) const;              // Nearest point in a narrow cone.
+
+    // Undo. All changes between begin() and end() are one step.
+    void begin();
+    void end();
+    bool canUndo() const { return at_ > 0; }
+    bool canRedo() const { return at_ < steps_.size(); }
+    bool undo();
+    bool redo();
+
+    // Data for the display
+    size_t size() const { return pos.size(); }
+    size_t alive() const { return alive_; }
+    size_t selected() const { return selected_; }
+    double spacing() const { return spacing_; }                           // Usual distance between points on the surface.
+    void bounds(D3& lo, D3& hi) const;                                    // Visible points.
+    std::map<int, size_t> classCounts() const;
+    void shade(Task& t);                                                  // Gives colors from the direction of the surface.
+    std::vector<V3> pos;
+    std::vector<Color> rgb;
+    std::vector<uint8_t> state, cls;                                      // cls is empty if the file has no classes.
+    std::vector<Block> blocks;
+    std::vector<uint8_t> dirty;                                           // For each block. The display clears it.
+    bool has_color = false;
+    D3 origin;
+    LoadInfo info;
+    size_t undo_limit = 200u << 20;                                       // Bytes
+
+private:
+    struct Flip { uint8_t bits; bool dense; size_t count; std::vector<uint32_t> data; };
+    struct Step {
+        std::vector<Flip> flips;
+        std::vector<uint32_t> moved; std::vector<V3> old_pos;
+        bool turned = false; Affine back; D3 old_origin;
+        size_t bytes() const;
+    };
+    void build(std::vector<uint8_t>* raw_state, Task& t);                 // Makes the blocks after a load.
+    void change(std::vector<uint32_t> list, uint8_t bits);                // Changes bits and writes the undo step.
+    void apply(const std::vector<uint32_t>& list, uint8_t bits);
+    void swapStep(Step& s);
+    void push(Step s);
+    void place(const Affine& a);
+    void boxes(size_t block);
+    bool hidden(const V3& p) const;
+    template <class Test, class Near> void select(Mode m, Near near, Test test);
+    void selectList(const std::vector<uint8_t>& found, Mode m);
+    std::vector<uint32_t> living() const;
+    const Tree& tree(Task& t) const;
+    void estimateSpacing();
+    std::vector<uint32_t> chosen() const;                                 // Selected points, or all if none is selected.
+
+    size_t alive_ = 0, selected_ = 0, at_ = 0;
+    double spacing_ = 1;
+    bool clip_ = false; D3 clip_p_, clip_n_;
+    std::deque<Step> steps_;
+    int depth_ = 0; Step open_;
+    mutable std::unique_ptr<Tree> tree_;
+};
+}

@@ -1,0 +1,32 @@
+; Small test app of the point cloud module: it measures how many points the Quest 2 can draw (issue 37).
+config_version=5
+
+[application]
+
+config/name="OccuCAD point test"
+config/version="1"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+boot_splash/bg_color=Color(0.07, 0.08, 0.1, 1)
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=2
+
+[xr]
+
+openxr/enabled=true
+openxr/reference_space=2
+openxr/foveation_level=2
+openxr/foveation_dynamic=true
+openxr/startup_alert=false
+shaders/enabled=true
