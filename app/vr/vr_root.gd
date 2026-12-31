@@ -432,6 +432,10 @@ func action(id: String) -> void:
 			_show_table("history")
 		"files":
 			_show_table("files")
+		"save":
+			_save()
+		"save_as":
+			_ask_save(_new_name())
 		"help":
 			_open_help()
 		"again":
@@ -893,7 +897,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "screw:", "text": "Type the diameter", "w": 0.4, "align": 1}]
 		"files":
 			title = "Files" if _file == "" else "Files: " + _file
-			if _dirty and not state.get("features", []).is_empty():
+			if _changed():
 				title += " (changes not saved)"
 			for f in _files():
 				if f["type"] == "scan":
@@ -902,8 +906,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 					continue
 				rows.append([{"picture": f["path"], "w": 0.09}, {"id": "open:" + f["name"], "text": f["name"], "w": 0.5},
 					{"text": _date(f["time"]), "w": 0.26, "col": U.C_DIM}, {"id": "file:" + f["name"], "text": "More", "w": 0.15, "align": 1}])
-			foot = [{"id": "save", "text": "Save", "w": 0.25, "bg": Color("20734a"), "align": 1}, {"id": "imports", "text": "Import", "w": 0.25, "align": 1},
-				{"id": "exports", "text": "Export", "w": 0.25, "align": 1}, {"id": "clear", "text": "New part", "w": 0.25, "align": 1}]
+			foot = [{"id": "save", "text": "Save", "w": 0.17, "bg": Color("20734a"), "align": 1}, {"id": "save_as", "text": "Save as", "w": 0.21, "align": 1}, {"id": "imports", "text": "Import", "w": 0.19, "align": 1},
+				{"id": "exports", "text": "Export", "w": 0.19, "align": 1}, {"id": "clear", "text": "New part", "w": 0.24, "align": 1}]
 		"imports":
 			title = "Import a file"
 			for f in _import_files():
@@ -1263,10 +1267,37 @@ func _free_name(start: String) -> String:
 		i += 1
 	return "%s_%d" % [start, i]
 
-func _ask_save(name_: String) -> void:
-	ask("Name of the part", name_, _save_as, "", Callable(), true)
+## Writes the file again without a question if the part has a name.
+func _save() -> void:
+	if part_name() != "":
+		_save_as(_file, Callable(), table.visible)
+	else:
+		_ask_save(_new_name())
 
-func _save_as(n: String) -> void:
+func _new_name() -> String:
+	return _file if _file != "" else _free_name("part")
+
+func _changed() -> bool:
+	return _dirty and not (state.get("features", []).is_empty() and state.get("variables", []).is_empty())
+
+## "Open" and "New part" remove the part. If it has changes, the user can save them first.
+func _ask_changes(go: Callable) -> void:
+	if not _changed():
+		go.call()
+		return
+	message("Save the changes?", "%s has changes that are not saved." % ("The part \"%s\"" % _file if _file != "" else "The part"),
+		[["Save", func() -> void:
+			if part_name() != "":
+				_save_as(_file, go)
+			else:
+				_ask_save(_new_name(), go), Color("20734a")],
+		["Do not save", go], ["Cancel", func() -> void: _show_table("files", false)]])
+
+## then: the step after a correct save.
+func _ask_save(name_: String, then := Callable()) -> void:
+	ask("Name of the part", name_, func(n: String) -> void: _save_as(n, then), "", Callable(), true)
+
+func _save_as(n: String, then := Callable(), show := true) -> void:
 	var save := func() -> void:
 		if exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
 			_file = n
@@ -1274,12 +1305,31 @@ func _save_as(n: String) -> void:
 			_dirty = false
 			part_saved.emit()
 			_take_picture(n)
-			toast("The part is saved.")
-			_show_table("files", false)
+			toast("The part \"%s\" is saved." % n)
+			if show:
+				_show_table("files", false)
+			if then.is_valid():
+				then.call()
 	if _in_use(n) and not (_sure and n.to_lower() == _file.to_lower()):
-		_ask_replace(n, save, func() -> void: _ask_save(_free_name("part")))
+		_ask_replace(n, save, func() -> void: _ask_save(_free_name("part"), then))
 	else:
 		save.call()
+
+func _open_part(n: String) -> void:
+	var from := _switch_start()
+	if exec({"cmd": "load", "path": _path(n + ".vrcad")}).get("ok", false):
+		_switch_end(from, n)
+		scan.shown = not _linked().is_empty()
+		table.visible = false
+		fit()
+
+func _new_part() -> void:
+	var from := _switch_start()
+	if exec({"cmd": "new"}).get("ok", false):
+		_switch_end(from, "")
+		scan.shown = false
+		table.visible = false
+		toast("New part. Use Undo to go back.")
 
 ## The sketch for a DXF file: the open sketch or the selected one. 0: there is no such sketch.
 func _export_sketch() -> int:
@@ -1455,8 +1505,10 @@ func _on_table(id: String) -> void:
 			_move_marker(k)
 		"up", "down":
 			_move_feature(int(a), k == "up")
-		"save":
-			_ask_save(_file if _file != "" else _free_name("part"))
+		"save":   # Also while a scan is open. The action is then for the scan.
+			_save()
+		"save_as":
+			_ask_save(_new_name())
 		"files":
 			_show_table("files", false)
 		"file":
@@ -1507,12 +1559,7 @@ func _on_table(id: String) -> void:
 		"open", "clear" when not _leave_scan():
 			pass
 		"open":
-			var from := _switch_start()
-			if exec({"cmd": "load", "path": _path(a + ".vrcad")}).get("ok", false):
-				_switch_end(from, a)
-				scan.shown = not _linked().is_empty()
-				table.visible = false
-				fit()
+			_ask_changes(func() -> void: _open_part(a))
 		"imports", "exports":
 			_show_table(k)
 		"import":
@@ -1520,12 +1567,7 @@ func _on_table(id: String) -> void:
 		"export":
 			_export(a)
 		"clear":
-			var from := _switch_start()
-			if exec({"cmd": "new"}).get("ok", false):
-				_switch_end(from, "")
-				scan.shown = false
-				table.visible = false
-				toast("New part. Use Undo to go back.")
+			_ask_changes(_new_part)
 
 # --- Voice ---
 
