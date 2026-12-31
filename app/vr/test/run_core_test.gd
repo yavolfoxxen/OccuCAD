@@ -511,8 +511,51 @@ func run() -> void:
 	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": oval_id, "length": "10", "op": "new"})
 	await solid("a pad of an ellipse")
 	check(absf(volume() - full - PI * 30.0 * 15.0 * 10.0) < 60.0, "volume of the oval solid: %f" % (volume() - full))
-	cad.exec({"cmd": "feature.delete", "feature": oval_id})
-	cad.exec({"cmd": "feature.delete", "feature": oval_id, "force": true})
+	cad.exec({"cmd": "feature.delete", "feature": oval_id, "with_dependents": true})
+
+	await solid_any()
+	# A dimension gets a name, and other sizes use it (issue 19).
+	open_sketch()
+	cad.exec({"cmd": "var.set", "name": "used_name", "expr": "7"})
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-20, -20], [20, 20]]})
+	ui.sync()
+	push("high")
+	ui.sketch.set_tool("select")
+	var side_a: int = geos()[0]["id"]
+	var side_b: int = geos()[1]["id"]
+	for g: int in [side_a, side_b]:
+		cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": g, "pos": 0}, "expr": "40"})
+	ui.sync()
+	ui.action("make_variable")
+	check(ui._toast.contains("Select one dimension"), "a name needs a dimension: " + ui._toast)
+	ui.sketch.selection.assign([{"constraint": int(cons("distance")[0]["id"])}])
+	check(ui.sketch.suggestions() == ["make_variable", "delete"], "the hand panel for a dimension: %s" % [ui.sketch.suggestions()])
+	ui.action("make_variable")
+	type("used_name")
+	check(ui.keypad.visible and ui.sketch._variable("used_name") == "7" and ui._toast.contains("in use"), "a name in use does not change that variable: " + ui._toast)
+	ui.keypad.enter("plate", true)
+	ui.keypad.key("ok")
+	frames()
+	check(cons("distance")[0]["expr"] == "plate" and ui.sketch._variable("plate") == "40", "the dimension has a name: %s" % [cons("distance")[0]])
+	cad.exec({"cmd": "sketch.set_value", "constraint": int(cons("distance")[1]["id"]), "expr": "plate / 2"})
+	ui.sync()
+	check(ui.sketch.edit_constraint(int(cons("distance")[0]["id"])), "the named dimension opens the pad")
+	type("50")
+	frames(2)
+	var plate_box: Rect2 = ui.sketch.view.bounds()
+	check(ui.sketch._variable("plate") == "50" and absf(plate_box.size.x - 50.0) < 0.01 and absf(plate_box.size.y - 25.0) < 0.01, "a new value changes all sizes with the name: %s" % plate_box.size)
+	ui.sketch.selection.assign([{"constraint": int(cons("distance")[0]["id"])}])
+	ui.action("make_variable")
+	type("plate_w")
+	check(cons("distance")[0]["expr"] == "plate_w" and str(cons("distance")[1]["expr"]).contains("plate_w") and ui.sketch._variable("plate") == null, "a new name goes to all sizes: %s" % [cons("distance")[1]["expr"]])
+	push("low", ui.left)
+	push("low", ui.left)
+	push("low", ui.left)
+	push("low", ui.left)
+	check(cons("distance")[0]["expr"] == "40" and ui.sketch._variable("plate") == null, "one undo removes the name and its variable: %s" % [cons("distance")[0]])
+	var named_id: int = ui.active
+	ui.action("finish_sketch")
+	cad.exec({"cmd": "feature.delete", "feature": named_id})
 	await solid_any()
 	# Open ends: marks, the text at the end, and one button that connects them (issue 46).
 	open_sketch()
@@ -555,7 +598,6 @@ func run() -> void:
 	await names()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
-
 
 ## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
 func names() -> void:

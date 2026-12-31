@@ -173,6 +173,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 
 - To move a point, pull it with the trigger.
 - To change a dimension, select it. Then select it again.
+- To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
 - To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.

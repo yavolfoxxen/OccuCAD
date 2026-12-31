@@ -466,6 +466,8 @@ func suggestions() -> Array[String]:
 	if _geos().size() > 0:
 		out.append_array(["construction", "offset", "mirror2d"])
 	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
+	if not _dimension_selected().is_empty():
+		out.append("make_variable")
 	out.append("delete")
 	return out
 
@@ -784,10 +786,63 @@ func edit_constraint(cid: int) -> bool:
 			var inner: bool = k["type"] == "angle" and e.begins_with(SketchView.INNER)
 			if inner:
 				e = e.trim_prefix(SketchView.INNER).left(-1)
+			if _variable(e) != null:   # The dimension has a name: a new value changes the variable, so all sizes with it follow.
+				ui.ask_live("Value of %s" % e, str(_variable(e)), func(t: String) -> Dictionary:
+					return {"cmd": "var.set", "name": e, "expr": t}, "\u00b0" if k["type"] == "angle" else "mm")
+				return true
 			ui.ask("New value", e, func(t: String) -> void:
 				ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": SketchView.INNER + t + ")" if inner else t}), "\u00b0" if k["type"] == "angle" else "mm")
 			return true
 	return false
+
+## The text of the variable with this name, or null.
+func _variable(n: String) -> Variant:
+	for v: Dictionary in ui.state.get("variables", []):
+		if v["name"] == n:
+			return v["expr"]
+	return null
+
+## The selected dimension, or {}.
+func _dimension_selected() -> Dictionary:
+	if selection.size() == 1 and selection[0].has("constraint"):
+		for k: Dictionary in view.data.get("constraints", []):
+			if int(k["id"]) == selection[0]["constraint"] and k["type"] in SketchView.DIMS:
+				return k
+	return {}
+
+## Gives a name to the selected dimension. The name is a variable, and the dimension uses it.
+## If the dimension has a name, this changes the name in all sizes.
+func name_dimension(start: String = "") -> void:
+	var k := _dimension_selected()
+	if k.is_empty():
+		ui.toast("Select one dimension first.", true)
+		return
+	var cid := int(k["id"])
+	var e := str(k.get("expr", ""))
+	var inner: bool = k["type"] == "angle" and e.begins_with(SketchView.INNER)
+	if inner:
+		e = e.trim_prefix(SketchView.INNER).left(-1)
+	var old: bool = _variable(e) != null
+	var first: String = start if start != "" else e if old else ui._free_variable("angle" if k["type"] == "angle" else "size")
+	ui.ask("New name for %s" % e if old else "Name for the dimension %s" % e, first, func(n: String) -> void:
+		if n == e:
+			return
+		if _variable(n) != null:
+			name_dimension(n)
+			ui.toast("The name %s is in use. Type a different name." % n, true)
+			return
+		var ok: bool
+		if old:
+			ok = ui.exec({"cmd": "var.rename", "name": e, "new_name": n}).get("ok", false)
+		else:
+			ui.exec({"cmd": "group.begin", "name": "Name a dimension"}, true)
+			ok = ui.exec({"cmd": "var.set", "name": n, "expr": e}).get("ok", false) \
+				and ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": SketchView.INNER + n + ")" if inner else n}).get("ok", false)
+			ui.exec({"cmd": "group.end"}, true)
+		if ok:
+			ui.toast("The name is %s. Other sizes can use it." % n)
+			selection.clear()
+			_dirty = true, "", Callable(), true)
 
 # --- Buttons ---
 

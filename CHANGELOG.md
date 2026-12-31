@@ -11,6 +11,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: Pad, Pocket, Revolve, Sweep and Loft accept only a closed sketch for the shape. A message tells the reason. The path of a sweep can be open.
 - Sketch: a red ring shows each open end. "Connect ends" on the hand panel connects the ends that are almost at the same position. A message gives the number of open ends when you complete the sketch.
 - Sketch: Ellipse. It is on the wheel in "Circle", and you can say "ellipse" or "oval". You can type its two radii. The 3-point circle keeps its direction on the wheel.
+- Sketch: give a name to a dimension, and use the name in other sizes. Select the dimension and push "Make variable".
 - Correction: Trim does not give a script error when it removes a full line.
 
 ## 0.4.0 (2026-12-31)
