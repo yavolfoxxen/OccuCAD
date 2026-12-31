@@ -5,14 +5,12 @@
 extends "run_tests.gd"
 
 var errors := {}
-var done := false
 
 func make() -> void:
 	cad = ClassDB.instantiate("VrCad")
 	root.add_child(cad)
 	cad.connect("model_changed", func(r: Dictionary) -> void: 
-		errors = r.get("errors", {})
-		done = true)
+		errors = r.get("errors", {}))
 	ui = load("res://vr/vr_root.tscn").instantiate()
 	ui.simulated = true
 	root.add_child(ui)
@@ -42,16 +40,19 @@ func open_sketch() -> void:
 func st() -> Dictionary:
 	return cad.get_state()
 
-## Waits for the second thread of the core.
+## Waits for the second thread of the core. An export starts only after the last calculation.
 func solid(what: String) -> void:
-	var t := Time.get_ticks_msec()
-	while not done and Time.get_ticks_msec() - t < 5000:
-		await create_timer(0.02).timeout
-	# The core can send more than one result.
-	await create_timer(0.15).timeout
-	done = false
+	var file := OS.get_user_data_dir().path_join("core_test_%d.stl" % OS.get_process_id())
+	cad.exec({"cmd": "export_stl", "path": file})
+	DirAccess.remove_absolute(file)
+	for i in 4:   # The core sends its result in the next frame.
+		await process_frame
 	frames(2)
 	check(errors.is_empty(), "%s: %s" % [what, errors])
+
+func solid_any() -> void:
+	await create_timer(0.4).timeout
+	frames(2)
 
 func volume() -> float:
 	var v := 0.0
@@ -214,6 +215,7 @@ func run() -> void:
 	aim3(Vector3(-20, 0, 10))
 	pull()
 	ui.action("new_sketch")
+	await solid("sketch for the holes")   # The core knows the plane of the sketch only after its calculation.
 	ui.view.finish()
 	frames(2)
 	ui.sketch.action("project")
@@ -340,5 +342,49 @@ func run() -> void:
 	var file := ProjectSettings.globalize_path("user://test.3mf")
 	check(cad.exec({"cmd": "export_3mf", "path": file}).get("ok", false) and FileAccess.file_exists(file), "3MF file")
 	DirAccess.remove_absolute(file)
+	# The arrow on a finished pad: the solid changes before the release, and one undo is sufficient.
+	aim3(Vector3(60, 0, 8))
+	ui.part.sel.clear()
+	pull()
+	var h: RefCounted = ui.part.handle
+	check(h.valid and absf(h.value - 8.0) < 0.01, "the pad has an arrow: %f" % h.value)
+	await shot("pull_handle")
+	aim3(h._tip() + Vector3(0, 0, 0.7 * h.REACH * h._eye.distance_to(h._tip())))
+	check(h.hover, "the arrow is below the pointer")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(h._tip() + Vector3(0, 0, 0.7 * h.REACH * h._eye.distance_to(h._tip()) + 12.0))
+	await solid("pull")
+	check(h.held and h.value > 15.0 and h.value < 25.0, "the arrow follows the hand: %f" % h.value)
+	check(absf(volume() - 27000.0 - PI * 25.0 * h.value) < 40.0, "the solid changes before the release: %f" % volume())
+	ui.right.trigger = 0.0
+	frames(2)
+	await solid("release")
+	check(not h.held and h.valid, "the arrow stays")
+	push("low", ui.left)
+	await solid("undo of the pull")
+	check(absf(volume() - 27000.0 - PI * 200.0) < 15.0, "one undo for the full pull: %f" % volume())
+	# A fillet with a size that is too large.
+	var solid_id: int = ui.part.bodies.keys()[0]
+	var edge_n := int(cad.pick_edge(solid_id, Vector3(15, -15, 15), 0.5))
+	var made: Dictionary = cad.exec({"cmd": "feature.add", "type": "fillet", "body": solid_id, "edges": [edge_n], "radius": "3"})
+	check(made.get("ok", false), "fillet: %s" % [made])
+	await solid("fillet")
+	h.show_feature(int(made["feature"]))
+	check(h.valid and absf(h.value - 3.0) < 0.01, "the fillet has an arrow")
+	var before := volume()
+	aim3(h._tip() + h._dir * 0.7 * h.REACH * h._eye.distance_to(h._tip()))
+	check(h.hover, "the arrow of the fillet is below the pointer")
+	await shot("pull_fillet")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(h._tip() + h._dir * (0.7 * h.REACH * h._eye.distance_to(h._tip()) + 60.0))
+	await solid_any()
+	check(h.bad, "the arrow is red for a size that is too large: %f" % h.value)
+	ui.right.trigger = 0.0
+	frames(2)
+	await solid_any()
+	frames(2)
+	check(not h.held and errors.is_empty() and absf(volume() - before) < 1.0, "the last correct size stays: %s %f" % [errors, volume() - before])
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)

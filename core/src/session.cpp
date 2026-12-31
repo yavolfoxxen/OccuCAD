@@ -314,6 +314,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         }
         if (same && n < steps_.size() && steps_[n].key == key) { cur = steps_[n]; ++r.cached; }
         else {
+            if (same) steps_.resize(n);   // The later results used the old state. If a new document stops this run, the next run must not accept them.
             same = false; cur.key = key; cur.error = stepErr; cur.now = now;
             if (!f.suppressed && stepErr.empty()) {
                 Step before = cur;
@@ -660,7 +661,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "polar") { auto r = s.polar(ints(c, "ids"), pt(c.at("center")), (int)std::lround(value(c, "count", v)), value(c, "angle", v, "360")); if (r.empty()) bad("Select curves and use a count of 2 or more"); out["ids"] = r; }
     else if (op == "offset") { auto r = s.offset(ints(c, "ids"), value(c, "distance", v)); if (r.empty()) bad("The offset does not work with these curves. Use a smaller distance"); out["ids"] = r; }
     else if (op == "project") {
-        auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
+        auto r = result(); if (!r->planes.count(active_)) r = wait();   // The sketch is new.
+        auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
         std::vector<int> made;
         for (int e : ints(c, "edges")) { Geometry g = projectEdge(it->second.shape, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(it->second.shape, e); s.geos.push_back(g); made.push_back(g.id);
             // A projected edge must not move.
