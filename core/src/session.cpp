@@ -143,14 +143,18 @@ const char* const kUses[] = {
     "follows",
 };
 // All features that this feature uses. One feature can be in the list two times.
+static const Geometry* onlyPoint(const Sketch& s) {   // The point, if the sketch has one point and no curve
+    const Geometry* p = nullptr; for (auto& g : s.geos) if (g.type != Geo::Point ? !g.construction : !g.construction || g.extBody) { if (p || g.type != Geo::Point) return nullptr; p = &g; } return p;
+}
+static std::vector<int> sectionsOf(const json& p) { std::vector<int> out{num(p, "sketch"), num(p, "sketch2")}; if (p.contains("more")) for (int i : ints(p, "more")) out.push_back(i); return out; }   // The sketches of a loft
 static std::vector<int> usesOf(const json& p) {
     std::vector<int> out; for (auto* k : kUses) if (int i = num(p, k)) out.push_back(i);
-    if (p.contains("sources")) for (int i : ints(p, "sources")) out.push_back(i);
+    for (auto* k : {"sources", "more"}) if (p.contains(k)) for (int i : ints(p, k)) out.push_back(i);
     return out;
 }
 const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "helix", "hole", "rib", "box", "cylinder", "sphere", "cone", "torus", "gear", "import"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
-    {"pad", {"length", "length2", "gap", "gap2", "thin"}}, {"pocket", {"length", "length2", "gap", "gap2", "thin"}}, {"rib", {"thickness"}}, {"revolve", {"angle", "angle2"}}, {"groove", {"angle", "angle2"}}, {"box", {"x", "y", "z"}},
+    {"pad", {"length", "length2", "gap", "gap2", "thin", "taper"}}, {"pocket", {"length", "length2", "gap", "gap2", "thin", "taper"}}, {"rib", {"thickness"}}, {"revolve", {"angle", "angle2"}}, {"groove", {"angle", "angle2"}}, {"box", {"x", "y", "z"}},
     {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth", "insert_diameter", "nut_width", "nut_depth", "nut_gap", "nut_angle", "nut_offset", "nut_slot"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}}, {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle"}},
     {"fillet", {"radius"}}, {"chamfer", {"radius", "radius2", "angle"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"scale", {"factor", "x", "y", "z"}}, {"split", {"distance"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
 const std::map<std::string, std::string> kNames = {{"rib", "Rib"}, {"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
@@ -272,9 +276,11 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 7 (after app 0.8.0): a part of an ellipse, a solid with a different scale, a pattern at the points of a sketch, a plane between two faces, on a round face or across a line, a chamfer with two sizes or an angle, or a gear. Version 6 (app 0.8.0): a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 7 (after app 0.8.0): a part of an ellipse, inclined sides, a loft with more than two sketches or with a point, a solid with a different scale, a pattern at the points of a sketch, a plane between two faces, on a round face or across a line, a chamfer with two sizes or an angle, or a gear. Version 6 (app 0.8.0): a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) { if (f.type == "scale" || f.type == "gear" || f.type == "point_pattern" || f.p.contains("plane_sig2") || (f.type == "chamfer" && (f.p.contains("radius2") || f.p.contains("angle")))) return 7; if (f.type == "sketch") for (auto* k : {"mid_sig", "round", "across_sig", "across_sketch"}) if (f.p.contains(k)) return 7; if (f.sketch) for (auto& g : f.sketch->geos) if (g.part()) return 7; }
+    for (auto& f : d.features) if (f.p.contains("taper") || f.p.contains("more")) return 7;
+    for (auto& f : d.features) if (f.type == "loft") for (int i : sectionsOf(f.p)) if (auto* k = d.find(i); k && k->sketch && onlyPoint(*k->sketch)) return 7;
     for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.isSection()) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto* k : {"home", "follows"}) if (f.p.contains(k)) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.reference) return 6;
@@ -738,17 +744,21 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     };
     if (f.type == "pad" || f.type == "pocket") {
         const gp_Ax3& a = plane("sketch"); TopoDS_Shape face = profileOf(p, sk("sketch"), a, vars, &s.now); double from = 0, to;
+        const double lean = p.contains("taper") ? value(p, "taper", vars) : 0; if (std::fabs(lean) > 80) bad("The angle of the sides must be from -80 to 80 degrees");
+        // With inclined sides, a shape that goes through all stops directly after the solid. If not, its sides can touch.
+        auto all = [&](double back) { if (lean == 0) return across(a.Location()); double r = 0; for (auto& [id, b] : s.bodies) if (find || id == body) r = std::max(r, reachOf(b, a, back)); if (r < 1e-6) bad("There is no solid on this side of the sketch"); return r; };
+        auto make = [&](double from, double to) { return lean == 0 ? extrude(face, a.Direction(), from, to) : taper(face, a, from, to, lean); };
         const bool cut = f.type == "pocket", second = p.contains("length2") || flag(p, "through2") || p.contains("to_sig2");
         // The end at a face gives its solid. The other ends give only their distance along the normal of the sketch.
         auto atFace = [&](const char* body, const char* key, const char* gap, double& h) {
             const int end = bodyOf(body); const TopoDS_Shape& b = s.bodies.at(end); int i = faceOf(b, p, key, s.now, end, s.moves);
             if (!i) bad("The face at the end was not found");
-            return extrudeTo(face, a.Direction(), faceInfo(b, i), p.contains(gap) ? value(p, gap, vars) : 0, &h);
+            return extrudeTo(face, a.Direction(), faceInfo(b, i), p.contains(gap) ? value(p, gap, vars) : 0, &h, lean);
         };
         TopoDS_Shape one;
         if (p.contains("to_sig")) one = atFace("to_body", "to_sig", "gap", to);
         else {
-            to = flag(p, "through") ? across(a.Location()) : value(p, "length", vars);
+            to = flag(p, "through") ? flag(p, "symmetric") ? std::max(all(1), all(-1)) : all(flag(p, "reversed") != cut ? -1 : 1) : value(p, "length", vars);
             if (flag(p, "symmetric")) { from = -to / 2; to = to / 2; if (flag(p, "through")) { from *= 2; to *= 2; } }
             else if (flag(p, "reversed") != cut) to = -to;
         }
@@ -756,17 +766,17 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             const double back = p.contains("to_sig") ? (to > 0 ? -1 : 1) : flag(p, "reversed") != cut ? 1 : -1;
             TopoDS_Shape two;
             if (p.contains("to_sig2")) { two = atFace("to_body2", "to_sig2", "gap2", from); if (from * back < 0) bad("The two ends must be on different sides of the sketch"); }
-            else from = back * (flag(p, "through2") ? across(a.Location()) : value(p, "length2", vars));
+            else from = back * (flag(p, "through2") ? all(back) : value(p, "length2", vars));
             if ((from - to) * back < 1e-6) bad("The two lengths together must be more than zero");
-            if (one.IsNull() && two.IsNull()) t = extrude(face, a.Direction(), from, to);
+            if (one.IsNull() && two.IsNull()) t = make(from, to);
             else {   // A face can be inclined. Then each direction has its own solid.
                 if (one.IsNull() && to * back > -1e-6) bad("The length must be more than zero");
                 if (two.IsNull() && from * back < -1e-6) bad("The length must be more than zero");
-                if (one.IsNull()) one = extrude(face, a.Direction(), 0, to);
-                if (two.IsNull() && std::fabs(from) > 1e-6) two = extrude(face, a.Direction(), 0, from);
+                if (one.IsNull()) one = make(0, to);
+                if (two.IsNull() && std::fabs(from) > 1e-6) two = make(0, from);
                 t = two.IsNull() ? one : boolean(one, two, '+');
             }
-        } else t = one.IsNull() ? extrude(face, a.Direction(), from, to) : one;
+        } else t = one.IsNull() ? make(from, to) : one;
     } else if (f.type == "rib") {
         auto make = [&](int b) { return rib(s.bodies.at(b), sk("sketch"), plane("sketch"), value(p, "thickness", vars), thinSide(p), flag(p, "reversed")); };
         if (body) t = make(body);
@@ -811,7 +821,16 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (num(f.p, "sketch") == num(f.p, "path")) bad("The shape and the path must be two different sketches");   // If not, the calculation can need a very long time.
         t = sweep(profileOf(p, sk("sketch"), plane("sketch"), vars, &s.now), sketchWire(sk("path"), plane("path")));
     }
-    else if (f.type == "loft") t = loft(sketchFace(sk("sketch"), plane("sketch")), sketchFace(sk("sketch2"), plane("sketch2")));
+    else if (f.type == "loft") {
+        std::vector<Section> all; std::set<int> seen;
+        for (int i : sectionsOf(p)) {
+            auto k = solved.find(i); auto a = planes.find(i); if (k == solved.end() || a == planes.end()) bad("The sketch does not exist"); Section q; q.name = d.find(i)->name;
+            if (!seen.insert(i).second) bad("A loft can use each sketch only one time");
+            if (const Geometry* g = onlyPoint(*k->second)) { const V2 c = g->at(Center); q.at = gp_Pnt(a->second.Location().XYZ() + a->second.XDirection().XYZ() * c.x + a->second.YDirection().XYZ() * c.y); } else q.face = sketchFace(*k->second, a->second);
+            all.push_back(q);
+        }
+        t = loft(all, flag(p, "smooth"), flag(p, "closed"));
+    }
     else {
         gp_Ax3 a = basePlane(text(p, "plane", "XY"));
         a.Translate(position(p, vars));
@@ -919,6 +938,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         std::map<int, std::string> sketchDeps;
         for (auto* field : {"sketch", "sketch2", "path", "plane_sketch"})
             if (int id = num(f.p, field)) sketchDeps[id] = sketchKeys[id];
+        if (f.p.contains("more")) for (int id : ints(f.p, "more")) sketchDeps[id] = sketchKeys[id];
         if (f.type == "sketch") sketchKeys[f.id] = json::array({key, stepErr, now, planes.count(f.id)}).dump();
         bool reused = false;
         if (same && n < oldSteps.size() && oldSteps[n].key == key) { cur = oldSteps[n]; reused = true; }
@@ -2084,12 +2104,14 @@ void Session::checkFeature(const Feature& f) {
     if (f.p.contains("at")) { if (!f.p["at"].is_array() || f.p["at"].size() != 3) bad("The position must have three values"); for (auto& x : f.p["at"]) if (!x.is_number() && !x.is_string()) bad("The position must have three values"); position(f.p, v); }
     size_t pos = doc_.visible(); for (size_t i = 0; i < doc_.features.size(); ++i) if (doc_.features[i].id == f.id) pos = i;
     auto before = [&](int id) -> const Feature* { for (size_t i = 0; i < pos; ++i) if (doc_.features[i].id == id) return &doc_.features[i]; return nullptr; };
+    if (f.p.contains("more")) { if (f.type != "loft") bad("Only a loft has more than two sketches"); for (int i : ints(f.p, "more")) if (auto* q = before(i); !q || !q->sketch) bad("The sketch does not exist"); }
     for (auto* k : {"sketch", "path", "sketch2"}) if (f.p.contains(k)) { auto* q = before(num(f.p, k)); if (!q || !q->sketch) bad("The sketch does not exist"); }
     if (num(f.p, "source") && !before(num(f.p, "source"))) bad("The source feature does not exist");
     if (f.p.contains("sources")) for (int i : ints(f.p, "sources")) if (!before(i)) bad("The source feature does not exist");
     auto want = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) if (!f.p.contains(k)) bad(std::string("The value is missing: ") + k); };
     if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig")) want({"length"}); if (f.type == "pad" && (flag(f.p, "through") || flag(f.p, "through2"))) bad("A pad must have a length"); }
     else for (auto* k : {"length2", "through2", "to_sig2", "gap", "gap2"}) if (f.p.contains(k)) bad("Only a pad or a pocket has a second direction");
+    if (f.p.contains("taper")) { if (f.type != "pad" && f.type != "pocket") bad("Only a pad or a pocket has inclined sides"); if (std::fabs(value(f.p, "taper", v)) > 80) bad("The angle of the sides must be from -80 to 80 degrees"); }
     if (f.p.contains("angle2") && f.type != "revolve" && f.type != "groove") bad("Only a revolve has a second angle");
     if (f.type == "rib") want({"sketch", "thickness"});
     if (f.type == "rib" || f.p.contains("thin")) { thinSide(f.p); if (value(f.p, f.type == "rib" ? "thickness" : "thin", v) < 1e-3) bad("The thickness must be more than zero"); }
@@ -2104,7 +2126,7 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "thread") { want({"pitch"}); if (!f.p.contains("face_sigs")) bad("Select a cylinder or a round hole"); }
     if (f.type == "helix") { want({"sketch", "pitch"}); if (!f.p.contains("turns")) want({"height"}); }
     if (f.type == "sweep") want({"sketch", "path"});
-    if (f.type == "loft") want({"sketch", "sketch2"});
+    if (f.type == "loft") { want({"sketch", "sketch2"}); if (flag(f.p, "closed") && !f.p.contains("more")) bad("A closed loft needs three sketches or more"); }
     if (f.type == "split") {
         if (!f.p.contains("sketch") && !f.p.contains("plane") && !f.p.contains("plane_sketch") && !f.p.contains("plane_sig")) bad("Select a plane, a flat face or a sketch");
         if (f.p.contains("plane")) basePlane(text(f.p, "plane")); if (f.p.contains("sketch") && f.p.contains("distance")) bad("Only a plane or a face can have a distance");
@@ -2220,6 +2242,11 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (!f.p.contains("nut")) for (auto* k : kNut) f.p.erase(k);
             if (text(f.p, "fit") != "insert") for (auto* k : {"insert", "insert_diameter"}) f.p.erase(k); else if (c.contains("fit") && !c.contains("length") && !flag(c, "through")) for (auto* k : {"length", "through"}) f.p.erase(k);
         }
+        if (f.type == "loft" && c.contains("sketches")) {   // Two sketches use the older form, which older apps can read.
+            const std::vector<int> l = ints(c, "sketches"); f.p.erase("sketches"); f.p.erase("more"); if (l.size() < 2) bad("A loft needs two sketches or more"); if (std::set<int>(l.begin(), l.end()).size() != l.size()) bad("A loft can use each sketch only one time");
+            f.p["sketch"] = l[0]; f.p["sketch2"] = l[1]; if (l.size() > 2) f.p["more"] = std::vector<int>(l.begin() + 2, l.end()); else if (!c.contains("closed")) f.p.erase("closed");
+        }
+        if (f.type == "loft") for (auto* k : {"smooth", "closed"}) if (f.p.contains(k) && !flag(f.p, k)) f.p.erase(k);
         if (num(c, "body")) f.p.erase("auto_body");
         for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("areas") || c.contains("sketch")) { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }   // An area is a part of one sketch.
@@ -2234,6 +2261,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (f.type != "pad" && f.type != "pocket") bad("Only a pad or a pocket can be thin");
             if (text(f.p, "thin").empty()) { f.p.erase("thin"); f.p.erase("thin_side"); } else { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }
         }
+        if (c.contains("taper") && text(f.p, "taper").empty()) f.p.erase("taper");   // "" makes straight sides again.
         if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); f.p.erase("gap"); }   // The user selected a different end.
         if (flag(c, "symmetric") || (c.contains("length2") && text(c, "length2").empty())) for (auto* k : {"length2", "through2", "to_sig2", "to_body2", "gap2"}) f.p.erase(k);   // An empty text removes the second direction.
         else if (c.contains("length2") || flag(c, "through2") || num(c, "to_face2")) {
@@ -2458,6 +2486,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     for (auto& f : doc_.features) {
         json o = f.p; for (auto* k : {"edge_sigs", "frame", "face_sig", "now", "start", "edge_sig", "corners", "points", "neutral_sig", "home", "corner_sig"}) o.erase(k); if (o.erase("areas")) o["area_count"] = f.p["areas"].size(); if (o.erase("plane_sig")) o["plane_face"] = true; if (o.erase("plane_sig2")) o["plane_face2"] = true; o.erase("chord"); if (o.erase("mid_sig")) o["plane_kind"] = "middle"; else if (o.erase("round")) o["plane_kind"] = "tangent"; else if (o.erase("across_sig") || o.contains("across_sketch")) o["plane_kind"] = "across"; if (o.erase("axis_sig")) o[flag(o, "axis_is_face") ? "axis_face" : "axis_edge"] = true; o.erase("axis_is_face"); if (f.p.contains("face_sigs")) { o["face_count"] = f.p["face_sigs"].size(); o.erase("face_sigs"); } if (o.erase("own_sigs")) { for (auto* k : {"to_sigs", "own_faces", "to_faces"}) o.erase(k); o["pair_count"] = f.p["own_sigs"].size(); if (f.p.contains("now") && f.p["now"].contains("rest")) o["rest"] = f.p["now"]["rest"]; } if (o.erase("to_sig")) o["to_face"] = true; if (o.erase("to_sig2")) o["to_face2"] = true; if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
         o.erase("auto_body"); if (!num(o, "body") && f.p.contains("now") && num(f.p["now"], "body")) o["body"] = f.p["now"]["body"];
+        if (f.type == "loft") { o["sketches"] = sectionsOf(f.p); o.erase("more"); }
         o["id"] = f.id; o["type"] = f.type; o["name"] = f.name; o["suppressed"] = f.suppressed; o["error"] = r->errors.count(f.id) ? r->errors.at(f.id) : "";
         if (f.type == "gear") try { const GearSize q = gearSize(gearOf(f.p, v)); o["pitch_diameter"] = q.pitch; o["tip_diameter"] = q.tip; o["root_diameter"] = q.root; } catch (const KernelError&) {}   // For the panel: two gears need the distance (pitch 1 + pitch 2) / 2.
         fs.push_back(o);
