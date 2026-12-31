@@ -22,6 +22,7 @@ The newest version is first. No version has had a test in a headset.
 - A solid that is larger than 5 m needs fewer triangles, so the app shows it much sooner.
 - Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
 - Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
+- Correction: PLY files with an unknown unit in a comment open. The app estimates the unit.
 - Correction: the measured volume of a solid with splines is exact. Before, the error could be 0.3 %.
 - Correction: the import of a DXF file reads ellipses, blocks and mirrored curves. Curves with 3 degrees and no weights keep their exact shape. If the app cannot read some curves, the core gives their number. The interface does not show it yet.
 - Correction: if a scan file does not open, the last scan keeps its name and its state. Before, the app showed the last scan with the name of the new file.
