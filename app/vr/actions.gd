@@ -126,6 +126,7 @@ const LIST := {
 	"import": {"label": "Import", "icon": [["l", 1,4.6, 1,7, 7,7, 7,4.6], ["l", 4,0.8, 4,5.2], ["l", 2.4,3.6, 4,5.2, 5.6,3.6]]},
 	"again": {"label": "Repeat last tool", "icon": [["a", 4,4,2.8, -60,210], ["l", 5.4,3.6, 5.4,1.6, 7.4,1.6]]},
 	"make_variable": {"label": "Make variable", "icon": [["l", 0.8,2, 3.4,6.5], ["l", 3.4,2, 0.8,6.5], ["l", 6,2.4, 6,6], ["l", 4.2,4.2, 7.8,4.2]]},
+	"reference": {"label": "Reference", "icon": [["a", 4,4,3.4, 130,230], ["a", 4,4,3.4, -50,50], ["l", 2.6,4, 5.4,4], ["l", 2.6,2.8, 2.6,5.2], ["l", 5.4,2.8, 5.4,5.2]]},
 	"save": {"label": "Save", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"save_as": {"label": "Save as", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,3.4, 5.6,3.4], ["l", 2.4,5.2, 5.6,5.2]]},
 	"files": {"label": "Files", "icon": [["l", 1,2, 3,2, 3.8,3, 7,3, 7,6.8, 1,6.8, 1,2]]},
@@ -182,7 +183,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "save", "save file": "save", "save part": "save", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
-	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
+	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "reference dimension": "reference", "show size": "reference", "name dimension": "make_variable",
 	"make a thread": "thread", "select areas": "areas", "choose shapes": "areas", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
 	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 

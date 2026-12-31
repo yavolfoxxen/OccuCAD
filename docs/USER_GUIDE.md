@@ -241,6 +241,8 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - To move many elements together, select them. Then pull one of them. The constraints stay correct, so other elements can move too.
 - To connect a point, pull it to a different point or line and release the trigger at the snap mark. The app adds the constraint. One undo removes the movement and the constraint.
 - To change a dimension, select it. Then select it again.
+- A size in parentheses, for example "(12.5)", is a reference. It shows a result and does not control the sketch. If the sketch already sets a size, the app makes a reference when you add the dimension. To change a dimension to a reference, or back, select it and push "Reference" on the hand panel.
+- A reference can also have a name. Select it and push "Make variable". Later sketches and features can then use this result, for example the length of an inclined line.
 - To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
 - To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.

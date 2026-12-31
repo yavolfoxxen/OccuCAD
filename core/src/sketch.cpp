@@ -288,11 +288,28 @@ static bool measured(const Sketch& s, const Constraint& k, double& out) {
         default: return false;
     }
 }
-void Sketch::measureReferences() {
-    for (auto& k : cons) if (double x; k.reference && measured(*this, k, x)) {
-        if (k.type == Con::Angle) { x = std::fmod(x, 360); if (x < -1e-9) x += 360; }
-        k.value = std::fabs(x) < 1e-12 ? 0 : x;
+// The angle that the user sees: between the two lines at their intersection. "x" is the angle between their directions.
+static double shownAngle(const Sketch& s, const Constraint& k, double x) {
+    x = std::fabs(std::remainder(x, 360)); if (!k.b.geo) return x;
+    V2 p[2], d[2], m[2]; int n = 0;
+    for (Ref r : {k.a, k.b}) {
+        const Geometry* g = s.geo(r.geo); V2 a{0, 0}, b = r.geo == kAxisY ? V2{0, 1} : V2{1, 0}; if (g) { a = g->at(Start); b = g->at(End); }
+        p[n] = a; d[n] = {b.x - a.x, b.y - a.y}; m[n++] = {(a.x + b.x) / 2, (a.y + b.y) / 2};
     }
+    const double c = d[0].x * d[1].y - d[0].y * d[1].x; if (std::fabs(c) < 1e-9 * std::hypot(d[0].x, d[0].y) * std::hypot(d[1].x, d[1].y)) return x;
+    const double t = ((p[1].x - p[0].x) * d[1].y - (p[1].y - p[0].y) * d[1].x) / c; const V2 q{p[0].x + d[0].x * t, p[0].y + d[0].y * t};
+    auto front = [&](int i) { return (m[i].x - q.x) * d[i].x + (m[i].y - q.y) * d[i].y >= 0; };
+    return front(0) == front(1) ? x : 180 - x;
+}
+void Sketch::measureReferences() {
+    for (auto& k : cons) if (double x; k.reference && measured(*this, k, x)) k.value = k.type == Con::Angle ? shownAngle(*this, k, x) : std::fabs(x);
+}
+std::string Sketch::control(Constraint& k) const {
+    double x = 0; if (!measured(*this, k, x)) return "";
+    if (k.type == Con::Angle) x = std::remainder(x, 360);
+    if (x < 0 && k.b.geo) { std::swap(k.a, k.b); x = -x; }   // Angles and horizontal distances have a direction.
+    char b[48]; const double shown = k.type == Con::Angle ? shownAngle(*this, k, x) : x;
+    std::snprintf(b, sizeof b, std::fabs(shown - std::fabs(x)) > 1e-6 ? "180 - (%.12g)" : "%.12g", shown); return b;
 }
 // Gives true if a line points in the opposite direction, or if a corner of two lines turns to the other side.
 static bool turnedOver(const Sketch& before, const Sketch& now) {
