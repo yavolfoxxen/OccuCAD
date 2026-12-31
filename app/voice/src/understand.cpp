@@ -2,11 +2,12 @@
 #include "understand.h"
 #include <algorithm>
 #include <map>
+#include <set>
 #include <sstream>
 namespace occuvoice {
 namespace {
 // Limits for Heard::loss. They come from the tests in test/. A larger limit accepts more words, but gives more errors.
-constexpr double kMaxLoss = 8, kMaxLossTool = 11, kMaxLossAction = 9, kMaxLossStrict = 3, kMaxLossName = 6, kMaxLossNewName = 3;
+constexpr double kMaxLoss = 8, kMaxLossTool = 11, kMaxLossToolWord = 10, kMaxLossAction = 9, kMaxLossStrict = 3, kMaxLossName = 6, kMaxLossNewName = 3;
 
 // Reads "set antenna to forty" from the words without a grammar. Thus a new name can use all words.
 bool newVariable(const std::string& free, const std::vector<std::string>& vars, Command& out) {
@@ -43,6 +44,22 @@ bool isAction(const std::string& id) {
         "finish_sketch", "view.lock", "view.unlock", "lock_view", "unlock_view", "fit_view", "auto_snap", "solid_snap"};
     return std::find(v.begin(), v.end(), id) != v.end();
 }
+bool takesValue(const std::string& id) {
+    // A new tool that is not in this list can have a value. Then a noise after its name can become a number.
+    static const std::set<std::string> no = {
+        // Sketch
+        "point", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "coincident", "point_on", "symmetric",
+        "midpoint", "lock", "trim", "extend", "mirror2d", "project", "construction", "text", "edit_text", "connect_ends", "select_all",
+        // Part
+        "new_sketch", "edit_sketch", "points_sketch", "sweep", "sweep_cut", "loft", "join", "subtract", "common", "mirror3d",
+        "move_solid", "copy_solid", "solids", "hide_solid", "only_solid", "show_solids", "print_side", "edit_feature", "edit_edges",
+        "edit_faces", "edit_body", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "areas", "make_variable", "again",
+        // View and files
+        "section", "magnifier", "true_size", "real_room", "view_front", "view_back", "view_left", "view_right", "view_top",
+        "view_bottom", "view_corner", "open_part", "import", "save_as", "fit_scan"};
+    if (id.rfind("scan_", 0) == 0) return id == "scan_outliers" || id == "scan_thin" || id == "scan_smooth" || id == "scan_range";
+    return !isAction(id) && !no.count(id);
+}
 Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& vars, const Commands& commands) {
     Understood u;
     u.words = h.words.empty() ? h.free : h.words;
@@ -60,7 +77,7 @@ Understood understand(Mode mode, const Heard& h, const std::vector<std::string>&
         // A noise can sound like "okay", and "delete" removes work. The user can easily undo an incorrect tool, so its limit is larger.
         const std::string& id = u.command.id;
         const bool oneWord = h.words.find(' ') == std::string::npos;
-        u.ok = h.loss <= (oneWord && (id == "ok" || id == "delete") ? kMaxLossStrict : isAction(id) ? kMaxLossAction : u.command.expr.empty() ? kMaxLossTool : kMaxLoss);
+        u.ok = h.loss <= (oneWord && (id == "ok" || id == "delete") ? kMaxLossStrict : isAction(id) ? kMaxLossAction : !u.command.expr.empty() ? kMaxLoss : oneWord ? kMaxLossToolWord : kMaxLossTool);
         u.text = h.words;
     }
     // The words without a grammar are better for a name that is not in the list of words.

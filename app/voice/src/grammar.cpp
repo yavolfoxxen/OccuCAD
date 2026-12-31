@@ -189,15 +189,19 @@ P below1000(Grammar& g) {
     return g.alt({g.any(kDigit), twoDigits(g), hundreds, fast});
 }
 P fraction(Grammar& g) {
+    std::vector<std::string> odd = {"a", "one", "three", "five", "seven", "nine", "eleven", "thirteen", "fifteen", "seventeen", "nineteen"};
+    std::vector<std::string> odd32 = odd;
+    for (const char* t : {"twenty", "thirty", "forty", "fifty", "sixty"})
+        for (const char* o : {"one", "three", "five", "seven", "nine"}) odd.push_back(std::string(t) + " " + o);
+    odd32.insert(odd32.end(), odd.begin() + long(odd32.size()), odd.begin() + long(odd32.size()) + 6);  // Up to 31.
     return g.alt({g.any({"half", "a half", "one half", "quarter", "a quarter", "one quarter", "three quarters",
                          "three quarter", "a third", "one third", "two thirds"}),
                   g.seq({g.any({"an", "one"}), g.word("eighth")}),
                   g.seq({g.any({"three", "five", "seven"}), g.any({"eighths", "eighth"})}),
                   g.seq({g.any({"a", "one", "three", "five", "seven", "nine", "eleven", "thirteen", "fifteen"}),
                          g.any({"sixteenth", "sixteenths"})}),
-                  g.seq({g.any({"one", "three", "five", "seven", "nine", "eleven", "thirteen", "fifteen", "seventeen",
-                                "nineteen", "twenty one", "twenty three", "twenty five", "twenty seven", "twenty nine",
-                                "thirty one"}), g.word("thirty"), g.any({"second", "seconds"})})});
+                  g.seq({g.any(odd32), g.word("thirty"), g.any({"second", "seconds"})}),
+                  g.seq({g.any(odd), g.word("sixty"), g.any({"fourth", "fourths"})})});
 }
 P unit(Grammar& g) {
     return g.any({"millimeter", "millimeters", "millimetre", "millimetres", "centimeter", "centimeters", "centimetre",
@@ -214,8 +218,11 @@ P quantity(Grammar& g) {
     const P mixed = g.seq({below1000(g), g.word("and"), fraction(g)});
     const P number = g.seq({g.alt({whole, decimal, mixed}), g.opt(unit(g))});
     const P part = g.seq({fraction(g), g.opt(g.seq({g.opt(g.any({"of a", "of an", "a", "an"})), unit(g)}))});
-    const P feet = g.seq({below1000(g), g.any({"foot", "feet"}), g.opt(g.seq({below1000(g), g.opt(g.any({"inch", "inches"}))}))});
-    return g.alt({number, part, feet});
+    const auto andPart = [&] { return g.seq({g.word("and"), fraction(g)}); };  // "an inch and a half"
+    const P feet = g.seq({g.alt({below1000(g), g.word("a")}), g.any({"foot", "feet"}),
+                          g.opt(g.alt({andPart(), g.seq({below1000(g), g.opt(andPart()), g.opt(g.any({"inch", "inches"}))})}))});
+    const P inches = g.seq({g.alt({below1000(g), g.word("an")}), g.any({"inch", "inches"}), g.opt(andPart())});
+    return g.alt({number, part, feet, inches});
 }
 P variable(Grammar& g, const std::vector<std::string>& names) {
     std::vector<std::string> all;
@@ -243,12 +250,12 @@ P newName(Grammar& g) {
 void buildNumber(Grammar& g, const std::vector<std::string>& v) { g.finish(expression(g, v)); }
 void buildName(Grammar& g) { g.finish(newName(g)); }
 void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vector<std::pair<std::string, std::string>>& commands) {
-    std::vector<P> all, plain, tool;
+    std::vector<P> all, plain, noValue, tool;
     std::vector<std::vector<P>> sized(sizeRules().size());
     for (const auto& c : commands) {
         if (c.first == "ok" || c.first == "okay") plain.push_back(g.phrase("o k"));  // The model hears two letters.
         // An action, such as "undo" or "view.lock", has no value and no verb.
-        auto* list = isAction(c.second) ? &plain : &tool;
+        auto* list = isAction(c.second) ? &plain : takesValue(c.second) ? &tool : &noValue;
         for (size_t i = 0; i < sized.size(); ++i) {
             const auto& ids = sizeRules()[i].ids;
             if (std::find(ids.begin(), ids.end(), c.second) != ids.end()) list = &sized[i];
@@ -257,14 +264,15 @@ void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vect
     }
     // The model frequently adds a short sound after a single word: "sweep" becomes "sweeper". noise() permits this.
     if (!plain.empty()) all.push_back(g.seq({g.alt(plain), g.opt(g.noise())}));
-    const auto addTools = [&](const std::vector<P>& names, const std::vector<P>& sizes) {
+    const auto addTools = [&](const std::vector<P>& names, const std::vector<P>& sizes, bool value = true) {
         std::vector<P> after = sizes;
-        after.push_back(expression(g, v));
+        if (value) after.push_back(expression(g, v));
         after.push_back(g.noise());
         all.push_back(g.seq({g.opt(g.seq({g.any(kVerbs), g.opt(g.any({"a", "an", "the"}))})), g.alt(names), g.opt(g.word("tool")),
                              g.opt(g.alt(after))}));
     };
     if (!tool.empty()) addTools(tool, {});
+    if (!noValue.empty()) addTools(noValue, {}, false);
     for (size_t i = 0; i < sized.size(); ++i) {
         if (sized[i].empty()) continue;
         std::vector<std::string> first;
