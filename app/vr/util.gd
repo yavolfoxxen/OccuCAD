@@ -73,6 +73,100 @@ static func pad_input(e: String, unit: String) -> String:
 		return e
 	return t + " in" if t.is_valid_float() else "(" + t + ") * 1 in"
 
+## The names in an expression. A unit after a number, and a function name before (, are not names.
+static func names_in(e: String) -> Array:
+	var out: Array = []
+	var i := 0
+	while i < e.length():
+		var c := e[i]
+		if c == "_" or (c.to_lower() != c.to_upper()):
+			var k := i
+			while k < e.length() and (e[k] == "_" or e[k].to_lower() != e[k].to_upper() or e[k].is_valid_int()):
+				k += 1
+			if k >= e.length() or e[k] != "(":
+				out.append(e.substr(i, k - i))
+			i = k
+		elif c.is_valid_int() or c == ".":
+			while i < e.length() and (e[i].is_valid_int() or e[i] == "."):
+				i += 1
+			while i < e.length() and e[i] == " ":
+				i += 1
+			while i < e.length() and e[i].to_lower() != e[i].to_upper():
+				i += 1
+		else:
+			i += 1
+	return out
+
+## The units written after numbers in an expression.
+static func units_in(e: String) -> Array:
+	var out: Array = []
+	var i := 0
+	while i < e.length():
+		if e[i].is_valid_int() or e[i] == ".":
+			while i < e.length() and (e[i].is_valid_int() or e[i] == "."):
+				i += 1
+			while i < e.length() and e[i] == " ":
+				i += 1
+			var k := i
+			while k < e.length() and e[k].to_lower() != e[k].to_upper():
+				k += 1
+			if k > i:
+				out.append(e.substr(i, k - i))
+			i = k
+		else:
+			i += 1
+	return out
+
+const LENGTH_FIELDS := {"pad": ["length"], "pocket": ["length"], "box": ["x", "y", "z"], "cylinder": ["radius", "height"], "sphere": ["radius"],
+	"hole": ["diameter", "length", "head_diameter", "head_depth"], "cone": ["radius", "radius2", "height"], "torus": ["radius", "radius2"],
+	"fillet": ["radius"], "chamfer": ["radius"], "shell": ["thickness"], "linear": ["step"], "sketch": ["offset"]}
+const OTHER_FIELDS := {"revolve": ["angle"], "groove": ["angle"], "polar": ["count", "angle"], "linear": ["count"]}
+const LENGTH_DIMS := ["distance", "distance_x", "distance_y", "radius", "diameter"]
+
+## The names of the variables that are lengths. A variable is a length if it has a length unit, or if it is used,
+## directly or through other variables, only in length fields and length dimensions, and never in an angle or a count.
+## A variable with no known use is not in the list.
+static func length_variables(st: Dictionary) -> Array:
+	var kind := {}   # name -> {"length": bool, "other": bool}
+	var mark := func(n: String, length: bool) -> void:
+		if not kind.has(n):
+			kind[n] = {"length": false, "other": false}
+		kind[n]["length" if length else "other"] = true
+	var vars: Array = st.get("variables", [])
+	for v: Dictionary in vars:
+		for u: String in units_in(str(v["expr"])):
+			mark.call(str(v["name"]), u != "deg")
+	for f: Dictionary in st.get("features", []):
+		var t := str(f.get("type", ""))
+		for k: String in LENGTH_FIELDS.get(t, []):
+			for n: String in names_in(str(f.get(k, ""))):
+				mark.call(n, true)
+		for k: String in OTHER_FIELDS.get(t, []):
+			for n: String in names_in(str(f.get(k, ""))):
+				mark.call(n, false)
+	var sketches: Dictionary = st.get("sketches", {})
+	for key: Variant in sketches:
+		for c: Dictionary in (sketches[key] as Dictionary).get("constraints", []):
+			var t := str(c.get("type", ""))
+			if t in LENGTH_DIMS or t == "angle":
+				for n: String in names_in(str(c.get("expr", ""))):
+					mark.call(n, t != "angle")
+	# A variable that is used by another variable gets the kind of that variable.
+	for _pass in vars.size() + 1:
+		for v: Dictionary in vars:
+			var n := str(v["name"])
+			if kind.has(n):
+				for m: String in names_in(str(v["expr"])):
+					if m != n:
+						mark.call(m, kind[n]["length"])
+						if kind[n]["other"]:
+							mark.call(m, false)
+	var out: Array = []
+	for n: String in kind:
+		if kind[n]["length"] and not kind[n]["other"]:
+			out.append(n)
+	return out
+
 ## Hit of a ray on a plane. Gives null if there is no hit in front of the ray.
 static func ray_plane(o: Vector3, d: Vector3, at: Vector3, n: Vector3) -> Variant:
 	var k := d.dot(n)

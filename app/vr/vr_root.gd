@@ -504,7 +504,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var n: String = v["name"]
 				var e := str(v["expr"])
 				var val := U.num(float(v["value"]))
-				if U.inches and not U.has_name(e):
+				if U.inches and not U.has_name(e) and n in U.length_variables(state):
 					val = U.length_num(float(v["value"]))
 				rows.append([{"id": "name:" + n, "text": n, "w": 0.4}, {"id": "value:" + n, "text": e if e == val else "%s = %s" % [e, val], "w": 0.42},
 					{"id": "drop:" + n, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
