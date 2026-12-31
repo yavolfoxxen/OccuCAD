@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # Builds the voice library. Use: build.sh host | arm64
 # DEPS is a folder for downloads. ANDROID_NDK is the folder of NDK 29.0.14206865 (only for arm64).
 set -euo pipefail
