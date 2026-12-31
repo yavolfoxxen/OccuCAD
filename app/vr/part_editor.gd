@@ -295,13 +295,13 @@ func action(t: String) -> void:
 			cancel()
 			return
 		"edit_sketch":
-			var id := _selected_sketch() if _selected_sketch() != 0 else _feature_sketch()
+			var id := _target_sketch()
 			if id != 0:
 				ui.exec({"cmd": "sketch.open", "sketch": id})
 			return
 		"edit_feature":
-			if selected_feature() != 0:
-				ui._shown = selected_feature()
+			if target() != 0:
+				ui._shown = target()
 				ui._show_table("feature")
 			return
 		"smooth_edges", "all_edges":
@@ -426,10 +426,12 @@ func can(t: String) -> bool:
 		"join", "subtract", "common":
 			return bodies.size() > 1
 		"edit_sketch":
-			return _selected_sketch() != 0 or _feature_sketch() != 0
+			return _target_sketch() != 0
 		"delete":
 			return _selected_sketch() != 0 or selected_feature() != 0
-		"edit_feature", "hide_feature":
+		"edit_feature":
+			return target() != 0
+		"hide_feature":
 			return selected_feature() != 0
 		"copy_feature":
 			return not _copied().is_empty()
@@ -447,7 +449,15 @@ func suggestions() -> Array[String]:
 		out.append("section")
 	if want() == "edge?":
 		out.append_array(["all_edges"] if picks.is_empty() else ["smooth_edges", "all_edges"])
-	if tool != "select" or sel.is_empty():
+	if tool != "select":
+		return out
+	if sel.is_empty():   # The first steps, and the last feature.
+		if last_feature() == 0:
+			return out + (["new_sketch", "box", "cylinder", "open_part", "import"] as Array[String])
+		out.append_array(["new_sketch", "files"])
+		for t: String in ["edit_feature", "edit_sketch"]:
+			if can(t):
+				out.append(t)
 		return out
 	match sel[-1]["kind"]:
 		"sketch":
@@ -476,9 +486,30 @@ func selected_feature() -> int:
 	facts()   # This also reads the feature.
 	return int(sel[0].get("feature", 0))
 
-func _feature_sketch() -> int:
-	var id := selected_feature()
-	return int(ui._feature(id).get("sketch", 0)) if id != 0 else 0
+## No tool operates, and nothing is selected.
+func is_free() -> bool:
+	return tool == "select" and sel.is_empty()
+
+## The last feature that the model shows, or 0.
+func last_feature() -> int:
+	var out := 0
+	for f: Dictionary in ui.state.get("features", []):
+		if not f.get("suppressed", false):
+			out = int(f["id"])
+		if int(f["id"]) == int(ui.state.get("marker", 0)):
+			break
+	return out
+
+## The feature for "Edit sizes": the feature of the selection. Without a selection, the last feature.
+func target() -> int:
+	var id := last_feature() if is_free() else selected_feature()
+	return id if ui._feature(id).get("type", "sketch") != "sketch" else 0
+
+func _target_sketch() -> int:
+	if _selected_sketch() != 0:
+		return _selected_sketch()
+	var id := last_feature() if is_free() else selected_feature()
+	return _sketch_of(id) if id != 0 else 0
 
 func _selected_sketch() -> int:
 	return sel[0]["id"] if not sel.is_empty() and sel[0]["kind"] == "sketch" else 0
@@ -833,7 +864,8 @@ func prompt() -> String:
 		if sel.is_empty() and handle.valid:
 			return "Pull the arrow to change the size, or push the thumbstick in to type it."
 		if sel.is_empty():
-			return "Select a sketch, a face or an edge. Hold B for the tools."
+			var id := last_feature()
+			return "Start with a sketch or a solid, or open a part. Hold B for more tools." if id == 0 else "Select an item, or hold B for the tools. The last feature is %s." % ui._feature(id).get("name", "")
 		return "%d selected. The hand panel shows the commands that fit." % sel.size()
 	var h: String = HOW.get(want(), "Type the value.")
 	if want() == "face?":

@@ -432,8 +432,10 @@ func action(id: String) -> void:
 			_show_table("variables")
 		"history":
 			_show_table("history")
-		"files":
+		"files", "open_part":
 			_show_table("files")
+		"import":
+			_show_table("imports")
 		"save":
 			_save()
 		"save_as":
@@ -1964,8 +1966,6 @@ func _show_prompt(dt: float) -> void:
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
 	if scan.active:
 		hint = "Hold B for the scan tools"
-	elif active == 0 and part.tool == "select" and _last["part"] != "":
-		hint = "Push A to repeat: %s. Hold B for the tools." % Actions.label(_last["part"])
 	elif active != 0 and sketch.tool == "select" and _last["sketch"] != "" and not hint.begins_with("Red"):
 		hint += "%s Push the thumbstick in to repeat: %s." % ["" if hint == "" or hint.ends_with(".") else ".", Actions.label(_last["sketch"])]
 	var s: Array[String] = scan.suggestions() if scan.active else sketch.suggestions() if active != 0 else part.suggestions()
@@ -1994,5 +1994,10 @@ func _show_prompt(dt: float) -> void:
 			flags["no_" + id] = true
 	elif wrong > 0 and active == 0 and part.tool == "select":
 		flags["alert"] = "1 feature has an error. Open the history." if wrong == 1 else "%d features have an error. Open the history." % wrong
+	if part.is_free() and active == 0 and not scan.active:
+		if flags.has("alert") or flags.has("note"):   # These messages are more important than the first steps.
+			s.clear()
+		if _toast_t <= 0.0 and _last["part"] != "" and importing == 0:
+			t += " Push A to repeat: %s." % Actions.label(_last["part"])
 	lesson.update()
 	hand_panel.show_state(t, bad, s, flags, lesson.tools)
