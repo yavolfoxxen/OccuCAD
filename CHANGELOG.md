@@ -13,8 +13,6 @@ The newest version is first. No version has had a test in a headset.
 - A constraint that is not possible in a large sketch shows its error earlier. In a sketch with 200 curves, the time went from 10 seconds to 1 second on a PC.
 - "Select shapes": a pad, a cut or a revolve can use only some closed shapes of a sketch. Thus one sketch can make parts with different heights. The tool is on the hand panel, for a selected sketch, during the pull, and for a finished feature.
 - A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
-- "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
-- "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 - Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
@@ -30,8 +28,6 @@ The newest version is first. No version has had a test in a headset.
 - Files without a cable: "Copy to Download" puts an export or a saved part in the folder Download of the headset. "From Download" in the import list brings a file into the app. This needs a test in a headset.
 - The Export table can put the selected face at the bottom for a printer. After "Pad" on the hand panel, you can push the thumbstick in to type the length immediately. The text of a new tool replaces the last message.
 - An older app cannot open a part that has a copied solid or copies that are a new solid.
-- "Select shapes": a pad, a cut or a revolve can use only some closed shapes of a sketch. Thus one sketch can make parts with different heights. The tool is on the hand panel, for a selected sketch, during the pull, and for a finished feature.
-- A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
 - A pull in a very large sketch does not stop the app for some seconds if the point cannot go there.
