@@ -19,6 +19,7 @@ var in_sketch := false
 var _a := [Vector3.ZERO, Quaternion.IDENTITY, 1.0]
 var _b := [Vector3.ZERO, Quaternion.IDENTITY, 1.0]
 var _t := 1.0
+var _sizing := false             # The user changes the size at this time.
 var _grab := 0                   # Number of hands that hold the model.
 var _last_off := Transform3D.IDENTITY
 var _last_main := Transform3D.IDENTITY
@@ -36,6 +37,14 @@ func go(p: Vector3, q: Quaternion, z: float) -> void:
 
 func moving() -> bool:
 	return _t < 1.0
+
+## True if lines with the width `old` must be made again for the width `now`. New lines for a large sketch need more than one frame.
+## Thus the lines can be thicker or thinner while the size of the model changes, and get their correct width after that.
+func other_width(old: float, now: float) -> bool:
+	if old <= 0.0:
+		return true
+	var most := 1.6 if moving() or _sizing else 1.15
+	return now / old > most or old / now > most
 
 ## Turns the model around a point in the world, with a short movement.
 func turn_about(c: Vector3, q: Quaternion) -> void:
@@ -79,6 +88,7 @@ func update(main: Variant, off: Variant, dt: float) -> bool:
 		turn = (_a[1] as Quaternion).slerp(_b[1], k)
 		zoom = exp(lerpf(log(_a[2]), log(_b[2]), k))
 		apply()
+	_sizing = false
 	var hands := 0
 	if off.squeeze_held:
 		hands = 2 if main.squeeze_held else 1
@@ -88,6 +98,7 @@ func update(main: Variant, off: Variant, dt: float) -> bool:
 			_move_one(off.grip)
 		else:
 			_move_two(off.grip.origin, main.grip.origin)
+			_sizing = true
 		apply()
 	elif hands == 0 and _grab > 0 and not locked:
 		_level()
@@ -95,6 +106,7 @@ func update(main: Variant, off: Variant, dt: float) -> bool:
 		if absf(off.stick.y) > absf(off.stick.x):
 			finish()
 			_scale(exp(off.stick.y * dt * 1.4), _pivot())
+			_sizing = true
 			apply()
 		elif not locked and off.step.x != 0:
 			finish()

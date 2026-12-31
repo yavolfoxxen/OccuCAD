@@ -20,7 +20,13 @@ int main() {
         {"five and a half", "5.5"}, {"one hundred and a half", "100.5"}, {"one and three eighths inches", "1.375 in"},
         {"three quarters of an inch", "0.75 in"}, {"half an inch", "0.5 in"}, {"a quarter inch", "0.25 in"},
         {"twenty one thirty seconds", "0.65625"}, {"six foot two", "74 in"}, {"six feet", "72 in"},
-        {"five thou", "0.005 in"}, {"twenty five millimetres", "25 mm"}, {"minus thirty degrees", "-30 deg"},
+        {"five thou", "0.005 in"},
+        {"five sixty fourths", "0.078125"}, {"twenty one sixty fourths of an inch", "0.328125 in"}, {"sixty three sixty fourths", "0.984375"},
+        {"one and a sixty fourth inches", "1.015625 in"}, {"five sixty four", "564"}, {"an inch", "1 in"}, {"an inch and a half", "1.5 in"},
+        {"two inches and three eighths", "2.375 in"}, {"a foot", "12 in"}, {"a foot and a half", "18 in"},
+        {"two feet three and a half inches", "27.5 in"}, {"five foot six and three quarters", "66.75 in"}, {"a thirty second of an inch", "0.03125 in"},
+        {"an inch plus a quarter inch", "1 in + 0.25 in"}, {"a sixteenth of an inch", "0.0625 in"}, {"point zero zero five inches", "0.005 in"},
+        {"ten thou", "0.01 in"}, {"an inch and", "?"}, {"ten millimeters and a half", "?"}, {"twenty five millimetres", "25 mm"}, {"minus thirty degrees", "-30 deg"},
         {"width", "width"}, {"half of the width", "0.5 * width"}, {"ten over half of the width", "10 / (0.5 * width)"},
         {"twice wall thickness plus one", "(2 * wall_thickness) + 1"}, {"wall plus two", "wall + 2"},
         {"bolt count two times three", "boltCount2 * 3"}, {"dee over two", "d / 2"}, {"pi times width", "pi * width"},
@@ -34,16 +40,19 @@ int main() {
     same("whole depth", wordsToName("whole depth"), "hole_depth");
     same("pi", wordsToName("pi"), "pi_1");
     same("maker's mark", wordsToName("maker's mark"), "makers_mark");
-    const Commands k = {{"line", "line"}, {"circle", "circle"}, {"three point circle", "circle3"}, {"extrude", "pad"}, {"undo", "undo"}, {"point", "point"}};
+    const Commands k = {{"line", "line"}, {"circle", "circle"}, {"three point circle", "circle3"}, {"extrude", "pad"}, {"move solid", "move_solid"}, {"fewer points", "scan_thin"}, {"delete points", "scan_delete"}, {"undo", "undo"}, {"point", "point"}};
     const char* c[][2] = {{"line", "line,,"}, {"draw a circle", "circle,,"}, {"circle tool", "circle,,"}, {"three point circle", "circle3,,"},
         {"extrude ten millimeters", "pad,,10 mm"}, {"extrude wall thickness times two", "pad,,wall_thickness * 2"}, {"undo", "undo,,"},
         {"set width to forty", "var.set,width,40"}, {"hole depth equals width over two", "var.set,hole_depth,width / 2"},
         {"new variable gap is one point five", "var.set,gap,1.5"}, {"bolt count two equals four", "var.set,boltCount2,4"},
-        {"make a point", "point,,"}, {"hello", "?"}, {"set width to", "?"}};
+        {"make a point", "point,,"}, {"hello", "?"}, {"set width to", "?"},
+        {"move solid", "move_solid,,"}, {"move solid eight", "?"}, {"fewer points two", "scan_thin,,2"}, {"delete points two", "?"}};
     for (const auto& t : c) { Command x; same(t[0], wordsToCommand(t[0], v, k, x) ? x.id + "," + x.name + "," + x.expr : "?", t[1]); }
     const Commands t2 = {{"box", "rect"}, {"slot", "slot"}, {"cylinder", "cylinder"}, {"sphere", "sphere"}, {"circle", "circle"}, {"offset", "offset"}, {"center box", "rect_center"}};
     const std::vector<std::string> v2 = {"width", "height", "radius"};
-    const char* d[][2] = {{"box forty by twenty", "rect|40|20"}, {"draw a box forty by twenty millimeters", "rect|40|20 mm"},
+    const char* d[][2] = {{"box forty by twenty", "rect|40|20"}, {"draw a box forty by twenty millimeters", "rect|40 mm|20 mm"}, {"box two by three inches", "rect|2 in|3 in"},
+        {"box width by three inches", "rect|width|3 in"}, {"box two millimeters by three inches", "rect|2 mm|3 in"}, {"box two by three inches plus one", "rect|2|3 in + 1"},
+        {"box an inch and a half by three quarters of an inch", "rect|1.5 in|0.75 in"}, {"box one by width", "rect|1|width"},
         {"center box ten and a half by width divided by two", "rect_center|10.5|width / 2"}, {"box width by height", "rect|width|height"},
         {"box ten", "rect|10|"}, {"box width ten height five", "rect|10|5"}, {"box height five and width ten", "rect|10|5"},
         {"box length ten width five", "rect|10|5"}, {"slot thirty by eight", "slot|30|8"}, {"slot length thirty width eight", "slot|30|8"},

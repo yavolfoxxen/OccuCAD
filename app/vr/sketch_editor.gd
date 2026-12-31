@@ -213,7 +213,7 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 		hits.clear()
 		if main.trigger_up:
 			_end_press()
-	var wide := absf(_w / maxf(_drawn_w, 1e-9) - 1.0) > 0.15
+	var wide: bool = ui.view.other_width(_drawn_w, _w)
 	if _dirty or wide:
 		_dirty = false
 		if wide:
