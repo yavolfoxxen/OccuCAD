@@ -457,19 +457,20 @@ std::vector<Area> sketchAreas(const Sketch& s, const gp_Ax3& ax) {
         }
         TopoDS_Face base = BRepBuilderAPI_MakeFace(new Geom_Plane(ax), 1e-7); TopTools_ListOfShape two;
         for (int i = 1; i <= parts.Extent(); ++i) { BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(parts(i)), base); two.Append(parts(i)); two.Append(parts(i).Oriented(TopAbs_REVERSED)); }
-        BOPAlgo_BuilderFace build; build.SetFace(base); build.SetShapes(two); build.Perform(); if (build.HasErrors()) fail("The sketch curves are not correct");
+        BOPAlgo_BuilderFace build; build.SetFace(base); build.SetShapes(two); build.SetAvoidInternalShapes(true); build.Perform();   // Without this, a line with an open end goes into the area, and the solid is then not valid.
+        if (build.HasErrors()) fail("The sketch curves are not correct");
         for (auto& f : build.Areas()) {
             Area a; a.face = f; a.size = area(f); if (a.size < 1e-8) continue;
             for (TopExp_Explorer e(BRepTools::OuterWire(TopoDS::Face(f)), TopAbs_EDGE); e.More(); e.Next()) if (int i = parts.FindIndex(e.Current().Oriented(TopAbs_FORWARD))) for (int id : of[i]) a.ref.edges.insert(e.Current().Orientation() == TopAbs_REVERSED ? -id : id);
             gp_Pnt p; gp_Pnt2d q; if (BOPTools_AlgoTools3D::PointInFace(TopoDS::Face(f), p, q, ctx)) continue;
-            gp_Vec d(ax.Location(), p); a.ref.at = {d.Dot(gp_Vec(ax.XDirection())), d.Dot(gp_Vec(ax.YDirection()))}; out.push_back(a);
+            gp_Vec d(ax.Location(), p); a.ref.at = {d.Dot(gp_Vec(ax.XDirection())), d.Dot(gp_Vec(ax.YDirection()))}; BRepBndLib::Add(f, a.box); a.box.Enlarge(1e-4); out.push_back(a);
         }
         return out;
     });
 }
 int areaAt(const std::vector<Area>& all, const gp_Ax3& ax, V2 p) {
     gp_Pnt q(ax.Location().XYZ() + ax.XDirection().XYZ() * p.x + ax.YDirection().XYZ() * p.y);
-    for (size_t i = 0; i < all.size(); ++i) if (BRepClass_FaceClassifier(TopoDS::Face(all[i].face), q, 1e-6).State() == TopAbs_IN) return (int)i;
+    for (size_t i = 0; i < all.size(); ++i) if (!all[i].box.IsOut(q) && BRepClass_FaceClassifier(TopoDS::Face(all[i].face), q, 1e-6).State() == TopAbs_IN) return (int)i;
     return -1;
 }
 bool findAreas(const std::vector<Area>& all, const Sketch& s, const gp_Ax3& ax, std::vector<AreaRef>& refs, std::vector<int>& found) {
@@ -498,7 +499,20 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax, std::vector<AreaRef>&
     if (refs.empty() || !findAreas(all, s, ax, refs, found)) fail("A selected area of the sketch is not there now. Select the areas again");
     std::vector<TopoDS_Shape> f; for (int i : found) f.push_back(all[(size_t)i].face);
     if (f.size() == 1) return f[0];
-    return guard("The sketch profile", [&] { ShapeUpgrade_UnifySameDomain u(compound(f), true, true, false); u.Build(); return u.Shape(); });   // Areas with a common line become one shape.
+    return guard("The sketch profile", [&]() -> TopoDS_Shape {
+        // Areas with a common line become one shape: a line with a selected area on each side goes away. The other lines are the border.
+        // UnifySameDomain with faces does the same, but some of its faces are not valid.
+        TopTools_IndexedMapOfShape line; std::map<int, std::pair<int, int>> sides;
+        for (auto& q : f) for (TopExp_Explorer e(q.Oriented(TopAbs_FORWARD), TopAbs_EDGE); e.More(); e.Next()) { auto& n = sides[line.Add(e.Current().Oriented(TopAbs_FORWARD))]; ++(e.Current().Orientation() == TopAbs_REVERSED ? n.second : n.first); }
+        TopoDS_Face base = BRepBuilderAPI_MakeFace(new Geom_Plane(ax), 1e-7); TopTools_ListOfShape border;
+        for (auto& [i, n] : sides) if (n.first != n.second) border.Append(line(i).Oriented(n.first ? TopAbs_FORWARD : TopAbs_REVERSED));
+        BOPAlgo_BuilderFace build; build.SetFace(base); build.SetShapes(border); build.SetAvoidInternalShapes(true); build.Perform();
+        TopoDS_Shape all = compound(f); if (build.HasErrors() || build.Areas().IsEmpty()) return all;
+        double want = 0, sum = 0; for (auto& q : f) want += area(q);
+        std::vector<TopoDS_Shape> one; for (auto& q : build.Areas()) { one.push_back(q); sum += area(q); }
+        TopoDS_Shape r = compound(one); if (std::fabs(sum - want) > 1e-6 * (1 + want) || !BRepCheck_Analyzer(r).IsValid()) return all;
+        ShapeUpgrade_UnifySameDomain u(r, true, false, false); u.Build(); return BRepCheck_Analyzer(u.Shape()).IsValid() ? u.Shape() : r;   // The parts of one line become one line again.
+    });
 }
 TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& ax) {
     return guard("The path", [&]() -> TopoDS_Shape {
@@ -815,6 +829,9 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         if (o->HasErrors()) fail("Boolean did not work");
         ShapeUpgrade_UnifySameDomain u(o->Shape(), true, true, false); u.Build();
         TopoDS_Shape r = u.Shape();
+        // Some faces are not valid after UnifySameDomain. Then the divided faces stay. Only the new faces need the examination.
+        TopTools_IndexedMapOfShape old; TopExp::MapShapes(o->Shape(), TopAbs_FACE, old);
+        for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next()) if (!old.Contains(e.Current()) && !BRepCheck_Analyzer(e.Current()).IsValid()) { r = o->Shape(); break; }
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
         return r;
     });

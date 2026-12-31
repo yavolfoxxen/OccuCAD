@@ -12,6 +12,10 @@ The newest version is first. No version has had a test in a headset.
   - A copy of a solid as a new solid, and "New solids" for mirror and patterns (#195).
   - A name, a color and "hidden" for each solid. 3MF, GLB and STEP files keep the colors (#194).
   - The import of a saved part, and "Read again" for an import (#199).
+- Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
+- Correction: a boolean uses the divided faces if the join of these faces gives a face that is not correct.
+- Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
+- The areas of a very complex sketch need approximately 3 seconds, not 10 seconds on a PC.
 - In a very large sketch, a pull or a constraint that is not possible does not stop the app for some seconds. The slowest command of the random test needs 1.3 seconds, not 3.7 seconds on a PC.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
