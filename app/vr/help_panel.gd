@@ -42,7 +42,7 @@ const ABOUT := ["OccuCAD: \u00a9 2026 the OccuCAD contributors. The license is t
 	"This app uses Open CASCADE Technology and the planegcs solver from FreeCAD. The GNU Lesser General Public License, version 2.1, applies to these libraries. You can change these libraries and build the app again.",
 	"Open CASCADE Technology: \u00a9 Open CASCADE SAS. planegcs: \u00a9 2011 Konstantinos Poulios, \u00a9 2014 Victor Titov.",
 	"This app uses Godot Engine: \u00a9 2014-present Godot Engine contributors, \u00a9 2007-2014 Juan Linietsky, Ariel Manzur.",
-	"This app also uses Eigen, Boost, JSON for Modern C++, Delabella, puff (zlib, © Mark Adler), earcut.hpp, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Point clouds use laz-perf, nanoflann, Alembic and Imath. Eigen source: https://gitlab.com/libeigen/eigen",
+	"This app also uses Eigen, Boost, JSON for Modern C++, Delabella, puff (zlib, © Mark Adler), earcut.hpp, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader with JsonCpp, AndroidX, Kotlin and libc++ from LLVM. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Point clouds use laz-perf, nanoflann, Alembic and Imath. Eigen source: https://gitlab.com/libeigen/eigen",
 	"Push Licenses to read all license texts."]
 const LICENSES := "res://licenses"
 const LINES := 24          # Lines on one page of a license.
