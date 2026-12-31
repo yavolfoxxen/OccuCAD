@@ -21,7 +21,8 @@ const HelpPanel := preload("help_panel.gd")
 ## Sizes and options of a feature that the user can change in the history.
 const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
-	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane"}
+	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "at_x": "Position X", "at_y": "Position Y", "at_z": "Position Z",
+	"dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn X", "ry": "Turn Y", "rz": "Turn Z", "offset": "Distance from the plane"}
 const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"]}
 
@@ -522,7 +523,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 					continue
 				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.2, "align": 1}]
-			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear"]:
+			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "transform"]:
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.2, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.31, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.29, "align": 1}])
 		"files":
@@ -666,7 +667,7 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": id_, a: e}), "\u00b0" if a == "angle" else "" if a == "count" else "mm")
+			ask(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": id_, a: e}), "\u00b0" if a in ["angle", "rx", "ry", "rz"] else "" if a == "count" else "mm")
 		"option":
 			var now: bool = _feature(_shown).get(a, false)
 			var cmd := {"cmd": "feature.edit", "feature": _shown, a: not now}
