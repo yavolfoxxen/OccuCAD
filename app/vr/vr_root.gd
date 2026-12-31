@@ -18,6 +18,7 @@ const Section := preload("section.gd")
 const Magnifier := preload("magnifier.gd")
 const Picture := preload("picture.gd")
 const ViewCube := preload("view_cube.gd")
+const Lesson := preload("lesson.gd")
 const HelpPanel := preload("help_panel.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
@@ -58,6 +59,7 @@ var wheel := Wheel.new()
 var keypad := Keypad.new()
 var table := Table.new()
 var help := HelpPanel.new()
+var lesson := Lesson.new()
 var hand_panel := HandPanel.new()
 var cube := ViewCube.new()
 var active := 0            # Sketch that is open, or 0.
@@ -78,7 +80,7 @@ var _capture := false      # A panel took this trigger pull.
 var _table_kind := ""
 var _file := ""            # Name of the current part, or "".
 var _sure := true          # False: the part is possibly not the part with this name.
-## Each "Open" and "New part": {before, after: signatures of the part, name, dirty: before the step, to: name after the step}.
+## Each "Open" and "New part": {before, after: signatures of the part, name, dirty: before the step, to, to_dirty: after the step}.
 ## Undo and Redo of such a step change the name of the part.
 var _switches: Array[Dictionary] = []
 var _lost_switch := false  # The list was too long, so the oldest step is not in it.
@@ -146,7 +148,7 @@ func _build() -> void:
 	wheel.build()
 	wheel.enabled = can
 	wheel.chosen.connect(action)
-	for p: Node3D in [keypad, table, help, hand_panel]:
+	for p: Node3D in [keypad, table, help, hand_panel, lesson]:
 		add_child(p)
 	keypad.setup(Vector2(640, 600))
 	keypad.set_priority(70)
@@ -160,6 +162,8 @@ func _build() -> void:
 	hand_panel.pressed.connect(action)
 	hand_panel.set_priority(40)
 	help.pressed.connect(_on_help)
+	lesson.ui = self
+	lesson.pressed.connect(func(id: String) -> void: lesson.stop(id == "back"))
 	_ray = _line_node(Color(1, 1, 1, 0.55))
 	_dot = MeshInstance3D.new()
 	var b := SphereMesh.new()
@@ -502,6 +506,7 @@ func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
 
 func _open_help() -> void:
 	help.left_handed = main == left
+	help.in_lesson = lesson.on
 	help.go("controls")
 	_place_panel(help, 0.6, 0.0, -0.08)
 	_save_settings()
@@ -512,6 +517,17 @@ func _on_help(id: String) -> void:
 			help.visible = false
 		"about", "controls", "voice", "licenses", "previous", "next":
 			help.go(id)
+		"lesson":
+			help.visible = false
+			if lesson.on:
+				lesson.stop(true)
+				return
+			table.visible = false
+			if keypad.visible:
+				keypad.cancel()
+			lesson.start()
+			if lesson.on:
+				_place_panel(lesson, 0.75, -0.3, 0.0)
 		"swap":
 			_swap()
 			help.show_page()
@@ -710,6 +726,7 @@ func _rename_file(from: String, to: String) -> void:
 		for k: String in ["name", "to"]:
 			if s[k] == from:
 				s[k] = to
+	lesson.renamed(from, to)
 	if _file == from:
 		_file = to
 		part_saved.emit()
@@ -734,6 +751,7 @@ func _delete_file(n: String) -> void:
 		for k: String in ["name", "to"]:
 			if s[k] == n:
 				s[k] = ""
+	lesson.renamed(n, "")
 	if _file == n:   # The part stays open, but it has no file.
 		_file = ""
 		_dirty = true
@@ -760,10 +778,12 @@ func _switch_start() -> Dictionary:
 	return {"before": _signature(), "name": _file, "dirty": _dirty}
 
 ## The app opened a file or started a new part. One Undo brings the part before back, with its name.
-func _switch_end(step: Dictionary, name_: String) -> void:
+func _switch_end(step: Dictionary, name_: String, dirty := false) -> void:
+	lesson.leave()
 	_file = name_
 	_sure = true
-	_dirty = false
+	_dirty = dirty
+	step["to_dirty"] = dirty
 	step["after"] = _signature()
 	step["to"] = name_
 	_switches.append(step)
@@ -779,8 +799,12 @@ func _follow_switch(undo: bool, was: int) -> void:
 		var s := _switches[i]
 		if was == s["after" if undo else "before"] and now == s["before" if undo else "after"]:
 			_file = s["name"] if undo else s["to"]
-			_dirty = s["dirty"] if undo else false
+			_dirty = s["dirty" if undo else "to_dirty"]
 			_sure = true
+			if undo:
+				lesson.undone(s)
+			else:
+				lesson.leave()
 			part_saved.emit()
 			toast("%s: the part is %s again." % [Actions.label("undo" if undo else "redo"), "\"%s\"" % _file if _file != "" else "the part without a name"])
 			if table.visible and _table_kind == "files":
@@ -1084,7 +1108,7 @@ func frame(dt: float) -> void:
 	var d := -main.aim.basis.z.normalized()
 	var over: Node3D = null
 	var hit_at := o + d * 1.5
-	for p: Node3D in [keypad, help, table, hand_panel, cube]:
+	for p: Node3D in [keypad, help, table, lesson, hand_panel, cube]:
 		var q: Variant = null if over != null or wheel.visible else p.hit(o, d)
 		if q != null:
 			over = p
@@ -1244,4 +1268,5 @@ func _show_prompt(dt: float) -> void:
 	var wrong: int = state.get("features", []).filter(func(f: Dictionary) -> bool: return str(f.get("error", "")) != "").size()
 	if wrong > 0 and active == 0 and part.tool == "select":
 		flags["alert"] = "1 feature has an error. Open the history." if wrong == 1 else "%d features have an error. Open the history." % wrong
-	hand_panel.show_state(t, bad, s, flags)
+	lesson.update()
+	hand_panel.show_state(t, bad, s, flags, lesson.tools)

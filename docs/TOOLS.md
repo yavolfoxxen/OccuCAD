@@ -136,7 +136,7 @@ To stop a tool, push B or say "cancel".
 | Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "make larger" |
 | Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
 | Delete | Removes the selected sketch. To remove a different feature, use the history. | Select the sketch first. Start the tool. | Data > Delete | "delete", "delete selection" |
-| Help | Shows the controls, examples for voice, and the licenses. | Start the tool. | Data > Help | "help" |
+| Help | Shows the controls, examples for voice, and the licenses. It also starts the lesson for the first part. | Start the tool. | Data > Help | "help" |
 
 "Mirror", "Round pattern" and "Line pattern" copy the full last solid. To copy only one feature, open the history, select the size of the feature, and push the button below the table.
 

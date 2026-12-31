@@ -14,6 +14,7 @@ var tree: Array = []
 var title := ""
 var enabled: Callable          # func(id: String) -> bool
 var sector := -1
+var marks: Array = []        # Tools that the lesson shows with a frame.
 var sticky := false            # The wheel stays open. The trigger selects.
 var _start := Vector3.ZERO     # Hand position at the centre of the wheel.
 var _dwell := 0.0
@@ -38,6 +39,15 @@ func open(items_: Array, title_: String, hand: Vector3, eye: Vector3, sticky_: b
 	global_transform = Transform3D(U.facing(hand, eye), hand)
 	visible = true
 	refresh()
+
+func set_marks(m: Array) -> void:
+	if marks != m:
+		marks = m
+		refresh()
+
+## True for a tool with a frame, and for each group that contains it.
+func is_marked(it: Variant) -> bool:
+	return it[2].any(is_marked) if it is Array else it in marks
 
 func close() -> void:
 	visible = false
@@ -112,6 +122,9 @@ func _paint(c: Control) -> void:
 		var ok: bool = it is Array or not enabled.is_valid() or enabled.call(it)
 		var active := i == sector
 		c.draw_colored_polygon(p, U.C_ACCENT if active and ok else U.C_PANEL)
+		if is_marked(it):
+			p.append(p[0])
+			c.draw_polyline(p, U.C_ACCENT, 6.0, true)
 		var col := Color("10151d") if active and ok else U.C_TEXT
 		if not ok:
 			col.a = 0.35

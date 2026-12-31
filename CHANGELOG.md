@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
 - Correction: after Undo or Redo of "Open" or "New part", the Files panel shows the name of the part that came back.
 - Standard views: a small cube above the hand panel, and words such as "front view".
 - Files: a picture and the date of each part. You can rename, copy and delete a part. The panel shows if there are changes that are not saved.
