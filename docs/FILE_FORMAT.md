@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an inclined sketch plane, a copied corner or a text. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, a shape with `down`, an inclined sketch plane, a copied corner or a text. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |

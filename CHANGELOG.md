@@ -5,6 +5,17 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
+- `3/8 in` and `1 1/2 in` give the correct size. Before, the unit belonged only to the last number.
+- Correction: Redo operates after you open or close a sketch.
+- Correction: the solid changes after a pull in a sketch, also for a measurement or an export.
+- Correction: the automatic save keeps the last pull in a sketch and the last new name.
+- Correction: "Add" and "Cut" in the history change the solid that the shape touches. This is also correct for a box, a cylinder and the other basic shapes.
+- Correction: the same shape two times at the same position makes a solid.
+- If a feature has an error because an earlier feature is hidden or has an error, the message gives the name of that feature.
+- A closed line or spline that goes back on itself does not stop the app. The app gives an error.
+- A sketch with a point on a spline does not stop the app during a calculation.
+- Each command in a closed sketch is quicker. For a rectangle with 100 circles, the test of the shape is approximately 2.7 times as fast.
+- A variable cannot have the name of a function.
 - History: a marker shows an earlier state of the part, and new features go there. The app asks before an export if the marker hides some features.
 - "Model edges" also copies a corner of the solid into the sketch, as a point. The point follows the solid.
 - "Sketch at angle" and "Sketch through points" make inclined sketch planes. They are on the wheel in "Data > Planes", with "Sketch at distance".

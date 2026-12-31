@@ -61,7 +61,7 @@ public:
         std::vector<double> v; for (double* p : pvec) v.push_back(*p);
         if (v != last_) {   // The normal at the nearest point. The solver asks for many derivatives with the same values.
             last_ = v; SplineCurve c(make(v)); ok_ = c.ok();
-            if (ok_) { u_ = known_ ? c.nearestFrom({v[0], v[1]}, u_) : c.nearest({v[0], v[1]}, true); known_ = true; V2 d = c.d1(u_); double k = std::hypot(d.x, d.y); ok_ = k > 1e-12; n_ = {-d.y / k, d.x / k}; }
+            if (ok_) { if (!known_) { start_ = c.nearest({v[0], v[1]}, true); known_ = true; } u_ = c.nearestFrom({v[0], v[1]}, start_); V2 d = c.d1(u_); double k = std::hypot(d.x, d.y); ok_ = k > 1e-12; n_ = {-d.y / k, d.x / k}; }
         }
         if (!ok_) { if (err) *err = 1; if (grad) *grad = 0; return; }
         if (err) *err = value(v);
@@ -75,7 +75,11 @@ public:
     }
 private:
     Geometry g_; int out_[2] = {0, 0};
-    std::vector<double> last_; double u_ = 0; V2 n_; bool ok_ = false, known_ = false;
+    std::vector<double> last_; double u_ = 0; V2 n_;
+    // Each search starts at the same parameter. Thus the error depends only on the positions. If a search started at the last result,
+    // the solver could get two errors for one position. Then GCS::lineSearch made its step smaller without an end, and the app stopped.
+    double start_ = 0;
+    bool ok_ = false, known_ = false;
     Geometry make(const std::vector<double>& v) const {
         Geometry g = g_; std::vector<V2> q; for (size_t i = 0; i < g.pts.size(); ++i) q.push_back({v[2 + 2 * i], v[3 + 2 * i]});
         movePoints(g, q);
@@ -785,7 +789,7 @@ namespace vrcad {
 int Sketch::addEllipse(V2 c, V2 a, double b) { return dist(c, a) < 1e-6 || std::fabs(b) < 1e-6 ? 0 : put(*this, Geo::Ellipse, {c.x, c.y, a.x, a.y, b}); }
 int Sketch::addSpline(const std::vector<V2>& pts) {
     std::vector<V2> q;
-    for (V2 p : pts) if (q.empty() || dist(q.back(), p) > 1e-6) q.push_back(p);
+    for (V2 p : pts) if (q.empty() || dist(q.back(), p) > 1e-3) q.push_back(p);
     if (q.size() < 2) return 0;
     int id = put(*this, Geo::Spline, {}); geos.back().pts = q; return id;
 }
