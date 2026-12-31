@@ -59,6 +59,10 @@ func _ready() -> void:
 		get_tree().root.add_child.call_deferred(_atlas)
 	(get_node("Icons") as MeshInstance3D).material_override.albedo_texture = _atlas.get_texture()
 
+const ABC: Array[String] = ["a", "b", "c"]
+# The two triangles of an icon, and their positions in the icon picture.
+static var _quad := PackedVector3Array([Vector3(-1, 1, 0), Vector3(1, 1, 0), Vector3(1, -1, 0), Vector3(-1, 1, 0), Vector3(1, -1, 0), Vector3(-1, -1, 0)])
+static var _quad_uv := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)])
 const ICONS := ["horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "point_on", "lock"]
 
 func load_sketch(sk: Dictionary) -> void:
@@ -288,8 +292,9 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = 
 		r.c.append_array(old[2])
 	_drawn = now
 	if not dimmed:
+		var some := not sel.is_empty()
 		for p in points:
-			var s := sel.has("%d:%d" % [p["geo"], p["pos"]])
+			var s := some and sel.has("%d:%d" % [p["geo"], p["pos"]])
 			r.dot(p["p"], w * (2.6 if s else 1.7), U.C_ACCENT if s else Color.WHITE)
 	else:
 		for p in points:
@@ -320,8 +325,10 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 	for k: Dictionary in (data.get("constraints", []) if on else []):
 		var id := int(k["id"])
 		var t: String = k["type"]
+		if not t in DIMS and not t in ICONS:   # No mark, for example for two points that touch.
+			continue
 		var refs: Array[Dictionary] = []
-		for f: String in ["a", "b", "c"]:
+		for f: String in ABC:
 			if k.get(f) is Dictionary and int(k[f].get("geo", 0)) != 0:
 				refs.append(k[f])
 		if refs.is_empty():
@@ -354,16 +361,15 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 			continue
 		for f in refs.slice(0, 1 if t in ["tangent", "symmetric", "point_on"] else 2):
 			var p := middle_of(f)
-			var key := "%d:%d" % [int(p.x / (w * 10)), int(p.y / (w * 10))]
+			var key := Vector2i(int(p.x / (w * 10)), int(p.y / (w * 10)))
 			stack[key] = stack.get(key, 0) + 1
 			p += Vector2(-3.0 + 15.0 * float(stack[key]), 12.0) * w
 			var h := w * 7.5
 			var u0 := Vector2(n % COLS, floori(float(n) / COLS)) / Vector2(COLS, 2)
 			var d := Vector2(1.0 / COLS, 0.5)
-			for q: Vector2 in [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-				icons.append(Vector3(p.x + q.x * h, p.y + q.y * h, 0))
-				uv.append(u0 + Vector2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5) * d)
-				col.append(c)
+			icons.append_array(Transform3D(Basis.from_scale(Vector3(h, h, 1)), Vector3(p.x, p.y, 0)) * _quad)   # One call for the 6 corners.
+			uv.append_array(Transform2D(0.0, d, 0.0, u0) * _quad_uv)
+			col.append_array(PackedColorArray([c, c, c, c, c, c]))
 			tags.append({"id": id, "type": t, "p": p, "text": Actions.label(t)})
 	for i in range(used, _labels.size()):
 		_labels[i].visible = false
