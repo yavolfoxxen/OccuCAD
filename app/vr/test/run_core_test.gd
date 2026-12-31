@@ -588,7 +588,7 @@ func run() -> void:
 	await solid("a box at the start of the path")
 	ui.part.sel.clear()
 	ui.action("path3d")
-	ui.part.source = int(cube["feature"])
+	ui.part.sources = [int(cube["feature"])] as Array[int]
 	ui.view.fit(Vector3(0, 60, 0), 200.0, ui.head)
 	ui.view.finish()
 	frames(2)
@@ -1744,7 +1744,7 @@ func pattern_axes() -> void:
 	ui._shown = hole
 	ui._show_table("feature")
 	press_item(ui.table, "copy:polar3d")
-	check(ui.part.tool == "polar3d" and ui.part.source == hole, "a round pattern of the hole")
+	check(ui.part.tool == "polar3d" and ui.part.sources == ([hole] as Array[int]), "a round pattern of the hole")
 	aim3(Vector3(30, 20, 10))
 	check(ui.part.hover != null and ui.part.hover["kind"] in ["edge", "face"], "the round edge is the axis: %s" % [ui.part.hover])
 	await shot("pattern_axis")
@@ -1777,6 +1777,39 @@ func pattern_axes() -> void:
 		ui.keypad.key("ok")
 	await solid("line pattern along an edge")
 	check(absf(volume() - 16000.0) < 1.0 and is_equal_approx(ui.part.bounds().size.x, 50.0), "a copy along the edge: %s" % ui.part.bounds())
+	# Issue 192: the user points to the faces of a boss and its hole, and copies both.
+	ui.exec({"cmd": "new"})
+	for c: Dictionary in [{"x": "60", "y": "60", "z": "5", "at": [0, 0, 0], "op": "new"}, {"x": "10", "y": "10", "z": "10", "at": [-20, 0, 0], "op": "add"}, {"x": "4", "y": "4", "z": "20", "at": [-20, 0, -5], "op": "cut"}]:
+		c.merge({"cmd": "feature.add", "type": "box"})
+		ui.exec(c)
+	await solid("a plate with a boss and a hole")
+	var three: Array = st()["features"].map(func(f: Dictionary) -> int: return int(f["id"]))
+	var plate_id: int = three[0]
+	var face_of := func(id: int) -> Dictionary: return {"kind": "face", "body": plate_id, "n": ui.part._faces_of(id)[0][1], "p": Vector3.ZERO}
+	ui.part.sel.assign([face_of.call(three[2])])
+	check(ui.part.suggestions().has("copy_feature") and ui.part.suggestions().size() <= 7, "the hand panel can copy the feature: %s" % [ui.part.suggestions()])
+	ui.action("linear3d")
+	check(ui.table.visible and ui._table_kind == "message" and ui.part.tool == "select", "the app asks what to copy")
+	press_item(ui.table, "answer:1")
+	check(ui.part.tool == "linear3d" and ui.part.sources.is_empty() and ui.part.data.get("body") == plate_id, "the full solid")
+	ui.action("select")
+	var was_volume := volume()
+	ui.part.sel.assign([face_of.call(three[2]), face_of.call(three[1])])
+	ui.action("copy_feature")
+	await shot("copy_feature")
+	press_item(ui.table, "answer:2")
+	check(ui.part.tool == "linear3d" and ui.part.sources.size() == 2 and ui.part.want() == "axis", "two features for one pattern: %s" % [ui.part.sources])
+	ui.part._take({"kind": "axis", "axis": "X"})
+	for v: String in ["3", "20"]:
+		ui.keypad.text = v
+		ui.keypad.key("ok")
+	await solid("two features, three times")
+	check(absf(volume() - was_volume - 2.0 * (500.0 - 160.0)) < 1.0, "each copy has its hole: %f" % (volume() - was_volume))
+	ui._shown = int(st()["features"][-1]["id"])
+	ui._show_table("feature")
+	await shot("pattern_table")
+	check(ui.table.items.any(func(i: Dictionary) -> bool: return str(i.get("text", "")) == "Box 2, Box 3"), "the table tells what the pattern copies")
+	ui.table.visible = false
 	# A main axis is still available, and the last element of the selection is the axis.
 	ui.action("polar3d")
 	aim3(Vector3(0, 0, ui.part._axis_length() * 0.7))

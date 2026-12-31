@@ -492,7 +492,7 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "smooth_edges", "all_edges"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges"]):
 				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body"]:
 					_last["part"] = id
 				part.action(id)
@@ -881,6 +881,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if _shown != int(state["features"][-1]["id"]) or int(state.get("marker", 0)) != 0:
 				var here := int(state.get("marker", 0)) == _shown
 				rows.append([{"text": "Later features", "w": 0.5}, {"id": "mark_end" if here else "mark_here", "text": "Hidden" if here else "Hide", "w": 0.5}])
+			if f.get("type") in ["mirror", "polar", "linear", "path_pattern"]:
+				var from: Array = f.get("sources", [f["source"]] if int(f.get("source", 0)) != 0 else [])
+				rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(_feature(int(i)).get("name", "")))), "w": 0.5}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
 			if f.get("type") == "thread":
@@ -888,7 +891,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
 			if PartEditor.EDITS.has(f.get("type")):
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
-			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform"]:
+			if PartEditor.can_copy(f):
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
 		"screws":
@@ -1554,10 +1557,7 @@ func _on_table(id: String) -> void:
 			table.visible = false
 			part.change_elements(_shown)
 		"copy":
-			var from := _shown
-			table.visible = false
-			action(a)
-			part.source = from
+			part.copy(a, [_shown] as Array[int])
 		"edit":
 			table.visible = false
 			exec({"cmd": "sketch.open", "sketch": int(a)})

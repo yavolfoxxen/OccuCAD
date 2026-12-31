@@ -23,6 +23,7 @@ const STEPS := {
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 }
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
+const COPIES := ["mirror3d", "polar3d", "linear3d", "path3d"]
 const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces"}
 const HOW := {
 	"sketch": "Select a closed sketch.", "sketch2": "Select the second sketch.", "path": "Select the sketch of the path.",
@@ -92,7 +93,8 @@ var spoken := ""             # Size from a voice command, such as "extrude ten".
 var spoken2 := ""            # Second spoken size.
 var op := "new"              # Add, cut or new solid.
 var head := 0                # Type of hole.
-var source := 0              # Feature to copy with a mirror or a pattern. 0: the full solid.
+var sources: Array[int] = []  # Features to copy with a mirror or a pattern. Empty: the full solid.
+var _chosen := false          # The user already selected what the next pattern copies.
 var handle := PullHandle.new()   # The arrow on a finished feature.
 var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
@@ -318,9 +320,69 @@ func action(t: String) -> void:
 			else:
 				ui.toast("Select a sketch or a face of the feature first.", true)
 			return
+		"copy_feature":
+			var l := _copied()
+			if l.is_empty():
+				ui.toast("Select a face of a feature that adds or cuts material first.", true)
+				return
+			ui.message("Copy: %s" % _names(l), "Select how to copy %s." % ("the feature" if l.size() == 1 else "the features"),
+				COPIES.map(func(c: String) -> Array: return [Actions.label(c), copy.bind(c, l)]))
+			return
+	if t in COPIES and not _chosen:
+		var l := _copied()
+		if not l.is_empty() and _more_than(l):
+			var full := {"body": int(sel[-1]["body"])}
+			ui.message(Actions.label(t), "What do you want to copy? The selected %s: %s." % ["feature is" if l.size() == 1 else "features are", _names(l)],
+				[["This feature" if l.size() == 1 else "These features", copy.bind(t, l), Color("20734a")],
+				["Full solid", func() -> void:
+					ui.table.visible = false
+					sources.clear()
+					_begin(t, full)], ["Cancel", func() -> void: ui.table.visible = false]])
+			return
+	if not _chosen:
+		sources.clear()
+	_begin(t)
+
+## Starts a mirror or a pattern of these features.
+func copy(t: String, l: Array[int]) -> void:
+	ui.table.visible = false
+	sources = l.duplicate()
+	_chosen = true
+	ui.action(t)
+	_chosen = false
+
+## The features of the selected faces that a pattern can copy.
+func _copied() -> Array[int]:
+	var out: Array[int] = []
+	if tool != "select":
+		return out
+	for s: Dictionary in sel:
+		var id := _made(s) if s["kind"] == "face" else 0
+		if id != 0 and not id in out and can_copy(ui._feature(id)):
+			out.append(id)
+	return out
+
+static func can_copy(f: Dictionary) -> bool:
+	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform"]
+
+## The feature that made a face or an edge, or 0.
+func _made(s: Dictionary) -> int:
+	if not s.has("feature"):
+		s["feature"] = int(ui.cad.exec({"cmd": s["kind"] + "_info", "body": s["body"], s["kind"]: s["n"]}).get("feature", 0))
+	return s["feature"]
+
+func _names(l: Array[int]) -> String:
+	return ", ".join(l.map(func(id: int) -> String: return str(ui._feature(id).get("name", ""))))
+
+## True if the part has other features. Without them, the features are the same as the full solid.
+func _more_than(l: Array[int]) -> bool:
+	return ui.state.get("features", []).any(func(f: Dictionary) -> bool: return f.get("type") != "sketch" and not int(f["id"]) in l)
+
+## start: values that are known before the first step.
+func _begin(t: String, start := {}) -> void:
 	tool = t
 	step = 0
-	data = {}
+	data = start.duplicate()
 	side = 0
 	op = "add" if t in ["pad", "revolve", "sweep", "loft", "helix"] and not bodies.is_empty() else "new"
 	picks.clear()
@@ -339,12 +401,14 @@ func action(t: String) -> void:
 			next()
 	elif first == "plane":
 		for s in _group():
+			if not sources.is_empty() and _made(s) in sources:   # A feature is not its own mirror plane.
+				continue
 			if s["kind"] == "face" and (tool != "mirror3d" or _is_flat(s["body"], s["n"])):
 				_take(s)
 				break
 	elif first == "axis":
 		for s in _group():
-			if _has_axis(s):
+			if _has_axis(s) and (sources.is_empty() or not _made(s) in sources):
 				_take(s)
 				break
 	sel.clear()
@@ -367,6 +431,8 @@ func can(t: String) -> bool:
 			return _selected_sketch() != 0 or selected_feature() != 0
 		"edit_feature", "hide_feature":
 			return selected_feature() != 0
+		"copy_feature":
+			return not _copied().is_empty()
 		"edit_edges", "edit_faces":
 			return selected_feature() != 0 and EDITS.get(ui._feature(selected_feature()).get("type")) == t
 		"smooth_edges":
@@ -392,12 +458,15 @@ func suggestions() -> Array[String]:
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
-		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sketch", "hide_feature", "delete"])
+		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sketch", "copy_feature", "hide_feature", "delete"])
+	elif sel.size() > 1:
+		out.append("copy_feature")
 	if not measured().is_empty():
 		out.append("make_variable")
 	out = out.filter(func(t: String) -> bool: return can(t))
-	if out.size() > 7:   # The panel has 7 places. The wheel also has this tool.
-		out.erase("shell")
+	for t: String in ["shell", "hole", "make_variable"]:   # The panel has 7 places. The wheel or the voice also has these tools.
+		if out.size() > 7:
+			out.erase(t)
 	return out
 
 ## The feature that made the selected face or edge, or 0.
@@ -443,7 +512,7 @@ func select_sketch(id: int) -> void:
 
 func cancel() -> void:
 	var stop: bool = changing() and int(ui.state.get("show_before", 0)) != 0
-	source = 0
+	sources.clear()
 	spoken = ""
 	spoken2 = ""
 	tool = "select"
@@ -655,7 +724,7 @@ func _finish() -> void:
 	var t := tool
 	var d := data
 	var one := side
-	var from := source
+	var from := sources.duplicate()
 	var back_side := length < 0.0
 	var op_ := op
 	var on := int(d.get("on", 0))
@@ -716,7 +785,10 @@ func _finish() -> void:
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
 		"mirror3d", "polar3d", "linear3d", "path3d":   # Without "step", the copies divide the full path.
 			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear", "path3d": "path_pattern"}[t]
-			d["source"] = from
+			if from.size() > 1:
+				d["sources"] = from
+			else:
+				d["source"] = from[0] if from.size() == 1 else 0
 		"move_solid":
 			d["type"] = "transform"
 			var by: Vector3 = d["to"] - d["from"]
@@ -1711,8 +1783,8 @@ func _highlight() -> void:
 		list.append([data["body"], 0, Color(U.C_ACCENT, 0.4)])
 	if hover != null and hover["kind"] in ["face", "body"]:
 		list.append([hover["body"], hover.get("n", 0), Color(1, 1, 1, 0.3)])
-	if marked != 0:
-		for f: Array in _faces_of(marked):
+	for id: int in ([marked] if marked != 0 else []) + (sources if tool in COPIES else []):
+		for f: Array in _faces_of(id):
 			list.append([f[0], f[1], Color(U.C_SNAP, 0.35)])
 	var key := str(list)
 	if key == _face_key:
