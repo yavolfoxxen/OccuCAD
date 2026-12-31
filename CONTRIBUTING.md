@@ -39,7 +39,7 @@ The documentation owner writes the user guide, compares all documents with the c
 | Spoken words or voice functions | `app/voice/README.md` and `docs/USER_GUIDE.md` |
 | Build step or version of a tool | `docs/BUILD.md` |
 | Decision or known limit | `docs/DESIGN.md` |
-| Library, model, font or icon | `docs/research/SOURCE_PROJECTS.md` |
+| Library, model, font or icon | `docs/research/SOURCE_PROJECTS.md`, and the "About" text in `docs/research/LICENSE_RULES.md` and `app/vr/help_panel.gd` |
 
 ## Text style
 
