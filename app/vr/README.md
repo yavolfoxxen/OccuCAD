@@ -40,6 +40,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Optional number pad.** `ui.offer()` opens the pad at the side after a shape. It does not stop the other tools, and the next pull of the trigger closes it. `ui.ask()` opens a pad that stops the other tools. A spoken variable also uses an optional pad, so the user can examine it.
+- **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A solid that cuts from a top face moves down by its height, because the core always makes it in the direction of +Z.
 - **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
@@ -49,6 +50,10 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Magnifier.** `magnifier.gd` draws the meshes of the model again. The shader makes them larger around the pointer and keeps only a round field. It uses no second camera, so each eye gets the correct picture. While it is on, the headset draws the model two times.
 - **Files.** The Files panel saves `.vrcad`, `.stl`, `.step` and `.3mf` files in `files_dir`. `main.gd` sets this folder on the headset.
 - **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. After Undo of "open" or "new part", the name is not certain (`_sure`), and the app asks before it replaces a file. `message()` shows a text with buttons.
+- **List of files.** `_files()` in `vr_root.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
+- **View cube.** `view_cube.gd` has the functions `hit`, `point` and `press`, the same as a panel. `turn_for()` calculates the direction of the model.
+- **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` asks the core one time for each face, and keeps the result until the solid changes.
+- **Variable from the number pad.** `unknown()` in `keypad.gd` finds names that do not exist. `keep()` and `open_again()` let a second question use the same pad.
 - **Voice.** The user holds the trigger of the second hand. "Speak now." comes when the microphone is ready, and a bar shows the volume. If voice does not work, the user sees the reason. A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`. Longer phrases are more reliable than short words.
 
 ## Files
@@ -66,6 +71,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `pull_handle.gd` | The arrow on a finished feature. It sends the next size only when the solid of the last size is ready. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
 | `section.gd`, `magnifier.gd` | Section view and magnifier |
+| `view_cube.gd` | Small cube for the standard views |
+| `picture.gd` | Picture of a part for the Files panel |
 | `shaders.gd` | Shader code for the section view and the magnifier |
 | `util.gd` | Geometry and line drawing |
 

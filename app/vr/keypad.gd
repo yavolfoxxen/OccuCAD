@@ -2,6 +2,11 @@
 # The number pad and the letter pad. It gives a text to the function that opened it.
 extends "panel.gd"
 
+## The user wants a variable. name_ is an unknown name in the text, or "" to give a name to the value.
+signal wants_variable(name_: String)
+
+const KNOWN := ["sin", "cos", "tan", "sqrt", "abs", "pi", "mm", "cm", "m", "in", "deg"]
+
 var text := ""
 var title := ""
 var letters := false           # Letter pad.
@@ -75,6 +80,9 @@ func key(id: String) -> void:
 			text = ""
 		"more":
 			_first = _first + 3 if _first + 3 < variables.size() else 0
+		"make":
+			wants_variable.emit("" if _ok else unknown()[0])
+			return
 		"mode":
 			letters = not letters
 		_:
@@ -82,6 +90,32 @@ func key(id: String) -> void:
 				enter(id.substr(2))
 				return
 	_layout()
+
+## Everything that is necessary to open this pad again.
+func keep() -> Dictionary:
+	var d := {"transform": global_transform}
+	for k: String in ["title", "text", "unit", "name_mode", "letters", "optional", "confirm", "_done", "_cancel"]:
+		d[k] = get(k)
+	return d
+
+func open_again(d: Dictionary) -> void:
+	for k: String in d:
+		if k != "transform":
+			set(k, d[k])
+	global_transform = d["transform"]
+	fresh = false
+	visible = true
+	hover = -1
+	_layout()
+
+## Names in the text that are not variables, functions or units.
+func unknown() -> PackedStringArray:
+	var out := PackedStringArray()
+	var used := variables.map(func(v: Dictionary) -> String: return v["name"])
+	for m in RegEx.create_from_string("(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*").search_all(text):
+		if not used.has(m.get_string()) and not KNOWN.has(m.get_string()):
+			out.append(m.get_string())
+	return out
 
 func cancel() -> void:
 	visible = false
@@ -98,6 +132,12 @@ func _layout() -> void:
 	items.append({"rect": Rect2(24, 14, w - 48, 38), "text": title, "size": 26, "col": U.C_DIM, "align": 0})
 	items.append({"rect": Rect2(20, 56, w - 40, 68), "text": text + ("" if fresh else "|"), "size": 42, "bg": Color("31507a") if fresh else Color("0c1118"), "align": 0})
 	items.append({"rect": Rect2(24, 128, w - 48, 34), "text": _info, "size": 24, "col": U.C_DIM if _ok else U.C_BAD, "align": 0})
+	if not name_mode and not confirm:
+		var u := unknown()
+		var number := _ok and text.strip_edges() != "" and RegEx.create_from_string("[A-Za-z_]").search(text) == null
+		if number or not u.is_empty():
+			items[-1]["rect"] = Rect2(24, 128, w - 298, 34)
+			_key(w - 262, 126, 242, 40, "make", "Name this value" if number else "Make \"%s\"" % u[0], Color("3b3163"), 24)
 	var y := 172.0
 	if letters:
 		for row: String in ["1234567890", "qwertyuiop", "asdfghjkl_", "zxcvbnm"]:

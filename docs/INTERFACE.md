@@ -121,12 +121,17 @@ Kinds for `sketch.add` and the points that they use:
 | `arc3` | start, point on the arc, end |
 | `arc_center` | center, start, end (counterclockwise) |
 | `spline` | two points or more |
+| `ellipse` | center, end of the first axis, end of the second axis. Only the distance of the third point from the first axis is important. As an alternative to the third point, `radius` gives half of the second axis. |
 | `polygon` | center, corner. `sides` gives the number of sides. |
 | `slot` | center 1, center 2. `radius` gives half of the width. |
 
 Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular).
 
 Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`.
+
+A spline accepts `tangent` only at its start or end (positions 1 and 2). The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
+
+An ellipse has three points: 1 is the end of the first axis, 2 is the end of the second axis, 3 is the center. To give it a size, use `distance` between 3 and 1, or 3 and 2. Each axis can be the long one. An ellipse accepts `point_on`, `tangent` (a line, or the end of a curve) and `equal` (two ellipses). `sketch.trim` can remove a full ellipse, but not a part of it.
 
 Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quadrant, 16 intersection, 32 tangent, 64 perpendicular, 128 on curve, 256 grid.
 
@@ -163,7 +168,17 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 
 All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
-If you do not give `body`, the core uses the last body.
+
+**The solid that changes.** For a feature with a sketch, `body` is optional. If you do not give it, the core selects the solid:
+
+1. The solid of the face, if the sketch is on a face.
+2. If not, the solid that the shape touches. If the shape touches more than one, the feature shows an error, and nothing changes. Then send `feature.edit` with `body`.
+3. A pad that touches no solid becomes a part of the last solid.
+
+The core keeps this selection while the shape touches that solid.
+For all other features, the core uses the last body if there is no `body`. It then keeps this body, also after a move in the history.
+The state gives the body that the core selected in `body`.
+A cut that removes no material shows an error.
 
 **Up to a face.** `to_face` is the number of a flat face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`.
 
@@ -184,7 +199,7 @@ If you do not give `body`, the core uses the last body.
       "dof": int,                            # 0 = fully constrained
       "closed": bool,                        # The sketch can make a solid. During a `live` drag, this is the value from before the drag.
       "conflicts": [int], "redundant": [int],
-      "geos": [{"id", "type": "point|line|circle|arc|spline", "construction", "free",   # free: the geometry can move
+      "geos": [{"id", "type": "point|line|circle|arc|spline|ellipse", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc
                 "line": PackedVector2Array,   # polyline for display
                 "points": [{"pos": int, "p": [x,y]}]}],

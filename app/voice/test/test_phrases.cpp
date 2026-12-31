@@ -41,6 +41,19 @@ int main() {
         {"new variable gap is one point five", "var.set,gap,1.5"}, {"bolt count two equals four", "var.set,boltCount2,4"},
         {"make a point", "point,,"}, {"hello", "?"}, {"set width to", "?"}};
     for (const auto& t : c) { Command x; same(t[0], wordsToCommand(t[0], v, k, x) ? x.id + "," + x.name + "," + x.expr : "?", t[1]); }
+    const Commands t2 = {{"box", "rect"}, {"slot", "slot"}, {"cylinder", "cylinder"}, {"sphere", "sphere"}, {"circle", "circle"}, {"offset", "offset"}, {"center box", "rect_center"}};
+    const std::vector<std::string> v2 = {"width", "height", "radius"};
+    const char* d[][2] = {{"box forty by twenty", "rect|40|20"}, {"draw a box forty by twenty millimeters", "rect|40|20 mm"},
+        {"center box ten and a half by width divided by two", "rect_center|10.5|width / 2"}, {"box width by height", "rect|width|height"},
+        {"box ten", "rect|10|"}, {"box width ten height five", "rect|10|5"}, {"box height five and width ten", "rect|10|5"},
+        {"box length ten width five", "rect|10|5"}, {"slot thirty by eight", "slot|30|8"}, {"slot length thirty width eight", "slot|30|8"},
+        {"cylinder radius ten height thirty", "cylinder|10|30"}, {"cylinder height thirty radius ten", "cylinder|10|30"},
+        {"cylinder diameter twenty height thirty", "cylinder|20 / 2|30"}, {"cylinder diameter width plus one height two", "cylinder|(width + 1) / 2|2"},
+        {"cylinder radius", "cylinder|radius|"}, {"cylinder ten by thirty", "cylinder|10|30"}, {"circle radius ten", "circle|10 * 2|"},
+        {"circle diameter ten", "circle|10|"}, {"sphere diameter ten", "sphere|10 / 2|"}, {"offset three", "offset|3|"},
+        {"offset three by four", "?"}, {"circle three by four", "?"}, {"box forty by", "?"}, {"box by forty", "?"}, {"box height five", "?"},
+        {"box one by two by three", "?"}};
+    for (const auto& t : d) { Command x; same(t[0], wordsToCommand(t[0], v2, t2, x) ? x.id + "|" + x.expr + "|" + x.expr2 : "?", t[1]); }
     const char* h[][2] = {{"set antenna to for", "antenna,4"}, {"new variable gizmo is width over too", "gizmo,width / 2"},
         {"variable table equals one hundred", "table,100"}, {"set the bolt count two to three", "boltCount2,3"},
         {"set to three", "?"}, {"please go to three", "?"}, {"set antenna to hello", "?"}, {"set", "?"}, {"", "?"}};
