@@ -15,6 +15,7 @@ uniform sampler2D image : source_color, hint_default_white, filter_linear;
 uniform vec4 lens;
 uniform vec3 axis;
 uniform float grow = 1.0;
+uniform vec3 inside : source_color = vec3(0.88, 0.61, 0.38);   // The cut surface
 varying vec3 world;
 varying vec3 shown;
 
@@ -57,7 +58,7 @@ void fragment() {
 		DEPTH = FAR + (FRAGCOORD.z - FAR) * 1.0015;
 		ALBEDO = vec3(0.0);
 		SPECULAR = 0.0;
-		EMISSION = vec3(0.75, 0.33, 0.12);
+		EMISSION = inside;
 	}
 #else
 	vec4 c = color * COLOR * texture(image, UV);
