@@ -61,7 +61,7 @@ public:
         std::vector<double> v; for (double* p : pvec) v.push_back(*p);
         if (v != last_) {   // The normal at the nearest point. The solver asks for many derivatives with the same values.
             last_ = v; SplineCurve c(make(v)); ok_ = c.ok();
-            if (ok_) { u_ = known_ ? c.nearestFrom({v[0], v[1]}, u_) : c.nearest({v[0], v[1]}, true); known_ = true; V2 d = c.d1(u_); double k = std::hypot(d.x, d.y); ok_ = k > 1e-12; n_ = {-d.y / k, d.x / k}; }
+            if (ok_) { if (!known_) { start_ = c.nearest({v[0], v[1]}, true); known_ = true; } u_ = c.nearestFrom({v[0], v[1]}, start_); V2 d = c.d1(u_); double k = std::hypot(d.x, d.y); ok_ = k > 1e-12; n_ = {-d.y / k, d.x / k}; }
         }
         if (!ok_) { if (err) *err = 1; if (grad) *grad = 0; return; }
         if (err) *err = value(v);
@@ -75,7 +75,11 @@ public:
     }
 private:
     Geometry g_; int out_[2] = {0, 0};
-    std::vector<double> last_; double u_ = 0; V2 n_; bool ok_ = false, known_ = false;
+    std::vector<double> last_; double u_ = 0; V2 n_;
+    // Each search starts at the same parameter. Thus the error depends only on the positions. If a search started at the last result,
+    // the solver could get two errors for one position. Then GCS::lineSearch made its step smaller without an end, and the app stopped.
+    double start_ = 0;
+    bool ok_ = false, known_ = false;
     Geometry make(const std::vector<double>& v) const {
         Geometry g = g_; std::vector<V2> q; for (size_t i = 0; i < g.pts.size(); ++i) q.push_back({v[2 + 2 * i], v[3 + 2 * i]});
         movePoints(g, q);
@@ -785,7 +789,7 @@ namespace vrcad {
 int Sketch::addEllipse(V2 c, V2 a, double b) { return dist(c, a) < 1e-6 || std::fabs(b) < 1e-6 ? 0 : put(*this, Geo::Ellipse, {c.x, c.y, a.x, a.y, b}); }
 int Sketch::addSpline(const std::vector<V2>& pts) {
     std::vector<V2> q;
-    for (V2 p : pts) if (q.empty() || dist(q.back(), p) > 1e-6) q.push_back(p);
+    for (V2 p : pts) if (q.empty() || dist(q.back(), p) > 1e-3) q.push_back(p);
     if (q.size() < 2) return 0;
     int id = put(*this, Geo::Spline, {}); geos.back().pts = q; return id;
 }
@@ -817,7 +821,7 @@ std::vector<int> Sketch::addSlot(V2 a, V2 b, double r) {
 }
 int Sketch::addFillet(int ia, int ib, double r) {
     Geometry *a = geo(ia), *b = geo(ib);
-    if (!a || !b || ia == ib || a->type != Geo::Line || b->type != Geo::Line || r < 1e-6) return 0;
+    if (!a || !b || ia == ib || a->type != Geo::Line || b->type != Geo::Line || r < 1e-6 || !a->outline.empty() || !b->outline.empty()) return 0;
     int ea = 0, eb = 0;
     for (int i : {Start, End}) for (int j : {Start, End}) if (dist(a->at(i), b->at(j)) < 1e-5) { ea = i; eb = j; }
     if (!ea) return 0;
@@ -905,6 +909,7 @@ bool Sketch::trim(int id, V2 p) {
     const Geometry* g = geo(id);
     if (!g || g->type == Geo::Point) return false;
     const Geometry o = *g;
+    if (!o.outline.empty()) return removeGeo(id);   // Trim removes the full text.
     if (o.type == Geo::Spline) return trimSpline(o, p);
     if (o.type == Geo::Ellipse) {   // An arc of an ellipse is not available.
         std::vector<V2> x; for (auto& k : geos) if (k.id != id && !k.construction) intersect(o, k, x);
@@ -999,7 +1004,7 @@ std::vector<int> Sketch::mirror(const std::vector<int>& ids, Ref axis) {
         auto sym = [&](int a, int b) { addConstraint(Con::Symmetric, {id, a}, {n.id, b}, axis); };
         switch (n.type) {
             case Geo::Point: { V2 q = m(g->at(Start)); n.v[0] = q.x; n.v[1] = q.y; sym(Start, Start); break; }
-            case Geo::Line: { V2 q = m(g->at(Start)), r = m(g->at(End)); n.v[0] = q.x; n.v[1] = q.y; n.v[2] = r.x; n.v[3] = r.y; sym(Start, Start); sym(End, End); break; }
+            case Geo::Line: { V2 q = m(g->at(Start)), r = m(g->at(End)); n.v[0] = q.x; n.v[1] = q.y; n.v[2] = r.x; n.v[3] = r.y; sym(Start, Start); sym(End, End); for (auto& k : n.outline) for (auto& e : k) { e.p.y = -e.p.y; e.c.y = -e.c.y; } break; }
             case Geo::Circle: { V2 q = m(g->at(Center)); n.v[0] = q.x; n.v[1] = q.y; sym(Center, Center); addConstraint(Con::Equal, {id, Edge}, {n.id, Edge}); break; }
             case Geo::Ellipse: {
                 V2 q = m(g->at(Center)), r = m(g->at(Start)); n.v[0] = q.x; n.v[1] = q.y; n.v[2] = r.x; n.v[3] = r.y; n.v[4] = -g->v[4];
@@ -1059,7 +1064,7 @@ std::vector<int> Sketch::offset(const std::vector<int>& ids, double d) {
     // Puts the curves in the order of a chain. Then moves each curve and connects the moved curves again.
     struct Item { Geometry g; bool rev; };
     std::vector<Geometry> todo;
-    for (int id : ids) if (auto* g = geo(id); g && g->type != Geo::Point && g->type != Geo::Spline && g->type != Geo::Ellipse) todo.push_back(*g);
+    for (int id : ids) if (auto* g = geo(id); g && g->type != Geo::Point && g->type != Geo::Spline && g->type != Geo::Ellipse && g->outline.empty()) todo.push_back(*g);
     std::vector<int> out;
     if (std::fabs(d) < 1e-9) return out;
     for (size_t i = 0; i < todo.size();) {

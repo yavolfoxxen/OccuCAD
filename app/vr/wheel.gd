@@ -56,6 +56,21 @@ func close() -> void:
 static func sector_of(v: Vector2, n: int) -> int:
 	return posmod(roundi(atan2(v.x, v.y) / TAU * n), n)
 
+## The item in this direction. An empty place gives the nearest item.
+func item_at(v: Vector2) -> int:
+	var n := tree.size()
+	var s := sector_of(v, n)
+	if tree[s] is Array or tree[s] != "":
+		return s
+	var best := s
+	var near := INF
+	for i in n:
+		var d := absf(angle_difference(atan2(v.x, v.y), TAU * i / n))
+		if (tree[i] is Array or tree[i] != "") and d < near:
+			near = d
+			best = i
+	return best
+
 ## Call in each frame while the wheel is open. Gives true if the active item changed.
 func move(hand: Vector3, stick: Vector2, dt: float) -> bool:
 	var l := global_basis.inverse() * (hand - _start)
@@ -63,9 +78,9 @@ func move(hand: Vector3, stick: Vector2, dt: float) -> bool:
 	var s := -1
 	var use_stick := stick.length() > 0.6
 	if use_stick:
-		s = sector_of(stick, tree.size())
+		s = item_at(stick)
 	elif v.length() > DEAD:
-		s = sector_of(v, tree.size())
+		s = item_at(v)
 	var changed := s != sector
 	_dwell = 0.0 if changed else _dwell + dt
 	sector = s
@@ -119,6 +134,8 @@ func _paint(c: Control) -> void:
 		for k in 13:
 			p.append(o + Vector2.from_angle(a + h - 2 * h * k / 12) * R_IN)
 		var it: Variant = tree[i]
+		if it is String and it == "":
+			continue
 		var ok: bool = it is Array or not enabled.is_valid() or enabled.call(it)
 		var active := i == sector
 		c.draw_colored_polygon(p, U.C_ACCENT if active and ok else U.C_PANEL)

@@ -64,10 +64,10 @@ Sketch commands are immediate.
 Geometry -1 is the X axis. Its start is the origin. Geometry -2 is the Y axis.
 
 `expr` is a text such as `"12.5"`, `"width/2 + 3 mm"`, `"1 in"` or `"30"`. It can use variables.
-The units are `mm`, `cm`, `m`, `in` and `deg`. Put a unit only after a number. The functions are `sin`, `cos`, `tan` (degrees), `sqrt` and `abs`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
+The units are `mm`, `cm`, `m`, `in` and `deg`. Put a unit only after a number or a fraction: `3/8 in` is 9.525, and `1 1/2 in` is 38.1. A variable cannot have the name of a function or a constant. The functions are `sin`, `cos`, `tan` (degrees), `sqrt` and `abs`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
 
 Add `"live": true` to a command that repeats while the user moves a hand. The core then keeps one undo step for the full movement.
-The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
+The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `sketch.open` and `sketch.close` are not, and they keep the Redo steps.
 
 ### Document commands
 
@@ -103,6 +103,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `sketch.polar` | `ids`, `center` (`[x, y]`), `count`, `angle` (360 if you do not give it) | `ids` |
 | `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids` |
 | `sketch.project` | `body`, `edges` or `corners` (or both), `solid` (optional) | `ids`. Copies model edges and corners into the sketch. `corners` is an Array of `[x, y, z]`. The core uses the corner of the body that is nearest to each point. A corner becomes a point. They are locked. They follow later changes of the model. |
+| `sketch.text` | `geo`, `text`, `outline` | Changes the letters of a text. The base line and its constraints stay. |
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
@@ -122,10 +123,11 @@ Kinds for `sketch.add` and the points that they use:
 | `circle3` | three points on the circle |
 | `arc3` | start, point on the arc, end |
 | `arc_center` | center, start, end (counterclockwise) |
-| `spline` | two points or more |
+| `spline` | two points or more. A point that is less than 0.001 mm from the point before it is ignored |
 | `ellipse` | center, end of the first axis, end of the second axis. Only the distance of the third point from the first axis is important. As an alternative to the third point, `radius` gives half of the second axis. |
 | `polygon` | center, corner. `sides` gives the number of sides. |
 | `slot` | center 1, center 2. `radius` gives half of the width. |
+| `text` | start and end of the base line. Also send `text` (the words) and `outline`. |
 
 Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular).
 
@@ -134,6 +136,8 @@ Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`
 A spline accepts `tangent` only at its start or end (positions 1 and 2). The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
 
 An ellipse has three points: 1 is the end of the first axis, 2 is the end of the second axis, 3 is the center. To give it a size, use `distance` between 3 and 1, or 3 and 2. Each axis can be the long one. An ellipse accepts `point_on`, `tangent` (a line, or the end of a curve) and `equal` (two ellipses). `sketch.trim` can remove a full ellipse, but not a part of it.
+
+A text is a construction line, the base line, with closed outlines. The core has no fonts: the interface sends the shape of the letters. `outline` is an Array of contours. A contour is an Array of pieces. The first piece is the start point `[x, y]`. Each subsequent piece is `[x, y]` for a line, or `[cx, cy, x, y]` for a quadratic curve with the control point `c`. The core closes the contour. The units come from the base line: (0, 0) is its start, (1, 0) is its end, and y goes to the left of the line. Thus all constraints of a line operate on a text. A `distance` on the base line sets its size. `sketch.trim` removes the full text. `sketch.offset` and `sketch.fillet` do not use it.
 
 Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quadrant, 16 intersection, 32 tangent, 64 perpendicular, 128 on curve, 256 grid.
 
@@ -170,10 +174,10 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `sweep` | `sketch`, `path` (a second sketch). There is an error if the path turns too tightly for the shape. |
 | `loft` | `sketch`, `sketch2` |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
-| `box` | `plane`, `x`, `y`, `z`, `at` |
-| `cylinder` | `plane`, `radius`, `height`, `at` |
+| `box` | `plane`, `x`, `y`, `z`, `at`, `down` |
+| `cylinder` | `plane`, `radius`, `height`, `at`, `down` |
 | `sphere` | `radius`, `at` |
-| `cone` | `plane`, `radius`, `radius2`, `height`, `at` |
+| `cone` | `plane`, `radius`, `radius2`, `height`, `at`, `down` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers), `radius` |
@@ -185,7 +189,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `linear` | `source`, `axis`, `count`, `step` |
 | `path_pattern` | `source`, `path` (a sketch), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
 
-All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
+All sizes are `expr` texts. `at` is `[x, y, z]` as numbers. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
@@ -200,13 +204,13 @@ All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 
 **Pattern along a path.** The source is the first copy, and `count` includes it. The path starts at the end that is nearest to the source. If the path is closed, it starts at the nearest point. `reversed` uses the other end or the other direction. Without `step`, the copies divide the full path. To remove `step`, send an empty text. If the path is too short for `count` and `step`, the feature shows an error. The copies turn with the path. With `keep_direction`, they do not turn.
 
-**The solid that changes.** For a feature with a sketch, `body` is optional. If you do not give it, the core selects the solid:
+**The solid that changes.** For all features that make a shape (also a box or a cylinder), `body` is optional. If you do not give it, the core selects the solid:
 
 1. The solid of the face, if the sketch is on a face.
 2. If not, the solid that the shape touches. If the shape touches more than one, the feature shows an error, and nothing changes. Then send `feature.edit` with `body`.
-3. A pad that touches no solid becomes a part of the last solid.
+3. A shape that adds material and touches no solid becomes a part of the last solid.
 
-The core keeps this selection while the shape touches that solid.
+The core keeps this selection while the shape touches that solid. It also makes the selection if `feature.edit` changes `op` from `new`.
 For all other features, the core uses the last body if there is no `body`. It then keeps this body, also after a move in the history.
 The state gives the body that the core selected in `body`.
 A cut that removes no material shows an error.
@@ -235,6 +239,7 @@ A cut that removes no material shows an error.
       "geos": [{"id", "type": "point|line|circle|arc|spline|ellipse", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc
                 "line": PackedVector2Array,   # polyline for display
+                "text", "outline",      # only for a text: the words, and an Array of PackedVector2Array, one closed polyline for each contour
                 "points": [{"pos": int, "p": [x,y]}]}],
       "constraints": [{"id", "type", "a", "b", "c", "expr", "value"}]
   }}

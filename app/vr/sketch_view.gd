@@ -14,6 +14,7 @@ var lines := {}          # Geometry id -> PackedVector2Array
 var boxes := {}          # Geometry id -> Rect2 around the line
 var types := {}          # Geometry id -> type
 var fixed := {}          # Geometry id -> true for geometry that cannot move
+var texts := {}          # Geometry id -> {text, lines} for a text. Its line in `lines` is the base line.
 var guides := {}         # Geometry id -> true for construction geometry
 var points: Array[Dictionary] = []   # {geo, pos, p}
 var tags: Array[Dictionary] = []     # Constraint marks: {id, type, p, text}
@@ -94,6 +95,8 @@ func load_sketch(sk: Dictionary) -> void:
 	_bounds = null
 	_ends = null
 	types.clear()
+	var was_text := texts
+	texts = {}
 	guides.clear()
 	fixed.clear()
 	points.clear()
@@ -117,7 +120,13 @@ func load_sketch(sk: Dictionary) -> void:
 			fixed[id] = true
 		if g.get("construction", false):
 			guides[id] = true
-		if was.get(id) != l:
+		if g.has("outline"):
+			var all: Array[PackedVector2Array] = []
+			for c: Variant in g["outline"]:
+				all.append(PackedVector2Array(c))
+				boxes[id] = (boxes[id] as Rect2).merge(U.box_of(all[-1]))
+			texts[id] = {"text": g.get("text", ""), "lines": all}
+		if was.get(id) != l or was_text.has(id) != texts.has(id):
 			_moved[id] = true
 		var ends: bool = g["type"] in ENDED and not guides.has(id)
 		for q: Dictionary in g.get("points", []):
@@ -141,7 +150,29 @@ static func frame(sk: Dictionary) -> Transform3D:
 
 ## Distance from p to a curve, or INF if it is more than limit.
 func distance(geo: int, p: Vector2, limit: float) -> float:
-	return U.near(lines[geo], boxes[geo], p, limit)
+	var d := U.near(lines[geo], boxes[geo], p, limit)
+	if not texts.has(geo) or not (boxes[geo] as Rect2).grow(limit).has_point(p):
+		return d
+	if _crossings(geo, p) % 2 == 1:   # In a letter
+		return 0.0
+	for l: PackedVector2Array in texts[geo]["lines"]:
+		d = minf(d, U.near(l, boxes[geo], p, limit))
+	return d
+
+## The curves that make the solid.
+func outlines(geo: int) -> Array:
+	return texts[geo]["lines"] if texts.has(geo) else [] if guides.has(geo) else [lines[geo]]
+
+## Number of curves of this element to the right of the point.
+func _crossings(geo: int, p: Vector2) -> int:
+	var n := 0
+	for l: PackedVector2Array in outlines(geo):
+		for i in range(1, l.size()):
+			var a := l[i - 1]
+			var b := l[i]
+			if (a.y > p.y) != (b.y > p.y) and p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x:
+				n += 1
+	return n
 
 func bounds() -> Rect2:
 	if _bounds == null:
@@ -253,18 +284,23 @@ func hole_points() -> PackedVector2Array:
 func inside(p: Vector2) -> bool:
 	var n := 0
 	for id: int in lines:
-		if guides.has(id):
-			continue
 		var box: Rect2 = boxes[id]
 		if p.y < box.position.y or p.y > box.end.y or p.x > box.end.x:   # The line cannot be to the right of the point.
 			continue
-		var l: PackedVector2Array = lines[id]
-		for i in range(1, l.size()):
-			var a := l[i - 1]
-			var b := l[i]
-			if (a.y > p.y) != (b.y > p.y) and p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x:
-				n += 1
+		n += _crossings(id, p)
 	return n % 2 == 1
+
+## The core can need a different value from the one that the user types. This separates the two:
+## {kind, value, pre, post}. The expression for the core is pre + value + post.
+## inner: the angle between two lines (see SketchEditor.angle_command). height: the height of the letters of a text.
+func formula(k: Dictionary) -> Dictionary:
+	var e := str(k.get("expr", ""))
+	if k["type"] == "angle" and e.begins_with(INNER):
+		return {"kind": "inner", "value": e.trim_prefix(INNER).left(-1), "pre": INNER, "post": ")"}
+	var at := e.rfind(")*")
+	if k["type"] == "distance" and at > 0 and e.begins_with("(") and k.get("a") is Dictionary and texts.has(int(k["a"].get("geo", 0))) and e.substr(at + 2).is_valid_float():
+		return {"kind": "height", "value": e.substr(1, at - 1), "pre": "(", "post": e.substr(at), "ratio": float(e.substr(at + 2))}
+	return {"kind": "", "value": e, "pre": "", "post": ""}
 
 ## w is the line width in millimetres on the plane.
 func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = false) -> void:
@@ -278,11 +314,14 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = 
 		var s := sel.has("%d:0" % id)
 		var base := Color(0.55, 0.62, 0.72, 0.8) if dimmed else U.C_FULL if fixed.has(id) else U.C_FREE
 		var c := U.C_ACCENT if s else (Color(base.r, base.g, base.b, 0.6) if guides.has(id) else base)
-		var look := [lines[id], w * (1.7 if s else 1.0), c, guides.has(id)]
+		var look := [lines[id], w * (1.7 if s else 1.0), c, guides.has(id), texts.get(id, {})]
 		var old: Array = _drawn.get(id, [])
 		if old.is_empty() or old[0] != look:   # During a drag, most curves stay the same.
 			var one := U.Ribbons.new()
 			one.path(look[0], look[1], c, 0.0, look[3])
+			if texts.has(id):
+				for l: PackedVector2Array in texts[id]["lines"]:
+					one.path(l, look[1], U.C_ACCENT if s else base)
 			old = [look, one.v, one.c]
 		now[id] = old
 		r.v.append_array(old[1])
@@ -429,11 +468,13 @@ func _place(m: Mark, stack: Dictionary) -> bool:
 
 func _dimension_text(k: Dictionary, t: String) -> String:
 	var val := float(k.get("value", 0.0))
-	var e := str(k.get("expr", ""))
-	if t == "angle" and e.begins_with(INNER):   # See SketchEditor.angle_command.
+	var form := formula(k)
+	var e: String = form["value"]
+	if form["kind"] == "inner":
 		val = 180.0 - val
-		e = e.trim_prefix(INNER).left(-1)
-	var txt := U.num(val)
+	elif form["kind"] == "height":
+		val /= form["ratio"]
+	var txt := ("H " if form["kind"] == "height" else "") + U.num(val)
 	if t == "angle":
 		txt += "\u00b0"
 	elif t == "radius":

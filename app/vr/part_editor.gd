@@ -600,9 +600,8 @@ func _finish() -> void:
 			d["op"] = op_
 			if op_ != "new" and bodies.has(on):   # The solid below the pointer.
 				d["body"] = on
-			var tall: String = {"box": "z", "cylinder": "height", "cone": "height"}.get(t, "")
-			if op_ == "cut" and top and tall != "":   # On a top face, the cut goes down into the solid.
-				d["at"][2] -= float(ui.cad.exec({"cmd": "eval", "expr": d[tall]}).get("value", 0.0))
+			if op_ == "cut" and top and t in ["box", "cylinder", "cone"]:   # On a top face, the cut goes down into the solid.
+				d["down"] = true   # A new height then changes the depth, also with a variable.
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
@@ -1015,14 +1014,14 @@ func _corners(id: int) -> PackedVector3Array:
 	return b["corners"]
 
 ## Nearest visible corner to the pointer. body: only this solid, or 0 for all solids.
-func _find_corner(o: Vector3, d: Vector3, body: int) -> Variant:
+func _find_corner(o: Vector3, d: Vector3, body: int, limit: float = 0.05) -> Variant:
 	var near: Array[Dictionary] = []
 	for id: int in bodies:
 		if (body != 0 and id != body) or bodies[id]["mesh"] == null:
 			continue
 		for p in _corners(id):
 			var a := d.angle_to(p - o)
-			if a < 0.05 and not ui.section.hides(p):
+			if a < limit and not ui.section.hides(p):
 				near.append({"kind": "corner", "body": id, "p": p, "a": a})
 	near.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["a"] < y["a"])
 	for c in near:
@@ -1049,11 +1048,14 @@ func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
 			out = {"kind": "edge", "body": id, "n": h["edge"], "p": h["point"]}
 	return out
 
-## Edge of a solid below the pointer, for the sketch editor.
+## Edge or corner of a solid below the pointer, for the sketch editor.
 func edge_at(main: Variant) -> Variant:
 	var inv: Transform3D = ui.model.global_transform.affine_inverse()
 	var o: Vector3 = inv * main.aim.origin
 	var d: Vector3 = (inv.basis * -main.aim.basis.z).normalized()
+	var corner: Variant = _find_corner(o, d, 0, 0.015)   # Near a corner, the corner has priority.
+	if corner != null:
+		return corner
 	var hit := _find_body(o, d)
 	if hit.is_empty():
 		return _find_outer_edge(o, d)

@@ -132,6 +132,13 @@ A spline goes through its points and has no jump in curvature. `core/src/spline.
 
 For the solver, an ellipse is three points: the center and one end of each axis. One constraint makes the axes perpendicular. We do not use the ellipse of planegcs, because its first axis must always be the long one. The user can thus make each axis long or short, and a circle is not a problem. `Equation` in `sketch.cpp` gives planegcs the constraints for a point on the ellipse and for a tangent.
 
+## Texts
+
+A text is a line with outlines (`Geometry::outline`). The outlines move, turn and change their size with the line. Thus the solver, the snap and the constraints need no new code for a text. The solver sees only two points.
+
+- **Letters:** the interface gets the contours from the font of Godot. The core gets lines and quadratic curves, which are the shapes in a TrueType font. The solid has the same curves, with no approximation.
+- **Holes in letters:** the core finds them in the same way as all other closed shapes in a sketch.
+
 ## Protection from data loss
 
 - `main.gd` saves the document 2 seconds after the last calculation, and also when the headset stops the app. It saves with a temporary file and then renames it.
@@ -142,6 +149,6 @@ For the solver, an ellipse is three points: the center and one end of each axis.
 
 - No test in a headset is complete.
 - A spline can be tangent only at its ends.
-- Trim cannot remove a part of an ellipse. Offset does not use splines and ellipses.
+- Trim cannot remove a part of an ellipse. Offset does not use splines, ellipses and texts.
 - If one change moves an item and also changes the numbers of faces and edges, the core can lose the item. The feature then shows an error.
 - A pad or a pocket can stop only at a flat face.

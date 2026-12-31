@@ -137,8 +137,9 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	# The headset can stop the app at any time after a pause.
-	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and _save_timer > 0.0:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and (_save_timer > 0.0 or _changed):
 		_save_timer = 0.0
+		_changed = false
 		_autosave()
 
 

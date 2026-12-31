@@ -11,6 +11,9 @@ var text := ""
 var title := ""
 var letters := false           # Letter pad.
 var name_mode := false         # The text is a name, not a value.
+var free := false              # The text can have all characters. It is for the tool "Text".
+var shift := false
+var signs := false
 var fresh := true              # The first key replaces the full text.
 var check: Callable            # func(text) -> Dictionary with ok, value, error
 var variables: Array = []
@@ -37,6 +40,9 @@ func open(title_: String, value: String, done: Callable, cancel: Callable = Call
 	_cancel = cancel
 	unit = unit_
 	name_mode = name_
+	free = false
+	shift = false
+	signs = false
 	optional = false
 	confirm = false
 	letters = name_
@@ -83,6 +89,11 @@ func key(id: String) -> void:
 		"make":
 			wants_variable.emit("" if _ok else unknown()[0])
 			return
+		"shift":
+			shift = not shift
+			signs = false
+		"signs":
+			signs = not signs
 		"mode":
 			letters = not letters
 		_:
@@ -94,7 +105,7 @@ func key(id: String) -> void:
 ## Everything that is necessary to open this pad again.
 func keep() -> Dictionary:
 	var d := {"transform": global_transform}
-	for k: String in ["title", "text", "unit", "name_mode", "letters", "optional", "confirm", "_done", "_cancel"]:
+	for k: String in ["title", "text", "unit", "name_mode", "free", "letters", "optional", "confirm", "_done", "_cancel"]:
 		d[k] = get(k)
 	return d
 
@@ -140,13 +151,24 @@ func _layout() -> void:
 			_key(w - 262, 126, 242, 40, "make", "Name this value" if number else "Make \"%s\"" % u[0], Color("3b3163"), 24)
 	var y := 172.0
 	if letters:
-		for row: String in ["1234567890", "qwertyuiop", "asdfghjkl_", "zxcvbnm"]:
+		var rows := ["1234567890", "qwertyuiop", "asdfghjkl_", "zxcvbnm"]
+		if free:
+			rows[2] = "asdfghjkl-"
+			if signs:
+				rows = ["1234567890", "!?&%#@$*+=", "()[]/\\<>|~", ".,:;'\"_"]
+			elif shift:
+				rows = rows.map(func(q: String) -> String: return q.to_upper())
+		for row: String in rows:
 			for i in row.length():
 				_key(20 + i * 82, y, 76, 76, "k:" + row[i], row[i])
 			if row.length() < 10:
 				_key(20 + 7 * 82, y, 240, 76, "erase", "Erase", Color("4a3340"), 28)
 			y += 82
-		if not name_mode:
+		if free:
+			_key(20, y, 120, 76, "shift", "abc" if shift else "ABC", U.C_KEY, 28)
+			_key(146, y, 120, 76, "signs", "Letters" if signs else "#&?", U.C_KEY, 26)
+			_key(272, y, 152, 76, "k: ", "Space", U.C_KEY, 26)
+		elif not name_mode:
 			_key(20, y, 158, 76, "mode", "123", U.C_KEY, 28)
 			_key(184, y, 76, 76, "k:+", "+")
 			_key(266, y, 76, 76, "k:-", "-")
@@ -179,10 +201,13 @@ func _layout() -> void:
 		find("ok")["off"] = true
 	setup(Vector2(w, y + 14))
 
+func refresh_keys() -> void:
+	_layout()
+
 func _validate() -> void:
 	_ok = true
 	_info = ""
-	if text.strip_edges() == "" or not check.is_valid():
+	if free or text.strip_edges() == "" or not check.is_valid():
 		return
 	var r: Dictionary = check.call(text, name_mode)
 	_ok = r.get("ok", false)

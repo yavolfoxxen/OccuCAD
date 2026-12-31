@@ -147,7 +147,7 @@ func open_sketch() -> void:
 	frames(2)
 
 func tests() -> Array[String]:
-	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "many", "feature", "behind", "view", "part", "tables", "voice", "robust"]
+	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "text", "keypad", "optional", "steady", "many", "feature", "behind", "view", "part", "tables", "voice", "robust"]
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -205,7 +205,7 @@ func _walk(w: Array) -> void:
 		if i is Array:
 			check(Actions.LIST.has(i[1]), "icon of " + i[0])
 			_walk(i[2])
-		else:
+		elif i != "":
 			check(Actions.LIST.has(i), "command " + i)
 
 func t_lines() -> void:
@@ -267,6 +267,63 @@ func t_snap() -> void:
 	ui.right.low = true
 	frames()
 	check(ui.sketch.cursor["kind"] == 4, "A gives snap when automatic snap is off")
+
+## The tool "Text" and the letter pad (issue 28).
+func t_text() -> void:
+	open_sketch()
+	flick([[7, 8], [2, 8]])
+	check(ui.sketch.tool == "spline", "the tools of the group Curve keep their directions: %s" % ui.sketch.tool)
+	push("high")
+	flick([[7, 8], [7, 8]])
+	check(ui.sketch.tool == "text" and ui.keypad.visible and ui.keypad.free, "the text tool opens the letter pad: %s" % ui.sketch.tool)
+	for k: String in ["k:O", "shift", "k:k", "k: ", "signs", "k:!", "signs"]:
+		check(not ui.keypad.find(k).is_empty(), "the letter pad has the key " + k)
+		ui.keypad.key(k)
+	check(ui.keypad.text == "Ok !" and ui.keypad.find("ok").get("off", false) == false, "the pad accepts all characters: %s" % ui.keypad.text)
+	await shot("text_pad")
+	ui.keypad.key("ok")
+	frames()
+	click2(Vector2(-40, 0))
+	aim2(Vector2(30, 0.2))
+	await shot("text_preview")
+	pull()
+	var c := last("sketch.add")
+	check(c["kind"] == "text" and c["text"] == "Ok !" and c["outline"].size() == 5, "a text with 5 contours: %d" % c.get("outline", []).size())
+	check(cons("horizontal").size() == 1 and ui.sketch.tool == "select", "the text is horizontal, and the tool stops")
+	check(ui.keypad.visible and ui.keypad.optional and ui.keypad.title == "Height of the letters", "the pad offers the height")
+	type("12")
+	var k: Dictionary = cons("distance")[0]
+	var sv: Node3D = ui.sketch.view
+	check(sv.formula(k)["value"] == "12" and sv.formula(k)["kind"] == "height", "the height is a constraint on the base line: %s" % k["expr"])
+	check(sv.tags.any(func(t: Dictionary) -> bool: return t["text"].begins_with("H ")), "the dimension shows a height")
+	var id := int(geos()[0]["id"])
+	aim2(Vector2(100, 100))   # Not on the text
+	pull()
+	var l: PackedVector2Array = sv.texts[id]["lines"][2]   # The letter k. Its first point is on its edge.
+	click2(l[0].lerp(l[l.size() / 2], 0.001))
+	check(ui.sketch.selection == [{"geo": id, "pos": 0}], "a letter selects the text: %s" % [ui.sketch.selection])
+	check("edit_text" in ui.sketch.suggestions() and not "corner" in ui.sketch.suggestions(), "the hand panel shows Edit text")
+	await shot("text_selected")
+	ui.action("edit_text")
+	check(ui.keypad.text == "Ok !", "the pad contains the present text")
+	type("Two words")
+	check(last("sketch.text")["text"] == "Two words" and last("sketch.set_value")["expr"].begins_with("(12)*"), "new words keep the height: %s" % last("sketch.set_value").get("expr"))
+	# A text that the app cannot make, cancel, and voice.
+	ui.action("text")
+	type("   ")
+	check(ui.keypad.visible, "an empty text is not accepted")
+	push("high")
+	check(ui.sketch.tool == "select", "B stops the text tool: %s" % ui.sketch.tool)
+	ui.action("text")
+	ui._on_voice("name", "part_two", null)
+	check(ui.keypad.text == "Part two", "a spoken text: %s" % ui.keypad.text)
+	ui.keypad.key("ok")
+	frames()
+	click2(Vector2(-40, 40))
+	aim2(Vector2(0, 40))
+	push("click")
+	type("8")
+	check(last("sketch.constrain")["expr"].begins_with("(8)*") and last("sketch.add")["text"] == "Part two", "thumbstick push asks for the height")
 
 func t_shapes() -> void:
 	open_sketch()
@@ -510,6 +567,36 @@ func t_many() -> void:
 	check(ui.sketch.selection.size() == 4, "two fast pulls select the chain: %s" % [ui.sketch.selection])
 	ui.action("select_all")
 	check(ui.sketch.selection.size() == 6, "select all: %s" % [ui.sketch.selection])
+	# The trigger starts on the hand panel. Its release must not change the selection.
+	ui.sketch.action("select")
+	aim2(Vector2(10, 40))
+	ui._capture = true
+	ui.right.trigger = 1.0
+	frames()
+	ui.action("select_all")
+	ui.right.trigger = 0.0
+	frames(2)
+	check(ui.sketch.selection.size() == 6, "the selection stays after a command from a panel: %s" % [ui.sketch.selection])
+	click2(Vector2(10, 40))
+	check(ui.sketch.selection.is_empty(), "a pull on an empty area still removes the selection")
+	# A command during a pull closes its undo step.
+	for c: String in ["circle", "finish_sketch"]:
+		aim2(Vector2(-60, -20))
+		ui.right.trigger = 1.0
+		frames()
+		aim2(Vector2(-70, -28))
+		check(ui.sketch._drag and ui._depth == 1, "the pull of a point starts an undo step")
+		ui.action(c)
+		check(ui._depth == 0 and not ui.sketch._drag, "\"%s\" during a pull closes the undo step: %d" % [c, ui._depth])
+		ui.right.trigger = 0.0
+		frames(2)
+		if c == "circle":
+			ui.sketch.action("select")
+	check(ui.active == 0, "finish the sketch during a pull")
+	ui.action("undo")
+	if ui.active == 0:
+		ui.exec({"cmd": "sketch.open", "sketch": 1})
+	frames()
 	ui.sketch.action("select")
 	ui.sketch.selection.clear()
 	ui.sketch.action("dimension")

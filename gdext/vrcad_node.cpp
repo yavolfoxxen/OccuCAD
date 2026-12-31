@@ -60,6 +60,11 @@ Dictionary VrCad::exec(const Dictionary& cmd) {
 static Variant geoVariant(const json& g) {   // The line of a curve is an array of Vector2, because the interface reads it in each frame.
     Dictionary o;
     for (auto& [n, y] : g.items()) {
+        if (n == "outline") {   // The letters of a text
+            Array all;
+            for (auto& k : y) { PackedVector2Array l; for (auto& q : k) l.push_back(Vector2(q[0].get<real_t>(), q[1].get<real_t>())); all.push_back(l); }
+            o["outline"] = all; continue;
+        }
         if (n != "line") { o[String::utf8(n.c_str())] = toVariant(y); continue; }
         PackedVector2Array l; l.resize((int64_t)y.size()); Vector2* p = l.ptrw();
         for (size_t i = 0; i < y.size(); ++i) p[i] = Vector2(y[i][0].get<real_t>(), y[i][1].get<real_t>());

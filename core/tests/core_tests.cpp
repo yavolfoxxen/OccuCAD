@@ -598,10 +598,77 @@ static void pulls() {   // Pull a face. The correct size changes, and the face m
         for (auto [i, e] : {std::pair{low, "10"}, std::pair{side, "20"}}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", i}, {"pos", 0}}}, {"expr", e}});
         int b = ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"axis", -2}})["feature"]; NEAR(vol(s), 2000 * PI, 1e-2); all(s, b, 2);
     }
+    // A closed spline that goes back on itself has no area. OpenCASCADE stopped the app for some of them (#138).
+    for (json p : {json{{5, -20}, {-35, -10}, {-34.999996, -10}, {-35, -10}, {5, -20}}, json{{5, -20}, {-35, -10}, {-34.99, -10}, {-35, -10}, {5, -20}}}) {
+        Session s; ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", p}});
+        CHECK(s.state()["sketches"]["1"]["closed"] == false); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", 1}, {"length", "5"}}); CHECK(!s.wait()->errors.empty());
+    }
+    for (double e : {1e-7, 4e-6, 1e-4, 1e-2}) {   // The same, but the points come from a file and not from addSpline.
+        Sketch s; s.addSpline({{0, 0}, {1, 1}}); s.geos.back().pts = {{5, -20}, {-35, -10}, {-35 + e, -10}, {-35, -10}, {5, -20}};
+        bool refused = false; try { sketchFace(s, basePlane("XY")); } catch (const KernelError&) { refused = true; } CHECK(refused);
+    }
+    // The fast test for lines and arcs gives the same result as BRepCheck_Analyzer (#139).
+    auto closed = [](const Sketch& s) { try { sketchFace(s, basePlane("XY")); return true; } catch (const KernelError&) { return false; } };
+    auto poly = [](std::vector<V2> p) { Sketch s; for (size_t i = 0; i < p.size(); ++i) s.addLine(p[i], p[(i + 1) % p.size()]); return s; };
+    CHECK(closed(poly({{0, 0}, {10, 0}, {10, 10}, {0, 10}}))); CHECK(!closed(poly({{0, 0}, {10, 10}, {10, 0}, {0, 12}})));
+    CHECK(!closed(poly({{0, 0}, {10, 0}, {0, 1e-5}}))); CHECK(!closed(poly({{0, 0}, {10, 0}, {10, 5}, {5, -1}, {0, 5}})));
+    for (double y : {4.0, -4.0, -11.0}) {   // The middle of an arc between two sides of a rectangle. At -11 the arc crosses the lower side.
+        Sketch s; s.addLine({0, 10}, {0, 0}); s.addLine({0, 0}, {20, 0}); s.addLine({20, 0}, {20, 10}); s.addArc3({20, 10}, {10, 10 + y}, {0, 10}); CHECK(closed(s) == (y > -10));
+    }
+    {   // A slot: each arc is tangent to the two lines.
+        Sketch s; s.addLine({0, 0}, {20, 0}); s.addArc3({20, 0}, {25, 5}, {20, 10}); s.addLine({20, 10}, {0, 10}); s.addArc3({0, 10}, {-5, 5}, {0, 0}); s.addCircle({0, 5}, 2); CHECK(closed(s));
+    }
+    {   // A cut that goes down from the top face gets deeper with the height (#124).
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "20"}})["feature"];
+        for (auto [c, one] : {std::pair{json{{"type", "box"}, {"x", "4"}, {"y", "6"}, {"z", "5"}}, 24.0}, std::pair{json{{"type", "cylinder"}, {"radius", "2"}, {"height", "5"}}, 4 * PI}, std::pair{json{{"type", "cone"}, {"radius", "3"}, {"radius2", "0"}, {"height", "5"}}, 3 * PI}}) {
+            json q = c; q["cmd"] = "feature.add"; q["op"] = "cut"; q["body"] = b; q["at"] = {0, 0, 20}; q["down"] = true; int f = ok(s, q)["feature"]; noErrors(s); NEAR(vol(s), 32000 - 5 * one, 1e-2);
+            ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {c["type"] == "box" ? "z" : "height", "8"}}); NEAR(vol(s), 32000 - 8 * one, 1e-2);
+            if (c["type"] == "box") { const int i = faceAt(s, b, {0, 0, 1}, 12); CHECK(i); pull(s, b, i, -3); NEAR(vol(s), 32000 - 11 * one, 1e-2); }
+            ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"down", false}}); CHECK(!s.wait()->errors.empty()); ok(s, {{"cmd", "feature.delete"}, {"feature", f}});
+        }
+    }
     {   // A fillet gives its radius. A hole and a shell also have a size.
         Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "30"}, {"z", "10"}})["feature"]; s.wait(); int k = profile(s, "XY", {{"kind", "point"}, {"points", {{0, 0}}}});
         ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"diameter", "6"}, {"through", true}, {"reversed", true}}); if (s.wait()->errors.empty()) { all(s, b, 6); }
         CHECK(!s.exec({{"cmd", "face.handle"}, {"body", b}, {"face", 99}})["ok"].get<bool>());
+    }
+}
+static void reports() {   // Bugs from the code review: #116, #118, #119, #120, #122, #123, #135, #136
+    std::map<std::string, double> v{{"w", 10}}; std::string e; double x = 0;
+    for (auto [t, y] : std::vector<std::pair<const char*, double>>{{"1/2 in", 12.7}, {"3/8 in", 9.525}, {"3/8in", 9.525}, {"1 1/2 in", 38.1}, {"-1/2 in", -12.7}, {"2*1/2 in", 25.4}, {"1 in + 1/2 in", 38.1}, {"w/2", 5}, {"10/2", 5}, {"25.4 mm/1 in", 1}, {"1/2 cm", 5}, {"(1/2)*1 in", 12.7}, {"1/2 + 1 in", 25.9}, {"12/w", 1.2}, {"100/(1/2 in)", 100 / 12.7}, {"1 3/4 in*2", 88.9}, {"w/2 in", 10 / 50.8}}) { CHECK(evalExpr(t, v, x, e)); if (std::fabs(x - y) > 1e-9) std::printf("  %s\n", t); NEAR(x, y, 1e-9); }
+    for (const char* t : {"1 1/2", "1/0 in", "1.5 1/2 in", "1/2 foot"}) CHECK(!evalExpr(t, v, x, e));
+    for (const char* n : {"sin", "cos", "tan", "sqrt", "abs", "pi"}) CHECK(!validName(n)); CHECK(validName("sinus"));
+    auto box = [](Session& s, double at, json more = json::object()) { json c = {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}, {"at", {at, 0, 0}}}; c.update(more); return (int)ok(s, c)["feature"]; };
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    {   // Redo operates after sketch.open and sketch.close. The solid is correct after a pull.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "10"}, {"refs", {{{"geo", -1}, {"pos", 1}}}}})["ids"][0]; ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); NEAR(vol(s), 1000 * PI, 1e-2);
+        ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "redo"}}); NEAR(vol(s), 1000 * PI, 1e-2);
+        ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "group.begin"}}); for (double r : {12.0, 16.0, 20.0}) ok(s, {{"cmd", "sketch.drag"}, {"geo", c}, {"pos", 0}, {"to", {r, 0}}, {"live", true}}); ok(s, {{"cmd", "group.end"}}); NEAR(vol(s), 4000 * PI, 1e-2);
+        for (double r : {12.0, 15.0}) ok(s, {{"cmd", "sketch.drag"}, {"geo", c}, {"pos", 0}, {"to", {r, 0}}, {"live", true}}); ok(s, {{"cmd", "sketch.close"}}); NEAR(vol(s), 2250 * PI, 1e-2);
+        const auto old = s.wait()->serial; ok(s, {{"cmd", "feature.rename"}, {"feature", k}, {"name", "Base"}}); CHECK(s.wait()->serial > old);   // The app saves the part after a new result.
+    }
+    {   // The operation can change later.
+        Session s; int a = box(s, 0); int b = box(s, 100, {{"op", "new"}}); int k = profile(s, "XY", {{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "3"}}); int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "30"}, {"op", "new"}})["feature"]; CHECK(s.wait()->bodies.size() == 3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"op", "cut"}}); noErrors(s); NEAR(vol(s, a), 4000 - 90 * PI, 1e-2); NEAR(vol(s, b), 4000, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"op", "add"}}); noErrors(s); NEAR(vol(s, a), 4000 + 180 * PI, 1e-2); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"op", "new"}}); CHECK(s.wait()->bodies.size() == 3);
+        int c = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3"}, {"height", "10"}, {"at", {5, 5, 0}}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.delete"}, {"feature", f}});
+        ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"op", "cut"}}); noErrors(s); NEAR(vol(s, a), 4000 - 90 * PI, 1e-2); NEAR(vol(s, b), 4000, 1e-6);
+        int d = box(s, 0, {{"x", "4"}, {"y", "4"}, {"z", "20"}}); noErrors(s); CHECK(vol(s, a) > 4000 - 90 * PI + 100); NEAR(vol(s, b), 4000, 1e-6); (void)d;
+    }
+    {   // The solid of the corners is the solid that changes.
+        Session s; int a = box(s, 0); int b = box(s, 100, {{"op", "new"}}); s.wait(); int k = ok(s, {{"cmd", "sketch.begin"}, {"body", a}, {"points", {{-10, -10, 10}, {10, -10, 10}, {-10, 10, 10}}}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{10, 10}}}, {"radius", "3"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}}); noErrors(s); NEAR(vol(s, a), 4000 + 45 * PI, 1e-2); NEAR(vol(s, b), 4000, 1e-6);
+    }
+    // The same shape two times, and one time in a hole
+    auto pad = [&](std::vector<json> add) { Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; for (auto& a : add) { a["cmd"] = "sketch.add"; ok(s, a); } CHECK(sk(s, k)["closed"] == true); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); double q = vol(s); noErrors(s); return q; };
+    const json r = {{"kind", "rect"}, {"points", {{-20, -20}, {20, 20}}}}, c = {{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "5"}}; auto l = [](double a, double b, double c, double d) { return json{{"kind", "line"}, {"points", {{a, b}, {c, d}}}}; };
+    NEAR(pad({r, r}), 16000, 1e-6); NEAR(pad({r, r, r}), 16000, 1e-6); NEAR(pad({c, c}), 250 * PI, 1e-2); NEAR(pad({r, c, c}), 16000 - 250 * PI, 1e-2);
+    NEAR(pad({l(0, 0, 10, 0), l(10, 0, 0, 0), l(10, 0, 0, 10), l(0, 10, 10, 0), l(0, 10, 0, 0), l(0, 0, 0, 10)}), 500, 1e-6);   // Each line two times
+    {   // The message gives the name of the hidden feature.
+        Session s; int b = box(s, 0); s.wait(); int f = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {1}}, {"radius", "1"}})["feature"]; noErrors(s); ok(s, {{"cmd", "feature.suppress"}, {"feature", b}, {"on", true}});
+        CHECK(error(s, f) == "Fillet 1 needs Box 1, but Box 1 is hidden. Show Box 1 again, or undo"); ok(s, {{"cmd", "feature.suppress"}, {"feature", b}, {"on", false}}); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "-1"}}); CHECK(error(s, f) == "Fillet 1 needs Box 1, but Box 1 has an error. Correct Box 1 first");
     }
 }
 static void handles() {   // The arrow of a feature, and the feature of a face
@@ -777,6 +844,41 @@ static void largeChanges() {   // Issue 68: a line keeps its direction when only
     Sketch x; int c = x.addLine({0, 0}, {10, 0}); x.addConstraint(Con::Coincident, {c, Start}, {kAxisX, Start}); x.addConstraint(Con::Horizontal, {c, Edge}); x.addConstraint(Con::DistanceX, {c, Edge}, {}, {}, "a");
     CHECK(x.solve({{"a", -30}}).ok); NEAR(x.geo(c)->v[2], -30, 1e-6);
 }
+static void texts() {   // A text is a base line with closed outlines. (0, 0) is the start of the line, and (1, 0) is its end.
+    json box = {{0, 0}, {1, 0}, {1, 0.5}, {0, 0.5}}, hole = {{0.25, 0.125}, {0.75, 0.125}, {0.75, 0.375}, {0.25, 0.375}}, out = {box, hole};
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    auto add = [&](json o, double x = 0) { return json{{"cmd", "sketch.add"}, {"kind", "text"}, {"text", "D"}, {"outline", o}, {"points", {{x, 0}, {x + 20, 0}}}}; };
+    int g = ok(s, add(out))["ids"][0]; json t = sk(s, k)["geos"][0];
+    CHECK(t["text"] == "D" && t["outline"].size() == 2 && t["outline"][0].size() >= 5); CHECK(sk(s, k)["closed"] == true);
+    int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "3"}})["feature"]; (void)f; NEAR(vol(s), (200 - 50) * 3, 1e-6); noErrors(s);
+    // A length on the base line sets the size of the text.
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", g}, {"pos", 0}}}, {"expr", "40"}}); NEAR(vol(s), 600 * 3, 1e-5);
+    json hits = ok(s, {{"cmd", "sketch.snap"}, {"point", {40, 0.5}}, {"radius", 2}})["hits"]; CHECK(!hits.empty());
+    // A quadratic curve: the area between a chord and the curve is 2/3 of the area of the triangle 2 x control height / 2.
+    json arch = json::array({json::array({{0, 0}, {1, 0}, {0.5, 1, 0, 0}})});
+    ok(s, {{"cmd", "sketch.text"}, {"geo", g}, {"text", "arch"}, {"outline", arch}}); CHECK(sk(s, k)["geos"][0]["text"] == "arch"); NEAR(vol(s), 40 * 40 / 3.0 * 3, 1e-4);
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["geos"][0]["text"] == "D"); NEAR(vol(s), 1800, 1e-5);
+    // The file keeps the text.
+    std::string file = (std::filesystem::temp_directory_path() / "vrcad_text.vrcad").string(); ok(s, {{"cmd", "save"}, {"path", file}});
+    { Session q; ok(q, {{"cmd", "load"}, {"path", file}}); CHECK(sk(q, k)["geos"][0]["text"] == "D"); NEAR(vol(q), 1800, 1e-5); }
+    std::filesystem::remove(file);
+    // A mirrored copy is a mirror image: a triangle with its corner above the start keeps the corner on the same side of the mirror line.
+    Session m; k = ok(m, {{"cmd", "sketch.begin"}})["sketch"]; json tri = json::array({json::array({{0, 0}, {1, 0}, {0, 0.5}})});
+    g = ok(m, add(tri, 5))["ids"][0]; ok(m, {{"cmd", "sketch.mirror"}, {"ids", {g}}, {"axis", {{"geo", -2}, {"pos", 0}}}});
+    json c = sk(m, k)["geos"]; CHECK(c.size() == 2); double hi = 0, x = 0; for (auto& q : c[1]["outline"][0]) if (q[1].get<double>() > hi) { hi = q[1]; x = q[0]; } NEAR(hi, 10, 1e-6); NEAR(x, -5, 1e-6);
+    ok(m, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(m), 200, 1e-6);
+    // Trim removes the full text. A fillet and an offset do not use it.
+    ok(m, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(m, {{"cmd", "sketch.trim"}, {"geo", g}, {"point", {10, 0}}}); CHECK(sk(m, k)["geos"].size() == 1);
+    // Engraving: a pocket with a text on a face.
+    Session e; k = ok(e, {{"cmd", "sketch.begin"}})["sketch"]; ok(e, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{-10, -10}, {40, 40}}}}); int b = ok(e, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; vol(e);
+    int face = faceAt(e, b, {0, 0, 1}, 5); k = ok(e, {{"cmd", "sketch.begin"}, {"body", b}, {"face", face}})["sketch"]; ok(e, add(out)); ok(e, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(e), 2500 * 5 - 150, 1e-5); noErrors(e);
+    // The display must see a change of only the words or only the outline.
+    { Geometry a, b; a.type = b.type = Geo::Line; a.text = b.text = "D"; a.outline = b.outline = {{{{0, 0}, {}, false}, {{1, 0}, {0.5, 1}, true}}}; CHECK(sameGeo(a, b)); b.text = "E"; CHECK(!sameGeo(a, b)); b = a; b.outline[0][1].c.y = 2; CHECK(!sameGeo(a, b)); b = a; b.outline[0].pop_back(); CHECK(!sameGeo(a, b)); }
+    // Incorrect data.
+    err(e, {{"cmd", "sketch.open"}, {"sketch", 999}}); ok(e, {{"cmd", "sketch.open"}, {"sketch", k}}); size_t n = sk(e, k)["geos"].size();
+    for (json o : {json(), json::array(), json::array({json::array()}), json::array({json::array({{0, 0}})}), json::array({json::array({{0, 0}, {1, 0}})}), json::array({json::array({{0, 0}, {1, 0, 2}, {1, 1}})}), json::array({json::array({{0, 0}, {1e99, 0}, {1, 1}})}), json("x")}) err(e, add(o));
+    err(e, {{"cmd", "sketch.text"}, {"geo", 999}, {"text", "x"}, {"outline", out}}); CHECK(sk(e, k)["geos"].size() == n);
+}
 static void tightSweeps() {   // A path that turns too tightly for the profile gives an error, not a solid that cuts itself.
     auto run = [](json profile, std::vector<json> path) {
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; profile["cmd"] = "sketch.add"; ok(s, profile);
@@ -873,6 +975,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"drafts", drafts},
         {"helixes", helixes},
         {"pulls", pulls},
+        {"reports", reports},
         {"handles", handles},
         {"refs", refs},
         {"editing", editing},
@@ -881,7 +984,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"cache", cache},
         {"splines", splines},
-        {"ellipses", ellipses},
+        {"ellipses", ellipses}, {"texts", texts},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},

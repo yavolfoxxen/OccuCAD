@@ -288,6 +288,13 @@ func ask(title: String, value: String, done: Callable, unit: String = "mm", canc
 	keypad.open(title, value, done, cancel, unit, name_)
 	_place_panel(keypad, 0.5, 0.05, -0.14)
 
+## Opens the letter pad for a text with all characters.
+func ask_text(title: String, value: String, done: Callable, cancel: Callable = Callable()) -> void:
+	ask(title, value, done, "", cancel, true)
+	keypad.free = true
+	keypad.shift = value == ""
+	keypad.refresh_keys()
+
 ## Opens the number pad for a value that the model shows before OK. make gives the command for a value.
 ## The full change is one undo step. Cancel brings the old value back.
 func ask_live(title: String, value: String, make: Callable, unit: String = "mm") -> void:
@@ -386,6 +393,7 @@ func can(id: String) -> bool:
 
 func action(id: String) -> void:
 	tick(0.5)
+	sketch.drop()   # A command during a pull is a different undo step.
 	# A new command stops the number pad, because its value is for the last command.
 	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
@@ -459,8 +467,8 @@ func action(id: String) -> void:
 		_ when ScanEditor.LIST.has(id):
 			toast("This command is for a scan. Open a scan in the Files panel first.", true)
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends"]):
-				if not id in ["select", "select_all", "delete", "connect_ends"]:
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "edit_text"]):
+				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text"]:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature"]):
@@ -624,6 +632,7 @@ func _on_state(st: Dictionary) -> void:
 		active = 0
 		view.in_sketch = false
 		if was != 0:
+			sketch.drop()
 			view.locked = false
 			_info.visible = false
 			for id: int in part.sketches:
@@ -1304,6 +1313,9 @@ func _on_listening(on: bool) -> void:
 func _on_voice(mode: String, text: String, value: Variant) -> void:
 	if mode != "command":
 		if keypad.visible:
+			if keypad.free:   # The voice module gives a name, such as "part_two".
+				text = text.replace("_", " ")
+				text = text.left(1).to_upper() + text.substr(1)
 			keypad.enter(text, true)
 		return
 	var v: Dictionary = value if value is Dictionary else {"id": _phrases().get(text.to_lower(), "")}
