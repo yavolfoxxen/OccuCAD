@@ -68,6 +68,8 @@ const LIST := {
 	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
 	"angle_sketch": {"label": "Sketch at angle", "icon": [["l", 1,6.8, 7,6.8], ["l", 1,6.8, 6,1.6], ["a", 1,6.8,3.4, -46,0]]},
 	"points_sketch": {"label": "Sketch through points", "icon": [["l", 1,6, 3.6,1.4, 7,5, 1,6], ["d", 1,6], ["d", 3.6,1.4], ["d", 7,5]]},
+	"change_plane": {"label": "Change plane", "icon": [["l", 0.8,6.4, 3,5, 6.2,6.4, 4,7.6, 0.8,6.4], ["l", 4.6,1, 7.2,2, 7.2,5, 4.6,4, 4.6,1], ["a", 4.4,5.2,3.2, 200,265], ["l", 3.4,1.4, 4.3,2, 3.6,2.9]]},
+	"copy_sketch": {"label": "Copy sketch", "icon": [["l", 1,6.2, 4,4.8, 7,6.2, 4,7.6, 1,6.2], ["l", 1,2.2, 4,0.8, 7,2.2, 4,3.6, 1,2.2], ["c", 4,6.2,0.7], ["c", 4,2.2,0.7]]},
 	"far_sketch": {"label": "Sketch at distance", "icon": [["l", 1,6.4, 4,5, 7,6.4, 4,7.6, 1,6.4], ["l", 1,2.2, 4,0.8, 7,2.2, 4,3.4, 1,2.2], ["l", 4,3.4, 4,5]]},
 	"fillet": {"label": "Fillet", "icon": [["l", 1,7, 1,4], ["a", 4,4,3, 180,270], ["l", 4,1, 7,1]]},
 	"chamfer": {"label": "Chamfer", "icon": [["l", 1,7, 1,3.6, 3.6,1, 7,1]]},
@@ -157,7 +159,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "thread", "chamfer", "shell", "draft"]],
 	["Combine", "join", ["join", "", "subtract", "hide_solid", "move_solid", "solids", "common", ["Print", "print_side", ["print_side", "supports"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "", "linear3d", "copy_solid"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "angle_sketch", "points_sketch"]], "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ""]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the scan mode are in their own file.
@@ -185,7 +187,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "move": "move_solid", "rotate": "move_solid", "turn solid": "move_solid", "rotate solid": "move_solid", "duplicate": "copy_solid", "duplicate solid": "copy_solid", "copy": "copy_solid", "list solids": "solids", "color": "solids", "isolate": "only_solid", "show everything": "show_solids", "bed side": "print_side", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap", "solid snap": "solid_snap", "fit scan": "fit_scan", "find shape": "fit_scan", "fit to the scan": "fit_scan",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "save", "save file": "save", "save part": "save", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
-	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer tool": "select",
+	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer tool": "select", "move sketch": "change_plane", "different plane": "change_plane", "attach sketch": "change_plane", "duplicate sketch": "copy_sketch",
 	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "support": "supports", "overhang": "supports", "show overhangs": "supports", "overhang angle": "support_limit", "cut model": "sketch_cut", "cut at plane": "sketch_cut", "make larger": "magnifier", "magnify": "magnifier", "show larger": "magnifier", "save measurement": "make_variable", "reference dimension": "reference", "show size": "reference", "name dimension": "make_variable",
 	"make a thread": "thread", "select areas": "areas", "choose shapes": "areas", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
 	"passthrough": "real_room", "pass through": "real_room", "show the room": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
