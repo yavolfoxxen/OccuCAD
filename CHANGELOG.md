@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: the measured volume of a solid with splines is exact. Before, the error could be 0.3 %.
 - Correction: the import of a DXF file reads ellipses, blocks and mirrored curves. Curves with 3 degrees and no weights keep their exact shape. If the app cannot read some curves, the core gives their number. The interface does not show it yet.
 - Correction: an offset of smooth curves, for example a slot, follows each size change. Before, the shape could become incorrect, or the app could show a conflict.
 - Correction: after a trim, a horizontal line keeps its height dimension, and a vertical line keeps its side dimension.

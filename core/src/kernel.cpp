@@ -25,6 +25,10 @@
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
+#include <BRepGProp_Domain.hxx>
+#include <BRepGProp_Face.hxx>
+#include <BRepGProp_Vinert.hxx>
+#include <BRepGProp_VinertGK.hxx>
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <IMeshTools_Parameters.hxx>
@@ -864,6 +868,22 @@ void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi) {
 }
 double diagonal(const TopoDS_Shape& s) { Vec3 a, b; bounds(s, a, b); return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z); }
 double volume(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); }
+double exactVolume(const TopoDS_Shape& s) {
+    const double v = volume(s); double sum = 0; bool any = false; Vec3 lo, hi; bounds(s, lo, hi);
+    const gp_Pnt at((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // Each face gives the volume between it and this point.
+    try {
+        for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) {
+            const TopoDS_Face face = TopoDS::Face(f.Current()); bool slow = false; if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED) continue;
+            // "volume" is not exact for faces with spline edges. B-spline surfaces (springs, threads) are exact, and the slower function needs much time for them.
+            if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_BSplineSurface)
+                for (TopExp_Explorer x(face, TopAbs_EDGE); x.More() && !slow; x.Next()) { const TopoDS_Edge e = TopoDS::Edge(x.Current()); slow = !BRep_Tool::Degenerated(e) && BRepAdaptor_Curve(e).GetType() >= GeomAbs_BezierCurve; }
+            BRepGProp_Face q(slow); q.Load(face); BRepGProp_Domain d; const bool whole = face.NbChildren() == 0; if (!whole) d.Init(face);
+            if (slow) { any = true; BRepGProp_VinertGK g; g.SetLocation(at); if ((whole ? g.Perform(q, 1e-6) : g.Perform(q, d, 1e-6)) < 0) return v; sum += g.Mass(); }
+            else { BRepGProp_Vinert g; g.SetLocation(at); if (whole) g.Perform(q); else g.Perform(q, d); sum += g.Mass(); }
+        }
+    } catch (const Standard_Failure&) { return v; }
+    return any && std::fabs(sum - v) < 0.02 * std::fabs(v) ? sum : v;
+}
 Mesh tessellate(const TopoDS_Shape& s, double defl) {
     return guard("Display", [&] {
         // Do not use the Delabella method. It is fast on a PC, but it stopped the app on ARM64 (docs/DESIGN.md).

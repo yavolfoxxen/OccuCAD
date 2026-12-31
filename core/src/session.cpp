@@ -801,7 +801,7 @@ json Session::dispatch(const json& c) {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
         auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
         Vec3 a, z; exactBounds(it->second.shape, a, z);
-        return {{"volume", volume(it->second.shape)}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
+        return {{"volume", exactVolume(it->second.shape)}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
     }
     if (cmd == "measure_between") {   // The shortest distance and the angle between two faces or edges
         auto r = result(); const TopoDS_Shape* s[2]; Item i[2]; const char* n[] = {"a", "b"};

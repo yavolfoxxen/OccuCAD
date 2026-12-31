@@ -1192,6 +1192,12 @@ static void offsetSizes() {   // An offset of smooth curves follows each size, a
     Session z; k = ok(z, {{"cmd", "sketch.begin"}})["sketch"]; int h = ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-30, 5}, {30, 5}}}})["ids"][0]; ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, -20}, {0, 20}}}});
     ok(z, {{"cmd", "sketch.constrain"}, {"type", "distance_y"}, {"a", item(-1, 1)}, {"b", item(h, 1)}, {"expr", "7"}}); const int dof = sk(z, k)["dof"]; ok(z, {{"cmd", "sketch.trim"}, {"geo", h}, {"point", {-20, 7}}}); CHECK(sk(z, k)["dof"] == dof - 1); NEAR(pointOf(z, k, h, 1)[1], 7, 1e-9); NEAR(pointOf(z, k, h, 1)[0], 0, 1e-9);
 }
+static void splineVolume() {   // The measured volume of a solid with a spline (issue 166). The solid is not at the origin.
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"offset", "7"}})["sketch"]; json p = {{0, 0}, {3, 9}, {8, 4}, {12, 14}, {17, 3}, {21, 8}, {26, 0}}; int a = ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", p}})["ids"][0]; (void)a;
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{26, 0}, {0, 0}}}, {"refs", {{{"geo", a}, {"pos", 2}, {"kind", 1}}, {{"geo", a}, {"pos", 1}, {"kind", 1}}}}});
+    Geometry g; g.type = Geo::Spline; for (auto& q : p) g.pts.push_back({q[0], q[1]}); SplineCurve c(g); double area = 0; V2 q = c.at(0); const int n = 20000; for (int i = 1; i <= n; ++i) { V2 w = c.at(c.end() * i / n); area += (w.x - q.x) * (w.y + q.y) / 2; q = w; }
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "3"}}); noErrors(s); NEAR(ok(s, {{"cmd", "measure"}})["volume"], 3 * area, 1e-4 * area);
+}
 static void ownPad() {   // Issue 109: a sketch on a face follows only the pad that made the face.
     auto z = [](Session& s, int k) { s.wait(); return sk(s, k)["origin"][2].get<double>(); };
     auto pad = [](Session& s, double x, const char* op) { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, 0}}}, {"radius", "5"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "h"}, {"op", op}})["feature"].get<int>(); };
@@ -1294,6 +1300,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"changed copies", changedCopies},
         {"same result", sameResult},
         {"offset sizes", offsetSizes},
+        {"spline volume", splineVolume},
         {"own pad", ownPad},
         {"later edges", laterEdges},
         {"exact sizes", exactSizes},
