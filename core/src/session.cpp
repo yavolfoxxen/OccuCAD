@@ -1009,8 +1009,9 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         if (it != meshes_.end() && it->second.first.IsSame(s)) m = it->second.second;
         else {
             Stop stop(newer, {1e9, 1e9}); StopScope scope(stop);
-            try { m = std::make_shared<Mesh>(tessellate(s, displayAccuracy(diagonal(s)))); if (stop.why() != Stop::No) break; }
+            try { m = std::make_shared<Mesh>(tessellate(s, displayAccuracy(diagonal(s)))); }
             catch (const KernelError& e) { r.errors[id] = e.text; m = std::make_shared<Mesh>(); }
+            if (stop.why() != Stop::No) break;   // The mesh is not complete, or it is empty. The next run must not use it.
         }
         keep[id] = {s, m}; r.bodies[id] = {s, m};
     }

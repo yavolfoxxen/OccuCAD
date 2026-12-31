@@ -711,6 +711,14 @@ static void stops() {   // A new command, a time limit and a memory limit stop a
         const double t = now(); ok(s, {{"cmd", "undo"}}); auto r = s.wait();
         std::printf("  stop after %.2f s\n", now() - t); CHECK(now() - t < 3); CHECK(r->errors.empty()); CHECK(r->bodies.size() == 2); CHECK(s.calculating() == 0);
     }
+    {   // A stop during the calculation of the triangles must not leave a solid without triangles.
+        Session s; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}}); int empty = 0;
+        for (int i = 0; i < 300; ++i) {
+            ok(s, {{"cmd", "feature.edit"}, {"feature", 1}, {"x", std::to_string(10 + i % 7)}}); std::this_thread::sleep_for(std::chrono::microseconds(20 * (i % 60)));
+            ok(s, {{"cmd", "var.set"}, {"name", "a"}, {"expr", std::to_string(i)}}); for (auto& [id, b] : s.wait()->bodies) empty += b.mesh->tri.empty();
+        }
+        CHECK(empty == 0);
+    }
     for (bool memory : {false, true}) {
         Session s; if (memory) s.limits.megabytes = 40; else s.limits.seconds = 0.3;
         fill(s); const double t = now(); auto r = s.wait(); CHECK(now() - t < 8); CHECK(r->bodies.size() == 2);   // The solids from before the feature stay.
