@@ -17,6 +17,7 @@ const STEPS := {
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"],
+	"move_solid": ["body", "dx", "dy", "dz", "rx", "ry", "rz"],
 	"new_sketch": ["plane"],
 }
 const HOW := {
@@ -33,6 +34,8 @@ const ASK := {
 	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"],
 	"diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
+	"dx": ["Move X", "0", "mm"], "dy": ["Move Y", "0", "mm"], "dz": ["Move Z", "0", "mm"],
+	"rx": ["Turn X", "0", "\u00b0"], "ry": ["Turn Y", "0", "\u00b0"], "rz": ["Turn Z", "0", "\u00b0"],
 }
 const SIDES := ["One side", "Two sides", "Through all"]
 const HEADS := ["Plain", "Counterbore", "Countersink"]
@@ -245,7 +248,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
-		"section", "fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d":
+		"section", "fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d", "move_solid":
 			return not bodies.is_empty()
 		"join", "subtract", "common":
 			return bodies.size() > 1
@@ -338,7 +341,9 @@ func _take(h: Dictionary) -> void:
 				data["body"] = h["body"]
 				data["face"] = h["n"]
 		"at":
-			data["at"] = [h["p"].x, h["p"].y, h["p"].z]
+			data["at_x"] = U.num(h["p"].x)
+			data["at_y"] = U.num(h["p"].y)
+			data["at_z"] = U.num(h["p"].z)
 	ui.tick(0.5)
 	_advance()
 
@@ -414,6 +419,8 @@ func _finish() -> void:
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
+		"move_solid":
+			d["type"] = "transform"
 		"mirror3d", "polar3d", "linear3d":
 			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear"}[t]
 			d["source"] = from
@@ -656,7 +663,13 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			var p: Variant = h["p"] if not h.is_empty() else U.ray_plane(o, d, Vector3.ZERO, Vector3.BACK)
 			if p == null or (p as Vector3).length() > 5000.0:
 				return null
-			return {"kind": "at", "p": (p as Vector3).snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
+			var pv: Vector3 = p
+			if not bodies.is_empty():
+				var sr: Dictionary = ui.cad.exec({"cmd": "snap3d", "point": [pv.x, pv.y, pv.z], "radius": maxf(pv.distance_to(o) * 0.035, 0.5)})
+				if sr.get("ok", false) and sr.get("found", false):
+					var sp: Array = sr["point"]
+					return {"kind": "at", "p": Vector3(float(sp[0]), float(sp[1]), float(sp[2])), "snap": str(sr["kind"])}
+			return {"kind": "at", "p": pv.snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
 		"plane":
 			var h := _find_body(o, d)
 			# These tools accept only a base plane. Thus a solid does not hide the plane.
@@ -986,7 +999,8 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var p: Vector3 = hover["p"]
 		r.dot3(p, w * 3.0, U.C_ACCENT)
 		r.seg3(Vector3.ZERO, p, w * 0.6, Color(U.C_ACCENT, 0.5))
-		info = "%s, %s, %s" % [U.num(p.x), U.num(p.y), U.num(p.z)]
+		var tag: String = {"corner": "Corner", "middle": "Middle", "center": "Centre", "face": "Face centre"}.get(str(hover.get("snap", "")), "")
+		info = ("%s  " % tag if tag != "" else "") + "%s, %s, %s" % [U.num(p.x), U.num(p.y), U.num(p.z)]
 		at = p
 	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
 		if s["kind"] == "edge":

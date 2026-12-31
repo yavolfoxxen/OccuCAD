@@ -124,6 +124,7 @@ To stop a tool, push B or say "cancel".
 | Mirror | Makes a symmetrical copy. | Select a base plane. | Copy > Mirror | "mirror" |
 | Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
 | Line pattern | Makes copies in a line. | Select an axis. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
+| Move solid | Moves and turns a full solid as a step in the history. | Select the solid. Type X, Y, Z moves and X, Y, Z turns. | Copy > Move solid | "move solid", "turn solid" |
 
 ### Data and view
 
