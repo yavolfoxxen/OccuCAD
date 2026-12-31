@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <numeric>
 #include <deque>
 #include <memory>
 #include <set>
@@ -114,7 +115,38 @@ bool Sketch::removeConstraint(int id) {
     cons.erase(it); return true;
 }
 
+// The time of the solver increases with the third power of the number of values.
+// Thus divide the sketch into parts that have no common constraint, and solve small groups of these parts.
 SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target) {
+    constexpr size_t kGroup = 40;   // Values in one group. Very small groups are also slow, because each group has a fixed cost.
+    std::map<int, size_t> at; for (size_t i = 0; i < geos.size(); ++i) at[geos[i].id] = i;
+    std::vector<size_t> up(geos.size()); std::iota(up.begin(), up.end(), size_t(0));
+    auto root = [&](size_t i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; };
+    auto index = [&](const Constraint& k) { for (int id : {k.a.geo, k.b.geo, k.c.geo}) if (auto it = at.find(id); it != at.end()) return it->second; return size_t(0); };
+    for (auto& k : cons) for (int id : {k.a.geo, k.b.geo, k.c.geo}) if (auto it = at.find(id); it != at.end()) up[root(it->second)] = root(index(k));
+    auto size = [](const Geometry& g) -> size_t { switch (g.type) { case Geo::Point: return 2; case Geo::Line: return 4; case Geo::Circle: return 3; case Geo::Arc: return 9; case Geo::Spline: return 2 * g.pts.size(); } return 0; };
+    std::vector<size_t> values(geos.size()), group(geos.size()); for (size_t i = 0; i < geos.size(); ++i) values[root(i)] += size(geos[i]);
+    size_t count = 0, used = kGroup;
+    for (size_t i = 0; i < geos.size(); ++i) if (root(i) == i) { if (used + values[i] > kGroup) { ++count; used = 0; } used += values[i]; group[i] = count - 1; }
+    if (count < 2) return solveGroup(vars, drag, target);
+    std::vector<Sketch> parts(count);
+    for (size_t i = 0; i < geos.size(); ++i) parts[group[root(i)]].geos.push_back(geos[i]);
+    for (auto& k : cons) parts[group[root(index(k))]].cons.push_back(k);
+    SolveResult all; all.ok = true; all.dof = 0;
+    for (auto& t : parts) {
+        const SolveResult r = t.solveGroup(vars, drag && t.geo(drag->geo) ? drag : nullptr, target);
+        if (!r.ok && all.ok) { all.ok = false; all.error = r.error; }
+        all.dof = r.dof < 0 || all.dof < 0 ? -1 : all.dof + r.dof;
+        for (auto [to, from] : {std::pair{&all.freeGeos, &r.freeGeos}, {&all.conflicting, &r.conflicting}, {&all.redundant, &r.redundant}}) to->insert(to->end(), from->begin(), from->end());
+    }
+    for (auto* v : {&all.freeGeos, &all.conflicting, &all.redundant}) std::sort(v->begin(), v->end());
+    if (!all.ok) return all;
+    std::vector<size_t> g(count), c(count);
+    for (size_t i = 0; i < geos.size(); ++i) { size_t n = group[root(i)]; geos[i] = std::move(parts[n].geos[g[n]++]); }
+    for (auto& k : cons) { size_t n = group[root(index(k))]; k.value = parts[n].cons[c[n]++].value; }
+    return all;
+}
+SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target) {
     SolveResult res;
     std::deque<double> pool;  // A deque keeps the addresses of its items.
     std::vector<double*> unknown;

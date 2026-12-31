@@ -22,6 +22,8 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 
 The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Sketcher/SketcherGlobal.h` is different from the FreeCAD file. It is a short replacement of two lines, and it has a comment that says this.
 
+`CMakeLists.txt` includes `third_party/shims/small_qr.h` before `GCS.cpp`. This stops the start of a thread for a small sketch. The FreeCAD file does not change.
+
 **Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` are the same as the files in the FreeCAD tag 26.3.
 
 **Note A: the official Godot OpenXR Vendors binary.** The build script of that project gets preview headers from the Meta OpenXR SDK. The release contains the file `LICENSE-SDK`, which refers to the Meta SDK license. That license is not a FOSS license. [Section 1.2.8](https://developers.meta.com/horizon/licenses/oculussdk/) does not let you put the SDK below an open source license.
