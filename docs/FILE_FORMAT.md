@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `7` if there is a part of an ellipse or a `scale`. If not, `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `7` if there is a part of an ellipse, a `scale`, a `point_pattern`, a sketch plane with `mid_sig`, `round`, `across_sig` or `across_sketch`, or a `plane_sig2`. If not, `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -51,6 +51,11 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `own_faces`, `to_faces`, `flips` | A `place`: one `true` or `false` for each pair. It is `true` for a face, `false` for an edge. `flips` turns a direction around. |
 | `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |
 | `points` | A sketch plane through three fixed points |
+| `mid_sig`, `mid_body` | The second face of a middle plane, and its body. `plane_sig2` and `plane_body2` are the same for a mirror or a split |
+| `round` | true: `face_sig` is a round face, and the plane touches it at `angle`. `frame` then has the axis and the direction for the angle 0 |
+| `across_sig`, `across_body`, `chord` | A sketch plane across an edge: the edge, its body, and the vector from the selected end to the other end |
+| `across_sketch`, `across` | A sketch plane across a curve of a sketch: the sketch and the id of the curve |
+| `across_end` | 1: the start of the edge or the curve. 2: its end |
 | `corners`, `corner_body` | A sketch plane through three corners of this body |
 | `edge_sig`, `edge_body` | A sketch plane that turns around this edge |
 | `start` | The first position of such a plane, in the format of `frame`. The app shows it until the solids are ready. |
