@@ -11,7 +11,6 @@ The newest version is first. No version has had a test in a headset.
 - Correction: "Tangent" between the end of a spline and the center of a circle stopped the app. It now shows an error.
 - Correction: a dimension between a point and a line showed no text if the constraints made the line very short.
 - "Reference" in a sketch shows a size in parentheses, and does not control it. If the sketch already sets a size, the app adds a reference and does not refuse the dimension. A reference can have a name, and later sketches and features can use it. An older app cannot open a part with a reference.
-- New in the core: "Remove faces" removes a hole, a round edge or a text, and closes the solid. "Move faces" moves flat faces, or gives a round face a new radius. The two also operate on imported solids (#234). The interface for them comes later. An older app cannot open a part that has them.
 - "Split solid" divides a solid at a plane, at a flat face or at a sketch. Pull the arrow to move the plane. You can keep the two sides or only one.
 - "Cut lines" copies the lines where the sketch plane cuts the solids into the sketch.
 - "Two lengths": a pad or a pocket goes in the two directions of the sketch with different sizes. A finished pad or pocket has a second arrow, and a revolve can have a second angle.
@@ -27,7 +26,6 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a pull on a face of an imported solid does not change the scale of the full solid now.
 - Correction: rarely, the join of coplanar faces also changed an edge of an adjacent face, and the solid was not correct after that.
 - Correction: a sweep that gives an open shell shows an error. Before, it made a solid that is not correct.
-- New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 
 ## 0.7.0 (2026-12-31)
 

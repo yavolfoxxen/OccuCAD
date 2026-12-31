@@ -1882,7 +1882,10 @@ bool Sketch::updateExternal(int id, const Geometry& edge, const EdgeSig& sig) {
     for (int i = 0; i < 5; ++i) { double d = std::fabs(g->v[i] - now.v[i]); if (i > 2) d = std::fabs(std::remainder(d, 2 * kPi)); change = std::max(change, d); }
     for (size_t i = 0; i < now.pts.size(); ++i) change = std::max(change, dist(g->pts[i], now.pts[i]));
     if (!full.empty() && g->pts.size() == 2) for (int i : {0, 1}) change = std::max(change, dist(g->pts[i], full[i]));
-    if (change < 1e-7) return false;
+    if (change < 1e-7) {   // The face can change when its line does not. Keep its newest data for the next search.
+        const EdgeSig& o = g->ext; auto far = [](const Vec3& a, const Vec3& b) { return std::fabs(a.x - b.x) + std::fabs(a.y - b.y) + std::fabs(a.z - b.z) > 1e-6; };
+        if (!g->isSection() || (o.index == sig.index && o.other == sig.other && !far(o.mid, sig.mid) && !far(o.at, sig.at) && !far(o.dir, sig.dir) && !far(o.rel, sig.rel))) return false;
+    }
     for (int i = 0; i < 5; ++i) g->v[i] = now.v[i];
     g->pts = g->cut ? full : now.pts; g->ext = sig; g->corner = now.corner;
     for (auto& c : cons) if (c.a.geo == id && c.type == Con::Radius && !c.b.geo && !c.reference) { char b[40]; std::snprintf(b, sizeof b, "%.12g", now.v[2]); c.expr = b; }
