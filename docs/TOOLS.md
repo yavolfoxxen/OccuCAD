@@ -142,6 +142,7 @@ To stop a tool, push B or say "cancel".
 
 | Function | What it does | How to start it | Say |
 |---|---|---|---|
+| Pad or Pocket up to a face | Stops the shape at a flat face. The shape follows the face when the part changes. | While you pull a pad or a pocket, hold A and point to the face. Pull the trigger. | |
 | Undo | Removes the last step. | X on the second hand, or the hand panel | "undo" |
 | Redo | Does the removed step again. | Y on the second hand, or the hand panel | "redo" |
 | Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
@@ -162,4 +163,8 @@ To stop a tool, push B or say "cancel".
 
 ## Not in the interface
 
-- The core can stop a pad or a pocket at a flat face. No tool uses this function at this time.
+The core has these functions, but no tool uses them at this time:
+
+- 3MF export
+- The distance and the angle between two faces or edges
+- The volume of a solid
