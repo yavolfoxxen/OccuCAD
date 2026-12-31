@@ -16,7 +16,7 @@ const STEPS := {
 	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "far_sketch": ["plane", "offset"],
 	"angle_sketch": ["plane", "hinge", "tilt"], "points_sketch": ["corner1", "corner2", "corner3"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
-	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "helix": ["sketch", "line", "pitch", "turns"],
+	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"],
 	"move_solid": ["from", "to"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
@@ -27,7 +27,7 @@ const STEPS := {
 const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix"]
 const COPIES := ["mirror3d", "polar3d", "linear3d", "path3d"]
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
-const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces"}
+const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces"}
 const HOW := {
 	"sketch": "Select a closed sketch.", "sketch2": "Select the second sketch.", "path": "Select the sketch of the path.",
 	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",
@@ -44,7 +44,8 @@ const HOW := {
 }
 ## The instruction for the faces is different for these tools.
 const FACES := {"shell": "Select the faces to open. Then push A.", "draft": "Select the faces to tilt. Then push A.",
-	"thread": "Select a cylinder or a round hole. Then push A."}
+	"thread": "Select a cylinder or a round hole. Then push A.", "remove_faces": "Select all faces of a hole, a round edge or a text. Then push A.",
+	"move_faces": "Select flat faces, or round faces for a new radius. Then push A."}
 ## Coarse ISO threads: outer diameter and pitch in mm.
 const THREADS := [[2.0, 0.4], [2.5, 0.45], [3.0, 0.5], [4.0, 0.7], [5.0, 0.8], [6.0, 1.0], [8.0, 1.25], [10.0, 1.5], [12.0, 1.75], [14.0, 2.0], [16.0, 2.0],
 	[18.0, 2.5], [20.0, 2.5], [22.0, 2.5], [24.0, 3.0], [27.0, 3.0], [30.0, 3.5]]
@@ -94,6 +95,7 @@ var _screw := {}             # Sizes of the selected screw, or {}.
 var _spots := {}             # The last flat face below the pointer, and its centres, for a position.
 var _axes := {}              # [solid, "edge" or "face", number] -> true if a pattern can use it as an axis. Empty after a change.
 var _edges := MeshInstance3D.new()   # The edges of all solids that the user can see.
+var _pulled := 0                     # The new "Move faces". Its arrow is visible until the user selects something.
 var _last := 0                       # Result of last_feature() for the state `_last_of`.
 var _last_of := {}
 var _edges_of: Array = []            # The numbers of these solids.
@@ -513,7 +515,7 @@ func _copied() -> Array[int]:
 	return out
 
 static func can_copy(f: Dictionary) -> bool:
-	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform"]
+	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform", "remove_faces", "move_faces"]
 
 ## The feature that made a face or an edge, or 0.
 func _made(s: Dictionary) -> int:
@@ -579,7 +581,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty() or not bodies.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "mirror3d", "polar3d", "linear3d", "path3d", "move_solid", "copy_solid", "solids":
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "move_solid", "copy_solid", "solids":
 			return not bodies.is_empty()
 		"join", "subtract", "common":
 			return bodies.size() > 1
@@ -637,6 +639,8 @@ func suggestions() -> Array[String]:
 		"face":
 			facts()
 			out.append_array(["thread", "shell"] if sel[-1].get("round", false) else ["new_sketch", "hole", "shell"])
+			if sel.size() > 1 or not handle.valid:   # No size controls this face, for example in an import.
+				out.append_array(["move_faces", "remove_faces"])
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
@@ -885,6 +889,7 @@ func cancel() -> void:
 	data = {}
 	picks.clear()
 	_screw = {}
+	_pulled = 0
 	if sketches.has(SPOT):
 		sketches[SPOT].queue_free()
 		sketches.erase(SPOT)
@@ -900,6 +905,12 @@ func back() -> bool:
 	if tool != "select":
 		cancel()
 		return true
+	if _pulled != 0 and str(ui._feature(_pulled).get("distance", "")) == "0":   # The user does not want the movement.
+		_pulled = 0
+		handle.clear()
+		ui.exec({"cmd": "undo"})
+		return true
+	_pulled = 0
 	if not sel.is_empty() or handle.valid:
 		_shapes = {}
 		sel.clear()
@@ -1126,6 +1137,7 @@ func _finish() -> void:
 	var d := data
 	var one := side
 	var from := sources.duplicate()
+	var typed := U.pad_input(spoken, "mm") if spoken != "" else ""
 	var back_side := length < 0.0
 	var op_ := op
 	var on := int(d.get("on", 0))
@@ -1200,15 +1212,33 @@ func _finish() -> void:
 			for i in 3:
 				d["dx dy dz".get_slice(" ", i)] = U.num(by[i], 5)
 				d["rx ry rz".get_slice(" ", i)] = "0"
+		"move_faces":   # The user then pulls the arrow of the feature.
+			d["type"] = t
+			var radius := _one_radius(d["body"], d["faces"])
+			d["radius" if radius > 0.0 else "distance"] = typed if typed != "" else U.expr(radius)
 		_:
 			d["type"] = t
 	var r: Dictionary = ui.exec(d)
-	if r.get("ok", false):
+	if r.get("ok", false) and t == "move_faces":
+		_pulled = int(r["feature"])
+		ui.tick(0.6)
+	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
 		if t in ["move_solid", "copy_solid"]:   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
+
+## The radius of these faces, if all are round and have the same radius. If not, 0.
+func _one_radius(body: int, faces: Array) -> float:
+	var out := 0.0
+	for n: int in faces:
+		var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": body, "face": n})
+		var x := float(r.get("radius", 0.0))
+		if not str(r.get("kind", "")) in ["cylinder", "sphere"] or (out > 0.0 and absf(x - out) > 1e-4):
+			return 0.0
+		out = x
+	return out
 
 ## Makes the sketch on the face, its point and the hole. This is one undo step.
 func _hole_on_face(d: Dictionary) -> void:
@@ -1240,6 +1270,8 @@ func prompt() -> String:
 	if ui.section.moving:
 		return "Section view: move and turn the second hand. Pull the trigger to stop the plane. Push B to remove it."
 	if tool == "select":
+		if sel.is_empty() and handle.valid and _pulled != 0:
+			return "Move faces: pull the arrow, or push the thumbstick in to type the %s. Push B to stop." % ("radius" if ui._feature(_pulled).has("radius") else "distance")
 		if sel.is_empty() and handle.valid:
 			return "Pull the arrow to change the size, or push the thumbstick in to type it."
 		if sel.is_empty():
@@ -1340,7 +1372,11 @@ func _select_handle() -> void:
 	elif ui.table.visible and ui._table_kind == "feature":
 		id = ui._shown
 		face = []
+	elif sel.is_empty() and _pulled != 0:
+		id = _pulled if not ui._feature(_pulled).is_empty() else 0
+		face = []
 	elif not sel.is_empty():
+		_pulled = 0
 		facts()   # This also reads the feature.
 		id = int(sel[0].get("feature", 0)) if sel.size() == 1 else 0
 		face = [sel[0]["body"], sel[0]["n"]] if id != 0 and sel[0]["kind"] == "face" else []

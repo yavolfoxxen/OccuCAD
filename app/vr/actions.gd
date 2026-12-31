@@ -71,6 +71,8 @@ const LIST := {
 	"fillet": {"label": "Fillet", "icon": [["l", 1,7, 1,4], ["a", 4,4,3, 180,270], ["l", 4,1, 7,1]]},
 	"chamfer": {"label": "Chamfer", "icon": [["l", 1,7, 1,3.6, 3.6,1, 7,1]]},
 	"shell": {"label": "Shell", "icon": [["l", 1,1.5, 1,7, 7,7, 7,1.5, 5.6,1.5, 5.6,5.6, 2.4,5.6, 2.4,1.5, 1,1.5]]},
+	"remove_faces": {"label": "Remove faces", "icon": [["l", 0.8,2, 0.8,7, 7.2,7, 7.2,2, 0.8,2], ["c", 4,4.5,1.5], ["l", 2.6,5.9, 5.4,3.1]]},
+	"move_faces": {"label": "Move faces", "icon": [["l", 0.8,2, 0.8,7, 3.6,7, 3.6,2, 0.8,2], ["l", 3.6,4.5, 7.2,4.5], ["l", 6,3.3, 7.2,4.5, 6,5.7]]},
 	"join": {"label": "Join", "icon": [["a", 2.8,4,2.2, 50,310], ["a", 5.2,4,2.2, -130,130]]},
 	"subtract": {"label": "Subtract", "icon": [["c", 2.8,4,2.2], ["a", 5.6,4,2.2, 135,225]]},
 	"common": {"label": "Keep common", "icon": [["c", 2.8,4,2.2], ["c", 5.2,4,2.2], ["d", 4,4]]},
@@ -152,7 +154,7 @@ const WHEEL_PART := [
 	["Add", "pad", ["pad", "revolve", "sweep", "helix", "loft"]],
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
-	["Edges", "fillet", ["fillet", "thread", "chamfer", "shell", "draft"]],
+	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
 	["Combine", "join", ["join", "", "subtract", "hide_solid", "move_solid", "solids", "common", ["Print", "print_side", ["print_side", "supports"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "angle_sketch", "points_sketch"]], "edit_sketch", "delete", "help"]],
@@ -184,7 +186,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "save", "save file": "save", "save part": "save", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer tool": "select",
-	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "support": "supports", "overhang": "supports", "show overhangs": "supports", "overhang angle": "support_limit", "cut model": "sketch_cut", "cut at plane": "sketch_cut", "make larger": "magnifier", "magnify": "magnifier", "show larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
+	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "delete faces": "remove_faces", "remove hole": "remove_faces", "remove fillet": "remove_faces", "fill hole": "remove_faces", "move face": "move_faces", "push pull": "move_faces", "change radius": "move_faces", "support": "supports", "overhang": "supports", "show overhangs": "supports", "overhang angle": "support_limit", "cut model": "sketch_cut", "cut at plane": "sketch_cut", "make larger": "magnifier", "magnify": "magnifier", "show larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
 	"make a thread": "thread", "select areas": "areas", "choose shapes": "areas", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
 	"passthrough": "real_room", "pass through": "real_room", "show the room": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 

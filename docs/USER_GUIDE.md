@@ -89,7 +89,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Add | Pad, Revolve, Sweep, Helix, Loft |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
-| Edges | Fillet, Thread, Chamfer, Shell, Draft |
+| Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
 | Combine | Join, Subtract, Hide solid, Move solid, Solids, Keep common, Print. In "Print": Print side, Support faces |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
@@ -189,13 +189,23 @@ You can also change all other features from the model:
 
 To add or remove an edge of a finished fillet or chamfer:
 
-1. Select a face of the feature. Push "Change edges" on the hand panel. For a shell, a draft or a thread, push "Change faces". The table of the feature has the same button.
+1. Select a face of the feature. Push "Change edges" on the hand panel. For a shell, a draft, a thread, "Move faces" or "Remove faces", push "Change faces". The table of the feature has the same button.
 2. The model shows the solid before the feature. The elements in use have a color. Pull the trigger on an element to add or remove it.
 3. Push A. To stop without a change, push B.
 
 To select an item that is behind other items, point to it and move the thumbstick left or right. The text shows the position, for example "2 of 5". Pull the trigger to select the item. If you move the pointer away, the nearest item comes back. This also operates in tools that ask for faces, edges or solids.
 
 When you type a new size or the value of a variable, the model shows the result before you push OK. Move the thumbstick up or down to change the value in steps. If you cancel, the old value comes back.
+
+### Change an imported solid
+
+An imported solid has no sizes. You can change its faces directly. The two tools also operate on all other solids.
+
+1. Select a flat face. Push "Move faces" on the hand panel. An arrow shows on the face.
+2. Pull the arrow, or push the thumbstick in to type the distance. The adjacent faces become longer or shorter. For a hole or a cylinder, the arrow changes the radius.
+3. Push B to stop. If you did not move the face, the app removes the step.
+
+To remove a hole, a round edge or a text, select all its faces and push "Remove faces". The app closes the solid. If this is not possible, the solid does not change, and the panel shows the reason.
 
 ## Size after a shape
 
