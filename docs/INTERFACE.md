@@ -63,7 +63,7 @@ Sketch commands are immediate.
 Geometry -1 is the X axis. Its start is the origin. Geometry -2 is the Y axis.
 
 `expr` is a text such as `"12.5"`, `"width/2 + 3 mm"`, `"1 in"` or `"30"`. It can use variables.
-The units are `mm`, `cm`, `m`, `in` and `deg`. Put a unit only after a number. The functions are `sin`, `cos`, `tan` (degrees), `sqrt` and `abs`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
+The units are `mm`, `cm`, `m`, `in` and `deg`. A unit applies to the product before it, so `1/2 in` is 12.7 mm and `2 in * 3` is 152.4 mm. Put a unit after a number or after a product. The functions are `sin`, `cos`, `tan` (degrees), `sqrt` and `abs`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
 
 Add `"live": true` to a command that repeats while the user moves a hand. The core then keeps one undo step for the full movement.
 The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
