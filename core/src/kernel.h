@@ -37,6 +37,11 @@ bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the tw
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
+// Moves a profile along a helix around an axis. The profile and the axis are on one plane.
+TopoDS_Shape helixSweep(const TopoDS_Shape& face, const gp_Ax1& axis, double pitch, double turns, bool left);
+// The material that a thread removes from a cylinder (an outer thread) or from the wall of a hole (an inner thread). It has the ISO shape with 60 degrees.
+// length 0: the full face. The thread starts at an open end. "other" starts at the other end.
+TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double length, bool left, bool other);
 // Tilts faces. The section at the neutral plane stays. "neutral" is the number of a flat face, or 0 for the bottom of the solid.
 // A positive angle makes the solid narrower away from the neutral plane.
 TopoDS_Shape draft(const TopoDS_Shape& s, const std::vector<int>& faces, int neutral, double degrees);

@@ -73,14 +73,14 @@ const json& refs(const json& p, const char* k) { return p.contains("now") && p["
 int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now, bool face = true) { std::vector<EdgeSig> e{sig(refs(p, k))}; if (!findItems(s, e, face)) return 0; now[k] = sig(e[0]); return e[0].index; }
 // The fields that contain the id of an earlier feature
 const char* const kUses[] = {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body", "edge_body", "corner_body"};
-const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "hole", "box", "cylinder", "sphere", "cone", "torus"};
+const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "helix", "hole", "box", "cylinder", "sphere", "cone", "torus"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z"}},
     {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
-    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"sketch", {"offset", "angle"}}};
+    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"sketch", {"offset", "angle"}}};
 const std::map<std::string, std::string> kNames = {{"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"},
-    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"sketch", "Sketch"}};
+    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"helix", "Helix"}, {"thread", "Thread"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"sketch", "Sketch"}};
 json sketchJson(const Sketch& s) {
     json g = json::array(), c = json::array();
     for (auto& k : s.geos) {
@@ -137,10 +137,10 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 3: a pattern along a path, a draft, an inclined sketch plane, or a copied corner. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 3: a pattern along a path, a draft, a helix, a thread, an inclined sketch plane, or a copied corner. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) {
-        if (f.type == "path_pattern" || f.type == "draft") return 3;
+        if (f.type == "path_pattern" || f.type == "draft" || f.type == "helix" || f.type == "thread") return 3;
         if (f.sketch) { if (f.p.contains("angle") || f.p.contains("points") || f.p.contains("corners")) return 3; for (auto& g : f.sketch->geos) if (g.isCorner()) return 3; }
     }
     for (auto& f : d.features) if (flag(f.p, "auto_body")) return 2;
@@ -271,6 +271,16 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         else open = ints(p, "faces");   // An old file has only the numbers.
         s.bodies[b] = shell(s.bodies.at(b), open, value(p, "thickness", vars)); if (!now.empty()) s.now["face_sigs"] = now; return;
     }
+    if (f.type == "thread") {
+        int b = bodyOf("body"); json q = json::array(); std::vector<EdgeSig> e; for (auto& x : refs(p, "face_sigs")) e.push_back(sig(x));
+        if (!findItems(s.bodies.at(b), e, true)) bad("A face was not found. Select the faces again");
+        for (auto& x : e) q.push_back(sig(x));
+        const double length = p.contains("length") ? value(p, "length", vars) : 0; if (p.contains("length") && !(length > 1e-6)) bad("The length must be more than zero");
+        Tool out{{}, '-', b}; TopoDS_Compound c; BRep_Builder bb; bb.MakeCompound(c);
+        for (auto& x : e) { out.shapes.push_back(threadTool(s.bodies.at(b), x.index, value(p, "pitch", vars), length, flag(p, "left"), flag(p, "reversed"))); bb.Add(c, out.shapes.back()); }
+        combine(c, '-', b); s.tools[f.id] = out; s.now["face_sigs"] = q;
+        return;
+    }
     if (f.type == "draft") {
         int b = bodyOf("body"), neutral = 0; std::vector<EdgeSig> e; for (auto& x : refs(p, "face_sigs")) e.push_back(sig(x));
         if (!findItems(s.bodies.at(b), e, true)) bad("A face was not found. Select the faces again");
@@ -343,13 +353,17 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         for (auto& g : k.geos) if (g.type == Geo::Point || (g.type == Geo::Circle && !g.construction)) at.push_back(g.at(Center));
         double L = flag(p, "through") ? across(plane("sketch").Location()) : value(p, "length", vars);
         t = holes(at, plane("sketch"), value(p, "diameter", vars), L, p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, p.contains("head_depth") ? value(p, "head_depth", vars) : 0, flag(p, "countersink"));
-    } else if (f.type == "revolve" || f.type == "groove") {
+    } else if (f.type == "revolve" || f.type == "groove" || f.type == "helix") {
         const gp_Ax3& a = plane("sketch"); const Sketch& k = sk("sketch"); int ax = p.contains("axis") && p["axis"].is_object() ? num(p["axis"], "geo") : num(p, "axis", kAxisY);
         V2 q{0, 0}, r{1, 0}; if (ax == kAxisY) r = {0, 1};
         else if (ax != kAxisX) { auto* g = k.geo(ax); if (!g || g->type != Geo::Line) bad("Select a line for the axis"); q = g->at(Start); r = {g->v[2] - g->v[0], g->v[3] - g->v[1]}; }
         gp_XYZ X = a.XDirection().XYZ(), Y = a.YDirection().XYZ();
         gp_Ax1 axis(gp_Pnt(a.Location().XYZ() + X * q.x + Y * q.y), gp_Dir(X * r.x + Y * r.y));
-        t = revolve(sketchFace(k, a), axis, value(p, "angle", vars, "360") * (flag(p, "reversed") ? -1 : 1));
+        if (f.type == "helix") {
+            if (flag(p, "reversed")) axis.Reverse();
+            const double pitch = value(p, "pitch", vars), turns = p.contains("turns") ? value(p, "turns", vars) : value(p, "height", vars) / (pitch > 1e-3 ? pitch : 1);
+            t = helixSweep(sketchFace(k, a), axis, pitch, turns, flag(p, "left"));
+        } else t = revolve(sketchFace(k, a), axis, value(p, "angle", vars, "360") * (flag(p, "reversed") ? -1 : 1));
     } else if (f.type == "sweep") t = sweep(sketchFace(sk("sketch"), plane("sketch")), sketchWire(sk("path"), plane("path")));
     else if (f.type == "loft") t = loft(sketchFace(sk("sketch"), plane("sketch")), sketchFace(sk("sketch2"), plane("sketch2")));
     else {
@@ -877,16 +891,20 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "hole") { want({"sketch", "diameter"}); if (!flag(f.p, "through")) want({"length"}); }
     if (f.type == "shell" && !f.p.contains("faces") && !f.p.contains("face_sigs")) bad("Select one face or more");
     if (f.type == "draft") { want({"angle"}); if (!f.p.contains("face_sigs")) bad("Select one face or more"); }
+    if (f.type == "thread") { want({"pitch"}); if (!f.p.contains("face_sigs")) bad("Select a cylinder or a round hole"); }
+    if (f.type == "helix") { want({"sketch", "pitch"}); if (!f.p.contains("turns")) want({"height"}); }
     if (f.type == "sweep") want({"sketch", "path"});
     if (f.type == "loft") want({"sketch", "sketch2"});
     if (f.type == "polar") want({"count"});
     if (f.type == "linear") want({"count", "step"});
     if (f.type == "path_pattern") want({"path", "count"});
-    if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole") for (auto* k : it->second) want({k});
+    if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole" && f.type != "helix") for (auto* k : it->second) want({k});
 }
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
         for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "edge_sig" && k != "neutral_face" && k != "neutral_sig" && k != "edge_body" && k != "corners" && k != "corner_body" && k != "points" && k != "start" && k != "now" && k != "auto_body") f.p[k] = x;
+        if (f.type == "thread" && f.p.contains("length") && text(f.p, "length").empty()) f.p.erase("length");   // No length: the full face
+        if (f.type == "helix" && c.contains("turns") != c.contains("height")) f.p.erase(c.contains("turns") ? "height" : "turns");
         if (f.type == "path_pattern" && f.p.contains("step") && text(f.p, "step").empty()) f.p.erase("step");   // No step: the copies divide the full path.
         if (num(c, "body")) f.p.erase("auto_body");
         for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
@@ -900,7 +918,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
             for (auto* k : {"length", "through", "symmetric", "reversed"}) f.p.erase(k);
             f.p["to_sig"] = sig(q); f.p["to_body"] = b; if (f.p.contains("now")) f.p["now"].erase("to_sig");
         }
-        if (c.contains("faces") && (f.type == "shell" || f.type == "draft")) {
+        if (c.contains("faces") && (f.type == "shell" || f.type == "draft" || f.type == "thread")) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (op != "edit" && it == r->bodies.end()) bad("The body does not exist");
             json e = json::array(); for (auto& q : itemSigs(op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape, ints(c, "faces"), true)) e.push_back(sig(q));

@@ -8,6 +8,11 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepLib.hxx>
+#include <Geom_CylindricalSurface.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
+#include <Geom2d_Line.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -378,6 +383,77 @@ TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double deg) {
         bool full = std::fabs(deg) >= 360 - 1e-9;
         TopoDS_Shape r = full ? BRepPrimAPI_MakeRevol(f, ax).Shape() : BRepPrimAPI_MakeRevol(f, ax, deg * kPi / 180).Shape();
         return needSolid(r, "Revolve");
+    });
+}
+namespace {
+constexpr double kMaxTurns = 100;
+// A helix that starts at the X direction of "at". Each turn is one edge, because OpenCASCADE cannot use one long edge.
+TopoDS_Wire helixWire(const gp_Ax3& at, double r, double pitch, double turns) {
+    Handle(Geom_CylindricalSurface) s = new Geom_CylindricalSurface(at, r); BRepBuilderAPI_MakeWire w;
+    const int n = std::max(1, (int)std::ceil(turns - 1e-9)); const double L = std::hypot(2 * kPi, pitch) * turns;
+    for (int i = 0; i < n; ++i) w.Add(BRepBuilderAPI_MakeEdge(new Geom2d_TrimmedCurve(new Geom2d_Line(gp_Pnt2d(0, 0), gp_Dir2d(2 * kPi, pitch)), L * i / n, L * (i + 1) / n), s).Edge());
+    TopoDS_Wire q = w.Wire(); BRepLib::BuildCurves3d(q); return q;
+}
+TopoDS_Shape alongHelix(const TopoDS_Wire& helix, const gp_Dir& axis, const TopoDS_Wire& profile) {
+    BRepOffsetAPI_MakePipeShell p(helix); p.SetMode(axis); p.Add(profile); p.Build();
+    if (!p.IsDone() || !p.MakeSolid()) fail("The helix does not work with this shape");
+    TopoDS_Shape s = p.Shape(); if (volume(s) < 0) s.Reverse();
+    return s;
+}
+}
+TopoDS_Shape helixSweep(const TopoDS_Shape& face, const gp_Ax1& ax, double pitch, double turns, bool left) {
+    if (!(pitch > 1e-3)) fail("The pitch must be more than zero");
+    if (!(turns > 1e-3) || turns > kMaxTurns) fail("The helix must have 100 turns or less");
+    return guard("Helix", [&] {
+        std::vector<TopoDS_Shape> parts; const gp_Vec z(ax.Direction());
+        for (TopExp_Explorer fe(face, TopAbs_FACE); fe.More(); fe.Next()) {
+            const TopoDS_Face f = TopoDS::Face(fe.Current()); GProp_GProps g; BRepGProp::SurfaceProperties(f, g);
+            gp_Vec c(ax.Location(), g.CentreOfMass()), out = c - z * c.Dot(z); const double r = out.Magnitude(); if (r < 1e-4) fail("The shape must be on one side of the axis");
+            double lo = 1e300, hi = -1e300;
+            for (TopExp_Explorer e(f, TopAbs_EDGE); e.More(); e.Next()) {
+                BRepAdaptor_Curve q(TopoDS::Edge(e.Current()));
+                for (int i = 0; i <= 16; ++i) { gp_Vec v(ax.Location(), q.Value(q.FirstParameter() + i / 16.0 * (q.LastParameter() - q.FirstParameter()))); if (v.Dot(out) / r < -1e-4) fail("The shape must be on one side of the axis"); lo = std::min(lo, v.Dot(z)); hi = std::max(hi, v.Dot(z)); }
+            }
+            if (turns > 1 && hi - lo > pitch * (1 - 1e-6)) fail("The turns touch each other. Use a larger pitch or a smaller shape");
+            const gp_Pnt at = ax.Location().Translated(z * c.Dot(z)); gp_Ax3 a(at, ax.Direction(), gp_Dir(out)); if (left) a.YReverse();
+            const TopoDS_Wire path = helixWire(a, r, pitch, turns), outer = BRepTools::OuterWire(f); TopoDS_Shape s = alongHelix(path, ax.Direction(), outer);
+            for (TopExp_Explorer we(f, TopAbs_WIRE); we.More(); we.Next()) if (!we.Current().IsSame(outer)) s = boolean(s, alongHelix(path, ax.Direction(), TopoDS::Wire(we.Current())), '-');
+            parts.push_back(s);
+        }
+        return needSolid(compound(parts), "Helix");
+    });
+}
+TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double length, bool left, bool other) {
+    if (!(pitch > 1e-3)) fail("The pitch must be more than zero");
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m); if (face < 1 || face > m.Extent()) fail("The face does not exist");
+    return guard("Thread", [&] {
+        const TopoDS_Face f = TopoDS::Face(m(face)); BRepAdaptor_Surface a(f); if (a.GetType() != GeomAbs_Cylinder) fail("Select a cylinder or a round hole");
+        const gp_Cylinder c = a.Cylinder(); const double r = c.Radius(); double u0, u1, v0, v1; BRepTools::UVBounds(f, u0, u1, v0, v1);
+        if (u1 - u0 < 2 * kPi - 1e-3) fail("The thread needs a full cylinder or a full round hole");
+        const bool outer = c.Position().Direct() == (f.Orientation() != TopAbs_REVERSED);
+        // ISO 60 degrees. The top of the thread is flat: 1/8 of the pitch for an outer thread, 1/4 for an inner thread.
+        const double depth = (outer ? 17.0 / 24 : 5.0 / 8) * pitch * std::sqrt(3) / 2, wide = pitch * (outer ? 7.0 / 8 : 3.0 / 4), slope = std::tan(kPi / 6);
+        if (outer && depth > 0.8 * r) fail("The pitch is too large for this cylinder");
+        const gp_Vec z(c.Position().Direction()); const gp_Pnt o = c.Location(); const double run = 1.1 * pitch, all = v1 - v0;
+        // An end is open if there is no material beside the cylinder beyond it. The groove continues there, for example through a chamfer.
+        BRepClass3d_SolidClassifier in(s); const double side = r + (outer ? 0.05 : -0.05) * pitch;
+        auto open = [&](double v, double dir) {
+            for (double d : {0.05, 0.4, 0.8, 1.2, 1.55}) for (int i = 0; i < 6; ++i) { const double u = i * kPi / 3 + 0.1; in.Perform(o.Translated(z * (v + dir * d * pitch) + gp_Vec(c.Position().XDirection()) * (side * std::cos(u)) + gp_Vec(c.Position().YDirection()) * (side * std::sin(u))), 1e-6); if (in.State() == TopAbs_IN) return false; }
+            return true;
+        };
+        const bool o0 = open(v0, -1), o1 = open(v1, 1);
+        // Start at an open end. If the two ends are the same, start at the upper end.
+        bool top = o0 != o1 ? o1 : (std::fabs(z.Z()) > 1e-6 ? z.Z() > 0 : std::fabs(z.Y()) > 1e-6 ? z.Y() > 0 : z.X() > 0); if (other) top = !top;
+        const bool full = length <= 0 || length >= all - 1e-6; const double half = wide / 2;
+        double lo = v0, hi = v1; if (!full) (top ? lo : hi) = top ? v1 - length : v0 + length;
+        lo += o0 && (full || !top) ? -run : half; hi += o1 && (full || top) ? run : -half;
+        if (hi - lo < 1e-3) fail("The cylinder is too short for this pitch");
+        const double turns = (hi - lo) / pitch; if (turns > kMaxTurns) fail("The thread must have 100 turns or less. Use a larger pitch or a shorter length");
+        const double over = 0.1 * pitch, r0 = outer ? r + over : r - over, r1 = outer ? r - depth : r + depth, h0 = half + over * slope, h1 = half - depth * slope;
+        gp_Ax3 at(o.Translated(z * lo), gp_Dir(z), c.Position().XDirection()); if (left) at.YReverse();
+        auto P = [&](double x, double y) { return at.Location().Translated(gp_Vec(at.XDirection()) * x + z * y); };
+        BRepBuilderAPI_MakePolygon w; for (auto& q : {P(r0, -h0), P(r1, -h1), P(r1, h1), P(r0, h0)}) w.Add(q); w.Close();
+        return alongHelix(helixWire(at, r, pitch, turns), gp_Dir(z), w.Wire());
     });
 }
 TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path) {

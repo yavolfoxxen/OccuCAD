@@ -515,6 +515,41 @@ static void drafts() {   // Tilted faces
         ok(z, {{"cmd", "feature.add"}, {"type", "draft"}, {"body", c}, {"faces", {side}}, {"angle", "5"}}); noErrors(z); NEAR(vol(z), PI * 10 * (100 + (10 - t) * (10 - t) + 10 * (10 - t)) / 3, 1e-2);
     }
 }
+static void helixes() {   // A helix and a thread
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    auto round = [](Session& s, int b, double r) { auto q = s.wait(); for (int i = 1; i <= 20; ++i) try { EdgeSig e = faceSig(q->bodies.at(b).shape, i); if (e.kind == 12 && std::fabs(e.radius - r) < 1e-6) return i; } catch (const KernelError&) { break; } return 0; };
+    const double wide = std::sqrt(3) / 2, tilt = std::tan(PI / 6);
+    // The volume of the groove for each turn: the area between the surface and the bottom, and the way of its center
+    auto groove = [&](double r, double p, bool outer) { double d = (outer ? 17.0 / 24 : 5.0 / 8) * p * wide, a = p * (outer ? 7.0 / 8 : 3.0 / 4), b = a - 2 * d * tilt, c = d * (a + 2 * b) / (3 * (a + b)); return (a + b) / 2 * d * 2 * PI * (outer ? r - c : r + c); };
+    {   // A spring
+        Session s; int k = profile(s, "XZ", {{"kind", "circle"}, {"points", {{10, 0}}}, {"radius", "1"}});
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "helix"}, {"sketch", k}, {"axis", -2}, {"pitch", "5"}, {"turns", "4"}})["feature"]; NEAR(vol(s), PI * 2 * PI * 10 * 4, 0.05); noErrors(s);
+        const double right = vol(s); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"left", true}}); NEAR(vol(s), right, 0.05); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"height", "10"}}); NEAR(vol(s), right / 2, 0.05); Vec3 lo, hi; bounds(s.wait()->bodies.begin()->second.shape, lo, hi); NEAR(hi.z - lo.z, 12, 0.3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"pitch", "1.5"}}); CHECK(error(s, f) == "The turns touch each other. Use a larger pitch or a smaller shape");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"pitch", "0"}}); CHECK(!error(s, f).empty()); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"pitch", "3"}, {"turns", "500"}}); CHECK(!error(s, f).empty());
+    }
+    {   // An outer thread. A chamfer at the end, and a head at the other end.
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "10"}})["feature"];
+        int t = ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {round(s, b, 4)}}, {"pitch", "1.25"}})["feature"]; NEAR(vol(s), 160 * PI - 8 * groove(4, 1.25, true), 0.3); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"left", true}}); NEAR(vol(s), 160 * PI - 8 * groove(4, 1.25, true), 0.3); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"length", "5"}}); { Vec3 lo, hi; bounds(s.wait()->bodies.at(b).shape, lo, hi); NEAR(hi.z, 10, 0.05); } const double half = vol(s); CHECK(half > 160 * PI - 4.2 * groove(4, 1.25, true) && half < 160 * PI - 3.4 * groove(4, 1.25, true)); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"reversed", true}}); NEAR(vol(s), half, 0.3); ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"length", ""}}); noErrors(s);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/th.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/th.vrcad"}}); NEAR(vol(z), vol(s), 1e-6); noErrors(z); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"pitch", "9"}}); CHECK(error(s, t) == "The pitch is too large for this cylinder"); ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"pitch", "0.05"}}); CHECK(!error(s, t).empty());
+    }
+    {   // A bolt: the thread does not cut the head.
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "8"}, {"height", "5"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "10"}, {"at", {0, 0, 5}}}); const double all = vol(s); NEAR(all, 480 * PI, 1e-3);
+        ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {round(s, b, 4)}}, {"pitch", "1.25"}}); noErrors(s); const double v = vol(s); CHECK(v < all - 7 * groove(4, 1.25, true) && v > all - 8 * groove(4, 1.25, true)); CHECK(round(s, b, 8) != 0);
+        auto r = s.wait(); double head = 0; { TopoDS_Shape cut = boolean(r->bodies.at(b).shape, makeBox(basePlane("XY"), 40, 40, 5), '&'); head = volume(cut); } NEAR(head, 320 * PI, 0.01);
+    }
+    {   // An inner thread, through a plate. The hole gets larger.
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3.4"}, {"height", "10"}, {"op", "cut"}}); const double all = vol(s);
+        int t = ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {round(s, b, 3.4)}}, {"pitch", "1.25"}})["feature"]; NEAR(vol(s), all - 8 * groove(3.4, 1.25, false), 0.3); noErrors(s);
+        CHECK(!s.exec({{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"pitch", "1"}})["ok"].get<bool>());
+        ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"faces", {faceAt(s, b, {0, 0, 1}, 10)}}}); CHECK(error(s, t) == "Select a cylinder or a round hole");
+    }
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -673,6 +708,7 @@ int main() {
         {"marker", marker},
         {"corners and planes", cornersAndPlanes},
         {"drafts", drafts},
+        {"helixes", helixes},
         {"handles", handles},
         {"refs", refs},
         {"editing", editing},

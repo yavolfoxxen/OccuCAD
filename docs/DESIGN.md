@@ -83,6 +83,14 @@ A path is flat, because it is one sketch. Thus the direction of the path and the
 
 The start is the end that is nearest to the source, not the first point that the user drew. The user does not have to know the direction of the path.
 
+## Helix and thread
+
+`BRepOffsetAPI_MakePipeShell` moves a profile along a helix. Each turn of the helix is a separate edge. With one edge for all turns, OpenCASCADE gives an incorrect solid without an error. The direction of the axis controls the profile, so it does not turn around the helix.
+
+A thread cuts a groove from the solid. The groove is less wide than the pitch, because its turns must not touch. At an open end, the groove continues past the end, so it also cuts a chamfer correctly. The core tests points beside the cylinder to find an open end.
+
+The core does not add a distance between a bolt and its nut. The user makes the cylinder smaller or the hole larger.
+
 ## Closed shapes of a sketch
 
 `sketchFace` in `kernel.cpp` makes the flat faces for a solid.
