@@ -324,7 +324,7 @@ The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.st
 The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). You can also use the solid with other tools, for example Fillet or Subtract.
 
 - A file with triangles must have a closed surface and a maximum of 20,000 triangles.
-- A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch.
+- A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch. A message tells you if the app cannot read some curves.
 - A PLY file that has only points is a scan. Open it from the first list of the Files panel.
 - If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
 - The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
