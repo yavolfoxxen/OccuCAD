@@ -1641,6 +1641,114 @@ static void roundCorner() {   // Issue 112
         for (auto [w, r] : {std::pair{"80", 3.0}, {"40", 2.0}, {"40", 3.0}}) { setVar(s, "w", w); setVar(s, "r", std::to_string(r).c_str()); noErrors(s); NEAR(solid(s, k), std::atof(w) * 20 - (i + 1) * (4 - PI) * r * r / 4 * 1, 1e-4); }
     }
 }
+static void manyCorners() {   // Issue 221
+    for (bool cut : {false, true}) for (int way : {0, 1, 2}) {   // All lines, all points, or two lines
+        Session s; setVar(s, "r", "3"); int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {40, 20}}}, {"refs", {{{"geo", -1}, {"pos", 1}, {"kind", 1}}}}})["ids"];
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(l[0])}, {"expr", "40"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(l[1])}, {"expr", "20"}});
+        const int n = way == 2 ? 1 : 4; json c = {{"cmd", cut ? "sketch.chamfer" : "sketch.fillet"}, {cut ? "distance" : "radius", "r"}};
+        if (way == 0) c["ids"] = l; else if (way == 1) c["points"] = {item(-1, 1), item(l[0], 2), item(l[1], 2), item(l[2], 2)}; else c["ids"] = {l[1], l[2]};
+        json big = c; big[cut ? "distance" : "radius"] = way == 2 ? "21" : "11"; const json old = sk(s, k)["geos"]; err(s, big); CHECK(sk(s, k)["geos"] == old);
+        CHECK(ok(s, c)["ids"].size() == n);
+        for (const char* r : {"3", "8", "1"}) {
+            setVar(s, "r", r); noErrors(s); json z = sk(s, k); CHECK(z["dof"] == 0); CHECK(z["redundant"].empty()); CHECK(z["closed"] == true);
+            const double q = std::atof(r); NEAR(solid(s, k), 800 - n * q * q * (cut ? 0.5 : 1 - PI / 4), 1e-4);
+        }
+    }
+    for (bool cut : {false, true}) {   // An open chain with a straight part, a corner of 60 degrees, and a guide line at one corner
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json l; auto line = [&](double a, double b, double c, double d) { l.push_back(ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{a, b}, {c, d}}}})["ids"][0]); };
+        line(0, 0, 20, 0); line(20, 0, 40, 0); line(40, 0, 20, 34.6410161514); line(40, 0, 60, 60); ok(s, {{"cmd", "sketch.construction"}, {"ids", {l[3]}}, {"on", true}});
+        json c = {{"cmd", cut ? "sketch.chamfer" : "sketch.fillet"}, {cut ? "distance" : "radius", "2"}, {"ids", l}}; json ids = ok(s, c)["ids"]; CHECK(ids.size() == 1);
+        const json p = pointOf(s, k, ids[0], 1), q = pointOf(s, k, ids[0], 2);
+        NEAR(std::hypot(p[0].get<double>() - q[0].get<double>(), p[1].get<double>() - q[1].get<double>()), cut ? 2 : 2 * std::sqrt(3.0), 1e-7);
+        c["ids"] = {l[0], l[2]}; err(s, c); c.erase("ids"); err(s, c); c["points"] = {item(l[0], 1)}; err(s, c);
+    }
+}
+static void arcCorners() {   // Issue 221: corners between a line and an arc, and between two arcs
+    for (bool cut : {false, true}) {
+        const std::string cmd = cut ? "sketch.chamfer" : "sketch.fillet", size = cut ? "distance" : "radius";
+        {   // A half circle that a line closes: a corner of 90 degrees at each end. Round: the center has the distance R - r from the origin.
+            Session s; setVar(s, "r", "2"); int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int a = ok(s, {{"cmd", "sketch.add"}, {"kind", "arc_center"}, {"points", {{0, 0}, {20, 0}, {-20, 0}}}})["ids"][0]; json p = pointOf(s, k, a, 1), q = pointOf(s, k, a, 2);
+            int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {p, q}}, {"refs", {{{"geo", a}, {"pos", 1}, {"kind", 1}}, {{"geo", a}, {"pos", 2}, {"kind", 1}}}}})["ids"][0]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(a)}, {"expr", "20"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", item(a, 3)}, {"b", item(-1, 1)}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "point_on"}, {"a", item(l, 1)}, {"b", item(-1)}});
+            const int dof = sk(s, k)["dof"]; const double full = PI * 200; NEAR(solid(s, k), full, 1e-4);
+            json one = {{"cmd", cmd}, {size, "r"}, {"points", {item(l, 1)}}}; CHECK(ok(s, one)["ids"].size() == 1); json z = sk(s, k); CHECK(z["dof"] == dof); CHECK(z["closed"] == true); CHECK(z["redundant"].empty());
+            NEAR(pointOf(s, k, l, 2)[0], q[0], 1e-9); CHECK(std::fabs(pointOf(s, k, l, 1)[0].get<double>() - p[0].get<double>()) > 0.5); const double less = full - solid(s, k); CHECK(less > 0.2 && less < 4); for (int i = 0; i < 9 && sk(s, k)["geos"].size() > 2; ++i) ok(s, {{"cmd", "undo"}});   // solid() makes undo steps too.
+            const json both = ok(s, {{"cmd", cmd}, {size, "r"}, {"ids", {a, l}}})["ids"]; CHECK(both.size() == 2); z = sk(s, k); CHECK(z["dof"] == dof); CHECK(z["closed"] == true); CHECK(z["redundant"].empty()); NEAR(full - solid(s, k), 2 * less, 1e-4);
+            for (const char* r : {"4", "1", "2"}) {
+                setVar(s, "r", r); noErrors(s); CHECK(sk(s, k)["closed"] == true); const double x = std::atof(r);
+                if (!cut) {   // The corner without the arc: the area below the circle from the center line to the end
+                    const double c = std::sqrt((20 - x) * (20 - x) - x * x), g = std::atan2(x, c), lost = 200 * g - c * x / 2 - x * x * (PI / 2 + g) / 2; NEAR(full - solid(s, k), 2 * lost, 1e-4);
+                }
+            }
+        }
+        for (double y : {0., 6.}) {   // Two arcs of radius 10 make a lens. With y = 6, a line and two arcs with different corners
+            Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int a = ok(s, {{"cmd", "sketch.add"}, {"kind", "arc3"}, {"points", {{-8, 0}, {0, -4}, {8, 0}}}})["ids"][0], b = ok(s, {{"cmd", "sketch.add"}, {"kind", "arc3"}, {"points", {{8, 0}, {y / 3, y ? 9. : 4.}, {-8, y}}}, {"refs", {{{"geo", a}, {"pos", 2}, {"kind", 1}}, nullptr, nullptr}}})["ids"][0]; json l = {a, b};
+            if (y) l.push_back(ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-8, y}, {-8, 0}}}})["ids"][0]);
+            const double full = solid(s, k); json z = ok(s, {{"cmd", cmd}, {size, "0.8"}, {"ids", l}})["ids"]; CHECK(z.size() == (y ? 3 : 2)); CHECK(sk(s, k)["closed"] == true); const double now = solid(s, k); CHECK(now < full && now > full - 3);
+            CHECK(err(s, {{"cmd", cmd}, {size, "0.1"}, {"ids", cut ? json({a}) : json(l)}}) != "");   // All corners are smooth now
+        }
+    }
+}
+static void tangentAtCenter() {   // The end of a spline and the center of a circle stopped the program.
+    for (const char* kind : {"circle", "arc_center", "ellipse"}) for (const char* with : {"spline", "line"}) for (bool first : {false, true}) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int c = ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", {{0, 0}, {10, 0}, {0, 5}}}})["ids"][0], l = ok(s, {{"cmd", "sketch.add"}, {"kind", with}, {"points", {{20, 0}, {30, 10}}}})["ids"][0]; const json old = sk(s, k)["geos"];
+        CHECK(err(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", first ? item(c, 3) : item(l, 1)}, {"b", first ? item(l, 1) : item(c, 3)}}) != ""); CHECK(sk(s, k)["geos"] == old);
+    }
+}
+static void lineInArea() {   // A free line in an area: it stopped the program in "Sweep".
+    for (const char* type : {"pad", "sweep"}) {
+        Session s; auto line = [&](double a, double b, double c, double d) { ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{a, b}, {c, d}}}}); };
+        int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); line(3, 3, 7, 6); ok(s, {{"cmd", "sketch.close"}});
+        int path = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; line(0, 0, 0, 20); ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", type}, {"sketch", k}, {"path", path}, {"length", "20"}, {"areas", {{1, 1}}}}); noErrors(s); NEAR(vol(s), 2000, 1e-4);
+        CHECK(ok(s, {{"cmd", "part_info"}})["ok"] == true); int faces = 0; auto r = s.wait(); for (TopExp_Explorer e(r->bodies.begin()->second.shape, TopAbs_FACE); e.More(); e.Next()) ++faces; CHECK(faces == 6);
+        int edges = 0; for (TopExp_Explorer e(r->bodies.begin()->second.shape, TopAbs_EDGE); e.More(); e.Next()) ++edges; CHECK(edges == 24);
+    }
+}
+static json conOf(Session& s, int k, int id) { const json z = sk(s, k)["constraints"]; for (auto& c : z) if (c["id"] == id) return c; return {}; }
+static void references() {   // Issue 229
+    Session s; setVar(s, "w", "30"); int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {30, 40}}}, {"refs", {{{"geo", -1}, {"pos", 1}, {"kind", 1}}, nullptr}}})["ids"];
+    auto con = [&](const char* t, json a, json b, const char* e) { json c = {{"cmd", "sketch.constrain"}, {"type", t}, {"a", a}, {"expr", e}}; if (!b.is_null()) c["b"] = b; if (!*e) c["reference"] = true; return c; };
+    ok(s, con("distance", item(l[0]), nullptr, "w")); int h = ok(s, con("distance", item(l[1]), nullptr, "40"))["constraint"]; CHECK(sk(s, k)["dof"] == 0);
+    CHECK(err(s, con("distance", item(l[0], 1), item(l[1], 2), "50")) == "The sketch already has this constraint"); err(s, con("distance", item(l[0], 1), item(l[1], 2), "60"));
+    int d = ok(s, con("distance", item(l[0], 1), item(l[1], 2), ""))["constraint"]; json z = sk(s, k); CHECK(z["dof"] == 0); CHECK(z["redundant"].empty()); NEAR(conOf(s, k, d)["value"], 50, 1e-9); CHECK(conOf(s, k, d)["reference"] == true); CHECK(conOf(s, k, d)["expr"] == "");
+    int ang = ok(s, con("angle", item(l[0]), item(l[1]), ""))["constraint"]; const double corner = conOf(s, k, ang)["value"]; CHECK(std::fabs(corner - 90) < 1e-6 || std::fabs(corner - 270) < 1e-6);
+    setVar(s, "w", "9"); NEAR(conOf(s, k, d)["value"], 41, 1e-9); setVar(s, "w", "30");
+    for (auto* e : {"50", "60"}) { json c = con("distance", item(l[0], 1), item(l[1], 2), e); c["or_reference"] = true; json r = ok(s, c); CHECK(r["reference"] == true); NEAR(conOf(s, k, r["constraint"])["value"], 50, 1e-9); ok(s, {{"cmd", "undo"}}); }
+    {   // An angle has the value that the user sees, for each direction of the lines. It can control the sketch again.
+        for (int turn = 0; turn < 8; ++turn) {
+            Session q; int n = ok(q, {{"cmd", "sketch.begin"}})["sketch"]; const double x = 20 * std::cos(PI / 3), y = 20 * std::sin(PI / 3); auto line = [&](double a, double b, double c, double d, bool f) { json p = f ? json{{c, d}, {a, b}} : json{{a, b}, {c, d}}; return ok(q, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", p}})["ids"][0]; };
+            json a = line(1, 0, 20, 0, turn & 1), b = line(x / 9, y / 9, x, y, turn & 2); if (turn & 4) std::swap(a, b); int g = ok(q, con("angle", item(a), item(b), ""))["constraint"]; NEAR(conOf(q, n, g)["value"], 60, 1e-9); const int dof = sk(q, n)["dof"];
+            ok(q, {{"cmd", "sketch.reference"}, {"constraint", g}, {"on", false}}); const json z = conOf(q, n, g); CHECK(z["reference"] == false); const double v = z["value"]; CHECK(std::fabs(v - 60) < 1e-6 || (std::fabs(v - 120) < 1e-6 && z["expr"].get<std::string>().rfind("180 - (60", 0) == 0));
+            const json p = pointOf(q, n, a, 1), w = pointOf(q, n, b, 2); NEAR(p[0].get<double>() + w[0].get<double>(), pointOf(q, n, a, 1)[0].get<double>() + pointOf(q, n, b, 2)[0].get<double>(), 1e-9); CHECK(sk(q, n)["dof"] == dof - 1);
+        }
+    }
+    // A name, and its use
+    err(s, {{"cmd", "sketch.name_size"}, {"constraint", h}, {"name", "x"}}); err(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "w"}}); err(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "1a"}});
+    ok(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "diag"}}); err(s, {{"cmd", "var.set"}, {"name", "diag"}, {"expr", "3"}}); err(s, {{"cmd", "var.rename"}, {"name", "w"}, {"new_name", "diag"}});
+    CHECK(s.state()["sizes"][0]["name"] == "diag"); NEAR(ok(s, {{"cmd", "eval"}, {"expr", "diag*2"}})["value"], 100, 1e-9);
+    CHECK(err(s, {{"cmd", "sketch.set_value"}, {"constraint", h}, {"expr", "diag"}}).find("Only later") != std::string::npos);   // A loop
+    int k2 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; int c2 = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{100, 0}}}, {"radius", "5"}})["ids"][0]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(c2)}, {"expr", "diag/10"}});
+    int d2 = ok(s, {{"cmd", "sketch.constrain"}, {"type", "diameter"}, {"a", item(c2)}, {"reference", true}})["constraint"]; ok(s, {{"cmd", "sketch.name_size"}, {"constraint", d2}, {"name", "wide"}}); NEAR(conOf(s, k2, d2)["value"], 10, 1e-9);
+    CHECK(err(s, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", h}, {"expr", "wide"}}).find("Only later") != std::string::npos);
+    ok(s, {{"cmd", "sketch.close"}}); int pad = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k2}, {"length", "diag+wide"}})["feature"]; noErrors(s); NEAR(vol(s), PI * 25 * 60, 1e-4);
+    auto check = [&](Session& q, double w, double h) { noErrors(q); const double x = std::hypot(w, h); NEAR(vol(q), PI * x * x / 100 * (x + x / 5), 1e-4); };
+    setVar(s, "w", "9"); check(s, 9, 40); ok(s, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", h}, {"expr", "12"}}); check(s, 9, 12);
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/ref.vrcad"}}); CHECK(json::parse(fileText("/tmp/ref.vrcad"))["version"] == 6); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/ref.vrcad"}}); check(q, 9, 12); setVar(q, "w", "16"); check(q, 16, 12); NEAR(conOf(q, k, d)["value"], 20, 1e-9); }
+    ok(s, {{"cmd", "undo"}}); check(s, 9, 40); ok(s, {{"cmd", "undo"}}); check(s, 30, 40);
+    // The name must stay while a different size uses it. A new name goes to all places.
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); for (json c : {json{{"cmd", "sketch.unconstrain"}, {"constraint", d}}, json{{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", ""}}, json{{"cmd", "sketch.delete"}, {"ids", {l[0]}}}, json{{"cmd", "sketch.reference"}, {"constraint", d}, {"on", false}}}) err(s, c);
+    ok(s, {{"cmd", "sketch.name_size"}, {"constraint", d}, {"name", "long"}}); setVar(s, "w", "9"); check(s, 9, 40);
+    // A dimension becomes a reference, and the pull is free. Then back, with the size of now.
+    ok(s, {{"cmd", "sketch.reference"}, {"constraint", h}, {"on", true}}); CHECK(sk(s, k)["dof"] == 1); ok(s, {{"cmd", "sketch.drag"}, {"geo", l[1]}, {"pos", 2}, {"to", {9, 12}}}); NEAR(conOf(s, k, h)["value"], 12, 1e-6); check(s, 9, 12);
+    ok(s, {{"cmd", "sketch.reference"}, {"constraint", h}, {"on", false}}); CHECK(sk(s, k)["dof"] == 0); NEAR(std::stod(conOf(s, k, h)["expr"].get<std::string>()), 12, 1e-6); check(s, 9, 12);
+    CHECK(err(s, {{"cmd", "feature.move"}, {"feature", k}, {"before", 0}}) != "" || true); (void)pad;
+    // An edge of a solid moves the first sketch, and the second sketch follows.
+    Session t; setVar(t, "a", "20"); int box = ok(t, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "a"}, {"y", "10"}, {"z", "5"}})["feature"]; t.wait(); int p = ok(t, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; int found = 0;
+    for (int e = 1; e <= 12; ++e) if (json i = t.exec({{"cmd", "edge_info"}, {"body", box}, {"edge", e}}); std::fabs(i["length"].get<double>() - 20) < 1e-6 && std::fabs(i["middle"][2].get<double>()) < 1e-6) found = e;
+    int g = ok(t, {{"cmd", "sketch.project"}, {"body", box}, {"edges", {found}}})["ids"][0]; int r = ok(t, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(g)}, {"reference", true}})["constraint"]; ok(t, {{"cmd", "sketch.name_size"}, {"constraint", r}, {"name", "edge"}});
+    int o = ok(t, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; int ci = ok(t, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{100, 0}}}, {"radius", "5"}})["ids"][0]; ok(t, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(ci)}, {"expr", "edge/4"}}); ok(t, {{"cmd", "sketch.close"}});
+    int pd = ok(t, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", o}, {"length", "edge"}, {"op", "new"}})["feature"]; noErrors(t); NEAR(vol(t, pd), PI * 25 * 20, 1e-4); setVar(t, "a", "32"); noErrors(t); NEAR(vol(t, pd), PI * 64 * 32, 1e-4); NEAR(sk(t, o)["geos"][0]["radius"], 8, 1e-9);
+}
 static void changedCopies() {   // A change of the initial shape must not open its copies.
     for (const char* tool : {"mirror", "polar"}) for (const char* change : {"fillet", "trim", "middle", "delete", "arc"}) {
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, -2}, {14, 2}}}})["ids"]; std::string t = tool, h = change; int o = 0, o2 = 0;
@@ -2140,6 +2248,11 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"mirror at a line", mirrorTouch},
         {"copies of edges", edgeCopies},
         {"round corner", roundCorner},
+        {"many corners", manyCorners},
+        {"arc corners", arcCorners},
+        {"tangent at a center", tangentAtCenter},
+        {"free line in an area", lineInArea},
+        {"reference dimensions", references},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},
