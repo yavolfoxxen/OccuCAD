@@ -98,9 +98,10 @@ jobs:
         run: |
           # Each test runs, also after a failure. A script error is also a failure.
           failed=0
-          for t in tests/cad_node_test tests/part_test tests/start_test vr/test/run_tests vr/test/run_extra_test vr/test/run_core_test; do
+          for t in tests/cad_node_test tests/part_test tests/number_pad_test tests/start_test vr/test/run_tests vr/test/run_extra_test vr/test/run_core_test voice/test/voice_test "tests/random_hand_test 1" "tests/random_hand_test 2" "tests/random_hand_test 6"; do
+            read -r file seed <<< "$t"
             echo "::group::$t"
-            code=0; timeout 300 "$GODOT" --headless --path app -s "res://$t.gd" > log.tmp 2>&1 || code=$?
+            code=0; timeout 300 "$GODOT" --headless --path app -s "res://$file.gd" ${seed:+-- "$seed"} > log.tmp 2>&1 || code=$?
             cat log.tmp; echo "::endgroup::"
             if [ $code != 0 ] || grep -q "SCRIPT ERROR" log.tmp; then echo "::error::$t: failure, exit code $code"; grep -E "FAIL|SCRIPT ERROR" log.tmp || true; failed=1
             else echo "$t: OK"; fi
