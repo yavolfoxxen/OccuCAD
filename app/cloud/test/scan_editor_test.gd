@@ -236,6 +236,13 @@ func _clean() -> void:
 	check(scan.state["selected"] == 60, "small group: %d" % scan.state["selected"])
 	scan.action("scan_delete")
 	scan.action("scan_cylinder")
+	check(scan.tool == "scan_cylinder" and scan._fit.is_empty() and scan.prompt().contains("Pull the trigger"), "without a selection, the user points to the surface: " + scan.prompt())
+	aim_scan(Vector3(0, -15, 30))
+	await finish()
+	check(scan._at != null and absf(scan._fit.get("radius", 0.0) - 15.0) < 0.05 and scan.tool == "scan_cylinder", "the shape below the pointer: " + str(scan._fit))
+	check(scan.back() and scan.tool == "scan_cylinder" and scan.back() and scan.tool == "scan_sphere", "B removes the shape, then stops the tool")
+	scan.action("scan_cylinder")
+	scan.next()
 	await finish()
 	check(scan._fit.get("shape", "") == "cylinder" and absf(scan._fit.get("radius", 0.0) - 15.0) < 0.02, "cylinder: " + str(scan._fit))
 	check(scan.prompt().contains("Diameter 30"), "text: " + scan.prompt())
@@ -244,6 +251,20 @@ func _clean() -> void:
 	scan.action("scan_variable")
 	type("bolt_d")
 	check(last("var.set").get("name", "") == "bolt_d" and float(last("var.set").get("expr", "0")) > 29.9, "variable: " + str(last("var.set")))
+	# Issue 186: a second measurement does not change the first variable.
+	scan.action("scan_variable")
+	check(ui.keypad.text == "diameter_1", "a free name: " + ui.keypad.text)
+	ui.keypad.key("ok")
+	scan._fit["radius"] = 4.0
+	scan.action("scan_variable")
+	check(ui.keypad.text == "diameter_2", "the next free name: " + ui.keypad.text)
+	type("diameter_1")
+	check(ui.keypad.visible, "a name in use gives a question")
+	type("diameter_2")
+	var made := {}
+	for v: Dictionary in cad.doc["variables"]:
+		made[v["name"]] = float(v["expr"])
+	check(made.get("diameter_1", 0.0) > 29.9 and is_equal_approx(made.get("diameter_2", 0.0), 8.0), "the two values: %s" % [made])
 	scan.action("scan_thin")
 	type("2")
 	await finish()
@@ -297,6 +318,8 @@ func _position() -> void:
 	await finish()
 	check(scan.can_undo and scan.saved == "", "the scan has changes")
 	scan.action("scan_plane")
+	if scan._fit.is_empty() and not scan.state["busy"]:
+		scan.next()
 	await finish()
 	var n: Vector3 = scan._fit["direction"]
 	check(absf(rad_to_deg(atan2(n.x, absf(n.y)))) < 0.1, "the front is parallel to the main plane: %s" % n)
