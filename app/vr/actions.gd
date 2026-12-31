@@ -86,6 +86,9 @@ const LIST := {
 	"hide_solid": {"label": "Hide solid", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,7.2, 7,1]]},
 	"only_solid": {"label": "Only this solid", "icon": [["l", 2.4,3, 4,2.2, 5.6,3, 5.6,5, 4,5.8, 2.4,5, 2.4,3], ["l", 0.8,2.4, 0.8,0.8, 2.4,0.8], ["l", 5.6,7.2, 7.2,7.2, 7.2,5.6]]},
 	"show_solids": {"label": "Show all solids", "icon": [["l", 0.7,4, 2.4,2.2, 5.6,2.2, 7.3,4, 5.6,5.8, 2.4,5.8, 0.7,4], ["l", 3,3.2, 5,3.2, 5,4.8, 3,4.8, 3,3.2]]},
+	"supports": {"label": "Support faces", "icon": [["l", 0.8,7.2, 7.2,7.2], ["l", 1.4,7.2, 1.4,1, 6.8,1, 6.8,2.6, 3,2.6, 3,7.2], ["l", 4.2,3.6, 4.2,6.4], ["l", 5.4,3.6, 5.4,6.4], ["l", 6.6,3.6, 6.6,6.4]]},
+	"support_limit": {"label": "Support angle", "icon": [["l", 0.8,7, 7.2,7], ["l", 0.8,7, 6,1.4], ["l", 4,7, 3.7,5.4, 3,4.6]]},
+	"sketch_cut": {"label": "Cut at sketch", "icon": [["l", 0.8,4, 7.2,4], ["l", 2,4, 2,7, 6,7, 6,4], ["l", 2,3, 2,2.4], ["l", 2,1.6, 2,1, 2.6,1], ["l", 3.6,1, 4.4,1], ["l", 5.4,1, 6,1, 6,1.6], ["l", 6,2.4, 6,3]]},
 	"print_side": {"label": "Print side", "icon": [["l", 0.8,7, 7.2,7], ["l", 2,5.8, 2,3.4, 6,3.4, 6,5.8, 2,5.8], ["l", 4,0.6, 4,2.6], ["l", 3.2,1.8, 4,2.6, 4.8,1.8]]},
 	"linear3d": {"label": "Line pattern", "icon": [["c", 1.4,4,0.9], ["c", 4,4,0.9], ["c", 6.6,4,0.9]]},
 	# Panels and view
@@ -140,7 +143,7 @@ const WHEEL_SKETCH := [
 		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock", "distance_x", "distance_y", "select_all"]]]],
 	"dimension",
 	"finish_sketch",
-	["Change", "trim", ["trim", "corner", "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], "project", "construction", "delete"]],
+	["Change", "trim", ["trim", "corner", "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], ["Model", "project", ["project", "sketch_cut"]], "construction", "delete"]],
 	["Box", "rect", ["rect", "rect_center", "polygon", "slot"]],
 	["Curve", "arc3", ["arc3", "extend", "spline", "", "arc_center", "fit_scan", "point", "text"]],
 ]
@@ -150,7 +153,7 @@ const WHEEL_PART := [
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", "shell", "draft"]],
-	["Combine", "join", ["join", "", "subtract", "hide_solid", "move_solid", "solids", "common", "print_side"]],
+	["Combine", "join", ["join", "", "subtract", "hide_solid", "move_solid", "solids", "common", ["Print", "print_side", ["print_side", "supports"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "angle_sketch", "points_sketch"]], "edit_sketch", "delete", "help"]],
 ]
@@ -181,7 +184,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "save", "save file": "save", "save part": "save", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
-	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
+	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "support": "supports", "overhang": "supports", "show overhangs": "supports", "overhang angle": "support_limit", "cut model": "sketch_cut", "cut at plane": "sketch_cut", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
 	"make a thread": "thread", "select areas": "areas", "choose shapes": "areas", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
 	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 
