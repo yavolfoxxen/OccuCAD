@@ -680,6 +680,8 @@ func run() -> void:
 	await cancel_pad()
 	await hole_on_face()
 	await many_edges()
+	await positions()
+	await pattern_axes()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -1636,3 +1638,123 @@ func many_edges() -> void:
 	ui.action("chamfer")
 	check(ui.part.want() == "edge?" and ui._toast.begins_with("This face has no edges"), "a fillet leaves no sharp edge on the face: %s" % ui._toast)
 	ui.part.cancel()
+
+## Issues 52 and 53: exact positions, a moved solid, and patterns around an edge or a face.
+func positions() -> void:
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "10", "at": [0, 0, 0], "op": "new"})
+	await solid("plate for the positions")
+	side_view()
+	ui.view.finish()
+	ui.action("box")
+	for a: Array in [[Vector3(20, 20, 10), "Corner"], [Vector3(0, 20, 10), "Middle of the edge"], [Vector3(0, 0, 10), "Centre of the face"]]:
+		aim3(a[0] + Vector3(-0.4, -0.3, 0))
+		check(ui.part.hover != null and ui.part.hover.get("text", "") == a[1] and (ui.part.hover["p"] as Vector3).is_equal_approx(a[0]), "%s: %s" % [a[1], ui.part.hover])
+	aim3(Vector3(9.8, 10.1, 10))
+	check(ui.part.hover != null and not ui.part.hover.has("text"), "a free place on the grid: %s" % [ui.part.hover])
+	aim3(Vector3(20, 20, 10))
+	await shot("position_corner")
+	pull()
+	for v: String in ["10", "10", "10"]:
+		ui.keypad.text = v
+		ui.keypad.key("ok")
+	await solid("a box on the corner")
+	var small := int(st()["features"][-1]["id"])
+	check(ui.part.bodies.size() == 2, "two solids")
+	# The table accepts a variable for the position.
+	ui.exec({"cmd": "var.set", "name": "px", "expr": "5"})
+	ui._shown = small
+	ui._show_table("feature")
+	press_item(ui.table, "place:0")
+	ui.keypad.text = "px * 2"
+	ui.keypad.key("ok")
+	await solid("a variable for the position")
+	check(st()["features"][-1]["at"][0] == "px * 2" and is_equal_approx(ui.part.bodies[small]["mesh"].get_aabb().position.x, 5.0), "position X uses the variable: %s" % [st()["features"][-1]["at"]])
+	check(not ui.table.find("place:0").is_empty() and ui.table.find("place:0")["text"] == "px * 2", "the table shows the expression")
+	ui.table.visible = false
+	# A corner of the small box goes to a corner of the plate.
+	ui.action("move_solid")
+	aim3(Vector3(5, 25, 20))
+	check(ui.part.hover != null and ui.part.hover.get("text", "") == "Corner" and ui.part.hover["body"] == small, "a corner of the small box: %s" % [ui.part.hover])
+	pull()
+	aim3(Vector3(-20, 20, 10))
+	check(ui.part.want() == "to" and ui.part._ghost.visible and ui.part._ghost.position.is_equal_approx(Vector3(-25, -5, -10)), "the lines show the new position: %s" % ui.part._ghost.position)
+	await shot("move_ghost")
+	pull()
+	await solid("a moved solid")
+	var move: Dictionary = st()["features"][-1]
+	check(move["type"] == "transform" and move["dx"] == "-25" and move["dy"] == "-5" and move["dz"] == "-10", "the distances: %s" % [move])
+	check(ui.part.bodies[small]["mesh"].get_aabb().position.is_equal_approx(Vector3(-20, 10, 0)), "the new place: %s" % ui.part.bodies[small]["mesh"].get_aabb())
+	frames(2)
+	check(ui.table.visible and ui._shown == int(move["id"]) and not ui.table.find("size:rz").is_empty() and ui.table.find("copy:mirror3d").is_empty() and not ui.part._ghost.visible, "the table has the distances and the angles")
+	await shot("move_table")
+	press_item(ui.table, "size:rz")
+	ui.keypad.text = "45"
+	ui.keypad.key("ok")
+	await solid("a turned solid")
+	check(absf(ui.part.bodies[small]["mesh"].get_aabb().size.x - 10.0 * sqrt(2.0)) < 1e-3, "turned by 45 degrees: %s" % ui.part.bodies[small]["mesh"].get_aabb())
+	ui.table.visible = false
+	# A without a second point: only the table
+	ui.action("move_solid")
+	aim3(Vector3(20, 20, 10))
+	pull()
+	ui.right.low = true
+	frames()
+	ui.right.low = false
+	frames()
+	await solid("a movement of zero")
+	check(st()["features"][-1]["type"] == "transform" and st()["features"][-1]["dx"] == "0" and ui.table.visible, "A gives the table: %s" % [st()["features"][-1]])
+	ui.table.visible = false
+
+func pattern_axes() -> void:
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "cylinder", "radius": "20", "height": "10", "at": [30, 0, 0], "op": "new"})
+	var plate := int(st()["features"][-1]["id"])
+	await solid("round plate")
+	ui.exec({"cmd": "feature.add", "type": "cylinder", "radius": "2", "height": "10", "at": [42, 0, 0], "op": "cut", "body": plate})
+	await solid("one hole")
+	var hole := int(st()["features"][-1]["id"])
+	var one := volume()
+	side_view()
+	ui.view.finish()
+	ui._shown = hole
+	ui._show_table("feature")
+	press_item(ui.table, "copy:polar3d")
+	check(ui.part.tool == "polar3d" and ui.part.source == hole, "a round pattern of the hole")
+	aim3(Vector3(30, 20, 10))
+	check(ui.part.hover != null and ui.part.hover["kind"] in ["edge", "face"], "the round edge is the axis: %s" % [ui.part.hover])
+	await shot("pattern_axis")
+	pull()
+	for v: String in ["6", "360"]:
+		ui.keypad.text = v
+		ui.keypad.key("ok")
+	await solid("a circle of holes")
+	check(absf(one - volume() - PI * 200.0) < 8.0 and st()["features"][-1].get("axis_edge", st()["features"][-1].get("axis_face", false)), "six holes: %f, not %f" % [one - volume(), PI * 200.0])
+	# A mirror at a flat face, and a line pattern along an edge
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "20", "y": "20", "z": "20", "at": [60, 0, 0], "op": "new"})
+	await solid("a box for the mirror")
+	side_view()
+	ui.view.finish()
+	ui.action("mirror3d")
+	aim3(Vector3(62, 3, 20))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "face", "a flat face for the mirror: %s" % [ui.part.hover])
+	pull()
+	await solid("mirror at a face")
+	check(absf(volume() - 16000.0) < 1.0 and is_equal_approx(ui.part.bounds().size.z, 40.0), "the box is two times as high: %s" % ui.part.bounds())
+	ui.action("undo")
+	await solid("undo of the mirror")
+	ui.action("linear3d")
+	aim3(Vector3(60, 10, 20))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "edge", "a straight edge for the direction: %s" % [ui.part.hover])
+	pull()
+	for v: String in ["2", "30"]:
+		ui.keypad.text = v
+		ui.keypad.key("ok")
+	await solid("line pattern along an edge")
+	check(absf(volume() - 16000.0) < 1.0 and is_equal_approx(ui.part.bounds().size.x, 50.0), "a copy along the edge: %s" % ui.part.bounds())
+	# A main axis is still available, and the last element of the selection is the axis.
+	ui.action("polar3d")
+	aim3(Vector3(0, 0, ui.part._axis_length() * 0.7))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "axis", "the Z axis: %s" % [ui.part.hover])
+	ui.action("cancel")

@@ -28,7 +28,7 @@ const ScanEditor := preload("res://cloud/scan_editor.gd")
 const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
-	"scale": "Scale", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
+	"scale": "Scale", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread"}
 const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
@@ -855,7 +855,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
 			if f.has("at") or f.get("type") == "import":
 				for i in 3:
-					rows.append([{"text": "Position %s" % "XYZ"[i], "w": 0.5}, {"id": "place:%d" % i, "text": U.size_text(U.num(float(f.get("at", [0, 0, 0])[i]))), "w": 0.5}])
+					rows.append([{"text": "Position %s" % "XYZ"[i], "w": 0.5}, {"id": "place:%d" % i, "text": U.size_text(_place(f, i)), "w": 0.5}])
 			if PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import":
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
@@ -882,7 +882,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
 			if PartEditor.EDITS.has(f.get("type")):
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
-			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread"]:
+			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform"]:
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
 		"screws":
@@ -1324,6 +1324,11 @@ static func _feature_sizes(f: Dictionary) -> Array:
 static func _size_text(f: Dictionary, k: String) -> String:
 	return "Up to a face" if k == "length" and f.get("to_face", false) else U.size_text(str(f[k])) if _unit(k) == "mm" else str(f.get(k, "1" if k == "scale" else "0"))
 
+## The position of a solid in one direction: a number or an expression.
+static func _place(f: Dictionary, i: int) -> String:
+	var v: Variant = f.get("at", [0, 0, 0])[i]
+	return v if v is String else U.num(float(v))
+
 static func _unit(size: String) -> String:
 	return "\u00b0" if size in ["angle", "rx", "ry", "rz"] else "" if size in ["count", "turns", "scale"] else "mm"
 
@@ -1388,8 +1393,8 @@ func _on_table(id: String) -> void:
 			var pid := _shown
 			var i := int(a)
 			var at: Array = _feature(pid).get("at", [0, 0, 0]).duplicate()
-			ask_live("Position %s" % "XYZ"[i], U.num(float(at[i])), func(e: String) -> Dictionary:
-				at[i] = float(cad.exec({"cmd": "eval", "expr": e}).get("value", 0.0))
+			ask_live("Position %s" % "XYZ"[i], _place(_feature(pid), i), func(e: String) -> Dictionary:
+				at[i] = float(e) if e.is_valid_float() else e
 				return {"cmd": "feature.edit", "feature": pid, "at": at.duplicate()})
 		"op":   # Each push gives the next operation.
 			var ops := PartEditor.OPS

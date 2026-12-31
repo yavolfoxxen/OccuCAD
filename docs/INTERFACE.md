@@ -193,13 +193,18 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `shell` | `body`, `faces`, `thickness` |
 | `thread` | `body`, `faces` (cylinders or round holes), `pitch`, `length` (optional), `left`, `reversed`. See "Threads". |
 | `draft` | `body`, `faces`, `angle` (0.01 to 60, or negative), `neutral_face` (a flat face number, or 0). It tilts flat faces, cylinders and cones. The section at the neutral face stays the same. With 0, this is the bottom of the solid. A positive angle makes the solid narrower away from the neutral face. |
-| `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane) |
-| `polar` | `source`, `axis` ("X", "Y", "Z"), `count`, `angle` |
-| `linear` | `source`, `axis`, `count`, `step` |
+| `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane), or `plane_body` and `plane_face` (a flat face) |
+| `polar` | `source`, `axis` ("X", "Y", "Z"), or `axis_body` with `axis_edge` or `axis_face` (see below), `count`, `angle` |
+| `linear` | `source`, `axis`, or `axis_body` with `axis_edge` or `axis_face`, `count`, `step` |
 | `path_pattern` | `source`, `path` (a sketch), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
+| `transform` | `body`, `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees). A field that is not there is 0. The solid turns about the centre of its box: around X, then Y, then Z. Then it moves. |
 
-All sizes are `expr` texts. `at` is `[x, y, z]` as numbers. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
+All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
+
+**The axis of a pattern.** `axis_edge` is a straight edge or a round edge. `axis_face` is a cylinder, a cone or a different round face. The core finds the edge or the face again when the part changes, so the copies follow it. In `get_state()`, `axis_edge`, `axis_face` and `plane_face` are only `true`, because the number can change. For `feature.edit`, the numbers are those of the solid before the feature. `axis` or `plane` replaces the edge or the face.
+
+**A solid that moved.** Later features and sketches on a face go with the solid when a `transform` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the `transform`.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
 

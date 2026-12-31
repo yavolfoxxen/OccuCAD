@@ -76,6 +76,7 @@ const LIST := {
 	"thread": {"label": "Thread", "icon": [["l", 2,1.4, 6,2.4], ["l", 2,3, 6,4], ["l", 2,4.6, 6,5.6], ["l", 2,6.2, 6,7.2], ["l", 2,0.8, 2,7.2], ["l", 6,0.8, 6,7.2]]},
 	"helix": {"label": "Helix", "icon": [["l", 1.4,1.4, 6.6,2.4, 1.4,3.6, 6.6,4.6, 1.4,5.8, 6.6,6.8]]},
 	"path3d": {"label": "Path pattern", "icon": [["l", 1.4,6.4, 2.4,4.2, 4,3.6, 5.6,3, 6.6,1.4], ["c", 1.4,6.4,0.9], ["c", 4,3.6,0.9], ["c", 6.6,1.4,0.9]]},
+	"move_solid": {"label": "Move solid", "icon": [["l", 4,0.8, 4,7.2], ["l", 0.8,4, 7.2,4], ["l", 3,1.8, 4,0.8, 5,1.8], ["l", 6.2,3, 7.2,4, 6.2,5]]},
 	"linear3d": {"label": "Line pattern", "icon": [["c", 1.4,4,0.9], ["c", 4,4,0.9], ["c", 6.6,4,0.9]]},
 	# Panels and view
 	"variables": {"label": "Variables", "icon": [["l", 1,2, 4,6.5], ["l", 4,2, 1,6.5], ["l", 5.4,3.6, 7.2,3.6], ["l", 5.4,5.2, 7.2,5.2]]},
@@ -132,7 +133,7 @@ const WHEEL_PART := [
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", "shell", "draft"]],
-	["Combine", "join", ["join", "subtract", "common"]],
+	["Combine", "join", ["join", "subtract", "move_solid", "common"]],
 	["Copy", "polar3d", ["mirror3d", "polar3d", "path3d", "linear3d"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "angle_sketch", "points_sketch"]], "edit_sketch", "delete", "help"]],
 ]
@@ -159,7 +160,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "tangent edges": "smooth_edges", "edge chain": "smooth_edges", "select all edges": "all_edges", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "copy corner": "project", "parallel copy": "offset", "letters": "text", "engrave": "text", "change text": "edit_text", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
-	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap",
+	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "move": "move_solid", "turn solid": "move_solid", "rotate solid": "move_solid", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",

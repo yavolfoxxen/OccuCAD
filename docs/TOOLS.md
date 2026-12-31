@@ -129,15 +129,16 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Join | Makes one solid from two. | Select the two solids. | Combine > Join | "join", "union", "add" |
 | Subtract | Removes the second solid from the first. | Select the solid to keep. Then select the solid to remove. | Combine > Subtract | "subtract", "remove" |
+| Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move solid | "move solid", "move", "turn solid", "rotate solid" |
 | Keep common | Keeps only the volume that is in the two solids. | Select the two solids. | Combine > Keep common | "keep common", "intersect" |
 
 ### Copy
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Mirror | Makes a symmetrical copy. | Select a base plane. | Copy > Mirror | "mirror" |
-| Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
-| Line pattern | Makes copies in a line. | Select an axis. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
+| Mirror | Makes a symmetrical copy. | Select a base plane or a flat face. | Copy > Mirror | "mirror" |
+| Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis, an edge or a round face, for example a hole. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
+| Line pattern | Makes copies in a line. | Select an axis or a straight edge. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
 | Path pattern | Makes copies along a path. The copies use the full path and turn with it. | Select the sketch of the path. Type the number of copies. The history can set a distance between the copies, start at the other end, or stop the turn of the copies. | Copy > Path pattern | "path pattern", "pattern along path", "copy along path" |
 
 ### Data and view
