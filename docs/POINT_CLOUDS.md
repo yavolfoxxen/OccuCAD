@@ -27,7 +27,7 @@ The module does not change the CAD core. If the library is not in the app, `scan
 
 The module writes `.ply`, `.xyz` and `.pcd`. It does not change the original file. The scan mode writes a new file with `_clean` in its name.
 
-- **Units.** The positions are in millimetres. LAS files contain the unit of the map. For other files, the module uses metres if the scan is smaller than 20 units, and millimetres if not. The user can change the unit.
+- **Units.** The positions are in millimetres. LAS files contain the unit of the map. PLY files can give a unit in a comment. The module ignores unknown units in comments. If the file has no known unit, the module uses metres if the scan is smaller than 20 units, and millimetres if not. The user can change the unit.
 - **COLMAP and Meshroom** do not know the true size of an object. Use "Set true size": select two points and type their distance.
 - **Map coordinates.** The module keeps large coordinates as a 64-bit origin. The saved file has them again. A turn or a change to the true size removes them.
 - **Large files.** The module keeps a maximum of 5 million points. From a larger file, it uses one point of 2, 3 or more. It tells the user.

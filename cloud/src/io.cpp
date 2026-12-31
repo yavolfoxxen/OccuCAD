@@ -150,7 +150,18 @@ void readPly(In& in, Sink& s, LoadInfo& info) {
         if (i > 10000 || !in.line(l)) throw Error("The header of the PLY file is not complete.");
         const std::vector<std::string> w = words(l);
         if (w.empty() || w[0] == "comment" || w[0] == "obj_info") {
-            if (w.size() == 3 && w[1] == "unit") { info.unit = w[2]; info.unit_known = true; }
+            if (w.size() == 3 && w[1] == "unit") {
+                const std::string u = lower(w[2]);
+                std::string unit;
+                if (u == "mm" || u == "millimeter" || u == "millimeters" || u == "millimetre" || u == "millimetres") unit = "mm";
+                else if (u == "cm" || u == "centimeter" || u == "centimeters" || u == "centimetre" || u == "centimetres") unit = "cm";
+                else if (u == "m" || u == "meter" || u == "meters" || u == "metre" || u == "metres") unit = "m";
+                else if (u == "in" || u == "inch" || u == "inches") unit = "in";
+                else if (u == "ft" || u == "foot" || u == "feet") unit = "ft";
+                else if (u == "usft" || u == "us_survey_foot" || u == "us_survey_feet") unit = "usft";
+                // Ignore unknown comments so the app can estimate the unit.
+                if (!unit.empty()) { info.unit = unit; info.unit_known = true; }
+            }
             continue;
         }
         if (w[0] == "end_header") break;

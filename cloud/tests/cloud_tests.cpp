@@ -281,6 +281,29 @@ static void test_files() {
     CHECK(close(hi.x, 25.4, 1e-4)); CHECK(c.info.unit == "in"); CHECK(c.undo()); CHECK(c.info.unit != "in"); CHECK(c.redo()); CHECK(c.info.unit == "in");
     c.save(dir + "inch.xyz", t);     // The numbers in the file do not change.
     { std::ifstream f(dir + "inch.xyz"); double x, y, z, m = 0; int r, g, b; while (f >> x >> y >> z >> r >> g >> b) m = std::max(m, x); CHECK(close(m, 1, 1e-6)); }
+    const std::string ply_header = "ply\nformat ascii 1.0\n";
+    const std::string ply_points = "element vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n1 0 0\n0 1 0\n";
+    struct UnitCase { const char* name; const char* unit; double size; };
+    for (const UnitCase& u : {UnitCase{"mm", "mm", 1}, {"millimeter", "mm", 1}, {"millimetres", "mm", 1},
+                              {"cm", "cm", 10}, {"centimeter", "cm", 10}, {"centimetres", "cm", 10},
+                              {"m", "m", 1000}, {"meter", "m", 1000}, {"metres", "m", 1000},
+                              {"in", "in", 25.4}, {"inch", "in", 25.4}, {"inches", "in", 25.4},
+                              {"ft", "ft", 304.8}, {"foot", "ft", 304.8}, {"feet", "ft", 304.8},
+                              {"usft", "usft", 1200000.0 / 3937.0}, {"us_survey_foot", "usft", 1200000.0 / 3937.0},
+                              {"MILLIMETER", "mm", 1}}) {
+        i = load("unit.ply", ply_header + "comment unit " + u.name + "\n" + ply_points, c);
+        c.bounds(lo, hi);
+        CHECK(i.unit_known); CHECK(i.unit == u.unit); CHECK(close(hi.x - lo.x, u.size, 1e-3));
+    }
+    i = load("unit.ply", ply_header + "comment unit unknown\n" + ply_points, c);
+    c.bounds(lo, hi);
+    CHECK(!i.unit_known); CHECK(i.unit == "m"); CHECK(close(hi.x - lo.x, 1000, 1e-3));
+    i = load("unit.ply", ply_header + "comment unit mm\ncomment unit unknown\n" + ply_points, c);
+    CHECK(i.unit_known); CHECK(i.unit == "mm");
+    i = load("unit.ply", ply_header + "comment unit unknown\nobj_info unit inch\n" + ply_points, c);
+    CHECK(i.unit_known); CHECK(i.unit == "in");
+    i = load("unit.ply", ply_header + "comment unit unknown\n" + ply_points, c, mm);
+    CHECK(i.unit_known); CHECK(i.unit == "mm");
     load("n.xyz", "# header\nx,y,z\n1,2,3\n4,5,6\n7,8,9\n", c, mm);
     CHECK(c.size() == 3); CHECK(!c.has_color);
     i = load("p.pts", "2\n1 2 3 -500 10 20 30\n4 5 6 -400 40 50 60\n", c, mm);
