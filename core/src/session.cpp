@@ -130,6 +130,9 @@ std::string renameIn(const std::string& s, const std::string& a, const std::stri
 }
 Feature* Document::find(int id) { for (auto& f : features) if (f.id == id) return &f; return nullptr; }
 const Feature* Document::find(int id) const { for (auto& f : features) if (f.id == id) return &f; return nullptr; }
+size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
+void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
+void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
 // Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (flag(f.p, "auto_body") || f.type == "path_pattern") return 2;
@@ -143,7 +146,8 @@ json documentToJson(const Document& d) {
     json v = json::array(), f = json::array();
     for (auto& x : d.vars) v.push_back({x.name, x.expr});
     for (auto& x : d.features) { json o = {{"id", x.id}, {"type", x.type}, {"name", x.name}, {"off", x.suppressed}, {"p", x.p}}; if (x.sketch) o["sketch"] = sketchJson(*x.sketch); f.push_back(o); }
-    return {{"format", "vrcad"}, {"version", fileVersion(d)}, {"vars", v}, {"features", f}, {"next", d.nextId}};
+    json out = {{"format", "vrcad"}, {"version", fileVersion(d)}, {"vars", v}, {"features", f}, {"next", d.nextId}}; if (d.marker) out["marker"] = d.marker;
+    return out;
 }
 Document documentFromJson(const json& j) {
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
@@ -159,6 +163,7 @@ Document documentFromJson(const json& j) {
         if (f.type == "sketch") f.sketch = std::make_shared<Sketch>(sketchFrom(o.at("sketch")));
         d.features.push_back(f);
     }
+    d.marker = j.value("marker", 0); d.show(d.visible());
     return d;
 }
 
@@ -342,8 +347,10 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         return k;
     };
     auto sketchKey = [&](const Sketch& s) { json g = sketchJson(s)["geos"]; return g.dump(); };
+    const size_t visible = d.visible();
     for (auto& f : d.features) {
         if (newest && newest->load() != mine) break;       // A newer document is ready.
+        if (r.steps.size() == visible) break;              // The marker is here.
         std::string key, stepErr; json now = json::object();
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
         if (f.type == "sketch" && !f.suppressed) {
@@ -381,7 +388,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         r.steps.push_back({f.id, cur.bodies});
         ++n;
     }
-    if (n < steps_.size() && (!newest || newest->load() == mine)) steps_.resize(n);
+    // The steps after the marker stay correct if no step before them changed.
+    if (n < steps_.size() && !(same && visible < d.features.size()) && (!newest || newest->load() == mine)) steps_.resize(n);
     r.planes = planes;
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> keep;
     r.shown = r.steps.size();
@@ -521,6 +529,7 @@ static const TopoDS_Shape& solidBefore(const Result& r, int feature, int body) {
 // The numbers of the edges and faces that a feature uses, on the solid before it
 json Session::inputs(int id) {
     const Feature* f = doc_.find(id); if (!f) bad("The feature does not exist");
+    if (hidden(id)) bad("The feature is after the marker in the history. Move the marker first");
     auto r = result(); int b = num(f->p, "body"), lost = 0; json out = json::object();
     if (std::none_of(r->steps.begin(), r->steps.end(), [&](auto& q) { return q.first == id; })) bad("The solid is not ready. Try again");
     for (auto [k, name] : {std::pair{"edge_sigs", "edges"}, std::pair{"face_sigs", "faces"}}) if (f->p.contains(k)) {
@@ -546,6 +555,11 @@ json Session::dispatch(const json& c) {
             o = edgeSig(s->second, e).mid; d = edgeOut(s->second, e); x = value(f->p, "radius", v);
         } else bad("This feature has no handle");
         return {{"origin", {o.x, o.y, o.z}}, {"direction", {d.x, d.y, d.z}}, {"value", x}, {"field", f->type == "fillet" || f->type == "chamfer" ? "radius" : "length"}};
+    }
+    if (cmd == "history.marker") {   // The features after this feature do not have an effect.
+        const int id = num(c, "feature"); if (id && !doc_.find(id)) bad("The feature does not exist");
+        doc_.marker = id; doc_.show(doc_.visible()); if (hidden(active_)) active_ = 0;
+        return json::object();
     }
     if (cmd.rfind("feature.", 0) == 0) return featureCmd(cmd.substr(8), c);
     if (cmd == "new") { doc_ = Document(); active_ = 0; solve_.clear(); return json::object(); }
@@ -641,7 +655,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             f.p["frame"] = {{"o", a3(i.origin)}, {"n", a3(i.normal)}, {"x", a3(i.xdir)}};
             f.p["face_sig"] = sig(faceSig(it->second.shape, num(c, "face"))); f.p["face_body"] = it->first;
             auto v = vars();
-            for (auto& q : doc_.features) if (q.type == "pad" && !q.suppressed && r->planes.count(num(q.p, "sketch")) && !q.p.contains("to_sig")) {
+            for (size_t j = 0, n = doc_.visible(); j < n; ++j) if (auto& q = doc_.features[j]; q.type == "pad" && !q.suppressed && r->planes.count(num(q.p, "sketch")) && !q.p.contains("to_sig")) {
                 gp_Ax3 a = r->planes.at(num(q.p, "sketch")); gp_Vec z(a.Direction()), m(i.normal.x, i.normal.y, i.normal.z);
                 if (std::fabs(std::fabs(z.Dot(m)) - 1) > 1e-9) continue;
                 double h = z.Dot(gp_Vec(a.Location(), gp_Pnt(i.origin.x, i.origin.y, i.origin.z))), L = value(q.p, "length", v);
@@ -653,10 +667,10 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             f.p["plane"] = p;
         }
         if (c.contains("offset")) { f.p["offset"] = text(c, "offset"); value(f.p, "offset", vars()); }
-        doc_.features.push_back(f); active_ = f.id;
+        doc_.insert(f); active_ = f.id;
         return {{"sketch", f.id}};
     }
-    if (op == "open") { auto* f = doc_.find(num(c, "sketch")); if (!f || !f->sketch) bad("The sketch does not exist"); active_ = f->id; return json::object(); }
+    if (op == "open") { auto* f = doc_.find(num(c, "sketch")); if (!f || !f->sketch) bad("The sketch does not exist"); if (hidden(f->id)) bad("The sketch is after the marker in the history. Move the marker first"); active_ = f->id; return json::object(); }
     if (op == "close") { active_ = 0; return json::object(); }
     Feature* f = doc_.find(active_); if (!f || !f->sketch) bad("Open a sketch first");
     if (op == "snap") {
@@ -785,7 +799,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
 void Session::checkFeature(const Feature& f) {
     auto v = vars();
     if (auto it = kExprs.find(f.type); it != kExprs.end()) for (auto* k : it->second) if (f.p.contains(k)) value(f.p, k, v);
-    size_t pos = doc_.features.size(); for (size_t i = 0; i < doc_.features.size(); ++i) if (doc_.features[i].id == f.id) pos = i;
+    size_t pos = doc_.visible(); for (size_t i = 0; i < doc_.features.size(); ++i) if (doc_.features[i].id == f.id) pos = i;
     auto before = [&](int id) -> const Feature* { for (size_t i = 0; i < pos; ++i) if (doc_.features[i].id == id) return &doc_.features[i]; return nullptr; };
     for (auto* k : {"sketch", "path", "sketch2"}) if (f.p.contains(k)) { auto* q = before(num(f.p, k)); if (!q || !q->sketch) bad("The sketch does not exist"); }
     if (num(f.p, "source") && !before(num(f.p, "source"))) bad("The source feature does not exist");
@@ -835,17 +849,20 @@ json Session::featureCmd(const std::string& op, const json& c) {
         f.id = doc_.nextId++; int n = 1; for (auto& x : doc_.features) n += x.type == f.type; f.name = kNames.at(f.type) + " " + std::to_string(n);
         fields(f); if ((f.type == "fillet" || f.type == "chamfer") && !f.p.contains("edge_sigs")) bad("Select one edge or more");
         if (f.p.contains("sketch") && !num(f.p, "body") && text(f.p, "op") != "new") { f.p.erase("body"); f.p["auto_body"] = true; }
-        checkFeature(f); doc_.features.push_back(f); if (kSolid.count(f.type) && num(c, "sketch") == active_) active_ = 0;
+        checkFeature(f); doc_.insert(f); if (kSolid.count(f.type) && num(c, "sketch") == active_) active_ = 0;
         return {{"feature", f.id}};
     }
     Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist");
     if (op == "edit") { fields(*f); checkFeature(*f); return json::object(); }
     if (op == "rename") { std::string n = text(c, "name"); if (n.empty()) bad("Give a name"); f->name = n; return json::object(); }
     if (op == "move") {   // Changes the position in the history. "before" is a feature id, or 0 for the end.
-        int b = num(c, "before"); Feature m = *f; auto& L = doc_.features; L.erase(L.begin() + (f - L.data()));
+        int b = num(c, "before"); Feature m = *f; auto& L = doc_.features; const size_t at = size_t(f - L.data()); size_t shown = doc_.visible(); const bool seenNow = at < shown;
+        L.erase(L.begin() + (std::ptrdiff_t)at); shown -= seenNow;
         auto it = b ? std::find_if(L.begin(), L.end(), [&](auto& q) { return q.id == b; }) : L.end();
         if (b && it == L.end()) bad("The feature does not exist");
-        L.insert(it, m);
+        const size_t to = size_t(it - L.begin()); L.insert(it, m);
+        // At the marker, the feature stays visible or hidden, as before.
+        doc_.show(shown + (to < shown || (to == shown && seenNow)));
         std::set<int> seen;
         for (auto& q : L) { for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body"}) if (int i = num(q.p, k); i && !seen.count(i)) bad(q.name + " must be after the features that it uses"); seen.insert(q.id); }
         return json::object();
@@ -855,8 +872,9 @@ json Session::featureCmd(const std::string& op, const json& c) {
         std::set<int> gone = {f->id}; std::string users;
         for (auto& q : doc_.features) { bool u = false; for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body"}) u |= num(q.p, k) && gone.count(num(q.p, k)); if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
         if (gone.size() > 1 && !flag(c, "with_dependents")) bad("These features use it: " + users);
+        size_t shown = 0; for (size_t i = 0, n = doc_.visible(); i < n; ++i) shown += !gone.count(doc_.features[i].id);
         doc_.features.erase(std::remove_if(doc_.features.begin(), doc_.features.end(), [&](auto& q) { return gone.count(q.id) > 0; }), doc_.features.end());
-        if (gone.count(active_)) active_ = 0;
+        doc_.show(shown); if (gone.count(active_)) active_ = 0;
         return json::object();
     }
     bad("Unknown command: feature." + op);
@@ -905,7 +923,7 @@ json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
         if (sketches) (*sketches)[f.id] = w.out; else ss[std::to_string(f.id)] = *w.out;
     }
     shown_ = std::move(kept);
-    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"active_sketch", active_}, {"show_before", view_}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
+    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }
 std::vector<float> Session::faceTriangles(int body, int face) {

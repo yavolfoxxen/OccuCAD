@@ -5,6 +5,7 @@
 #include "spline.h"
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
+#include <filesystem>
 #include <random>
 #include <array>
 #include <cmath>
@@ -424,6 +425,27 @@ static void changeEdges() {   // Change the edges of a finished fillet, and the 
     ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "30"}}); noErrors(s);                                 // The new edges follow a size change.
     q = ok(s, {{"cmd", "feature.show_before"}, {"feature", b}}); CHECK(s.wait()->bodies.empty()); ok(s, {{"cmd", "new"}}); CHECK(s.wait()->bodies.empty()); ok(s, {{"cmd", "undo"}}); CHECK(s.wait()->bodies.size() == 1);
 }
+static void marker() {   // A marker in the history
+    Session s; auto box = [&](double x, double size) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", size}, {"y", size}, {"z", size}, {"at", {x, 0, 0}}})["feature"]; };
+    auto mark = [&](int f) { ok(s, {{"cmd", "history.marker"}, {"feature", f}}); }; auto at = [&] { const json z = s.state(); return z["marker"].get<int>(); };
+    auto order = [&] { const json z = s.state(); std::vector<int> v; for (auto& f : z["features"]) v.push_back(f["id"]); return v; };
+    int a = box(0, 10), b = box(100, 20), c = box(200, 30); NEAR(vol(s), 36000, 1e-3); CHECK(at() == 0);
+    mark(a); NEAR(vol(s), 1000, 1e-6); CHECK(at() == a); mark(0); NEAR(vol(s), 36000, 1e-3); CHECK(s.wait()->cached == 3);   // The steps after the marker stay in memory.
+    mark(a); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "20"}}); NEAR(vol(s), 2000, 1e-6); mark(0); NEAR(vol(s), 37000, 1e-3); ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); NEAR(vol(s), 1000, 1e-6); CHECK(at() == a);
+    int d = box(300, 10); CHECK(at() == d); NEAR(vol(s), 2000, 1e-6); CHECK((order() == std::vector<int>{a, d, b, c}));      // A new feature goes to the marker.
+    int k = profile(s, "XY", {{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "2"}}); CHECK(at() == k);
+    CHECK(!s.exec({{"cmd", "feature.add"}, {"type", "mirror"}, {"source", b}})["ok"].get<bool>());                             // A feature after the marker
+    int h = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"through", true}, {"reversed", true}})["feature"]; noErrors(s); NEAR(vol(s), 2000 - 40 * PI, 1e-3);
+    mark(a); CHECK(!s.exec({{"cmd", "sketch.open"}, {"sketch", k}})["ok"].get<bool>()); CHECK(!s.exec({{"cmd", "feature.show_before"}, {"feature", h}})["ok"].get<bool>());
+    mark(k); ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); mark(a); { const json z = s.state(); CHECK(z["active_sketch"] == 0); }
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/marker.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/marker.vrcad"}}); NEAR(vol(z), 1000, 1e-6); ok(z, {{"cmd", "history.marker"}, {"feature", 0}}); NEAR(vol(z), 37000 - 40 * PI, 1e-3); }
+    ok(s, {{"cmd", "export_stl"}, {"path", "/tmp/marker.stl"}}); CHECK(std::filesystem::file_size("/tmp/marker.stl") == 84 + 12 * 50);   // Only the visible box
+    // Move and delete. The set of visible features stays the same, except the feature that moves.
+    mark(d); ok(s, {{"cmd", "feature.move"}, {"feature", d}, {"before", a}}); CHECK(at() == a); NEAR(vol(s), 2000, 1e-6);
+    ok(s, {{"cmd", "feature.move"}, {"feature", d}, {"before", 0}}); CHECK(at() == a); NEAR(vol(s), 1000, 1e-6); ok(s, {{"cmd", "feature.move"}, {"feature", d}, {"before", a}}); CHECK(at() == a); NEAR(vol(s), 2000, 1e-6);
+    ok(s, {{"cmd", "feature.move"}, {"feature", d}, {"before", k}}); CHECK(at() == d); NEAR(vol(s), 2000, 1e-6);
+    ok(s, {{"cmd", "feature.delete"}, {"feature", d}}); CHECK(at() == a); mark(c); CHECK(at() == 0); mark(a); ok(s, {{"cmd", "new"}}); CHECK(at() == 0); CHECK(s.wait()->bodies.empty());
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -619,6 +641,7 @@ int main() {
         {"meshes", meshes},
         {"along a path", along},
         {"change edges", changeEdges},
+        {"marker", marker},
         {"speed", speed},
     };
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }

@@ -144,6 +144,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
 | `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
 | `feature.handle` | `feature` | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length` or `radius`). It gives the arrow that changes a pad, a pocket, a fillet or a chamfer. A symmetric pad extends half of `value` in each direction. Other features give an error, also a feature with `through` or `to_face`. |
+| `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
 | `feature.suppress` | `feature`, `on` | |
@@ -176,6 +177,8 @@ All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 
 **Change the edges of a feature.** `feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell). The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
 
+**The marker in the history.** The core calculates only the features up to the marker. `feature.add` and `sketch.begin` put the new feature at the marker, and the marker moves behind it. A new feature can use only features before the marker. An export contains only the visible part, because the file must agree with what the user sees. Save keeps all features and the marker. The marker is an undo step. If the user puts the marker on the last feature, it becomes 0. If the open sketch is after the marker, the core closes it. If you delete the feature of the marker, the marker moves to the feature before it.
+
 **Pattern along a path.** The source is the first copy, and `count` includes it. The path starts at the end that is nearest to the source. If the path is closed, it starts at the nearest point. `reversed` uses the other end or the other direction. Without `step`, the copies divide the full path. To remove `step`, send an empty text. If the path is too short for `count` and `step`, the feature shows an error. The copies turn with the path. With `keep_direction`, they do not turn.
 
 **The solid that changes.** For a feature with a sketch, `body` is optional. If you do not give it, the core selects the solid:
@@ -197,6 +200,7 @@ A cut that removes no material shows an error.
 {
   "can_undo": bool, "can_redo": bool,
   "active_sketch": int,                      # 0 if no sketch is open
+  "marker": int,                             # the last visible feature, or 0 if all features are visible
   "show_before": int,                        # the feature of `feature.show_before`, or 0
   "variables": [{"name", "expr", "value"}],
   "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],

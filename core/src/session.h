@@ -26,6 +26,10 @@ struct Document {
     std::vector<Variable> vars;
     std::vector<Feature> features;
     int nextId = 1;
+    int marker = 0;               // The last visible feature. 0: all features are visible.
+    size_t visible() const;       // The number of visible features
+    void show(size_t n);          // Puts the marker after n features
+    void insert(const Feature& f);   // Puts a new feature at the marker
     Feature* find(int id);
     const Feature* find(int id) const;
 };
@@ -105,6 +109,7 @@ private:
     void resolveSketches();
     void checkFeature(const Feature& f);
     json inputs(int feature);
+    bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars();
 };
 json documentToJson(const Document& d);
