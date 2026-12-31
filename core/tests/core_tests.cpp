@@ -550,6 +550,51 @@ static void helixes() {   // A helix and a thread
         ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"faces", {faceAt(s, b, {0, 0, 1}, 10)}}}); CHECK(error(s, t) == "Select a cylinder or a round hole");
     }
 }
+static void pulls() {   // Pull a face. The correct size changes, and the face moves by the same distance.
+    auto pull = [](Session& s, int b, int face, double by) {
+        auto r = s.wait(); const EdgeSig old = faceSig(r->bodies.at(b).shape, face); json h = ok(s, {{"cmd", "face.handle"}, {"body", b}, {"face", face}}); if (h["ok"] != true) return h;
+        json c = h["edit"]; c[h["field"].get<std::string>()] = std::to_string(h["value"].get<double>() + h["scale"].get<double>() * by); ok(s, c); noErrors(s); r = s.wait(); bool found = false;
+        for (int i = 1; i <= 60 && !found; ++i) try {
+            const EdgeSig q = faceSig(r->bodies.at(b).shape, i); if (q.kind != old.kind) continue;
+            if (q.kind == 11) found = q.dir.x * old.dir.x + q.dir.y * old.dir.y + q.dir.z * old.dir.z > 1 - 1e-9 && std::fabs((q.at.x - old.at.x) * old.dir.x + (q.at.y - old.at.y) * old.dir.y + (q.at.z - old.at.z) * old.dir.z - by) < 1e-4;
+            else found = std::fabs(q.radius - old.radius - by) < 1e-4;
+        } catch (const KernelError&) { break; }
+        if (!found) std::printf("  the face did not move correctly: %s\n", h.dump().c_str());
+        CHECK(found); return h;
+    };
+    auto all = [&](Session& s, int b, int least) { int n = 0; for (int i = 1; i <= 60; ++i) { auto r = s.wait(); try { faceSig(r->bodies.at(b).shape, i); } catch (const KernelError&) { break; } const json z = s.exec({{"cmd", "face.handle"}, {"body", b}, {"face", i}}); if (z["ok"] == true) { pull(s, b, i, 1.5); ++n; ok(s, {{"cmd", "undo"}}); } } if (n < least) std::printf("  %d faces\n", n); CHECK(n >= least); };
+    { Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "30"}, {"z", "10"}})["feature"]; all(s, b, 5); }                      // The bottom of a box does not move.
+    { Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "10"}})["feature"]; all(s, b, 2); }
+    { Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "5"}})["feature"]; all(s, b, 1); }
+    {   // A plate with a hole. A dimension controls the length, a variable controls the width, and a different dimension controls the hole.
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "wide"}, {"expr", "30"}}); int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        json q = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {50, 30}}}, {"refs", {{{"geo", -1}, {"pos", 1}}, nullptr}}}); const json g = sk(s, k)["geos"]; CHECK(g.size() == 4); (void)q;
+        int low = 0, side = 0; for (auto& x : g) { auto a = x["points"][0]["p"], b = x["points"][1]["p"]; if (std::fabs(a[1].get<double>()) + std::fabs(b[1].get<double>()) < 1e-6) low = x["id"]; if (std::fabs(a[0].get<double>()) + std::fabs(b[0].get<double>()) < 1e-6) side = x["id"]; }
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", low}, {"pos", 0}}}, {"expr", "50"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", side}, {"pos", 0}}}, {"expr", "wide"}});
+        int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{25, 15}}}, {"radius", "4"}})["ids"][0]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", c}, {"pos", 0}}}, {"expr", "4"}});
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "8"}})["feature"]; noErrors(s);
+        all(s, b, 4);
+        json h = pull(s, b, faceAt(s, b, {0, 0, 1}, 8), 2); CHECK(h["field"] == "length" && h["feature"] == b); NEAR(h["scale"], 1, 1e-6);
+        h = pull(s, b, faceAt(s, b, {1, 0, 0}, 50), 5); CHECK(h["edit"]["cmd"] == "sketch.set_value"); CHECK(h["value"] == 50); { const json z = s.state(); CHECK(z["active_sketch"] == 0); }
+        h = pull(s, b, faceAt(s, b, {0, 1, 0}, 30), 5); CHECK(h["edit"] == json({{"cmd", "var.set"}, {"name", "wide"}})); { const json z = s.state(); NEAR(z["variables"][0]["value"], 35, 1e-9); }
+        ok(s, {{"cmd", "undo"}}); { const json z = s.state(); NEAR(z["variables"][0]["value"], 30, 1e-9); }
+    }
+    {   // A sketch without dimensions
+        Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; s.wait();
+        const json e = s.exec({{"cmd", "face.handle"}, {"body", b}, {"face", faceAt(s, b, {1, 0, 0}, 20)}}); CHECK(e["ok"] == false && e["error"] == "No dimension controls this face. Add a dimension to Sketch 1"); all(s, b, 1);
+    }
+    {   // A revolve: a dimension controls the radius, and a different one controls the height.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 20}}}, {"refs", {{{"geo", -1}, {"pos", 1}}, nullptr}}}); const json g = sk(s, k)["geos"];
+        int low = 0, side = 0; for (auto& x : g) { auto a = x["points"][0]["p"], b = x["points"][1]["p"]; if (std::fabs(a[1].get<double>()) + std::fabs(b[1].get<double>()) < 1e-6) low = x["id"]; if (std::fabs(a[0].get<double>()) + std::fabs(b[0].get<double>()) < 1e-6) side = x["id"]; }
+        for (auto [i, e] : {std::pair{low, "10"}, std::pair{side, "20"}}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", i}, {"pos", 0}}}, {"expr", e}});
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"axis", -2}})["feature"]; NEAR(vol(s), 2000 * PI, 1e-2); all(s, b, 2);
+    }
+    {   // A fillet gives its radius. A hole and a shell also have a size.
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "30"}, {"z", "10"}})["feature"]; s.wait(); int k = profile(s, "XY", {{"kind", "point"}, {"points", {{0, 0}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"diameter", "6"}, {"through", true}, {"reversed", true}}); if (s.wait()->errors.empty()) { all(s, b, 6); }
+        CHECK(!s.exec({{"cmd", "face.handle"}, {"body", b}, {"face", 99}})["ok"].get<bool>());
+    }
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -709,6 +754,7 @@ int main() {
         {"corners and planes", cornersAndPlanes},
         {"drafts", drafts},
         {"helixes", helixes},
+        {"pulls", pulls},
         {"handles", handles},
         {"refs", refs},
         {"editing", editing},

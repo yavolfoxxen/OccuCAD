@@ -401,6 +401,16 @@ TopoDS_Shape alongHelix(const TopoDS_Wire& helix, const gp_Dir& axis, const Topo
     return s;
 }
 }
+void facePull(const TopoDS_Shape& s, int face, Vec3& at, Vec3& dir) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m); if (face < 1 || face > m.Extent()) fail("The face does not exist");
+    const TopoDS_Face f = TopoDS::Face(m(face)); BRepAdaptor_Surface a(f); double u0, u1, v0, v1; BRepTools::UVBounds(f, u0, u1, v0, v1);
+    gp_Pnt p; gp_Vec du, dv; a.D1((u0 + u1) / 2, (v0 + v1) / 2, p, du, dv); gp_Vec n = du.Crossed(dv);
+    if (a.GetType() == GeomAbs_Plane) { FaceInfo q = faceInfo(s, face); GProp_GProps g; BRepGProp::SurfaceProperties(f, g); p = g.CentreOfMass(); n = gp_Vec(q.normal.x, q.normal.y, q.normal.z); }
+    else if (a.GetType() == GeomAbs_Cylinder) { gp_Vec z(a.Cylinder().Axis().Direction()), r(a.Cylinder().Location(), p); n = r - z * r.Dot(z); }
+    else if (a.GetType() == GeomAbs_Sphere) n = gp_Vec(a.Sphere().Location(), p);
+    if (n.Magnitude() < 1e-9) fail("The app cannot pull this face");
+    n.Normalize(); at = {p.X(), p.Y(), p.Z()}; dir = {n.X(), n.Y(), n.Z()};
+}
 TopoDS_Shape helixSweep(const TopoDS_Shape& face, const gp_Ax1& ax, double pitch, double turns, bool left) {
     if (!(pitch > 1e-3)) fail("The pitch must be more than zero");
     if (!(turns > 1e-3) || turns > kMaxTurns) fail("The helix must have 100 turns or less");

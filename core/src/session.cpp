@@ -392,6 +392,10 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     }
     s.tools[f.id] = {{t}, op, body};
 }
+std::map<int, TopoDS_Shape> Evaluator::redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes) {
+    std::map<int, std::shared_ptr<const Sketch>> solved; for (auto& q : d.features) if (q.sketch) solved[q.id] = q.sketch;
+    Step s; s.bodies = before; Evaluator().apply(d, f, vars, s, planes, solved); return s.bodies;
+}
 Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, uint64_t mine, int view) {
     auto t0 = std::chrono::steady_clock::now();
     Result r; r.serial = mine;
@@ -554,12 +558,12 @@ json Session::exec(const json& c) {
             r["ok"] = true; return r;
         }
         if (view_ && cmd != "new" && cmd != "load") {   // The numbers of faces and edges are for an earlier solid. Thus only the feature itself can change.
-            static const std::set<std::string> look = {"eval", "save", "face_info", "edge_info", "measure", "measure_between", "feature.handle", "group.begin", "group.end"};
+            static const std::set<std::string> look = {"eval", "save", "face_info", "edge_info", "measure", "measure_between", "feature.handle", "face.handle", "group.begin", "group.end"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -598,6 +602,69 @@ json Session::inputs(int id) {
     }
     if (f->p.contains("neutral_sig")) out["neutral_face"] = findFace(solidBefore(*r, id, b), sig(refs(f->p, "neutral_sig")));
     return out;
+}
+// Finds the size that moves a face. It changes each size a little, and measures how far the face moves.
+json Session::faceHandle(int body, int face) {
+    auto r = result(); auto it = r->bodies.find(body); if (it == r->bodies.end()) bad("The body does not exist");
+    const EdgeSig now = faceSig(it->second.shape, face); const int id = madeBy(*r, body, {face, 0}); const Feature* f = doc_.find(id);
+    if (!f) bad("The app does not know which feature made this face");
+    const bool flat = now.kind == 11, round = now.kind == 12 || now.kind == 13;
+    if (f->type == "fillet" || f->type == "chamfer") { json h = dispatch({{"cmd", "feature.handle"}, {"feature", id}}); h["feature"] = id; h["scale"] = 1; h["expr"] = text(f->p, "radius"); h["edit"] = {{"cmd", "feature.edit"}, {"feature", id}}; return h; }
+    if (!flat && !round) bad("The app can pull only flat faces, cylinders and spheres");
+    const auto v = vars(); Vec3 at, dir; facePull(it->second.shape, face, at, dir);
+    double best = 1e300, scale = 0; json edit; std::string field, expr; double size = 0;
+    auto take = [&](double move, double cost, const json& e, const std::string& k, const std::string& t, double x) { if (std::fabs(move) > 0.05 && cost < best - 1e-9) { best = cost; scale = 1 / move; edit = e; field = k; expr = t; size = x; } };
+    // The sizes of the feature
+    auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& s) { return s.first == id; }); static const std::map<int, TopoDS_Shape> none;
+    const auto& before = step == r->steps.begin() ? none : std::prev(step)->second;
+    if (const int here = findFace(step->second.at(body), now); here && kExprs.count(f->type) && f->type != "mirror" && f->type != "polar" && f->type != "linear" && f->type != "path_pattern" && f->type != "thread" && f->type != "helix") {
+        const EdgeSig old = faceSig(step->second.at(body), here);
+        for (const char* k : kExprs.at(f->type)) if (f->p.contains(k) && std::string(k) != "angle" && !(std::string(k) == "length" && flag(f->p, "through"))) try {
+            const double x = value(f->p, k, v), d = std::max(0.01, std::fabs(x) * 1e-3); Feature g = *f; char b[40]; std::snprintf(b, sizeof b, "%.12g", x + d); g.p[k] = b;
+            auto after = Evaluator::redo(doc_, g, v, before, r->planes); auto s = after.find(body); if (s == after.end()) continue;
+            const int n = findFace(s->second, old); if (!n) continue;
+            const EdgeSig q = faceSig(s->second, n); const Vec3 w{q.at.x - old.at.x, q.at.y - old.at.y, q.at.z - old.at.z};
+            if (q.kind == old.kind && (!flat || q.dir.x * old.dir.x + q.dir.y * old.dir.y + q.dir.z * old.dir.z > 1 - 1e-9)) take(flat ? (w.x * old.dir.x + w.y * old.dir.y + w.z * old.dir.z) / d : (q.radius - old.radius) / d, 0, {{"cmd", "feature.edit"}, {"feature", id}}, k, text(f->p, k), x);
+        } catch (const KernelError&) {}
+    }
+    // The dimensions of the sketch. For a pad, a line or a circle makes the face. For a revolve, a line makes it.
+    const Feature* k = doc_.find(num(f->p, "sketch")); auto pl = r->planes.find(num(f->p, "sketch"));
+    const bool turn = f->type == "revolve" || f->type == "groove";
+    if (edit.is_null() && k && k->sketch && pl != r->planes.end() && (turn || f->type == "pad" || f->type == "pocket")) {
+        const gp_Ax3& a = pl->second; const Sketch& s = *k->sketch; const gp_Vec X(a.XDirection()), Y(a.YDirection()), Z(a.Direction()), n(now.dir.x, now.dir.y, now.dir.z);
+        const gp_Vec c(a.Location(), gp_Pnt(now.at.x, now.at.y, now.at.z)); const V2 at2{c.Dot(X), c.Dot(Y)};
+        V2 q{0, 0}, u{0, 1};   // The axis of a revolve
+        auto axis = [&](const Sketch& t) { const int ax = f->p.contains("axis") && f->p["axis"].is_object() ? num(f->p["axis"], "geo") : num(f->p, "axis", kAxisY); q = {0, 0}; u = ax == kAxisX ? V2{1, 0} : V2{0, 1}; if (auto* g = t.geo(ax); ax > 0 && g) { q = g->at(Start); u = {g->v[2] - g->v[0], g->v[3] - g->v[1]}; double L = std::hypot(u.x, u.y); u = {u.x / L, u.y / L}; } };
+        // The position of one curve in the direction of the pull. It is not a number if the curve does not make this face.
+        const V2 n2{n.Dot(X), n.Dot(Y)};
+        auto place = [&](const Geometry& g, bool first) -> double {
+            const double no = std::nan("");
+            if (!turn) {
+                if (flat) { if (g.type != Geo::Line || (first && std::fabs(n.Dot(Z)) > 1e-6)) return no; const double p = g.v[0] * n2.x + g.v[1] * n2.y, w = g.v[2] * n2.x + g.v[3] * n2.y; return std::fabs(p - w) < 1e-5 ? p : no; }
+                if (g.type != Geo::Circle && g.type != Geo::Arc) return no;
+                return !first || std::hypot(g.v[0] - at2.x, g.v[1] - at2.y) < 1e-5 ? g.v[2] : no;
+            }
+            if (g.type != Geo::Line) return no;
+            auto along = [&](double x, double y) { return (x - q.x) * u.x + (y - q.y) * u.y; }; auto off = [&](double x, double y) { return std::fabs((x - q.x) * u.y - (y - q.y) * u.x); };
+            const double p = flat ? along(g.v[0], g.v[1]) : off(g.v[0], g.v[1]), w = flat ? along(g.v[2], g.v[3]) : off(g.v[2], g.v[3]);
+            return std::fabs(p - w) < 1e-5 ? p : no;
+        };
+        axis(s); double want = flat ? at2.x * n2.x + at2.y * n2.y : now.radius, sign = 1; if (turn && flat) { want = (at2.x - q.x) * u.x + (at2.y - q.y) * u.y; sign = u.x * n2.x + u.y * n2.y > 0 ? 1 : -1; }
+        const Geometry* g = nullptr; for (auto& x : s.geos) if (!g && !x.construction && std::fabs(place(x, true) - want) < 1e-4) g = &x;
+        if (g) for (auto& x : s.cons) if (x.type == Con::Distance || x.type == Con::DistanceX || x.type == Con::DistanceY || x.type == Con::Radius || x.type == Con::Diameter) {
+            double old; std::string e; if (!evalExpr(x.expr, v, old, e)) continue;
+            Sketch t = s; const double d = std::max(0.01, std::fabs(old) * 1e-3); char b[40]; std::snprintf(b, sizeof b, "%.12g", old + d);
+            for (auto& y : t.cons) if (y.id == x.id) y.expr = b;
+            if (!t.solve(v).ok) continue;
+            axis(t); const double p = place(*t.geo(g->id), false); if (std::isnan(p)) continue;
+            double cost = 0; for (size_t i = 0; i < s.geos.size(); ++i) for (int j = 0; j < 5; ++j) cost += std::fabs(s.geos[i].v[j] - t.geos[i].v[j]) > d * 1e-3;   // The best dimension moves the smallest number of other curves.
+            const bool own = x.a.geo == g->id || x.b.geo == g->id; take(sign * (p - want) / d, cost + (own ? 0 : 0.5), {{"cmd", "sketch.set_value"}, {"sketch", k->id}, {"constraint", x.id}}, "expr", x.expr, old);
+        }
+        if (edit.is_null() && g) bad("No dimension controls this face. Add a dimension to " + k->name);
+    }
+    if (edit.is_null()) bad("No size controls this face");
+    if (validName(expr)) { edit = {{"cmd", "var.set"}, {"name", expr}}; field = "expr"; }   // The size is one variable. Then change the variable.
+    return {{"feature", id}, {"origin", {at.x, at.y, at.z}}, {"direction", {dir.x, dir.y, dir.z}}, {"value", size}, {"expr", expr}, {"scale", scale}, {"edit", edit}, {"field", field}};
 }
 json Session::dispatch(const json& c) {
     std::string cmd = text(c, "cmd");
@@ -663,6 +730,7 @@ json Session::dispatch(const json& c) {
         json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle;
         return o;
     }
+    if (cmd == "face.handle") return faceHandle(num(c, "body"), num(c, "face"));
     if (cmd == "face_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         FaceInfo f = faceInfo(it->second.shape, num(c, "face"));
@@ -750,7 +818,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     }
     if (op == "open") { auto* f = doc_.find(num(c, "sketch")); if (!f || !f->sketch) bad("The sketch does not exist"); if (hidden(f->id)) bad("The sketch is after the marker in the history. Move the marker first"); active_ = f->id; return json::object(); }
     if (op == "close") { active_ = 0; return json::object(); }
-    Feature* f = doc_.find(active_); if (!f || !f->sketch) bad("Open a sketch first");
+    Feature* f = doc_.find(op == "set_value" && num(c, "sketch") ? num(c, "sketch") : active_); if (!f || !f->sketch) bad("Open a sketch first");
     if (op == "snap") {
         V2 anchor; bool has = c.contains("anchor") && c["anchor"].is_array(); if (has) anchor = pt(c["anchor"]);
         json h = json::array();
@@ -871,10 +939,10 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "drag") {
         Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
         SolveResult q = s.solve(v, &r, pt(c.at("to"))); if (!q.ok) bad(q.error);
-        f->sketch = std::make_shared<Sketch>(s); solve_[active_] = {f->sketch, q}; return out;
+        f->sketch = std::make_shared<Sketch>(s); solve_[f->id] = {f->sketch, q}; return out;
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.solve(v); if (!r.ok) bad(r.error);
-    f->sketch = std::make_shared<Sketch>(s); solve_[active_] = {f->sketch, r};
+    f->sketch = std::make_shared<Sketch>(s); solve_[f->id] = {f->sketch, r};
     return out;
 }
 
