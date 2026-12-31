@@ -82,10 +82,10 @@ Before the first point, move the thumbstick left or right to change between simi
 | Item | Tools |
 |---|---|
 | New sketch | Select a plane or a flat face |
-| Add | Pad, Revolve, Sweep, Loft |
+| Add | Pad, Revolve, Sweep, Helix, Loft |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
-| Edges | Fillet, Chamfer, Shell |
+| Edges | Fillet, Thread, Chamfer, Shell, Draft |
 | Combine | Join, Subtract, Keep common |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
@@ -96,6 +96,9 @@ Before the first point, move the thumbstick left or right to change between simi
 - **Hole:** move the thumbstick up or down for plain, counterbore or countersink.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
+- **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
+- **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
+- **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
 - **Subtract:** the first solid stays. The app removes the second solid from it.
 - **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
 - **Sketch at distance:** select a base plane. Then type the distance.
@@ -155,7 +158,7 @@ You can also change all other features from the model:
 
 To add or remove an edge of a finished fillet or chamfer:
 
-1. Select a face of the feature. Push "Change edges" on the hand panel. For a shell, push "Change faces". The table of the feature has the same button.
+1. Select a face of the feature. Push "Change edges" on the hand panel. For a shell, a draft or a thread, push "Change faces". The table of the feature has the same button.
 2. The model shows the solid before the feature. The elements in use have a color. Pull the trigger on an element to add or remove it.
 3. Push A. To stop without a change, push B.
 

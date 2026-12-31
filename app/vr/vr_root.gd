@@ -27,9 +27,10 @@ const ScanEditor := preload("res://cloud/scan_editor.gd")
 ## Sizes and options of a feature that the user can change in the history.
 const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
-	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane"}
-const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn"}
-const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"]}
+	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns"}
+const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
+const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
+	"helix": ["left", "reversed"], "thread": ["left", "reversed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -784,10 +785,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Later features", "w": 0.5}, {"id": "mark_end" if here else "mark_here", "text": "Hidden" if here else "Hide", "w": 0.5}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
+			if f.get("type") == "thread":
+				rows.append([{"text": "Use the full face", "w": 0.5}, {"id": "full_face", "text": "Yes" if str(f.get("length", "")) == "" else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
 			if PartEditor.EDITS.has(f.get("type")):
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
-			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern"]:
+			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread"]:
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
 		"files":
@@ -1157,10 +1160,16 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask_live(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, "\u00b0" if a == "angle" else "" if a == "count" else "mm")
+			ask_live(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, "\u00b0" if a == "angle" else "" if a in ["count", "turns"] else "mm")
 		"op":   # Each push gives the next operation.
 			var ops := PartEditor.OPS
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
+		"full_face":   # With a length, the thread does not use the full face.
+			var tid := _shown
+			if str(_feature(tid).get("length", "")) != "":
+				exec({"cmd": "feature.edit", "feature": tid, "length": ""})
+			else:
+				ask(SIZES["length"], "10", func(e: String) -> void: exec({"cmd": "feature.edit", "feature": tid, "length": e}))
 		"full_path":   # With a distance, the copies do not use the full path.
 			var pid := _shown
 			if str(_feature(pid).get("step", "")) != "":

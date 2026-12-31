@@ -649,6 +649,7 @@ func run() -> void:
 	await names()
 	await lesson()
 	await marker()
+	await draft_and_thread()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -895,3 +896,96 @@ func marker() -> void:
 	press_item(ui.table, "mark_end")
 	await solid("end")
 	check(int(st()["marker"]) == 0 and absf(volume() - 10000.0) < 0.1, "all features: %f" % volume())
+
+## The number of the face at this point of the model.
+func face_at(p: Vector3, from: Vector3) -> int:
+	var h: Dictionary = ui.part._find_body(p + from * 50.0, -from)
+	return int(ui.part._face_of(h)["n"]) if not h.is_empty() else 0
+
+## Draft, thread and helix (issues 25 and 26).
+func draft_and_thread() -> void:
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "20", "y": "20", "z": "10", "op": "new"})
+	await solid("box for a draft")
+	var b: int = ui.part.bodies.keys()[0]
+	var c: Vector3 = ui.part.bounds().get_center()
+	ui.part.sel.assign([{"kind": "face", "body": b, "n": face_at(c, Vector3.RIGHT), "p": c}])
+	ui.action("draft")
+	check(ui.part.want() == "neutral" and ui.part.prompt().contains("bottom"), "the draft uses the selected face: " + ui.part.prompt())
+	side_view()
+	aim(Vector3(0.6, 1.5, -0.3))
+	push("low")
+	check(ui.keypad.text == "3", "A takes the bottom: " + ui.keypad.text)
+	type("10")
+	await solid("draft")
+	check(absf(volume() - (4000.0 - 0.5 * 100.0 * tan(deg_to_rad(10)) * 20.0)) < 1.0, "volume with one inclined face: %f" % volume())
+	var id: int = st()["features"][-1]["id"]
+	ui._shown = id
+	ui._show_table("feature")
+	press_item(ui.table, "size:angle")
+	type("5")
+	await solid("other angle")
+	check(absf(volume() - (4000.0 - 1000.0 * tan(deg_to_rad(5)))) < 1.0, "the table changes the angle: %f" % volume())
+	press_item(ui.table, "elements")
+	check(ui.part.tool == "edit_faces" and ui.part.picks.size() == 1, "change the faces of a draft")
+	push("high")
+	# The top keeps its size, so the solid becomes larger below it.
+	ui.exec({"cmd": "feature.delete", "feature": id})
+	await solid("no draft")
+	b = ui.part.bodies.keys()[0]
+	ui.part.sel.assign([{"kind": "face", "body": b, "n": face_at(c, Vector3.RIGHT), "p": c}])
+	ui.action("draft")
+	side_view()
+	aim3(Vector3(c.x, c.y, 10))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "face", "a face for the neutral position")
+	pull()
+	type("10")
+	await solid("draft from the top")
+	check(int(st()["features"][-1].get("neutral_face", 0)) != 0 or st()["features"][-1]["error"] == "", "neutral face: %s" % [st()["features"][-1]])
+	check(absf(volume() - 4000.0) > 100.0, "the draft changes the solid: %f" % volume())
+	await shot("draft")
+	# An M8 thread on a cylinder.
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "cylinder", "radius": "4", "height": "12", "op": "new"})
+	await solid("cylinder")
+	b = ui.part.bodies.keys()[0]
+	var v := volume()
+	ui.part.sel.assign([{"kind": "face", "body": b, "n": face_at(Vector3(0, 0, 6), Vector3.RIGHT), "p": Vector3(4, 0, 6)}])
+	check(ui.part.suggestions().has("thread") and not ui.part.suggestions().has("new_sketch"), "a round face gives the thread: %s" % [ui.part.suggestions()])
+	ui.action("thread")
+	check(ui.keypad.text == "1.25", "the pitch of M8 is ready: " + ui.keypad.text)
+	type("1.25")
+	await solid("thread")
+	check(volume() < v - 50.0, "the thread removes material: %f %f" % [v, volume()])
+	await shot("thread")
+	id = st()["features"][-1]["id"]
+	var full := volume()
+	ui._shown = id
+	ui._show_table("feature")
+	press_item(ui.table, "full_face")
+	type("5")
+	await solid("short thread")
+	check(volume() > full + 10.0, "a short thread removes less: %f %f" % [full, volume()])
+	press_item(ui.table, "full_face")
+	await solid("full thread")
+	check(absf(volume() - full) < 0.5, "the full face again")
+	press_item(ui.table, "option:left")
+	await solid("left-hand thread")
+	check(st()["features"][-1].get("left", false), "left-hand thread")
+	check(ui.part.THREADS.all(func(t: Array) -> bool: return t[1] < t[0]) , "table of threads")
+	# A spring.
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XZ"})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[10, 0], [11, 0]]})
+	ui.sync()
+	ui.action("finish_sketch")
+	ui.action("helix")
+	check(ui.part.want() == "line", "the helix asks for the axis: " + ui.part.want())
+	ui.part._take({"kind": "line", "geo": -2})
+	type("4")
+	type("3")
+	await solid("helix")
+	check(absf(volume() - PI * 3.0 * Vector2(TAU * 10.0, 4.0).length()) < 20.0, "volume of the spring: %f" % volume())
+	await shot("helix")
