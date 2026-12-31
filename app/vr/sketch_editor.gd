@@ -181,10 +181,12 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 		hits.clear()
 		if main.trigger_up:
 			_end_press()
-	if _dirty or absf(_w / maxf(_drawn_w, 1e-9) - 1.0) > 0.15:
+	var wide := absf(_w / maxf(_drawn_w, 1e-9) - 1.0) > 0.15
+	if _dirty or wide:
 		_dirty = false
-		_drawn_w = _w
-		view.rebuild(_w, selection, false, placed.is_empty())   # No marks while the user draws.
+		if wide:
+			_drawn_w = _w   # The same width lets the view keep the curves that did not change.
+		view.rebuild(_drawn_w, selection, false, placed.is_empty())   # No marks while the user draws.
 	view.show_grid(_focus(), step, _w, true)
 	_draw_overlay(at)
 

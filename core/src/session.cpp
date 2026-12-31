@@ -359,7 +359,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                     if (change) { SolveResult q = t.solve(vars); if (q.ok) { solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
                 } catch (const KernelError&) { stepErr = "A projected edge is lost"; }
             }
-            key += sketchKey(*solved[f.id]);
+            { auto& k = keys_[f.id]; if (k.first != solved[f.id]) k = {solved[f.id], sketchKey(*solved[f.id])}; key += k.second; }   // The pointer of a sketch is its version.
             if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
         }
         if (same && n < steps_.size() && steps_[n].key == key) { cur = steps_[n]; ++r.cached; }
@@ -381,6 +381,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         ++n;
     }
     if (n < steps_.size() && (!newest || newest->load() == mine)) steps_.resize(n);
+    if (!newest || newest->load() == mine) std::erase_if(keys_, [&](auto& k) { return !solved.count(k.first); });   // Deleted sketches.
     r.planes = planes;
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> keep;
     if (d.features.empty()) cur = Step();
