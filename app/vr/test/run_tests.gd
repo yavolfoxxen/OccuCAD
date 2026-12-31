@@ -147,7 +147,7 @@ func open_sketch() -> void:
 	frames(2)
 
 func tests() -> Array[String]:
-	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "many", "feature", "view", "part", "tables", "voice", "robust"]
+	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "many", "feature", "behind", "view", "part", "tables", "voice", "robust"]
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -601,6 +601,40 @@ func t_feature() -> void:
 	ui.head = old
 	ui.action("delete")
 	check(last("feature.delete").get("feature") == pad, "delete the feature of a face")
+
+func t_behind() -> void:
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-30, -20], [30, 20]]})
+	ui.action("finish_sketch")
+	side()
+	ui.action("pad")
+	push("click")
+	type("20")
+	ui.view.finish()
+	aim3(Vector3(0, 0, 20))
+	var top: Dictionary = ui.part.hover
+	check(top["kind"] == "face", "the pointer is on the top face")
+	stick(Vector2(1, 0))
+	var low: Dictionary = ui.part.hover
+	check(low["kind"] == "face" and low["n"] != top["n"] and (low["p"] as Vector3).z < 19.9, "the thumbstick selects the hidden face: %s" % [low])
+	check(ui._info.visible and ui._info.text.begins_with("2 of 2"), "a text shows the position in the list: " + ui._info.text)
+	await shot("behind")
+	frames()
+	check(ui.part.hover == low, "the hidden face stays below the pointer")
+	pull()
+	check(ui.part.sel.size() == 1 and ui.part.sel[0]["n"] == low["n"], "the trigger selects the hidden face")
+	stick(Vector2(1, 0))
+	check(ui.part.hover["n"] == top["n"], "after the last item comes the first one")
+	stick(Vector2(-1, 0))
+	check(ui.part.hover["n"] == low["n"], "the other direction")
+	aim3(Vector3(20, 10, 20))
+	check(ui.part.hover["n"] == top["n"], "the normal pointer comes back after a movement")
+	ui.part.sel.clear()
+	ui.action("fillet")
+	aim3(Vector3(0, 0, 20))
+	stick(Vector2(1, 0))
+	check(ui.part.hover == null or ui.part.hover["kind"] == "edge", "Fillet finds only edges")
+	ui.part.cancel()
 
 func t_view() -> void:
 	open_sketch()
