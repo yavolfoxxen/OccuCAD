@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # Downloads the speech model from its official release and examines the SHA-256 values.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
