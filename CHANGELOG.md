@@ -12,9 +12,6 @@ The newest version is first. No version has had a test in a headset.
 - "Extend" makes a line or an arc in a sketch longer until it touches the next curve. The app shows the new part before the trigger. In "Trim", the thumbstick changes to "Extend".
 - "Line pattern" in a sketch makes copies in one direction. One dimension sets the distance, and it can use a variable. An older app cannot open a part with such a pattern.
 - "Copy" and "Turn" in a sketch copy or turn the selected elements. The sizes and the constraints between them stay. "Round pattern" is now also in the group "Copy" of the wheel "Change", in the same direction.
-
-## 0.6.0 (2026-12-31)
-
 - "Save" writes the file immediately if the part has a name. "Save as" asks for a name. The spoken words "save" and "save as" do the same.
 - "New part" and "Open" ask you to save the changes first.
 - Scans: "Fit plane", "Fit cylinder" and "Fit sphere" find the shape below the pointer. A selection is not necessary.
@@ -24,6 +21,9 @@ The newest version is first. No version has had a test in a headset.
 - Export asks first if a feature has an error, and it can show this feature. The table shows the size of the part and the number of separate solids.
 - Export can make one file for the selected solid, or one file for each solid. The file names contain the names of the solids.
 - Correction: "Make variable" in the scan mode uses a new name for each measurement. Before, the second diameter could change the first variable, and thus the part.
+
+## 0.6.0 (2026-12-31)
+
 - "Set as front" turns a scan, so that a surface is parallel to a main plane. "Set as zero" puts a hole, a pin or the selection at X = 0 and Y = 0.
 - "Fit to scan" in a sketch finds a line, a circle or an arc in the points of the scan, and proposes a round size.
 - The wheel for scans: the tools that move a scan are now in the group "Scan". "Compare with part" and "Color range" are in the group "Measure".
