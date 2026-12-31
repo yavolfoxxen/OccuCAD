@@ -154,12 +154,16 @@ To stop a tool, push B or say "cancel".
 | Go back | Stops one step. | Push B | "cancel", "stop", "back" |
 | Accurate pointer | Makes the pointer 5 times slower in a sketch. When you pull a length, the steps are smaller. | Hold the grip of the first hand | |
 | Move the model | Moves and turns the model. | Hold the grip of the second hand | |
+| Turn the model by steps | Turns the model by 15 degrees. | Move the thumbstick of the second hand left or right in a free view | |
+| Make the model level | Turns the model to a level position and to the nearest step of 15 degrees. | Release the grip when the model is almost level | |
+| Lock the direction | Keeps the next line, or a point that you pull, horizontal or vertical. | Move the thumbstick of the second hand left or right in a sketch with a locked view | |
+| Size after a shape | Shows the size of a new line, circle, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
 | Move a point | Changes the shape of a sketch. | Pull a point or a circle with the trigger | |
 | Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
-| Set a variable | Makes or changes a variable. | Hand panel: "Variables" | "set width to forty" |
+| Set a variable | Makes or changes a variable. The app shows a spoken value, and you accept it. | Hand panel: "Variables" | "set width to forty" |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
 | Automatic save | Saves the part, and opens it again at the next start. | Automatic | |
 | Drawing hand | Changes the hand that draws. | Menu button, then "Draw with the left hand" | |

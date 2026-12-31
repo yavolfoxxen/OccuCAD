@@ -6,6 +6,11 @@ The newest version is first. No version has had a test in a headset.
 
 - Repeat the last tool: push A in the part, or push in the thumbstick in a sketch. You can also say "again".
 - "Make variable" on the hand panel makes a variable from a measurement.
+- A shell, a fillet and a sketch find their faces and edges again after a change of the model. If the item is gone, the feature shows an error.
+- A sketch on a flat face follows that face.
+- After a line, a circle, an arc or a box, a number pad at the side shows the size. You can type or say the size, or ignore the pad.
+- The thumbstick of the second hand locks the direction of a line, and turns the model by 15 degrees. A model that is almost level becomes level.
+- The app shows a spoken variable, and you accept it before it changes.
 - Measure: select two faces or edges to see the distance and the angle. One element shows its length, area or diameter, and the volume of the solid.
 - The Files panel can make a 3MF file. This file contains the unit.
 - A pad or a pocket can stop at a flat face. Hold A while you pull, and point to the face.

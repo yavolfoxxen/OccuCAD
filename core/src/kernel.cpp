@@ -135,21 +135,6 @@ std::vector<TopoDS_Edge> findEdges(const TopoDS_Shape& s, const std::vector<Edge
     return out;
 }
 }
-int findEdge(const TopoDS_Shape& s, const EdgeSig& e) {
-        TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-        int best = 0;
-        if (e.count == m.Extent() && e.index >= 1 && e.index <= m.Extent()) best = e.index;
-        else {
-            double bd = 1e300;
-            for (int i = 1; i <= m.Extent(); ++i) {
-                if (BRep_Tool::Degenerated(TopoDS::Edge(m(i)))) continue;
-                EdgeSig k = edgeSig(s, i);
-                double d = std::hypot(k.mid.x - e.mid.x, k.mid.y - e.mid.y, k.mid.z - e.mid.z) + 0.5 * std::fabs(k.length - e.length);
-                if (d < bd) { bd = d; best = i; }
-            }
-        }
-        return best;
-}
 gp_Ax3 basePlane(const std::string& n) {
     if (n == "XZ") return gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, -1, 0), gp_Dir(1, 0, 0));
     if (n == "YZ") return gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0));
@@ -404,33 +389,6 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
             r.normal = v3(n.XYZ()); r.xdir = v3(gp_Dir(xv).XYZ());
         }
         return r;
-    });
-}
-FaceSig faceSig(const TopoDS_Shape& s, int i) {
-    FaceInfo f = faceInfo(s, i); if (!f.planar) fail("Select a flat face");
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
-    return {i, m.Extent(), f.origin, f.normal};
-}
-int findFace(const TopoDS_Shape& s, const FaceSig& f) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
-    auto same = [&](const FaceInfo& k) { return k.normal.x * f.normal.x + k.normal.y * f.normal.y + k.normal.z * f.normal.z; };
-    // If the number of faces is the same, a size changed. The face then keeps its number.
-    if (f.count == m.Extent() && f.index >= 1 && f.index <= m.Extent()) { FaceInfo k = faceInfo(s, f.index); if (k.planar && same(k) > 0.5) return f.index; }
-    int best = 0; double bd = 1e300;
-    for (int i = 1; i <= m.Extent(); ++i) {
-        FaceInfo k = faceInfo(s, i); if (!k.planar || same(k) < 1 - 1e-6) continue;
-        double d = std::hypot(k.origin.x - f.mid.x, k.origin.y - f.mid.y, k.origin.z - f.mid.z);
-        if (d < bd) { bd = d; best = i; }
-    }
-    return best;
-}
-EdgeSig edgeSig(const TopoDS_Shape& s, int i) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-    if (i < 1 || i > m.Extent()) fail("The edge does not exist");
-    return guard("Edge", [&] {
-        BRepAdaptor_Curve c(TopoDS::Edge(m(i))); EdgeSig e; e.index = i; e.count = m.Extent();
-        e.mid = v3(c.Value((c.FirstParameter() + c.LastParameter()) / 2).XYZ()); e.length = GCPnts_AbscissaPoint::Length(c);
-        return e;
     });
 }
 Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {

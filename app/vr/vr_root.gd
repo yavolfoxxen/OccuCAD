@@ -229,6 +229,14 @@ func ask(title: String, value: String, done: Callable, unit: String = "mm", canc
 	keypad.open(title, value, done, cancel, unit, name_)
 	_place_panel(keypad, 0.5, 0.05, -0.14)
 
+## Opens the number pad at the side of the work area. The user can ignore it: the next pull of the trigger closes it.
+func offer(title: String, value: String, done: Callable, unit: String = "mm", confirm: bool = false) -> void:
+	ask(title, value, done, unit)
+	keypad.optional = true
+	keypad.confirm = confirm
+	if not confirm:
+		_place_panel(keypad, 0.45, 0.35, -0.16)
+
 ## Shows a text near the pointer. at is a point in the world, or null.
 func show_info(at: Variant, info: String, snap: String) -> void:
 	_info.visible = at != null and (info != "" or snap != "")
@@ -607,7 +615,7 @@ func _voice(dt: float) -> void:
 		return
 	if off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
 		_talk = true
-		voice.start_listening("command" if not keypad.visible else "name" if keypad.name_mode else "number")
+		voice.start_listening("command" if not keypad.blocks() else "name" if keypad.name_mode else "number")
 	elif _talk and not off.trigger_held:
 		_talk = false
 		voice.stop_listening()
@@ -637,13 +645,24 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
 func voice_command(text: String, id: String, name_: String, expr: String) -> void:
+	if keypad.visible and keypad.optional:
+		if id == "ok" or (id == "dimension" and expr != ""):   # "okay", or "size twenty"
+			if expr != "":
+				keypad.enter(expr, true)
+			toast("\"%s\"" % text)
+			keypad.key("ok")
+			return
+		if id == "cancel" and keypad.confirm:
+			keypad.cancel()
+			return
 	match id:
 		"":
 			toast("No command agrees with \"%s\"." % text, true)
 			return
-		"var.set":
-			if exec({"cmd": "var.set", "name": name_, "expr": expr}).get("ok", false):
-				toast("%s = %s" % [name_, expr])
+		"var.set":   # The module can hear a wrong value. Thus the user must accept it.
+			offer("Set %s? Say \"okay\", or push OK." % name_, expr, func(e: String) -> void:
+				if exec({"cmd": "var.set", "name": name_, "expr": e}).get("ok", false):
+					toast("%s = %s" % [name_, e]), "", true)
 			return
 		"ok":
 			if active != 0:
@@ -730,6 +749,8 @@ func frame(dt: float) -> void:
 			hit_at = U.ray_plane(o, d, p.global_position, p.global_basis.z)
 		if p.point(q):
 			tick(0.12)
+	if main.trigger_down and over != keypad and keypad.visible and keypad.optional:
+		keypad.close()
 	if main.trigger_down and over != null:
 		_capture = true
 		if over.press():
@@ -739,7 +760,7 @@ func frame(dt: float) -> void:
 	if over == table and main.step.y != 0:
 		table.scroll(-main.step.y)
 	# The number pad stops the drawing tools until the user accepts or cancels it.
-	var free: bool = over == null and not _capture and not wheel.visible and not keypad.visible and not two and (main.valid or simulated)
+	var free: bool = over == null and not _capture and not wheel.visible and not keypad.blocks() and not two and (main.valid or simulated)
 	if active != 0 and sketch.tool != "select":
 		_last["sketch"] = sketch.tool   # The thumbstick can also change the tool.
 	if free and _repeats():
@@ -780,8 +801,9 @@ func _wheel(dt: float) -> void:
 			_back(p)
 
 func _open_wheel(at: Vector3, sticky: bool) -> void:
-	if keypad.visible:
+	if keypad.blocks():
 		return
+	keypad.close()
 	tick(0.4)
 	if active != 0:
 		wheel.open(Actions.WHEEL_SKETCH, "Sketch", at, eye(), sticky)
@@ -790,6 +812,8 @@ func _open_wheel(at: Vector3, sticky: bool) -> void:
 
 func _back(p: Vector3) -> void:
 	tick(0.3)
+	if keypad.visible and keypad.optional and not keypad.confirm:
+		keypad.close()
 	if keypad.visible:
 		keypad.cancel()
 	elif help.visible:
@@ -836,7 +860,7 @@ func _show_prompt(dt: float) -> void:
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
 	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
-	_prompt.visible = not keypad.visible and (_toast_t > 0.0 or not hand_panel.visible)
+	_prompt.visible = not keypad.blocks() and (_toast_t > 0.0 or not hand_panel.visible)
 	var hint := "Hold B for the tools"
 	if active != 0:
 		var n := int(sketch.view.data.get("dof", -1))

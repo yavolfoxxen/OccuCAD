@@ -34,6 +34,7 @@ struct Result {
     std::map<int, BodyResult> bodies;
     std::map<int, std::string> errors;     // feature id to text
     std::map<int, gp_Ax3> planes;          // sketch id to plane
+    std::map<int, json> now;               // feature id to the newest data of its faces and edges
     // Sketches that moved because a projected edge moved: the old sketch and the new sketch.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
     double ms = 0;
@@ -46,7 +47,7 @@ public:
     Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0);
 private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; };
-    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::string error; std::optional<gp_Ax3> plane; };
+    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::string error; json now = json::object(); };
     std::vector<Step> steps_;
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     void apply(const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
