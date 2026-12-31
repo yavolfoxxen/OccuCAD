@@ -55,6 +55,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <algorithm>
+#include <tuple>
 #include <cmath>
 #include <cstdio>
 #ifdef VRCAD_STEP
@@ -247,14 +248,46 @@ TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path) {
         return needSolid(compound(parts), "Sweep");
     });
 }
+static gp_Pnt middle(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::SurfaceProperties(s, g); return g.CentreOfMass(); }
+// Pairs each shape of "a" with the nearest shape of "b" that has no pair. The planes are different, so the distance uses only the two directions in the planes.
+static std::vector<size_t> pairNearest(const std::vector<TopoDS_Shape>& a, const std::vector<TopoDS_Shape>& b, const gp_Ax3& pa, const gp_Ax3& pb) {
+    auto flat = [](const gp_Pnt& p, const gp_Ax3& ax) { gp_Vec v(ax.Location(), p); return V2{v.Dot(gp_Vec(ax.XDirection())), v.Dot(gp_Vec(ax.YDirection()))}; };
+    std::vector<size_t> pair(a.size(), 0); std::vector<bool> used(b.size(), false);
+    std::vector<std::tuple<double, size_t, size_t>> d;
+    for (size_t i = 0; i < a.size(); ++i) for (size_t j = 0; j < b.size(); ++j) { V2 p = flat(middle(a[i]), pa), q = flat(middle(b[j]), pb); d.push_back({std::hypot(p.x - q.x, p.y - q.y), i, j}); }
+    std::sort(d.begin(), d.end());
+    std::vector<bool> done(a.size(), false);
+    for (auto& [dist, i, j] : d) if (!done[i] && !used[j]) { pair[i] = j; done[i] = used[j] = true; }
+    return pair;
+}
 TopoDS_Shape loft(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     return guard("Loft", [&] {
-        BRepOffsetAPI_ThruSections t(true, false);
-        for (auto* s : {&a, &b}) t.AddWire(BRepTools::OuterWire(TopoDS::Face(TopExp_Explorer(*s, TopAbs_FACE).Current())));
-        t.CheckCompatibility(true); t.Build();
-        TopoDS_Shape s = t.Shape();
-        if (volume(s) < 0) s.Reverse();
-        return needSolid(s, "Loft");
+        auto faces = [](const TopoDS_Shape& s) { std::vector<TopoDS_Shape> v; for (TopExp_Explorer e(s, TopAbs_FACE); e.More(); e.Next()) v.push_back(e.Current()); return v; };
+        auto planeOf = [](const TopoDS_Shape& f) { return BRepAdaptor_Surface(TopoDS::Face(f)).Plane().Position(); };
+        auto section = [](const TopoDS_Shape& u, const TopoDS_Shape& v) {
+            BRepOffsetAPI_ThruSections t(true, false);
+            t.AddWire(TopoDS::Wire(u)); t.AddWire(TopoDS::Wire(v));
+            t.CheckCompatibility(true); t.Build();
+            TopoDS_Shape s = t.Shape();
+            if (volume(s) < 0) s.Reverse();
+            return s;
+        };
+        std::vector<TopoDS_Shape> fa = faces(a), fb = faces(b);
+        if (fa.size() != fb.size()) fail("The two sketches must have the same number of closed shapes");
+        gp_Ax3 pa = planeOf(fa[0]), pb = planeOf(fb[0]);
+        std::vector<size_t> pair = pairNearest(fa, fb, pa, pb);
+        std::vector<TopoDS_Shape> parts;
+        for (size_t i = 0; i < fa.size(); ++i) {
+            const TopoDS_Face &x = TopoDS::Face(fa[i]), &y = TopoDS::Face(fb[pair[i]]);
+            TopoDS_Shape s = section(BRepTools::OuterWire(x), BRepTools::OuterWire(y));
+            auto holes = [](const TopoDS_Face& f) { std::vector<TopoDS_Shape> v; TopoDS_Wire o = BRepTools::OuterWire(f); for (TopExp_Explorer e(f, TopAbs_WIRE); e.More(); e.Next()) if (!e.Current().IsSame(o)) v.push_back(e.Current()); return v; };
+            std::vector<TopoDS_Shape> ha = holes(x), hb = holes(y);
+            if (ha.size() != hb.size()) fail("The two sketches must have the same number of holes");
+            std::vector<size_t> hp = pairNearest(ha, hb, pa, pb);
+            for (size_t k = 0; k < ha.size(); ++k) s = boolean(s, section(ha[k], hb[hp[k]]), '-');
+            parts.push_back(s);
+        }
+        return needSolid(compound(parts), "Loft");
     });
 }
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {

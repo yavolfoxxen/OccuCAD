@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.3.1 (2026-12-31)
 
+- Correction: a loft makes the holes and all closed shapes of its sketches. If the two sketches have different numbers of shapes or holes, the loft shows an error.
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.
