@@ -189,7 +189,14 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
         return;
     }
     if (f.type == "fillet" || f.type == "chamfer") {
-        int b = bodyOf("body"); std::vector<EdgeSig> e; for (auto& x : refs(p, "edge_sigs")) e.push_back(sig(x));
+        int b = bodyOf("body"); std::vector<EdgeSig> e;
+        if (p.contains("edge_faces")) {   // All edges of the selected faces, also after the faces change.
+            std::vector<EdgeSig> fs; for (auto& x : refs(p, "edge_faces")) fs.push_back(sig(x));
+            if (!findItems(s.bodies.at(b), fs, true)) bad("A face was not found. Delete this feature and select the faces again");
+            json nf = json::array(); for (auto& x : fs) nf.push_back(sig(x)); s.now["edge_faces"] = nf;
+            std::set<int> es; for (auto& x : fs) for (int i : faceEdges(s.bodies.at(b), x.index)) es.insert(i);
+            e = itemSigs(s.bodies.at(b), {es.begin(), es.end()}, false);
+        } else for (auto& x : refs(p, "edge_sigs")) e.push_back(sig(x));
         if (!findItems(s.bodies.at(b), e, false)) bad("An edge was not found. Delete this feature and select the edges again");
         json now = json::array(); for (auto& x : e) now.push_back(sig(x));
         double r = value(p, "radius", vars);
@@ -429,7 +436,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "edge_group", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -505,6 +512,16 @@ json Session::dispatch(const json& c) {
         Between m = between(*s[0], i[0], *s[1], i[1]);
         json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle;
         return o;
+    }
+    if (cmd == "edge_group") {   // Edges of a face, all edges, or the smooth chain from edges. Fillet and chamfer can use the result.
+        auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+        auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
+        std::string mode = text(c, "mode", "tangent"); std::vector<int> e;
+        if (mode == "face") e = faceEdges(it->second.shape, num(c, "face"));
+        else if (mode == "all") e = allEdges(it->second.shape);
+        else if (mode == "tangent") { auto in = ints(c, "edges"); if (in.empty()) bad("Select one edge or more"); e = tangentChain(it->second.shape, in); }
+        else bad("Unknown mode: " + mode);
+        return {{"body", b}, {"edges", e}};
     }
     if (cmd == "face_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
@@ -715,7 +732,7 @@ void Session::checkFeature(const Feature& f) {
 }
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
-        for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "now") f.p[k] = x;
+        for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "edge_faces" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "now") f.p[k] = x;
         for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); }   // The user selected a different end.
         if (num(c, "to_face")) {
@@ -733,17 +750,28 @@ json Session::featureCmd(const std::string& op, const json& c) {
             json e = json::array(); for (EdgeSig q : itemSigs(it->second.shape, ints(c, "faces"), true)) { if (op == "edit") q.count = 0; e.push_back(sig(q)); }
             if (e.empty()) bad("Select one face or more"); f.p["face_sigs"] = e; f.p["body"] = b; f.p.erase("faces"); f.p.erase("now");
         }
+        if (c.contains("faces") && (f.type == "fillet" || f.type == "chamfer")) {   // All edges of the faces, with their holes.
+            auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+            auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
+            std::set<int> es; for (int q : ints(c, "faces")) for (int e : faceEdges(it->second.shape, q)) es.insert(e);
+            json fs = json::array(); for (EdgeSig q : itemSigs(it->second.shape, ints(c, "faces"), true)) { if (op == "edit") q.count = 0; fs.push_back(sig(q)); }
+            if (es.empty()) bad("Select one face or more");
+            json e = f.p.contains("edge_sigs") && c.contains("edges") ? f.p["edge_sigs"] : json::array();
+            for (auto& q : itemSigs(it->second.shape, {es.begin(), es.end()}, false)) e.push_back(sig(q));
+            f.p["edge_sigs"] = e; f.p["edge_faces"] = fs; f.p["body"] = b; f.p.erase("now");
+        }
         if (c.contains("edges")) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
             json e = json::array(); for (auto& q : itemSigs(it->second.shape, ints(c, "edges"), false)) e.push_back(sig(q));
             if (e.empty()) bad("Select one edge or more"); f.p["edge_sigs"] = e; f.p["body"] = b;
+            if (!c.contains("faces")) f.p.erase("edge_faces");   // New edges replace the faces.
         }
     };
     if (op == "add") {
         Feature f; f.type = text(c, "type"); if (!kNames.count(f.type) || f.type == "sketch") bad("Unknown feature: " + f.type);
         f.id = doc_.nextId++; int n = 1; for (auto& x : doc_.features) n += x.type == f.type; f.name = kNames.at(f.type) + " " + std::to_string(n);
-        fields(f); if ((f.type == "fillet" || f.type == "chamfer") && !f.p.contains("edge_sigs")) bad("Select one edge or more");
+        fields(f); if ((f.type == "fillet" || f.type == "chamfer") && !f.p.contains("edge_sigs")) bad("Select one edge or one face or more");
         checkFeature(f); doc_.features.push_back(f); if (kSolid.count(f.type) && num(c, "sketch") == active_) active_ = 0;
         return {{"feature", f.id}};
     }

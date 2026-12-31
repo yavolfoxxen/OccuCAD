@@ -4,6 +4,11 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <BRep_Tool.hxx>
+#include <TopoDS.hxx>
 using namespace vrcad;
 static int failed = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; std::printf("  FAIL %s:%d %s\n", __FILE__, __LINE__, #x); } } while (0)
@@ -294,9 +299,102 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void edgeChains() {   // #49: all edges of a face (with holes), the smooth chain from an edge, all edges of a solid.
+    auto edgesOf = [](Session& s, json c) { c["cmd"] = "edge_group"; auto r = ok(s, c); std::vector<int> v; for (auto& x : r["edges"]) v.push_back(x.get<int>()); return v; };
+    auto faceCount = [](Session& s, int b) { int n = 0; for (TopExp_Explorer e(s.wait()->bodies.at(b).shape, TopAbs_FACE); e.More(); e.Next()) ++n; return n; };
+    auto vertical = [](Session& s, int b) {   // Straight edges along Z.
+        auto shape = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(shape, TopAbs_EDGE, m); std::vector<int> v;
+        for (int i = 1; i <= m.Extent(); ++i) { auto q = edgeSig(shape, i); if (q.kind == 1 && std::fabs(q.dir.z) > 0.99) v.push_back(i); }
+        return v;
+    };
+    auto topEdge = [](Session& s, int b) {   // A straight edge of the top face, along X.
+        auto shape = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(shape, TopAbs_EDGE, m);
+        for (int i = 1; i <= m.Extent(); ++i) { auto q = edgeSig(shape, i); if (q.kind == 1 && std::fabs(q.dir.x) > 0.99 && std::fabs(q.mid.z - 10) < 1e-6) return i; }
+        return 0;
+    };
+    // 1. Box: 12 edges, a face has 4, a chain stops at the sharp corners. Fillet and chamfer of a face.
+    {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "20"}});
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "w"}, {"y", "10"}, {"z", "10"}})["feature"]; noErrors(s);
+        CHECK(edgesOf(s, {{"mode", "all"}, {"body", b}}).size() == 12);
+        int top = faceAt(s, b, {0, 0, 1}, 10);
+        auto fe = edgesOf(s, {{"mode", "face"}, {"body", b}, {"face", top}}); CHECK(fe.size() == 4);
+        CHECK(edgesOf(s, {{"mode", "tangent"}, {"body", b}, {"edges", {fe[0]}}}).size() == 1);
+        err(s, {{"cmd", "edge_group"}, {"mode", "face"}, {"body", b}, {"face", 99}});
+        err(s, {{"cmd", "edge_group"}, {"mode", "tangent"}, {"body", b}, {"edges", json::array()}});
+        err(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"faces", {99}}, {"radius", "2"}});
+        int ff = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"faces", {top}}, {"radius", "2"}})["feature"]; noErrors(s);
+        NEAR(vol(s, b), 1951.563410, 1e-4); CHECK(faceCount(s, b) == 10);
+        // The face reference follows a change of the size: the same as the 4 edges of the new top.
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "30"}}); noErrors(s);
+        double wide = vol(s, b); CHECK(wide > 2900 && wide < 3000);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/edge_chains.vrcad"}});
+        { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/edge_chains.vrcad"}}); noErrors(z); NEAR(vol(z, b), wide, 1e-6); }
+        ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s, b), 1951.563410, 1e-4);
+        ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s, b), 2000, 1e-6);   // The fillet is gone.
+        ok(s, {{"cmd", "redo"}}); noErrors(s); NEAR(vol(s, b), 1951.563410, 1e-4);
+        (void)ff;
+        // Chamfer of a face.
+        Session c; int cb = ok(c, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "10"}})["feature"];
+        int ct = faceAt(c, cb, {0, 0, 1}, 10);
+        ok(c, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", cb}, {"faces", {ct}}, {"radius", "2"}}); noErrors(c);
+        CHECK(vol(c, cb) < 2000 && faceCount(c, cb) == 10);
+        Session d; int db = ok(d, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "10"}})["feature"];
+        int dt = faceAt(d, db, {0, 0, 1}, 10); auto de = edgesOf(d, {{"mode", "face"}, {"body", db}, {"face", dt}});
+        ok(d, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", db}, {"edges", de}, {"radius", "2"}}); noErrors(d);
+        NEAR(vol(c, cb), vol(d, db), 1e-6);
+    }
+    // 2. A face with a hole: the edges of the hole are in the group.
+    {
+        Session s;
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"]; noErrors(s);
+        int top = faceAt(s, b, {0, 0, 1}, 10);
+        int sk = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", top}})["sketch"]; s.wait();
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 0}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", sk}, {"diameter", "6"}, {"through", true}}); noErrors(s);
+        top = faceAt(s, b, {0, 0, 1}, 10);
+        auto fe = edgesOf(s, {{"mode", "face"}, {"body", b}, {"face", top}});
+        CHECK(fe.size() >= 5 && fe.size() <= 6);   // 4 outer edges and the circle of the hole (1 or 2 edges).
+        double before = vol(s, b);
+        ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"faces", {top}}, {"radius", "1"}}); noErrors(s);
+        CHECK(vol(s, b) < before);
+    }
+    // 3. Smooth chain through fillets: round the 4 vertical edges, then the top outline is one smooth chain of 8 edges.
+    {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "20"}});
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "w"}, {"y", "10"}, {"z", "10"}})["feature"]; noErrors(s);
+        auto vs = vertical(s, b); CHECK(vs.size() == 4);
+        ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", vs}, {"radius", "2"}}); noErrors(s);
+        int e = topEdge(s, b); CHECK(e > 0);
+        auto chain = edgesOf(s, {{"mode", "tangent"}, {"body", b}, {"edges", {e}}});
+        CHECK(chain.size() == 8);
+        double before = vol(s, b); int faces = faceCount(s, b);
+        ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", chain}, {"radius", "1"}}); noErrors(s);
+        CHECK(vol(s, b) < before); CHECK(faceCount(s, b) == faces + 8);
+        // Parametric change keeps the result valid.
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "30"}}); noErrors(s);
+        CHECK(faceCount(s, b) == faces + 8);
+        // Only 2 vertical edges rounded: the chain stops at the sharp corners.
+        Session t; int tb = ok(t, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "10"}})["feature"]; noErrors(t);
+        auto tv = vertical(t, tb); CHECK(tv.size() == 4);
+        auto shape = t.wait()->bodies.at(tb).shape; std::vector<int> two;
+        for (int i : tv) if (std::fabs(edgeSig(shape, i).mid.y + 5) < 1e-6) two.push_back(i);   // The two corners of the side y = -5.
+        CHECK(two.size() == 2);
+        ok(t, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", tb}, {"edges", two}, {"radius", "2"}}); noErrors(t);
+        int te = 0; shape = t.wait()->bodies.at(tb).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(shape, TopAbs_EDGE, m);
+        for (int i = 1; i <= m.Extent(); ++i) { auto q = edgeSig(shape, i); if (q.kind == 1 && std::fabs(q.dir.x) > 0.99 && std::fabs(q.mid.z - 10) < 1e-6 && std::fabs(q.mid.y + 5) < 1e-6) { te = i; break; } }
+        CHECK(te > 0);
+        auto c2 = edgesOf(t, {{"mode", "tangent"}, {"body", tb}, {"edges", {te}}});
+        CHECK(c2.size() == 5);   // The line, 2 arcs and 2 lines, then the sharp corners stop the chain.
+        double tb0 = vol(t, tb);
+        ok(t, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", tb}, {"edges", c2}, {"radius", "1"}}); noErrors(t);
+        CHECK(vol(t, tb) < tb0 && faceCount(t, tb) == 8 + 5);
+    }
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}, {"edge chains", edgeChains}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

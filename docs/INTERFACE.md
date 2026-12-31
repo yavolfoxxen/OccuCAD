@@ -82,6 +82,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
+| `edge_group` | `body` (optional), `mode` (`face`, `tangent` or `all`), `face` (for `face`), `edges` (for `tangent`) | `body`, `edges`: the edges of the face with its holes, the edges that continue smoothly from the given edges, or all edges of the solid |
 | `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
 
@@ -155,7 +156,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `cone` | `plane`, `radius`, `radius2`, `height`, `at` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
-| `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers), `radius` |
+| `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers) or `faces` (Array of face numbers: all edges of these faces, with their holes; the faces stay the reference), `radius` |
 | `shell` | `body`, `faces`, `thickness` |
 | `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane) |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), `count`, `angle` |
