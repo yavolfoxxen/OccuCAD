@@ -5,6 +5,8 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
+- "Change plane" puts a finished sketch on a different plane, also if its face is lost. The features that use the sketch follow it. You can turn the sketch by 90 degrees and turn it over. "Copy sketch" makes a second sketch on a different plane. The copy is independent, or it follows the first sketch. An older app cannot open such a part (#232).
+- Correction: a sketch on the end of a pad did not turn with the pad if the angle of the first sketch changed.
 - Correction: "Sweep" of a selected shape stopped the app if a line with a free end was inside the shape.
 - Correction: "Tangent" between the end of a spline and the center of a circle stopped the app. It now shows an error.
 - Correction: a dimension between a point and a line showed no text if the constraints made the line very short.
