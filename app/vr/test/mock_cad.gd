@@ -20,7 +20,11 @@ func exec(c: Dictionary) -> Dictionary:
 	if k == "sketch.guide":
 		return {"ok": true, "type": ""}
 	if k in ["edge_info", "face_info"]:
-		return {"ok": true, "length": 60.0, "area": 2400.0}
+		return {"ok": true, "length": 60.0, "area": 2400.0, "radius": 0.0}
+	if k == "measure":
+		return {"ok": true, "volume": 48000.0}
+	if k == "measure_between":
+		return {"ok": true, "distance": 20.0, "points": [[0, 0, 0], [0, 0, 20]], "angle": 90.0}
 	if k == "eval":
 		return _eval(c["expr"])
 	log_.append(c.duplicate(true))
@@ -149,7 +153,7 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 				g["p"][c["pos"] - 1] = U.v2(c["to"])
 			elif c["pos"] == 3:
 				g["p"][0] = U.v2(c["to"])
-		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.edit", "feature.suppress", "save", "load", "new", "export_stl", "export_step":
+		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.edit", "feature.suppress", "save", "load", "new", "export_stl", "export_step", "export_3mf":
 			return {"ok": true, "ids": []}
 		"feature.add":
 			var f := c.duplicate(true)

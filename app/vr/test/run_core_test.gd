@@ -295,8 +295,8 @@ func run() -> void:
 		if geos().size() > n:
 			push("low", ui.left)
 			check(geos().size() == n, "undo of %s" % s[0])
-	# A pad that stops at the top face of a box, and follows it.
 	ui.action("finish_sketch")
+	# A pad that stops at the top face of a box, and follows it.
 	cad.exec({"cmd": "new"})
 	var box: int = cad.exec({"cmd": "feature.add", "type": "box", "x": "30", "y": "30", "z": "20"})["feature"]
 	await solid("box")
@@ -324,5 +324,21 @@ func run() -> void:
 	type("8")
 	await solid("length and no face")
 	check(absf(volume() - 27000.0 - PI * 200.0) < 15.0, "a length removes the face: %f" % volume())
+	# Measurements, and a 3MF file.
+	ui.table.visible = false
+	side_view()
+	aim3(Vector3(60, 0, 8))
+	pull()
+	check(ui.part.facts().begins_with("Area 78.5 mm"), "area: %s" % ui.part.facts())
+	aim3(Vector3(5, 5, 30))
+	pull()
+	check(ui.part.facts() == "Distance 45.65 mm, parallel", "between two faces: %s" % ui.part.facts())
+	ui.part.sel.clear()
+	aim3(Vector3(60, -4.95, 8))
+	pull()
+	check(ui.part.facts().begins_with("Diameter 10 mm"), "round edge: %s" % ui.part.facts())
+	var file := ProjectSettings.globalize_path("user://test.3mf")
+	check(cad.exec({"cmd": "export_3mf", "path": file}).get("ok", false) and FileAccess.file_exists(file), "3MF file")
+	DirAccess.remove_absolute(file)
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)

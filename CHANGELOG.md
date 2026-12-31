@@ -4,7 +4,8 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- Core: 3MF export, and a measurement of the distance and the angle between two faces or edges. The interface does not have these functions.
+- Measure: select two faces or edges to see the distance and the angle. One element shows its length, area or diameter, and the volume of the solid.
+- The Files panel can make a 3MF file. This file contains the unit.
 - A pad or a pocket can stop at a flat face. Hold A while you pull, and point to the face.
 - Documents: a list of all tools and features, `docs/TOOLS.md`.
 - The history can change the distance of a sketch from its plane.

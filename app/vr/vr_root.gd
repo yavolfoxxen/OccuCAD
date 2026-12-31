@@ -446,8 +446,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for f in DirAccess.get_files_at(files_dir):
 				if f.ends_with(".vrcad"):
 					rows.append([{"id": "open:" + f.get_basename(), "text": f.get_basename(), "w": 1.0}])
-			foot = [{"id": "save", "text": "Save", "w": 0.2, "bg": Color("20734a"), "align": 1}, {"id": "stl", "text": "Make STL", "w": 0.27, "align": 1},
-				{"id": "step", "text": "Make STEP", "w": 0.28, "align": 1}, {"id": "clear", "text": "New part", "w": 0.25, "align": 1}]
+			foot = [{"id": "save", "text": "Save", "w": 0.14, "bg": Color("20734a"), "align": 1}, {"id": "stl", "text": "Make STL", "w": 0.21, "align": 1},
+				{"id": "step", "text": "Make STEP", "w": 0.23, "align": 1}, {"id": "3mf", "text": "Make 3MF", "w": 0.22, "align": 1}, {"id": "clear", "text": "New part", "w": 0.2, "align": 1}]
 	table.show_rows(title, rows, foot)
 	if place:
 		table.top = 0
@@ -550,7 +550,7 @@ func _on_table(id: String) -> void:
 				_file = a
 				table.visible = false
 				fit()
-		"stl", "step":
+		"stl", "step", "3mf":
 			var p := _path((_file if _file != "" else "part_1") + "." + k)
 			if exec({"cmd": "export_" + k, "path": p}).get("ok", false):
 				toast("The file is ready: " + p.get_file())

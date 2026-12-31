@@ -93,6 +93,14 @@ Before the first point, move the thumbstick left or right to change between simi
 - **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
 - **Sketch at distance:** select a base plane. Then type the distance.
 
+## Measure
+
+1. Stop the tool with B.
+2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid.
+3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance.
+
+The two elements can be on different solids. The tools on the hand panel use the last element.
+
 ## Snap and constraints
 
 The pointer goes to near points automatically. To stop this, push "Auto snap" on the hand panel.
@@ -173,6 +181,7 @@ Open the wheel. Select "Data", then "Files".
 |---|---|
 | Save | Saves the part as a `.vrcad` file |
 | Make STL | Makes a file for a 3D printer. It contains all solids. |
+| Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
 | Make STEP | Makes a file for other CAD programs. It contains all solids. |
 | New part | Removes the current part. Undo brings it back. |
 

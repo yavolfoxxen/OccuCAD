@@ -41,7 +41,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
-- **Files.** The Files panel saves `.vrcad`, `.stl` and `.step` files in `files_dir`. `main.gd` sets this folder on the headset.
+- **Files.** The Files panel saves `.vrcad`, `.stl`, `.step` and `.3mf` files in `files_dir`. `main.gd` sets this folder on the headset.
 - **Voice.** The user holds the trigger of the second hand. "Speak now." comes when the microphone is ready, and a bar shows the volume. If voice does not work, the user sees the reason. A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`. Longer phrases are more reliable than short words.
 
 ## Files

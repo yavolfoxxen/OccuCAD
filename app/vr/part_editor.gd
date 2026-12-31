@@ -199,13 +199,13 @@ func action(t: String) -> void:
 	if first in ["sketch", "points"] and _selected_sketch() != 0:
 		_take({"kind": "sketch", "id": _selected_sketch()})
 	elif first == "edge?" or first == "face?":
-		for s in sel:
+		for s in _group():
 			if s["kind"] == first.left(-1) and (picks.is_empty() or picks[0]["body"] == s["body"]):
 				picks.append(s)
 		if not picks.is_empty():
 			next()
 	elif first == "plane":
-		for s in sel:
+		for s in _group():
 			if s["kind"] == "face":
 				_take(s)
 				break
@@ -229,7 +229,7 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if tool != "select" or sel.is_empty():
 		return out
-	match sel[0]["kind"]:
+	match sel[-1]["kind"]:
 		"sketch":
 			out.append_array(["pad", "pocket", "hole", "revolve", "edit_sketch", "delete"] if (sketches[sel[0]["id"]] as SketchView).closed else ["hole", "edit_sketch", "delete"])
 		"face":
@@ -461,7 +461,13 @@ func _flip(list: Array[Dictionary], h: Dictionary) -> void:
 		if list[i]["kind"] == h["kind"] and list[i].get("body") == h.get("body") and list[i].get("n") == h.get("n"):
 			list.remove_at(i)
 			return
-	if not list.is_empty() and (list[0]["kind"] != h["kind"] or list[0].get("body") != h.get("body")):
+	if is_same(list, sel) and not list.is_empty() and list[0]["kind"] != "sketch":
+		if _same_kind(list[-1], h):   # The first element can be of a different kind.
+			if not _same_kind(list[0], h):
+				list.remove_at(0)
+		else:   # Keep one element for a measurement.
+			list.assign([list[-1]])
+	elif not list.is_empty() and not _same_kind(list[0], h):
 		list.clear()
 	list.append(h)
 
@@ -645,15 +651,58 @@ func edge_at(main: Variant) -> Variant:
 	var e := int(ui.cad.pick_edge(hit["body"], hit["p"], (hit["p"] as Vector3).distance_to(o) * 0.025))
 	return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]} if e > 0 else null
 
-## Sizes of the selected element.
+## Sizes of the selected element, or the measurement between two elements.
 func facts() -> String:
-	if tool != "select" or sel.size() != 1 or sel[0]["kind"] == "sketch":
+	if tool != "select" or sel.is_empty() or sel[0]["kind"] == "sketch":
+		return ""
+	if sel.size() == 2:
+		var m := _between()
+		if m.is_empty():
+			return ""
+		var t := "Distance %s mm" % U.num(m["distance"], 2)
+		if m.has("angle"):
+			t += ", parallel" if absf(m["angle"]) < 0.005 else ", angle %s\u00b0" % U.num(m["angle"], 2)
+		return t
+	if sel.size() != 1:
 		return ""
 	var s := sel[0]
 	if not s.has("facts"):
 		var r: Dictionary = ui.cad.exec({"cmd": s["kind"] + "_info", "body": s["body"], s["kind"]: s["n"]})
-		s["facts"] = "" if not r.get("ok", false) else "Length %s mm" % U.num(r["length"], 2) if s["kind"] == "edge" else "Area %s mm\u00b2" % U.num(r["area"], 1)
+		var out := ""
+		if r.get("ok", false):
+			var radius := float(r.get("radius", 0.0))
+			out = "Diameter %s mm, " % U.num(radius * 2.0, 2) if radius > 0.0 else ""
+			if s["kind"] == "edge":
+				out += "length %s mm" % U.num(r["length"], 2)
+			else:
+				out += "area %s mm\u00b2" % U.num(r["area"], 1)
+				var b: Dictionary = ui.cad.exec({"cmd": "measure", "body": s["body"]})
+				if b.get("ok", false):
+					var v := float(b["volume"])
+					out += ", volume of the solid %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
+			out = out.left(1).to_upper() + out.substr(1)
+		s["facts"] = out
 	return s["facts"]
+
+## The core measures only one time for each pair.
+func _between() -> Dictionary:
+	if tool != "select" or sel.size() != 2 or sel[0]["kind"] == "sketch":
+		return {}
+	var key := str([sel[0]["kind"], sel[0]["body"], sel[0]["n"]])
+	var s := sel[1]
+	if s.get("pair", "") != key:
+		var q := sel.map(func(e: Dictionary) -> Dictionary: return {"body": e["body"], e["kind"]: e["n"]})
+		var r: Dictionary = ui.cad.exec({"cmd": "measure_between", "a": q[0], "b": q[1]})
+		s["pair"] = key
+		s["between"] = r if r.get("ok", false) else {}
+	return s["between"]
+
+## Two different elements can be in the selection for a measurement. The tools use only the last kind.
+func _group() -> Array[Dictionary]:
+	return sel.filter(func(s: Dictionary) -> bool: return _same_kind(s, sel[-1]))
+
+static func _same_kind(a: Dictionary, b: Dictionary) -> bool:
+	return a["kind"] == b["kind"] and a.get("body") == b.get("body")
 
 func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 	var best := {}
@@ -845,6 +894,15 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
 		if s["kind"] == "edge":
 			_edge(r, s, w * 2.4, Color.WHITE if s == hover else U.C_ACCENT)
+	var m := _between()
+	if not m.is_empty() and float(m["distance"]) > 1e-6:
+		var a := U.v3(m["points"][0])
+		var b := U.v3(m["points"][1])
+		r.seg3(a, b, w * 1.4, U.C_SNAP)
+		r.dot3(a, w * 3.0, U.C_SNAP)
+		r.dot3(b, w * 3.0, U.C_SNAP)
+		info = "%s mm" % U.num(m["distance"], 2)
+		at = (a + b) * 0.5
 	_highlight()
 	r.commit(_over)
 	ui.show_info(ui.model.global_transform * (at as Vector3) if at != null else null, info, "")
