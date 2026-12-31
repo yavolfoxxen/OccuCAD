@@ -2523,6 +2523,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"reuse moved", reuseMoved},
         {"speed", speed},
     };
+    if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }
     for (auto& [name, f] : t) { if (n > 1 && std::string(args[1]) != name) continue; std::printf("%s\n", name); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::filesystem::current_path("/"); std::filesystem::remove_all(folder);
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
