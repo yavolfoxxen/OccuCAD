@@ -10,7 +10,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Control | Function |
 |---|---|
 | Trigger | Set a point. Select. Push a key on a panel. |
-| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, grid. In a pad or a pocket: the shape stops at the flat face below the pointer. |
+| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, scan (if a scan is visible), grid. In a pad or a pocket: the shape stops at the flat face below the pointer. |
 | A, push | In the part: continue to the next step, for example after the selection of edges. Without a tool: start the last tool again. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
 | B, hold | Open the wheel. Move the hand to an item. Release B. |
@@ -36,7 +36,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Guides.** While the user draws a line, the interface shows horizontal, vertical, parallel and perpendicular guides. It also highlights the reference line.
 - **Open ends.** `open_ends()` in `sketch_view.gd` finds the ends that no other end touches, from the points in the state. `gaps()` gives the pairs with a distance of less than 5% of the sketch. `open_text()` gives no message for one open line with its ends far apart, because that can be a path.
 - **Colors.** Blue sketch lines can move. Green sketch lines cannot move. Red constraints are in conflict.
-- **Model edges.** The tool "Model edges" copies an edge of the solid into the sketch as a guide line.
+- **Model edges.** The tool "Model edges" copies an edge of the solid into the sketch as a guide line, or a corner as a point.
 - **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
 - **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
@@ -55,7 +55,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Variable from a measurement.** `measured()` in `part_editor.gd` gives the name and the value. The variable contains a number, not a link to the solid.
 - **Section view.** `section.gd` keeps the plane in the model. While it is on, the solids use a shader that removes the pixels in front of the plane. If the first visible surface is the back of a face, the ray came through the cut surface, so the shader makes it orange. `_find_body()` starts the ray at the plane.
 - **Magnifier.** `magnifier.gd` draws the meshes of the model again. The shader makes them larger around the pointer and keeps only a round field. It uses no second camera, so each eye gets the correct picture. While it is on, the headset draws the model two times.
-- **Files.** The Files panel saves `.vrcad`, `.stl`, `.step` and `.3mf` files in `files_dir`. `main.gd` sets this folder on the headset.
+- **Files.** The Files panel saves `.vrcad` files, and reads and writes the files of other programs, in `files_dir`. [INTERFACE.md](../../docs/INTERFACE.md) has the list of types. `main.gd` sets this folder on the headset.
 - **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. `_switches` has one record for each "open" and "new part", so Undo and Redo of these steps also change the name. `_signature()` compares the parts. If the name is not certain (`_sure`), the app asks before it replaces a file. `message()` shows a text with buttons.
 - **List of files.** `_files()` in `vr_root.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
 - **Lesson.** `lesson.gd` finds the current step from the part and the tools. It keeps no position, so Undo and other tools cannot stop it. `tools` contains the tools that get a frame on the wheel and on the hand panel.

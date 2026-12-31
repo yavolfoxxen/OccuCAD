@@ -82,7 +82,7 @@ To stop a tool, push B or say "cancel".
 | Sketch at distance | Opens a sketch parallel to a base plane. | Select a base plane. Type the distance. | Data > Planes > Sketch at distance | "sketch at distance", "offset sketch" |
 | Sketch at angle | Opens a sketch on an inclined plane. The plane follows the solid. | Select a base plane or a flat face. Select an axis or a straight edge. Type the angle. | Data > Planes > Sketch at angle | "sketch at angle", "angled sketch", "inclined sketch" |
 | Sketch through points | Opens a sketch on the plane through three corners of a solid. | Select three corners. The first one is the origin. The second one gives the X direction. | Data > Planes > Sketch through points | "sketch through points", "sketch through three points", "three point sketch" |
-| Edit sketch | Opens a sketch again. | Select the sketch first. Start the tool. | Data > Edit sketch | "edit sketch" |
+| Edit sketch | Opens a sketch again. | Select the sketch, or a face of the feature that uses it. Start the tool. | Data > Edit sketch | "edit sketch" |
 
 ### Add material
 
@@ -152,7 +152,7 @@ To stop a tool, push B or say "cancel".
 | Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
 | True size | Shows the part in its real size. The centre of the part stays in its position. | Start the tool. Then hold the grip of the second hand to put the part on a table. | Data > View > True size | "true size", "real size", "life size" |
 | Real room | Shows the real room behind the part. The app does not get the pictures of the cameras. | Start the tool. To hide the room, start the tool again. | Data > View > Real room | "real room", "passthrough", "show my room" |
-| Delete | Removes the selected sketch. To remove a different feature, use the history. | Select the sketch first. Start the tool. | Data > Delete | "delete", "delete selection" |
+| Delete | Removes the selected sketch, or the feature that made the selected face or edge. | Select the sketch, one face or one edge first. Start the tool. If other features use it, start the tool again to remove all of them. | Data > Delete | "delete", "delete selection" |
 | Help | Shows the controls, examples for voice, and the licenses. It also starts the lesson for the first part. | Start the tool. | Data > Help | "help" |
 
 "Mirror", "Round pattern", "Line pattern" and "Path pattern" copy the full last solid. To copy only one feature, open the history, select the size of the feature, and push the button below the table.
@@ -191,10 +191,10 @@ To stop a tool, push B or say "cancel".
 | Add, cut or new solid | Changes the operation of Pad, Revolve, Sweep, Loft and the solids. | Move the thumbstick up or down before you accept the shape. Later, use the row "Operation" in the table of the feature. | |
 | Pull arrow | Moves a flat or round face. It changes the size, the dimension or the variable that controls the face. It also changes a fillet or a chamfer. The solid changes while you pull. | Select a face. Pull the arrow, or push the thumbstick in to type the size. | |
 | Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
-| Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | |
-| Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Or select a face of the feature and say "select solid". Point to the solid and pull the trigger. | |
+| Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | "edit sizes" |
+| Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Or select a face of the feature and say "select solid". Point to the solid and pull the trigger. | "select solid" |
 | Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft or a thread. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
-| Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | |
+| Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | "hide feature" |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
 | Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
