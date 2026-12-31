@@ -59,7 +59,8 @@ TopoDS_Shape makeCone(const gp_Ax3& p, double r1, double r2, double h);
 TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
 double diagonal(const TopoDS_Shape& s);
 double volume(const TopoDS_Shape& s);
-void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);
+void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);      // Quick. The box can be larger than the solid.
+void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that the user sees
 Mesh tessellate(const TopoDS_Shape& s, double deflection);
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
@@ -71,6 +72,9 @@ std::vector<EdgeSig> itemSigs(const TopoDS_Shape& s, const std::vector<int>& ite
 EdgeSig faceSig(const TopoDS_Shape& s, int face);
 // True if "old" contains this item, or a larger or smaller part of the same item.
 bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i);
+// The edge of "s" that contains an edge of a later solid. Gives 0 if there is no such edge.
+int edgeBelow(const TopoDS_Shape& s, const TopoDS_Shape& later, int edge);
+bool overProfile(const TopoDS_Shape& s, int face, const TopoDS_Shape& profile, const gp_Vec& move);   // Is a face on the moved profile?
 Corner cornerNear(const TopoDS_Shape& s, Vec3 p);          // The corner that is nearest to a point
 bool findCorner(const TopoDS_Shape& s, Corner& c);         // Finds the corner again, and replaces its data. Gives false if it is gone.
 Geometry projectCorner(const Corner& c, const gp_Ax3& plane);

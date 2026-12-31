@@ -27,6 +27,19 @@ The newest version is first. No version has had a test in a headset.
 - The app shows a changed solid sooner. A solid with many holes needs half of the time.
 - The picture does not stop when a new solid arrives.
 - A sketch command is faster when the sketch is open or when its curves do not change.
+- Correction: Mirror in a sketch accepts curves that touch the mirror line. Thus you can draw half of a shape and mirror it.
+- Correction: Round pattern in a sketch keeps the copies closed after a change. The copies turn around the centre point, and they follow the initial shape.
+- Correction: Round corner in a sketch keeps its radius, and the lengths of the lines stay. A guide point stays at the old corner.
+- Correction: Trim on a circle keeps its centre, its size and its other constraints.
+- Correction: after Trim, Offset, Mirror, Round pattern or Round corner on a model edge, the result follows the solid correctly.
+- Offset in a sketch keeps its distance. The distance is a dimension that you can change.
+- Correction: Trim, Round corner and Delete on a shape that has copies do not open the copies.
+- Correction: Trim finds the intersection at the start of an arc, and the point where a line touches a circle.
+- Correction: when a model edge moves past a line of the sketch, the line stays on its side of the edge.
+- Correction: a hole with a countersink operates without a depth for the head.
+- Correction: a sketch on a face follows only the pad that made the face.
+- Correction: Model edges refuses an edge of a feature that is after the sketch in the history, and tells the reason.
+- Correction: the size of a round solid is exact when you measure it.
 - Correction: a shell can open the bottom of a pocket. Before, that face stayed closed, and sometimes the app said that the wall is too thick.
 - Correction: a fillet or a chamfer that is too large shows an error. Before, the solid could cut itself without an error, and some fillets stopped the app.
 - Correction: a sweep shows an error if its path turns too tightly for the shape. Before, the solid cut itself without an error.
