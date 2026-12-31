@@ -15,12 +15,17 @@
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <gp_Lin.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRep_CurveRepresentation.hxx>
+#include <BRep_ListOfCurveRepresentation.hxx>
+#include <BRep_TEdge.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
@@ -572,7 +577,7 @@ TopoDS_Shape extrude(const TopoDS_Shape& f, const gp_Dir& d, double a, double b)
         return needSolid(p.Shape(), "Extrude");
     });
 }
-TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t) {
+TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t, double gap, double* end) {
     if (!t.planar) fail("Select a flat face");
     gp_Dir n(t.normal.x, t.normal.y, t.normal.z); gp_Pnt o(t.origin.x, t.origin.y, t.origin.z);
     double c = n.Dot(d); if (std::fabs(c) < 0.02) fail("The face must be in front of the sketch, not at its side");
@@ -580,6 +585,8 @@ TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t
         GProp_GProps g; BRepGProp::SurfaceProperties(f, g); gp_Pnt m = g.CentreOfMass();
         double h = gp_Vec(m, o).Dot(gp_Vec(n)) / c;                     // Distance from the middle of the sketch to the plane
         if (std::fabs(h) < 1e-6) fail("The sketch is on the selected face");
+        if (gap != 0) { const double g = h - (h * c > 0 ? gap : -gap) / c; if (g * h <= 1e-9) fail("The distance from the face is too large"); h = g; }
+        if (end) *end = h;
         if (std::fabs(std::fabs(c) - 1) < 1e-9) return extrude(f, d, 0, h);
         // The face is inclined. Make a solid that is too long. Then keep the part before the plane.
         double size = diagonal(f), over = size / std::fabs(c) + 1, w = 4 * (size + over);
@@ -590,7 +597,13 @@ TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t
         return needSolid(boolean(tool, slab, '-'), "Extrude");
     });
 }
-TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double deg) {
+TopoDS_Shape revolve(const TopoDS_Shape& f0, const gp_Ax1& ax, double deg, double back) {
+    TopoDS_Shape f = f0;
+    if (back != 0) {
+        const double sum = std::fabs(deg) + back; if (sum > 360 + 1e-9) fail("The two angles must not be more than 360 degrees");
+        if (sum < 1e-6) fail("The angle must not be zero");
+        gp_Trsf r; r.SetRotation(ax, (deg < 0 ? back : -back) * kPi / 180); f = BRepBuilderAPI_Transform(f0, r).Shape(); deg = deg < 0 ? -sum : sum;
+    }
     if (std::fabs(deg) < 1e-6) fail("The angle must not be zero");
     return guard("Revolve", [&] {
         // A profile on two sides of the axis makes a solid that cuts itself.
@@ -748,6 +761,7 @@ TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path) {
                 if (!p.IsDone() || !p.MakeSolid()) fail("Sweep did not work. Use a smaller profile or a smoother path");
                 TopoDS_Shape s = p.Shape();
                 if (volume(s) < 0) s.Reverse();
+                if (!BRepCheck_Analyzer(s).IsValid()) fail("Sweep did not work. Use a smaller profile or a smoother path");   // For example, a shell with an opening
                 return s;
             };
             TopoDS_Shape s = pipe(outer);
@@ -827,10 +841,23 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         o->SetArguments(args); o->SetTools(tools); o->SetRunParallel(manyFaces(a, b)); o->SetNonDestructive(true); o->SetFuzzyValue(1e-5);
         o->Build();
         if (o->HasErrors()) fail("Boolean did not work");
+        // Rarely, UnifySameDomain changes an edge of the solid that it reads, and does not change it back. The steps before this one use the same edges.
+        // Then the result gets its own copy, and the edges get their initial data again.
+        struct Edge { Handle(BRep_TEdge) edge; BRep_ListOfCurveRepresentation data; };
+        std::vector<Edge> edges; TopTools_IndexedMapOfShape map, old; TopExp::MapShapes(o->Shape(), TopAbs_EDGE, map);
+        for (int i = 1; i <= map.Extent(); ++i) { Edge k; k.edge = Handle(BRep_TEdge)::DownCast(map(i).TShape()); for (auto& c : k.edge->Curves()) k.data.Append(c->Copy()); edges.push_back(k); }
         ShapeUpgrade_UnifySameDomain u(o->Shape(), true, true, false); u.Build();
         TopoDS_Shape r = u.Shape();
+        auto lost = [](const Edge& k) {
+            for (auto& c : k.data) if (c->IsCurveOnSurface()) {
+                bool found = false; for (auto& n : k.edge->Curves()) found |= n->IsCurveOnSurface(c->Surface(), c->Location()) && n->PCurve() == c->PCurve() && n->IsCurveOnClosedSurface() == c->IsCurveOnClosedSurface() && (!c->IsCurveOnClosedSurface() || n->PCurve2() == c->PCurve2());
+                if (!found) return true;
+            }
+            return false;
+        };
+        if (std::any_of(edges.begin(), edges.end(), lost)) { r = BRepBuilderAPI_Copy(r).Shape(); for (auto& k : edges) k.edge->ChangeCurves() = k.data; }
         // Some faces are not valid after UnifySameDomain. Then the divided faces stay. Only the new faces need the examination.
-        TopTools_IndexedMapOfShape old; TopExp::MapShapes(o->Shape(), TopAbs_FACE, old);
+        TopExp::MapShapes(o->Shape(), TopAbs_FACE, old);
         for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next()) if (!old.Contains(e.Current()) && !BRepCheck_Analyzer(e.Current()).IsValid()) { r = o->Shape(); break; }
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
         return r;
@@ -935,17 +962,40 @@ TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t
     });
 }
 static void positive(std::initializer_list<double> v) { for (double x : v) if (!(x > 1e-6)) fail("The size must be more than zero"); }
-TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& ax, double d, double depth, double hd, double hh, bool cone) {
+double exitOf(const TopoDS_Shape& s, const gp_Pnt& p, const gp_Dir& d) {
+    return guard("Hole", [&] {
+        IntCurvesFace_ShapeIntersector x; x.Load(s, 1e-6); x.Perform(gp_Lin(p, d), -1e-6, 1e6); double end = -1;
+        if (x.IsDone()) for (int i = 1; i <= x.NbPnt(); ++i) end = std::max(end, x.WParameter(i));
+        return end;
+    });
+}
+TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& ax, double d, double depth, double hd, double hh, bool cone, const NutPocket* nut) {
     if (at.empty()) fail("The sketch has no points for the holes");
     if (d <= 0 || depth <= 0) fail("The size must be more than zero");
     if (hd > d && hh <= 0 && cone) hh = (hd - d) / 2;   // A countersink of 90 degrees
     if (hd > 0 && (hd <= d || hh <= 0)) fail("The head must be larger than the hole");
+    if (nut) {
+        if (nut->width <= d) fail("The nut must be larger than the hole");
+        if (nut->depth <= 0 || nut->slot < 0) fail("The size of the nut must be more than zero");
+        for (double z : nut->start) if (z < -1e-6) fail("The nut does not fit in the length of the hole");
+    }
     return guard("Hole", [&]() -> TopoDS_Shape {
         std::vector<TopoDS_Shape> v;
-        for (V2 p : at) {
+        for (const V2& p : at) {
             gp_Pnt o(ax.Location().XYZ() + ax.XDirection().XYZ() * p.x + ax.YDirection().XYZ() * p.y); gp_Ax2 a(o, ax.Direction().Reversed(), ax.XDirection());
             TopoDS_Shape s = BRepPrimAPI_MakeCylinder(a, d / 2, depth).Solid();
             if (hd > 0) s = boolean(s, cone ? BRepPrimAPI_MakeCone(a, hd / 2, d / 2, hh).Solid() : BRepPrimAPI_MakeCylinder(a, hd / 2, hh).Solid(), '+');
+            if (nut) {
+                const double z = nut->start[&p - at.data()], h = nut->outside ? std::max(depth - z, nut->depth) : nut->depth, w = nut->width / 2, k = nut->angle * kPi / 180;
+                auto add = [&](const std::vector<V2>& q) {   // The points are along the corner direction and at right angles to it.
+                    BRepBuilderAPI_MakePolygon m; const gp_Pnt c = o.Translated(gp_Vec(a.Direction()) * z);
+                    for (V2 e : q) { const double x = e.x * std::cos(k) - e.y * std::sin(k), y = e.x * std::sin(k) + e.y * std::cos(k); m.Add(c.Translated(gp_Vec(ax.XDirection()) * x + gp_Vec(ax.YDirection()) * y)); }
+                    m.Close(); s = boolean(s, BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(m.Wire(), true).Face(), gp_Vec(a.Direction()) * h).Shape(), '+');
+                };
+                const double r = 2 * w / std::sqrt(3.0), x = std::max(nut->slot, 0.0);
+                if (x > r) add({{x, -w}, {x, w}, {-r / 2, w}, {-r, 0}, {-r / 2, -w}});   // The slot has the width of the nut. Thus the nut cannot turn.
+                else add({{r, 0}, {r / 2, w}, {-r / 2, w}, {-r, 0}, {-r / 2, -w}, {r / 2, -w}});
+            }
             v.push_back(s);
         }
         return compound(v);
