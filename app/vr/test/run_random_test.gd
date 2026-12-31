@@ -70,9 +70,6 @@ func picture(v: Node3D) -> Array:
 	var out: Array = [v.tags, v.open_ends()]
 	for m: ArrayMesh in [v._icons, v._curves]:
 		out.append(m.surface_get_arrays(0) if m.get_surface_count() > 0 else [])
-	for l: Label3D in v._labels:
-		if l.visible:
-			out.append([l.text, l.position, l.modulate, l.pixel_size])
 	out.insert(0, out.size())
 	return out
 

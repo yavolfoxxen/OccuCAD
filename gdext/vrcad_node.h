@@ -25,6 +25,7 @@ public:
     Dictionary get_state();
     Ref<ArrayMesh> body_mesh(int body);
     Ref<ArrayMesh> body_edges(int body);
+    Ref<ArrayMesh> bodies_edges(const PackedInt32Array& bodies);
     PackedVector3Array edge_points(int body, int edge);
     int pick_face(int body, int triangle) { return session_->pickFace(body, triangle); }
     PackedVector3Array face_triangles(int body, int face);

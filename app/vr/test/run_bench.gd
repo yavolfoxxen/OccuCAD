@@ -84,4 +84,51 @@ func run() -> void:
 	bench("move the pointer on a face", 100, func(i: int) -> void: aim3(Vector3(10 + i, 1.0, 10)))
 	bench("move the pointer from face to face", 40, func(i: int) -> void: aim3(Vector3(60, 1, 10) if i % 2 else Vector3(0, 61, 5)))
 	bench("move the pointer near the solid", 60, func(i: int) -> void: aim3(Vector3(i, 121, 10)))
+	await large()
 	quit(0)
+
+## The number of drawings for one frame. It needs a window: start the test with xvfb-run and without --headless.
+func draws(what: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	cam.current = true
+	cam.global_transform = ui.head
+	for i in 4:
+		await process_frame
+	print("%-52s %8d draw calls, %d triangles" % [what, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+
+## A part with 40 solids, and a sketch with 300 curves and 60 dimensions.
+func large() -> void:
+	if cam == null:
+		cam = Camera3D.new()
+		cam.near = 0.02
+		root.add_child(cam)
+	ui.exec({"cmd": "new"})
+	for i in 40:
+		cad.exec({"cmd": "feature.add", "type": "cylinder" if i % 2 else "box", "x": "8", "y": "8", "z": "8", "radius": "4", "height": "9", "at": [12.0 * (i % 8), 12.0 * (i / 8), 0], "op": "new"})
+	await solid("40 solids")
+	ui.sync()
+	side_view()
+	bench("40 solids: move the pointer", 100, func(i: int) -> void: aim3(Vector3(i, 26, 8)))
+	bench("40 solids: text and buttons of the hand panel", 100, func(_i: int) -> void: ui._show_prompt(DT))
+	await draws("40 solids")
+	ui.action("section")
+	bench("40 solids: move the section view", 60, func(i: int) -> void: aim3(Vector3(i, 26, 8)))
+	ui.section.stop()
+	ui.action("magnifier")
+	bench("40 solids: magnifier", 60, func(i: int) -> void: aim3(Vector3(i, 26, 8)))
+	await draws("40 solids: magnifier")
+	ui.action("magnifier")
+	ui.exec({"cmd": "new"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	shapes(60, true)
+	ui.sync()
+	ui.view.finish()
+	frames(2)
+	print("The sketch has %d curves." % ui.sketch.view.lines.size())
+	ui.sketch.set_tool("select")
+	bench("large sketch: move the pointer", 60, func(i: int) -> void: aim2(Vector2(0.7 * i, 0.4 * i)))
+	ui.left.stick = Vector2(0, 0.5)
+	bench("large sketch: change the size of the view", 60, func(_i: int) -> void: frames())
+	ui.left.stick = Vector2.ZERO
+	await draws("large sketch")

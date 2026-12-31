@@ -70,8 +70,11 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **Flat faces get their triangles from the "ear" method.** Most faces of a part are flat, and OpenCASCADE needs most of its time for flat faces with many holes. `tessellate` gives all other faces to OpenCASCADE first. Then it takes the points of each edge from those triangles, and `earcut.hpp` makes the triangles of each flat face. This method calculates with `double`, thus it is safe on ARM64. It ignores a point on a straight line between its neighbours. `flatTriangles` puts these points back, because the adjacent face uses them. If the triangles do not fill the face, `tessellate` uses only OpenCASCADE for the full solid. The test `flat faces` compares the two methods.
 - **One command for the features of all faces.** `face_features` goes through the history one time. `face_info` for each face was slow for a solid with many faces.
 - **One body in memory for the search for faces and edges.** `refs.cpp` keeps the data of the last body of each thread. Many calls for one body read its faces and edges one time.
+- **Few draw calls.** Each mesh and each text (`Label3D`: two) is one more command for the graphics processor in each frame. Thus one mesh has the edges of all visible solids (`bodies_edges`), and one mesh has all icons and all texts of the dimensions in a sketch. `sketch_view.gd` puts each new character into the picture that also has the icons.
+- **New lines only after a change of the size.** The width of the lines depends on the size of the view. `ViewControl.other_width()` permits a larger difference while the size changes. After that, `part_editor.gd` makes the lines of one sketch in each frame.
+- **Shaders at the start.** A graphics driver compiles a shader at its first use, and the picture stops. `Shaders.warm()` draws each special material one time, too small to see, in the first frames.
 
-`core_bench` and `run_bench.gd` measure the speed. Refer to `docs/BUILD.md`.
+`core_bench` and `run_bench.gd` measure the speed on a PC. `frame_times.gd` shows the times in the headset. Refer to `docs/BUILD.md`.
 
 ## References to faces and edges
 
