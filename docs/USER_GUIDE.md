@@ -146,6 +146,8 @@ The pointer goes to near points automatically. To stop this, push "Auto snap" on
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
 3. Move the thumbstick up or down to change the type: all, point, tangent, line or grid.
+
+In a sketch on a solid, the pointer also snaps directly to edges, corners and hole centres of the solid, and copies the edge as a guide line when you place a point. You can turn this off with Solid snap on the hand panel.
 4. Pull the trigger to set the point.
 
 A snap also makes the correct constraint. Thus the shape stays correct when a size changes.

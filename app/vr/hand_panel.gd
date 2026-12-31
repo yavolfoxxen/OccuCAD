@@ -2,7 +2,7 @@
 # The panel on the second hand. It shows the next step and the commands that fit the selection.
 extends "panel.gd"
 
-const FIXED := ["undo", "redo", "lock_view", "auto_snap", "variables", "history", "help", "magnifier"]
+const FIXED := ["undo", "redo", "lock_view", "auto_snap", "solid_snap", "variables", "history", "help", "magnifier"]
 const MOST := 7   # Commands for the selection.
 var _key := ""
 
@@ -23,12 +23,16 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	if fits.is_empty():
 		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
+	var fw := 570.0 / FIXED.size()
 	for i in FIXED.size():
 		var id: String = FIXED[i]
-		var it := {"id": id, "rect": Rect2(16 + i * 71.7, y, 67, 84), "size": 16, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
+		var it := {"id": id, "rect": Rect2(16 + i * fw, y, fw - 4, 84), "size": 15, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
 		if id == "auto_snap":
 			it["text"] = "Auto snap"
 			it["icon"] = Actions.LIST["coincident"]["icon"]
+		elif id == "solid_snap":
+			it["text"] = "Solid snap"
+			it["icon"] = Actions.LIST["project"]["icon"]
 		else:
 			it["text"] = Actions.label(id)
 			it["icon"] = Actions.LIST[id]["icon"]
