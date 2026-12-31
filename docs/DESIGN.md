@@ -176,6 +176,7 @@ A spline goes through its points and has no jump in curvature. `core/src/spline.
 - **Trim:** the cut makes a new end point. The core keeps the direction at the cut and the parameter length of each part. Thus the part that stays has the same shape as before.
 - **Changed file in planegcs:** `System::solve` in `GCS.cpp` solves independent parts of a sketch one after the other. The FreeCAD version reports only the status of the last part. Thus a sketch with an incorrect part was accepted. Our version reports the worst status. FreeCAD had this fault on 2026-12-31. When you update planegcs, keep this change until FreeCAD corrects it. `System::solve_LM` has a second change, for the speed. See "Fewer steps for a large group without a solution".
 - **Closed spline:** the start and the end have the same direction and curvature, so the shape does not depend on the first point. A constraint keeps the two ends together. Trim first moves the start into the part that goes away. Thus one spline stays, and not two.
+- **Part of an ellipse:** it is an ellipse with two more points, its ends. The center and the ends of the axes stay, so all constraints of the ellipse also stay. The two ends have the positions 10 and 11, because 1 and 2 are the axes.
 - **New point:** the curve does not change when the user adds a point, because the new point gets the parameter of its position (`pace`). Only near an open end, the shape can change a little.
 - **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint. The search always starts at the same position: the solver repeats without an end if the same values give a different result. The data of the solver is in one block of memory, because it sorts by address. Thus a sketch gives the same result each time.
 
@@ -206,6 +207,6 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 
 - No test in a headset is complete.
 - A spline can be tangent only at its ends.
-- Trim cannot remove a part of an ellipse. Offset does not use splines, ellipses and texts.
+- Offset does not use splines, ellipses and texts.
 - If one change moves an item and also changes the numbers of faces and edges, the core can lose the item. The feature then shows an error.
 - A pad or a pocket can stop only at a flat face.

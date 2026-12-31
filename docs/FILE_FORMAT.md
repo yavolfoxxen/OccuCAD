@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a part of an ellipse, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -84,7 +84,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `t` | Type. See the table below. |
 | `v` | Five numbers. See the table below. Unused numbers are 0. |
 | `c` | `true` for a guide line |
-| `p` | Only for a spline: the points `[x, y]` |
+| `p` | For a spline: the points `[x, y]`. For a part of an ellipse: its start and its end. |
 | `ts`, `te` | Only for a spline, optional: the derivative `[x, y]` at the start and at the end. Without it, the points give the direction. |
 | `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
 | `ring` | Only for a spline, optional: `true` if the spline is closed. Its first and last points have the same position, and the curve is smooth there. |

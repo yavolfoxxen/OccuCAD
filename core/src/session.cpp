@@ -220,7 +220,7 @@ Sketch sketchFrom(const json& j) {
         if (o.contains("w")) for (auto& q : o["w"]) { double w = q; if (!(w > 1e-6 && w < 1e6)) bad("The file is not correct"); g.pace.push_back(w); }
         g.ring = g.type == Geo::Spline && o.value("ring", false);
         if (o.contains("o")) { if (g.type != Geo::Line) bad("The file is not correct"); g.text = o.at("tx"); g.outline = outlineFrom(o["o"]); }
-        if (g.type == Geo::Spline && g.pts.size() < 2) bad("The file is not correct");
+        if ((g.type == Geo::Spline && g.pts.size() < 2) || (g.type == Geo::Ellipse && !g.pts.empty() && !g.part())) bad("The file is not correct");
         s.geos.push_back(g);
     }
     for (auto& o : j.at("cons")) {
@@ -260,14 +260,14 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 6: a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 6: a reference dimension, a wall, a rib, a closed smooth spline, a part of an ellipse, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.isSection()) return 6;
     for (auto& f : d.features) if (f.sketch && (f.p.contains("home") || f.p.contains("follows"))) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.reference) return 6;
     for (auto& f : d.features) if (f.type == "remove_faces" || f.type == "move_faces" || f.type == "place" || f.type == "split" || text(f.p, "fit") == "insert") return 6;
     for (auto& f : d.features) if (f.type == "rib" || f.p.contains("thin")) return 6;
-    for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.ring) return 6;
+    for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.ring || g.part()) return 6;
     for (auto& f : d.features) for (auto* k : {"length2", "through2", "to_sig2", "gap", "gap2", "angle2", "nut"}) if (f.p.contains(k)) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.type == Con::Shifted) return 5;
     for (auto& f : d.features) if (f.type == "copy" || (kPattern.count(f.type) && text(f.p, "op") == "new") || f.p.contains("sources") || f.p.contains("areas")) return 5;
@@ -2185,7 +2185,7 @@ json geoState(const Geometry& g, bool free) {
     json l = json::array(), p = json::array(); for (V2 k : g.polyline()) l.push_back(jp(k));
     auto add = [&](int pos) { p.push_back({{"pos", pos}, {"p", jp(g.at(pos))}}); };
     if (g.type == Geo::Point) add(Start); else if (g.type == Geo::Line) { add(Start); add(End); } else if (g.type == Geo::Circle) add(Center);
-    else if (g.type == Geo::Arc || g.type == Geo::Ellipse) { add(Start); add(End); add(Center); }
+    else if (g.type == Geo::Arc || g.type == Geo::Ellipse) { if (g.part()) { add(Knot); add(Knot + 1); } add(Start); add(End); add(Center); }
     else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
     json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", free}, {"line", l}, {"points", p}};
     if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
@@ -2226,8 +2226,8 @@ static bool openEnd(const Sketch& s) {
     for (auto& g : s.geos) {
         if (!g.outline.empty()) any = true;   // The letters of a text are always closed.
         if (g.construction || g.type == Geo::Point) continue;
-        any = true; if (g.type == Geo::Circle || g.type == Geo::Ellipse || (g.type == Geo::Spline && g.pts.empty())) continue;
-        V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
+        any = true; if (g.type == Geo::Circle || (g.type == Geo::Ellipse && !g.part()) || (g.type == Geo::Spline && g.pts.empty())) continue;
+        V2 p = g.at(g.first()), q = g.at(g.last());
         if (std::hypot(p.x - q.x, p.y - q.y) < 1e-5) continue;
         ends.push_back({p, g.id}); ends.push_back({q, g.id});
     }

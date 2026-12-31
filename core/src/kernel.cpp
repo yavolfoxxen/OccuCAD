@@ -167,7 +167,7 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax, std
         }
         if (g.construction || g.type == Geo::Point) continue;
         auto check = [](V2 p) { if (!(std::fabs(p.x) <= 2e6 && std::fabs(p.y) <= 2e6)) fail("The sketch is too large"); };   // The center of an arc can be far away.
-        if (g.type == Geo::Spline) for (V2 p : g.pts) check(p); else if (g.type == Geo::Circle) { check(g.at(Center)); check({g.v[2], 0}); } else { check(g.at(Start)); check(g.at(End)); }
+        if (g.type == Geo::Spline) for (V2 p : g.pts) check(p); else if (g.type == Geo::Circle) { check(g.at(Center)); check({g.v[2], 0}); } else { check(g.at(Start)); check(g.at(End)); for (V2 p : g.pts) check(p); }
         BRepBuilderAPI_MakeEdge m;
         if (g.type == Geo::Line) m = BRepBuilderAPI_MakeEdge(P(g.at(Start)), P(g.at(End)));
         else if (g.type == Geo::Spline) {
@@ -187,22 +187,24 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax, std
         } else if (g.type == Geo::Ellipse) {   // OpenCASCADE wants the long axis first.
             V2 o = g.at(Center), a = g.at(Start), b = g.at(End); if (std::hypot(b.x - o.x, b.y - o.y) > std::hypot(a.x - o.x, a.y - o.y)) std::swap(a, b);
             double r = std::hypot(a.x - o.x, a.y - o.y), q = std::hypot(b.x - o.x, b.y - o.y); if (q < 1e-7) fail("A sketch curve is not correct");
-            m = BRepBuilderAPI_MakeEdge(gp_Elips(gp_Ax2(P(o), ax.Direction(), gp_Dir(gp_Vec(P(o), P(a)))), r, q));
+            const gp_Elips e(gp_Ax2(P(o), ax.Direction(), gp_Dir(gp_Vec(P(o), P(a)))), r, q);
+            if (!g.part()) m = BRepBuilderAPI_MakeEdge(e);
+            else { const double u = ElCLib::Parameter(e, P(g.pts[0])), w = ElCLib::Parameter(e, P(g.pts[1])); m = g.v[4] > 0 ? BRepBuilderAPI_MakeEdge(e, u, w) : BRepBuilderAPI_MakeEdge(e, w, u); }
         } else {
             gp_Circ c(gp_Ax2(P(g.at(Center)), ax.Direction(), ax.XDirection()), g.v[2]);
             m = g.type == Geo::Circle ? BRepBuilderAPI_MakeEdge(c) : BRepBuilderAPI_MakeEdge(c, g.v[3], g.v[4]);
         }
         if (!m.IsDone()) fail("A sketch curve is not correct");
         any = true; if (single) { single->push_back({g.id, m.Edge()}); continue; }
-        V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
-        if (g.type == Geo::Circle || g.type == Geo::Ellipse || std::hypot(p.x - q.x, p.y - q.y) < 1e-5) { wires->Append(BRepBuilderAPI_MakeWire(m.Edge()).Wire()); continue; }
+        V2 p = g.at(g.first()), q = g.at(g.last());
+        if (g.type == Geo::Circle || (g.type == Geo::Ellipse && !g.part()) || std::hypot(p.x - q.x, p.y - q.y) < 1e-5) { wires->Append(BRepBuilderAPI_MakeWire(m.Edge()).Wire()); continue; }
         open.push_back(m.Edge()); ids.push_back(g.id); ends.push_back({p}); ends.push_back({q});
     }
     if (!any) fail("The sketch has no curves");
     // More than two curves can end at one point, for example at the common corner of two boxes. Then the constraints
     // tell which curves continue. Without this, the closed shapes are not correct.
     auto endOf = [&](Ref r) {
-        for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == r.geo) { int n = (int)s.geo(r.geo)->pts.size(); return r.pos == Start || r.pos == Knot ? (int)(2 * i) : r.pos == End || (n && r.pos == Knot + n - 1) ? (int)(2 * i + 1) : -1; }
+        for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == r.geo) { const Geometry& g = *s.geo(r.geo); int n = (int)g.pts.size(); if (g.part()) return r.pos == Knot ? (int)(2 * i) : r.pos == Knot + 1 ? (int)(2 * i + 1) : -1; return r.pos == Start || r.pos == Knot ? (int)(2 * i) : r.pos == End || (n && r.pos == Knot + n - 1) ? (int)(2 * i + 1) : -1; }
         return -1;
     };
     // Two equal curves, for example of two equal boxes, must not make a closed shape together.

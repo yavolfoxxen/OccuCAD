@@ -162,7 +162,7 @@ Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`
 
 A spline accepts `tangent` only at its start or end (positions 1 and 2). The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
 
-An ellipse has three points: 1 is the end of the first axis, 2 is the end of the second axis, 3 is the center. To give it a size, use `distance` between 3 and 1, or 3 and 2. Each axis can be the long one. An ellipse accepts `point_on`, `tangent` (a line, or the end of a curve) and `equal` (two ellipses). `sketch.trim` can remove a full ellipse, but not a part of it.
+An ellipse has three points: 1 is the end of the first axis, 2 is the end of the second axis, 3 is the center. After a Trim, the part of the ellipse also has 10 (its start) and 11 (its end). To give it a size, use `distance` between 3 and 1, or 3 and 2. Each axis can be the long one. An ellipse accepts `point_on`, `tangent` (a line, or the end of a curve) and `equal` (two ellipses). `sketch.trim` can remove a full ellipse, but not a part of it.
 
 A text is a construction line, the base line, with closed outlines. The core has no fonts: the interface sends the shape of the letters. `outline` is an Array of contours. A contour is an Array of pieces. The first piece is the start point `[x, y]`. Each subsequent piece is `[x, y]` for a line, or `[cx, cy, x, y]` for a quadratic curve with the control point `c`. The core closes the contour. The units come from the base line: (0, 0) is its start, (1, 0) is its end, and y goes to the left of the line. Thus all constraints of a line operate on a text. A `distance` on the base line sets its size. `sketch.trim` removes the full text. `sketch.offset` and `sketch.fillet` do not use it.
 

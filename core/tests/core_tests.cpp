@@ -164,7 +164,7 @@ static void ellipses() {
     }
     {   // An ellipse cuts a line and a spline. The snap search finds it.
         Sketch s; int e = s.addEllipse({0, 0}, {10, 0}, 4), l = s.addLine({-20, 0}, {20, 0}), k = s.addSpline({{-3, -20}, {0, 0}, {3, 20}});
-        CHECK(s.trim(l, {15, 0})); NEAR(s.geo(l)->v[2], 10, 1e-7); s.removeGeo(l); CHECK(s.trim(k, {0.1, 0.5})); CHECK(!s.trim(e, {0, 4})); auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(value(*s.geo(e), s.geo(k)->at(End)), 0, 1e-7);
+        CHECK(s.trim(l, {15, 0})); NEAR(s.geo(l)->v[2], 10, 1e-7); s.removeGeo(l); CHECK(s.trim(k, {0.1, 0.5})); { Sketch t = s; CHECK(t.trim(e, {0, 4})); CHECK(t.geo(e)->part()); CHECK(t.solve({}).ok); } auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(value(*s.geo(e), s.geo(k)->at(End)), 0, 1e-7);
         auto h = s.snap({0.2, 4.1}, 1, SnapQuadrant | SnapPoint, 0); CHECK(!h.empty() && h[0].kind == SnapPoint && h[0].ref.pos == End); CHECK(!s.snap({7, 3}, 1, SnapOnCurve, 0).empty());
     }
     {   // A solid. The long axis can be the second one.
@@ -2035,6 +2035,34 @@ static void moreShapes() {   // Issue 244
         NEAR(sk(s, k)["dof"].get<int>(), before - 4, 0); CHECK(err(s, {{"cmd", "sketch.remove_point"}, {"geo", g}, {"pos", 1}}) == "A spline needs 2 points"); CHECK(err(s, {{"cmd", "sketch.remove_point"}, {"geo", c}, {"pos", 1}}) == "Select a point of a spline");
     }
 }
+static void trimmedEllipse() {   // Issue 244: a part of an ellipse
+    auto add = [](Session& s, json c) { c["cmd"] = "sketch.add"; return ok(s, c)["ids"][0].get<int>(); };
+    auto line = [&](Session& s, double a, double b, double c, double d) { return add(s, {{"kind", "line"}, {"points", {{a, b}, {c, d}}}}); };
+    auto trim = [](Session& s, int g, double x, double y) { ok(s, {{"cmd", "sketch.trim"}, {"geo", g}, {"point", {x, y}}}); };
+    auto pad = [](Session& s, int k) { ok(s, {{"cmd", "sketch.close"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}, {"op", "new"}})["feature"].get<int>(); };
+    auto cap = [](double a, double b, double h) { const double t = std::acos(h / b); return a * b * (t - std::sin(t) * std::cos(t)); };   // The area above the height h
+    for (double b : {10.0, -10.0, 30.0}) for (double keep : {1.0, -1.0}) {   // The line cuts at y = 5.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int e = add(s, {{"kind", "ellipse"}, {"points", {{0, 0}, {20, 0}}}, {"radius", std::to_string(b)}}); int l = line(s, -40, 5, 40, 5);
+        const int dof = sk(s, k)["dof"]; const double B = std::fabs(b); trim(s, e, 0, -B * keep); CHECK(sk(s, k)["dof"] == dof); trim(s, l, -35, 5); trim(s, l, 35, 5); CHECK(sk(s, k)["dof"] == dof - 2); CHECK(sk(s, k)["geos"].size() == 2);
+        int f = pad(s, k); noErrors(s); const double up = cap(20, B, 5), area = keep > 0 ? up : PI * 20 * B - up; NEAR(exactVolume(s.wait()->bodies.at(f).shape), 10 * area, 1e-3);
+        // The part follows a new size of the axis. The file keeps it.
+        ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); for (int q : {1, 2}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", e}, {"pos", q}}}, {"expr", q == 1 ? "25" : "12"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "horizontal"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", e}, {"pos", 1}}}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", -1}, {"pos", 1}}}});
+        noErrors(s); double y = 0, tilt = 0; { const json st = sk(s, k); for (auto& g : st["geos"]) if (g["id"] == l) { y = g["line"][0][1]; tilt = g["line"][1][1].get<double>() - y; } } CHECK(std::fabs(tilt) < 1e-6); { const double top = cap(25, 12, y); NEAR(exactVolume(s.wait()->bodies.at(f).shape), 10 * (keep > 0 ? top : PI * 300 - top), 0.01); }
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/oval.vrcad"}}); json j; std::ifstream("/tmp/oval.vrcad") >> j; CHECK(j["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/oval.vrcad"}}); noErrors(t); NEAR(vol(t, f), vol(s, f), 1e-6);
+        ok(t, {{"cmd", "feature.edit"}, {"feature", f}, {"thin", "1"}}); noErrors(t);
+    }
+    {   // The middle of a part goes away, then an end. The copies follow.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int e = add(s, {{"kind", "ellipse"}, {"points", {{0, 0}, {20, 0}}}, {"radius", "10"}}); line(s, -40, 0, 40, 0); line(s, -5, -20, -5, 20); line(s, 5, -20, 5, 20);
+        trim(s, e, 0, -10); CHECK(sk(s, k)["geos"].size() == 5 || sk(s, k)["geos"].size() == 4); trim(s, e, -19.5, 0.0 + 2); trim(s, e, 0, 10); json st = sk(s, k); int parts = 0; for (auto& g : st["geos"]) parts += g["type"] == "ellipse"; CHECK(parts >= 1);
+        json hits = ok(s, {{"cmd", "sketch.snap"}, {"point", {4.9, 9.6}}, {"radius", 1.0}, {"mask", 511}})["hits"]; CHECK(!hits.empty() && hits[0]["kind"] == 1);
+    }
+    {   // A mirror copy, a pattern and a moved copy of a part, and Trim on an ellipse with a copy
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int e = add(s, {{"kind", "ellipse"}, {"points", {{40, 20}, {60, 20}}}, {"radius", "10"}}); int l = line(s, 0, 22, 100, 22); trim(s, e, 40, 10); ok(s, {{"cmd", "sketch.construction"}, {"ids", {l}}, {"on", true}});
+        const int dof = sk(s, k)["dof"]; int m = ok(s, {{"cmd", "sketch.mirror"}, {"ids", {e}}, {"axis", {{"geo", -1}, {"pos", 0}}}})["ids"][0]; CHECK(sk(s, k)["dof"] == dof); ok(s, {{"cmd", "sketch.polar"}, {"ids", {e}}, {"center", {0, 0}}, {"count", 3}, {"angle", 360}}); CHECK(sk(s, k)["dof"] == dof); ok(s, {{"cmd", "sketch.copy"}, {"ids", {e}}, {"delta", {0, 100}}});
+        CHECK(sk(s, k)["dof"] == dof + 7); ok(s, {{"cmd", "sketch.drag"}, {"geo", e}, {"pos", 10}, {"to", {58, 24}}}); json st = sk(s, k); V2 a, b; for (auto& g : st["geos"]) for (auto& p : g["points"]) if (p["pos"] == 10) { if (g["id"] == e) a = {p["p"][0], p["p"][1]}; if (g["id"] == m) b = {p["p"][0], p["p"][1]}; } NEAR(a.x, b.x, 1e-6); NEAR(a.y, -b.y, 1e-6);
+        Session q; k = ok(q, {{"cmd", "sketch.begin"}})["sketch"]; e = add(q, {{"kind", "ellipse"}, {"points", {{0, 20}, {20, 20}}}, {"radius", "10"}}); ok(q, {{"cmd", "sketch.mirror"}, {"ids", {e}}, {"axis", {{"geo", -1}, {"pos", 0}}}}); line(q, -40, 22, 40, 22); const int free = sk(q, k)["dof"]; trim(q, e, 0, 10); CHECK(sk(q, k)["dof"] == free); st = sk(q, k); int full = 0, part = 0; for (auto& g : st["geos"]) if (g["type"] == "ellipse") (g["points"].size() == 5 ? part : full)++; CHECK(full == 2 && part == 1);
+    }
+}
 static void walls() {   // Issue 233
     auto line = [](json p) { return json{{"kind", "line"}, {"points", p}}; };
     auto thin = [](Session& s, std::vector<json> l, const char* t, const char* side = "both") { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; for (auto c : l) { c["cmd"] = "sketch.add"; ok(s, c); } ok(s, {{"cmd", "sketch.close"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}, {"op", "new"}, {"thin", t}, {"thin_side", side}})["feature"].get<int>(); };
@@ -2677,7 +2705,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"free line in an area", lineInArea},
         {"reference dimensions", references},
         {"plane of a sketch", planeOfSketch},
-        {"walls and ribs", walls}, {"more sketch shapes", moreShapes},
+        {"walls and ribs", walls}, {"more sketch shapes", moreShapes}, {"part of an ellipse", trimmedEllipse},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},

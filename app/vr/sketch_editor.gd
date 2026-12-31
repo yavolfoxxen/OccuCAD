@@ -784,7 +784,7 @@ func _select(geos: Array) -> void:
 func _chain(from: int) -> Array:
 	var ends := {}
 	for q in view.points:
-		if int(q["pos"]) in [1, 2] and view.types[q["geo"]] != "ellipse" and view.guides.has(q["geo"]) == view.guides.has(from):
+		if int(q["pos"]) in ([10, 11] if view.types[q["geo"]] == "ellipse" else [1, 2]) and view.guides.has(q["geo"]) == view.guides.has(from):
 			var k := (q["p"] as Vector2).snappedf(1e-3)
 			if not ends.has(k):
 				ends[k] = []

@@ -1196,6 +1196,23 @@ func more_shapes() -> void:
 	await solid_any()
 	ui.part.select_sketch(ui.part.sketches.keys()[0])
 	check("pad" in ui.part.suggestions(), "Pad can use the closed spline")
+	# Trim removes a part of an ellipse.
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	s = ui.sketch
+	ui.exec({"cmd": "sketch.add", "kind": "ellipse", "points": [[0, 0], [40, 0]], "radius": "20"})
+	ui.exec({"cmd": "sketch.add", "kind": "line", "points": [[-60, 8], [60, 8]]})
+	ui.sync()
+	ui.action("trim")
+	click2(Vector2(0, -20))
+	check(s.view.open_ends().size() == 4, "the part and the line have open ends: %d" % s.view.open_ends().size())
+	click2(Vector2(-55, 8))
+	click2(Vector2(55, 8))
+	check(s.view.closed and s.view.open_ends().is_empty(), "the part of the ellipse and the line are closed")
+	await shot("ellipse_part")
+	ui.action("select")
+	check(s._chain(1).size() == 2, "the line continues the part of the ellipse")
 	errors.clear()
 
 ## A different plane for a finished sketch, and a copy of a sketch (issue 232)
