@@ -23,6 +23,9 @@ struct KernelError { std::string text; };        // All functions below throw th
 gp_Ax3 basePlane(const std::string& name);       // "XY", "XZ" or "YZ"
 TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& plane);   // Closed regions. Inner loops become holes.
 TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connected path.
+// The movements for the copies 2 to n along a flat path. The path starts at the end (or, if it is closed, at the point) that is nearest to "from".
+// step 0 divides the full path. turn: the copies turn with the path. reversed: use the other end or the other direction.
+std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed);
 TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, double to);
 // Extrudes along +d or -d until the flat face "target" stops it. The plane of the face can be inclined.
 TopoDS_Shape extrudeTo(const TopoDS_Shape& face, const gp_Dir& d, const FaceInfo& target);

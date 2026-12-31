@@ -16,6 +16,8 @@ The newest version is first. No version has had a test in a headset.
 - Closed shapes that overlap in a sketch make one solid. Before, the solid cut itself.
 - A loft makes holes, and it uses all closed shapes. If the two sketches do not agree, it shows an error.
 - A shell shows an error if the wall is too thick.
+- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
+- Core: pattern along a path. The interface does not have it yet.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
 
