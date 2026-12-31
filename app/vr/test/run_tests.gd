@@ -329,7 +329,7 @@ func t_text() -> void:
 
 func t_shapes() -> void:
 	open_sketch()
-	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["ellipse", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 1], ["point", 1, 1]]:
+	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["ellipse", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 4], ["point", 1, 1]]:
 		var n := geos().size()
 		ui.sketch.action(s[0])
 		var p := [Vector2(-40, -30), Vector2(10, -20), Vector2(-20, 25)]
@@ -630,7 +630,7 @@ func t_feature() -> void:
 	ui.part.cancel()
 	ui._toast_t = 0.0
 	frames()
-	check(str(ui.part.suggestions()) == str(["new_sketch", "box", "cylinder", "open_part", "import"]), "the first steps of an empty part: %s" % [ui.part.suggestions()])
+	check(str(ui.part.suggestions()) == str(["new_sketch", "box", "cylinder", "sculpture", "open_part", "import"]), "the first steps of an empty part: %s" % [ui.part.suggestions()])
 	await shot("first_steps")
 	ui.action("import")
 	check(ui.table.visible and ui._table_kind == "imports", "import from the hand panel")

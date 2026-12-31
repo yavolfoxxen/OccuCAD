@@ -5,6 +5,7 @@ extends RefCounted
 ## Icon parts on a field of 0 to 8, with y down: ["l", x,y, x,y, ...] line, ["c", x,y,r] circle,
 ## ["a", x,y,r, start degrees, end degrees] arc, ["d", x,y] point.
 const ScanEditor := preload("res://cloud/scan_editor.gd")
+const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const LIST := {
 	# Sketch: draw
 	"line": {"label": "Line", "icon": [["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]]},
@@ -68,6 +69,8 @@ const LIST := {
 	"cylinder": {"label": "Cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2]]},
 	"sphere": {"label": "Sphere", "icon": [["c", 4,4,3.2], ["l", 0.8,4, 2.4,4.9, 5.6,4.9, 7.2,4]]},
 	"cone": {"label": "Cone", "icon": [["l", 4,0.8, 1.2,6], ["l", 4,0.8, 6.8,6], ["l", 1.2,6, 2.6,7.2, 5.4,7.2, 6.8,6, 5.4,5, 2.6,5, 1.2,6]]},
+	"sculpture": {"label": "Sculpture", "icon": [["a", 3,4.6,2.4, 40,330], ["a", 5.4,3.6,1.6, 180,470], ["l", 4.6,7, 7.4,4.8], ["d", 2.4,4]]},
+	"final_part": {"label": "Final part", "icon": [["l", 0.8,3.4, 4.2,3.4, 4.2,6.8, 0.8,6.8, 0.8,3.4], ["a", 5,3.2,2.2, 170,440], ["l", 5.6,6.2, 6.4,7, 7.6,5.4]]},
 	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
 	"angle_sketch": {"label": "Sketch at angle", "icon": [["l", 1,6.8, 7,6.8], ["l", 1,6.8, 6,1.6], ["a", 1,6.8,3.4, -46,0]]},
 	"points_sketch": {"label": "Sketch through points", "icon": [["l", 1,6, 3.6,1.4, 7,5, 1,6], ["d", 1,6], ["d", 3.6,1.4], ["d", 7,5]]},
@@ -165,16 +168,16 @@ const WHEEL_PART := [
 	"new_sketch",
 	["Add", "pad", [["Pad", "pad", ["pad", "wall", "rib"]], "revolve", "sweep", "helix", "loft"]],
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
-	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
+	["Solid", "box", ["box", "cylinder", "sphere", "cone", ["More", "torus", ["torus", "sculpture"]]]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
-	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "place"]], "solids", "common", ["Print", "print_side", ["print_side", "supports"]]]],
+	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "place"]], "solids", "common", ["Print", "print_side", ["print_side", "", "supports", "final_part"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ""]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the scan mode are in their own file.
 static func _entry(id: String) -> Dictionary:
-	return LIST[id] if LIST.has(id) else ScanEditor.LIST.get(id, {})
+	return LIST[id] if LIST.has(id) else ScanEditor.LIST[id] if ScanEditor.LIST.has(id) else SculptEditor.LIST.get(id, {})
 
 static func label(id: String) -> String:
 	return _entry(id).get("label", id)
@@ -300,6 +303,13 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"draw a curve": "spline",
 	"draw a spline": "spline",
 	"torus": "torus",
+	"clay": "sculpture",
+	"sculpt": "sculpture",
+	"new sculpture": "sculpture",
+	"make a sculpture": "sculpture",
+	"show final part": "final_part",
+	"show the final part": "final_part",
+	"combine everything": "final_part",
 	"make a cone": "cone",
 	"make a ring": "torus",
 	"offset sketch": "far_sketch",

@@ -144,6 +144,9 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 					for i in 4:
 						ids.append(_geo(sk, "line", [q[i], q[(i + 1) % 4]]))
 						sk["cons"].append({"id": _id(), "type": "horizontal" if i % 2 == 0 else "vertical", "a": {"geo": ids[i], "pos": 0}})
+				"rect3", "slot", "arc_slot":   # Four lines are sufficient for the interface.
+					for i in 4:
+						ids.append(_geo(sk, "line", [p[i % 2], p[(i + 1) % 2]]))
 				"text":
 					ids.append(_geo(sk, "line", p))
 					sk["geos"][ids[0]].merge({"text": c["text"], "outline": _letters(p, c["outline"]), "construction": true}, true)

@@ -32,6 +32,8 @@ struct Sculpture {
     std::string name, color;
     bool hidden = false;
     std::shared_ptr<const std::string> data;
+    std::string how;              // Its function in the final part: "" (a separate object), "add", "cut" or "common"
+    std::vector<int> replaces;    // Solids that are not in the final part, because this sculpture is a copy of them
     int stamp = 0;                // Different for each data. It tells the interface that the clay is different.
 };
 struct Document {

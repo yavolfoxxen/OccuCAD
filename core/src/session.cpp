@@ -294,7 +294,7 @@ json documentToJson(const Document& d) {
     json out = {{"format", "vrcad"}, {"version", fileVersion(d)}, {"vars", v}, {"features", f}, {"next", d.nextId}}; if (d.marker) out["marker"] = d.marker;
     if (!d.scan.empty()) out["scan"] = d.scan;
     if (!d.solids.empty()) out["solids"] = d.solids;
-    for (auto& s : d.sculptures) { json o = {{"id", s.id}, {"name", s.name}, {"data", *s.data}}; if (!s.color.empty()) o["color"] = s.color; if (s.hidden) o["hidden"] = true; out["sculptures"].push_back(std::move(o)); }
+    for (auto& s : d.sculptures) { json o = {{"id", s.id}, {"name", s.name}, {"data", *s.data}}; if (!s.color.empty()) o["color"] = s.color; if (s.hidden) o["hidden"] = true; if (!s.how.empty()) o["how"] = s.how; if (!s.replaces.empty()) o["replaces"] = s.replaces; out["sculptures"].push_back(std::move(o)); }
     return out;
 }
 // The link to a scan. It has only the name of the file, because the folder is different on each device.
@@ -329,6 +329,10 @@ static std::shared_ptr<const std::string> sculptData(const json& j) {
     if (s.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != std::string::npos) bad("The data of the sculpture is not correct");
     return std::make_shared<const std::string>(s);
 }
+static void sculptureUse(const json& j, Sculpture& s) {
+    if (j.contains("how")) { s.how = text(j, "how"); if (s.how != "" && s.how != "add" && s.how != "cut" && s.how != "common") bad("This function of the sculpture is not known"); }
+    if (j.contains("replaces")) { s.replaces = j["replaces"].get<std::vector<int>>(); if (s.replaces.size() > 1000) bad("The sculpture replaces too many solids"); }
+}
 Document documentFromJson(const json& j) {
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
     if (j.at("version").get<int>() > 7) bad("The file is from a newer version of the app");
@@ -347,7 +351,7 @@ Document documentFromJson(const json& j) {
     }
     if (j.contains("scan")) d.scan = scanLink(j["scan"]);
     if (j.contains("sculptures")) for (auto& x : j["sculptures"]) {
-        const json look = solidLook(x); Sculpture s{x.at("id").get<int>(), text(look, "name"), text(look, "color"), flag(look, "hidden"), sculptData(x.at("data")), ++sculptStamp};
+        const json look = solidLook(x); Sculpture s{x.at("id").get<int>(), text(look, "name"), text(look, "color"), flag(look, "hidden"), sculptData(x.at("data")), "", {}, ++sculptStamp}; sculptureUse(x, s);
         if (s.id < 1 || s.id >= d.nextId || d.find(s.id) || std::any_of(d.sculptures.begin(), d.sculptures.end(), [&](auto& q) { return q.id == s.id; })) bad("The file is damaged");
         d.sculptures.push_back(std::move(s));
     }
@@ -1122,7 +1126,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     auto of = [](const std::map<std::string, std::string>& m, const std::string& k, const char* other) { auto it = m.find(k); return it == m.end() ? std::string(other) : it->second; };
     if (cmd == "var.set") return str("name") + " = " + str("expr");
     if (cmd == "solid.set") return c.contains("print_face") ? num(c, "print_face") ? "Print side" : "Remove the print side" : c.contains("name") ? "Name of a solid" : c.contains("color") ? "Color of a solid" : flag(c, "hidden") ? "Hide a solid" : "Show a solid";
-    if (cmd == "sculpture.set") return c.contains("data") ? "Sculpture" : c.contains("name") ? "Name of a sculpture" : c.contains("color") ? "Color of a sculpture" : flag(c, "hidden") ? "Hide a sculpture" : "Show a sculpture";
+    if (cmd == "sculpture.set") return c.contains("data") ? "Sculpture" : c.contains("how") ? "Function of a sculpture" : c.contains("name") ? "Name of a sculpture" : c.contains("color") ? "Color of a sculpture" : flag(c, "hidden") ? "Hide a sculpture" : "Show a sculpture";
     if (cmd == "var.rename") return "Rename " + str("name");
     if (cmd == "var.delete") return "Delete " + str("name");
     if (cmd == "sketch.add") return of(shapes, str("kind"), "Draw");
@@ -1223,6 +1227,7 @@ json Session::sculptureCmd(const std::string& op, const json& c) {
         if (look.contains("name")) s.name = text(look, "name");
         if (c.contains("color")) s.color = text(look, "color");
         if (c.contains("hidden")) s.hidden = flag(c, "hidden");
+        sculptureUse(c, s);
         if (id) { *it = s; return {{"sculpture", id}, {"stamp", s.stamp}}; }
         s.id = doc_.nextId++; if (s.name.empty()) for (int n = 1;; ++n) { s.name = "Sculpture " + std::to_string(n); if (std::none_of(doc_.sculptures.begin(), doc_.sculptures.end(), [&](auto& q) { return q.name == s.name; })) break; }
         doc_.sculptures.push_back(s); return {{"sculpture", s.id}, {"stamp", s.stamp}};
@@ -1412,35 +1417,46 @@ json Session::dispatch(const json& c) {
         if (format == "dxf") { auto* f = doc_.find(num(c, "sketch", active_)); if (!f || !f->sketch) bad("Select a sketch. A DXF file contains one sketch"); writeDxf(*f->sketch, path); return json::object(); }
         auto r = wait(); Named v; int b = num(c, "body");
         absorb(); Colors colors; bool turn = false; std::vector<int> ids;
-        for (auto& [id, x] : r->bodies) if (!b || b == id) {
+        const std::vector<int> skip = c.contains("skip") ? c["skip"].get<std::vector<int>>() : std::vector<int>();   // Solids that are a part of an object in "meshes"
+        for (auto& [id, x] : r->bodies) if ((!b || b == id) && std::find(skip.begin(), skip.end(), id) == skip.end()) {
             const json k = doc_.solids.value(std::to_string(id), json::object()); std::string name = text(k, "name"); if (name.empty()) name = "Body" + std::to_string(id);
             v.push_back({name, x.shape}); colors.push_back(text(k, "color")); ids.push_back(id); turn |= k.contains("print");
         }
-        // Sculptures. The library in sculpt/ writes each of them to a PLY file, because the core has no triangles of them.
+        // The turn that puts the print side of a solid down
+        auto printTurn = [&](int id, const TopoDS_Shape& s) {
+            gp_Trsf t; const json k = doc_.solids.value(std::to_string(id), json::object()); if (!k.contains("print")) return t;
+            const int face = printFace_.count(id) ? printFace_.at(id) : 0; if (!face) { const std::string n = text(k, "name"); bad("The print side of " + (n.empty() ? "Body" + std::to_string(id) : n) + " is gone. Select it again, or remove it"); }
+            const FaceInfo q = faceInfo(s, face); const gp_Vec n(q.normal.x, q.normal.y, q.normal.z), down(0, 0, -1);
+            if (n.Angle(down) > 1e-9) t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), n.Angle(down) > kPi - 1e-9 ? gp_Dir(1, 0, 0) : gp_Dir(n.Crossed(down))), n.Angle(down));
+            return t;
+        };
+        const bool forPrint = format == "stl" || format == "3mf" || format == "obj";
+        // Sculptures, and solids that are combined with sculptures. The library in sculpt/ writes each object to a PLY file. "body" is the solid in it that gives the print side.
         std::vector<NamedMesh> meshes;
         if (c.contains("meshes") && !c["meshes"].empty()) {
             if (format == "step" || format == "iges" || format == "brep") bad("This type of file cannot contain a sculpture. Use STL, 3MF, OBJ, PLY or GLB");
-            for (auto& m : c["meshes"]) { TriMesh all; for (auto& q : readMesh(readFile(text(m, "path")), "ply")) { const int n = (int)all.pos.size(); all.pos.insert(all.pos.end(), q.pos.begin(), q.pos.end()); for (int i : q.tri) all.tri.push_back(n + i); } if (all.tri.empty()) bad("The sculpture is empty"); meshes.push_back({text(m, "name"), text(solidLook(m), "color"), std::move(all)}); }
-        }
-        if (flag(c, "only_meshes")) { v.clear(); colors.clear(); ids.clear(); turn = false; }
-        if (v.empty() && meshes.empty()) bad("There is no body to export");
-        if (turn && (format == "stl" || format == "3mf" || format == "obj")) {   // The print side goes to Z = 0. Two solids or more go in a line, because a turned solid can touch a different one.
-            double x = 0;
-            for (size_t i = 0; i < v.size(); ++i) {
-                TopoDS_Shape& s = v[i].second; const json k = doc_.solids.value(std::to_string(ids[i]), json::object());
-                if (k.contains("print")) {
-                    const int face = printFace_.count(ids[i]) ? printFace_.at(ids[i]) : 0; if (!face) bad("The print side of " + v[i].first + " is gone. Select it again, or remove it");
-                    const FaceInfo q = faceInfo(s, face); const gp_Vec n(q.normal.x, q.normal.y, q.normal.z), down(0, 0, -1); gp_Trsf t;
-                    if (n.Angle(down) > 1e-9) t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), n.Angle(down) > kPi - 1e-9 ? gp_Dir(1, 0, 0) : gp_Dir(n.Crossed(down))), n.Angle(down));
-                    s = movedShape(s, t);
+            for (auto& m : c["meshes"]) {
+                TriMesh all;
+                for (auto& q : readMesh(readFile(text(m, "path")), "ply")) { const int n = (int)all.pos.size(); all.pos.insert(all.pos.end(), q.pos.begin(), q.pos.end()); for (int i : q.tri) all.tri.push_back(n + i); } if (all.tri.empty()) bad("The sculpture is empty");
+                if (auto it = r->bodies.find(num(m, "body")); forPrint && it != r->bodies.end() && doc_.solids.value(std::to_string(it->first), json::object()).contains("print")) {
+                    const gp_Trsf t = printTurn(it->first, it->second.shape); turn = true;
+                    for (auto& p : all.pos) { gp_Pnt q(p.x, p.y, p.z); q.Transform(t); p = {q.X(), q.Y(), q.Z()}; }
                 }
-                Vec3 lo, hi; exactBounds(s, lo, hi); gp_Trsf t; t.SetTranslation(v.size() > 1 ? gp_Vec(x - lo.x, -(lo.y + hi.y) / 2, -lo.z) : gp_Vec(0, 0, -lo.z)); s = movedShape(s, t); x += hi.x - lo.x + 5;
+                meshes.push_back({text(m, "name"), text(solidLook(m), "color"), std::move(all)});
             }
         }
-        if (turn && (format == "stl" || format == "3mf" || format == "obj")) for (auto& m : meshes) {   // In the same line, after the solids
+        if (v.empty() && meshes.empty()) bad("There is no body to export");
+        if (turn && forPrint) {   // The print side goes to Z = 0. Two solids or more go in a line, because a turned solid can touch a different one.
+            double x = 0;
+            for (size_t i = 0; i < v.size(); ++i) {
+                TopoDS_Shape& s = v[i].second; s = movedShape(s, printTurn(ids[i], s));
+                Vec3 lo, hi; exactBounds(s, lo, hi); gp_Trsf t; t.SetTranslation(v.size() + meshes.size() > 1 ? gp_Vec(x - lo.x, -(lo.y + hi.y) / 2, -lo.z) : gp_Vec(0, 0, -lo.z)); s = movedShape(s, t); x += hi.x - lo.x + 5;
+            }
+        }
+        if (turn && forPrint) for (auto& m : meshes) {   // In the same line, after the solids
             double x = 0; for (auto& q : v) { Vec3 lo, hi; exactBounds(q.second, lo, hi); x = std::max(x, hi.x + 5); } for (auto& o : meshes) { if (&o == &m) break; for (auto& p : o.mesh.pos) x = std::max(x, p.x + 5); }
             Vec3 lo{1e300, 1e300, 1e300}, hi{-1e300, -1e300, -1e300}; for (auto& p : m.mesh.pos) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)}; }
-            for (auto& p : m.mesh.pos) p = {p.x - lo.x + x, p.y - (lo.y + hi.y) / 2, p.z - lo.z};
+            const bool one = v.size() + meshes.size() == 1; for (auto& p : m.mesh.pos) p = {one ? p.x : p.x - lo.x + x, one ? p.y : p.y - (lo.y + hi.y) / 2, p.z - lo.z};
         }
         writeSolids(v, format, path, colors, meshes); return json::object();
     }
@@ -2334,7 +2350,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     shown_ = std::move(kept);
     json look = json::object();
     for (auto& [k, x] : doc_.solids.items()) if (const int id = std::stoi(k); r->bodies.count(id)) { json o = x; if (o.erase("print")) o["print_face"] = printFace_.count(id) ? printFace_.at(id) : 0; look[k] = o; }
-    json clays = json::array(); for (auto& s : doc_.sculptures) clays.push_back({{"id", s.id}, {"name", s.name}, {"color", s.color}, {"hidden", s.hidden}, {"stamp", s.stamp}});
+    json clays = json::array(); for (auto& s : doc_.sculptures) clays.push_back({{"id", s.id}, {"name", s.name}, {"color", s.color}, {"hidden", s.hidden}, {"how", s.how}, {"replaces", s.replaces}, {"stamp", s.stamp}});
     return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"sculptures", clays}, {"solids", look}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }

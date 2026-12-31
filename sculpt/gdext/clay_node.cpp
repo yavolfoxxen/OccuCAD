@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "clay_node.h"
+#include "../src/combine.h"
 #include <cstring>
 #include <gdextension_interface.h>
 #include <godot_cpp/classes/file_access.hpp>
@@ -27,6 +28,17 @@ String text(const std::string& s) { return String::utf8(s.c_str(), int64_t(s.siz
 Dictionary fail(const String& e) { Dictionary d; d["ok"] = false; d["error"] = e; return d; }
 Dictionary good() { Dictionary d; d["ok"] = true; return d; }
 occuclay::M3 turnOf(const Basis& b) { const Basis o = b.orthonormalized(); return {v3(o.get_column(0)), v3(o.get_column(1)), v3(o.get_column(2))}; }
+Array arrays(const occuclay::Mesh& m) {          // For the display
+    PackedVector3Array pos, normal; PackedInt32Array tri; const size_t n = m.pos.size();
+    pos.resize(int64_t(n)); normal.resize(int64_t(n)); tri.resize(int64_t(m.tri.size()));
+    static_assert(sizeof(Vector3) == sizeof(V3), "The two have three float values.");
+    std::memcpy(pos.ptrw(), m.pos.data(), n * sizeof(V3)); std::memcpy(normal.ptrw(), m.normal.data(), n * sizeof(V3));
+    int32_t* t = tri.ptrw();                    // Godot has the corners clockwise.
+    for (size_t i = 0; i < m.tri.size(); i += 3) { t[i] = int32_t(m.tri[i]); t[i + 1] = int32_t(m.tri[i + 2]); t[i + 2] = int32_t(m.tri[i + 1]); }
+    Array a; a.resize(RenderingServer::ARRAY_MAX);
+    a[RenderingServer::ARRAY_VERTEX] = pos; a[RenderingServer::ARRAY_NORMAL] = normal; a[RenderingServer::ARRAY_INDEX] = tri;
+    return a;
+}
 constexpr int64_t kLargest = 256 << 20;         // Bytes of the data without compression
 constexpr int kUpload = 60000;                  // Triangles that go to the graphics processor in one frame. If there is more, the next frame continues.
 }
@@ -179,14 +191,34 @@ Dictionary VrClay::exec(const Dictionary& c) {
                 for (int i = 0; i < 8 && int64_t(m.tri.size() / 3) > most; ++i) { s.resample(s.step * std::max(1.1f, std::sqrt(float(m.tri.size() / 3) / float(most)) * 1.03f)); s.forget(); m = s.mesh(); }
             }
             if (m.tri.empty()) throw occuclay::Error("There is no clay.");
-            std::string o = "ply\nformat binary_little_endian 1.0\ncomment OccuCAD. Unit: millimetre\nelement vertex " + std::to_string(m.pos.size()) + "\nproperty float x\nproperty float y\nproperty float z\nelement face " + std::to_string(m.tri.size() / 3) + "\nproperty list uchar int vertex_indices\nend_header\n";
-            for (const V3& p : m.pos) o.append(reinterpret_cast<const char*>(&p), 12);
-            for (size_t i = 0; i < m.tri.size(); i += 3) { o += char(3); o.append(reinterpret_cast<const char*>(&m.tri[i]), 12); }
-            FILE* f = std::fopen(path.c_str(), "wb");
-            const bool ok = f && std::fwrite(o.data(), 1, o.size(), f) == o.size();
-            if ((f && std::fclose(f)) || !ok) throw occuclay::Error("The app cannot write the file.");
+            occuclay::writePly(m, path);
             Dictionary d = good(); d["triangles"] = int64_t(m.tri.size() / 3);
             return d;
+        });
+    }
+    if (cmd == "combine") {                     // The final combination. parts: {id, path (PLY), solid, how}. The clay of this node has no effect on it.
+        std::vector<occuclay::Part> parts; std::vector<std::string> paths; const Array l = c.get("parts", Array()); const String folder = c.get("folder", ""); const bool shown = c.get("show", false);
+        for (int64_t i = 0; i < l.size(); ++i) {
+            const Dictionary q = l[i]; const String how = q.get("how", ""); occuclay::Part p; p.id = int(q.get("id", 0)); p.solid = q.get("solid", true); p.separate = how == ""; p.how = how == "cut" ? Join::Cut : how == "common" ? Join::Common : Join::Add;
+            parts.push_back(std::move(p)); paths.push_back(String(q.get("path", "")).utf8().get_data());
+        }
+        const std::string to = folder.utf8().get_data();
+        return add(cmd, [parts, paths, to, shown](Clay& k) {
+            std::vector<occuclay::Part> p = parts;
+            for (size_t i = 0; i < p.size(); ++i) p[i].mesh = occuclay::readPly(paths[i]);
+            occuclay::Combination r = occuclay::combine(p, k.stop, k.progress);
+            Array objects; int n = 0;
+            for (occuclay::Object& o : r.objects) {
+                Dictionary d; Array ids; for (int i : o.parts) ids.push_back(i);
+                d["parts"] = ids; d["changed"] = o.changed;
+                if (!o.changed) for (const auto& q : p) if (q.id == o.parts[0]) o.mesh = q.mesh;
+                d["triangles"] = int64_t(o.mesh.tri.size() / 3);
+                if (o.changed && !to.empty()) { const std::string path = to + "/occucad_object_" + std::to_string(n++) + ".ply"; occuclay::writePly(o.mesh, path); d["path"] = text(path); }
+                if (shown) { occuclay::sharpNormals(o.mesh, 35); d["mesh"] = arrays(o.mesh); }
+                objects.push_back(d);
+            }
+            Array unused; for (int i : r.unused) unused.push_back(i);
+            Dictionary d = good(); d["objects"] = objects; d["unused"] = unused; return d;
         });
     }
     return fail("This command is not known: " + cmd);
@@ -225,14 +257,7 @@ void VrClay::show(const occuclay::Piece& p) {
         if (material_.is_valid()) rs->instance_geometry_set_material_override(v.instance, material_->get_rid());
         views_[p.key] = v;
     }
-    PackedVector3Array pos, normal; PackedInt32Array tri; const size_t n = p.mesh.pos.size();
-    pos.resize(int64_t(n)); normal.resize(int64_t(n)); tri.resize(int64_t(p.mesh.tri.size()));
-    static_assert(sizeof(Vector3) == sizeof(V3), "The two have three float values.");
-    std::memcpy(pos.ptrw(), p.mesh.pos.data(), n * sizeof(V3)); std::memcpy(normal.ptrw(), p.mesh.normal.data(), n * sizeof(V3));
-    int32_t* t = tri.ptrw();                    // Godot has the corners clockwise.
-    for (size_t i = 0; i < p.mesh.tri.size(); i += 3) { t[i] = int32_t(p.mesh.tri[i]); t[i + 1] = int32_t(p.mesh.tri[i + 2]); t[i + 2] = int32_t(p.mesh.tri[i + 1]); }
-    Array a; a.resize(RenderingServer::ARRAY_MAX);
-    a[RenderingServer::ARRAY_VERTEX] = pos; a[RenderingServer::ARRAY_NORMAL] = normal; a[RenderingServer::ARRAY_INDEX] = tri;
+    const Array a = arrays(p.mesh);
     rs->mesh_add_surface_from_arrays(v.mesh, RenderingServer::PRIMITIVE_TRIANGLES, a);
 }
 

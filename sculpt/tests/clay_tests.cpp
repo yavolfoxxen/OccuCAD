@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Tests of the clay with calculated volumes. "clay_tests bench" measures the time of a stroke.
-#include "../src/clay.h"
+#include "../src/combine.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -85,6 +85,8 @@ static void files() {
     check(bad > 60, "damaged files", bad);
 }
 static void bench() {
+    { Clay c(1); c.step = 0.4f; c.ball({0, 0, 20}, 40); std::atomic<bool> stop{false}; std::atomic<float> q{0}; const Mesh m = c.mesh(); Clay d(1); d.step = 0.1f; d.solid(box({-20, -20, 0}, {20, 20, 20}), Join::Add);
+      const auto t = std::chrono::steady_clock::now(); combine({{1, true, Join::Add, false, d.mesh()}, {2, false, Join::Cut, false, m}}, stop, q); std::printf("combine %zu and %zu triangles: %.0f ms\n", d.triangles(), m.tri.size() / 3, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count()); }
     using T = std::chrono::steady_clock; const auto ms = [](T::time_point a) { return std::chrono::duration<double, std::milli>(T::now() - a).count(); };
     for (int threads : {1, 3}) for (float step : {0.8f, 0.5f}) {
         Clay c(threads); c.step = step; auto t = T::now(); c.ball({}, 50); const double make = ms(t); t = T::now(); c.changed(); std::printf("%d threads, step %.1f: ball %.0f ms, surface %.0f ms, %zu triangles, %zu blocks\n", threads, step, make, ms(t), c.triangles(), c.blocks.size());
@@ -101,9 +103,34 @@ static void bench() {
         t = T::now(); const size_t n = c.save().size(); std::printf("  save %.0f ms, %.1f MB", ms(t), n / 1e6); t = T::now(); c.resample(step * 0.7f); std::printf(", finer %.0f ms\n", ms(t));
     }
 }
+static Mesh boxMesh(V3 lo, V3 hi) { Mesh m; m.pos = box(lo, hi); for (size_t i = 0; i < m.pos.size(); ++i) m.tri.push_back(uint32_t(i)); return m; }   // Each triangle has its own corners, as at the common edges of the faces of a solid.
+static void combinations() {
+    std::atomic<bool> stop{false}; std::atomic<float> progress{0};
+    Clay c(4); c.step = 0.5f; c.ball({0, 0, 20}, 12); const double ball = 4. / 3 * kPi * 1728, half = ball / 2, cube = 40 * 40 * 20;
+    const Part solid{1, true, Join::Add, false, boxMesh({-20, -20, 0}, {20, 20, 20})}, away{2, true, Join::Add, false, boxMesh({50, 0, 0}, {60, 10, 10})};
+    const auto run = [&](Join how, bool separate) { return combine({solid, away, {7, false, how, separate, c.mesh()}}, stop, progress); };
+    Combination r = run(Join::Add, false); check(r.objects.size() == 2 && r.unused.empty(), "join objects", double(r.objects.size()), 2);
+    const Mesh& j = r.objects[0].mesh; check(closed(j), "join closed"); close(volume(j), cube + half, 0.002, "join volume"); check(r.objects[0].changed && r.objects[0].parts == std::vector<int>({1, 7}) && !r.objects[1].changed, "join parts");
+    int corners = 0; for (V3 p : j.pos) corners += std::fabs(p.x) == 20 && std::fabs(p.y) == 20 && (p.z == 0 || p.z == 20); check(corners == 8, "the corners of the solid are exact", corners, 8);
+    r = run(Join::Cut, false); close(volume(r.objects[0].mesh), cube - half, 0.002, "cut volume"); check(closed(r.objects[0].mesh), "cut closed"); check(!r.objects[1].changed, "cut only the solid that it touches");
+    r = run(Join::Common, false); close(volume(r.objects[0].mesh), half, 0.005, "common volume");
+    float top = -1e9f; for (V3 p : r.objects[0].mesh.pos) top = std::max(top, p.z); check(top == 20, "the face of the solid is exact", top, 20);
+    r = run(Join::Add, true); check(r.objects.size() == 3 && !r.objects[2].changed, "separate");
+    Part far{7, false, Join::Cut, false, boxMesh({0, 0, 90}, {5, 5, 95})}; r = combine({solid, far}, stop, progress); check(r.unused == std::vector<int>{7} && r.objects.size() == 1 && !r.objects[0].changed, "clay that touches no solid");
+    r = combine({solid, {8, true, Join::Add, false, boxMesh({30, -5, 5}, {40, 5, 15})}, {9, false, Join::Add, false, boxMesh({10, -2, 8}, {35, 2, 12})}}, stop, progress); check(r.objects.size() == 1 && r.objects[0].parts == std::vector<int>({1, 8, 9}), "clay joins two solids"); close(volume(r.objects[0].mesh), cube + 1000 + 10 * 4 * 4, 1e-4, "volume of two solids");
+    Mesh open = solid.mesh; open.tri.resize(open.tri.size() - 3); bool bad = false; try { combine({{1, true, Join::Add, false, open}, far}, stop, progress); } catch (const Error&) { bad = true; } check(bad, "open solid");
+    stop = true; bad = false; try { run(Join::Add, false); } catch (const Error&) { bad = true; } stop = false; check(bad, "stop the combination");
+    // Clay with a complicated surface
+    std::mt19937 g(5); std::uniform_real_distribution<float> u(-1, 1); Stroke s;
+    for (int i = 0; i < 40; ++i) { s.tool = Tool(i % 8); s.reverse = i % 3 == 0; const V3 a{u(g) * 14, u(g) * 14, 20 + u(g) * 14}; stroke(c, s, a, a + V3{u(g), u(g), u(g)} * 8, 2 + std::fabs(u(g)) * 4, 1, 12); }
+    c.cut({0, 0, 24}, {0, 0, 1}); const double v = volume(c); r = run(Join::Cut, false); const double less = volume(r.objects[0].mesh); r = run(Join::Common, false); const double in = volume(r.objects[0].mesh); r = run(Join::Add, false);
+    close(less + in, cube, 1e-4, "cut and common"); close(volume(r.objects[0].mesh), cube + v - in, 1e-4, "join and common"); check(closed(r.objects[0].mesh), "complicated join closed");
+    writePly(r.objects[0].mesh, "/tmp/clay_test.ply"); const Mesh back = readPly("/tmp/clay_test.ply"); close(volume(back), volume(r.objects[0].mesh), 1e-6, "file with triangles"); std::remove("/tmp/clay_test.ply");
+    Mesh n = boxMesh({0, 0, 0}, {1, 1, 1}); sharpNormals(n, 40); check(std::fabs(std::fabs(n.normal[0].z) - 1) < 1e-6, "sharp normals");
+}
 int main(int n, char** a) {
     if (n > 1 && !std::strcmp(a[1], "bench")) { bench(); return 0; }
-    shapes(); position(); strokes(); distances(); files();
+    shapes(); position(); strokes(); distances(); files(); combinations();
     std::printf("%d checks, %d faults\n", checks, failed);
     return failed != 0;
 }

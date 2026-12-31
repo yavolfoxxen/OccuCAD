@@ -231,7 +231,7 @@ func look(id: int) -> Dictionary:
 	return all.get(str(id), {})
 
 func is_hidden(id: int) -> bool:
-	return look(id).get("hidden", false)
+	return look(id).get("hidden", false) or ui.clay.replaced.has(id)
 
 ## The name of a solid. Without a name, it is the name of its first feature.
 func solid_name(id: int) -> String:
@@ -335,7 +335,7 @@ func load_state(st: Dictionary) -> void:
 func show_mode(active: int) -> void:
 	var looks: Dictionary = ui.state.get("solids", {})
 	for id: int in bodies:
-		bodies[id]["node"].visible = active != -1 and (looks.is_empty() or not is_hidden(id))
+		bodies[id]["node"].visible = active != -1 and (looks.is_empty() and ui.clay.replaced.is_empty() or not is_hidden(id))
 	_edges.visible = active != -1
 	for id: int in sketches:
 		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points", "knife"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
@@ -674,7 +674,7 @@ func suggestions() -> Array[String]:
 		if _lost_sketch() != 0:
 			out.append("change_plane")
 		if last_feature() == 0:
-			return out + (["new_sketch", "box", "cylinder", "open_part", "import"] as Array[String])
+			return out + (["new_sketch", "box", "cylinder", "sculpture", "open_part", "import"] as Array[String])
 		out.append_array(["new_sketch", "files"] if hidden_solids() == 0 else ["show_solids", "new_sketch", "files"])
 		for t: String in ["edit_feature", "edit_sketch"]:
 			if can(t):

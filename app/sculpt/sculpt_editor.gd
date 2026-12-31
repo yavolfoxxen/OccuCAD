@@ -76,6 +76,8 @@ const SPOKEN := {
 const BRUSH := {"clay_add": ["clay", "remove clay", "add clay"], "clay_smooth": ["smooth", "", ""], "clay_move": ["move", "", ""], "clay_inflate": ["inflate", "make thinner", "make thicker"],
 	"clay_flatten": ["flatten", "", ""], "clay_crease": ["crease", "make a ridge", "make a groove"], "clay_pinch": ["pinch", "spread", "pinch"], "clay_twist": ["twist", "turn right", "turn left"]}
 const BUSY := {"load": "Open the sculpture", "solid": "Calculate the solid", "resolution": "Change the resolution", "place": "Move the clay", "smooth": "Smooth the clay", "loose": "Find loose pieces", "cut": "Cut the clay", "write": "Calculate the triangles", "ball": "Make the clay"}
+## The function of a sculpture in the final part
+const HOW := {"add": "Join", "cut": "Cut", "common": "Intersect", "": "Separate"}
 const TIPS := ["ball", "cube", "cylinder"]
 const COLORS := ["c27f61", "d9c9b0", "7f9fb8", "8db07a", "b98ac2", "8a8f98"]
 const C_ADD := Color("ffb22e")
@@ -101,6 +103,9 @@ var state := {}
 var can_undo := false
 var can_redo := false
 var views := {}                 # Number -> {node, stamp, color}
+var replaced := {}              # Solids that are not visible, because a visible sculpture is a copy of them
+var viewing := false            # The final part is visible in place of its objects.
+var working := false            # The library calculates the final part.
 
 var _stroke := false
 var _color := COLORS[0]
@@ -113,7 +118,13 @@ var _kept := -1                 # Version of the clay that the part has
 var _seen := -1                 # Last version, and the time without a change
 var _still := 0.0
 var _commit := ""               # "": no. "keep": the part gets the clay. "done": then the mode stops.
+var _replaces: Array = []       # The solids of the new clay
+var _to_solid := false          # The next file is for the CAD core.
 var _tick_t := 0.0
+var _final: Array[MeshInstance3D] = []
+var _last := 0                  # The last sculpture that the part got
+var _text := ""                 # About the final part
+var _turn := 0                  # A new number stops the last calculation of the final part.
 var _large := false             # The app told the user that the clay has too many triangles.
 
 static func available() -> bool:
@@ -140,11 +151,18 @@ func _make(color: String) -> Dictionary:
 
 func _drop(i: int) -> void:
 	if views.has(i):
+		_turn += 1
+		working = false
 		(views[i]["node"] as Node).queue_free()
 		views.erase(i)
 
 ## Shows the sculptures of the document. A different stamp tells that the data is different, for example after Undo.
 func load_state(st: Dictionary) -> void:
+	replaced.clear()
+	for s: Dictionary in st.get("sculptures", []):
+		if not s["hidden"]:
+			for b: Variant in s["replaces"]:
+				replaced[int(b)] = true
 	if not available():
 		return
 	var there := {}
@@ -163,7 +181,6 @@ func load_state(st: Dictionary) -> void:
 			if v["color"] != _color_of(s):
 				v["color"] = _color_of(s)
 				(v["node"].get("material") as ShaderMaterial).set_shader_parameter("color", Color(v["color"]))
-			v["node"].visible = not s["hidden"]
 	for i: int in views.keys():
 		if not there.has(i) and not (active and i == id):
 			_drop(i)
@@ -179,44 +196,137 @@ func _data(i: int) -> Dictionary:
 			return s
 	return {}
 
-## The visible sculptures: [number, node]
-func shown() -> Array:
-	var out := []
-	for i: int in views:
-		if (views[i]["node"] as Node3D).visible:
-			out.append([i, views[i]["node"]])
-	return out
+## The sculptures that are not hidden
+func listed() -> Array:
+	return ui.state.get("sculptures", []).filter(func(s: Dictionary) -> bool: return not s["hidden"] and views.has(int(s["id"])))
 
 ## The box around the visible sculptures. Its size is 0 if there are none.
 func box() -> AABB:
 	var all := AABB()
-	for s: Array in shown():
-		var b: AABB = s[1].call("get_state")["box"]
+	for s: Dictionary in listed():
+		var b: AABB = views[int(s["id"])]["node"].call("get_state")["box"]
 		if b.size != Vector3.ZERO:
 			all = b if all.size == Vector3.ZERO else all.merge(b)
 	return all
+
+## The user cannot see the solids now.
+func hides_part() -> bool:
+	return viewing or (active and not show_part)
+
+## Each frame. off: the user sees only the scan.
+func show_with(off: bool) -> void:
+	for i: int in views:
+		(views[i]["node"] as Node3D).visible = not off and not viewing and (active and views[i]["node"] == node or not _data(i).get("hidden", false))
 
 ## Box for the function "Fit view"
 func bounds() -> AABB:
 	var b: AABB = node.call("get_state")["box"] if node != null else AABB()
 	return b if b.size != Vector3.ZERO else AABB(Vector3(-50, -50, -50), Vector3(100, 100, 100))
 
-## Writes the visible sculptures to files with triangles, for the command "export". Gives the field "meshes".
-func meshes(only: int = 0) -> Array:
-	var out := []
-	for s: Array in shown():
-		if (only != 0 and s[0] != only) or s[1].call("get_state")["empty"]:
-			continue
-		var p := OS.get_cache_dir().path_join("occucad_clay_%d.ply" % s[0])
-		s[1].call("exec", {"cmd": "write", "path": p})
-		s[1].call("wait")
-		var d := _data(s[0])
-		out.append({"path": p, "name": d.get("name", "Sculpture"), "color": "#" + str(views[s[0]]["color"])})
-	return out
+# --- The final part ---
 
-func remove_files(l: Array) -> void:
-	for m: Dictionary in l:
-		DirAccess.remove_absolute(m["path"])
+func _result(n: Node, cmd: String) -> Dictionary:
+	while true:
+		var a: Array = await n.finished
+		if a[0] == cmd:
+			return a[1]
+	return {}
+
+## Combines the solids and the visible sculptures. They do not change. done gets {objects, unused}, or {} after an error.
+## An object has: parts (numbers), name, color, body (its first solid, or 0), changed, path (a file with triangles, or ""), mesh (only with show).
+func final(show: bool, done: Callable) -> void:
+	if working:
+		ui.toast("The app still calculates the final part.", true)
+		return
+	working = true
+	_turn += 1
+	var turn := _turn
+	var dir := OS.get_cache_dir()
+	var parts: Array = []
+	var error := ""
+	for b: int in ui.part.bodies:
+		if ui.part.bodies[b]["full"] and not replaced.has(b) and error == "":
+			var p := dir.path_join("occucad_solid_%d.ply" % b)
+			var e: Dictionary = ui.cad.exec({"cmd": "export", "path": p, "body": b})
+			parts.append({"id": b, "path": p, "solid": true})
+			error = "" if e.get("ok", false) else str(e.get("error", ""))
+	for s: Dictionary in listed():
+		if error != "":
+			break
+		var i := int(s["id"])
+		var n: Node = views[i]["node"]
+		var p := dir.path_join("occucad_clay_%d.ply" % i)
+		n.call("exec", {"cmd": "write", "path": p})
+		var w: Dictionary = await _result(n, "write")
+		if turn != _turn:
+			return
+		parts.append({"id": i, "path": p, "solid": false, "how": s["how"]})
+		error = "" if w.get("ok", false) else str(w.get("error", ""))
+	var r := {}
+	if error == "":
+		var n: Node = ClassDB.instantiate("VrClay")
+		ui.model.add_child(n)
+		n.call("exec", {"cmd": "combine", "parts": parts, "folder": dir, "show": show})
+		r = await _result(n, "combine")
+		n.queue_free()
+		if turn != _turn:
+			return
+		error = "" if r.get("ok", false) else str(r.get("error", ""))
+	working = false
+	var files := parts.map(func(q: Dictionary) -> String: return q["path"])
+	if error != "":
+		ui.toast(error, true)
+		done.call({})
+	else:
+		for o: Dictionary in r["objects"]:
+			var first := int(o["parts"][0])
+			var solid: bool = ui.part.bodies.has(first)
+			o["body"] = first if solid else 0
+			o["name"] = ui.part.solid_name(first) if solid else str(_data(first)["name"])
+			o["color"] = str(ui.part.look(first).get("color", "")) if solid else "#" + _color_of(_data(first))
+			if not o.has("path"):
+				o["path"] = "" if solid else files[parts.find_custom(func(q: Dictionary) -> bool: return q["id"] == first)]
+			elif not o["path"] in files:
+				files.append(o["path"])
+		r["unused"] = r["unused"].map(func(i: int) -> String: return str(_data(i)["name"]))
+		done.call(r)
+	for p: String in files:
+		DirAccess.remove_absolute(p)
+
+## A sculpture with "Cut" or "Intersect" that touches no solid
+static func unused_text(r: Dictionary) -> String:
+	return "" if (r["unused"] as Array).is_empty() else " No effect, because it touches no solid: %s." % ", ".join(r["unused"])
+
+func view_final() -> void:
+	if listed().is_empty():
+		ui.toast("Make a sculpture first. The final part combines the solids and the sculptures.", true)
+		return
+	ui.toast("The app calculates the final part.")
+	final(true, func(r: Dictionary) -> void:
+		if r.is_empty() or active or ui.active != 0:
+			return
+		stop_view()
+		for o: Dictionary in r["objects"]:
+			var m := MeshInstance3D.new()
+			var a := ArrayMesh.new()
+			a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, o["mesh"])
+			m.mesh = a
+			var c := StandardMaterial3D.new()
+			c.albedo_color = Color(o["color"]) if o["color"] != "" else Color("9fb2c4")
+			c.roughness = 0.6
+			m.material_override = c
+			ui.model.add_child(m)
+			_final.append(m)
+		viewing = true
+		ui._toast_t = 0.0
+		var n: int = r["objects"].size()
+		_text = "The final part: %s.%s" % ["1 object" if n == 1 else "%d objects" % n, unused_text(r)])
+
+func stop_view() -> void:
+	viewing = false
+	for m in _final:
+		m.queue_free()
+	_final.clear()
 
 # --- Start and stop ---
 
@@ -231,9 +341,12 @@ func start() -> void:
 		r = maxf(5.0, b.get_longest_axis_size() * 0.25)
 		at = Vector3(b.get_center().x, b.get_center().y, b.end.z + r)
 	_new(r / 65.0)
+	_replaces = []
 	node.call("exec", {"cmd": "ball", "center": at, "radius": r})
 	node.call("wait")
 	_enter()
+	if b.size == Vector3.ZERO:
+		view_box(AABB(at - Vector3.ONE * r, Vector3.ONE * r * 2.0))
 	ui.toast("Hold the trigger to add clay. Push A to remove clay.")
 
 ## New clay with the shape of these solids. The solids do not change.
@@ -251,10 +364,11 @@ func start_from(list: Array) -> void:
 		b = b.expand(p)
 	_new(maxf(0.01, b.get_longest_axis_size() / 150.0))
 	node.call("exec", {"cmd": "solid", "faces": faces})
-	ui.hide_for_clay(list)
+	_replaces = list.duplicate()
 	_enter()
 	view_box(b)
-	ui.toast("The clay has the shape of the solid. The solid is hidden and did not change.")
+	_keep("keep")
+	ui.toast("The clay is a copy of the solid. The solid did not change, but it is hidden now.")
 
 func edit(i: int) -> void:
 	if not _ready() or not views.has(i):
@@ -262,7 +376,6 @@ func edit(i: int) -> void:
 	id = i
 	node = views[i]["node"]
 	_color = views[i]["color"]
-	node.visible = true
 	_enter()
 
 func _ready() -> bool:
@@ -287,7 +400,9 @@ func _new(step: float) -> void:
 	node.call("exec", {"cmd": "clear", "step": step})
 
 func _enter() -> void:
+	stop_view()
 	active = true
+	_to_solid = false
 	tool = "clay_add"
 	reverse = false
 	mirror = false
@@ -297,6 +412,7 @@ func _enter() -> void:
 	_hold = null
 	_large = false
 	_still = 0.0
+	_last = id
 	_kept = -1 if id == 0 else int(node.call("get_state")["version"])
 	_seen = _kept
 	ui.exec({"cmd": "group.begin"})   # The next change is a new undo step of the part.
@@ -353,6 +469,16 @@ func _keep(how: String) -> void:
 	_commit = how
 	node.call("exec", {"cmd": "data"})
 
+## Stops the mode. The part has the clay after this function. hide: the sculpture is then hidden.
+func finish(hide := false) -> void:
+	if not active:
+		return
+	var n := node
+	_keep("done")
+	n.call("wait")
+	if hide and _last != 0:
+		ui.exec({"cmd": "sculpture.set", "sculpture": _last, "hidden": true})
+
 ## The headset can stop the app at any time after a pause. This gives the clay to the part immediately.
 func keep_copy() -> void:
 	if not active or node == null:
@@ -381,6 +507,8 @@ func _on_data(r: Dictionary) -> void:
 		var cmd := {"cmd": "sculpture.set", "data": r["data"], "color": "#" + _color, "hidden": false, "live": true}
 		if id != 0:
 			cmd["sculpture"] = id
+		else:
+			cmd.merge({"how": "add", "replaces": _replaces})
 		var a: Dictionary = ui.exec(cmd)
 		if not a.get("ok", false):
 			return   # The app shows the error, and the user keeps the clay.
@@ -389,6 +517,7 @@ func _on_data(r: Dictionary) -> void:
 			views[id] = views[0]
 			views.erase(0)
 		views[id]["stamp"] = int(a["stamp"])
+		_last = id
 		_kept = int(r["version"])
 		_still = 0.0
 		ui.sync()
@@ -484,12 +613,13 @@ func action(i: String) -> void:
 				var k := v / l
 				node.call("exec", {"cmd": "place", "transform": Transform3D(Basis.from_scale(Vector3.ONE * k), b.get_center() * (1.0 - k))}))
 		"clay_to_solid":
+			_to_solid = true
 			node.call("exec", {"cmd": "write", "path": _solid_file(), "most": SOLID_MOST})
 		"clay_done":
 			_keep("done")
 
 func _solid_file() -> String:
-	return ProjectSettings.globalize_path(OS.get_cache_dir().path_join("sculpture.ply"))
+	return OS.get_cache_dir().path_join("sculpture.ply")
 
 ## Asks for a size. The user can type an expression with variables.
 func _ask(title: String, value: float, done: Callable, zero := false) -> void:
@@ -530,7 +660,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 		return
 	match cmd:
 		"write":
-			if ui.importing == 0 and r.has("triangles"):
+			if _to_solid:
+				_to_solid = false
 				ui.import_clay(_solid_file())
 		"loose":
 			ui.toast("%d loose pieces removed." % r["count"] if r["count"] > 0 else "There are no loose pieces.")
@@ -552,6 +683,8 @@ func _brush_on_clay(at: Vector3, r: float) -> void:
 	(node.get("material") as ShaderMaterial).set_shader_parameter("brush", Vector4(at.x, at.y, at.z, r))
 
 func update(main: Variant, free: bool, dt: float) -> void:
+	if viewing and free and main.trigger_down:
+		stop_view()
 	if not active or node == null:
 		return
 	_read()
@@ -706,6 +839,9 @@ func next() -> void:
 
 ## Gives true if it stopped something. If not, the wheel opens.
 func back() -> bool:
+	if viewing:
+		stop_view()
+		return true
 	if _stroke:
 		_end_stroke()
 		return true
@@ -723,6 +859,8 @@ func back() -> bool:
 	return false
 
 func prompt() -> String:
+	if viewing:
+		return _text + " Trigger: go back."
 	if BUSY.has(state.get("command", "")):
 		return "%s: %d %%. Push B to stop." % [BUSY[state["command"]], int(float(state["progress"]) * 100.0)]
 	if _commit == "done":
@@ -745,6 +883,8 @@ func prompt() -> String:
 	return "Hold the trigger to %s. A: %s." % [BRUSH[tool][1 if reverse else 2], BRUSH[tool][2 if reverse else 1]]
 
 func suggestions() -> Array[String]:
+	if viewing:
+		return ["files"]
 	var out: Array[String] = ["clay_add", "clay_smooth", "clay_move", "clay_inflate", "clay_mirror"]
 	out.erase(tool)
 	if can("clay_subtract"):
@@ -756,6 +896,8 @@ func suggestions() -> Array[String]:
 
 ## The texts at the controller. a: the name of the button A or X.
 func labels(a: String) -> Array:
+	if viewing:
+		return ["Trigger: go back"]
 	if not BRUSH.has(tool):
 		return ["Trigger, hold: move the clay"] if tool == "clay_place" else ["Trigger: cut", "%s: other side" % a, "Thumbstick left or right: distance"] if tool == "clay_cut" else ["Trigger: select a solid"]
 	var l := ["Trigger, hold: %s" % (BRUSH[tool][1 if reverse else 2] if BRUSH[tool][1] != "" else (LIST[tool]["label"] as String).to_lower()), "Thumbstick up or down: size of the brush", "Thumbstick left or right: distance", "Thumbstick, push in: type the size"]
