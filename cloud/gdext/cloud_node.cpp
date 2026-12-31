@@ -166,10 +166,14 @@ Dictionary VrCloud::exec(const Dictionary& c) {
         if (cmd == "select.grow") { const D3 p = d3(c.get("point", Vector3())); const double q = num("distance", 0); const Mode m = modeOf(c, "add"); return slow([=](Cloud& a, Task& t) { a.grow(p, q, m, t); return a.selected(); }); }
         if (cmd == "compare") {        // Godot has the corners of a triangle in the opposite sequence.
             const PackedVector3Array f = c.get("faces", PackedVector3Array());
-            std::vector<V3> p(size_t(f.size()));
-            for (int64_t i = 0; i < f.size(); ++i) { const int64_t j = i % 3 == 1 ? i + 1 : i % 3 == 2 ? i - 1 : i; const Vector3 v = f[std::min(j, int64_t(f.size()) - 1)]; p[size_t(i)] = {float(v.x), float(v.y), float(v.z)}; }
-            return start(cmd, [p = std::move(p)](Cloud& a, Task& t) {
-                const occucloud::Comparison r = a.compare(p, t);
+            const double range = num("range", 0);
+            const int most = int(num("threads", 0));
+            return start(cmd, [f, range, most](Cloud& a, Task& t) {
+                struct Few { Task& t; int was; ~Few() { t.threads = was; } } few{t, t.threads};
+                if (most > 0) t.threads = std::min(most, t.threads);
+                std::vector<V3> p(size_t(f.size()));
+                for (int64_t i = 0; i < f.size(); ++i) { const int64_t j = i % 3 == 1 ? i + 1 : i % 3 == 2 ? i - 1 : i; const Vector3 v = f[std::min(j, int64_t(f.size()) - 1)]; p[size_t(i)] = {float(v.x), float(v.y), float(v.z)}; }
+                const occucloud::Comparison r = a.compare(p, t, range);
                 Dictionary d = found(r.count);
                 d["outside"] = r.outside; d["inside"] = r.inside; d["outside_at"] = v3(r.outside_at); d["inside_at"] = v3(r.inside_at);
                 d["usual"] = r.usual; d["mean"] = r.mean; d["range"] = r.range;
@@ -437,7 +441,8 @@ void VrCloud::choose() {
         for (int l = 0; l < int(v.levels.size()); ++l) {
             Level& q = v.levels[size_t(l)];
             const bool show = l <= want[b];
-            if (show && q.stale) { rs->mesh_surface_update_attribute_region(q.mesh, 0, 0, colors(v, q)); q.stale = false; }
+            // The second thread can change the colors now. Then the old colors stay until the command is complete.
+            if (show && q.stale && !busy_) { rs->mesh_surface_update_attribute_region(q.mesh, 0, 0, colors(v, q)); q.stale = false; }
             if (show != q.on) { rs->instance_set_scenario(q.instance, show ? scenario : RID()); rs->instance_set_visible(q.instance, show); q.on = show; }
             if (show) {
                 rs->instance_set_transform(q.instance, to);

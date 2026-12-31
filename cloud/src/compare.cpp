@@ -103,7 +103,7 @@ struct Surface {
 };
 }
 
-Comparison Cloud::compare(const std::vector<V3>& triangles, Task& t) {
+Comparison Cloud::compare(const std::vector<V3>& triangles, Task& t, double range) {
     t.range(0.f, 0.05f);
     const Surface s(triangles, t);
     std::vector<float> d(pos.size());   // Also for deleted points. Undo can show them again.
@@ -128,6 +128,7 @@ Comparison Cloud::compare(const std::vector<V3>& triangles, Task& t) {
     const double want = std::max(part(0.9), 1e-3), ten = std::pow(10, std::floor(std::log10(want)));
     r.range = 10 * ten;
     for (double k : {5.0, 2.0, 1.0}) if (want <= k * ten * 1.0001) r.range = k * ten;
+    if (range > 0 && std::isfinite(range)) r.range = range;
     away_ = std::move(d);
     range_ = r.range;
     recolor();
