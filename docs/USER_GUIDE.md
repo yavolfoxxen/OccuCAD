@@ -39,7 +39,7 @@ To see if the picture is smooth, push the menu button, then "Show the frame time
 
 The app can guide you through this procedure. Push the menu button, then push "Lesson: make your first part". A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
 
-To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
+To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. This includes a part that has only a scan. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
 
 This procedure makes a plate with a hole.
 
@@ -74,7 +74,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
-| Change | Trim, Corner, Offset, Mirror, Copy, Model edges, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Copy": Line pattern, Copy, Round pattern, Turn. |
+| Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
 | Finish sketch | Closes the sketch |
 
 Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and back.
@@ -92,7 +92,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Thread, Chamfer, Shell, Draft |
-| Combine | Join, Subtract, Hide solid, Move solid, Solids, Keep common, Print side |
+| Combine | Join, Subtract, Hide solid, Move solid, Solids, Keep common, Print. In "Print": Print side, Support faces |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -137,6 +137,8 @@ The variable is a number. It does not change when the part changes. The two elem
 2. Move and turn the second hand to move the plane. Near an axis of the model, the plane goes to the axis.
 3. Pull the trigger of the first hand. The plane stops, and you can select the faces and edges that you see. Push B to remove the plane.
 4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
+
+In a sketch, a solid can hide the lines. Push "Cut at sketch" on the hand panel. The app hides the material between you and the sketch plane. Push the button again to see the full solid. The full solid also comes back when you complete the sketch.
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
 
@@ -366,6 +368,8 @@ At the bottom, the table shows the full size of the part and the number of separ
 If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
 
 **Print side:** a solid does not always have the best position for the 3D printer. Select the flat face that goes on the printer. Open the Files panel and push "Export". In the first row, "Selected face at the bottom", push "No" to change it to "Yes". The wheel also has "Combine", then "Print side". STL, 3MF and OBJ files then have this face at the bottom, at Z = 0. The model in the app does not move. If a file contains more than one solid, they are in a line. To remove the print side, open "Combine", then "Solids" on the wheel, and push "Print side: off". If a later change removes the face, the button shows "Print side lost". Push it, and select a new face.
+
+**Support faces:** a printer cannot print a flat face in the air. Select the print side, then push "Support faces" on the hand panel. The faces that need support are orange. Look at the part from below. The panel shows their total area. To compare, select a different face and push "Print side". The usual limit is 45 degrees between the face and the printer. To change it, push "Support angle". Push "Support faces" again to remove the color.
 
 ### Import
 
