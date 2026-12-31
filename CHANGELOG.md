@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: a fillet or a chamfer that is too large shows an error. Before, the solid could cut itself without an error, and some fillets stopped the app.
 - Correction: a sweep shows an error if its path turns too tightly for the shape. Before, the solid cut itself without an error.
 - Correction: a sketch keeps its shape after a large change of a dimension or a variable. Before, a line could go to the other side.
 - Tangent: the end of a spline can continue smoothly from a line, an arc or a different spline.

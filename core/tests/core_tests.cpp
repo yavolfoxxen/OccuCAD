@@ -541,6 +541,19 @@ static void tightSweeps() {   // A path that turns too tightly for the profile g
     NEAR(run(rect(-9, 1), {arc}), 20 * 7 * PI / 2, 1e-3); NEAR(run(rect(-1, 9), {arc}), -1, 0);   // Only the inner side has a limit.
     NEAR(run(circle(5), {line(0, 0, 0, 20), line(0, 20, 12, 20), line(12, 20, 12, 0)}), PI * 25 * 52, 1e-3); NEAR(run(circle(5), {line(0, 0, 0, 20), line(0, 20, 6, 20), line(6, 20, 6, 0)}), -1, 0);
 }
+static void largeRadius() {   // A fillet or a chamfer that is too large gives an error, not a solid that cuts itself.
+    auto rims = [](Session& s, double r, double h, const char* type, const char* size) {
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", std::to_string(r)}, {"height", std::to_string(h)}})["feature"]; auto& x = s.wait()->bodies.at(b).shape; std::vector<int> e; for (int i = 1; i <= 3; ++i) if (edgeSig(x, i).length > 2 * PI * r - 1e-3) e.push_back(i);
+        CHECK(e.size() == 2); ok(s, {{"cmd", "feature.add"}, {"type", type}, {"body", b}, {"edges", e}, {"radius", size}}); return s.wait()->errors.empty() ? vol(s) : -1.0;
+    };
+    { Session s; NEAR(rims(s, 7, 12.5, "chamfer", "2"), PI * 49 * 8.5 + 2 * PI * 2 / 3 * (49 + 35 + 25), 1e-3); }
+    { Session s; NEAR(rims(s, 7, 12.5, "chamfer", "9"), -1, 0); }
+    { Session s; NEAR(rims(s, 12, 11.5, "chamfer", "7"), -1, 0); }
+    { Session s; NEAR(rims(s, 19.5, 13, "fillet", "10"), -1, 0); }
+    // This fillet stopped the program. "scripts/patches/occt-empty-curve.patch" corrects OpenCASCADE.
+    Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "13"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "14.5"}, {"height", "34.5"}, {"at", {5, -17, 5}}, {"op", "add"}});
+    const double v = vol(s); int e = edgeAt(s, b, {0, -20, 0}); CHECK(e); ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {e}}, {"radius", "5"}}); auto r = s.wait(); if (r->errors.empty()) CHECK(vol(s) < v); else NEAR(vol(s), v, 1e-6);
+}
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
     for (int i = 0; i < 8; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 30, 0}, {i * 30 + 20, 10}}}})["ids"][0];
@@ -550,7 +563,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"shapes", shapes}, {"along a path", along}, {"change edges", changeEdges}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"large changes", largeChanges}, {"tight sweeps", tightSweeps}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"shapes", shapes}, {"along a path", along}, {"change edges", changeEdges}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"large changes", largeChanges}, {"tight sweeps", tightSweeps}, {"large radius", largeRadius}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

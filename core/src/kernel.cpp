@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "kernel.h"
 #include "spline.h"
+#include <BOPAlgo_ArgumentAnalyzer.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -518,6 +519,22 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         return r;
     });
 }
+// If the size is too large, OpenCASCADE can give a solid that cuts itself, without an error. The full search for this is slow.
+// Thus do it only if the box of a new face touches the box of a face that is not its neighbor.
+static TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const char* text) {
+    if (!BRepCheck_Analyzer(r).IsValid() || volume(r) <= 0) fail(text);
+    TopTools_IndexedMapOfShape old, faces; TopExp::MapShapes(before, TopAbs_FACE, old); TopExp::MapShapes(r, TopAbs_FACE, faces);
+    const int n = faces.Extent(); std::vector<Bnd_Box> box(n + 1), exact(n + 1); std::vector<TopTools_IndexedMapOfShape> corner(n + 1);
+    for (int i = 1; i <= n; ++i) { BRepBndLib::Add(faces(i), box[i], false); TopExp::MapShapes(faces(i), TopAbs_VERTEX, corner[i]); }
+    auto neighbors = [&](int i, int j) { for (int k = 1; k <= corner[i].Extent(); ++k) if (corner[j].Contains(corner[i](k))) return true; return false; };
+    auto tight = [&](int i) -> const Bnd_Box& { if (exact[i].IsVoid()) BRepBndLib::AddOptimal(faces(i), exact[i], false, false); return exact[i]; };   // Slow, thus only if necessary
+    bool search = false;
+    for (int i = 1; i <= n && !search; ++i) if (!old.Contains(faces(i))) for (int j = 1; j <= n && !search; ++j) search = i != j && !box[i].IsOut(box[j]) && !neighbors(i, j) && !tight(i).IsOut(tight(j));
+    if (!search) return r;
+    BOPAlgo_ArgumentAnalyzer a; a.SetShape1(r); a.SetRunParallel(true); a.ArgumentTypeMode() = false; a.SelfInterMode() = true; a.SmallEdgeMode() = false; a.StopOnFirstFaulty() = true; a.Perform();
+    if (a.HasFaulty()) fail(text);
+    return r;
+}
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r) {
     if (r <= 0) fail("The radius must be more than zero");
     return guard("Fillet", [&] {
@@ -525,7 +542,7 @@ TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double
         for (auto& k : findEdges(s, e)) f.Add(r, k);
         f.Build();
         if (!f.IsDone()) fail("Fillet did not work. Use a smaller radius");
-        return needSolid(f.Shape(), "Fillet");
+        return needClean(s, needSolid(f.Shape(), "Fillet"), "The radius is too large for this solid. Use a smaller radius");
     });
 }
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d) {
@@ -535,7 +552,7 @@ TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, doubl
         for (auto& k : findEdges(s, e)) f.Add(d, k);
         f.Build();
         if (!f.IsDone()) fail("Chamfer did not work. Use a smaller distance");
-        return needSolid(f.Shape(), "Chamfer");
+        return needClean(s, needSolid(f.Shape(), "Chamfer"), "The distance is too large for this solid. Use a smaller distance");
     });
 }
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t) {
