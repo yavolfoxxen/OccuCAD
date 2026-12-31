@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "kernel.h"
+#include "spline.h"
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -37,6 +38,7 @@
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <TColStd_HArray1OfReal.hxx>
 #include <GeomLib_IsPlanarSurface.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
@@ -45,7 +47,9 @@
 #include <ShapeFix_Shape.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <TColgp_HArray1OfPnt.hxx>
+#include <gp_Elips.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_HSequenceOfShape.hxx>
@@ -84,16 +88,23 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
         BRepBuilderAPI_MakeEdge m;
         if (g.type == Geo::Line) m = BRepBuilderAPI_MakeEdge(P(g.at(Start)), P(g.at(End)));
         else if (g.type == Geo::Spline) {
-            if (g.pts.size() == 2) m = BRepBuilderAPI_MakeEdge(P(g.pts[0]), P(g.pts[1]));
+            SplineCurve c(g); if (!c.ok()) fail("The spline is not correct");
+            auto D = [&](V2 d) { return gp_Vec(ax.XDirection().XYZ() * d.x + ax.YDirection().XYZ() * d.y); };
+            if (g.pts.size() == 2 && std::hypot(c.m[0].x - c.m[1].x, c.m[0].y - c.m[1].y) < 1e-12) m = BRepBuilderAPI_MakeEdge(P(g.pts[0]), P(g.pts[1]));
             else {
                 bool closed = std::hypot(g.pts.front().x - g.pts.back().x, g.pts.front().y - g.pts.back().y) < 1e-5;
                 int n = (int)g.pts.size();
                 Handle(TColgp_HArray1OfPnt) h = new TColgp_HArray1OfPnt(1, n);
                 for (int i = 0; i < n; ++i) h->SetValue(i + 1, closed && i == n - 1 ? P(g.pts[0]) : P(g.pts[i]));
-                GeomAPI_Interpolate in(h, false, 1e-7); in.Perform();
+                Handle(TColStd_HArray1OfReal) t = new TColStd_HArray1OfReal(1, n); for (int i = 0; i < n; ++i) t->SetValue(i + 1, c.t[i]);
+                GeomAPI_Interpolate in(h, t, false, 1e-7); in.Load(D(c.m[0]), D(c.m.back()), false); in.Perform();
                 if (!in.IsDone()) fail("The spline is not correct");
                 m = BRepBuilderAPI_MakeEdge(in.Curve());
             }
+        } else if (g.type == Geo::Ellipse) {   // OpenCASCADE wants the long axis first.
+            V2 o = g.at(Center), a = g.at(Start), b = g.at(End); if (std::hypot(b.x - o.x, b.y - o.y) > std::hypot(a.x - o.x, a.y - o.y)) std::swap(a, b);
+            double r = std::hypot(a.x - o.x, a.y - o.y), q = std::hypot(b.x - o.x, b.y - o.y); if (q < 1e-7) fail("A sketch curve is not correct");
+            m = BRepBuilderAPI_MakeEdge(gp_Elips(gp_Ax2(P(o), ax.Direction(), gp_Dir(gp_Vec(P(o), P(a)))), r, q));
         } else {
             gp_Circ c(gp_Ax2(P(g.at(Center)), ax.Direction(), ax.XDirection()), g.v[2]);
             m = g.type == Geo::Circle ? BRepBuilderAPI_MakeEdge(c) : BRepBuilderAPI_MakeEdge(c, g.v[3], g.v[4]);
@@ -256,6 +267,18 @@ TopoDS_Shape loft(const TopoDS_Shape& a, const TopoDS_Shape& b) {
         if (volume(s) < 0) s.Reverse();
         return needSolid(s, "Loft");
     });
+}
+static bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    Vec3 l, h, m, k; bounds(a, l, h); bounds(b, m, k); const double e = 1e-4;
+    return l.x < k.x + e && m.x < h.x + e && l.y < k.y + e && m.y < h.y + e && l.z < k.z + e && m.z < h.z + e;
+}
+bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    if (!boxesMeet(a, b)) return false;
+    try { return volume(boolean(a, b, '&')) > 1e-7 * volume(b); } catch (const KernelError&) { return false; }
+}
+bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    if (!boxesMeet(a, b)) return false;
+    return guard("Search for the solid", [&] { BRepExtrema_DistShapeShape d(a, b); return d.IsDone() && d.Value() < 1e-4; });
 }
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
