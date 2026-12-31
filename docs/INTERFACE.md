@@ -197,7 +197,7 @@ A cut that removes no material shows an error.
   "sketches": {"<id>": {
       "origin": [x,y,z], "xdir": [x,y,z], "normal": [x,y,z],
       "dof": int,                            # 0 = fully constrained
-      "closed": bool,                        # The sketch can make a solid.
+      "closed": bool,                        # The sketch can make a solid. During a `live` drag, this is the value from before the drag.
       "conflicts": [int], "redundant": [int],
       "geos": [{"id", "type": "point|line|circle|arc|spline|ellipse", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc

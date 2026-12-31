@@ -76,6 +76,8 @@ xvfb-run godot --path app -s res://vr/test/run_tests.gd -- --shots /tmp/shots
 
 `run_extra_test.gd` tests the functions that help the user, for example the repeat of a tool.
 
+`run_bench.gd` measures the time of the usual hand movements. It also uses the real core.
+
 `run_core_test.gd` does the same with the real core. It makes a plate with a hole and a fillet, and it calculates the volumes. The library for Linux must be in `app/bin/`.
 
 The second command also saves pictures. The program gives exit code 1 if a check fails. Also examine the output for `SCRIPT ERROR`.

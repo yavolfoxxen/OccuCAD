@@ -36,6 +36,21 @@ app/main.gd            |                              |-- expr:    expressions a
 5. If a newer document arrives, the evaluator stops and starts with that one.
 6. If a feature has an error, the evaluator keeps the bodies from before it and continues.
 
+The worker thread and the threads of OpenCASCADE have a low priority. Thus the frame rate has priority on the headset.
+
+## Speed
+
+The commands and `get_state()` operate on the main thread, between two frames. These rules keep them fast:
+
+- **A sketch does not change after it is made.** A change makes a new `Sketch`. Thus the pointer tells if kept data is correct: the solver result, and the JSON of the sketch in `Session::state`. The app gets the same data for a sketch that did not change.
+- **Groups in the solver.** The time of the solver increases with the third power of the number of values. `Sketch::solve` divides the sketch into parts that have no common constraint. `solveGroup` solves small groups of these parts.
+- **No thread for a small sketch.** `planegcs` starts a thread for each calculation. On a processor with much work, the wait for this thread was 14 ms. `third_party/shims/small_qr.h` prevents this.
+- **No test for a closed shape during a drag.** This test is slower than the solver. The core does it after the drag.
+- **One plane for all faces of a sketch.** Each edge keeps its 2D curve on this plane. If not, OpenCASCADE calculates that curve again for each test.
+- **Loops over many triangles or edges are in C++**, not in GDScript.
+
+`core_bench` and `run_bench.gd` measure the speed. Refer to `docs/BUILD.md`.
+
 ## References to faces and edges
 
 OpenCASCADE numbers change when the model changes. FreeCAD calls this the "topological naming problem".

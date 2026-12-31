@@ -11,6 +11,8 @@ The newest version is first. No version has had a test in a headset.
 - A move in the history does not change the solid that a feature uses.
 - Core: ellipse in a sketch. The interface does not have it yet.
 - Snap finds points on a spline, and its intersections with other curves.
+- Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
+- The calculation of a sketch with many closed shapes is faster.
 
 ## 0.3.0 (2026-12-31)
 
