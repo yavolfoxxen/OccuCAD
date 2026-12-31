@@ -618,6 +618,11 @@ TopoDS_Shape thinFace(const Sketch& s, const gp_Ax3& ax, double t, int side) {
         return all;
     });
 }
+std::vector<std::vector<V2>> outlines(const TopoDS_Shape& face) {
+    std::vector<std::vector<V2>> out; TopTools_IndexedMapOfShape e; TopExp::MapShapes(face, TopAbs_EDGE, e);
+    for (int i = 1; i <= e.Extent(); ++i) { BRepAdaptor_Curve c(TopoDS::Edge(e(i))); GCPnts_TangentialDeflection p(c, 0.15, 0.05); std::vector<V2> l; for (int k = 1; k <= p.NbPoints(); ++k) l.push_back({p.Value(k).X(), p.Value(k).Y()}); out.push_back(l); }
+    return out;
+}
 TopoDS_Shape rib(const TopoDS_Shape& body, const Sketch& s, const gp_Ax3& ax, double t, int side, bool other) {
     if (!(t > 1e-3)) fail("The thickness must be more than zero");
     return guard("The rib", [&]() -> TopoDS_Shape {
