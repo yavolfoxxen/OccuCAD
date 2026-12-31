@@ -102,6 +102,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 |---|---|---|
 | `sketch.begin` | `plane` ("XY", "XZ", "YZ") and `offset` (expr, optional), or `body` and `face`. For an inclined plane, see "Sketch planes" below. | `sketch` |
 | `sketch.open` | `sketch` | A copy that follows a different sketch gives an error. |
+| `sketch.preview_plane` | the fields of `sketch.begin`, and optionally `sketch` | `origin`, `normal`, `xdir`, and `angle` or `end`. It changes nothing. |
 | `sketch.set_plane` | `sketch`, and the plane as in `sketch.begin`. Also, or only: `turn` (0, 90, 180 or 270) and `over` (bool) | Puts a finished sketch on a different plane. See "Sketch planes" below. |
 | `sketch.release` | `sketch` | Makes a copy independent. |
 | `sketch.import` | `path` of a DXF file | `ids`, and possibly `skipped`. See "Files of other programs". |
@@ -174,9 +175,14 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 
 - **Around an axis:** `plane`, `angle` (expr) and `axis` ("X" or "Y", an axis of the plane).
 - **Around an edge:** `body`, `edge`, `angle`, and `face` or `plane`. The edge must be straight and parallel to the face or the plane. The new plane goes through the edge. A positive angle lifts the plane from the material of the face.
+- **Between two faces:** `body`, `face`, `face2`, and optionally `body2` for the second face. The faces must be flat and parallel. The plane is in the middle, and its normal is that of `face`.
+- **On a round face:** `body` and `face` (a cylinder, a round hole or a cone), and `angle` (expr, degrees around the axis). The normal points out of the material. The origin is at the middle of the face. With `at` ([x, y, z], a position on the face), the origin is at the height of this position, and the core calculates `angle` if it is not there.
+- **Across a line:** `body` and `across` (an edge), or `across_sketch` and `across` (the id of a curve of an earlier sketch). `end` is 1 (start) or 2 (end). Without `end`, the core uses the end that is nearest to `at`, or the start. The normal points into the line.
 - **Through three points:** `points`, an Array of three `[x, y, z]`. The first point is the origin. The second point gives the X direction. With `body`, the core uses the nearest corner of the body for each point, and the plane follows the solid.
 
-`feature.edit` changes `angle`, `axis` and `offset`.
+`feature.edit` changes `angle`, `axis` and `offset`. All planes from a solid follow this solid. In the state, `plane_kind` is `middle`, `tangent` or `across` for the three new types.
+
+**Show the plane first.** `sketch.preview_plane` has the fields of `sketch.begin` and changes nothing. With `sketch`, it shows the result of `sketch.set_plane`. It returns `origin`, `normal` and `xdir`. For a round face it also returns `angle`, and for a line `end`. Send these two to `sketch.begin`, together with the same `at`.
 
 **Change the plane.** `sketch.set_plane` keeps the curves, the constraints and the names. A new plane removes the old distance, angle, `turn` and `over`. `turn` turns the sketch about its origin, and `over` turns it over. The numbers of the faces and the edges are for the solid that the app shows. Use `feature.show_before` with the sketch first. Without it, the core finds the same face on the solid before the sketch. If that solid does not have the face, the core gives an error.
 
@@ -224,7 +230,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `draft` | `body`, `faces`, `angle` (0.01 to 60, or negative), `neutral_face` (a flat face number, or 0). It tilts flat faces, cylinders and cones. The section at the neutral face stays the same. With 0, this is the bottom of the solid. A positive angle makes the solid narrower away from the neutral face. |
 | `remove_faces` | `body`, `faces`. It removes the faces and closes the solid with the adjacent faces. See "Change a solid without sizes". |
 | `move_faces` | `body`, `faces`, and `distance` or `radius`. See "Change a solid without sizes". |
-| `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane), or `plane_body` and `plane_face` (a flat face) |
+| `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane), or `plane_body` and `plane_face` (a flat face). With `plane_face2` (and optionally `plane_body2`), it uses the plane in the middle of the two faces. |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), or `axis_body` with `axis_edge` or `axis_face` (see below), `count`, `angle` |
 | `linear` | `source`, `axis`, or `axis_body` with `axis_edge` or `axis_face`, `count`, `step` |
 | `path_pattern` | `source`, `path` (a sketch), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
@@ -232,7 +238,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `copy` | `body`, and the same fields as `transform`. It makes a new solid. Its id is the id of the feature. The copy follows the changes of the first solid, but not the features after the copy. |
 | `transform` | `body`, `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees). A field that is not there is 0. The solid turns about the centre of its box: around X, then Y, then Z. Then it moves. |
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
-| `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face`, or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
+| `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face` (and optionally `plane_face2`, as in `mirror`), or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.

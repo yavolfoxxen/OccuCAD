@@ -159,7 +159,7 @@ private:
     const Feature* sizeOwner(const std::string& name) const;   // The sketch that has a reference dimension with this name
     void namedSizes(const Feature& f, const Sketch& old);
     void renameAll(const std::string& from, const std::string& to);
-    void setPlane(Feature& f, const json& c, bool change);
+    gp_Ax3 setPlane(Feature& f, const json& c, bool change, bool look = false);   // look: calculate the plane in each case, and return it
     void keepHome(Feature& f);
     void mayChange(const Feature& f) const;   // Gives an error for a copy that follows a different sketch.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> copies_;   // The versions that syncCopies() compared
