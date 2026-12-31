@@ -573,8 +573,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         r.steps.push_back({f.id, cur.bodies});
         ++n;
     }
-    // The steps after the marker stay correct if no step before them changed.
-    if (same && visible < d.features.size() && (!newest || newest->load() == mine))
+    // The steps after the marker stay correct if no step before them changed. The same is true if a newer document stopped this run.
+    if (same && (visible < d.features.size() || (newest && newest->load() != mine)))
         steps_.insert(steps_.end(), oldSteps.begin() + std::min(n, oldSteps.size()), oldSteps.end());
     if (!newest || newest->load() == mine) std::erase_if(keys_, [&](auto& k) { return !solved.count(k.first); });   // Deleted sketches.
     r.planes = planes;

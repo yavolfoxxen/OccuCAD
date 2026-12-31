@@ -969,7 +969,7 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     auto restored = e.run(d); CHECK(restored.errors.empty()); CHECK(!restored.bodies.count(3));
     d.marker = 2; e.run(d); d.marker = 0; CHECK(e.run(d).cached == 8);
     std::atomic<uint64_t> newest{2}; e.run(d, &newest, 1);
-    auto afterStop = e.run(d); CHECK(afterStop.errors.empty()); CHECK(afterStop.cached == 0);
+    auto afterStop = e.run(d); CHECK(afterStop.errors.empty()); CHECK(afterStop.cached == 8);   // Nothing changed before the stop.
 
     d.features.clear();
     box(1, 0, 10); box(2, 20, 10); box(3, 40, 10);
@@ -1007,6 +1007,45 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     auto newPad = sketches.run(d); CHECK(newPad.errors.empty());
     CHECK(!newPad.bodies.at(3).shape.IsEqual(after.bodies.at(3).shape));
     NEAR(volume(newPad.bodies.at(3).shape), 160 * PI, 1e-4);
+}
+static void randomCache() {   // After each random change, the kept results must agree with a new calculation.
+    std::mt19937 r(141); auto n = [&](int k) { return (int)(r() % k); }; int kept = 0, all = 0, errors = 0, bad = 0;
+    for (int t = 0; t < 25; ++t) {
+        Document d; int id = 0;
+        auto size = [&](Feature& f) { if (f.type == "box") for (auto* k : {"x", "y", "z"}) f.p[k] = 4 + n(12); else if (f.type == "cylinder") { f.p["radius"] = 1 + n(5); f.p["height"] = 5 + n(20); } else if (f.type == "pad") f.p["length"] = 3 + n(12); else if (f.type == "linear") { f.p["step"] = 2 + n(5); f.p["count"] = 2 + n(2); } };
+        auto add = [&] {
+            Feature f; f.id = ++id; f.name = "F" + std::to_string(id); auto any = [&] { return d.features.empty() ? 0 : d.features[n((int)d.features.size())].id; };
+            switch (n(8)) {
+                case 0: case 1: f.type = "box"; break; case 2: case 3: f.type = "cylinder"; break;
+                case 4: { f.type = "sketch"; Sketch s; s.addCircle({(double)n(40), (double)n(20)}, 2 + n(6)); f.sketch = std::make_shared<Sketch>(s); f.p = {{"plane", "XY"}, {"offset", std::to_string(n(6))}}; break; }
+                case 5: { f.type = "pad"; for (auto& q : d.features) if (q.type == "sketch") f.p["sketch"] = q.id; break; }
+                case 6: f.type = "boolean"; f.p = {{"body", any()}, {"body2", any()}, {"keep", n(2) == 0}}; break;
+                default: f.type = "linear"; f.p = {{"source", any()}, {"axis", "X"}};
+            }
+            size(f); if (f.type == "box" || f.type == "cylinder") f.p["at"] = {n(40), n(20), n(6)};
+            if (f.type != "sketch" && f.type != "linear") f.p["op"] = std::vector<const char*>{"new", "add", "cut", "intersect"}[f.type == "boolean" ? 1 + n(3) : n(3)];
+            if (f.type == "box" || f.type == "cylinder" || f.type == "pad") { if (n(3) == 0) f.p["body"] = any(); else if (n(3) == 0) f.p["auto_body"] = true; }
+            d.features.push_back(f);
+        };
+        for (int i = 0; i < 9; ++i) add();
+        Evaluator e;
+        for (int step = 0; step < 12; ++step) {
+            const Result a = e.run(d), b = Evaluator().run(d); kept += a.cached; all += (int)a.steps.size(); errors += (int)a.errors.size();
+            bool same = a.errors == b.errors && a.bodies.size() == b.bodies.size() && a.now == b.now;
+            for (auto& [k, x] : b.bodies) same = same && a.bodies.count(k) && std::fabs(volume(a.bodies.at(k).shape) - volume(x.shape)) <= 1e-6 * (1 + std::fabs(volume(x.shape)));
+            for (size_t i = 0; same && i < b.steps.size(); ++i) { same = a.steps[i].second.size() == b.steps[i].second.size(); for (auto& [k, x] : b.steps[i].second) same = same && a.steps[i].second.count(k); }
+            if (!same) { ++bad; std::printf("  different: part %d, step %d\n", t, step); }
+            if (n(2)) for (auto& f : d.features) if (auto w = a.now.find(f.id); w != a.now.end()) f.p["now"] = w->second;   // The session keeps these numbers.
+            Feature& f = d.features[n((int)d.features.size())];
+            switch (n(8)) {
+                case 0: f.suppressed = !f.suppressed; break; case 1: add(); break; case 2: d.features.erase(d.features.begin() + n((int)d.features.size())); if (d.features.empty()) add(); break;
+                case 3: { size_t i = n((int)d.features.size()), j = n((int)d.features.size()); std::swap(d.features[i], d.features[j]); break; }
+                case 4: { std::atomic<uint64_t> newest{2}; size(f); e.run(d, &newest, 1); break; }   // A run that stops
+                default: if (f.type == "sketch") { Sketch s = *f.sketch; s.geos[0].v[2] += 0.5; f.sketch = std::make_shared<Sketch>(s); } else size(f);
+            }
+        }
+    }
+    std::printf("  %d of %d results kept, %d errors\n", kept, all, errors); CHECK(bad == 0); CHECK(kept > 300);
 }
 static void largeChanges() {   // Issue 68: a line keeps its direction when only the value of a dimension changes.
     Session s; for (auto [n, e] : {std::pair{"w", "60"}, {"t", "6"}, {"h", "w*2/3"}}) ok(s, {{"cmd", "var.set"}, {"name", n}, {"expr", e}});
@@ -1497,6 +1536,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"quick drag", quickDrag},
         {"cache", cache},
         {"feature cache", featureCache},
+        {"random cache", randomCache},
         {"splines", splines},
         {"ellipses", ellipses},
         {"texts", texts},
