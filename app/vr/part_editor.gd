@@ -34,6 +34,7 @@ const ASK := {
 	"diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
+const NOT_CLOSED := "This sketch is not closed. Select a closed sketch, or connect the open ends."
 const SIDES := ["One side", "Two sides", "Through all"]
 const OPS := ["new", "add", "cut"]
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
@@ -329,6 +330,9 @@ func _take(h: Dictionary) -> void:
 				return
 			data["sketch"] = h["id"]
 		"sketch", "sketch2", "path":
+			if want() != "path" and not (sketches[h["id"]] as SketchView).closed:
+				ui.toast(NOT_CLOSED, true)
+				return
 			data[want()] = h["id"]
 		"line":
 			data["axis"] = {"geo": h["geo"], "pos": 0}
@@ -673,7 +677,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 	var w := want()
 	match w:
 		"sketch", "sketch2", "path", "points":
-			return _find_sketch(o, d, INF, w != "path")
+			return _find_sketch(o, d, INF, w != "path", w in ["sketch", "sketch2"])
 		"line":
 			return _find_line(o, d)
 		"axis":
@@ -845,8 +849,12 @@ func _from_inside(h: Dictionary, d: Vector3) -> bool:
 func _face_of(h: Dictionary) -> Dictionary:
 	return {"kind": "face", "body": h["body"], "n": int(ui.cad.pick_face(h["body"], h["tri"])), "p": h["p"]}
 
-func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool) -> Variant:
+## With `closed_only`, a closed sketch has priority, also if an open sketch is nearer. An open sketch gets
+## `open`: the tool does not highlight it, and a trigger pull gives the reason.
+func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool, closed_only: bool = false) -> Variant:
 	var best: Variant = null
+	var open: Variant = null
+	var open_far := far
 	for id: int in sketches:
 		var v: SketchView = sketches[id]
 		if not v.visible or id == int(data.get("sketch", 0)):
@@ -855,7 +863,8 @@ func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool) -> Variant:
 		if p == null:
 			continue
 		var t := (p as Vector3).distance_to(o)
-		if t > far:
+		var is_open := closed_only and not v.closed
+		if t > (open_far if is_open else far):
 			continue
 		var l: Vector3 = v.transform.affine_inverse() * (p as Vector3)
 		var q := Vector2(l.x, l.y)
@@ -868,10 +877,13 @@ func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool) -> Variant:
 			if v.types[g["geo"]] == "point" and (g["p"] as Vector2).distance_to(q) < t * 0.03:
 				on = true
 				break
-		if on:
+		if on and is_open:
+			open_far = t
+			open = {"kind": "sketch", "id": id, "open": true}
+		elif on:
 			far = t
 			best = {"kind": "sketch", "id": id}
-	return best
+	return best if best != null else open
 
 func _find_line(o: Vector3, d: Vector3) -> Variant:
 	var v: SketchView = sketches[int(data["sketch"])]
@@ -938,7 +950,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var v: SketchView = sketches[id]
 		if not v.visible:
 			continue
-		var on: bool = id == act or id == _selected_sketch() or (hover != null and hover["kind"] == "sketch" and hover["id"] == id)
+		var on: bool = id == act or id == _selected_sketch() or (hover != null and hover["kind"] == "sketch" and hover["id"] == id and not hover.has("open"))
 		var lw := eye.distance_to(v.transform.origin) * w
 		if absf(lw / maxf(v.get_meta("w", 0.0), 1e-9) - 1.0) > 0.15:
 			v.set_meta("w", lw)

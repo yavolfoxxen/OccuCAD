@@ -245,6 +245,7 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 | Problem | What to do |
 |---|---|
 | "Pad" and "Pocket" are not on the hand panel after you select a sketch | The shape is not closed, or lines cross. Select "Edit sketch" and connect the ends. |
+| A tool shows "This sketch is not closed" when you select a sketch | The shape is not closed, or lines cross. Select "Edit sketch" and connect the ends. Only the path of a sweep can be open. |
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |

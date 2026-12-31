@@ -134,6 +134,14 @@ func changed() -> void:
 		elif int(s["geo"]) < 0 or view.lines.has(s["geo"]):
 			left.append(s)
 	selection = left
+	# A command can remove the element below the pointer, for example Trim on a full line.
+	if hover is Dictionary and int(hover.get("geo", 0)) > 0 and not view.lines.has(int(hover["geo"])):
+		hover = null
+	if _press is Dictionary and int(_press.get("geo", 0)) > 0 and not view.lines.has(int(_press["geo"])):
+		_press = null
+		if _drag:
+			_drag = false
+			ui.exec({"cmd": "group.end"}, true)
 	for p in placed:
 		if p["ref"] == null or int(p["ref"]["geo"]) <= 0:
 			continue
@@ -1165,7 +1173,7 @@ func _draw_overlay(at: Variant) -> void:
 			elif int(hover["geo"]) < 0:
 				var d := Vector2.RIGHT if hover["geo"] == -1 else Vector2.DOWN
 				r.seg(d * -_w * 200, d * _w * 200, _w * 1.6, U.C_ACCENT)
-			else:
+			elif view.lines.has(hover["geo"]):
 				r.path(view.lines[hover["geo"]], _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
 	view.overlay(r)
 	var name := ""
