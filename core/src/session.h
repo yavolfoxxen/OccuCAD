@@ -58,6 +58,7 @@ public:
     Session();
     ~Session();
     json exec(const json& cmd);            // Does not throw.
+    std::string stepName(const std::string& cmd, const json& c, const Document& was, const Document& d) const;   // Name of an undo step.
     // The document for the interface. If "sketches" is not null, the function puts the sketches there and not in the result.
     // It gives the same pointer again if a sketch did not change.
     json state(std::map<int, std::shared_ptr<const json>>* sketches = nullptr);
@@ -71,7 +72,7 @@ public:
     struct RayHit { int edge = 0; Vec3 p; double angle = 0; };
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
 private:
-    struct Undo { Document doc; int active; std::string liveKey; };
+    struct Undo { Document doc; int active; std::string liveKey; std::string name; };   // name: what the step changed, for the text after Undo or Redo.
     Document doc_;
     int active_ = 0;                       // The open sketch.
     std::vector<Undo> undo_, redo_;
@@ -84,6 +85,7 @@ private:
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;
+    std::string groupName_;                // Name of the open group, from group.begin.
     // Worker thread
     std::thread worker_;
     std::mutex m_;

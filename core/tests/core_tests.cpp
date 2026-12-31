@@ -294,9 +294,37 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void undoNames() {   // The state tells the name of the next undo step and the next redo step.
+    auto un = [](Session& s) { return s.state()["undo_name"].get<std::string>(); };
+    auto rn = [](Session& s) { return s.state()["redo_name"].get<std::string>(); };
+    Session s; CHECK(un(s).empty() && rn(s).empty());
+    // A group has the name that the interface sends.
+    ok(s, {{"cmd", "group.begin"}, {"name", "Line"}}); int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 0}}}}); ok(s, {{"cmd", "group.end"}});
+    CHECK(un(s) == "Line");
+    // A group without a name, and commands outside a group, get a name from the command.
+    ok(s, {{"cmd", "group.begin"}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{5, 5}, {7, 5}}}}); ok(s, {{"cmd", "group.end"}});
+    CHECK(un(s) == "Draw");
+    ok(s, {{"cmd", "var.set"}, {"name", "width"}, {"expr", "40"}}); CHECK(un(s) == "width = 40");
+    ok(s, {{"cmd", "sketch.close"}}); CHECK(un(s) == "Close sketch");
+    int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; CHECK(un(s) == "Pad 1");
+    ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "20"}}); CHECK(un(s) == "Pad 1: length = 20");
+    // Undo and redo move the name with the step.
+    ok(s, {{"cmd", "undo"}}); CHECK(rn(s) == "Pad 1: length = 20" && un(s) == "Pad 1");
+    ok(s, {{"cmd", "undo"}}); CHECK(rn(s) == "Pad 1" && un(s) == "Close sketch");
+    ok(s, {{"cmd", "redo"}}); CHECK(un(s) == "Pad 1" && rn(s) == "Pad 1: length = 20");
+    // A new command removes the redo steps.
+    ok(s, {{"cmd", "feature.rename"}, {"feature", p}, {"name", "Base"}}); CHECK(un(s) == "Rename Pad 1" && rn(s).empty());
+    ok(s, {{"cmd", "feature.delete"}, {"feature", p}}); CHECK(un(s) == "Delete Base");
+    ok(s, {{"cmd", "undo"}}); CHECK(rn(s) == "Delete Base");
+    ok(s, {{"cmd", "new"}}); CHECK(un(s) == "New part");
+    // A failed command does not change the names.
+    err(s, {{"cmd", "feature.delete"}, {"feature", 999}}); CHECK(un(s) == "New part");
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}, {"undo names", undoNames}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
