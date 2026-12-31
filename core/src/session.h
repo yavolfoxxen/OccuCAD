@@ -52,7 +52,7 @@ struct Result {
     uint64_t serial = 0;
     int cached = 0;                        // number of features that the evaluator did not calculate again
 };
-// Calculates the solids. It keeps the result of each step and starts at the first changed step.
+// Calculates the solids. It keeps the result of each step.
 class Evaluator {
 public:
     Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0, int view = 0);   // view: show the bodies before this feature
@@ -60,7 +60,7 @@ public:
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes);
 private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; };
-    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::string error; json now = json::object(); };
+    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; };
     std::vector<Step> steps_;
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;

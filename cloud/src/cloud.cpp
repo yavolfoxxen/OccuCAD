@@ -241,8 +241,21 @@ void Cloud::clearSelection() {
     change(std::move(l), kSelected);
 }
 
+void Cloud::removeHidden(std::vector<uint32_t>& l) const {
+    if (!clip_) return;
+    l.erase(std::remove_if(l.begin(), l.end(), [&](uint32_t i) { return hidden(pos[i]); }), l.end());
+}
+
+void Cloud::clearEditedSelection() {
+    std::vector<uint32_t> l;
+    for (size_t i = 0; i < state.size(); ++i) if (state[i] & kSelected) l.push_back(uint32_t(i));
+    removeHidden(l);
+    change(std::move(l), kSelected);
+}
+
 size_t Cloud::erase() {
     std::vector<uint32_t> l = selected_ ? chosen() : std::vector<uint32_t>();
+    removeHidden(l);
     const size_t n = l.size();
     if (n && n == alive_) throw Error("All points are selected. The scan must keep some points.");
     change(std::move(l), kSelected | kDeleted);
@@ -251,12 +264,19 @@ size_t Cloud::erase() {
 
 size_t Cloud::keep() {
     if (!selected_) throw Error("Select the points to keep.");
+    if (clip_) {
+        bool visible = false;
+        for (size_t i = 0; i < state.size(); ++i)
+            if (state[i] == kSelected && !hidden(pos[i])) { visible = true; break; }
+        if (!visible) throw Error("Select the points to keep.");
+    }
     std::vector<uint32_t> l;
-    for (size_t i = 0; i < state.size(); ++i) if (!state[i]) l.push_back(uint32_t(i));
+    for (size_t i = 0; i < state.size(); ++i)
+        if (!state[i] && !hidden(pos[i])) l.push_back(uint32_t(i));
     const size_t n = l.size();
     begin();
     change(std::move(l), kDeleted);
-    clearSelection();
+    clearEditedSelection();
     end();
     return n;
 }
@@ -384,7 +404,11 @@ void Cloud::place(const Affine& a) {
     for (size_t b = 0; b < blocks.size(); ++b) boxes(b);
     spacing_ *= length(a.m[0]);
     compareOff();
-    clip_ = false;
+    if (clip_) {
+        // The cut plane moves with the scan. The same points stay hidden.
+        clip_p_ = a(clip_p_);
+        clip_n_ = unit(D3(dot(a.m[0], clip_n_), dot(a.m[1], clip_n_), dot(a.m[2], clip_n_)));
+    }
     tree_.reset();
 }
 

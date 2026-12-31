@@ -150,7 +150,18 @@ void readPly(In& in, Sink& s, LoadInfo& info) {
         if (i > 10000 || !in.line(l)) throw Error("The header of the PLY file is not complete.");
         const std::vector<std::string> w = words(l);
         if (w.empty() || w[0] == "comment" || w[0] == "obj_info") {
-            if (w.size() == 3 && w[1] == "unit") { info.unit = w[2]; info.unit_known = true; }
+            if (w.size() == 3 && w[1] == "unit") {
+                const std::string u = lower(w[2]);
+                std::string unit;
+                if (u == "mm" || u == "millimeter" || u == "millimeters" || u == "millimetre" || u == "millimetres") unit = "mm";
+                else if (u == "cm" || u == "centimeter" || u == "centimeters" || u == "centimetre" || u == "centimetres") unit = "cm";
+                else if (u == "m" || u == "meter" || u == "meters" || u == "metre" || u == "metres") unit = "m";
+                else if (u == "in" || u == "inch" || u == "inches") unit = "in";
+                else if (u == "ft" || u == "foot" || u == "feet") unit = "ft";
+                else if (u == "usft" || u == "us_survey_foot" || u == "us_survey_feet") unit = "usft";
+                // Ignore unknown comments so the app can estimate the unit.
+                if (!unit.empty()) { info.unit = unit; info.unit_known = true; }
+            }
             continue;
         }
         if (w[0] == "end_header") break;
@@ -327,12 +338,27 @@ void readPcd(In& in, Sink& s, LoadInfo& info) {
 
 // --- Text: XYZ, ASC, CSV, PTS, TXT ---
 
-void readText(In& in, Sink& s, LoadInfo& info) {
+// Finds the column of the red color in a header line, for example "//X Y Z R G B Intensity". 0: the line does not tell it.
+size_t redColumn(const std::string& line) {
+    std::vector<std::string> w(1);
+    for (char c : lower(line)) {
+        if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') w.back() += c;
+        else if (!w.back().empty()) w.emplace_back();
+    }
+    if (w.back().empty()) w.pop_back();
+    if (w.size() < 6 || w[0] != "x" || w[1] != "y" || w[2] != "z") return 0;
+    for (size_t i = 3; i + 2 < w.size(); ++i)
+        if ((w[i] == "r" || w[i] == "red" || w[i] == "rf") && (w[i + 1] == "g" || w[i + 1] == "green" || w[i + 1] == "gf") && (w[i + 2] == "b" || w[i + 2] == "blue" || w[i + 2] == "bf")) return i;
+    return 0;
+}
+// pts: a file from a laser scanner. It has the intensity before the color.
+void readText(In& in, Sink& s, LoadInfo& info, bool pts) {
     std::string l;
     // Look at the first lines to find the meaning of the columns after x, y and z.
     std::vector<std::string> head;
     std::vector<std::vector<double>> rows;
     bool colmap = false;
+    size_t red = 0;
     while (rows.size() < 200 && head.size() < 1000 && in.line(l)) {
         head.push_back(l);
         if (l.find("3D point list") != std::string::npos) colmap = true;
@@ -340,6 +366,7 @@ void readText(In& in, Sink& s, LoadInfo& info) {
         const char* p = l.data();
         for (double d; v.size() < 12 && number(p, l.data() + l.size(), d);) v.push_back(d);
         if (v.size() >= 3) rows.push_back(v);
+        else if (rows.empty() && !red) red = redColumn(l);
     }
     if (rows.empty()) throw Error("The file has no lines with x, y and z.");
     size_t first = 0, color = 0;
@@ -365,8 +392,13 @@ void readText(In& in, Sink& s, LoadInfo& info) {
             }
             return normal ? 0 : whole && most > 1 ? 1 : small && !whole ? 2 : 0;
         };
-        for (size_t c : {size_t(3), size_t(4), size_t(6)})    // "x y z rgb", "x y z intensity rgb", "x y z normal rgb"
-            if (!color && n >= c + 3) if (const int k = test(c)) { color = c; scale = k == 2 ? 255 : 1; }
+        // "x y z rgb", "x y z intensity rgb", "x y z normal rgb". With 7 numbers, the intensity can be before or after the color.
+        const bool later = pts && n == 7;
+        bool direction = n >= 9;   // Columns 4 to 6 contain a direction with the length 1. Then the color is after it.
+        if (direction) for (const auto& r : rows) direction &= std::fabs(r[3] * r[3] + r[4] * r[4] + r[5] * r[5] - 1) < 0.02;
+        if (direction && !red) red = 6;
+        for (size_t c : {red, size_t(later ? 4 : 3), size_t(later ? 3 : 4), size_t(6)})
+            if (c && !color && n >= c + 3) if (const int k = test(c)) { color = c; scale = k == 2 ? 255 : 1; }
     }
     const size_t need = std::max(first + 3, color ? color + 3 : 0);
     double v[12];
@@ -544,7 +576,7 @@ LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
                 readColmap(in, s, i);
             } else if (e == "usda" || e == "usd" || e == "usdc" || e == "usdz") readUsd(in, s, i, e);
             else if (e == "sfm" || e == "json") readSfm(in, s, i);
-            else if (e == "xyz" || e == "pts" || e == "asc" || e == "csv" || e == "txt") readText(in, s, i);
+            else if (e == "xyz" || e == "pts" || e == "asc" || e == "csv" || e == "txt") readText(in, s, i, e == "pts");
             else throw Error("OccuCAD cannot read ." + e + " files.");
         }
     } catch (const std::bad_alloc&) {
