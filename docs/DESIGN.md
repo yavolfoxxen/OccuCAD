@@ -161,6 +161,14 @@ A thread cuts a groove from the solid. The groove is less wide than the pitch, b
 
 The core does not add a distance between a bolt and its nut. The user makes the cylinder smaller or the hole larger.
 
+## Gears
+
+`core/src/gear.cpp` has our own calculation. The idea and the default values of FreeCAD helped, but its code uses a straight line below the base circle. For a gear with less than 17 teeth, the tip of the other gear then goes into this line.
+
+Our external gear has the shape that the standard rack (ISO 53) cuts. The corner of the rack makes the curve at the root of the tooth, and also the undercut of a small gear. The side of the tooth is an involute through 9 points. In our test, two gears turn with an overlap of less than 0.001 mm, also with 6 teeth.
+
+The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, they touch the root of the gear inside. FreeCAD uses the same value.
+
 ## Colors in STEP files
 
 `colorStep` in `kernel.cpp` adds the colors as text at the end of the file, after OpenCASCADE wrote it. The color module of OpenCASCADE (`TKXCAF`) needs its viewer libraries, and they make the app larger. The module read the file correctly in a test on the PC.
