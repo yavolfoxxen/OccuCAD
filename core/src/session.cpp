@@ -1148,6 +1148,12 @@ TopoDS_Shape readPart(const std::string& path) {
 }
 void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = {doc_, view_}; ++newest_; changed_ = std::chrono::steady_clock::now(); } cv_.notify_one(); }
 std::shared_ptr<const Result> Session::result() { std::lock_guard<std::mutex> l(m_); return result_; }
+// Waits only a short time, because the picture of the headset stops during this time.
+std::shared_ptr<const Result> Session::waitShort(double seconds) {
+    std::unique_lock<std::mutex> l(m_);
+    if (!done_.wait_for(l, std::chrono::duration<double>(seconds), [&] { return !job_ && result_->serial == newest_; })) bad("The app calculates the solid. Try again when it is ready");
+    return result_;
+}
 double Session::calculating() {
     std::lock_guard<std::mutex> l(m_); if (!job_ && result_->serial == newest_) return 0;
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - changed_).count();
@@ -1460,11 +1466,11 @@ json Session::dispatch(const json& c) {
     if (cmd == "export" || cmd == "export_stl" || cmd == "export_step" || cmd == "export_3mf") {
         const std::string path = text(c, "path"), format = cmd == "export" ? extensionOf(path) : cmd.substr(7);
         if (format == "dxf" && num(c, "face")) {   // The outline and the holes of a flat face
-            auto r = wait(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
+            auto r = waitShort(5); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
             writeDxf(faceDrawing(it->second.shape, num(c, "face")), path); return json::object();
         }
         if (format == "dxf") { auto* f = doc_.find(num(c, "sketch", active_)); if (!f || !f->sketch) bad("Select a sketch. A DXF file contains one sketch"); writeDxf(*f->sketch, path); return json::object(); }
-        auto r = wait(); Named v; int b = num(c, "body");
+        auto r = waitShort(5); Named v; int b = num(c, "body");
         absorb(); Colors colors; bool turn = false; std::vector<int> ids;
         for (auto& [id, x] : r->bodies) if (!b || b == id) {
             const json k = doc_.solids.value(std::to_string(id), json::object()); std::string name = text(k, "name"); if (name.empty()) name = "Body" + std::to_string(id);
@@ -1957,7 +1963,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "extend") { if (!s.extend(num(c, "geo"), pt(c.at("point")))) bad("There is no curve in this direction, or this curve cannot be longer"); }
     else if (op == "offset") { auto r = s.offset(ints(c, "ids"), value(c, "distance", v), text(c, "distance"), &wish); if (r.empty()) bad("The offset does not work with these curves. Use a smaller distance"); out["ids"] = r; }
     else if (op == "project") {
-        auto r = result(); if (!r->planes.count(active_)) r = wait();   // The sketch is new.
+        auto r = result(); if (!r->planes.count(active_)) r = waitShort(2);   // The sketch is new.
         auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
         // The calculation of the sketch uses the solid before the sketch. Thus find the edge there.
         auto at = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; }); if (at == r->steps.end()) bad("The solid is not ready. Try again");

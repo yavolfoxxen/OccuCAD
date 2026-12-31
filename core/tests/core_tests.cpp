@@ -655,7 +655,9 @@ static void stops() {   // A new command, a time limit and a memory limit stop a
     auto now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
     {
         Session s; fill(s); const double t0 = now(); while (s.calculating() > 0 && now() - t0 < 0.5) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        CHECK(s.calculating() > 0.4); const double t = now(); ok(s, {{"cmd", "undo"}}); auto r = s.wait();
+        CHECK(s.calculating() > 0.4);
+        { const double t = now(); json e = s.exec({{"cmd", "export"}, {"path", "stop.step"}}); CHECK(now() - t < 6); if (e["ok"] == false) CHECK(e["error"].get<std::string>().find("Try again") != std::string::npos); }   // An export does not stop the picture for a long time.
+        const double t = now(); ok(s, {{"cmd", "undo"}}); auto r = s.wait();
         std::printf("  stop after %.2f s\n", now() - t); CHECK(now() - t < 3); CHECK(r->errors.empty()); CHECK(r->bodies.size() == 2); CHECK(s.calculating() == 0);
     }
     for (bool memory : {false, true}) {
