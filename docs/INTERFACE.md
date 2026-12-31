@@ -189,7 +189,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 |---|---|
 | `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see "Up to a face"). For the second direction: `length2`, `through2`, `to_body2` and `to_face2` (see "Two directions"). |
 | `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed`, `angle2` (optional: an angle in the opposite direction; the two angles together are 360 or less) |
-| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse` or `thread`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. |
+| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, `path` (a second sketch). There is an error if the path turns too tightly for the shape. |
 | `loft` | `sketch`, `sketch2` |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
@@ -284,6 +284,17 @@ The state gives the body that the core selected in `body`.
 A cut that removes no material shows an error.
 
 **Up to a face.** `to_face` is the number of a flat face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`. `gap` is an `expr` for the distance that stays before the face, for example 0.2. A negative value goes into the face.
+
+**Nuts and inserts.** A `hole` can have a pocket with six sides for a nut. All sizes are `expr` texts in mm, and "" removes a value:
+
+- `nut`: `end` or `start` of the hole. "" removes the pocket. If the hole goes `through`, `end` is the point where it leaves the solid.
+- `nut_width` (across the flat sides) and `nut_depth`: without them, the table of the `screw` gives the sizes. A hole without `screw` must have them.
+- `nut_gap`: the gap for the printer on each side. It is 0.2 if you do not give it.
+- `nut_angle`: one corner of the nut is in the direction X of the sketch. This angle in degrees turns it.
+- `nut_offset`: the distance between the end (or the start) and the pocket. The pocket is then inside the solid.
+- `nut_slot`: the length of a slot from the axis to the side, for example to push the nut in. It goes in the direction of `nut_angle`.
+
+A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hole is for a heat-set insert. `insert` is `long` (if you do not give it) or `short`. Without `length` and `through`, the hole is 1 mm deeper than the insert. `insert_diameter` replaces the diameter of the table. To change from `insert` to a different `fit`, also give `length` or `through`. The command `screw_sizes` gives `nut`, `nut_depth`, `insert`, `insert_outside`, `insert_short` and `insert_long` for each screw. A length of 0 means that the table has no such insert.
 
 **Two directions.** A pad or a pocket can have a second end on the other side of the sketch. Give one of these fields:
 

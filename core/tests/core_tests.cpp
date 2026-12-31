@@ -962,6 +962,41 @@ static void twoDirections() {   // A pad, a pocket and a revolve with a second s
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle2", ""}, {"angle", "90"}}); noErrors(s); CHECK(about(vol(s, f), M_PI * 750 / 4)); CHECK(version(s) < 5);
     }
 }
+static void nutsAndInserts() {   // Pockets for nuts, slots, and holes for heat-set inserts (#235)
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); CHECK(r->errors.count(f) && r->errors.at(f).find(text) != std::string::npos); };
+    auto plate = [](Session& s, json points) { const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}})["feature"]; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "10"}})["sketch"]; for (auto& p : points) ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", json::array({p})}}); ok(s, {{"cmd", "sketch.close"}}); return std::pair{b, k}; };
+    auto hexagon = [](double w) { return std::sqrt(3.0) / 2 * w * w; }; auto disk = [](double d) { return M_PI * d * d / 4; };
+    auto inside = [](Session& s, int b, double x, double y, double z) { BRepClass3d_SolidClassifier c(s.wait()->bodies.at(b).shape, gp_Pnt(x, y, z), 1e-6); return c.State() == TopAbs_IN; };
+    auto last = [](Session& s) { return s.state()["features"].back(); };
+    {
+        Session s; auto [b, k] = plate(s, {{0, 0}, {12, 0}}); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"screw", "M3"}, {"through", true}, {"nut", "end"}})["feature"]; noErrors(s);
+        CHECK(about(vol(s, b), 16000 - 2 * (disk(3.4) * 7.6 + hexagon(5.9) * 2.4))); CHECK(!inside(s, b, 2.8, 0, 1)); CHECK(inside(s, b, 2.8, 0, 3)); CHECK(inside(s, b, 0, 3.2, 1));   // A corner is in the direction X.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_angle", "90"}}); CHECK(!inside(s, b, 0, 3.2, 1)); CHECK(inside(s, b, 3.2, 0, 1));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"screw", "M4"}, {"nut_gap", "0"}}); noErrors(s); CHECK(about(vol(s, b), 16000 - 2 * (disk(4.5) * 6.8 + hexagon(7) * 3.2)));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "6"}}); noErrors(s); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "10"}});
+        // The pocket is inside the plate, and a slot goes to the side Y.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_offset", "2"}, {"nut_slot", "20"}}); noErrors(s); CHECK(inside(s, b, 0, 3.8, 1) && !inside(s, b, 0, 19, 3) && !inside(s, b, 0, 3.8, 5) && inside(s, b, 0, 3.8, 5.3)); CHECK(!inside(s, b, 3.4, 15, 3) && inside(s, b, 3.6, 15, 3));
+        const double r = 7 / std::sqrt(3.0); CHECK(about(vol(s, b), 16000 - 2 * (disk(4.5) * 6.8 + (20 * 7 + hexagon(7) / 2) * 3.2))); CHECK(r > 4);
+        { ok(s, {{"cmd", "save"}, {"path", "/tmp/nut.vrcad"}}); json j; std::ifstream("/tmp/nut.vrcad") >> j; CHECK(j["version"] == 5); Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/nut.vrcad"}}); noErrors(q); CHECK(about(vol(q, b), vol(s, b))); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_offset", "9"}}); error(s, f, "does not fit");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_slot", ""}, {"nut_offset", ""}, {"nut", "start"}}); noErrors(s); CHECK(!inside(s, b, 0, 3.8, 9)); CHECK(inside(s, b, 0, 3.8, 1));
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"head", "counterbore"}}, "not both");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut", ""}}); noErrors(s); CHECK(about(vol(s, b), 16000 - 2 * disk(4.5) * 10)); for (auto& [n, x] : last(s).items()) CHECK(n.rfind("nut", 0) != 0);
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut", "middle"}}, "start or at the end");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut", "end"}, {"nut_width", "4"}, {"nut_gap", "0"}}); error(s, f, "larger than the hole");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_width", "9"}, {"nut_depth", "4"}, {"diameter", "5"}, {"length", "8"}, {"through", false}}); noErrors(s); CHECK(about(vol(s, b), 16000 - 2 * (disk(5) * 4 + hexagon(9) * 4)));
+    }
+    {   // Heat-set inserts
+        Session s; auto [b, k] = plate(s, {{0, 0}}); refuse(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"diameter", "3"}, {"through", true}, {"nut", "end"}}, "missing");
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"screw", "M3"}, {"fit", "insert"}})["feature"]; noErrors(s); CHECK(about(vol(s, b), 16000 - disk(4) * 6.7));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"insert", "short"}}); noErrors(s); CHECK(about(vol(s, b), 16000 - disk(4) * 4));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"insert_diameter", "4.4"}, {"length", "5"}}); noErrors(s); CHECK(about(vol(s, b), 16000 - disk(4.4) * 5));
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"screw", "M2"}}, "no short insert"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"screw", "M5"}, {"insert", "long"}, {"insert_diameter", ""}, {"through", true}}); noErrors(s); CHECK(about(vol(s, b), 16000 - disk(6.4) * 10));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"fit", "normal"}}); noErrors(s); CHECK(about(vol(s, b), 16000 - disk(5.5) * 10)); CHECK(!last(s).contains("insert"));
+        auto z = ok(s, {{"cmd", "screw_sizes"}})["sizes"]; for (auto& q : z) { CHECK(q["nut"].get<double>() > q["coarse"].get<double>()); CHECK(q["insert_outside"].get<double>() > q["insert"].get<double>()); CHECK(q["insert_long"].get<double>() > q["insert_short"].get<double>()); }
+    }
+}
 static void thinShell() {   // The quick volume of this shell is 9% too small. "Measure" must give the correct one.
     Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {78.1, 0}, {0, 8.9626}}}}); ok(s, {{"cmd", "sketch.close"}});
     const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; const double full = M_PI * 78.1 * 8.9626 * 5; noErrors(s); CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - full) < 1);
@@ -2150,7 +2185,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},

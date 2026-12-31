@@ -23,3 +23,24 @@ Date of the last check: 2026-12-31. The table is `kScrews` in `core/src/session.
 The sizes come from pull request 102. We did not read the standards, because they are not free. We compared the values with each other: each hole is larger than the one before, and the depth of a countersink agrees with its two diameters.
 
 These sizes are for machined parts. A 3D printer usually makes holes smaller. If a screw does not fit, select the coarse clearance.
+
+## Nuts and heat-set inserts
+
+This table is for [issue 235](https://github.com/yavolfoxxen/OccuCAD/issues/235). The app uses it for `nut` and for `fit` = `insert`. All sizes are in millimetres.
+
+| Screw | Nut: width | Nut: height | Insert: hole | Insert: outer diameter | Insert: length, short | Insert: length, long |
+|---|---|---|---|---|---|---|
+| M2 | 4 | 1.6 | 3.2 | 3.6 | - | 3 |
+| M2.5 | 5 | 2 | 4 | 4.6 | - | 4 |
+| M3 | 5.5 | 2.4 | 4 | 4.6 | 3 | 5.7 |
+| M4 | 7 | 3.2 | 5.6 | 6.3 | 4 | 8.1 |
+| M5 | 8 | 4.7 | 6.4 | 7.1 | 5.8 | 9.5 |
+| M6 | 10 | 5.2 | 8 | 8.7 | 6.8 | 12.7 |
+| M8 | 13 | 6.8 | 9.7 | 10.2 | 6.8 | 12.7 |
+| M10 | 16 | 8.4 | 12 | 12.6 | - | 12.7 |
+
+- **Nut** is the largest width across the flat sides and the largest height in ISO 4032. [Wermac](https://wermac.org/bolts/dimensions_hex-nuts_across-flats-and-heights_din-iso.html) has these sizes. [Fasten.it](https://fasten.it/norms/norm/din_en_iso_4032) agrees, but gives 5 for the height of M6. A DIN 934 nut for M10 is 17 wide (general knowledge, not verified).
+- **Insert** is for the inserts of CNC Kitchen, from [a shop that sells them](https://kb-3d.com/store/inserts-fasteners-adhesives/927-cnckitchen-lead-cadmium-free-heat-set-inserts-multiple-sizes-metric.html). The page does not name the columns of the outer diameter and the length. We found their order from a [second page](https://qidi3d.com/blogs/guides/heat-set-inserts-3d-prints), which has the same sizes for M2 to M5. That page gives 0.1 mm more for the holes of M4 and M5.
+- The same shop also has an M3 insert with a length of 4 and a hole of 4.4. Other manufacturers have different sizes. Thus the user must be able to change each value.
+- **Depth of the hole for an insert:** the length of the insert and 1 mm more, from the second page.
+- **Gap for a nut:** a pocket with the exact width is too small for most printers. Propose 0.2 mm on each side. This value is our estimate, without a test.
