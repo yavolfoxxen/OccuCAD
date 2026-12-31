@@ -169,8 +169,11 @@ size_t Cloud::downsample(double cell, Task& t) {
     for (size_t i = 0; i < ids.size(); ++i) if (best[g.cell[i]] != ids[i]) out.push_back(ids[i]);
     const size_t n = out.size();
     change(std::move(out), kDeleted);
-    end();
+    // Keep the old spacing in the undo step. After Undo of "fewer points" the tools must use the original distance again.
+    open_.spacing_changed = true;
+    open_.old_spacing = spacing_;
     spacing_ = std::max(spacing_, cell);
+    end();
     t.at(1.f);
     return n;
 }

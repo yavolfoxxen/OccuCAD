@@ -279,7 +279,7 @@ void Cloud::change(std::vector<uint32_t> list, uint8_t bits) {
 void Cloud::begin() { ++depth_; }
 void Cloud::end() {
     if (depth_ == 0 || --depth_ > 0) return;
-    if (open_.flips.empty() && open_.moved.empty() && !open_.turned) return;
+    if (open_.flips.empty() && open_.moved.empty() && !open_.turned && !open_.spacing_changed) return;
     push(std::move(open_));
     open_ = {};
 }
@@ -322,6 +322,7 @@ void Cloud::swapStep(Step& s) {
         s.back = o;
         place(a);
     }
+    if (s.spacing_changed) std::swap(spacing_, s.old_spacing);
 }
 
 bool Cloud::undo() {
