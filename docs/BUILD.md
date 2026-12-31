@@ -53,7 +53,7 @@ It does not build the APK, and it cannot do a test in the headset. It runs `rand
 
 1. Run `EXTRA_TK=";TKDESTEP;TKDEIGES" scripts/build_occt.sh arm64`.
 2. Run `scripts/build_core.sh arm64`.
-3. Optional: run the ARM tests on a PC with `qemu-aarch64-static ../build/core-arm64/core_tests`.
+3. Optional: run the ARM tests on a PC with `scripts/test_arm.sh`. It uses the package `qemu-user-static`, and runs some tests at the same time.
 4. Set `ANDROID_NDK`. Then run `app/voice/build.sh arm64` for the voice library.
 5. Run `cloud/build.sh arm64` for the point cloud library.
 6. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.

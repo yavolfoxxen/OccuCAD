@@ -110,7 +110,24 @@ TopoDS_Shape profileOf(const json& p, const Sketch& s, const gp_Ax3& a, json* no
 const std::set<std::string> kPattern = {"mirror", "polar", "linear", "path_pattern"};
 const std::set<std::string> kAreas = {"pad", "pocket", "revolve", "groove", "helix", "sweep"};
 // The fields that contain the id of an earlier feature
-const char* const kUses[] = {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "to_body2", "face_body", "edge_body", "corner_body", "plane_body", "axis_body", "follows"};
+const char* const kUses[] = {
+    "sketch",
+    "path",
+    "sketch2",
+    "source",
+    "body",
+    "body2",
+    "cap",
+    "plane_sketch",
+    "to_body",
+    "to_body2",
+    "face_body",
+    "edge_body",
+    "corner_body",
+    "plane_body",
+    "axis_body",
+    "follows",
+};
 // All features that this feature uses. One feature can be in the list two times.
 static std::vector<int> usesOf(const json& p) {
     std::vector<int> out; for (auto* k : kUses) if (int i = num(p, k)) out.push_back(i);
@@ -1853,9 +1870,61 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "path_pattern") want({"path", "count"});
     if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole" && f.type != "helix") for (auto* k : it->second) want({k});
 }
+// The fields that a command cannot write directly. One name on each line prevents git conflicts.
+static const std::set<std::string> kOwn = {
+    "cmd",
+    "type",
+    "feature",
+    "live",
+    "name",
+    "edges",
+    "edge_sigs",
+    "frame",
+    "cap",
+    "cap_end",
+    "to_sig",
+    "to_face",
+    "to_body",
+    "to_sig2",
+    "to_face2",
+    "to_body2",
+    "faces",
+    "face_sigs",
+    "face_sig",
+    "face_body",
+    "edge_sig",
+    "neutral_face",
+    "neutral_sig",
+    "edge_body",
+    "corners",
+    "corner_body",
+    "points",
+    "start",
+    "now",
+    "auto_body",
+    "areas",
+    "plane_face",
+    "plane_body",
+    "plane_sig",
+    "axis_face",
+    "axis_edge",
+    "axis_body",
+    "axis_sig",
+    "axis_is_face",
+    "pairs",
+    "own_sigs",
+    "to_sigs",
+    "own_faces",
+    "to_faces",
+    "flips",
+    "home",
+    "follows",
+    "turn",
+    "over",
+};
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
-        for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "to_sig2" && k != "to_face2" && k != "to_body2" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "edge_sig" && k != "neutral_face" && k != "neutral_sig" && k != "edge_body" && k != "corners" && k != "corner_body" && k != "points" && k != "start" && k != "now" && k != "auto_body" && k != "areas" && k != "plane_face" && k != "plane_body" && k != "plane_sig" && k != "axis_face" && k != "axis_edge" && k != "axis_body" && k != "axis_sig" && k != "axis_is_face" && k != "pairs" && k != "own_sigs" && k != "to_sigs" && k != "own_faces" && k != "to_faces" && k != "flips" && k != "home" && k != "follows" && k != "turn" && k != "over") f.p[k] = x;
+        for (auto& [k, x] : c.items()) if (!kOwn.count(k)) f.p[k] = x;
         if (c.contains("sources")) {   // One source uses the older form, which older apps can read.
             std::vector<int> l = ints(c, "sources"); std::sort(l.begin(), l.end()); l.erase(std::unique(l.begin(), l.end()), l.end());
             f.p.erase("sources"); f.p["source"] = l.size() == 1 ? l[0] : 0; if (l.size() > 1) f.p["sources"] = l;
