@@ -11,11 +11,12 @@ double dot(V2 a, V2 b) { return a.x * b.x + a.y * b.y; }
 double len(V2 a) { return std::hypot(a.x, a.y); }
 }
 SplineCurve::SplineCurve(const Geometry& g) : t{0}, p(g.pts) {
-    const size_t n = p.size(); if (n < 2) return;
+    const size_t n = p.size(); if (n < 2) { t.clear(); return; }
     std::vector<double> h(n - 1); std::vector<V2> s(n - 1);
     for (size_t i = 0; i + 1 < n; ++i) {
         h[i] = len(p[i + 1] - p[i]) * (i < g.pace.size() ? g.pace[i] : 1);
-        if (!(h[i] > 1e-9)) return;
+        // Two points at almost the same position make the curve invalid. Clear so ok() is false and methods stay safe.
+        if (!(h[i] > 1e-9)) { t.clear(); return; }
         s[i] = 1 / h[i] * (p[i + 1] - p[i]); t.push_back(t.back() + h[i]);
     }
     // An end without a direction uses the polynomial through the last 4 points. OpenCASCADE uses the same rule.
@@ -40,27 +41,32 @@ SplineCurve::SplineCurve(const Geometry& g) : t{0}, p(g.pts) {
     m = std::move(d);
 }
 size_t SplineCurve::part(double& u) const {
+    if (!ok()) { u = 0; return 0; }
     size_t i = std::upper_bound(t.begin(), t.end(), u) - t.begin();
     i = std::clamp<size_t>(i, 1, t.size() - 1) - 1; u -= t[i]; return i;
 }
 V2 SplineCurve::at(double u) const {
+    if (!ok()) return p.empty() ? V2{} : p[0];
     if (u < 0) return p[0] + u * m[0];
     if (u > end()) return p.back() + (u - end()) * m.back();
     size_t i = part(u); double h = t[i + 1] - t[i], x = u / h, y = 1 - x;
     return y * y * (1 + 2 * x) * p[i] + x * x * (3 - 2 * x) * p[i + 1] + h * x * y * y * m[i] - h * x * x * y * m[i + 1];
 }
 V2 SplineCurve::d1(double u) const {
+    if (!ok()) return {};
     if (u <= 0) return m[0];
     if (u >= end()) return m.back();
     size_t i = part(u); double h = t[i + 1] - t[i], x = u / h;
     return 6 * x * (1 - x) / h * (p[i + 1] - p[i]) + (1 - x) * (1 - 3 * x) * m[i] + x * (3 * x - 2) * m[i + 1];
 }
 std::vector<double> SplineCurve::steps(int n) const {
+    if (!ok()) return {0};
     std::vector<double> r{0};
     for (size_t i = 0; i + 1 < t.size(); ++i) for (int k = 1; k <= n; ++k) r.push_back(k == n ? t[i + 1] : t[i] + (t[i + 1] - t[i]) * k / n);
     return r;
 }
 double SplineCurve::nearest(V2 q, bool beyond, int n) const {
+    if (!ok()) return 0;
     auto f = [&](double u) { return dot(at(u) - q, d1(u)); };   // The slope of the distance. It is zero at the nearest point.
     double best = 0, low = 1e300;
     auto test = [&](double u) { if (double e = len(at(u) - q); e < low) { low = e; best = u; } };
@@ -80,6 +86,7 @@ double SplineCurve::nearest(V2 q, bool beyond, int n) const {
     return best;
 }
 double SplineCurve::nearestFrom(V2 q, double u) const {
+    if (!ok()) return 0;
     for (int i = 0; i < 12; ++i) {
         V2 r = at(u) - q, d = d1(u), c{0, 0};
         if (u > 0 && u < end()) {
@@ -93,6 +100,7 @@ double SplineCurve::nearestFrom(V2 q, double u) const {
 }
 Geometry splinePart(const Geometry& g, double u0, double u1, int& from, int& to) {
     const SplineCurve c(g); Geometry r = g; const int n = (int)g.pts.size(); const double near = 1e-5;
+    if (!c.ok()) { from = 0; to = -1; return r; }
     r.pts = {c.at(u0)}; r.pace.clear(); std::vector<double> u{u0};
     from = n; to = -1;
     auto keep = [&](int i) { from = std::min(from, i); to = std::max(to, i); };
