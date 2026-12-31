@@ -474,7 +474,7 @@ json Session::exec(const json& c) {
             return {{"ok", true}};
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
-        if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
+        if (cmd == "group.end") { if (dragging_) submit(); group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
         static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
@@ -483,7 +483,7 @@ json Session::exec(const json& c) {
         std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") : "";
         if (group_ ? !groupUsed_ : (key.empty() || key != liveKey_)) { undo_.push_back({std::move(*before), active, key}); if (undo_.size() > 200) undo_.erase(undo_.begin()); }
         liveKey_ = key; groupUsed_ = true; redo_.clear();
-        // During a drag the solids wait. The next command, for example sketch.close, updates them.
+        // During a drag the solids wait. group.end or the next command, for example sketch.close, updates them.
         dragging_ = cmd == "sketch.drag" && flag(c, "live");
         if (!dragging_ && cmd != "feature.rename" && cmd != "sketch.open") submit();
         r["ok"] = true;
