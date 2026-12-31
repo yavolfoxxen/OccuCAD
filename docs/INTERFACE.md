@@ -157,9 +157,9 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers), `radius` |
 | `shell` | `body`, `faces`, `thickness` |
-| `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane) |
-| `polar` | `source`, `axis` ("X", "Y", "Z"), `count`, `angle` |
-| `linear` | `source`, `axis`, `count`, `step` |
+| `mirror` | `source` (feature id, or 0 for the full body), `plane`, `plane_sketch` (a sketch that gives the plane), or `plane_face` (flat face number, optional `plane_body`) |
+| `polar` | `source`, `axis` ("X", "Y", "Z") or `axis_face` (round face) / `axis_edge` (round edge) with optional `axis_body`, `count`, `angle` |
+| `linear` | `source`, `axis` or `axis_edge` (straight edge) with optional `axis_body`, `count`, `step` |
 
 All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
