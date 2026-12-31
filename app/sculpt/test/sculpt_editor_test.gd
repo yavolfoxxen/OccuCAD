@@ -108,6 +108,21 @@ func brushes() -> void:
 	var ball := BALL * 64000.0
 	near(clay_volume(), ball, 0.01, "the ball")
 	check(ui.clay.radius * ui.clay._mm() > 1.0 and ui.clay.radius * ui.clay._mm() < 40.0, "the brush is smaller than the ball: %f mm" % (ui.clay.radius * ui.clay._mm()))
+	var got: Array = []
+	var take := func(c: String, r: Dictionary) -> void:
+		if c == "mesh":
+			got.append(r)
+	ui.clay.node.connect("finished", take)
+	ui.clay.node.call("exec", {"cmd": "mesh", "most": 2000})
+	ready()
+	ui.clay.node.disconnect("finished", take)
+	var v6 := 0.0
+	var pts: PackedVector3Array = got[0]["points"]
+	var c3: PackedInt32Array = got[0]["corners"]
+	for i in range(0, c3.size(), 3):
+		v6 += pts[c3[i]].dot(pts[c3[i + 1]].cross(pts[c3[i + 2]])) / 6.0
+	near(v6, ball, 0.03, "the mesh with few triangles")
+	check(c3.size() <= 6000 and got[0]["sizes"].size() * 3 == c3.size(), "number of triangles: %d" % (c3.size() / 3))
 	await shot("sculpt_start")
 	drag(Vector3(-15, 0, 42), Vector3(15, 0, 42), 30)
 	var v := clay_volume()
