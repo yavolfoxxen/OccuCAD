@@ -223,9 +223,11 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 			if t == "angle":
 				txt += "\u00b0"
 			elif t == "radius":
-				txt = "R " + txt
+				txt = "R " + (U.length(val) if U.inches else txt)
 			elif t == "diameter":
-				txt = "Dia " + txt
+				txt = "Dia " + (U.length(val) if U.inches else txt)
+			elif U.inches:
+				txt = U.length(val)
 			if e != "" and not e.is_valid_float():
 				txt += "  (%s)" % e
 			_label(used, at, txt, w, c)

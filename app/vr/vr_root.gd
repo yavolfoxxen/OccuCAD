@@ -106,6 +106,8 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	part.load_bodies(state.get("bodies", []))
 	var c := ConfigFile.new()
 	var first := c.load(SETTINGS) != OK
+	U.inches = bool(c.get_value("units", "inches", false))
+	help.inches = U.inches
 	if not simulated:
 		if c.get_value("hand", "left", false):
 			_swap()
@@ -341,12 +343,17 @@ func _make_variable() -> void:
 	var i := 1
 	while used.has("%s_%d" % [m[0], i]):
 		i += 1
-	_ask_new_name("%s_%d" % [m[0], i], U.num(m[1], 6))
+	var shown := U.num(m[1], 6)
+	if U.inches and m[0] != "angle":
+		shown = U.length(float(m[1]))
+	_ask_new_name("%s_%d" % [m[0], i], shown, U.num(m[1], 6))
 
-func _ask_new_name(name_: String, value: String) -> void:
-	ask("Name for the value %s" % value, name_, func(n: String) -> void:
+func _ask_new_name(name_: String, shown: String, value: String = "") -> void:
+	if value == "":
+		value = shown
+	ask("Name for the value %s" % shown, name_, func(n: String) -> void:
 		if state.get("variables", []).any(func(v: Dictionary) -> bool: return v["name"] == n):
-			_ask_new_name(n, value)
+			_ask_new_name(n, shown, value)
 			toast("The name %s is in use. Type a different name." % n, true)
 		elif exec({"cmd": "var.set", "name": n, "expr": value}).get("ok", false):
 			toast("%s = %s" % [n, value]), "", Callable(), true)
@@ -459,6 +466,14 @@ func _on_help(id: String) -> void:
 		"swap":
 			_swap()
 			help.show_page()
+		"units":
+			U.inches = not U.inches
+			help.inches = U.inches
+			_save_settings()
+			for s: Dictionary in part.sel:
+				s.erase("facts")
+			sketch._dirty = true
+			help.show_page()
 		_:
 			if id.begins_with("file:"):
 				help.go(id.substr(5))
@@ -474,6 +489,7 @@ func _save_settings() -> void:
 		return
 	var c := ConfigFile.new()
 	c.set_value("hand", "left", main == left)
+	c.set_value("units", "inches", U.inches)
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
@@ -488,6 +504,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var n: String = v["name"]
 				var e := str(v["expr"])
 				var val := U.num(float(v["value"]))
+				if U.inches and not U.has_name(e):
+					val = U.length_num(float(v["value"]))
 				rows.append([{"id": "name:" + n, "text": n, "w": 0.4}, {"id": "value:" + n, "text": e if e == val else "%s = %s" % [e, val], "w": 0.42},
 					{"id": "drop:" + n, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
 			foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
@@ -636,7 +654,9 @@ static func _feature_sizes(f: Dictionary) -> Array:
 
 ## A pad or a pocket that stops at a face has no length.
 static func _size_text(f: Dictionary, k: String) -> String:
-	return "Up to a face" if k == "length" and f.get("to_face", false) else str(f[k])
+	if k == "length" and f.get("to_face", false):
+		return "Up to a face"
+	return str(f[k]) if k in ["angle", "count"] else U.size_text(str(f[k]))
 
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):

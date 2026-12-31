@@ -753,7 +753,7 @@ func next() -> void:
 func _use_spoken() -> void:
 	if spoken == "" or placed.size() != 1:
 		return
-	var e := spoken
+	var e := U.pad_input(spoken, "mm")   # A spoken number without a unit uses the selected unit.
 	var a: Vector2 = placed[0]["p"]
 	if tool == "circle":
 		spoken = ""

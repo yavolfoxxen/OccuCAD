@@ -23,6 +23,9 @@ static void expressions() {
     std::map<std::string, double> v{{"w", 10}}, o; double x; std::string e;
     CHECK(evalExpr("w/2 + 3 mm", v, x, e)); NEAR(x, 8, 1e-12);
     CHECK(evalExpr("-2^2 + 1 in", v, x, e)); NEAR(x, 21.4, 1e-12);
+    CHECK(evalExpr("2 in", v, x, e)); NEAR(x, 50.8, 1e-12);
+    CHECK(evalExpr("-2.5 in", v, x, e)); NEAR(x, -63.5, 1e-12);
+    CHECK(evalExpr("(1/2) * 1 in", v, x, e)); NEAR(x, 12.7, 1e-12);   // The interface writes this for a calculation in inches.
     CHECK(evalExpr("2*(1+3)*sin(30)", v, x, e)); NEAR(x, 4, 1e-12);
     CHECK(!evalExpr("", v, x, e)); CHECK(!evalExpr("1/0", v, x, e)); CHECK(!evalExpr("q", v, x, e)); CHECK(!evalExpr("1..2", v, x, e)); CHECK(!evalExpr("(1", v, x, e)); CHECK(!evalExpr("3 4", v, x, e));
     CHECK(!evalExpr(std::string(100000, '('), v, x, e)); CHECK(!evalExpr(std::string(100000, '-'), v, x, e));
