@@ -4,7 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- New in the core: "Gear" makes an external or an internal gear from the module and the number of teeth (`gear`, #248). The interface for it comes later. An older app cannot open a part that has it.
+- "Gear" makes an external or an internal gear from the module and the number of teeth. The table shows the pitch diameter, and adds a second gear that fits (#248). An older app cannot open a part that has it.
 - "Trim" can remove a part of an ellipse (#244).
 - "Point pattern" copies features to each point and each circle center of a sketch (#243). An older app cannot open a part that has it.
 - Correction: "Tangent" between a line and an arc or a spline showed an error if their ends were connected. You can now also select the two curves, and the app uses the common end.
