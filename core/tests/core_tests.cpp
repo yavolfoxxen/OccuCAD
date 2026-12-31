@@ -1017,6 +1017,47 @@ static void damaged() {
     }
     std::printf("  %zu places, %d files opened\n", places.size(), opened); std::remove(path.c_str());
 }
+// Numbers that are too large, and lists that are too short, in a file or in a command (#71)
+static void limits() {
+    const std::string path = "/tmp/limits.vrcad"; Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"angle", "30"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"];
+    int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}, {"at", {50, 0, 0}}})["feature"];
+    int q = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["sketch"]; (void)q; ok(s, {{"cmd", "sketch.close"}}); s.wait(); s.state(); noErrors(s); ok(s, {{"cmd", "save"}, {"path", path}});
+    json good; { std::ifstream f(path); good = json::parse(f); } const double v = vol(s); int frames = 0;
+    auto refused = [&](const std::string& at, const json& x) { json j = good; j[json::json_pointer(at)] = x; { std::ofstream f(path); f << j.dump(); } err(s, {{"cmd", "load"}, {"path", path}}); NEAR(vol(s), v, 1e-9); };
+    for (size_t i = 0; i < good["features"].size(); ++i) for (auto* f : {"frame", "start"}) if (good["features"][i]["p"].contains(f)) for (auto* a : {"o", "n", "x"}) { ++frames; const std::string at = "/features/" + std::to_string(i) + "/p/" + f + "/" + a; refused(at, json::array()); refused(at, {0, 1e300, 0}); }
+    CHECK(frames > 0); refused("/features/0/sketch/geos/0/v/0", 1e300);
+    for (auto* x : {"1000000000", "1000001", "9999999*9999999"}) err(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", x}});
+    ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "1000000"}}); auto r = s.wait(); CHECK(r->errors.empty() && r->bodies.at(p).mesh->tri.size() < 30000); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "5"}});
+    ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"at", {1e300, 0, 0}}}); CHECK(s.wait()->errors.count(b)); std::remove(path.c_str());
+}
+// The solver can find a correct position that is very far away. A pull must not go there (#160).
+static void farPull() {
+    unsigned seed = 7; auto U = [&](int a, int b) { seed = seed * 1103515245u + 12345u; return a + (int)((seed >> 8) % (unsigned)(b - a + 1)); };
+    auto largest = [](Session& s, int k) { double m = 0; for (auto& g : sk(s, k)["geos"]) for (auto& x : g) if (x.is_array()) for (auto& q : x.flatten()) if (q.is_number()) m = std::max(m, std::fabs(q.get<double>())); return m; };
+    for (int i = 0; i < 400; ++i) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const bool first = i == 0; const int x = U(-30, 30), y = U(-30, 30), a = first ? 1 : U(0, 3), g = first ? 1 : U(0, 3), pos = first ? 2 : U(1, 2);
+        json p = first ? json{{0, -18}, {-19, 0}} : json{{x, y}, {x - U(5, 40), y + U(5, 40)}}, to = first ? json{5, -25} : json{U(-60, 60), U(-60, 60)}; json r = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", p}})["ids"];
+        ok(s, {{"cmd", "sketch.fillet"}, {"a", r[a]}, {"b", r[(a + 3) % 4]}, {"radius", first ? "2.08" : std::to_string(U(5, 40) / 10.0)}});
+        s.exec({{"cmd", "sketch.drag"}, {"geo", r[g]}, {"pos", pos}, {"to", to}, {"live", true}}); CHECK(largest(s, k) < 1000);
+    }
+}
+// The link to a scan (#129), and a group that is cancelled (#155)
+static void scanAndCancel() {
+    const std::string path = "/tmp/scan.vrcad"; const double x = 2634567.123456789, y = 0.1 + 0.2; Session s; CHECK(s.state()["scan"] == json::object());
+    ok(s, {{"cmd", "scan.set"}, {"file", "my scan.laz"}, {"unit", "m"}, {"origin", {x, y, -3}}}); auto same = [&](Session& t) { json q = t.state()["scan"]; return q["file"] == "my scan.laz" && q["unit"] == "m" && q["origin"][0].get<double>() == x && q["origin"][1].get<double>() == y && q["origin"][2] == -3; }; CHECK(same(s));
+    ok(s, {{"cmd", "save"}, {"path", path}}); Session z; ok(z, {{"cmd", "load"}, {"path", path}}); CHECK(same(z)); ok(z, {{"cmd", "new"}}); CHECK(z.state()["scan"].empty());
+    for (json c : {json{{"file", "a/b.ply"}}, json{{"file", "..\\b.ply"}}, json{{"file", ".."}}, json{{"file", "b.ply"}, {"origin", {1, 2}}}, json{{"file", "b.ply"}, {"origin", {1, 2, "x"}}}}) { c["cmd"] = "scan.set"; err(s, c); } CHECK(same(s));
+    ok(s, {{"cmd", "scan.set"}, {"file", ""}}); CHECK(s.state()["scan"].empty()); ok(s, {{"cmd", "undo"}}); CHECK(same(s)); std::remove(path.c_str());
+    Session g; auto box = [&](int at) { return (int)ok(g, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}, {"at", {at, 0, 0}}})["feature"]; }; int a = box(0); box(50); ok(g, {{"cmd", "undo"}}); NEAR(vol(g, a), 1000, 1e-6);
+    for (int n : {0, 1, 3}) {
+        ok(g, {{"cmd", "group.begin"}}); for (int i = 0; i < n; ++i) { ok(g, {{"cmd", "feature.edit"}, {"feature", a}, {"z", std::to_string(20 + i)}, {"live", true}}); NEAR(vol(g, a), 2000 + 100 * i, 1e-6); }
+        ok(g, {{"cmd", "group.cancel"}}); NEAR(vol(g, a), 1000, 1e-6); CHECK(g.state()["can_redo"] == true); err(g, {{"cmd", "group.cancel"}});
+    }
+    ok(g, {{"cmd", "redo"}}); CHECK(g.wait()->bodies.size() == 2); NEAR(vol(g, a), 1000, 1e-6); ok(g, {{"cmd", "undo"}}); ok(g, {{"cmd", "undo"}}); CHECK(g.wait()->bodies.empty()); CHECK(g.state()["can_undo"] == false);
+    ok(g, {{"cmd", "redo"}}); int k = ok(g, {{"cmd", "sketch.begin"}})["sketch"]; ok(g, {{"cmd", "group.begin"}}); ok(g, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); ok(g, {{"cmd", "sketch.close"}}); ok(g, {{"cmd", "group.cancel"}});
+    CHECK(g.state()["active_sketch"] == k && sk(g, k)["geos"].empty());
+}
 // Lines that go to a point and back again have an area of zero. This stopped the app.
 static void noArea() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const double e = 7.62939453e-6, h = e / 2;
@@ -1318,6 +1359,9 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},
+        {"limits", limits},
+        {"scan and cancel", scanAndCancel},
+        {"far pull", farPull},
         {"large changes", largeChanges},
         {"no area", noArea},
         {"tight sweeps", tightSweeps},

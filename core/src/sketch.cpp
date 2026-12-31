@@ -295,16 +295,46 @@ static Geometry between(const Geometry& a, const Geometry& b, double t) {
 // sketches. During a drag, the constraints do not change. Thus the result of the sparse method must agree with the last
 // result of the dense method. If it does not, the dense method does the work again.
 static thread_local int tQuick = 0;
-SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const SolveResult* last, const std::vector<EdgeMove>* moves) {
-    if (drag && last && last->ok && last->conflicting.empty()) {
+// One step of a drag
+SolveResult Sketch::dragOnce(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last) {
+    if (last && last->ok && last->conflicting.empty()) {
         constexpr int kQuick = 60;
         const Sketch start = *this;
-        tQuick = kQuick; SolveResult r; try { r = solveOnce(vars, drag, target); } catch (...) { tQuick = 0; throw; } tQuick = 0;
+        tQuick = kQuick; SolveResult r; try { r = solveOnce(vars, &drag, target); } catch (...) { tQuick = 0; throw; } tQuick = 0;
         auto sorted = [](std::vector<int> v) { std::sort(v.begin(), v.end()); return v; };
         if (r.conflicting.empty() && sorted(r.redundant) == sorted(last->redundant)) { r.freeGeos = last->freeGeos; return r; }
         *this = start;
     }
-    if (drag) return solveOnce(vars, drag, target);
+    return solveOnce(vars, &drag, target);
+}
+// The solver can find a position that is correct but very far away. Then go to the target in small steps, and stop before such a position.
+SolveResult Sketch::dragTo(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last) {
+    const Sketch start = *this; const Geometry* g = start.geo(drag.geo);
+    SolveResult r = dragOnce(vars, drag, target, last); if (!r.ok || !g) return r;
+    V2 hand = g->at(drag.pos == Edge ? (int)Start : drag.pos);   // The start of the movement
+    if (drag.pos == Edge && g->type == Geo::Line) {
+        V2 a = g->at(Start), b = g->at(End); double x = b.x - a.x, y = b.y - a.y, u = std::clamp(((target.x - a.x) * x + (target.y - a.y) * y) / std::max(1e-12, x * x + y * y), 0.0, 1.0); hand = {a.x + u * x, a.y + u * y};
+    } else if (drag.pos == Edge && (g->type == Geo::Circle || g->type == Geo::Arc)) { V2 c = g->at(Center); double d = std::max(1e-12, dist(c, target)); hand = {c.x + (target.x - c.x) / d * g->v[2], c.y + (target.y - c.y) / d * g->v[2]}; }
+    double size = 0; for (auto& q : start.geos) for (int e : {Start, End}) size = std::max(size, dist(q.at(e), hand));
+    auto jumps = [&](const Sketch& a, V2 from, V2 to) {
+        const double limit = 10 * (dist(from, to) + size) + 1;
+        for (size_t i = 0; i < a.geos.size() && i < geos.size(); ++i) for (int e : {Start, End}) if (!(dist(a.geos[i].at(e), geos[i].at(e)) <= limit)) return true;
+        return false;
+    };
+    if (!jumps(start, hand, target)) return r;
+    for (int n : {8, 64}) {
+        *this = start; V2 from = hand; bool good = true; SolveResult now;
+        for (int i = 1; i <= n && good; ++i) {
+            const Sketch before = *this; const V2 to{hand.x + (target.x - hand.x) * i / n, hand.y + (target.y - hand.y) * i / n};
+            now = dragOnce(vars, drag, to, nullptr); good = now.ok && !jumps(before, from, to); if (good) { r = now; from = to; continue; }
+            *this = before; if (n == 64 && i > 1) return r;   // The hand moves on, and the sketch stays here.
+        }
+        if (good) return r;
+    }
+    *this = start; r = {}; r.ok = false; r.error = "The sketch cannot follow this movement"; return r;
+}
+SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const SolveResult* last, const std::vector<EdgeMove>* moves) {
+    if (drag) return dragTo(vars, *drag, target, last);
     const Sketch start = *this;
     auto put = [&](double t) { if (moves) for (auto& m : *moves) if (const Geometry* g = start.geo(m.id)) updateExternal(m.id, t < 1 ? between(*g, m.now, t) : m.now, m.sig); };
     if (moves) for (auto& k : cons) {   // An edge can move past the geometry that has a distance from it. Thus keep the sides from before.

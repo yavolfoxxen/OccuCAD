@@ -117,6 +117,8 @@ struct Sketch {
     SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {}, const SolveResult* last = nullptr, const std::vector<EdgeMove>* moves = nullptr);
     // The solver without the small steps. "fixed" replaces the results of the expressions (constraint id to value). Use solve().
     SolveResult solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);
+    SolveResult dragOnce(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last);
+    SolveResult dragTo(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last);
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.
     // Finds a direction that the user possibly wants: horizontal, vertical, parallel or perpendicular.

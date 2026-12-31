@@ -58,6 +58,7 @@ int main(int n, char** a) {
             if (q["ok"] == false && before != s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump()) { json z = s.state(); if (before.size() != (z["features"].dump() + z["variables"].dump() + z["sketches"].dump()).size()) { ++bad; std::printf("changed by an error: seed %d step %d %s\n", seed, i, c.dump().c_str()); } }
             for (auto& [id, b] : res->bodies) if (b.mesh->tri.empty()) { ++bad; std::printf("empty mesh: seed %d step %d %s\n", seed, i, c.dump().c_str()); }
         }
+        s.exec({{"cmd", "group.end"}});   // The solids wait during a drag. This is the end of the drag.
         // Save, load, and undo all steps.
         std::string path = "/tmp/fuzz" + std::to_string(first) + ".vrcad"; s.exec({{"cmd", "save"}, {"path", path}}); Session b; if (b.exec({{"cmd", "load"}, {"path", path}})["ok"] != true) { ++bad; std::printf("load failed: seed %d\n", seed); }
         double va = 0, vb = 0; for (auto& [i, x] : s.wait()->bodies) va += volume(x.shape); for (auto& [i, x] : b.wait()->bodies) vb += volume(x.shape);
