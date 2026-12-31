@@ -397,11 +397,9 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
     if (i < 1 || i > m.Extent()) fail("The face does not exist");
     return infoOf(TopoDS::Face(m(i)));
 }
-Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-    if (i < 1 || i > m.Extent()) fail("The edge does not exist");
+static Geometry projectOneEdge(const TopoDS_Edge& e, const gp_Ax3& ax) {
     return guard("Project", [&] {
-        BRepAdaptor_Curve c(TopoDS::Edge(m(i))); double a = c.FirstParameter(), b = c.LastParameter();
+        BRepAdaptor_Curve c(e); double a = c.FirstParameter(), b = c.LastParameter();
         auto P = [&](const gp_Pnt& q) { gp_Vec v(ax.Location(), q); return V2{v.Dot(gp_Vec(ax.XDirection())), v.Dot(gp_Vec(ax.YDirection()))}; };
         Geometry g; V2 p = P(c.Value(a)), q = P(c.Value(b));
         if (c.GetType() == GeomAbs_Line) {
@@ -423,6 +421,26 @@ Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
         }
         return g;
     });
+}
+Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+    if (i < 1 || i > m.Extent()) fail("The edge does not exist");
+    return projectOneEdge(TopoDS::Edge(m(i)), ax);
+}
+std::vector<std::pair<int, Geometry>> projectEdges(const TopoDS_Shape& s, const gp_Ax3& ax) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+    std::vector<std::pair<int, Geometry>> onPlane, other;
+    for (int i = 1; i <= m.Extent(); ++i) {
+        try {
+            TopoDS_Edge e = TopoDS::Edge(m(i));
+            Geometry g = projectOneEdge(e, ax);
+            BRepAdaptor_Curve c(e); gp_Pnt mid = c.Value((c.FirstParameter() + c.LastParameter()) / 2);
+            double dz = std::fabs(gp_Vec(ax.Location(), mid).Dot(gp_Vec(ax.Direction())));
+            (dz < 1e-4 ? onPlane : other).push_back({i, std::move(g)});
+        } catch (const KernelError&) {}
+    }
+    for (auto& x : other) onPlane.push_back(std::move(x));
+    return onPlane;
 }
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double defl) {
     Mesh m = tessellate(s, defl);

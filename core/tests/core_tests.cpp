@@ -294,9 +294,72 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void solidSnap() {   // Snapping directly to solid edges in a sketch on a solid.
+    Session s;
+    // A plate 40 x 20 x 10 with a hole of diameter 6 at (15, 8).
+    int k1 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {40, 20}}}});
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{15, 8}, {18, 8}}}});
+    int pad = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k1}, {"length", "10"}})["feature"]; noErrors(s);
+    int top = faceAt(s, pad, {0, 0, 1}, 10); CHECK(top > 0);
+    int k2 = ok(s, {{"cmd", "sketch.begin"}, {"body", pad}, {"face", top}})["sketch"]; s.wait();
+    // Find the top-face corner (40, 20) and hole centre (15, 8) in the sketch plane coordinates.
+    gp_Ax3 pl = s.wait()->planes.at(k2);
+    auto to2 = [&](gp_Pnt q) { gp_Vec v(pl.Location(), q); return std::pair<double, double>{v.Dot(gp_Vec(pl.XDirection())), v.Dot(gp_Vec(pl.YDirection()))}; };
+    auto [cx, cy] = to2(gp_Pnt(40, 20, 10)); auto [hx, hy] = to2(gp_Pnt(15, 8, 10)); auto [ex, ey] = to2(gp_Pnt(27, 20, 10));
+    // Without solid=true (and with solid=false), solid edges are not snapped.
+    auto h0 = ok(s, {{"cmd", "sketch.snap"}, {"point", {cx + 0.3, cy - 0.2}}, {"radius", 3}, {"mask", 1}, {"grid", 0}})["hits"];
+    CHECK(h0.empty());
+    auto h0f = ok(s, {{"cmd", "sketch.snap"}, {"point", {cx + 0.3, cy - 0.2}}, {"radius", 3}, {"mask", 1}, {"grid", 0}, {"solid", false}})["hits"];
+    CHECK(h0f.empty());
+    // With solid=true, snap finds the corner, the hole centre, and the edge.
+    auto hc = ok(s, {{"cmd", "sketch.snap"}, {"point", {cx + 0.3, cy - 0.2}}, {"radius", 3}, {"mask", 1}, {"grid", 0}, {"solid", true}})["hits"];
+    CHECK(!hc.empty() && hc[0]["kind"] == 1 && hc[0]["ref"]["body"] == pad && hc[0]["ref"]["edge"].get<int>() > 0);
+    NEAR(hc[0]["point"][0], cx, 1e-6); NEAR(hc[0]["point"][1], cy, 1e-6);
+    auto hh = ok(s, {{"cmd", "sketch.snap"}, {"point", {hx + 0.2, hy - 0.2}}, {"radius", 3}, {"mask", 4}, {"grid", 0}, {"solid", true}})["hits"];
+    CHECK(!hh.empty() && hh[0]["kind"] == 4 && hh[0]["ref"]["body"] == pad && hh[0]["ref"]["pos"] == 3);
+    NEAR(hh[0]["point"][0], hx, 1e-6); NEAR(hh[0]["point"][1], hy, 1e-6);
+    auto he = ok(s, {{"cmd", "sketch.snap"}, {"point", {ex, ey + 0.4}}, {"radius", 3}, {"mask", 128}, {"grid", 0}, {"solid", true}})["hits"];
+    CHECK(!he.empty() && he[0]["kind"] == 128 && he[0]["ref"]["body"] == pad && he[0]["ref"]["pos"] == 0);
+    // Hovering did not change the sketch.
+    CHECK(sk(s, k2)["geos"].empty());
+    // Drawing a line from the corner to the hole centre copies both edges as guide lines and constrains both ends in one undo step.
+    int ln = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {hc[0]["point"], hh[0]["point"]}}, {"refs", json::array({hc[0]["ref"], hh[0]["ref"]})}})["ids"][0];
+    auto st = sk(s, k2); CHECK(st["geos"].size() == 3);   // 1 line + 2 projected guide lines
+    int guides = 0, coinc = 0;
+    for (auto& g : st["geos"]) if (g["construction"].get<bool>()) ++guides;
+    for (auto& c : st["constraints"]) if (c["type"] == "coincident") ++coinc;
+    CHECK(guides == 2 && coinc == 2 && st["conflicts"].empty());
+    // Snapping again to the same solid edge reuses the existing guide line instead of adding a duplicate.
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {hh[0]["point"]}}, {"refs", json::array({hh[0]["ref"]})}});
+    st = sk(s, k2); CHECK(st["geos"].size() == 4);   // only the new point, not a second circle copy
+    // One undo removes the point; a second undo removes the line and both projected guide lines together.
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k2)["geos"].size() == 3);
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k2)["geos"].empty() && sk(s, k2)["constraints"].empty());
+    ok(s, {{"cmd", "redo"}}); CHECK(sk(s, k2)["geos"].size() == 3);
+    // Sketch snaps win over solid snaps at the same location.
+    auto hs = ok(s, {{"cmd", "sketch.snap"}, {"point", {hx + 0.1, hy}}, {"radius", 3}, {"mask", 5}, {"grid", 0}, {"solid", true}})["hits"];
+    CHECK(!hs.empty() && hs[0]["ref"].contains("geo") && hs[0]["ref"]["geo"].get<int>() > 0);
+    (void)ln;
+
+    // Speed check on a plate with 64 holes (140 edges).
+    Session sp; int skp = ok(sp, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    ok(sp, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {100, 100}}}});
+    for (int i = 0; i < 64; ++i) { double x = 8 + 12 * (i % 8), y = 8 + 12 * (i / 8); ok(sp, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}, {x + 3, y}}}}); }
+    int pb = ok(sp, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", skp}, {"length", "10"}})["feature"]; noErrors(sp);
+    int ptop = faceAt(sp, pb, {0, 0, 1}, 10); CHECK(ptop > 0);
+    ok(sp, {{"cmd", "sketch.begin"}, {"body", pb}, {"face", ptop}}); sp.wait();
+    auto t0 = std::chrono::steady_clock::now();
+    ok(sp, {{"cmd", "sketch.snap"}, {"point", {0.2, 0.2}}, {"radius", 5}, {"mask", 511}, {"grid", 0}, {"solid", true}});
+    auto t1 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 50; ++i) ok(sp, {{"cmd", "sketch.snap"}, {"point", {i * 0.5, i * 0.3}}, {"radius", 5}, {"mask", 511}, {"grid", 0}, {"solid", true}});
+    auto t2 = std::chrono::steady_clock::now();
+    std::printf("  solid snap (64 holes): first %.2f ms, cached %.3f ms\n", std::chrono::duration<double, std::milli>(t1 - t0).count(), std::chrono::duration<double, std::milli>(t2 - t1).count() / 50);
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}, {"solid snap", solidSnap}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
