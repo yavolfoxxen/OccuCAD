@@ -1046,6 +1046,20 @@ func files() -> void:
 	await shot("import_error")
 	press_item(ui.table, "answer:0")
 	check(st()["features"].size() == n, "remove the bad import")
+	# The user opens a different part before the core reads the file (#175). Its box has the same number as the import.
+	var other: String = ui.files_dir.path_join("other.vrcad")
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "5", "y": "5", "z": "5"})
+	ui.exec({"cmd": "save", "path": other})
+	ui.exec({"cmd": "new"})
+	ui.table.visible = false
+	ui._import("cube.stl")
+	check(ui.importing == 1, "the import is feature 1")
+	ui.exec({"cmd": "load", "path": other})
+	check(ui.importing == 0, "a different part forgets the import")
+	await solid("the box of the other part")
+	check(absf(volume() - 125.0) < 0.1 and not ui.table.visible, "no question about the unit for the other part")
+	DirAccess.remove_absolute(other)
 	# The curves of a sketch.
 	ui.exec({"cmd": "new"})
 	open_sketch()
