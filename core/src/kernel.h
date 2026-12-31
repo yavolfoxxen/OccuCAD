@@ -102,7 +102,10 @@ std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const
 // Direction out of the solid at the middle of an edge.
 Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.
-TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone);
+// A pocket for a nut: a hexagon with one corner in the direction "angle" (degrees). "slot" is the length of a slot in this direction, from the axis. If "outside" is true, the pocket is open at the end of the hole.
+struct NutPocket { double width = 0, depth = 0, angle = 0, slot = 0; bool outside = false; std::vector<double> start; };   // "start" is the distance from the sketch, for each hole.
+TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone, const NutPocket* nut = nullptr);
+double exitOf(const TopoDS_Shape& s, const gp_Pnt& p, const gp_Dir& d);   // The distance to the last point where the line leaves the solid, or -1
 std::vector<int> sharpEdges(const TopoDS_Shape& s, int face = 0);   // The edges where the solid has an angle. face: only the edges of this face
 std::vector<int> smoothChain(const TopoDS_Shape& s, const std::vector<int>& edges);   // Adds the sharp edges that continue in the same direction
 std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int face);   // The centres of the round edges of a flat face

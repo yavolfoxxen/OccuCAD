@@ -120,7 +120,7 @@ static std::vector<int> usesOf(const json& p) {
 const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "helix", "hole", "box", "cylinder", "sphere", "cone", "torus", "import"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length", "length2", "gap", "gap2"}}, {"pocket", {"length", "length2", "gap", "gap2"}}, {"revolve", {"angle", "angle2"}}, {"groove", {"angle", "angle2"}}, {"box", {"x", "y", "z"}},
-    {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
+    {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth", "insert_diameter", "nut_width", "nut_depth", "nut_gap", "nut_angle", "nut_offset", "nut_slot"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
     {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
 const std::map<std::string, std::string> kNames = {{"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"}, {"import", "Import"},
@@ -233,11 +233,11 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 5: a feature with a second direction or a distance before a face, a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 5: a pocket for a nut, a hole for an insert, a feature with a second direction or a distance before a face, a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.type == Con::Shifted) return 5;
     for (auto& f : d.features) if (f.type == "copy" || (kPattern.count(f.type) && text(f.p, "op") == "new") || f.p.contains("sources") || f.p.contains("areas")) return 5;
-    for (auto& f : d.features) for (auto* k : {"length2", "through2", "to_sig2", "gap", "angle2"}) if (f.p.contains(k)) return 5;
+    for (auto& f : d.features) for (auto* k : {"length2", "through2", "to_sig2", "gap", "angle2", "nut"}) if (f.p.contains(k) || text(f.p, "fit") == "insert") return 5;
     for (auto& f : d.features) {
         if (f.p.contains("screw") || f.type == "transform" || f.p.contains("plane_sig") || f.p.contains("axis_sig")) return 4;
         if (f.p.contains("at")) for (auto& x : f.p["at"]) if (x.is_string()) return 4;
@@ -309,17 +309,25 @@ Document documentFromJson(const json& j) {
 
 // ---------------------------------------------------------------- Screw sizes
 // Holes for ISO metric screws, in millimetres. docs/research/SCREW_SIZES.md has the sources.
-struct Screw { const char* name; double fine, normal, coarse, thread, bore, boreDepth, sink; };
+struct Screw { const char* name; double fine, normal, coarse, thread, bore, boreDepth, sink, nut, nutHeight, insert, insertOutside, insertShort, insertLong; };   // An insert length of 0: the table has none.
 const Screw kScrews[] = {
-    {"M2", 2.2, 2.4, 2.6, 1.6, 4.4, 2.4, 4.5}, {"M2.5", 2.7, 2.9, 3.1, 2.05, 5.5, 2.9, 5.6}, {"M3", 3.2, 3.4, 3.6, 2.5, 6.5, 3.4, 6.5}, {"M4", 4.3, 4.5, 4.8, 3.3, 8, 4.4, 9.6},
-    {"M5", 5.3, 5.5, 5.8, 4.2, 10, 5.4, 10.65}, {"M6", 6.4, 6.6, 7, 5, 11, 6.4, 12.85}, {"M8", 8.4, 9, 10, 6.8, 15, 8.6, 17.55}, {"M10", 10.5, 11, 12, 8.5, 18, 10.6, 20.3}};
+    {"M2", 2.2, 2.4, 2.6, 1.6, 4.4, 2.4, 4.5, 4, 1.6, 3.2, 3.6, 0, 3}, {"M2.5", 2.7, 2.9, 3.1, 2.05, 5.5, 2.9, 5.6, 5, 2, 4, 4.6, 0, 4},
+    {"M3", 3.2, 3.4, 3.6, 2.5, 6.5, 3.4, 6.5, 5.5, 2.4, 4, 4.6, 3, 5.7}, {"M4", 4.3, 4.5, 4.8, 3.3, 8, 4.4, 9.6, 7, 3.2, 5.6, 6.3, 4, 8.1},
+    {"M5", 5.3, 5.5, 5.8, 4.2, 10, 5.4, 10.65, 8, 4.7, 6.4, 7.1, 5.8, 9.5}, {"M6", 6.4, 6.6, 7, 5, 11, 6.4, 12.85, 10, 5.2, 8, 8.7, 6.8, 12.7},
+    {"M8", 8.4, 9, 10, 6.8, 15, 8.6, 17.55, 13, 6.8, 9.7, 10.2, 6.8, 12.7}, {"M10", 10.5, 11, 12, 8.5, 18, 10.6, 20.3, 16, 8.4, 12, 12.6, 0, 12.7}};
+const char* const kNut[] = {"nut", "nut_width", "nut_depth", "nut_gap", "nut_angle", "nut_offset", "nut_slot"};
 struct HoleSize { double d, head, depth; bool cone; };
+const Screw& screwOf(const json& p) { for (auto& q : kScrews) if (text(p, "screw") == q.name) return q; bad("Unknown screw size: " + text(p, "screw")); }
+// The depth of a hole for a heat-set insert: 1 mm more than the insert
+double insertDepth(const json& p) {
+    const Screw& s = screwOf(p); const std::string l = p.contains("insert") ? text(p, "insert") : "long"; if (l != "short" && l != "long") bad("Unknown insert: " + l);
+    const double x = l == "short" ? s.insertShort : s.insertLong; if (!x) bad(std::string("The table has no short insert for ") + s.name); return x + 1;
+}
 // The sizes of a hole with the field "screw". A later change of the screw thus changes all of them.
 HoleSize screwHole(const json& p) {
-    const Screw* s = nullptr; for (auto& q : kScrews) if (text(p, "screw") == q.name) s = &q;
-    if (!s) bad("Unknown screw size: " + text(p, "screw"));
-    const std::string fit = p.contains("fit") ? text(p, "fit") : "normal", head = p.contains("head") ? text(p, "head") : "none";
-    HoleSize h{fit == "fine" ? s->fine : fit == "normal" ? s->normal : fit == "coarse" ? s->coarse : fit == "thread" ? s->thread : 0, 0, 0, false};
+    const Screw* s = &screwOf(p);
+    const std::string fit = p.contains("fit") ? text(p, "fit") : "normal", head = p.contains("head") ? text(p, "head") : "none"; if (fit == "insert") insertDepth(p);
+    HoleSize h{fit == "fine" ? s->fine : fit == "normal" ? s->normal : fit == "coarse" ? s->coarse : fit == "thread" ? s->thread : fit == "insert" ? s->insert : 0, 0, 0, false};
     if (!h.d) bad("Unknown fit: " + fit);
     if (head == "counterbore") { h.head = s->bore; h.depth = s->boreDepth; }
     else if (head == "countersink") { h.head = s->sink; h.cone = true; }   // 90 degrees. The kernel calculates the depth.
@@ -568,9 +576,25 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     } else if (f.type == "hole") {   // One hole at each point of the sketch. Circles give their center.
         const Sketch& k = sk("sketch"); std::vector<V2> at;
         for (auto& g : k.geos) if ((g.type == Geo::Point && (!g.construction || g.extBody)) || (g.type == Geo::Circle && !g.construction)) at.push_back(g.at(Center));
-        double L = flag(p, "through") ? across(plane("sketch").Location()) : value(p, "length", vars);
-        const HoleSize h = p.contains("screw") ? screwHole(p) : HoleSize{value(p, "diameter", vars), p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, p.contains("head_depth") ? value(p, "head_depth", vars) : 0, flag(p, "countersink")};
-        t = holes(at, plane("sketch"), h.d, L, h.head, h.depth, h.cone);
+        const gp_Ax3& a = plane("sketch"); const bool through = flag(p, "through"); const double L = through ? across(a.Location()) : p.contains("length") ? value(p, "length", vars) : insertDepth(p);
+        HoleSize h = p.contains("screw") ? screwHole(p) : HoleSize{value(p, "diameter", vars), p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, p.contains("head_depth") ? value(p, "head_depth", vars) : 0, flag(p, "countersink")};
+        if (p.contains("insert_diameter")) h.d = value(p, "insert_diameter", vars);
+        NutPocket nut;
+        if (p.contains("nut")) {
+            const Screw* q = p.contains("screw") ? &screwOf(p) : nullptr; auto size = [&](const char* k, double def) { return p.contains(k) ? value(p, k, vars) : def; };
+            nut.width = size("nut_width", q ? q->nut : 0) + 2 * size("nut_gap", 0.2); nut.depth = size("nut_depth", q ? q->nutHeight : 0); nut.angle = size("nut_angle", 0); nut.slot = size("nut_slot", 0);
+            const double off = size("nut_offset", 0); if (off < 0) bad("The distance of the nut must not be negative"); const bool first = text(p, "nut") == "start"; nut.outside = !first && through && off < 1e-6;
+            for (V2 c : at) {
+                double end = L;
+                if (!first && through) {   // The hole is longer than the solid. The nut goes where the hole leaves the solid.
+                    end = -1; const gp_Pnt o(a.Location().XYZ() + a.XDirection().XYZ() * c.x + a.YDirection().XYZ() * c.y);
+                    for (auto& [id, b] : s.bodies) if (find || id == body) end = std::max(end, exitOf(b, o, a.Direction().Reversed()));
+                    if (end < 0) bad("The hole does not touch the solid");
+                }
+                nut.start.push_back(first ? off : end - off - nut.depth);
+            }
+        }
+        t = holes(at, a, h.d, L, h.head, h.depth, h.cone, p.contains("nut") ? &nut : nullptr);
     } else if (f.type == "revolve" || f.type == "groove" || f.type == "helix") {
         const gp_Ax3& a = plane("sketch"); const Sketch& k = sk("sketch"); int ax = p.contains("axis") && p["axis"].is_object() ? num(p["axis"], "geo") : num(p, "axis", kAxisY);
         V2 q{0, 0}, r{1, 0}; if (ax == kAxisY) r = {0, 1};
@@ -1048,7 +1072,7 @@ json Session::faceHandle(int body, int face) {
     const auto& before = step == r->steps.begin() ? none : std::prev(step)->second; const Moves moves = step == r->steps.begin() ? Moves() : r->moves[size_t(step - r->steps.begin()) - 1];
     if (const int here = findFace(step->second.at(body), now); here && kExprs.count(f->type) && f->type != "mirror" && f->type != "polar" && f->type != "linear" && f->type != "path_pattern" && f->type != "thread" && f->type != "helix") {
         const EdgeSig old = faceSig(step->second.at(body), here);
-        for (const char* k : kExprs.at(f->type)) if (f->p.contains(k) && std::string(k) != "angle" && std::string(k) != "angle2" && !(std::string(k) == "length" && flag(f->p, "through"))) try {
+        for (const char* k : kExprs.at(f->type)) if (f->p.contains(k) && std::string(k) != "angle" && std::string(k) != "angle2" && std::string(k) != "nut_angle" && !(std::string(k) == "length" && flag(f->p, "through"))) try {
             const double x = value(f->p, k, v), d = std::max(0.01, std::fabs(x) * 1e-3); Feature g = *f; char b[40]; std::snprintf(b, sizeof b, "%.12g", x + d); g.p[k] = b;
             auto after = Evaluator::redo(doc_, g, v, before, r->planes, moves); auto s = after.find(body); if (s == after.end()) continue;
             const int n = findFace(s->second, old); if (!n) continue;
@@ -1249,7 +1273,7 @@ json Session::dispatch(const json& c) {
         return {{"edges", e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : smoothChain(it->second.shape, e)}};
     }
     if (cmd == "screw_sizes") {
-        json a = json::array(); for (auto& s : kScrews) a.push_back({{"screw", s.name}, {"fine", s.fine}, {"normal", s.normal}, {"coarse", s.coarse}, {"thread", s.thread}, {"counterbore", s.bore}, {"countersink", s.sink}});
+        json a = json::array(); for (auto& s : kScrews) a.push_back({{"screw", s.name}, {"fine", s.fine}, {"normal", s.normal}, {"coarse", s.coarse}, {"thread", s.thread}, {"counterbore", s.bore}, {"countersink", s.sink}, {"nut", s.nut}, {"nut_depth", s.nutHeight}, {"insert", s.insert}, {"insert_outside", s.insertOutside}, {"insert_short", s.insertShort}, {"insert_long", s.insertLong}});
         return {{"sizes", a}};
     }
     if (cmd == "face_features") {
@@ -1623,7 +1647,9 @@ void Session::checkFeature(const Feature& f) {
     else for (auto* k : {"length2", "through2", "to_sig2", "gap", "gap2"}) if (f.p.contains(k)) bad("Only a pad or a pocket has a second direction");
     if (f.p.contains("angle2") && f.type != "revolve" && f.type != "groove") bad("Only a revolve has a second angle");
     if (f.type == "revolve" || f.type == "groove") want({"sketch"});
-    if (f.type == "hole") { want({"sketch"}); if (f.p.contains("screw")) screwHole(f.p); else want({"diameter"}); if (!flag(f.p, "through")) want({"length"}); }
+    if (f.type == "hole") { want({"sketch"}); if (f.p.contains("screw")) screwHole(f.p); else want({"diameter"}); if (!flag(f.p, "through") && text(f.p, "fit") != "insert") want({"length"});
+        if (f.p.contains("nut")) { const std::string n = text(f.p, "nut"); if (n != "end" && n != "start") bad("The nut must be at the start or at the end"); if (!f.p.contains("screw")) want({"nut_width", "nut_depth"}); if (n == "start" && (f.p.contains("head_diameter") || (f.p.contains("head") && text(f.p, "head") != "none"))) bad("The start of the hole can have a head or a nut, not both"); }
+    }
     if (f.type == "shell" && !f.p.contains("faces") && !f.p.contains("face_sigs")) bad("Select one face or more");
     if (f.type == "draft") { want({"angle"}); if (!f.p.contains("face_sigs")) bad("Select one face or more"); }
     if (f.type == "thread") { want({"pitch"}); if (!f.p.contains("face_sigs")) bad("Select a cylinder or a round hole"); }
@@ -1646,9 +1672,16 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (f.type == "helix" && c.contains("turns") != c.contains("height")) f.p.erase(c.contains("turns") ? "height" : "turns");
         if (f.type == "path_pattern" && f.p.contains("step") && text(f.p, "step").empty()) f.p.erase("step");   // No step: the copies divide the full path.
         if (f.type == "hole" && c.contains("screw")) {   // The screw gives the sizes, or the sizes replace the screw.
-            if (text(c, "screw").empty()) for (auto* k : {"screw", "fit", "head"}) f.p.erase(k);
+            if (text(c, "screw").empty()) for (auto* k : {"screw", "fit", "head", "insert", "insert_diameter"}) f.p.erase(k);
             else for (auto* k : {"diameter", "head_diameter", "head_depth", "countersink"}) f.p.erase(k);
-        } else if (f.type == "hole" && c.contains("diameter")) for (auto* k : {"screw", "fit", "head"}) f.p.erase(k);
+        } else if (f.type == "hole" && c.contains("diameter")) for (auto* k : {"screw", "fit", "head", "insert", "insert_diameter"}) f.p.erase(k);
+        if (f.type == "hole") {   // An empty text removes a value. Then the table gives it.
+            for (auto* k : {"nut", "nut_width", "nut_depth", "nut_gap", "nut_angle", "nut_offset", "nut_slot", "insert", "insert_diameter"}) if (f.p.contains(k) && f.p[k].is_string() && text(f.p, k).empty()) f.p.erase(k);
+            if (text(f.p, "nut") == "none") f.p.erase("nut");
+            if (op == "edit" && (c.contains("screw") || c.contains("diameter")) && !f.p.contains("screw") && !f.p.contains("nut_width")) f.p.erase("nut");
+            if (!f.p.contains("nut")) for (auto* k : kNut) f.p.erase(k);
+            if (text(f.p, "fit") != "insert") for (auto* k : {"insert", "insert_diameter"}) f.p.erase(k); else if (c.contains("fit") && !c.contains("length") && !flag(c, "through")) for (auto* k : {"length", "through"}) f.p.erase(k);
+        }
         if (num(c, "body")) f.p.erase("auto_body");
         for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("areas") || c.contains("sketch")) { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }   // An area is a part of one sketch.
