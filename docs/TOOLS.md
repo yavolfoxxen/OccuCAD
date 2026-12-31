@@ -33,6 +33,7 @@ To stop a tool, push B or say "cancel".
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
 | Text | Draws letters. A pad makes them solid, and a pocket engraves them. | Type the text and push OK. Set the start and the end of the text. Then type the height of the letters, or ignore the pad. | Curve > Text | "text", "letters", "engrave" |
+| Fit to scan | Finds a line, a circle or an arc in the points of the scan below the sketch. A line that is almost horizontal or vertical becomes exactly horizontal or vertical. | Point to the points. Move the thumbstick left or right to change the shape. Pull the trigger to add it. Then type the size, or ignore the pad. The pad proposes a round value. | Curve > Fit to scan | "fit to scan", "fit scan", "find shape" |
 
 ### Constrain
 
@@ -224,13 +225,15 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Fit plane | Finds a plane in the selection. It shows the angle. | Measure > Fit plane | "fit plane" |
 | Fit cylinder | Finds a cylinder in the selection. It shows the diameter and the length. | Measure > Fit cylinder | "fit cylinder" |
 | Fit sphere | Finds a sphere in the selection. It shows the diameter. | Measure > Fit sphere | "fit sphere" |
-| Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Measure > Set as bottom | "set as bottom", "bottom" |
-| Set true size | Changes the size of the scan. Select two points and type their true distance. | Measure > Set true size | "set true size", "true size" |
-| Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Measure > Change unit | "change unit", "unit" |
+| Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Scan > Set as bottom | "set as bottom", "bottom" |
+| Set as front | Turns the scan around Z, so that the selected surface points to the front. It is then parallel to a main plane. | Scan > Set as front | "set as front", "front", "turn to front" |
+| Set as zero | Moves the axis of a cylinder, the center of a sphere, or the center of the selection to X = 0 and Y = 0. | Scan > Set as zero | "set as zero", "zero", "set zero point" |
+| Set true size | Changes the size of the scan. Select two points and type their true distance. | Scan > Set true size | "set true size", "true size" |
+| Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Scan > Change unit | "change unit", "unit" |
 | Sketch on plane | Makes a sketch on the plane that "Fit plane" found. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
 | Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
 | Ground points | Selects the points that a survey marks as ground. | Select > Ground points | "ground points" |
-| Compare with part | Colors each point by its distance from the part. Green: on the surface. Yellow and pink: outside. Light and dark blue: inside. Select it again to show the normal colors. | Scan > Compare with part | "compare with part", "compare", "compare with solid", "show differences" |
-| Color range | Changes the distance that has the full color. | Scan > Color range | "color range", "colour range" |
+| Compare with part | Colors each point by its distance from the part. Green: on the surface. Yellow and pink: outside. Light and dark blue: inside. Select it again to show the normal colors. | Measure > Compare with part | "compare with part", "compare", "compare with solid", "show differences" |
+| Color range | Changes the distance that has the full color. | Measure > Color range | "color range", "colour range" |
 | Save scan | Saves the scan in a new file with `_clean` in its name. The original file does not change. | Scan > Save scan | "save scan", "save" |
 | Close scan | Closes the scan and shows the part. | Scan > Close scan | "close scan", "close", "finish", "done" |

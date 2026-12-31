@@ -43,6 +43,14 @@ struct Comparison {                // Distances to a solid. More than 0: outside
     double usual = 0, mean = 0;    // The median of the absolute distances, and the mean of the distances
     double range = 1;              // The distance with the full color
 };
+struct FlatFit {
+    std::string shape;             // line, circle or arc
+    D3 a, b, center;               // The two ends. An arc goes counterclockwise from a to b.
+    double radius = 0, start = 0, span = 0, rms = 0;   // Angles in radians
+    size_t used = 0;
+};
+// Finds a shape in points on a plane (z is 0), near the position (x, y). `reach` is the largest distance from the position to the shape.
+bool fitFlat(const std::vector<V3>& points, double x, double y, double reach, const std::string& shape, double spacing, FlatFit& out);
 struct Tree;  // Search structure for near points.
 
 class Cloud {
@@ -77,6 +85,7 @@ public:
     size_t downsample(double cell, Task& t);                              // Keeps one point in each cube.
     void smooth(double radius, Task& t);
     FitResult level(Task& t);                                             // Turns the scan. The plane of the selection becomes Z = 0.
+    FitResult front(Task& t);                                             // Turns the scan around Z. The flat surface then points to -Y, the front.
 
     // Filters. Each one selects the points that it finds, and gives their number.
     size_t markOutliers(int k, double n, Mode m, Task& t);
@@ -109,7 +118,7 @@ public:
     size_t alive() const { return alive_; }
     size_t selected() const { return selected_; }
     double spacing() const { return spacing_; }                           // Usual distance between points on the surface.
-    void bounds(D3& lo, D3& hi) const;                                    // Visible points.
+    void bounds(D3& lo, D3& hi, bool chosen = false) const;               // Visible points, or only the selected points.
     std::map<int, size_t> classCounts() const;
     void shade(Task& t);                                                  // Gives colors from the direction of the surface.
     std::vector<V3> pos;
@@ -135,6 +144,7 @@ private:
     void change(std::vector<uint32_t> list, uint8_t bits);                // Changes bits and writes the undo step.
     void apply(const std::vector<uint32_t>& list, uint8_t bits);
     void swapStep(Step& s);
+    double sideOf(const FitResult& f) const;                              // More than 0: more points are on the side of the direction.
     void push(Step s);
     void place(const Affine& a);
     void boxes(size_t block);

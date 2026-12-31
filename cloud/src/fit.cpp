@@ -220,15 +220,18 @@ FitResult Cloud::fit(const std::string& shape, double tol, Task& t) const {
     return best;
 }
 
-FitResult Cloud::level(Task& t) {
-    FitResult f = fit("plane", spacing_, t);
-    // The part is on the side with more points. This side goes up.
+double Cloud::sideOf(const FitResult& f) const {
     double side = 0;
     for (size_t i = 0; i < size(); ++i) if (!(state[i] & kDeleted)) {
         const double d = dot(D3(pos[i]) - f.point, f.dir);
         if (std::fabs(d) > 2 * spacing_) side += d > 0 ? 1 : -1;
     }
-    if (side < 0) f.dir = f.dir * -1;
+    return side;
+}
+
+FitResult Cloud::level(Task& t) {
+    FitResult f = fit("plane", spacing_, t);
+    if (sideOf(f) < 0) f.dir = f.dir * -1;    // The part is on the side with more points. This side goes up.
     // The X axis of the scan keeps its direction, if this is possible.
     const D3 n = f.dir;
     D3 x = D3(1, 0, 0) - n * n.x;
@@ -237,6 +240,18 @@ FitResult Cloud::level(Task& t) {
     Affine a;
     a.m[0] = x; a.m[1] = cross(n, x); a.m[2] = n;
     a.t = D3(dot(a.m[0], f.point), dot(a.m[1], f.point), dot(a.m[2], f.point)) * -1;
+    transform(a);
+    return f;
+}
+
+FitResult Cloud::front(Task& t) {
+    FitResult f = fit("plane", spacing_, t);
+    if (sideOf(f) > 0) f.dir = f.dir * -1;    // The direction points away from the part.
+    const double k = std::hypot(f.dir.x, f.dir.y);
+    if (k < 0.5) throw Error("This surface is horizontal. Select points on a vertical surface.");
+    const double c = -f.dir.y / k, s = -f.dir.x / k;       // This turn moves the direction to (0, -1).
+    Affine a;
+    a.m[0] = {c, -s, 0}; a.m[1] = {s, c, 0}; a.m[2] = {0, 0, 1};
     transform(a);
     return f;
 }
