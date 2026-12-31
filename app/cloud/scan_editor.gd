@@ -49,12 +49,12 @@ const WHEEL_SCAN := [
 	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground", "scan_mark"]],
 ]
 ## More words that a user can say in the scan mode.
-const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
-	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
+const SPOKEN := {"sphere": "scan_sphere", "select with sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
+	"keep selection": "scan_keep", "keep these": "scan_keep", "keep these points": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "front side": "scan_front", "make this the front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
 	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range", "show largest difference": "scan_mark", "next difference": "scan_mark",
 	"area": "scan_area", "load area": "scan_area", "show all points": "scan_area", "full file": "scan_area",
 	"solid": "scan_solid", "make a solid": "scan_solid", "sketch": "scan_sketch", "new sketch": "scan_sketch",
-	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
+	"true size": "scan_scale", "unit": "scan_unit", "fit a sphere": "scan_ball", "find sphere": "scan_ball", "smooth points": "scan_smooth", "smooth the scan": "scan_smooth", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
 const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
 	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan", "front": "Turn the scan", "compare": "Compare the scan with the part"}
 const UNITS := ["mm", "cm", "m", "in", "ft"]
