@@ -6,6 +6,7 @@ const C_TEXT := Color("e8edf4")
 const C_DIM := Color("8fa0b5")
 const C_PANEL := Color(0.075, 0.095, 0.13, 0.96)
 const C_KEY := Color("243044")
+const C_ON := Color("1b66ab")      # A button that is on.
 const C_ACCENT := Color("ffb22e")   # The element below the pointer, and selected elements.
 const C_FREE := Color("6db6ff")     # Sketch lines that can move.
 const C_FULL := Color("62d995")     # Sketch lines that cannot move.

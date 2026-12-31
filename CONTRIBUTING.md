@@ -9,6 +9,7 @@
 | `app/voice/` | Voice entry | `voice` |
 | `cloud/`, `app/cloud/`, `docs/POINT_CLOUDS.md` | Point clouds | `claude/project-thread-j3cw5f` |
 | `sculpt/`, `app/sculpt/`, `docs/SCULPTING.md` | Sculptures of digital clay | `claude/project-thread-1fr3zc` |
+| `mesh/`, `app/mesh/`, `docs/MESH_EDITING.md` | Direct mesh editing | `claude/project-thread-2zl186` |
 | `.github/`, `app/tests/part_test.gd`, `app/tests/random_hand_test.gd`, `app/tests/number_pad_test.gd` | Tests | `claude/project-thread-ixrrmc` |
 | `docs/research/`, `app/licenses/` | Research | `research` |
 | `docs/`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CLAUDE.md`, `scripts/check_docs.py` | Documentation | `claude/project-thread-wdw31l` |
@@ -60,6 +61,7 @@ The documentation owner writes the user guide, compares all documents with the c
 | Command, field or state of the core | `docs/INTERFACE.md` |
 | Command or file type of the point clouds | `docs/POINT_CLOUDS.md` |
 | Command of the sculptures, or the final combination | `docs/SCULPTING.md` |
+| Command of the mesh tools | `docs/MESH_EDITING.md` |
 | Saved file | `docs/FILE_FORMAT.md` |
 | Tool, button or panel | `docs/TOOLS.md`, `app/vr/README.md` and `docs/USER_GUIDE.md` |
 | Spoken words or voice functions | `docs/TOOLS.md`, `app/voice/README.md` and `docs/USER_GUIDE.md` |

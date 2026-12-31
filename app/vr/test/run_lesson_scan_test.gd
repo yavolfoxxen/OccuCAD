@@ -24,7 +24,7 @@ func t_lesson_scan() -> void:
 		ui._sure = true
 		ui._dirty = not saved
 		cad.log_.clear()
-		ui._on_help("lesson")
+		ui.start_lesson("part")
 		check(ui.lesson.on, "the lesson starts")
 		var copy := str(last("save").get("path", ""))
 		if saved:

@@ -5,31 +5,33 @@ extends RefCounted
 
 const U := preload("res://vr/util.gd")
 const LIST := {
-	"clay_add": {"label": "Clay", "icon": [["c", 3.2,4.8,2.4], ["l", 6.2,0.9, 6.2,3.5], ["l", 4.9,2.2, 7.5,2.2]]},
-	"clay_smooth": {"label": "Smooth clay", "icon": [["l", 0.8,5.6, 1.8,4.4, 3,3.6, 4.4,3.4, 5.8,3.8, 7.2,5], ["l", 1,7, 7,7], ["d", 4.4,1.6]]},
-	"clay_move": {"label": "Move clay", "icon": [["a", 2.8,4.4,2.3, 60,330], ["l", 4.4,4.4, 7.4,4.4], ["l", 6.2,3.2, 7.4,4.4, 6.2,5.6]]},
-	"clay_inflate": {"label": "Inflate", "icon": [["c", 4,4,1.5], ["l", 4,1.8, 4,0.6], ["l", 4,6.2, 4,7.4], ["l", 1.8,4, 0.6,4], ["l", 6.2,4, 7.4,4]]},
-	"clay_flatten": {"label": "Flatten", "icon": [["l", 0.8,4, 7.2,4], ["l", 1.4,7, 1.4,4], ["l", 6.6,7, 6.6,4], ["l", 4,0.8, 4,2.8], ["l", 3,1.9, 4,2.9, 5,1.9]]},
-	"clay_crease": {"label": "Crease", "icon": [["l", 0.8,3, 2.8,3, 4,6.4, 5.2,3, 7.2,3]]},
-	"clay_pinch": {"label": "Pinch", "icon": [["l", 0.8,6.4, 3,5.6, 4,1.6, 5,5.6, 7.2,6.4], ["l", 0.8,3.4, 2.4,3.4], ["l", 7.2,3.4, 5.6,3.4]]},
-	"clay_twist": {"label": "Twist", "icon": [["a", 4,4,3, 20,200], ["a", 4,4,1.5, 200,380], ["l", 6.8,5, 7.4,3.8], ["l", 6.8,5, 5.6,4.4]]},
-	"clay_cut": {"label": "Cut clay", "icon": [["a", 4,4,3, 100,280], ["l", 5.4,0.6, 2.8,7.4], ["d", 6.6,3], ["d", 5.8,5.4]]},
-	"clay_tip": {"label": "Shape of the tip", "icon": [["c", 2.2,2.4,1.5], ["l", 4.6,0.9, 7.4,0.9, 7.4,3.7, 4.6,3.7, 4.6,0.9], ["l", 2.6,5.2, 5.4,5.2, 5.4,7.4, 2.6,7.4, 2.6,5.2]]},
-	"clay_mirror": {"label": "Mirror clay", "icon": [["l", 4,0.8, 4,2], ["l", 4,3, 4,5], ["l", 4,6, 4,7.2], ["a", 3,4,2.2, 90,270], ["a", 5,4,2.2, -90,90]]},
-	"clay_solid": {"label": "Add solid to clay", "icon": [["l", 0.8,3.4, 4.2,3.4, 4.2,6.8, 0.8,6.8, 0.8,3.4], ["a", 5,3.4,2.4, 170,440]]},
-	"clay_subtract": {"label": "Cut solid from clay", "icon": [["a", 4,4,3.2, 0,270], ["l", 4,0.8, 4,4, 7.2,4]]},
-	"clay_to_solid": {"label": "Make solid from clay", "icon": [["a", 2.4,4,1.8, 0,360], ["l", 4.6,4, 5.4,4], ["l", 5.6,2.6, 7.4,2.6, 7.4,5.4, 5.6,5.4, 5.6,2.6]]},
-	"clay_finer": {"label": "Finer clay", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 3,1, 3,7], ["l", 5,1, 5,7], ["l", 1,3, 7,3], ["l", 1,5, 7,5]]},
-	"clay_coarser": {"label": "Less fine clay", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1, 4,7], ["l", 1,4, 7,4]]},
-	"clay_size": {"label": "Size of the clay", "icon": [["l", 1,2, 1,6], ["l", 7,2, 7,6], ["l", 1,4, 7,4], ["l", 2.2,3, 1,4, 2.2,5], ["l", 5.8,3, 7,4, 5.8,5]]},
-	"clay_place": {"label": "Move all clay", "icon": [["l", 4,0.8, 4,7.2], ["l", 0.8,4, 7.2,4], ["c", 4,4,1.6]]},
-	"clay_smooth_all": {"label": "Smooth all", "icon": [["c", 4,4,3.2], ["l", 2.2,4.4, 3.2,3.6, 4.4,3.4, 5.8,4]]},
-	"clay_loose": {"label": "Remove loose pieces", "icon": [["c", 3,4.6,2.2], ["d", 6.4,1.6], ["d", 7,3.4], ["d", 5.2,1]]},
-	"clay_color": {"label": "Color of the clay", "icon": [["c", 4,4,3.2], ["d", 2.6,3], ["d", 5,2.6], ["d", 5.6,4.8]]},
-	"clay_part": {"label": "Show the solids", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,2.6, 4,4.2, 7,2.6], ["l", 4,4.2, 4,7.4]]},
-	"clay_done": {"label": "Finish sculpture", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]]},
+	"clay_add": {"label": "Clay", "icon": [["c", 3.2,4.8,2.4], ["l", 6.2,0.9, 6.2,3.5], ["l", 4.9,2.2, 7.5,2.2]], "hint": "Adds clay, or removes it."},
+	"clay_smooth": {"label": "Smooth clay", "icon": [["l", 0.8,5.6, 1.8,4.4, 3,3.6, 4.4,3.4, 5.8,3.8, 7.2,5], ["l", 1,7, 7,7], ["d", 4.4,1.6]], "hint": "Makes the surface smooth."},
+	"clay_move": {"label": "Move clay", "icon": [["a", 2.8,4.4,2.3, 60,330], ["l", 4.4,4.4, 7.4,4.4], ["l", 6.2,3.2, 7.4,4.4, 6.2,5.6]], "hint": "Pulls or turns a part of the clay with your hand."},
+	"clay_inflate": {"label": "Inflate", "icon": [["c", 4,4,1.5], ["l", 4,1.8, 4,0.6], ["l", 4,6.2, 4,7.4], ["l", 1.8,4, 0.6,4], ["l", 6.2,4, 7.4,4]], "hint": "Makes an area thicker or thinner."},
+	"clay_flatten": {"label": "Flatten", "icon": [["l", 0.8,4, 7.2,4], ["l", 1.4,7, 1.4,4], ["l", 6.6,7, 6.6,4], ["l", 4,0.8, 4,2.8], ["l", 3,1.9, 4,2.9, 5,1.9]], "hint": "Makes an area flat."},
+	"clay_crease": {"label": "Crease", "icon": [["l", 0.8,3, 2.8,3, 4,6.4, 5.2,3, 7.2,3]], "hint": "Makes a sharp groove or a sharp ridge."},
+	"clay_pinch": {"label": "Pinch", "icon": [["l", 0.8,6.4, 3,5.6, 4,1.6, 5,5.6, 7.2,6.4], ["l", 0.8,3.4, 2.4,3.4], ["l", 7.2,3.4, 5.6,3.4]], "hint": "Pulls the surface together to an edge."},
+	"clay_twist": {"label": "Twist", "icon": [["a", 4,4,3, 20,200], ["a", 4,4,1.5, 200,380], ["l", 6.8,5, 7.4,3.8], ["l", 6.8,5, 5.6,4.4]], "hint": "Turns the clay in the brush."},
+	"clay_cut": {"label": "Cut clay", "icon": [["a", 4,4,3, 100,280], ["l", 5.4,0.6, 2.8,7.4], ["d", 6.6,3], ["d", 5.8,5.4]], "hint": "Removes the clay on one side of a plane."},
+	"clay_tip": {"label": "Shape of the tip", "icon": [["c", 2.2,2.4,1.5], ["l", 4.6,0.9, 7.4,0.9, 7.4,3.7, 4.6,3.7, 4.6,0.9], ["l", 2.6,5.2, 5.4,5.2, 5.4,7.4, 2.6,7.4, 2.6,5.2]], "hint": "Changes the brush: ball, cube or cylinder."},
+	"clay_mirror": {"label": "Mirror clay", "icon": [["l", 4,0.8, 4,2], ["l", 4,3, 4,5], ["l", 4,6, 4,7.2], ["a", 3,4,2.2, 90,270], ["a", 5,4,2.2, -90,90]], "hint": "Makes the same change on the other side."},
+	"clay_solid": {"label": "Add solid to clay", "icon": [["l", 0.8,3.4, 4.2,3.4, 4.2,6.8, 0.8,6.8, 0.8,3.4], ["a", 5,3.4,2.4, 170,440]], "hint": "Adds the shape of a solid to the clay."},
+	"clay_subtract": {"label": "Cut solid from clay", "icon": [["a", 4,4,3.2, 0,270], ["l", 4,0.8, 4,4, 7.2,4]], "hint": "Removes the shape of a solid from the clay."},
+	"clay_to_solid": {"label": "Make solid from clay", "icon": [["a", 2.4,4,1.8, 0,360], ["l", 4.6,4, 5.4,4], ["l", 5.6,2.6, 7.4,2.6, 7.4,5.4, 5.6,5.4, 5.6,2.6]], "hint": "Makes a solid with flat faces for the part."},
+	"clay_finer": {"label": "Finer clay", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 3,1, 3,7], ["l", 5,1, 5,7], ["l", 1,3, 7,3], ["l", 1,5, 7,5]], "hint": "Makes smaller details possible. The clay is then slower."},
+	"clay_coarser": {"label": "Less fine clay", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1, 4,7], ["l", 1,4, 7,4]], "hint": "Makes the clay faster, with fewer details."},
+	"clay_size": {"label": "Size of the clay", "icon": [["l", 1,2, 1,6], ["l", 7,2, 7,6], ["l", 1,4, 7,4], ["l", 2.2,3, 1,4, 2.2,5], ["l", 5.8,3, 7,4, 5.8,5]], "hint": "Sets the size of the full clay."},
+	"clay_place": {"label": "Move all clay", "icon": [["l", 4,0.8, 4,7.2], ["l", 0.8,4, 7.2,4], ["c", 4,4,1.6]], "hint": "Moves and turns the full clay."},
+	"clay_smooth_all": {"label": "Smooth all", "icon": [["c", 4,4,3.2], ["l", 2.2,4.4, 3.2,3.6, 4.4,3.4, 5.8,4]], "hint": "Makes the full surface smoother."},
+	"clay_loose": {"label": "Remove loose pieces", "icon": [["c", 3,4.6,2.2], ["d", 6.4,1.6], ["d", 7,3.4], ["d", 5.2,1]], "hint": "Removes small pieces that do not touch the clay."},
+	"clay_color": {"label": "Color of the clay", "icon": [["c", 4,4,3.2], ["d", 2.6,3], ["d", 5,2.6], ["d", 5.6,4.8]], "hint": "Sets the next color."},
+	"clay_part": {"label": "Show the solids", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,2.6, 4,4.2, 7,2.6], ["l", 4,4.2, 4,7.4]], "hint": "Shows or hides the solids of the part."},
+	"clay_done": {"label": "Finish sculpture", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]], "hint": "Keeps the sculpture in the part and goes back."},
 }
-const NAME := "Clay"
+const NAME := "clay"
+const END := "clay_done"
+const ALSO := ["save", "save_as"]   # Commands of the app that also operate in this mode
 const WHEEL := [
 	"clay_add",
 	["Shape", "clay_inflate", ["clay_inflate", "clay_crease", "clay_pinch", "clay_twist", "clay_flatten", "clay_cut"]],
@@ -894,6 +896,10 @@ func suggestions() -> Array[String]:
 		out.append("clay_flatten")
 	out.append("clay_done")
 	return out
+
+## The text on the hand panel if there are no tools to show
+func hint() -> String:
+	return "Clay: %d triangles. Hold B for the clay tools." % int(state.get("triangles", 0))
 
 ## The texts at the controller. a: the name of the button A or X.
 func labels(a: String) -> Array:

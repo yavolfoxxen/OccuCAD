@@ -126,11 +126,13 @@
 #include <Interface_Static.hxx>
 #include <STEPControl_Writer.hxx>
 #endif
+#include "stop.h"
 namespace vrcad {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 [[noreturn]] void fail(const std::string& t) { throw KernelError{t}; }
 template<class F> auto guard(const char* what, F f) -> decltype(f()) {
+    if (auto* s = stopNow(); s && s->ask()) fail("The app stopped this calculation");   // The evaluator replaces this text.
     try { return f(); }
     catch (const Standard_Failure&) { fail(std::string(what) + " did not work"); }
 }
@@ -382,7 +384,7 @@ double thickness(const TopoDS_Wire& w, const gp_Ax3& ax) {
 }
 TopoDS_Shape flat(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {   // A boolean operation for two flat shapes
     BRepAlgoAPI_Fuse f; BRepAlgoAPI_Common c; BRepAlgoAPI_Cut d; BRepAlgoAPI_BooleanOperation* o = op == '&' ? (BRepAlgoAPI_BooleanOperation*)&c : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&d : &f;
-    TopTools_ListOfShape x, y; x.Append(a); y.Append(b); o->SetArguments(x); o->SetTools(y); o->SetNonDestructive(true); o->SetFuzzyValue(1e-6); o->Build();
+    TopTools_ListOfShape x, y; x.Append(a); y.Append(b); o->SetArguments(x); o->SetTools(y); o->SetNonDestructive(true); o->SetFuzzyValue(1e-6); Progress g; o->Build(g.range());
     if (o->HasErrors()) fail("The closed shapes overlap. Trim them");
     return o->Shape();
 }
@@ -469,7 +471,7 @@ static std::vector<Area> areasWith(const Sketch& s, const gp_Ax3& ax, double fuz
         auto part = [&](int id, const TopoDS_Edge& from, const TopoDS_Shape& to) { of[parts.Add(to.Oriented(TopAbs_FORWARD))].insert(BOPTools_AlgoTools::IsSplitToReverse(TopoDS::Edge(to.Oriented(TopAbs_FORWARD)), TopoDS::Edge(from.Oriented(TopAbs_FORWARD)), ctx) ? -id : id); };
         if (all.size() == 1) parts.Add(all[0].second.Oriented(TopAbs_FORWARD)), of[1] = {all[0].first};
         else {
-            cut.SetArguments(args); cut.SetNonDestructive(true); cut.SetFuzzyValue(fuzzy); cut.Build(); if (cut.HasErrors()) fail("The sketch curves are not correct");
+            cut.SetArguments(args); cut.SetNonDestructive(true); cut.SetFuzzyValue(fuzzy); Progress g; cut.Build(g.range()); if (cut.HasErrors()) fail("The sketch curves are not correct");
             for (auto& [id, e] : all) { auto& m = cut.Modified(e); if (!m.IsEmpty()) for (auto& q : m) part(id, e, q); else if (!cut.IsDeleted(e)) part(id, e, e); }
         }
         TopoDS_Face base = BRepBuilderAPI_MakeFace(new Geom_Plane(ax), 1e-7); TopTools_ListOfShape two;
@@ -633,7 +635,7 @@ TopoDS_Shape thinFace(const Sketch& s, const gp_Ax3& ax, double t, int side) {
             if (all.IsNull()) all = one; else more.Append(one);
         }
         if (!more.IsEmpty()) {   // One operation for all walls. One operation for each wall is much slower.
-            BRepAlgoAPI_Fuse f; TopTools_ListOfShape first; first.Append(all); f.SetArguments(first); f.SetTools(more); f.SetRunParallel(true); f.Build(); if (!f.IsDone() || f.HasErrors()) fail("The walls do not join correctly"); all = f.Shape();
+            BRepAlgoAPI_Fuse f; TopTools_ListOfShape first; first.Append(all); f.SetArguments(first); f.SetTools(more); f.SetRunParallel(true); Progress g; f.Build(g.range()); if (!f.IsDone() || f.HasErrors()) fail("The walls do not join correctly"); all = f.Shape();
         }
         if (wires->Length() > 1) { ShapeUpgrade_UnifySameDomain u(all, true, true, false); u.Build(); if (BRepCheck_Analyzer(u.Shape()).IsValid()) all = u.Shape(); }
         return all;
@@ -1031,7 +1033,7 @@ static void joinNear(TopTools_ListOfShape& tools) {
             for (size_t k = 0; k < g.size() && g.size() < kGroup; ++k) for (size_t j = i + 1; j < v.size() && g.size() < kGroup; ++j) if (!used[j] && !box[g[k]].IsOut(box[j])) { used[j] = true; g.push_back(j); }
             if (g.size() == 1) { next.Append(v[i]); continue; }
             BRepAlgoAPI_Fuse f; TopTools_ListOfShape x, y; x.Append(v[i]); for (size_t k = 1; k < g.size(); ++k) y.Append(v[g[k]]);
-            f.SetArguments(x); f.SetTools(y); f.SetRunParallel(true); f.SetNonDestructive(true); f.SetFuzzyValue(1e-5); f.Build(); std::vector<TopoDS_Shape> made;
+            f.SetArguments(x); f.SetTools(y); f.SetRunParallel(true); f.SetNonDestructive(true); f.SetFuzzyValue(1e-5); Progress q; f.Build(q.range()); std::vector<TopoDS_Shape> made;
             if (!f.HasErrors()) for (TopExp_Explorer e(f.Shape(), TopAbs_SOLID); e.More(); e.Next()) made.push_back(e.Current());
             if (made.empty() || made.size() >= g.size()) for (size_t k : g) next.Append(v[k]); else for (auto& m : made) next.Append(m);
         }
@@ -1047,8 +1049,9 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
         o = op == '+' ? (BRepAlgoAPI_BooleanOperation*)&f : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&c : &m;
         o->SetArguments(args); o->SetTools(tools); o->SetRunParallel(manyFaces(a, b)); o->SetNonDestructive(true); o->SetFuzzyValue(1e-5);
-        o->Build();
+        Progress g; o->Build(g.range());
         if (o->HasErrors()) fail("Boolean did not work");
+        if (auto* s = stopNow(); s && s->ask()) fail("The app stopped this calculation");
         // Rarely, UnifySameDomain changes an edge of the solid that it reads, and does not change it back. The steps before this one use the same edges.
         // Then the result gets its own copy, and the edges get their initial data again.
         struct Edge { Handle(BRep_TEdge) edge; BRep_ListOfCurveRepresentation data; };
@@ -1083,7 +1086,7 @@ TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const 
     bool search = false;
     for (int i = 1; i <= n && !search; ++i) if (!old.Contains(faces(i))) for (int j = 1; j <= n && !search; ++j) search = i != j && !box[i].IsOut(box[j]) && !neighbors(i, j) && !tight(i).IsOut(tight(j));
     if (!search) return r;
-    BOPAlgo_ArgumentAnalyzer a; a.SetShape1(r); a.SetRunParallel(true); a.ArgumentTypeMode() = false; a.SelfInterMode() = true; a.SmallEdgeMode() = false; a.StopOnFirstFaulty() = true; a.Perform();
+    BOPAlgo_ArgumentAnalyzer a; a.SetShape1(r); a.SetRunParallel(true); a.ArgumentTypeMode() = false; a.SelfInterMode() = true; a.SmallEdgeMode() = false; a.StopOnFirstFaulty() = true; Progress g; a.Perform(g.range());
     if (a.HasFaulty()) fail(text);
     return r;
 }
@@ -1092,7 +1095,7 @@ TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double
     return guard("Fillet", [&] {
         BRepFilletAPI_MakeFillet f(s);
         for (auto& k : findEdges(s, e)) f.Add(r, k);
-        f.Build();
+        Progress g; f.Build(g.range());
         if (!f.IsDone()) fail("Fillet did not work. Use a smaller radius");
         return needClean(s, needSolid(f.Shape(), "Fillet"), "The radius is too large for this solid. Use a smaller radius");
     });
@@ -1102,7 +1105,7 @@ TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, doubl
     return guard("Chamfer", [&] {
         BRepFilletAPI_MakeChamfer f(s);
         for (auto& k : findEdges(s, e)) f.Add(d, k);
-        f.Build();
+        Progress g; f.Build(g.range());
         if (!f.IsDone()) fail("Chamfer did not work. Use a smaller distance");
         return needClean(s, needSolid(f.Shape(), "Chamfer"), "The distance is too large for this solid. Use a smaller distance");
     });
@@ -1174,7 +1177,7 @@ TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t
         TopTools_ListOfShape l;
         for (int i : open) if (i >= 1 && i <= m.Extent()) l.Append(m(i));
         if (l.IsEmpty()) fail("Select a face to open");
-        BRepOffsetAPI_MakeThickSolid k; k.MakeThickSolidByJoin(s, l, -t, 1e-4);
+        BRepOffsetAPI_MakeThickSolid k; Progress g; k.MakeThickSolidByJoin(s, l, -t, 1e-4, BRepOffset_Skin, false, false, GeomAbs_Arc, false, g.range());
         if (!k.IsDone()) fail("Shell did not work. Use a thinner wall");
         TopoDS_Shape r = needSolid(k.Shape(), "Shell");
         // If the open face is at the bottom of a pocket, OpenCASCADE gives the hollow space as a separate shell: the face stays closed,
@@ -1389,11 +1392,12 @@ Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
         // quick: flat faces get their triangles from flatTriangles. OpenCASCADE needs most of its time for flat faces with many holes.
         auto build = [&](bool quick, Mesh& m) {
             std::vector<std::vector<std::vector<TopoDS_Edge>>> rings(faces.Extent() + 1);
+            Progress g;
             if (quick) {
                 BRep_Builder bb; TopoDS_Compound rest; bb.MakeCompound(rest); bool any = false;
                 for (int i = 1; i <= faces.Extent(); ++i) if (!flatRings(TopoDS::Face(faces(i)), rings[i])) { rings[i].clear(); bb.Add(rest, faces(i)); any = true; }
-                if (any) BRepMesh_IncrementalMesh mesh(rest, par);
-            } else BRepMesh_IncrementalMesh mesh(s, par);
+                if (any) BRepMesh_IncrementalMesh mesh(rest, par, g.range());
+            } else BRepMesh_IncrementalMesh mesh(s, par, g.range());
             // The points of an edge, from the triangles of a face that OpenCASCADE made. Thus the faces have no gap between them.
             std::map<int, std::vector<gp_Pnt>> lines;
             auto line = [&](const TopoDS_Edge& e) -> const std::vector<gp_Pnt>& {
