@@ -2595,7 +2595,7 @@ func support_faces() -> void:
 	var top: int = face.call(25.0)
 	part.sel = [{"kind": "face", "body": body, "n": bottom, "p": Vector3.ZERO}] as Array[Dictionary]
 	ui.action("print_side")
-	frames()
+	await solid("print side")   # The core gives the face number with the next result.
 	check(part.is_print_side() and part.suggestions()[0] == "supports", "the panel has the tool: %s" % [part.suggestions()])
 	ui.action("supports")
 	frames()
@@ -2605,7 +2605,7 @@ func support_faces() -> void:
 	check(ui.hand_panel._key.contains("Support: 300"), "the panel shows the area: %s" % ui.hand_panel._key.left(200))
 	part.sel = [{"kind": "face", "body": body, "n": top, "p": Vector3.ZERO}] as Array[Dictionary]
 	ui.action("print_side")
-	frames()
+	await solid("print side")   # The core gives the face number with the next result.
 	check(ui.supports.area == 0.0 and ui.supports.text().contains("not necessary"), "upside down, no support: %s" % ui.supports.text())
 	cad.exec({"cmd": "undo"})
 	await solid("undo of the print side")
@@ -2625,7 +2625,7 @@ func support_faces() -> void:
 	await solid("cone")
 	body = part.bodies.keys()[0]
 	ui.exec({"cmd": "solid.set", "body": body, "print_face": face.call(0.0)})
-	frames()
+	await solid("print side of the cone")
 	check(ui.supports.area < 0.01, "45 degrees is not flatter than 45 degrees: %s" % ui.supports.area)
 	part.sel.clear()
 	ui.action("support_limit")
