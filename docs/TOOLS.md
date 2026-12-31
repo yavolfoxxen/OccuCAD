@@ -128,7 +128,9 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Fillet | Makes edges round. | Select the edges, or a face for all its edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
 | Chamfer | Cuts edges at an angle. | Select the edges, or a face for all its edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
-| Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Shell | "shell", "hollow" |
+| Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Walls > Shell | "shell", "hollow" |
+| Thin wall | Makes a wall along the lines of a sketch. The sketch can be open or closed. | Select a sketch. Type the thickness. Move the thumbstick left or right to select the side. Pull to the length. "Pad" and "Pocket" offer it if the sketch has open ends, and the hand panel has it during the pull. | Edges > Walls > Thin wall | "thin wall", "wall", "thin pad", "thin extrude" |
+| Rib | Makes a rib from a line to the nearest faces of the solid. | Draw a line on a plane through the rib. Select the sketch. Type the thickness. | Edges > Walls > Rib | "rib", "make a rib" |
 | Draft | Tilts faces, for example so that a part comes out of a mold. A positive angle makes the solid narrower away from the face that keeps its size. | Select the faces to tilt. Push A. Select the flat face that keeps its size, or push A for the bottom. Type the angle. | Edges > Draft | "draft", "draft angle", "tilt faces" |
 | Thread | Cuts an ISO thread into a cylinder or a round hole. | Select the round face. Push A. Type the pitch. The app proposes the standard pitch. The history can set a length, start at the other end, or make a left-hand thread. | Edges > Thread | "thread", "screw thread", "make a thread" |
 

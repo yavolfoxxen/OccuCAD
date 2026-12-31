@@ -91,6 +91,10 @@ If the core does not find an item, the feature shows an error. After each calcul
 
 A `transform` can turn a solid, and then no item has its old direction. So the core also keeps the movement of each solid in `now`. Before the search, it moves the old data by the difference between the old and the new movement. The search for the feature that made a face goes in the opposite direction: it moves the solid back.
 
+**Walls.** `thinFace()` in `kernel.cpp` makes the two lines beside the sketch line, and closes the ends. It does not use the offset functions of OpenCASCADE, because the side of an open line is not certain there. Each curve moves alone. An outer corner stays sharp, up to a limit for a very sharp angle. At an inner corner, the curves end at their intersection. If there is no intersection, the thickness is too large, and the user gets this error. One operation joins all walls, because one operation for each wall is much slower.
+
+**Ribs.** `rib()` fills the sketch plane from the line in one direction, gives it the thickness, and removes the solid from it. Only the parts at the line stay. If such a part continues to the end of the filled area, the rib does not stop at the solid, and this direction is not possible.
+
 A sketch can also get a different plane (`sketch.set_plane`). Then the solid that a pad, a revolve or a helix makes from it moves. The core keeps the first plane (`home`), and records the difference as a movement of this solid. Thus the later features find their faces and edges with the same method. This does not operate for a feature that adds to a different solid. There, a later feature shows an error if its edge is gone.
 
 - **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane. If a `transform` moved the solid before the sketch, the sketch goes with the solid.

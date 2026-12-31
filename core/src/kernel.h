@@ -46,6 +46,7 @@ TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connecte
 std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed);
 // Walls along the lines of a sketch. side: 1 left of the line, -1 right, 0 the two sides.
 TopoDS_Shape thinFace(const Sketch& s, const gp_Ax3& plane, double thickness, int side);
+std::vector<std::vector<V2>> outlines(const TopoDS_Shape& face);   // Points on the edges of a shape on the XY plane
 // A rib: it goes from the line, along the sketch plane, to the nearest faces of the body. The thickness is normal to the plane. other: the opposite direction.
 TopoDS_Shape rib(const TopoDS_Shape& body, const Sketch& s, const gp_Ax3& plane, double thickness, int side, bool other);
 TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, double to);

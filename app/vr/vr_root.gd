@@ -30,14 +30,14 @@ const ScanEditor := preload("res://cloud/scan_editor.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
 const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
-	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
+	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"scale": "Scale", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread"}
 const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"helix": ["left", "reversed"], "thread": ["left", "reversed"]}
+	"rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -951,7 +951,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
 				rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": part.solid_name(int(f["body"])) if part.bodies.has(int(f.get("body", 0))) else "Select", "w": 0.5}])
-			if part.can_areas(_shown):
+			if f.get("type") in ["pad", "pocket"]:
+				rows.append([{"text": "Thin wall", "w": 0.5}, {"id": "wall", "text": "Yes" if f.has("thin") else "No", "w": 0.5}])
+			if f.has("thin") or f.get("type") == "rib":
+				rows.append([{"text": "Side of the thickness", "w": 0.5}, {"id": "wall_side", "text": {"both": "Two sides", "one": "One side", "other": "Other side"}.get(f.get("thin_side", "both"), ""), "w": 0.5}])
+			if part.can_areas(_shown) and not f.has("thin"):
 				rows.append([{"text": "Shapes of the sketch", "w": 0.5}, {"id": "shapes", "text": "%d selected" % int(f["area_count"]) if f.has("area_count") else "All", "w": 0.5}])
 			if f.get("type") == "hole":
 				var screw: bool = str(f.get("screw", "")) != ""
@@ -1684,7 +1688,7 @@ static func _unit(size: String) -> String:
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
-	return f.get("type") in ["pocket", "groove", "hole"] or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import") and f.get("op", "new") != "new")
+	return f.get("type") in ["pocket", "groove", "hole", "rib"] or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import") and f.get("op", "new") != "new")
 
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):
@@ -1817,6 +1821,15 @@ func _on_table(id: String) -> void:
 		"elements":
 			table.visible = false
 			part.change_elements(_shown)
+		"wall":
+			var wid := _shown
+			if _feature(wid).has("thin"):
+				exec({"cmd": "feature.edit", "feature": wid, "thin": ""})
+			else:
+				ask_live(SIZES["thin"], U.start_value("2", "mm"), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": wid, "thin": e})
+		"wall_side":
+			var sides := ["both", "one", "other"]
+			exec({"cmd": "feature.edit", "feature": _shown, "thin_side": sides[(sides.find(_feature(_shown).get("thin_side", "both")) + 1) % 3]})
 		"plane_axis":
 			exec({"cmd": "feature.edit", "feature": _shown, "angle": _feature(_shown).get("angle", "0"), "axis": "Y" if _feature(_shown).get("axis", "X") == "X" else "X"})
 		"plane_turn":
