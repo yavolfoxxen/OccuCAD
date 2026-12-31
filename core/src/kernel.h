@@ -46,7 +46,8 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& plane, std::vector<AreaRe
 TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connected path.
 // The movements for the copies 2 to n along a flat path. The path starts at the end (or, if it is closed, at the point) that is nearest to "from".
 // step 0 divides the full path. turn: the copies turn with the path. reversed: use the other end or the other direction.
-std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed);
+// normal: the normal of a flat path, or nullptr for each other path. Then the copies turn only as much as the path does.
+std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir* normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed);
 // Walls along the lines of a sketch. side: 1 left of the line, -1 right, 0 the two sides.
 TopoDS_Shape thinFace(const Sketch& s, const gp_Ax3& plane, double thickness, int side);
 std::vector<std::vector<V2>> outlines(const TopoDS_Shape& face);   // Points on the edges of a shape on the XY plane
@@ -57,7 +58,11 @@ TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, dou
 // The solid between the sketch and a flat face. "gap" is the distance that stays before the face. "end" gets the signed distance along d.
 TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t, double gap = 0, double* end = nullptr);
 TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double degrees, double back = 0);   // "back" is a second angle in the opposite direction.
-TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path);
+TopoDS_Shape edgePath(const TopoDS_Shape& solid, const std::vector<int>& edges);   // One connected path from edges of a solid, in each order
+// twist: degrees along the full path. scale: the size at the end, if the size at the start is 1. The start is the end of the path that is nearest to the shape.
+// The shape turns with the path, or keeps its direction ("fixed"), or turns only around the Z axis ("upright").
+struct SweepStyle { double twist = 0, scale = 1; enum { Path, Fixed, Upright } turn = Path; bool plain() const { return twist == 0 && scale == 1 && turn == Path; } };
+TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path, const SweepStyle& style = {});
 TopoDS_Shape loft(const TopoDS_Shape& faceA, const TopoDS_Shape& faceB);
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'
 bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the two solids have a common volume.

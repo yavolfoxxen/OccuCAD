@@ -13,7 +13,8 @@ The newest version is first. No version has had a test in a headset.
 - "Sketch on shape" makes a sketch on a plane across a line or an edge, on a round face, or in the middle of two faces (#241). "New sketch" also accepts a round face. In "Change plane", "Copy sketch", "Mirror" and "Split solid", push A to use these planes. An older app cannot open a part that has them.
 - Correction: a hole through a solid that is not correct could use all the memory and stop the app. Now it is quick (#249).
 - A pattern of many copies that touch each other uses less than half of the memory.
-- Correction: rarely, a fillet stopped the app. Now it gives an error.
+- Correction: a fillet of two edges could stop the app, for example near the line between a box and a cone. Also rarely, a different fillet stopped it.
+- Correction: a sweep along an arc could give the error "Sweep did not work" if a side of the shape touched the arc.
 - A new command, for example "Undo", stops a slow calculation of a solid. Before, the app waited for the end of the feature. The hand panel tells you when a calculation needs more than 1.5 seconds. An export does not wait more than 5 seconds for a solid. A feature that needs more than 2 minutes or too much memory gives an error (#257, #258).
 - "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
 
