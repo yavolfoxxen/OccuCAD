@@ -163,6 +163,38 @@ static void output() {   // Measurements and 3MF export
         CHECK(open == 0); double w = volume(s.wait()->bodies.at(id).shape); NEAR(v, w, w * 0.01);
     }
 }
+static int edgeAt(Session& s, int body, Vec3 m) { auto& b = s.wait()->bodies.at(body); for (int i = 1; i < 200; ++i) { try { auto e = edgeSig(b.shape, i); if (std::hypot(e.mid.x - m.x, e.mid.y - m.y, e.mid.z - m.z) < 1e-6) return i; } catch (KernelError&) { break; } } return 0; }
+static void following() {   // A feature must find its faces and edges again, or show an error.
+    auto box = [](Session& s, const char* x, const char* y, const char* z, json at, const char* op) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", x}, {"y", y}, {"z", z}, {"at", at}, {"op", op}})["feature"]; };
+    {   // A shell keeps its open face when an earlier feature changes the numbers.
+        Session s; int b = box(s, "20", "20", "20", {0, 0, 0}, "new"); int h = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {faceAt(s, b, {0, 0, 1}, 20)}}, {"thickness", "2"}})["feature"]; NEAR(vol(s), 8000 - 16 * 16 * 18, 0.01); noErrors(s);
+        CHECK(s.state()["features"][1]["face_count"] == 1);
+        int c = box(s, "10", "20", "8", {15, 0, 0}, "add"); ok(s, {{"cmd", "feature.move"}, {"feature", c}, {"before", h}}); noErrors(s); int open = 0; for (int i = 1; i < 40; ++i) { try { auto f = faceInfo(s.wait()->bodies.at(b).shape, i); if (f.planar && f.normal.z > 0.99 && std::fabs(f.origin.z - 20) < 1e-6) { open = i; NEAR(f.area, 400 - 256, 0.01); } } catch (KernelError&) { break; } } CHECK(open);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "30"}}); noErrors(s); open = faceAt(s, b, {0, 0, 1}, 30); CHECK(open); if (open) NEAR(faceInfo(s.wait()->bodies.at(b).shape, open).area, 400 - 256, 0.01);
+        err(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {99}}, {"thickness", "2"}}); err(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"thickness", "2"}}); }
+    {   // A sketch follows the face of a box, also from the side.
+        Session s; int b = box(s, "20", "20", "20", {0, 0, 0}, "new"); int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 20)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "4"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}}); NEAR(vol(s), 8000 + PI * 80, 1e-3);
+        int k2 = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {1, 0, 0}, 10)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "2"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k2}, {"length", "5"}}); NEAR(vol(s), 8000 + PI * 100, 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "35"}}); s.wait(); NEAR(sk(s, k)["origin"][2], 35, 1e-9); NEAR(vol(s), 14000 + PI * 100, 1e-3); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "50"}}); s.wait(); NEAR(sk(s, k2)["origin"][0], 25, 1e-9); NEAR(vol(s), 35000 + PI * 100, 1e-3); noErrors(s);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/f.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/f.vrcad"}}); NEAR(vol(z), 35000 + PI * 100, 1e-3); noErrors(z); ok(z, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "10"}}); NEAR(vol(z), 10000 + PI * 100, 1e-3); noErrors(z); }
+        ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); s.wait(); NEAR(sk(s, k)["origin"][2], 20, 1e-9); NEAR(vol(s), 8000 + PI * 100, 1e-3); noErrors(s); err(s, {{"cmd", "feature.delete"}, {"feature", b}}); }
+    {   // A fillet stays on its edge after a size change and then a change of the numbers. If the edge is gone, there is an error.
+        Session s; int b = box(s, "20", "20", "20", {0, 0, 0}, "new"); int e = edgeAt(s, b, {10, 0, 20}); CHECK(e); int f = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"edges", {e}}, {"radius", "2"}})["feature"]; const double cut = (4 - PI) * 20;
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "50"}}); NEAR(vol(s), 20000 - cut, 0.01); noErrors(s);
+        int c = box(s, "4", "4", "10", {-6, -6, 45}, "cut"); ok(s, {{"cmd", "feature.move"}, {"feature", c}, {"before", f}}); NEAR(vol(s), 20000 - 80 - cut, 0.01); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "48"}}); NEAR(vol(s), 19200 - 48 - cut, 0.01); noErrors(s); CHECK(!edgeAt(s, b, {10, 0, 48})); }
+    {   // The edge is gone, and there is no edge at the same place.
+        Session s; int b = box(s, "20", "20", "20", {0, 0, 0}, "new"); int e = edgeAt(s, b, {10, 0, 20}); int f = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"edges", {e}}, {"radius", "1"}})["feature"];
+        int c = box(s, "4", "40", "4", {10, 0, 18}, "cut"); ok(s, {{"cmd", "feature.move"}, {"feature", c}, {"before", f}}); CHECK(s.wait()->errors.count(f)); NEAR(vol(s), 8000 - 2 * 2 * 20, 1e-6);
+        ok(s, {{"cmd", "feature.suppress"}, {"feature", c}, {"on", true}}); noErrors(s); NEAR(vol(s), 8000 - (1 - PI / 4) * 20, 0.01); }
+    {   // A sketch on the end of a pad that stops at a face (issue 7)
+        Session s; int b = box(s, "20", "20", "30", {0, 0, 0}, "new"); int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{30, 0}, {40, 10}}}});
+        int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"to_body", b}, {"to_face", faceAt(s, b, {0, 0, 1}, 30)}, {"op", "new"}})["feature"]; int t = ok(s, {{"cmd", "sketch.begin"}, {"body", p}, {"face", faceAt(s, p, {0, 0, 1}, 30)}})["sketch"];
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "44"}}); s.wait(); NEAR(sk(s, t)["origin"][2], 44, 1e-9); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "12"}}); s.wait(); NEAR(sk(s, t)["origin"][2], 12, 1e-9); noErrors(s); }
+}
 static void refs() {   // Snap results make constraints.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
     int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{50, 10}, {58, 10}}}})["ids"][0];
@@ -205,7 +237,7 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 int main() {
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

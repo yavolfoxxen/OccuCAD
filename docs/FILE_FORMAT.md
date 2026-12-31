@@ -29,10 +29,23 @@ The file contains the steps to make the part. It does not contain solids, becaus
 
 | Key in `p` | Contents |
 |---|---|
-| `edge_sigs` | The edges of a fillet or a chamfer. Each edge is `{"i": number, "n": number of edges in the body, "m": middle point, "l": length}`. |
-| `to_sig`, `to_body` | A pad or a pocket stops at this face: `{"i": number, "n": number of faces in the body, "m": middle point, "d": normal}`. `to_body` is the body of the face. |
+| `edge_sigs` | The edges of a fillet or a chamfer. See "Faces and edges" below. |
+| `face_sigs` | The open faces of a shell |
+| `face_sig`, `face_body` | The face of a sketch, and its body |
+| `now` | The newest data of the faces and edges above, with the same keys. If you make a file, do not write it. |
+| `to_sig`, `to_body` | A pad or a pocket stops at this face. `to_body` is the body of the face. |
 | `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |
 | `cap`, `cap_end` | The sketch is on an end of the pad `cap`. `cap_end` is `true` for the end in the direction of the normal. |
+
+### Faces and edges
+
+| Key | Contents |
+|---|---|
+| `i`, `n`, `o` | Number of the item, number of items of the same type in the body, number of edges (for a face) or faces (for an edge) |
+| `k` | 1 line, 2 circle, 3 other curve, 11 plane, 12 cylinder, 13 sphere, 14 other surface. 0 or no key: a file from version 0.2.1 or before |
+| `m`, `l` | Middle point. Length of an edge, or area of a face |
+| `d`, `c`, `r` | Direction or normal, center, radius (for a line or a plane: half of its size) |
+| `b` | Position of the middle in the box of the body, from 0 to 1 |
 
 ## Sketch
 

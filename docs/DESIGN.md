@@ -40,10 +40,19 @@ app/main.gd            |                              |-- expr:    expressions a
 
 OpenCASCADE numbers change when the model changes. FreeCAD calls this the "topological naming problem".
 
-- **Sketch on the end face of a pad:** the sketch keeps the pad and the end. It moves when the length changes.
-- **Sketch on other faces:** the sketch keeps a fixed plane. It does not move.
-- **Fillet, chamfer and projected edges:** each edge has a number, its middle point and its length (`EdgeSig`). If the number of edges is the same, the core uses the edge number. If not, it uses the nearest edge with a similar length. A large change can give the wrong edge.
-- **Shell:** it keeps face numbers only. This is the weakest reference.
+The core keeps the data of each selected face and edge (`EdgeSig`): number, type, direction, center, size, and position in the box of the body. `core/src/refs.cpp` finds the item again in this order:
+
+1. The same item: nothing changed.
+2. The same number, if the numbers of faces and edges did not change, and the type and the direction agree. This is usual after a size change.
+3. An item on the same line, circle, plane or cylinder. This is usual after a new feature.
+4. An item at the same place in the box of the body, for example the top edge.
+
+If the core does not find an item, the feature shows an error. After each calculation, the core keeps the new data (`now`). Thus it compares each change only with the state immediately before it.
+
+- **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane.
+- **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.
+- **Fillet, chamfer, shell, projected edges, and a pad up to a face** use the search.
+- A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
 
 ## Automatic constraints
 
@@ -62,5 +71,5 @@ A tangent line that ends on a curve uses the angle at the common point. The usua
 - No test in a headset is complete.
 - A spline has no tangent constraint.
 - Trim cannot use a spline.
-- A sketch on the end of a pad does not follow that end if the pad stops at a face.
+- If one change moves an item and also changes the numbers of faces and edges, the core can lose the item. The feature then shows an error.
 - A pad or a pocket can stop only at a flat face.

@@ -19,7 +19,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Grip, hold | Slow, accurate pointer (5 to 1) |
 | Second hand: grip | Move and turn the model. In a locked view, move only in the sketch plane. |
 | Two grips | Change the size of the model |
-| Second hand: thumbstick | Up or down: size. Left or right: turn. |
+| Second hand: thumbstick | Up or down: size. Left or right: turn by 15 degrees. In a locked sketch: lock the direction (free, horizontal, vertical). |
 | Second hand: thumbstick, push in | Lock or unlock the view |
 | Second hand: X and Y | Undo and redo |
 | Second hand: trigger, hold | Speak a value or a command |
@@ -39,6 +39,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
 - **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
+- **Optional number pad.** `ui.offer()` opens the pad at the side after a shape. It does not stop the other tools, and the next pull of the trigger closes it. `ui.ask()` opens a pad that stops the other tools. A spoken variable also uses an optional pad, so the user can examine it.
+- **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
 - **Files.** The Files panel saves `.vrcad`, `.stl`, `.step` and `.3mf` files in `files_dir`. `main.gd` sets this folder on the headset.
