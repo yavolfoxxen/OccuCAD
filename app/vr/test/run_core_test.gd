@@ -648,6 +648,7 @@ func run() -> void:
 	await planes()
 	await pull_faces()
 	await names()
+	tool_during_pull()
 	await lesson()
 	await marker()
 	await draft_and_thread()
@@ -852,6 +853,26 @@ func pull_faces() -> void:
 	check(a.valid and a._field == "length" and a._edit["cmd"] == "feature.edit", "the end of the pad has the arrow of its length")
 
 ## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
+## A tool change during a pull must not join the later work into one undo step (#117).
+func tool_during_pull() -> void:
+	ui.keypad.visible = false
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	open_sketch()
+	ui.exec({"cmd": "sketch.add", "kind": "line", "points": [[-30, -20], [20, 10]]})
+	ui.action("select")
+	ui.sketch._press = {"geo": ui.sketch.view.lines.keys()[-1], "pos": 2}
+	ui.sketch._drag = true
+	ui.exec({"cmd": "group.begin", "name": "Move"}, true)
+	ui.action("circle")
+	check(ui._depth == 0, "a tool change during a pull closes the undo step")
+	var n: int = ui.sketch.view.lines.size()
+	ui.exec({"cmd": "sketch.add", "kind": "circle", "points": [[40, 20], [45, 20]]})
+	ui.exec({"cmd": "sketch.add", "kind": "circle", "points": [[60, 20], [65, 20]]})
+	ui.action("undo")
+	check(ui.sketch.view.lines.size() == n + 1, "undo removes only the last circle: %d of %d" % [ui.sketch.view.lines.size(), n + 2])
+	ui.action("finish_sketch")
+
 func names() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("core_names_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)

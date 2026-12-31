@@ -14,6 +14,8 @@ The newest version is first. No version has had a test in a headset.
 - Helix: makes a spring from a closed sketch. It is on the wheel in "Add".
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
 - Pull a face: select a flat or round face and pull its arrow. The app changes the size, the dimension or the variable that controls the face.
+- Correction: the selection in a sketch stays after a command from the wheel or the hand panel.
+- Correction: a command during the pull of a point does not join the later steps into one undo step.
 
 ## 0.4.0 (2026-12-31)
 

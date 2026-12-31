@@ -88,6 +88,7 @@ var _dirty := true
 var _precise := false
 var _precise_from := Vector2.ZERO
 var _press: Variant = null
+var _pressed := false       # The trigger pull started in the sketch, not on a wheel or a panel.
 var _press_at := Vector2.ZERO
 var _drag := false
 var _box: Variant = null        # Second corner of the box that selects many elements.
@@ -114,13 +115,20 @@ func set_tool(t: String) -> void:
 	spoken2 = ""
 	_dim = []
 	_dim_type = ""
-	_box = null
 	tool = t
 	placed.clear()
 	_first = null
-	_press = null
-	_drag = false
 	_dirty = true
+	drop()
+
+## Stops the current pull. The next command is not a part of it.
+func drop() -> void:
+	_press = null
+	_pressed = false
+	_box = null
+	if _drag:
+		_drag = false
+		ui.exec({"cmd": "group.end"}, true)
 
 func changed() -> void:
 	_dirty = true
@@ -867,9 +875,10 @@ func _buttons(main: Variant, p: Vector2) -> void:
 	if tool == "select":
 		if main.trigger_down:
 			_press = hover
+			_pressed = true
 			_press_at = p
 			_box = null
-		if main.trigger_held and _press == null and (_box != null or p.distance_to(_press_at) > _radius() * 2.0):
+		if main.trigger_held and _pressed and _press == null and (_box != null or p.distance_to(_press_at) > _radius() * 2.0):
 			_box = p
 		if main.trigger_held and _press != null and _press.has("geo") and int(_press["geo"]) > 0:
 			var movable: bool = int(_press["pos"]) > 0 or view.types.get(_press["geo"]) == "circle" or view.types.get(_press["geo"]) == "point"
@@ -931,7 +940,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 func _end_press() -> void:
 	if _drag:
 		ui.exec({"cmd": "group.end"}, true)
-	elif tool == "select":
+	elif tool == "select" and _pressed:
 		if _box != null:
 			var r := Rect2(_press_at, Vector2.ZERO).expand(_box)
 			_select(view.lines.keys().filter(func(g: int) -> bool: return not (view.lines[g] as PackedVector2Array).is_empty() and Array(view.lines[g]).all(func(q: Vector2) -> bool: return r.has_point(q))))
@@ -951,6 +960,7 @@ func _end_press() -> void:
 	_box = null
 	_drag = false
 	_press = null
+	_pressed = false
 
 ## Thumbstick push. It completes a spline, or it opens the number pad for the size.
 func next() -> void:
@@ -1071,7 +1081,7 @@ func _size_of_last() -> void:
 		_ask_dimension([{"geo": int(_last_ids[0]), "pos": 0}])
 
 func _place(c: Dictionary) -> void:
-	if not placed.is_empty() and (c["p"] as Vector2).distance_to(placed[-1]["p"]) < 1e-6:
+	if not placed.is_empty() and (c["p"] as Vector2).distance_to(placed[-1]["p"]) < 1e-3:   # The core cannot use two points at the same position.
 		return
 	placed.append(c.duplicate())
 	ui.tick(0.5)

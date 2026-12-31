@@ -510,6 +510,36 @@ func t_many() -> void:
 	check(ui.sketch.selection.size() == 4, "two fast pulls select the chain: %s" % [ui.sketch.selection])
 	ui.action("select_all")
 	check(ui.sketch.selection.size() == 6, "select all: %s" % [ui.sketch.selection])
+	# The trigger starts on the hand panel. Its release must not change the selection.
+	ui.sketch.action("select")
+	aim2(Vector2(10, 40))
+	ui._capture = true
+	ui.right.trigger = 1.0
+	frames()
+	ui.action("select_all")
+	ui.right.trigger = 0.0
+	frames(2)
+	check(ui.sketch.selection.size() == 6, "the selection stays after a command from a panel: %s" % [ui.sketch.selection])
+	click2(Vector2(10, 40))
+	check(ui.sketch.selection.is_empty(), "a pull on an empty area still removes the selection")
+	# A command during a pull closes its undo step.
+	for c: String in ["circle", "finish_sketch"]:
+		aim2(Vector2(-60, -20))
+		ui.right.trigger = 1.0
+		frames()
+		aim2(Vector2(-70, -28))
+		check(ui.sketch._drag and ui._depth == 1, "the pull of a point starts an undo step")
+		ui.action(c)
+		check(ui._depth == 0 and not ui.sketch._drag, "\"%s\" during a pull closes the undo step: %d" % [c, ui._depth])
+		ui.right.trigger = 0.0
+		frames(2)
+		if c == "circle":
+			ui.sketch.action("select")
+	check(ui.active == 0, "finish the sketch during a pull")
+	ui.action("undo")
+	if ui.active == 0:
+		ui.exec({"cmd": "sketch.open", "sketch": 1})
+	frames()
 	ui.sketch.action("select")
 	ui.sketch.selection.clear()
 	ui.sketch.action("dimension")
