@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `5` if there is a `copy`, a `place`, a hole with `nut` or with `fit` = `insert`, a feature with `length2`, `through2`, `to_sig2`, `gap` or `angle2`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -43,8 +43,11 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `axis_sig`, `axis_body`, `axis_is_face` | The edge or the round face (`axis_is_face` is `true`) of a pattern, and its body |
 | `face_sig`, `face_body` | The face of a sketch, and its body |
 | `auto_body` | `true`: the core selects the solid (`body`). See [INTERFACE.md](INTERFACE.md#feature-commands). A file from version 0.3.0 or before does not have it. Then the core uses the last solid. |
-| `now` | The newest data of the faces and edges above, with the same keys, and the `body` that the core selected. If a `transform` moved a solid, `t` has the full movement of each body: the 12 numbers of a matrix with 3 rows. `t0` is the movement when the user made the sketch. If you make a file, do not write it. |
+| `now` | The newest data of the faces and edges above, with the same keys, and the `body` that the core selected. If a `transform` or a `place` moved a solid, `t` has the full movement of each body: the 12 numbers of a matrix with 3 rows. `t0` is the movement when the user made the sketch. If you make a file, do not write it. |
 | `to_sig`, `to_body` | A pad or a pocket stops at this face. `to_body` is the body of the face. |
+| `to_sig2`, `to_body2` | The same for the second direction |
+| `own_sigs`, `to_sigs` | A `place`: the faces or edges of `body`, and those of `to_body`. Each pair has one item in each Array. |
+| `own_faces`, `to_faces`, `flips` | A `place`: one `true` or `false` for each pair. It is `true` for a face, `false` for an edge. `flips` turns a direction around. |
 | `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |
 | `points` | A sketch plane through three fixed points |
 | `corners`, `corner_body` | A sketch plane through three corners of this body |

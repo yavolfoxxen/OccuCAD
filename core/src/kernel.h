@@ -3,6 +3,9 @@
 #pragma once
 #include "sketch.h"
 #include <Bnd_Box.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
+#include <gp_Trsf.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax3.hxx>
 #include <set>
@@ -123,4 +126,10 @@ bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection)
 bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, const std::vector<std::string>& colors = {});
 // The outline and the holes of a flat face as curves, in mm. You see the face from the outside.
 Sketch faceDrawing(const TopoDS_Shape& s, int face);
+// ---------------------------------------------------------------- Put a solid on a solid (place.cpp)
+struct PlaceItem { bool flat = false, center = false; gp_Pnt at; gp_Vec dir; };   // A flat face (its middle and normal), or an axis. "center": "at" is the center of a circle.
+struct PlacePair { PlaceItem own, to; bool flip = false; };
+struct Placed { gp_Trsf move; double rest = 0; };                    // "rest" is the distance that stays if the pairs do not agree exactly, in mm.
+PlaceItem placeItem(const TopoDS_Shape& s, const Item& i);
+Placed placeSolid(const std::vector<PlacePair>& pairs, double distance, double angle, double x, double y);
 }
