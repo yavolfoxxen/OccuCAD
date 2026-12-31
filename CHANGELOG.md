@@ -10,6 +10,9 @@ The newest version is first. No version has had a test in a headset.
 - Correction: the cut plane of a scan moves with the scan. The display and the tools use the same plane after a movement, a change of size, Undo and Redo.
 - Correction: while the cut plane is on, Delete, Keep only these, Fewer points and Smooth do not change hidden points.
 - Correction: PLY files with an unknown unit in a comment open. The app estimates the unit.
+- "Save" writes the file immediately if the part has a name. "Save as" asks for a name. The spoken words "save" and "save as" do the same.
+- "New part" and "Open" ask you to save the changes first.
+- Correction: "Make variable" in the scan mode uses a new name for each measurement. Before, the second diameter could change the first variable, and thus the part.
 - A new solid snaps to corners, to the middle of an edge, and to the centre of a face or of a round edge. The table shows its position X, Y and Z, and accepts variables.
 - "Move solid" moves and turns a full solid: select a point and its new position, or type the values. It is a step in the history. An older app cannot open a part with this step.
 - Round pattern and Line pattern accept an edge or a round face as the axis. Mirror accepts a flat face. The copies follow the edge or the face when a size changes.

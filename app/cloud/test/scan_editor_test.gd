@@ -242,6 +242,20 @@ func _clean() -> void:
 	scan.action("scan_variable")
 	type("bolt_d")
 	check(last("var.set").get("name", "") == "bolt_d" and float(last("var.set").get("expr", "0")) > 29.9, "variable: " + str(last("var.set")))
+	# Issue 186: a second measurement does not change the first variable.
+	scan.action("scan_variable")
+	check(ui.keypad.text == "diameter_1", "a free name: " + ui.keypad.text)
+	ui.keypad.key("ok")
+	scan._fit["radius"] = 4.0
+	scan.action("scan_variable")
+	check(ui.keypad.text == "diameter_2", "the next free name: " + ui.keypad.text)
+	type("diameter_1")
+	check(ui.keypad.visible, "a name in use gives a question")
+	type("diameter_2")
+	var made := {}
+	for v: Dictionary in cad.doc["variables"]:
+		made[v["name"]] = float(v["expr"])
+	check(made.get("diameter_1", 0.0) > 29.9 and is_equal_approx(made.get("diameter_2", 0.0), 8.0), "the two values: %s" % [made])
 	scan.action("scan_thin")
 	type("2")
 	await finish()

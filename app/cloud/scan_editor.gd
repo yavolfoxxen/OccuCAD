@@ -432,9 +432,7 @@ func action(id: String) -> void:
 				ui.toast("Unit of the file: %s. Size: %s%s" % [u, _size(), _stay()])
 		"scan_variable":
 			var v := _text(_fit["radius"] * 2.0) + (" mm" if U.inches else "")
-			ui.ask("Name for the diameter %s" % (_length(_fit["radius"] * 2.0) if U.inches else v), "diameter_1", func(n: String) -> void:
-				var r: Dictionary = ui.exec({"cmd": "var.set", "name": n, "expr": v})
-				ui.toast("%s = %s" % [n, v] if r.get("ok", false) else str(r.get("error", "")), not r.get("ok", false)), "", Callable(), true)
+			ui._ask_new_name(ui._free_variable("diameter"), v)   # A name in use belongs to the part. Thus it does not change here.
 		"scan_save":
 			_save_to = ProjectSettings.globalize_path(_free_name())
 			_exec({"cmd": "save", "path": _save_to})
