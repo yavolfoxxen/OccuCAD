@@ -3,6 +3,7 @@
 The newest version is first. No version has had a test in a headset.
 
 ## 0.4.0 (2026-12-31)
+- Correction: a unit applies to the product before it, so `1/2 in` is 12.7 mm.
 
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
 - Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
