@@ -327,6 +327,32 @@ static void selectSolid() {   // A feature without "body" must use the solid of 
         ok(s, {{"cmd", "feature.delete"}, {"feature", m}}); ok(s, {{"cmd", "save"}, {"path", "/tmp/sel.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/sel.vrcad"}}); for (int i : {a, b, c}) NEAR(vol(z, i), vol(s, i), 1e-6); noErrors(z);
     }
 }
+static void shapes() {   // More than one closed shape in a sketch
+    auto sketch = [](Session& s, std::vector<json> add, const char* offset = "0") { int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", offset}})["sketch"]; for (auto& a : add) { a["cmd"] = "sketch.add"; ok(s, a); } return k; };
+    auto rect = [](double a, double b, double c, double d) { return json{{"kind", "rect"}, {"points", {{a, b}, {c, d}}}}; };
+    auto circle = [](double x, double y, double r) { return json{{"kind", "circle"}, {"points", {{x, y}}}, {"radius", r}}; };
+    auto pad = [&](std::vector<json> add) { Session s; int k = sketch(s, add); CHECK(sk(s, k)["closed"] == true); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); double v = vol(s); noErrors(s); return v; };
+    NEAR(pad({rect(0, 0, 10, 10), rect(5, 5, 15, 15)}), 175, 1e-6);
+    NEAR(pad({rect(0, 0, 10, 10), circle(10, 5, 2)}), 100 + 2 * PI, 1e-3);
+    NEAR(pad({rect(0, 0, 10, 10), rect(5, 5, 15, 15), rect(12, 0, 14, 30)}), 175 + 60 - 20, 1e-6);           // The third shape touches the joined shape.
+    NEAR(pad({rect(0, 0, 30, 10), circle(10, 5, 3), circle(13, 5, 3)}), 300 - (18 * PI - (18 * std::acos(0.5) - 1.5 * std::sqrt(27))), 1e-2);   // Two holes that overlap
+    NEAR(pad({rect(0, 0, 10, 10), circle(5, 5, 5)}), 100 - 25 * PI, 1e-3);                                      // The hole only touches the border.
+    NEAR(pad({rect(0, 0, 10, 10), rect(10, 0, 20, 5)}), 150, 1e-6);                                             // A common edge
+    NEAR(pad({rect(0, 0, 10, 2), rect(0, 8, 10, 10), rect(0, 0, 2, 10), rect(8, 0, 10, 10)}), 64, 1e-6);        // Four bars make a frame with a hole.
+    auto loft = [&](std::vector<json> a, std::vector<json> b) { Session s; int k = sketch(s, a), q = sketch(s, b, "20"); int f = ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", q}})["feature"]; double v = vol(s); return s.wait()->errors.count(f) ? -1 : v; };
+    NEAR(loft({circle(0, 0, 10), circle(0, 0, 4)}, {circle(0, 0, 4), circle(0, 0, 10)}), 20 * PI * 84, 1);
+    NEAR(loft({circle(0, 0, 5), circle(30, 0, 3)}, {circle(31, 0, 3), circle(0, 0, 5)}), 20 * PI * 34, 1);
+    NEAR(loft({circle(0, 0, 10), circle(0, 0, 4)}, {circle(0, 0, 10)}), -1, 0); NEAR(loft({circle(0, 0, 5), circle(30, 0, 3)}, {circle(0, 0, 5)}), -1, 0);
+    for (double t : {1.0, 9.0, 9.9, 9.999, 10.0, 11.0, 25.0}) {   // A wall that is too thick
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"]; int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {faceAt(s, b, {0, 0, 1}, 20)}}, {"thickness", std::to_string(t)}})["feature"];
+        CHECK(s.wait()->errors.count(f) == (t < 10 ? 0 : 1)); NEAR(vol(s), t < 10 ? 8000 - (20 - 2 * t) * (20 - 2 * t) * (20 - t) : 8000, 1e-3);
+    }
+    {   // A round body
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "30"}})["feature"];
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {faceAt(s, b, {0, 0, 1}, 30)}}, {"thickness", "2"}})["feature"]; NEAR(vol(s), PI * (400 * 30 - 324 * 28), 1); noErrors(s);
+        for (const char* t : {"20", "25", "31"}) { ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"thickness", t}}); CHECK(s.wait()->errors.count(f)); NEAR(vol(s), PI * 12000, 1); }
+    }
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -439,6 +465,7 @@ int main() {
         {"splines", splines},
         {"ellipses", ellipses},
         {"select a solid", selectSolid},
+        {"shapes", shapes},
         {"speed", speed},
     };
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }

@@ -75,6 +75,19 @@ Each snap hit gives a possible constraint. The core adds it, runs the solver, an
 
 A tangent line that ends on a curve uses the angle at the common point. The usual tangent constraint is not stable there, because its derivative is zero. FreeCAD uses the same method.
 
+## Closed shapes of a sketch
+
+`sketchFace` in `kernel.cpp` makes the flat faces for a solid.
+
+1. It connects the curves to closed lines. If more than two curves end at one point, the constraints between the ends tell which curves continue.
+2. A shape in a different shape is a hole. A shape in a hole is material again.
+3. Two shapes that overlap, or that have a common edge, become one shape. This is also correct for two holes.
+4. A fast test with straight pieces finds the shapes that are near each other. Only these need the slow boolean operation.
+
+A loft connects each shape and each hole with the nearest one in the second sketch. The two sketches must have the same number of them.
+
+OpenCASCADE can make an incorrect shell without an error if the wall is too thick. Thus the core measures the distance between the new inner faces and the outer faces.
+
 ## Splines
 
 A spline goes through its points and has no jump in curvature. `core/src/spline.cpp` calculates the curve. The solid uses the same end directions and the same parameters, so it has the same shape.

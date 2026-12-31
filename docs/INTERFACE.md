@@ -169,6 +169,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
+**Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
+
 **The solid that changes.** For a feature with a sketch, `body` is optional. If you do not give it, the core selects the solid:
 
 1. The solid of the face, if the sketch is on a face.
