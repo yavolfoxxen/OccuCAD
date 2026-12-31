@@ -21,7 +21,13 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [godot-cpp](https://github.com/godotengine/godot-cpp) | 10.0.1 | MIT | The connection from C++ to Godot | Include the notice. |
 | [Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors) | 5.2.1 | MIT for the source. See note A for the official binary. | Quest 2 functions | Include the notice. See note A. |
 | [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) | 1.1.63, from the Godot 4.8 build settings | Apache-2.0 | The connection to the headset | Include the license text. |
-| AndroidX libraries | from the Godot build | Apache-2.0 (license not read) | Android start screen and app parts | Include the license text. |
+| [JsonCpp](https://github.com/open-source-parsers/jsoncpp) (in the OpenXR loader) | 1.9.6 | MIT or public domain | A part of `libopenxr_loader.so` | Include `JsonCpp-MIT.txt`. |
+| [AndroidX](https://github.com/androidx/androidx) | from the Godot build, for example `fragment` 1.8.6 | Apache-2.0 | Android start screen and app parts | Include the license text. |
+| [Kotlin](https://github.com/JetBrains/kotlin) standard library | from the Godot build | Apache-2.0 | Java part of Godot | Include the license text. |
+| [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 1.6.4, from the Godot build | Apache-2.0 | Used by AndroidX | Include the license text. |
+| [libc++](https://github.com/llvm/llvm-project/tree/main/libcxx) from the Android NDK | NDK 29.0.14206865 | Apache-2.0 with LLVM exceptions. Old parts are MIT or NCSA. | `libc++_shared.so`, and a static copy in each of our libraries | Include `LLVM-libcxx.txt`. The exception covers the static copies, but `libc++_shared.so` is a separate file. |
+
+**Check of the app package (2026-12-31).** We compared this list with all libraries and Java packages in the APK of version 0.6.0. JsonCpp, Kotlin, Kotlin coroutines and libc++ were not in the list before.
 
 The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Sketcher/SketcherGlobal.h` is different from the FreeCAD file. It is a short replacement of two lines, and it has a comment that says this.
 
@@ -80,6 +86,8 @@ These parts go into our library `liboccucloud.so` as static code.
 | [Imath](https://github.com/AcademySoftwareFoundation/Imath) | 3.2.2 | BSD-3-Clause | Numbers and vectors for Alembic | Include `Imath-BSD.txt`. |
 
 The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our own code. A file format is not a source project. If a person copies code from COLMAP, AliceVision or OpenUSD, add that project here first.
+
+**Changed files.** Pull request 218 adds `scripts/patches/alembic-damaged-file.patch` and `laz-perf-damaged-file.patch`. Section 4(b) of Apache-2.0 requires a notice in each changed file of laz-perf that says that we changed it. Use the same text as in the OpenCASCADE patches.
 
 **Is a static link permitted?** Yes. BSD and MIT code can go into a library with the LGPL. Apache-2.0 is compatible with version 3 of the GNU licenses, but not with version 2. Our license is "2.1 or later", so the library with laz-perf can use version 3. Do not put OpenCASCADE code (version 2.1 only) into `liboccucloud.so`.
 
