@@ -14,38 +14,52 @@ const STEPS := {
 	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketch", "sketch2"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
 	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "far_sketch": ["plane", "offset"],
+	"angle_sketch": ["plane", "hinge", "tilt"], "points_sketch": ["corner1", "corner2", "corner3"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
+	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "helix": ["sketch", "line", "pitch", "turns"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"],
 	"new_sketch": ["plane"],
-	"edit_edges": ["edge?"], "edit_faces": ["face?"],
+	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 }
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
-const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces"}
+const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces"}
 const HOW := {
 	"sketch": "Select a closed sketch.", "sketch2": "Select the second sketch.", "path": "Select the sketch of the path.",
 	"points": "Select a sketch with points or circles. Each one becomes a hole.",
 	"pull": "Pull to the length. Pull the trigger to accept. Push the thumbstick in to type a value.",
 	"line": "Select the axis: a line of the sketch, or the red or green axis.",
-	"at": "Set the position.", "edge?": "Select the edges. Then push A.", "face?": "Select the faces to open. Then push A.",
+	"at": "Set the position.", "edge?": "Select the edges. Then push A.", "face?": "Select the faces. Then push A.",
 	"body": "Select the first solid.", "body2": "Select the second solid.",
 	"plane": "Select a plane or a flat face.", "axis": "Select the X, Y or Z axis.",
+	"hinge": "Select the line that the new plane turns about: an axis or a straight edge.",
+	"neutral": "Select the flat face that keeps its size. For the bottom of the solid, push A.",
+	"corner1": "Select a corner of the solid. It becomes the origin.", "corner2": "Select the second corner. It gives the X direction.", "corner3": "Select the third corner.",
 }
+## The instruction for the faces is different for these tools.
+const FACES := {"shell": "Select the faces to open. Then push A.", "draft": "Select the faces to tilt. Then push A.",
+	"thread": "Select a cylinder or a round hole. Then push A."}
+## Coarse ISO threads: outer diameter and pitch in mm.
+const THREADS := [[2.0, 0.4], [2.5, 0.45], [3.0, 0.5], [4.0, 0.7], [5.0, 0.8], [6.0, 1.0], [8.0, 1.25], [10.0, 1.5], [12.0, 1.75], [14.0, 2.0], [16.0, 2.0],
+	[18.0, 2.5], [20.0, 2.5], [22.0, 2.5], [24.0, 3.0], [27.0, 3.0], [30.0, 3.5]]
 const ASK := {
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
-	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"],
+	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"], "tilt": ["Angle of the plane", "45", "\u00b0"],
 	"diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
+	"pitch": ["Pitch: distance between two turns", "5", "mm"], "turns": ["Number of turns", "5", ""],
 }
 const NOT_CLOSED := "This sketch has no closed shape, or its lines cross. Select a closed sketch."
 const SIDES := ["One side", "Two sides", "Through all"]
 const OPS := ["new", "add", "cut"]
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
-const SHAPES := ["pad", "revolve", "sweep", "loft", "box", "cylinder", "sphere", "cone", "torus"]
+const SHAPES := ["pad", "revolve", "sweep", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus"]
 const HEADS := ["Plain", "Counterbore", "Countersink"]
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
 const DEEP_ANGLE := 0.035    # The pointer can move this angle (2 degrees) before it releases an element behind others.
+## The axes of each base plane in the core: X and Y of the sketch.
+const PLANE_AXES := {"XY": {"X": "X", "Y": "Y"}, "XZ": {"X": "X", "Z": "Y"}, "YZ": {"Y": "X", "Z": "Y"}}
 const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
 const SOLID_COLOR := Color("9fb4c8")
 const EDGE_COLOR := Color("16202c")
@@ -80,6 +94,7 @@ var _over := ArrayMesh.new()
 var _face_mesh := ArrayMesh.new()
 var _face_key := ""
 var _used := {}
+var _later := {}              # Features after the marker of the history. They have no effect.
 var _face_node: MeshInstance3D
 var _face_mat: Material
 var _other: Array = [null, null]   # Materials of the section view for solids and edges, or null.
@@ -128,6 +143,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		d["edges"].mesh = ui.cad.body_edges(id)
 		d["solid"] = m != null and m.get_surface_count() > 0   # The core finds the triangle below the pointer (pick_ray).
 		d.erase("flat")
+		d.erase("corners")
 		d.erase("made")
 	for id: int in bodies.keys():
 		if not keep.has(id):
@@ -182,14 +198,25 @@ func load_state(st: Dictionary) -> void:
 			sketches[id].queue_free()
 			sketches.erase(id)
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or sketches.has(s["id"]))
-	if data.has("sketch") and not sketches.has(int(data["sketch"])):
+	_later.clear()
+	var mark := int(st.get("marker", 0))
+	var after := false
+	for f: Dictionary in st.get("features", []):
+		if after:
+			_later[int(f["id"])] = true
+		after = after or int(f["id"]) == mark
+	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or not _later.has(s["id"]))
+	if data.has("sketch") and (not sketches.has(int(data["sketch"])) or _later.has(int(data["sketch"]))):
 		cancel()
 	if changing() and int(st.get("show_before", 0)) != int(data["feature"]):   # Undo or a new part stopped the change.
 		cancel()
 
+## active: the open sketch, 0 for the part, or -1 to hide the full part.
 func show_mode(active: int) -> void:
+	for id: int in bodies:
+		bodies[id]["node"].visible = active != -1
 	for id: int in sketches:
-		sketches[id].visible = id == active or (active == 0 and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id))
+		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id))
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if active != 0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 	_mat.albedo_color.a = 0.35 if active != 0 else 1.0
 	if active != 0:
@@ -230,7 +257,7 @@ func action(t: String) -> void:
 			if can(t):
 				change_elements(selected_feature())
 			else:
-				ui.toast("Select a face of a fillet, a chamfer or a shell first.", true)
+				ui.toast("Select a face of a fillet, a chamfer, a shell, a draft or a thread first.", true)
 			return
 		"select":
 			cancel()
@@ -262,7 +289,7 @@ func action(t: String) -> void:
 	step = 0
 	data = {}
 	side = 0
-	op = "add" if t in ["pad", "revolve", "sweep", "loft"] and not bodies.is_empty() else "new"
+	op = "add" if t in ["pad", "revolve", "sweep", "loft", "helix"] and not bodies.is_empty() else "new"
 	picks.clear()
 	# Use the selection for the first steps.
 	head = 0
@@ -284,11 +311,11 @@ func action(t: String) -> void:
 
 func can(t: String) -> bool:
 	match t:
-		"pad", "pocket", "revolve", "groove", "hole":
+		"pad", "pocket", "revolve", "groove", "hole", "helix":
 			return not sketches.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
-		"section", "fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d", "path3d":
+		"section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "mirror3d", "polar3d", "linear3d", "path3d":
 			return not bodies.is_empty()
 		"join", "subtract", "common":
 			return bodies.size() > 1
@@ -312,7 +339,8 @@ func suggestions() -> Array[String]:
 		"sketch":
 			out.append_array(["pad", "pocket", "hole", "revolve", "edit_sketch", "delete"] if (sketches[sel[0]["id"]] as SketchView).closed else ["hole", "edit_sketch", "delete"])
 		"face":
-			out.append_array(["new_sketch", "shell"])
+			facts()
+			out.append_array(["thread", "shell"] if sel[-1].get("round", false) else ["new_sketch", "shell"])
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
@@ -337,11 +365,10 @@ func _selected_sketch() -> int:
 
 ## True while the user changes the edges or the faces of a finished feature.
 func changing() -> bool:
-	return tool in ["edit_edges", "edit_faces"]
+	return tool in ["edit_edges", "edit_faces", "edit_body"]
 
 ## Shows the solid before the feature, with its edges or faces selected. The user adds or removes some, and pushes A.
-func change_elements(id: int) -> void:
-	var t: String = EDITS.get(ui._feature(id).get("type"), "")
+func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"), "")) -> void:
 	if t == "":
 		return
 	cancel()
@@ -352,7 +379,9 @@ func change_elements(id: int) -> void:
 	handle.clear()
 	tool = t
 	step = 0
-	data = {"feature": id, "body": int(r["body"])}
+	data = {"feature": id, "body": int(r.get("body", 0))}
+	if t == "edit_body":
+		return
 	for n: Variant in r.get("edges" if t == "edit_edges" else "faces", []):
 		picks.append({"kind": "edge" if t == "edit_edges" else "face", "body": data["body"], "n": int(n), "p": Vector3.ZERO})
 	if int(r.get("lost", 0)) > 0:
@@ -403,8 +432,12 @@ func next() -> void:
 			data["body"] = picks[0]["body"]
 			data["edges" if want() == "edge?" else "faces"] = picks.map(func(p: Dictionary) -> int: return p["n"])
 			_advance()
+		"neutral":   # Without a face, the core uses the bottom.
+			_advance()
 		"pull":
 			ui.ask("Length", U.num(absf(length)), func(e: String) -> void:
+				if side == 2:   # The typed length has priority over "Through all".
+					side = 0
 				data["length"] = e
 				_advance())
 
@@ -423,6 +456,12 @@ func _take(h: Dictionary) -> void:
 			data[want()] = h["id"]
 		"line":
 			data["axis"] = {"geo": h["geo"], "pos": 0}
+		"body" when tool == "edit_body":
+			# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
+			if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "body": h["body"]}).get("ok", false):
+				ui.toast("The feature changes the selected solid.")
+				ui.tick(0.6)
+			return
 		"body", "body2":
 			if want() == "body2" and h["body"] == data["body"]:
 				ui.toast("Select a different solid.", true)
@@ -430,12 +469,34 @@ func _take(h: Dictionary) -> void:
 			data[want()] = h["body"]
 		"axis":
 			data["axis"] = h["axis"]
+		"neutral":
+			if h["body"] != data["body"]:
+				ui.toast("Select a face of the same solid.", true)
+				return
+			data["neutral_face"] = h["n"]
 		"plane":
 			if h["kind"] == "plane":
 				data["plane"] = h["plane"]
 			else:
 				data["body"] = h["body"]
 				data["face"] = h["n"]
+		"hinge":
+			if h["kind"] == "axis":
+				data["axis"] = PLANE_AXES[data["plane"]][h["axis"]]
+			else:
+				data["body"] = h["body"]
+				data["edge"] = h["n"]
+		"corner1", "corner2", "corner3":
+			var l: Array = data.get("points", [])
+			var q := l.map(func(a: Array) -> Vector3: return U.v3(a))
+			if q.any(func(a: Vector3) -> bool: return a.distance_to(h["p"]) < 1e-4):
+				ui.toast("Select a different corner.", true)
+				return
+			if q.size() == 2 and (q[1] - q[0]).normalized().cross((h["p"] - q[0]).normalized()).length() < 1e-4:
+				ui.toast("The three corners are on one line. Select a different corner.", true)
+				return
+			data["points"] = l + [[h["p"].x, h["p"].y, h["p"].z]]
+			data["body"] = h["body"]
 		"at":
 			data["at"] = [h["p"].x, h["p"].y, h["p"].z]
 			data["on"] = h["body"]
@@ -467,10 +528,26 @@ func _advance() -> void:
 		var v: String = a[1]
 		if w == "radius":
 			v = "2" if tool in ["fillet", "chamfer"] else "10"
+		if tool == "draft":
+			v = "3"
+		elif tool == "thread":
+			v = U.num(_pitch(data["body"], data["faces"][0]), 3)
 		var t: String = "Size of the chamfer" if tool == "chamfer" else "Radius of the tube" if tool == "torus" and w == "radius2" else a[0]
 		ui.ask(t, v, func(e: String) -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
+
+## The standard pitch for a cylinder or a hole. A hole has the inner diameter of the thread.
+func _pitch(body: int, face: int) -> float:
+	var d := 2.0 * float(ui.cad.exec({"cmd": "face_info", "body": body, "face": face}).get("radius", 4.0))
+	var best := INF
+	var out := 1.0
+	for t: Array in THREADS:
+		var off := minf(absf(t[0] - d), absf(t[0] - 1.0825 * t[1] - d))
+		if off < best:
+			best = off
+			out = t[1]
+	return out
 
 func _finish() -> void:
 	var t := tool
@@ -484,7 +561,10 @@ func _finish() -> void:
 	var top: bool = d.get("top", false)
 	d.erase("top")
 	cancel()
-	if t in ["new_sketch", "far_sketch"]:
+	if t in ["new_sketch", "far_sketch", "angle_sketch", "points_sketch"]:
+		if d.has("tilt"):
+			d["angle"] = d["tilt"]
+			d.erase("tilt")
 		d["cmd"] = "sketch.begin"
 		ui.exec(d)
 		return
@@ -509,7 +589,7 @@ func _finish() -> void:
 			if head == 1:
 				d["head_depth"] = "(%s)" % d["diameter"]
 			d["countersink"] = head == 2
-		"revolve", "sweep", "loft":
+		"revolve", "sweep", "loft", "helix":
 			d["type"] = t
 			d["op"] = op_
 		"sweep_cut":
@@ -548,6 +628,10 @@ func prompt() -> String:
 			return "Select a sketch, a face or an edge. Hold B for the tools."
 		return "%d selected. The hand panel shows the commands that fit." % sel.size()
 	var h: String = HOW.get(want(), "Type the value.")
+	if want() == "face?":
+		h = FACES.get(tool, h)
+	elif tool == "edit_body":
+		h = "Select the solid that the feature changes."
 	if want() == "pull":
 		if tool != "hole":
 			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."
@@ -627,14 +711,18 @@ func pointed(main: Variant) -> Variant:
 ## When the solid changes, the selection becomes empty, but the arrow stays.
 func _select_handle() -> void:
 	var id := handle.feature
+	var face: Array = handle.face
 	if tool != "select":
 		id = 0
+		face = []
 	elif ui.table.visible and ui._table_kind == "feature":
 		id = ui._shown
+		face = []
 	elif not sel.is_empty():
 		facts()   # This also reads the feature.
 		id = int(sel[0].get("feature", 0)) if sel.size() == 1 else 0
-	handle.show_feature(id)
+		face = [sel[0]["body"], sel[0]["n"]] if id != 0 and sel[0]["kind"] == "face" else []
+	handle.show_feature(id, face)
 
 func _click() -> void:
 	if tool == "select":
@@ -774,6 +862,11 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return _find_line(o, d)
 		"axis":
 			return _find_axis(o, d)
+		"hinge":
+			var a: Variant = _find_axis(o, d, PLANE_AXES[data["plane"]].keys()) if data.has("plane") else null
+			return a if a != null else _find_edge(o, d, int(data.get("body", 0)))
+		"corner1", "corner2", "corner3":
+			return _find_corner(o, d, int(data.get("body", 0)))
 		"at":
 			var h := _find_body(o, d)
 			var p: Variant = h["p"] if not h.is_empty() else U.ray_plane(o, d, Vector3.ZERO, Vector3.BACK)
@@ -793,6 +886,9 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"body", "body2":
 			var h := _find_body(o, d)
 			return null if h.is_empty() else {"kind": "body", "body": h["body"], "p": h["p"]}
+		"neutral":
+			var h := _find_body(o, d)
+			return null if h.is_empty() else _face_of(h)
 		"pull":
 			return _find_end(o, d) if _to_face else null
 		"":
@@ -886,6 +982,56 @@ func _all_hits(o: Vector3, d: Vector3) -> Array[Dictionary]:
 static func _same(a: Dictionary, b: Dictionary) -> bool:
 	return a["kind"] == b["kind"] and a.get("body") == b.get("body") and a.get("n") == b.get("n")
 
+## Edge below the pointer. body: only this solid, or 0 for all solids.
+func _find_edge(o: Vector3, d: Vector3, body: int) -> Variant:
+	var hit := _find_body(o, d)
+	var out: Variant = null
+	if hit.is_empty():
+		out = _find_outer_edge(o, d)
+	else:
+		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], hit["t"] * 0.025))
+		if e > 0:
+			out = {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
+	return out if out != null and (body == 0 or out["body"] == body) else null
+
+## The ends of all edges that are not closed. The result stays until the solid changes.
+func _corners(id: int) -> PackedVector3Array:
+	var b: Dictionary = bodies[id]
+	if not b.has("corners"):
+		var all := {}
+		var empty := 0
+		var n := 0
+		while empty < 8:   # Some edges have no line, for example at the pole of a sphere.
+			n += 1
+			var l: PackedVector3Array = ui.cad.edge_points(id, n)
+			if l.is_empty():
+				empty += 1
+				continue
+			empty = 0
+			if l[0].distance_to(l[-1]) > 1e-4 or l.size() == 2:
+				for p: Vector3 in [l[0], l[-1]]:
+					all[p.snappedf(1e-4)] = p
+		b["corners"] = PackedVector3Array(all.values())
+	return b["corners"]
+
+## Nearest visible corner to the pointer. body: only this solid, or 0 for all solids.
+func _find_corner(o: Vector3, d: Vector3, body: int) -> Variant:
+	var near: Array[Dictionary] = []
+	for id: int in bodies:
+		if (body != 0 and id != body) or bodies[id]["mesh"] == null:
+			continue
+		for p in _corners(id):
+			var a := d.angle_to(p - o)
+			if a < 0.05 and not ui.section.hides(p):
+				near.append({"kind": "corner", "body": id, "p": p, "a": a})
+	near.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["a"] < y["a"])
+	for c in near:
+		var l: float = (c["p"] as Vector3).distance_to(o)
+		var hits := _all_hits(o, ((c["p"] as Vector3) - o) / l)
+		if hits.is_empty() or hits[0]["t"] > l * 0.995:
+			return c
+	return null
+
 ## Finds an edge at the outer line of a solid, where the ray goes immediately past the solid.
 func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
 	var best := 0.018
@@ -936,6 +1082,7 @@ func facts() -> String:
 			var radius := float(r.get("radius", 0.0))
 			out = "Diameter %s mm, " % U.num(radius * 2.0, 2) if radius > 0.0 else ""
 			s["feature"] = int(r.get("feature", 0))
+			s["round"] = s["kind"] == "face" and str(r.get("kind", "")) == "cylinder"
 			s["value"] = ["diameter", radius * 2.0] if radius > 0.0 else ["length", float(r["length"])] if s["kind"] == "edge" else ["area", float(r["area"])]
 			if s["kind"] == "edge":
 				out += "length %s mm" % U.num(r["length"], 2)
@@ -1066,10 +1213,10 @@ func _find_line(o: Vector3, d: Vector3) -> Variant:
 func _axis_length() -> float:
 	return 0.16 / ui.view.mm()
 
-func _find_axis(o: Vector3, d: Vector3) -> Variant:
+func _find_axis(o: Vector3, d: Vector3, names: Array = AXES.keys()) -> Variant:
 	var best := 0.04
 	var out: Variant = null
-	for a: String in AXES:
+	for a: String in names:
 		var t := clampf(U.ray_axis(o, d, Vector3.ZERO, AXES[a]), -_axis_length(), _axis_length())
 		var p: Vector3 = AXES[a] * t
 		var k := d.angle_to(p - o)
@@ -1127,7 +1274,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	var al := _axis_length()
 	for a: String in AXES:
 		var c: Color = AXIS_COL[a]
-		if w_ == "axis":
+		if w_ == "axis" or (w_ == "hinge" and data.has("plane") and PLANE_AXES[data["plane"]].has(a)):
 			var h: bool = hover != null and hover["kind"] == "axis" and hover["axis"] == a
 			r.seg3(-AXES[a] * al, AXES[a] * al, w * (4.0 if h else 2.2), U.C_ACCENT if h else c)
 		else:
@@ -1195,6 +1342,16 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
 		if s["kind"] == "edge":
 			_edge(r, s, w * 2.4, Color.WHITE if s == hover else U.C_ACCENT)
+	if w_.begins_with("corner"):
+		var l: Array = data.get("points", []).map(func(a: Array) -> Vector3: return U.v3(a))
+		if hover != null:
+			l.append(hover["p"])
+			r.dot3(hover["p"], w * 5.0, Color.WHITE)
+		for i in l.size():
+			r.dot3(l[i], w * 3.5, U.C_ACCENT)
+			r.seg3(l[i], l[(i + 1) % l.size()], w * 1.2, U.C_ACCENT)
+		if l.size() == 3:
+			r.quad3(l[0], l[1], l[2], l[0], Color(U.C_ACCENT, 0.3))
 	var m := _between()
 	if not m.is_empty() and float(m["distance"]) > 1e-6:
 		var a := U.v3(m["points"][0])

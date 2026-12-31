@@ -645,8 +645,13 @@ func run() -> void:
 	check(found.size() == 3 or found.size() == 4, "faces on the ray: %s" % [found])
 	check(ui.part._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
 	await change_elements()
+	await planes()
+	await pull_faces()
 	await names()
 	await lesson()
+	await marker()
+	await draft_and_thread()
+	await typed_and_solid()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -704,6 +709,148 @@ func change_elements() -> void:
 	push("low")
 	await solid("shell with two open faces")
 	check(volume() < walls - 10.0, "the shell has two open faces: %f %f" % [walls, volume()])
+
+## Sketch planes at an angle and through three corners (issue 23).
+func planes() -> void:
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "20", "op": "new"})
+	ui.sync()
+	await solid("box for the planes")
+	var body_: int = ui.part.bodies.keys()[0]
+	check(ui.part._corners(body_).size() == 8, "a box has 8 corners: %s" % [ui.part._corners(body_)])
+	var box: AABB = ui.part.bounds()
+	var top := box.end.z
+	# Around the X axis of the base plane.
+	ui.action("angle_sketch")
+	ui.part._take({"kind": "plane", "plane": "XZ"})
+	check(ui.part.want() == "hinge", "the second step is the line")
+	ui.part._take({"kind": "axis", "axis": "Z"})
+	check(ui.keypad.visible and ui.keypad.text == "45", "the pad asks for the angle")
+	type("30")
+	check(ui.active != 0, "the sketch on the inclined plane is open: " + ui._toast)
+	var n: Vector3 = ui.sketch.view.transform.basis.z.normalized()
+	check(absf(n.z) < 1e-4 and absf(absf(n.y) - cos(deg_to_rad(30.0))) < 1e-4, "the plane turns about Z: %s" % n)
+	ui.action("finish_sketch")
+	cad.exec({"cmd": "feature.delete", "feature": int(st()["features"][-1]["id"])})
+	ui.sync()
+	# Around an edge of the top face.
+	var face := 0
+	for h: Dictionary in ui.part._all_hits(Vector3(box.get_center().x, box.get_center().y, top + 50.0), Vector3(0, 0, -1)):
+		if face == 0:
+			face = ui.part._face_of(h)["n"]
+	var edge := int(ui.cad.pick_edge(body_, Vector3(box.position.x, box.get_center().y, top), 0.5))
+	check(face > 0 and edge > 0, "the top face and its edge")
+	ui.part.sel.assign([{"kind": "face", "body": body_, "n": face, "p": Vector3.ZERO}])
+	ui.action("angle_sketch")
+	check(ui.part.want() == "hinge", "the selected face is the plane")
+	ui.part._take({"kind": "edge", "body": body_, "n": edge, "p": Vector3.ZERO})
+	type("45")
+	n = ui.sketch.view.transform.basis.z.normalized() if ui.active != 0 else Vector3.ZERO
+	check(absf(absf(n.z) - sqrt(0.5)) < 1e-4, "the plane has 45 degrees to the face: %s %s" % [n, ui._toast])
+	ui.action("finish_sketch")
+	cad.exec({"cmd": "feature.delete", "feature": int(st()["features"][-1]["id"])})
+	ui.sync()
+	# Through three corners, with the pointer.
+	ui.part.sel.clear()
+	ui.action("fit_view")
+	ui.view.finish()
+	ui.action("points_sketch")
+	var picked: Array[Vector3] = []
+	for c: Vector3 in ui.part._corners(body_):
+		if picked.size() == 3:
+			break
+		aim3(c)
+		if ui.part.hover == null or not (ui.part.hover["p"] as Vector3).is_equal_approx(c):   # This corner is behind the solid.
+			continue
+		if picked.size() == 2:
+			await shot("points_sketch")
+		pull()
+		picked.append(c)
+		if picked.size() == 1:
+			pull()
+			check(ui.part.want() == "corner2" and ui._toast_bad, "the same corner is not possible two times")
+	check(picked.size() == 3 and ui.active != 0, "the sketch through three corners is open: %s %s" % [picked, ui._toast])
+	if ui.active != 0:
+		n = ui.sketch.view.transform.basis.z.normalized()
+		var want_ := (picked[1] - picked[0]).cross(picked[2] - picked[0]).normalized()
+		check(absf(n.dot(want_)) > 0.9999, "the plane goes through the corners")
+	ui.action("finish_sketch")
+
+## Selects the first face that the ray hits. The view does not change.
+func pick_face(from: Vector3, d: Vector3) -> void:
+	ui.part.sel.clear()
+	ui.part.handle.clear()
+	var h: Dictionary = ui.part._all_hits(from, d)[0]
+	ui.part.sel.assign([ui.part._face_of(h)])
+	ui.right.aim = Transform3D(Basis.looking_at(Vector3(0, 1, 0.01)), Vector3(0, 1.0, 0.5))
+	frames()
+
+## Pulls the arrow by a distance in mm of the part.
+func pull_by(mm: float) -> void:
+	var a: RefCounted = ui.part.handle
+	var at: Vector3 = a._tip() + a._dir * a._eye.distance_to(a._tip()) * 0.09 * 0.7
+	aim3(at)
+	check(a.hover, "the pointer is on the arrow")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(at + a._dir * mm)
+	for i in 10:
+		await process_frame
+		frames()
+	ui.right.trigger = 0.0
+	for i in 40:
+		await process_frame
+		frames()
+	check(not a.held, "the pull is complete")
+
+## Pull a face: a size of a solid, a dimension of a sketch, and a variable (issue 29).
+func pull_faces() -> void:
+	ui.part.sel.clear()
+	ui.part.handle.clear()
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "30", "z": "20", "op": "new"})
+	ui.sync()
+	await solid("box for the pull")
+	side_view()
+	var c: Vector3 = ui.part.bounds().get_center()
+	pick_face(c + Vector3(100, 0, 0), Vector3(-1, 0, 0))
+	var a: RefCounted = ui.part.handle
+	check(a.valid and a._field == "x" and absf(a.value - 40.0) < 1e-6, "the side of a box has its size: %s %s" % [a._field, a.value])
+	await shot("pull_face")
+	await pull_by(5.0)
+	var x := float(st()["features"][-1]["x"])
+	check(x > 41.0 and absf(a.value - x) < 1e-6 and a.valid, "the pull changes the size of the box, and the arrow stays: %f %f" % [x, a.value])
+	var length_x: float = ui.part.bounds().size.x
+	check(absf(length_x - x) < 0.01, "the solid has the new size: %f" % length_x)
+	push("low", ui.left)
+	check(str(st()["features"][-1]["x"]).to_float() == 40.0, "one undo puts the size back")
+	# A sketch with a dimension, and then with a variable.
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "var.set", "name": "wide", "expr": "30"})
+	var sk: int = cad.exec({"cmd": "sketch.begin", "plane": "XY"})["sketch"]
+	var ids: Array = cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [30, 20]], "refs": [{"geo": -1, "pos": 1}, null]})["ids"]
+	check(ids.size() >= 4, "the rectangle: %s" % [ids])
+	cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": ids[0], "pos": 0}, "expr": "wide"})
+	cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": ids[1], "pos": 0}, "expr": "20"})
+	cad.exec({"cmd": "sketch.close"})
+	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": sk, "length": "10"})
+	ui.sync()
+	await solid("pad with dimensions")
+	side_view()
+	c = ui.part.bounds().get_center()
+	pick_face(c + Vector3(100, 0, 0), Vector3(-1, 0, 0))
+	check(a.valid and a._edit["cmd"] == "var.set" and a._name == "wide", "the face uses the variable: %s" % [a._edit])
+	await pull_by(5.0)
+	var wide := float(st()["variables"][0]["value"])
+	check(wide > 31.0 and absf(ui.part.bounds().size.x - wide) < 0.01, "the pull changes the variable: %f" % wide)
+	pick_face(c + Vector3(0, 100, 0), Vector3(0, -1, 0))
+	check(a.valid and a._edit["cmd"] == "sketch.set_value", "the face uses the dimension: %s" % [a._edit])
+	a.type_value()
+	type("25")
+	await solid("typed dimension")
+	check(absf(ui.part.bounds().size.y - 25.0) < 0.01, "a typed value changes the dimension: %f" % ui.part.bounds().size.y)
+	pick_face(c + Vector3(0, 0, 100), Vector3(0, 0, -1))
+	check(a.valid and a._field == "length" and a._edit["cmd"] == "feature.edit", "the end of the pad has the arrow of its length")
 
 ## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
 func names() -> void:
@@ -808,3 +955,163 @@ func lesson() -> void:
 	await solid("undo after the lesson")
 	check(absf(volume() - (16000.0 - PI * 62.5)) < 5.0, "Undo brings the plate back: %f" % volume())
 	DirAccess.remove_absolute(ui.files_dir)
+
+## The marker of the history: an earlier state, and a new feature at this position.
+func marker() -> void:
+	ui.exec({"cmd": "new"})
+	for x: String in ["10", "20", "30"]:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": x, "y": "10", "z": "10", "op": "new"})
+	await solid("three boxes")
+	check(ui.part.bodies.size() == 3, "three solids")
+	ui.action("history")
+	press_item(ui.table, "mark_up")
+	press_item(ui.table, "mark_up")
+	await solid("marker")
+	check(ui.part.bodies.size() == 1 and absf(volume() - 1000.0) < 0.1, "only the first box: %f" % volume())
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "10", "z": "10", "op": "new"})
+	await solid("new box at the marker")
+	check(absf(volume() - 5000.0) < 0.1 and int(st()["marker"]) == int(st()["features"][1]["id"]), "the new box is at the marker: %f" % volume())
+	press_item(ui.table, "mark_end")
+	await solid("end")
+	check(int(st()["marker"]) == 0 and absf(volume() - 10000.0) < 0.1, "all features: %f" % volume())
+
+## The number of the face at this point of the model.
+func face_at(p: Vector3, from: Vector3) -> int:
+	var h: Dictionary = ui.part._find_body(p + from * 50.0, -from)
+	return int(ui.part._face_of(h)["n"]) if not h.is_empty() else 0
+
+## Draft, thread and helix (issues 25 and 26).
+func draft_and_thread() -> void:
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "20", "y": "20", "z": "10", "op": "new"})
+	await solid("box for a draft")
+	var b: int = ui.part.bodies.keys()[0]
+	var c: Vector3 = ui.part.bounds().get_center()
+	ui.part.sel.assign([{"kind": "face", "body": b, "n": face_at(c, Vector3.RIGHT), "p": c}])
+	ui.action("draft")
+	check(ui.part.want() == "neutral" and ui.part.prompt().contains("bottom"), "the draft uses the selected face: " + ui.part.prompt())
+	side_view()
+	aim(Vector3(0.6, 1.5, -0.3))
+	push("low")
+	check(ui.keypad.text == "3", "A takes the bottom: " + ui.keypad.text)
+	type("10")
+	await solid("draft")
+	check(absf(volume() - (4000.0 - 0.5 * 100.0 * tan(deg_to_rad(10)) * 20.0)) < 1.0, "volume with one inclined face: %f" % volume())
+	var id: int = st()["features"][-1]["id"]
+	ui._shown = id
+	ui._show_table("feature")
+	press_item(ui.table, "size:angle")
+	type("5")
+	await solid("other angle")
+	check(absf(volume() - (4000.0 - 1000.0 * tan(deg_to_rad(5)))) < 1.0, "the table changes the angle: %f" % volume())
+	press_item(ui.table, "elements")
+	check(ui.part.tool == "edit_faces" and ui.part.picks.size() == 1, "change the faces of a draft")
+	push("high")
+	# The top keeps its size, so the solid becomes larger below it.
+	ui.exec({"cmd": "feature.delete", "feature": id})
+	await solid("no draft")
+	b = ui.part.bodies.keys()[0]
+	ui.part.sel.assign([{"kind": "face", "body": b, "n": face_at(c, Vector3.RIGHT), "p": c}])
+	ui.action("draft")
+	side_view()
+	aim3(Vector3(c.x, c.y, 10))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "face", "a face for the neutral position")
+	pull()
+	type("10")
+	await solid("draft from the top")
+	check(int(st()["features"][-1].get("neutral_face", 0)) != 0 or st()["features"][-1]["error"] == "", "neutral face: %s" % [st()["features"][-1]])
+	check(absf(volume() - 4000.0) > 100.0, "the draft changes the solid: %f" % volume())
+	await shot("draft")
+	# An M8 thread on a cylinder.
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "cylinder", "radius": "4", "height": "12", "op": "new"})
+	await solid("cylinder")
+	b = ui.part.bodies.keys()[0]
+	var v := volume()
+	ui.part.sel.assign([{"kind": "face", "body": b, "n": face_at(Vector3(0, 0, 6), Vector3.RIGHT), "p": Vector3(4, 0, 6)}])
+	check(ui.part.suggestions().has("thread") and not ui.part.suggestions().has("new_sketch"), "a round face gives the thread: %s" % [ui.part.suggestions()])
+	ui.action("thread")
+	check(ui.keypad.text == "1.25", "the pitch of M8 is ready: " + ui.keypad.text)
+	type("1.25")
+	await solid("thread")
+	check(volume() < v - 50.0, "the thread removes material: %f %f" % [v, volume()])
+	await shot("thread")
+	id = st()["features"][-1]["id"]
+	var full := volume()
+	ui._shown = id
+	ui._show_table("feature")
+	press_item(ui.table, "full_face")
+	type("5")
+	await solid("short thread")
+	check(volume() > full + 10.0, "a short thread removes less: %f %f" % [full, volume()])
+	press_item(ui.table, "full_face")
+	await solid("full thread")
+	check(absf(volume() - full) < 0.5, "the full face again")
+	press_item(ui.table, "option:left")
+	await solid("left-hand thread")
+	check(st()["features"][-1].get("left", false), "left-hand thread")
+	check(ui.part.THREADS.all(func(t: Array) -> bool: return t[1] < t[0]) , "table of threads")
+	# A spring.
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XZ"})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[10, 0], [11, 0]]})
+	ui.sync()
+	ui.action("finish_sketch")
+	ui.action("helix")
+	check(ui.part.want() == "line", "the helix asks for the axis: " + ui.part.want())
+	ui.part._take({"kind": "line", "geo": -2})
+	type("4")
+	type("3")
+	await solid("helix")
+	check(absf(volume() - PI * 3.0 * Vector2(TAU * 10.0, 4.0).length()) < 20.0, "volume of the spring: %f" % volume())
+	await shot("helix")
+
+## A typed length has priority over "Through all" (issue 108), and the user selects the solid of a feature (issue 125).
+func typed_and_solid() -> void:
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "20", "op": "new"})
+	cad.exec({"cmd": "sketch.begin", "offset": "20", "plane": "XY"})
+	cad.exec({"cmd": "sketch.add", "kind": "point", "points": [[5, 5]]})
+	ui.sync()
+	ui.action("finish_sketch")
+	await solid("box for a hole")
+	var full := volume()
+	ui.action("hole")
+	type("4")
+	aim(Vector3(0.6, 1.5, -0.3))
+	check(ui.part.side == 2, "a hole starts with \"Through all\"")
+	push("click")
+	type("5")
+	await solid("hole with a depth")
+	check(not st()["features"][-1].get("through", false) and absf(full - volume() - PI * 4.0 * 5.0) < 2.0, "the hole has a depth of 5 mm: %f" % (full - volume()))
+	# Two boxes, and a pocket through the two.
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "20", "y": "20", "z": "10", "at": [0, 0, 0], "op": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "20", "y": "20", "z": "10", "at": [0, 0, 30], "op": "new"})
+	cad.exec({"cmd": "sketch.begin", "offset": "60", "plane": "XY"})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[0, 0], [5, 0]]})
+	ui.sync()
+	ui.action("finish_sketch")
+	var sk := int(st()["features"][-1]["id"])
+	ui.exec({"cmd": "feature.add", "type": "pocket", "sketch": sk, "through": true})
+	await solid_any()
+	var id := int(st()["features"][-1]["id"])
+	check(errors.has(id) or errors.has(str(id)), "the shape touches two solids: %s" % [errors])
+	ui._shown = id
+	ui._show_table("feature")
+	await shot("select_solid")
+	press_item(ui.table, "solid")
+	check(ui.part.tool == "edit_body" and ui.part.prompt().contains("Select the solid"), "the app asks for the solid: " + ui.part.prompt())
+	await solid_any()
+	side_view()
+	aim3(Vector3(2, -10, 35))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "body", "a solid is below the pointer: %s" % [ui.part.hover])
+	pull()
+	check(ui.part.tool == "select" and int(st()["show_before"]) == 0, "the selection completes the change: " + ui._toast)
+	await solid("pocket in one solid")
+	check(absf(volume() - (8000.0 - PI * 250.0)) < 12.0, "the pocket cuts only one box: %f" % volume())
+	ui.part.change_elements(id, "edit_body")
+	push("high")
+	check(ui.part.tool == "select" and int(st()["show_before"]) == 0, "B stops the selection")

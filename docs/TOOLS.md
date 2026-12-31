@@ -76,7 +76,9 @@ To stop a tool, push B or say "cancel".
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
 | New sketch | Opens a sketch on a plane or a flat face. | Select a plane or a flat face. | New sketch | "new sketch", "sketch" |
-| Sketch at distance | Opens a sketch parallel to a base plane. | Select a base plane. Type the distance. | Data > Sketch at distance | "sketch at distance", "offset sketch" |
+| Sketch at distance | Opens a sketch parallel to a base plane. | Select a base plane. Type the distance. | Data > Planes > Sketch at distance | "sketch at distance", "offset sketch" |
+| Sketch at angle | Opens a sketch on an inclined plane. The plane follows the solid. | Select a base plane or a flat face. Select an axis or a straight edge. Type the angle. | Data > Planes > Sketch at angle | "sketch at angle", "angled sketch", "inclined sketch" |
+| Sketch through points | Opens a sketch on the plane through three corners of a solid. | Select three corners. The first one is the origin. The second one gives the X direction. | Data > Planes > Sketch through points | "sketch through points", "sketch through three points", "three point sketch" |
 | Edit sketch | Opens a sketch again. | Select the sketch first. Start the tool. | Data > Edit sketch | "edit sketch" |
 
 ### Add material
@@ -86,6 +88,7 @@ To stop a tool, push B or say "cancel".
 | Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. | Add > Pad | "pad", "extrude" |
 | Revolve | Turns a closed sketch around an axis to make a solid. | Select a sketch. Select the axis: a line of the sketch, or the red or green axis. Type the angle. | Add > Revolve | "revolve" |
 | Sweep | Moves a closed sketch along a path to make a solid. | Select the shape. Then select the sketch of the path. | Add > Sweep | "sweep", "trace", "follow path", "sweep along path" |
+| Helix | Moves a closed sketch along a helix to make a solid, for example a spring. | Select a sketch. Select the axis. Type the pitch and the number of turns. The history can make it left-hand. | Add > Helix | "helix", "spring", "make a spring" |
 | Loft | Makes a solid between two closed sketches. | Select the first sketch. Then select the second sketch. | Add > Loft | "loft", "loft between sketches" |
 
 ### Cut material
@@ -114,6 +117,8 @@ To stop a tool, push B or say "cancel".
 | Fillet | Makes edges round. | Select the edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
 | Chamfer | Cuts edges at an angle. | Select the edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
 | Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Shell | "shell", "hollow" |
+| Draft | Tilts faces, for example so that a part comes out of a mold. A positive angle makes the solid narrower away from the face that keeps its size. | Select the faces to tilt. Push A. Select the flat face that keeps its size, or push A for the bottom. Type the angle. | Edges > Draft | "draft", "draft angle", "tilt faces" |
+| Thread | Cuts an ISO thread into a cylinder or a round hole. | Select the round face. Push A. Type the pitch. The app proposes the standard pitch. The history can set a length, start at the other end, or make a left-hand thread. | Edges > Thread | "thread", "screw thread", "make a thread" |
 
 ### Combine
 
@@ -137,7 +142,7 @@ To stop a tool, push B or say "cancel".
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
 | Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
-| History | Shows all features. You can change, move, hide and delete them. The model shows the feature of the row below the pointer. | Select a cell in the list. | Data > History | "history" |
+| History | Shows all features. You can change, move, hide and delete them. A marker shows an earlier state of the part. The model shows the feature of the row below the pointer. | Select a cell in the list. | Data > History | "history" |
 | Files | Saves, opens, renames, copies and deletes parts. Shows a picture and the date of each part. Makes STL, STEP and 3MF files. | Push a button of the panel. | Data > Files | "files", "save", "save file", "open files" |
 | Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
 | Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "make larger" |
@@ -181,13 +186,45 @@ To stop a tool, push B or say "cancel".
 | Select many elements | Selects all elements in a box. | Without a tool, pull the trigger on an empty area of the sketch and move the hand | |
 | Select a chain | Selects a line and all lines that touch it, and so on. | Without a tool, pull the trigger two times fast on a line of the sketch | |
 | Add, cut or new solid | Changes the operation of Pad, Revolve, Sweep, Loft and the solids. | Move the thumbstick up or down before you accept the shape. Later, use the row "Operation" in the table of the feature. | |
-| Pull arrow | Changes the size of a finished pad, pocket, fillet or chamfer. The solid changes while you pull. | Select a face of the feature. Pull the arrow, or push the thumbstick in to type the size. | |
+| Pull arrow | Moves a flat or round face. It changes the size, the dimension or the variable that controls the face. It also changes a fillet or a chamfer. The solid changes while you pull. | Select a face. Pull the arrow, or push the thumbstick in to type the size. | |
 | Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
 | Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | |
-| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
+| Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Point to the solid and pull the trigger. | |
+| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft or a thread. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
 | Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
 | Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
 | Automatic save | Saves the part, and opens it again at the next start. | Automatic | |
 | Drawing hand | Changes the hand that draws. | Menu button, then "Draw with the left hand" | |
+
+## Tools for a scan
+
+These tools are on the wheel while a scan is open. To open a scan, select it in the Files panel.
+
+| Tool | Function | On the wheel | Spoken words |
+|---|---|---|---|
+| Sphere tool | Selects the points in a sphere. Push A to change between add and remove. The thumbstick changes the size and the distance. | Sphere tool | "sphere tool", "sphere" |
+| Box select | Selects the points in a box. Hold the trigger at one corner, and release it at the opposite corner. | Select > Box select | "box select", "box" |
+| Touching points | Selects all points that touch the point below the pointer. | Select > Touching points | "touching points" |
+| Cut plane | Hides the points on one side of a plane. The other tools do not change hidden points. Select it again to show all points. | Cut plane | "cut plane", "cut", "section" |
+| Clean | Selects bad points: small groups and single points. | Clean > Clean | "clean", "clean scan" |
+| Small groups | Selects small groups that do not touch the part. | Clean > Small groups | "small groups" |
+| Single points | Selects points that are far from the other points. | Clean > Single points | "single points" |
+| Find table | Selects the largest plane, such as a table. | Clean > Find table | "find table", "remove table", "find the table" |
+| Fewer points | Keeps one point in each small cube, so that the scan has fewer points. | Clean > Fewer points | "fewer points" |
+| Smooth | Moves the points to a smooth surface. | Clean > Smooth | "smooth" |
+| Delete points | Deletes the selected points. | Delete points | "delete points", "delete" |
+| Keep only these | Deletes all points that are not selected. | Keep only these | "keep only these", "keep", "keep selection" |
+| Invert selection | Selects the points that are not selected. | Select > Invert selection | "invert selection", "invert" |
+| Clear selection | Removes the selection. | Select > Clear selection | "clear selection", "select nothing" |
+| Fit plane | Finds a plane in the selection. It shows the angle. | Measure > Fit plane | "fit plane" |
+| Fit cylinder | Finds a cylinder in the selection. It shows the diameter and the length. | Measure > Fit cylinder | "fit cylinder" |
+| Fit sphere | Finds a sphere in the selection. It shows the diameter. | Measure > Fit sphere | "fit sphere" |
+| Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Measure > Set as bottom | "set as bottom", "bottom" |
+| Set true size | Changes the size of the scan. Select two points and type their true distance. | Measure > Set true size | "set true size", "true size" |
+| Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Measure > Change unit | "change unit", "unit" |
+| Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
+| Ground points | Selects the points that a survey marks as ground. | Select > Ground points | "ground points" |
+| Save scan | Saves the scan in a new file with `_clean` in its name. The original file does not change. | Scan > Save scan | "save scan", "save" |
+| Close scan | Closes the scan and shows the part. | Scan > Close scan | "close scan", "close", "finish", "done" |

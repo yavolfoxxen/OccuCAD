@@ -62,7 +62,18 @@ func main_lines() -> PackedStringArray:
 			l.append("Thumbstick up or down: change the value")
 		l.append("%s: cancel" % b)
 		return l
-	if ui.active != 0:
+	if ui.scan.active:
+		match ui.scan.tool:
+			"scan_sphere":
+				l.append_array(["Trigger, hold: select points", "Thumbstick up or down: size of the sphere", "Thumbstick left or right: distance", "Thumbstick, push in: type the size",
+					"%s: %s" % [a, "add points" if ui.scan.remove else "remove points"]])
+			"scan_box":
+				l.append("Trigger, hold: pull a box")
+			"scan_cut":
+				l.append_array(["Trigger: keep the plane", "Thumbstick left or right: distance"])
+			_:
+				l.append("Trigger: select")
+	elif ui.active != 0:
 		var s: SketchEditor = ui.sketch
 		if SketchEditor.DRAW.has(s.tool):
 			l.append("Trigger: set a point")

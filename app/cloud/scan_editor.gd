@@ -248,7 +248,7 @@ func action(id: String) -> void:
 		"scan_variable":
 			var v := _text(_fit["radius"] * 2.0)
 			ui.ask("Name for the diameter %s" % v, "diameter_1", func(n: String) -> void:
-				var r: Dictionary = ui.cad.exec({"cmd": "var.set", "name": n, "expr": v})
+				var r: Dictionary = ui.exec({"cmd": "var.set", "name": n, "expr": v})
 				ui.toast("%s = %s" % [n, v] if r.get("ok", false) else str(r.get("error", "")), not r.get("ok", false)), "", Callable(), true)
 		"scan_save":
 			_exec({"cmd": "save", "path": ProjectSettings.globalize_path(_free_name())})
@@ -270,6 +270,15 @@ func _free_name() -> String:
 		out = ui.files_dir.path_join("%s_clean_%d.ply" % [base, i])
 		i += 1
 	return out
+
+## The user renamed or deleted a file. An open scan stays open. If its file is not there, the scan has changes to save.
+func file_moved(from: String, to: String) -> void:
+	if not active or file != from:
+		return
+	if to == "":
+		_saved = false
+	else:
+		file = to
 
 ## Asks for a size. The user can type an expression with variables.
 func _ask(title: String, value: String, done: Callable, unit: String = "mm") -> void:
