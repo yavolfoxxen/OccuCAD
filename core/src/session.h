@@ -158,6 +158,11 @@ private:
     const Feature* sizeOwner(const std::string& name) const;   // The sketch that has a reference dimension with this name
     void namedSizes(const Feature& f, const Sketch& old);
     void renameAll(const std::string& from, const std::string& to);
+    void setPlane(Feature& f, const json& c, bool change);
+    void keepHome(Feature& f);
+    void mayChange(const Feature& f) const;   // Gives an error for a copy that follows a different sketch.
+    std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> copies_;   // The versions that syncCopies() compared
+    void syncCopies();
     void mustBeFree(const std::string& name) const;   // Gives an error if a variable, a sketch or a feature uses the name.
 };
 json documentToJson(const Document& d);
