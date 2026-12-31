@@ -444,6 +444,11 @@ func action(id: String) -> void:
 			_show_table("history")
 		"files", "open_part":
 			_show_table("files")
+		"solids":
+			if part.bodies.is_empty():
+				toast("Make a solid first.", true)
+			else:
+				_show_table("solids")
 		"import":
 			_show_table("imports")
 		"save":
@@ -504,7 +509,7 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "hide_solid", "only_solid", "show_solids", "print_side"]):
 				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "areas"]:
 					_last["part"] = id
 				part.action(id)
@@ -874,15 +879,23 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if str(f.get("error", "")) != "":
 				for l: String in hand_panel._wrap(str(f["error"]), 730.0, 28):
 					rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
+			if f.get("type") == "import" and str(f.get("file", "")) != "":
+				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
+			var sizes_at := rows.size()
 			for s: String in _feature_sizes(f):
 				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
+			var where: Array = []
 			if f.has("at") or f.get("type") == "import":
 				for i in 3:
-					rows.append([{"text": "Position %s" % "XYZ"[i], "w": 0.5}, {"id": "place:%d" % i, "text": U.size_text(_place(f, i)), "w": 0.5}])
+					where.append([{"text": "Position %s" % "XYZ"[i], "w": 0.5}, {"id": "place:%d" % i, "text": U.size_text(_place(f, i)), "w": 0.5}])
+			if f.get("type") == "import":   # The position is more important than the scale.
+				rows = rows.slice(0, sizes_at) + where + rows.slice(sizes_at)
+			else:
+				rows.append_array(where)
 			if PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import":
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
-				rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": str(_feature(int(f.get("body", 0))).get("name", "Select")), "w": 0.5}])
+				rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": part.solid_name(int(f["body"])) if part.bodies.has(int(f.get("body", 0))) else "Select", "w": 0.5}])
 			if part.can_areas(_shown):
 				rows.append([{"text": "Shapes of the sketch", "w": 0.5}, {"id": "shapes", "text": "%d selected" % int(f["area_count"]) if f.has("area_count") else "All", "w": 0.5}])
 			if f.get("type") == "hole":
@@ -903,6 +916,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if f.get("type") in ["mirror", "polar", "linear", "path_pattern"]:
 				var from: Array = f.get("sources", [f["source"]] if int(f.get("source", 0)) != 0 else [])
 				rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(_feature(int(i)).get("name", "")))), "w": 0.5}])
+				var new_: bool = f.get("op", "add") == "new"
+				rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
 			if f.get("type") == "thread":
@@ -913,6 +928,31 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if PartEditor.can_copy(f):
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
+		"solids":
+			title = "Solids"
+			var chosen: Array[int] = part.selected_solids()
+			for id: int in part.bodies:
+				var i := str(id)
+				var look: Dictionary = part.look(id)
+				var hid: bool = part.is_hidden(id)
+				var print_ := int(look.get("print_face", -1))
+				rows.append([{"id": "bname:" + i, "text": part.solid_name(id), "w": 0.38, "bg": Color("1f6fb8") if id in chosen else U.C_KEY, "col": U.C_DIM if hid else U.C_TEXT},
+					{"id": "bcolor:" + i, "text": "Color", "w": 0.13, "align": 1, "bg": part.color_of(id), "col": _on_color(part.color_of(id))},
+					{"id": "bhide:" + i, "text": "Show" if hid else "Hide", "w": 0.12, "align": 1}, {"id": "bonly:" + i, "text": "Only", "w": 0.11, "align": 1},
+					{"text": ""} if print_ < 0 else {"id": "bprint:" + i, "text": "Print side: off" if print_ > 0 else "Print side lost", "w": 0.26, "align": 1, "col": U.C_TEXT if print_ > 0 else U.C_BAD}])
+				if print_ < 0:
+					rows[-1].pop_back()
+			foot = [{"id": "bshow", "text": "Show all", "w": 0.25, "align": 1, "off": part.hidden_solids() == 0}]
+			if part.can("print_side"):
+				foot.append({"id": "bside", "text": "Print side: selected face", "w": 0.42, "align": 1, "bg": Color("20734a")})
+		"colors":
+			title = "Color of %s" % part.solid_name(_shown)
+			for c: String in PartEditor.COLORS:
+				var cell := {"id": "color:" + c, "text": c, "w": 1.0 / 3.0, "align": 1, "bg": PartEditor.COLORS[c], "col": _on_color(PartEditor.COLORS[c])}
+				if rows.is_empty() or rows[-1].size() == 3:
+					rows.append([])
+				rows[-1].append(cell)
+			foot = [{"id": "solids", "text": "Solids", "w": 0.25, "align": 1}]
 		"screws":
 			title = "Screw size of the hole"
 			for s: Dictionary in _screws():
@@ -935,17 +975,25 @@ func _show_table(kind: String, place: bool = true) -> void:
 		"imports":
 			title = "Import a file"
 			for f in _import_files():
-				rows.append([{"text": str(f["type"]).to_upper(), "w": 0.11, "col": U.C_DIM}, {"id": "import:" + f["name"], "text": f["name"], "w": 0.61}, {"text": _date(f["time"]), "w": 0.28, "col": U.C_DIM}])
+				var saved: bool = f["type"] == "vrcad"
+				rows.append([{"picture": f["name"], "w": 0.11} if saved else {"text": str(f["type"]).to_upper(), "w": 0.11, "col": U.C_DIM}, {"id": "import:" + f["name"], "text": f["name"].get_basename() if saved else f["name"], "w": 0.61}, {"text": _date(f["time"]), "w": 0.28, "col": U.C_DIM}])
 			if rows.is_empty():
-				for l: String in hand_panel._wrap("There is no file to import. Copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY or DXF file to the folder of the parts on the headset.", 730.0, 28):
+				for l: String in hand_panel._wrap("There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY or DXF file to the folder of the parts on the headset.", 730.0, 28):
 					rows.append([{"text": l, "w": 1.0}])
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 		"exports":
 			title = "Export the part" if active == 0 else "Export the sketch"
 			var info := _part_info() if active == 0 else {}
-			for t: String in (["dxf"] if active != 0 else EXPORTS.keys()):   # In a sketch, the user wants the sketch.
-				var off: bool = t == "dxf" and _export_sketch() == 0
-				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": EXPORTS[t] if not off else "Lines of a sketch. Select a sketch first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
+			var types := EXPORTS.keys() if active == 0 else ["dxf"]   # In a sketch, the user wants the sketch.
+			if not _export_face().is_empty():
+				types.erase("dxf")
+				types.push_front("dxf")
+			for t: String in types:
+				var face: bool = t == "dxf" and not _export_face().is_empty()
+				var off: bool = t == "dxf" and _export_sketch() == 0 and not face
+				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": "Outline and holes of the selected face" if face else EXPORTS[t] if not off else "Select a sketch or a flat face first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
+			if active == 0 and part.bodies.keys().any(func(b: int) -> bool: return part.look(b).has("print_face")):
+				rows.push_front([{"text": "STL, 3MF and OBJ: the print side is at the bottom.", "w": 0.7, "col": U.C_ACCENT}, {"id": "solids", "text": "Solids", "w": 0.3, "align": 1}])
 			foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
 			if active == 0 and part.bodies.size() > 1:
 				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
@@ -1061,13 +1109,17 @@ static func _is_mesh(path: String) -> bool:
 	var i := head_.find("element face ")
 	return i >= 0 and head_.substr(i + 13).to_int() > 0
 
-## The files that the core can import: {name, type, time}. The newest file is first.
+## The text on a button with this color.
+static func _on_color(c: Color) -> Color:
+	return Color.BLACK if c.get_luminance() > 0.3 else Color.WHITE
+
+## The files that the core can import, and the saved parts without the open part: {name, type, time}. The newest file is first.
 func _import_files() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	DirAccess.make_dir_recursive_absolute(files_dir)
 	for f in DirAccess.get_files_at(files_dir):
 		var t := f.get_extension().to_lower()
-		if t in IMPORTS and (t != "ply" or _is_mesh(files_dir.path_join(f))):
+		if t == "vrcad" and f.get_basename() != _file or t in IMPORTS and (t != "ply" or _is_mesh(files_dir.path_join(f))):
 			out.append({"name": f, "type": t, "time": FileAccess.get_modified_time(files_dir.path_join(f))})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["name"].naturalnocasecmp_to(b["name"]) < 0 if a["time"] == b["time"] else a["time"] > b["time"])
@@ -1097,6 +1149,16 @@ func _import(f: String) -> void:
 	_import_type = t
 	importing = int(r["feature"])
 
+## Reads the file of an import again, because the file changed. The later features stay.
+func _read_again(id: int) -> void:
+	var f := str(_feature(id).get("file", ""))
+	if not FileAccess.file_exists(_path(f)):
+		toast("The file %s is not in the folder of the parts." % f, true)
+		return
+	save_needed.emit()
+	if exec({"cmd": "import.reload", "feature": id, "path": _path(f)}).get("ok", false):
+		toast("The app reads %s again." % f)
+
 ## The core has the solid of the file, or an error.
 func _import_end(error: String) -> void:
 	var id := importing
@@ -1108,6 +1170,9 @@ func _import_end(error: String) -> void:
 		return
 	fit()
 	toast("The import is complete.")
+	if _import_type == "vrcad":   # Here the user types the position.
+		_shown = id
+		_show_table("feature")
 	if _import_type in MESHES:
 		var m: Dictionary = cad.exec({"cmd": "measure", "body": id})
 		var size := (U.v3(m["max"]) - U.v3(m["min"])) if m.get("ok", false) else Vector3.ZERO
@@ -1136,12 +1201,16 @@ func _picture_of(path: String) -> Texture2D:
 	return _pictures[p][1]
 
 func _take_picture(n: String) -> void:
-	var meshes := part.bodies.values().map(func(b: Dictionary) -> Variant: return b["mesh"]).filter(func(m: Variant) -> bool: return m != null and m.get_surface_count() > 0)
+	var full := part.bodies.keys().filter(func(b: int) -> bool: return part.bodies[b]["full"])
+	var seen := full.filter(func(b: int) -> bool: return part.bodies[b]["solid"])
+	if not seen.is_empty():
+		full = seen
+	var meshes := full.map(func(b: int) -> Variant: return part.bodies[b]["mesh"])
 	var p := _picture_path(n)
-	_picture.take(meshes, p, func() -> void:
+	_picture.take(meshes, full.map(part.color_of), p, func() -> void:
 		_pictures.erase(p)
-		if table.visible and _table_kind == "files":
-			_show_table("files", false))
+		if table.visible and _table_kind in ["files", "imports"]:
+			_show_table(_table_kind, false))
 
 func _ask_file_name(title: String, start: String, own: String, done: Callable) -> void:
 	ask(title, start, func(n: String) -> void:
@@ -1364,6 +1433,10 @@ func _new_part() -> void:
 func _export_sketch() -> int:
 	return active if active != 0 else part._selected_sketch()
 
+## The selected flat face for a DXF file: {body, face}, or {}.
+func _export_face() -> Dictionary:
+	return {"body": part.sel[0]["body"], "face": part.sel[0]["n"]} if active == 0 and part.can("print_side") else {}
+
 ## The full size and the number of separate solids in the next file, or {} without a solid.
 func _part_info() -> Dictionary:
 	var cmd := {"cmd": "part_info"}
@@ -1391,7 +1464,7 @@ func _export_files(n: String, type: String) -> Array:
 	var out: Array = []
 	var used := {}
 	for b: int in ([_selected_body()] if w == 1 else part.bodies.keys()):
-		var name_ := "%s_%s" % [n, str(_feature(b).get("name", b)).validate_filename().replace(" ", "_")]
+		var name_ := "%s_%s" % [n, part.solid_name(b).validate_filename().replace(" ", "_")]
 		if used.has(name_.to_lower()):
 			name_ += "_%d" % b
 		used[name_.to_lower()] = true
@@ -1415,11 +1488,14 @@ func _failed() -> Array:
 func _export(type: String, all_ := false, wrong := false) -> void:
 	var n := _file if _file != "" else _free_name("part")
 	var files := _export_files(n, type)
+	var face := _export_face()
 	var write := func() -> void:
 		for f: Array in files:
 			var cmd := {"cmd": "export", "path": _path(f[0])}
-			if type == "dxf":
+			if type == "dxf" and _export_sketch() != 0:
 				cmd["sketch"] = _export_sketch()
+			elif type == "dxf":
+				cmd.merge(face)
 			elif f[1] != 0:
 				cmd["body"] = f[1]
 			if not exec(cmd).get("ok", false):
@@ -1543,6 +1619,36 @@ func _on_table(id: String) -> void:
 		"op":   # Each push gives the next operation.
 			var ops := PartEditor.OPS
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
+		"join_copies":
+			exec({"cmd": "feature.edit", "feature": _shown, "op": "add" if _feature(_shown).get("op", "add") == "new" else "new"})
+		"reload":
+			_read_again(_shown)
+		"bname":
+			var bid := int(a)
+			ask("Name of the solid", part.solid_name(bid).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "solid.set", "body": bid, "name": n}), "", Callable(), true)
+		"bcolor":
+			_shown = int(a)
+			_show_table("colors", false)
+		"color":
+			var c: Color = PartEditor.COLORS[a]
+			exec({"cmd": "solid.set", "body": _shown, "color": "" if c == PartEditor.SOLID_COLOR else "#" + c.to_html(false)})
+			_show_table("solids", false)
+		"bhide":
+			if part.is_hidden(int(a)):
+				exec({"cmd": "solid.set", "body": int(a), "hidden": false})
+			else:
+				part.hide_solids([int(a)] as Array[int])
+		"bonly":
+			exec({"cmd": "solid.show", "body": int(a)})
+		"bshow":
+			exec({"cmd": "solid.show"})
+		"bprint":
+			exec({"cmd": "solid.set", "body": int(a), "print_face": 0})
+		"bside":
+			part.action("print_side")
+			_show_table("solids", false)
+		"solids":
+			_show_table("solids", false)
 		"full_face":   # With a length, the thread does not use the full face.
 			var tid := _shown
 			if str(_feature(tid).get("length", "")) != "":

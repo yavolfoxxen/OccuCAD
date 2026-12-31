@@ -8,20 +8,30 @@ The newest version is first. No version has had a test in a headset.
 - A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
 - "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
+- "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
+- New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
+- "Solids" on the wheel "Combine" shows a list of all solids. You can hide a solid, show only one solid, and change the name and the color. A hidden solid does not stop the pointer. 3MF, GLB and STEP files keep the colors.
+- "Copy solid" makes a new solid at a position that you select. The copy follows the first solid. The copies of a mirror or a pattern can also be a new solid.
+- "Print side": select the face that goes on the 3D printer. STL, 3MF and OBJ files have this face at the bottom. The model does not move.
+- Export of a flat face as DXF, with its outline and its holes. A sketch is not necessary.
+- The import list shows your saved parts. A saved part comes in as one feature. "Read again" reads the file of an import again.
+- An older app cannot open a part that has a copied solid or copies that are a new solid.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
-- "Extend" makes a line or an arc in a sketch longer until it touches the next curve. The app shows the new part before the trigger. In "Trim", the thumbstick changes to "Extend".
-- "Line pattern" in a sketch makes copies in one direction. One dimension sets the distance, and it can use a variable. An older app cannot open a part with such a pattern.
-- "Copy" and "Turn" in a sketch copy or turn the selected elements. The sizes and the constraints between them stay. "Round pattern" is now also in the group "Copy" of the wheel "Change", in the same direction.
+- A pull in a very large sketch does not stop the app for some seconds if the point cannot go there.
 - "Save" writes the file immediately if the part has a name. "Save as" asks for a name. The spoken words "save" and "save as" do the same.
 - "New part" and "Open" ask you to save the changes first.
-- Scans: "Fit plane", "Fit cylinder" and "Fit sphere" find the shape below the pointer. A selection is not necessary.
-- Scans: "Make solid" makes a cylinder or a sphere from the shape. "Sketch on plane" also operates on a cylinder, a sphere and the cut plane.
 - The hand panel shows the first steps when nothing is selected: a new sketch, a solid, "Open" and "Import", or the commands for the last feature.
 - Mirror and patterns can copy the feature of the selected face. The app asks: "This feature" or "Full solid". One pattern can copy more than one feature, for example a boss and its hole. An older app cannot open a part with such a pattern.
 - Export asks first if a feature has an error, and it can show this feature. The table shows the size of the part and the number of separate solids.
 - Export can make one file for the selected solid, or one file for each solid. The file names contain the names of the solids.
 - Correction: "Make variable" in the scan mode uses a new name for each measurement. Before, the second diameter could change the first variable, and thus the part.
+- "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
+- "Extend" makes a line or an arc in a sketch longer until it touches the next curve. The app shows the new part before the trigger. In "Trim", the thumbstick changes to "Extend".
+- "Line pattern" in a sketch makes copies in one direction. One dimension sets the distance, and it can use a variable. An older app cannot open a part with such a pattern.
+- "Copy" and "Turn" in a sketch copy or turn the selected elements. The sizes and the constraints between them stay. "Round pattern" is now also in the group "Copy" of the wheel "Change", in the same direction.
+- Scans: "Fit plane", "Fit cylinder" and "Fit sphere" find the shape below the pointer. A selection is not necessary.
+- Scans: "Make solid" makes a cylinder or a sphere from the shape. "Sketch on plane" also operates on a cylinder, a sphere and the cut plane.
 
 ## 0.6.0 (2026-12-31)
 

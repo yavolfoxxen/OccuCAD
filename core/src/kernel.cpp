@@ -95,6 +95,9 @@
 #include <BRepAlgoAPI_BuilderAlgo.hxx>
 #include <set>
 #include <map>
+#include <GCPnts_QuasiUniformDeflection.hxx>
+#include <fstream>
+#include <iterator>
 #include <TopTools_IndexedMapOfOrientedShape.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -1290,15 +1293,61 @@ bool writeStl(const TopoDS_Shape& s, const std::string& path, double defl) {
     }
     return std::fclose(f) == 0 && ok;
 }
-bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& v, const std::string& path) {
+Sketch faceDrawing(const TopoDS_Shape& s, int face) {
+    const FaceInfo q = faceInfo(s, face); if (!q.planar) fail("Select a flat face");
+    return guard("The drawing of the face", [&] {
+        const gp_Ax3 ax(gp_Pnt(q.origin.x, q.origin.y, q.origin.z), gp_Dir(q.normal.x, q.normal.y, q.normal.z), gp_Dir(q.xdir.x, q.xdir.y, q.xdir.z)); TopTools_IndexedMapOfShape f, all, own; TopExp::MapShapes(s, TopAbs_FACE, f); TopExp::MapShapes(s, TopAbs_EDGE, all); TopExp::MapShapes(f(face), TopAbs_EDGE, own); Sketch k;
+        for (int i = 1; i <= own.Extent(); ++i) {
+            const TopoDS_Edge e = TopoDS::Edge(own(i)); if (BRep_Tool::Degenerated(e)) continue;
+            Geometry g = projectEdge(s, all.FindIndex(e), ax);
+            if (g.type == Geo::Spline) {   // The points are so near that the straight pieces between them are less than 0.005 mm from the curve.
+                BRepAdaptor_Curve c(e); GCPnts_QuasiUniformDeflection d(c, 0.005); if (!d.IsDone()) fail("A curve of the face is not correct");
+                g.outline.clear(); std::vector<V2> p; for (int n = 1; n <= d.NbPoints(); ++n) { gp_Vec v(ax.Location(), d.Value(n)); p.push_back({v.Dot(gp_Vec(ax.XDirection())), v.Dot(gp_Vec(ax.YDirection()))}); }
+                for (size_t n = 1; n < p.size(); ++n) k.addLine(p[n - 1], p[n]);
+                continue;
+            }
+            g.id = k.nextId++; k.geos.push_back(g);
+        }
+        return k;
+    });
+}
+#ifdef VRCAD_STEP
+// Adds the colors to a STEP file. The full color module of OpenCASCADE needs its viewer libraries, which are large.
+static bool colorStep(const std::string& path, const std::vector<std::string>& perSolid) {
+    std::ifstream in(path, std::ios::binary); std::string d((std::istreambuf_iterator<char>(in)), {}); in.close();
+    std::vector<long> solids; long last = 0, context = 0; size_t end = d.rfind("ENDSEC;"); if (end == std::string::npos) return false;
+    for (size_t at = d.find("\n#"); at != std::string::npos; at = d.find("\n#", at + 1)) {
+        const long n = std::strtol(d.c_str() + at + 2, nullptr, 10); last = std::max(last, n); size_t q = d.find('=', at); if (q == std::string::npos) break; q = d.find_first_not_of(" \r\n", q + 1); if (q == std::string::npos) break;
+        if (d.compare(q, 19, "MANIFOLD_SOLID_BREP") == 0 || d.compare(q, 16, "BREP_WITH_VOIDS(") == 0) solids.push_back(n);
+        if (!context && d[q] == '(' && d.find("GEOMETRIC_REPRESENTATION_CONTEXT", q) < d.find(';', q)) context = n;
+    }
+    if (solids.size() != perSolid.size() || !context) return true;   // The file is correct without colors.
+    std::string o, items; char b[600];
+    for (size_t i = 0; i < solids.size(); ++i) if (!perSolid[i].empty()) {
+        double c[3]; for (size_t k = 0; k < 3; ++k) c[k] = std::stoi(perSolid[i].substr(1 + 2 * k, 2), nullptr, 16) / 255.0;
+        const long n = last + 1; last += 8;
+        std::snprintf(b, sizeof b, "#%ld=COLOUR_RGB('',%.6f,%.6f,%.6f);\n#%ld=FILL_AREA_STYLE_COLOUR('',#%ld);\n#%ld=FILL_AREA_STYLE('',(#%ld));\n#%ld=SURFACE_STYLE_FILL_AREA(#%ld);\n#%ld=SURFACE_SIDE_STYLE('',(#%ld));\n#%ld=SURFACE_STYLE_USAGE(.BOTH.,#%ld);\n#%ld=PRESENTATION_STYLE_ASSIGNMENT((#%ld));\n#%ld=STYLED_ITEM('color',(#%ld),#%ld);\n",
+            n, c[0], c[1], c[2], n + 1, n, n + 2, n + 1, n + 3, n + 2, n + 4, n + 3, n + 5, n + 4, n + 6, n + 5, n + 7, n + 6, solids[i]);
+        o += b; items += (items.empty() ? "#" : ",#") + std::to_string(n + 7);
+    }
+    o += "#" + std::to_string(last + 1) + "=MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(" + items + "),#" + std::to_string(context) + ");\n";
+    d.insert(end, o); std::ofstream f(path, std::ios::binary); f.write(d.data(), (std::streamsize)d.size()); f.flush(); return (bool)f;
+}
+#endif
+bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& v, const std::string& path, const std::vector<std::string>& colors) {
 #ifdef VRCAD_STEP
     return guard("STEP export", [&] {
-        STEPControl_Writer w; Interface_Static::SetCVal("write.step.unit", "MM");
-        for (auto& s : v) if (w.Transfer(s.second, STEPControl_AsIs) != IFSelect_RetDone) return false;
-        return w.Write(path.c_str()) == IFSelect_RetDone;
+        STEPControl_Writer w; Interface_Static::SetCVal("write.step.unit", "MM"); std::vector<std::string> solid; bool any = false;
+        for (size_t i = 0; i < v.size(); ++i) {
+            std::string name; for (char c : v[i].first) name += (unsigned char)c < 32 || (unsigned char)c > 126 || c == '\'' || c == '\\' ? '_' : c;
+            Interface_Static::SetCVal("write.step.product.name", name.c_str());
+            if (w.Transfer(v[i].second, STEPControl_AsIs) != IFSelect_RetDone) return false;
+            const std::string c = i < colors.size() ? colors[i] : ""; any |= !c.empty(); for (TopExp_Explorer e(v[i].second, TopAbs_SOLID); e.More(); e.Next()) solid.push_back(c);
+        }
+        return w.Write(path.c_str()) == IFSelect_RetDone && (!any || colorStep(path, solid));
     });
 #else
-    (void)v; (void)path; fail("This build has no STEP export");
+    (void)v; (void)path; (void)colors; fail("This build has no STEP export");
 #endif
 }
 }
