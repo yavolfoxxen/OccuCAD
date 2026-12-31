@@ -67,7 +67,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Item | Tools |
 |---|---|
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
-| Circle | Centre circle, 3-point circle |
+| Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
 | Curve | 3-point arc, Spline, Centre arc, Point |
 | Dimension | Length, distance, diameter, radius or angle |
@@ -157,7 +157,7 @@ When you type a new size or the value of a variable, the model shows the result 
 
 ## Size after a shape
 
-After a line, a circle, an arc or a box, a number pad opens at the side. It shows the size of the shape.
+After a line, a circle, an ellipse, an arc or a box, a number pad opens at the side. It shows the size of the shape.
 
 - To set the size, type it and push OK. As an alternative, hold the trigger of the second hand and say "size twenty".
 - To ignore the pad, continue to draw. The pad closes.
@@ -187,6 +187,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 
 - To move a point, pull it with the trigger.
 - To change a dimension, select it. Then select it again.
+- To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
 - To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.

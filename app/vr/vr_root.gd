@@ -419,7 +419,10 @@ func action(id: String) -> void:
 			magnifier.toggle()
 			toast("The magnifier is on. Point to the model." if magnifier.on else "The magnifier is off.")
 		"make_variable":
-			_make_variable()
+			if active != 0:
+				sketch.name_dimension()
+			else:
+				_make_variable()
 		"fit_view":
 			fit()
 		"true_size":
@@ -593,8 +596,8 @@ func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
 
 func _open_help() -> void:
 	help.left_handed = main == left
-	help.in_lesson = lesson.on
 	help.labels = hand_labels.on
+	help.in_lesson = lesson.on
 	help.go("controls")
 	_place_panel(help, 0.6, 0.0, -0.08)
 	_save_settings()

@@ -30,18 +30,19 @@ const DRAW := {
 	"slot": ["Set the first centre.", "Set the second centre.", "Set the width."],
 	"circle": ["Set the centre.", "Set the radius."],
 	"circle3": ["Set the first point on the circle.", "Set the second point.", "Set the third point."],
+	"ellipse": ["Set the centre.", "Set the end of the first axis.", "Set the size of the second axis."],
 	"arc3": ["Set the start of the arc.", "Set the end of the arc.", "Set a point on the arc."],
 	"arc_center": ["Set the centre.", "Set the start of the arc.", "Set the end of the arc."],
 	"spline": ["Set the first point.", "Set the next point.", "Set the next point. Push the thumbstick in to complete."],
 	"point": ["Set the point."],
 }
 ## Similar tools. The thumbstick changes between them before the first point.
-const VARIANTS := [["circle", "circle3"], ["rect", "rect_center", "polygon", "slot"], ["arc3", "arc_center", "spline"]]
-## Selection patterns. P: point, L: line, C: circle or arc, S: spline.
+const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot"], ["arc3", "arc_center", "spline"]]
+## Selection patterns. P: point, L: line, C: circle or arc, S: spline, E: ellipse.
 const FITS := {
-	"dimension": ["L", "C", "PP", "PL", "LL"],
+	"dimension": ["L", "C", "E", "PP", "PL", "LL"],
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
-	"tangent": ["LC", "CC", "PP"], "equal": ["LL", "CC"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS"],
+	"tangent": ["LC", "CC", "PP", "LE", "PE"], "equal": ["LL", "CC", "EE"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS", "PE"],
 	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
 	"corner": ["LL"], "distance_x": ["PP"], "distance_y": ["PP"],
 }
@@ -49,7 +50,7 @@ const HOW := {
 	"dimension": "Select a line, a circle, or two elements. Then pull the trigger on an empty area.",
 	"horizontal": "Select a line or two points.", "vertical": "Select a line or two points.",
 	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
-	"tangent": "Select a line and a circle, two circles, or two end points.", "equal": "Select two lines or two circles.",
+	"tangent": "Select a line and a circle or an ellipse, two circles, or two end points.", "equal": "Select two lines, two circles or two ellipses.",
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
@@ -424,7 +425,7 @@ func letter(ref: Dictionary) -> String:
 		return "P"
 	if int(ref["geo"]) < 0:
 		return "L"
-	return {"line": "L", "circle": "C", "arc": "C", "spline": "S", "point": "P"}.get(view.types.get(int(ref["geo"]), ""), "?")
+	return {"line": "L", "circle": "C", "arc": "C", "spline": "S", "ellipse": "E", "point": "P"}.get(view.types.get(int(ref["geo"]), ""), "?")
 
 ## Puts the selected elements in the sequence of the pattern. Gives [] if they do not fit.
 func order(refs: Array, pattern: String, partial: bool = false) -> Array:
@@ -465,6 +466,8 @@ func suggestions() -> Array[String]:
 	if _geos().size() > 0:
 		out.append_array(["construction", "offset", "mirror2d"])
 	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
+	if not _dimension_selected().is_empty():
+		out.append("make_variable")
 	out.append("delete")
 	return out
 
@@ -594,7 +597,7 @@ func _select(geos: Array) -> void:
 func _chain(from: int) -> Array:
 	var ends := {}
 	for q in view.points:
-		if int(q["pos"]) in [1, 2] and view.guides.has(q["geo"]) == view.guides.has(from):
+		if int(q["pos"]) in [1, 2] and view.types[q["geo"]] != "ellipse" and view.guides.has(q["geo"]) == view.guides.has(from):
 			var k := (q["p"] as Vector2).snappedf(1e-3)
 			if not ends.has(k):
 				ends[k] = []
@@ -654,6 +657,9 @@ func _apply(t: String, r: Array) -> void:
 	if t == "dimension" and r.size() == 2 and letter(r[0]) == "P" and letter(r[1]) == "P":
 		_dim = r.duplicate()
 		_dim_type = ""
+		return
+	if t == "dimension" and letter(r[0]) == "E":
+		_ask_ellipse(int(r[0]["geo"]), false)
 		return
 	if t == "dimension":
 		_ask_dimension(r)
@@ -753,6 +759,26 @@ func _ask_dimension(r: Array, optional: bool = false) -> void:
 	selection.clear()
 	_dirty = true
 
+## Asks for the two radii of an ellipse, one after the other. The distance is from the centre to the end of the axis.
+func _ask_ellipse(geo: int, optional: bool) -> void:
+	var one := func(pos: int, then: Callable) -> void:
+		var c := {"geo": geo, "pos": 3}
+		var e := {"geo": geo, "pos": pos}
+		if view.point_of(c) == null or view.point_of(e) == null:
+			return
+		var title := "First radius of the ellipse" if pos == 1 else "Second radius of the ellipse"
+		var value := U.num((view.point_of(c) as Vector2).distance_to(view.point_of(e)))
+		var done := func(t: String) -> void:
+			ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": c, "b": e, "expr": t})
+			then.call()
+		if optional:
+			ui.offer(title, value, done)
+		else:
+			ui.ask(title, value, done)
+	one.call(1, func() -> void: one.call(2, func() -> void: pass))
+	selection.clear()
+	_dirty = true
+
 func edit_constraint(cid: int) -> bool:
 	for k: Dictionary in view.data.get("constraints", []):
 		if int(k["id"]) == cid and k["type"] in SketchView.DIMS:
@@ -760,10 +786,63 @@ func edit_constraint(cid: int) -> bool:
 			var inner: bool = k["type"] == "angle" and e.begins_with(SketchView.INNER)
 			if inner:
 				e = e.trim_prefix(SketchView.INNER).left(-1)
+			if _variable(e) != null:   # The dimension has a name: a new value changes the variable, so all sizes with it follow.
+				ui.ask_live("Value of %s" % e, str(_variable(e)), func(t: String) -> Dictionary:
+					return {"cmd": "var.set", "name": e, "expr": t}, "\u00b0" if k["type"] == "angle" else "mm")
+				return true
 			ui.ask("New value", e, func(t: String) -> void:
 				ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": SketchView.INNER + t + ")" if inner else t}), "\u00b0" if k["type"] == "angle" else "mm")
 			return true
 	return false
+
+## The text of the variable with this name, or null.
+func _variable(n: String) -> Variant:
+	for v: Dictionary in ui.state.get("variables", []):
+		if v["name"] == n:
+			return v["expr"]
+	return null
+
+## The selected dimension, or {}.
+func _dimension_selected() -> Dictionary:
+	if selection.size() == 1 and selection[0].has("constraint"):
+		for k: Dictionary in view.data.get("constraints", []):
+			if int(k["id"]) == selection[0]["constraint"] and k["type"] in SketchView.DIMS:
+				return k
+	return {}
+
+## Gives a name to the selected dimension. The name is a variable, and the dimension uses it.
+## If the dimension has a name, this changes the name in all sizes.
+func name_dimension(start: String = "") -> void:
+	var k := _dimension_selected()
+	if k.is_empty():
+		ui.toast("Select one dimension first.", true)
+		return
+	var cid := int(k["id"])
+	var e := str(k.get("expr", ""))
+	var inner: bool = k["type"] == "angle" and e.begins_with(SketchView.INNER)
+	if inner:
+		e = e.trim_prefix(SketchView.INNER).left(-1)
+	var old: bool = _variable(e) != null
+	var first: String = start if start != "" else e if old else ui._free_variable("angle" if k["type"] == "angle" else "size")
+	ui.ask("New name for %s" % e if old else "Name for the dimension %s" % e, first, func(n: String) -> void:
+		if n == e:
+			return
+		if _variable(n) != null:
+			name_dimension(n)
+			ui.toast("The name %s is in use. Type a different name." % n, true)
+			return
+		var ok: bool
+		if old:
+			ok = ui.exec({"cmd": "var.rename", "name": e, "new_name": n}).get("ok", false)
+		else:
+			ui.exec({"cmd": "group.begin", "name": "Name a dimension"}, true)
+			ok = ui.exec({"cmd": "var.set", "name": n, "expr": e}).get("ok", false) \
+				and ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": SketchView.INNER + n + ")" if inner else n}).get("ok", false)
+			ui.exec({"cmd": "group.end"}, true)
+		if ok:
+			ui.toast("The name is %s. Other sizes can use it." % n)
+			selection.clear()
+			_dirty = true, "", Callable(), true)
 
 # --- Buttons ---
 
@@ -970,6 +1049,8 @@ func _offer_size() -> void:
 	var g := {"geo": int(_last_ids[0]), "pos": 0}
 	if _last_tool in ["line", "circle", "circle3", "arc3", "arc_center"]:
 		_ask_dimension([g], true)
+	elif _last_tool == "ellipse":
+		_ask_ellipse(int(_last_ids[0]), true)
 	elif _last_tool in ["rect", "rect_center"] and _last_ids.size() > 1:
 		var h := {"geo": int(_last_ids[1]), "pos": 0}
 		ui.offer("Width", U.num(_length(g)), func(e: String) -> void:
@@ -984,7 +1065,9 @@ func _length(r: Dictionary) -> float:
 func _size_of_last() -> void:
 	if _last_ids.is_empty() or not view.lines.has(int(_last_ids[0])):
 		return
-	if letter({"geo": int(_last_ids[0]), "pos": 0}) in ["L", "C"]:
+	if letter({"geo": int(_last_ids[0]), "pos": 0}) == "E":
+		_ask_ellipse(int(_last_ids[0]), false)
+	elif letter({"geo": int(_last_ids[0]), "pos": 0}) in ["L", "C"]:
 		_ask_dimension([{"geo": int(_last_ids[0]), "pos": 0}])
 
 func _place(c: Dictionary) -> void:
@@ -1141,6 +1224,18 @@ func _draw_overlay(at: Variant) -> void:
 					else:
 						r.path(U.arc_points(k["c"], k["r"], 0, TAU), _w, g)
 						info = "Dia %s mm" % U.num(k["r"] * 2.0, 2)
+				"ellipse":
+					r.path(PackedVector2Array([a * 2.0 - b, b]), _w * 0.6, g, 0, true)
+					info = "Radius %s mm" % U.num(a.distance_to(b), 2)
+					if pts.size() == 2 and a.distance_to(b) > 1e-6:
+						var x := b - a
+						var k := absf(x.normalized().cross(c - a))
+						var y := x.normalized().orthogonal() * k
+						var l := PackedVector2Array()
+						for i in 65:
+							l.append(a + x * cos(TAU * i / 64.0) + y * sin(TAU * i / 64.0))
+						r.path(l, _w, g)
+						info = "Radius %s and %s mm" % [U.num(x.length(), 2), U.num(k, 2)]
 				"arc3":
 					var k := U.circle3(a, c, b) if pts.size() == 2 else {}
 					if k.is_empty():
