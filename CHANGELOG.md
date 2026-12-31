@@ -8,6 +8,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: if a scan stops the app, the app does not open this scan again automatically at the next start. You can open it from the Files panel.
 - When you take the headset off, the app writes the scan changes that you did not save to a file with `_unsaved` in its name.
 - "Smooth" is up to two times quicker.
+- Correction: two quick commands, for example an undo and then a selection, could remove the selection of a face. The app also calculated the triangles of all solids again (#223).
 - "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
@@ -19,7 +20,6 @@ The newest version is first. No version has had a test in a headset.
 - An older app cannot open a part that has a copied solid or copies that are a new solid.
 - "Select shapes": a pad, a cut or a revolve can use only some closed shapes of a sketch. Thus one sketch can make parts with different heights. The tool is on the hand panel, for a selected sketch, during the pull, and for a finished feature.
 - A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
-- "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
 - A pull in a very large sketch does not stop the app for some seconds if the point cannot go there.
