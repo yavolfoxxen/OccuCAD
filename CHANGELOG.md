@@ -2,7 +2,7 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.6.0 (2026-12-31)
 
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 - New in the core, the interface comes later:
