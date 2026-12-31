@@ -4,6 +4,7 @@
 #include "sketch.h"
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax3.hxx>
+#include <set>
 #include <string>
 #include <vector>
 namespace vrcad {
@@ -29,6 +30,15 @@ struct KernelError { std::string text; };        // All functions below throw th
 
 gp_Ax3 basePlane(const std::string& name);       // "XY", "XZ" or "YZ"
 TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& plane);   // Closed regions. Inner loops become holes.
+// One area of a sketch. The curves divide the plane into areas. "edges" has the ids of the curves around the area: + if the area
+// is to the left of the curve, - if it is to the right. "at" is a point in the area. It selects between areas with the same curves.
+struct AreaRef { std::set<int> edges; V2 at; };
+struct Area { AreaRef ref; TopoDS_Shape face; double size = 0; };
+std::vector<Area> sketchAreas(const Sketch& s, const gp_Ax3& plane);
+int areaAt(const std::vector<Area>& all, const gp_Ax3& plane, V2 p);   // Gives -1 if no area contains the point.
+// Finds the areas again after a change of the sketch, and replaces their data. It gives false if one is gone.
+bool findAreas(const std::vector<Area>& all, const Sketch& s, const gp_Ax3& plane, std::vector<AreaRef>& refs, std::vector<int>& found);
+TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& plane, std::vector<AreaRef>& areas);   // Only these areas
 TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connected path.
 // The movements for the copies 2 to n along a flat path. The path starts at the end (or, if it is closed, at the point) that is nearest to "from".
 // step 0 divides the full path. turn: the copies turn with the path. reversed: use the other end or the other direction.
@@ -60,6 +70,7 @@ TopoDS_Shape makeCone(const gp_Ax3& p, double r1, double r2, double h);
 TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
 double diagonal(const TopoDS_Shape& s);
 double volume(const TopoDS_Shape& s);                              // Quick. With splines, the error can be 0.3 %.
+bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after);  // True if a cut clearly made the solid smaller. Quick: it measures only the faces that changed.
 double exactVolume(const TopoDS_Shape& s);                         // For a measurement. The error is below 0.01 %.
 void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);      // Quick. The box can be larger than the solid.
 void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that the user sees
