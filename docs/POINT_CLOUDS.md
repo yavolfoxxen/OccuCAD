@@ -33,7 +33,7 @@ The module writes `.ply`, `.xyz` and `.pcd`. It does not change the original fil
 - **Map coordinates.** The module keeps large coordinates as a 64-bit origin. The saved file has them again. A turn or a change to the true size removes them.
 - **Large files.** The module keeps a maximum of 5 million points. From a larger file, it uses one point of 2, 3 or more. It tells the user.
 - **One area of a large file.** "Open area" reads the file again and keeps all points in a box. If the box also has more than 5 million points, the module uses one point of 2, 4, 8 or more. For `.las` and `.laz` files, the first load keeps the limits of each part of the file. The module then reads only the parts that touch the box. This is quick if near points are near in the file. A box in a lidar file has no limit for the height. The module cannot open one area of a `.usda` file.
-- **USGS noise.** Points that the survey marks as noise are selected after the load. The user can delete them immediately.
+- **USGS noise.** Points that the survey marks as noise are selected after the load, and the message tells the user. The user can delete them immediately. "Smooth" changes only the selected points, and its number pad says so.
 - LAZ point formats 4, 5, 9 and 10 contain waveforms. The module cannot read them.
 
 ## Commands

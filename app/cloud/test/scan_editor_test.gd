@@ -71,6 +71,7 @@ func run() -> void:
 	await _position()
 	await _area()
 	await _stopped()
+	await _noise()
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	print("scan_editor_test: %d checks, %d failures" % [count, fails])
@@ -459,6 +460,39 @@ func _stopped() -> void:
 	await finish()
 	check(not FileAccess.file_exists(copy) and scan._saved, "the save removes the copy")
 	scan.action("scan_close")
+
+## A lidar file (LAS 1.2) in which the survey marks 3 of 100 points as noise (class 7)
+func _noise() -> void:
+	var b := PackedByteArray()
+	b.resize(227 + 100 * 20)
+	for i in 4:
+		b[i] = "LASF".unicode_at(i)
+	b[24] = 1
+	b[25] = 2
+	b.encode_u16(94, 227)
+	b.encode_u32(96, 227)
+	b.encode_u16(105, 20)
+	b.encode_u32(107, 100)
+	for k in 3:
+		b.encode_double(131 + 8 * k, 0.001)
+		b.encode_double(179 + 16 * k, 10.0)   # Maximum. The minimum is 0.
+	for i in 100:
+		var at := 227 + 20 * i
+		b.encode_s32(at, (i % 10) * 1000)
+		b.encode_s32(at + 4, (i / 10) * 1000)
+		b[at + 15] = 7 if i < 3 else 2
+	var f := FileAccess.open(dir.path_join("survey.las"), FileAccess.WRITE)
+	f.store_buffer(b)
+	f.close()
+	check(scan.open(dir.path_join("survey.las")), "open the lidar file")
+	await finish()
+	check(int(scan.state["alive"]) == 100 and int(scan.state["selected"]) == 3, "the noise is selected: %s" % [scan.state])
+	check(ui._toast.contains("Red points: 3."), "the message tells about the noise: %s" % ui._toast)
+	scan.action("scan_smooth")
+	check(ui.keypad.title.contains("red points only"), "the pad tells that only the red points move: %s" % ui.keypad.title)
+	ui.keypad.key("cancel")
+	scan.action("scan_delete")
+	check(int(scan.state["alive"]) == 97, "without the noise")
 
 func _close() -> void:
 	scan.action("scan_close")
