@@ -44,7 +44,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 
 | `cmd` | Fields | Result and function |
 |---|---|---|
-| `load` | `path`, `unit` ("auto", "mm", "cm", "m", "in", "ft", "usft"), `max_points` | `count`, `in_file`, `step`, `format`, `unit`, `unit_known` |
+| `load` | `path`, `unit` ("auto", "mm", "cm", "m", "in", "ft", "usft"), `max_points`, `origin` | `count`, `in_file`, `step`, `format`, `unit`, `unit_known` |
 | `save` | `path` | Writes the points that are not deleted |
 | `mark.clean` | | Small groups and single points, with automatic values |
 | `mark.outliers` | `k`, `n`, `mode` | Points that are far from their `k` nearest points. A larger `n` finds fewer points. |
@@ -75,13 +75,16 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `pick` | `from`, `direction`, `angle` | Gives the first point along a ray |
 | `bounds`, `classes` | | Gives the box of the scan, or the number of points in each class |
 
-`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `format`, `unit`, `unit_known`, `in_file`, `step` and `note`. The signal `changed` tells you to read it again.
+`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `format`, `unit`, `unit_known`, `in_file`, `step`, `note` and `origin`. The signal `changed` tells you to read it again.
 
 The properties `budget` (points on the display) and `point_scale` change the display. `set_brush(center, radius, color)` shows the sphere tool.
+
+`origin` is an Array of three 64-bit numbers in millimetres. The position on the map is `origin` plus the position in the scan. Without `origin`, `load` selects one. The same points in a different sequence can then get a different origin. To open a saved scan at the same position again, give the `origin` and the `unit` from `get_state()`. The points must be near this origin, because positions far from it are not accurate.
 
 ## Known limits
 
 - The display shows 500 000 points at the same time. This number is an estimate. [Issue 37](https://github.com/yavolfoxxen/OccuCAD/issues/37) measures it.
 - "Clean" is for scans of objects. In an aerial lidar file it can also select trees. Examine the red points before you delete them.
 - The list of undo steps uses a maximum of 200 MB. Then the module removes the oldest steps.
-- The `.vrcad` file does not contain the scan.
+- The `.vrcad` file does not contain the scan, or its name. [Issue 129](https://github.com/yavolfoxxen/OccuCAD/issues/129) adds the name.
+- A sketch shows a maximum of 6000 points of the scan. "Sketch on plane" makes a plane exactly parallel to a main plane if the angle is less than 0.5 degrees.

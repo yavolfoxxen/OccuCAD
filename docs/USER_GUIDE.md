@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.4.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.5.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -198,7 +198,7 @@ The pointer goes to near points automatically. To stop this, push "Auto snap" on
 
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
-3. Move the thumbstick up or down to change the type: all, point, tangent, line or grid.
+3. Move the thumbstick up or down to change the type: all, point, tangent, line, scan or grid.
 4. Pull the trigger to set the point.
 
 A snap also makes the correct constraint. Thus the shape stays correct when a size changes.
@@ -290,12 +290,44 @@ The list shows a picture and the date of each part. The newest part is first. Se
 |---|---|
 | More | Renames, copies or deletes the file. A scan has no copy function. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file |
-| Make STL | Makes a file for a 3D printer. It contains all solids. |
-| Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
-| Make STEP | Makes a file for other CAD programs. It contains all solids. |
+| Import | Shows the files of other programs. Select a file to add it to the part. |
+| Export | Makes a file for a different program. The file contains all solids. |
 | New part | Removes the current part. Undo brings it back, with its name. |
 
 If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
+
+### Export
+
+| Type | Use |
+|---|---|
+| STEP | Exact solids, for other CAD programs |
+| STL | Triangles, for a 3D printer |
+| 3MF | Triangles with a unit, for a 3D printer |
+| IGES | Exact solids, for old CAD programs |
+| BREP | Exact solids, for FreeCAD |
+| OBJ | Triangles, for 3D programs |
+| PLY | Triangles, for scan programs |
+| GLB | Triangles, for viewers and web pages |
+| DXF | The lines of one sketch, for a laser cutter. Open or select the sketch first. |
+
+The list shows seven types. Move the thumbstick down to see the others. If a sketch is open, the list shows only DXF.
+
+### Import
+
+The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.stl`, `.obj`, `.ply` and `.dxf` files.
+
+1. Copy the file to the folder of the parts on the headset. The end of this section tells you how.
+2. Open the Files panel. Select "Import". Then select the file.
+3. Wait until the app tells you that the import is complete. A large file can take some time.
+4. STL, OBJ and PLY files have no unit. The app shows the size and asks for the unit: millimetre, inch or metre.
+
+The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). You can also use the solid with other tools, for example Fillet or Subtract.
+
+- A file with triangles must have a closed surface and a maximum of 20,000 triangles.
+- A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch.
+- A PLY file that has only points is a scan. Open it from the first list of the Files panel.
+- If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
+- The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
 
 The app also saves the current part automatically and opens it at the next start.
 
@@ -317,6 +349,16 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 6. To measure, select the points of a hole or a pin, and push "Fit cylinder". "Make variable" gives the diameter to your part.
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
+
+To draw on a scan:
+
+1. Select points on a flat area of the scan, and push "Fit plane".
+2. Push "Sketch on plane". The app opens a sketch and shows only the points of the scan near the sketch.
+3. Draw the lines. The pointer goes to the points of the scan. To snap only to them, hold A and move the thumbstick up or down until you see "Scan point".
+4. Complete the sketch. The full scan is visible together with the part.
+5. To hide the scan, open the history and push "Hide" in the row of the scan. "Edit" opens the scan tools again.
+
+The part file does not contain the scan. After you open the part again, open the scan from the Files panel. If you turn the scan or change its size, the sketches do not move with it.
 
 If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
 

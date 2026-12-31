@@ -6,18 +6,20 @@ The newest version is first. No version has had a test in a headset.
 
 - Correction: the measured volume of a solid with splines is exact. Before, the error could be 0.3 %.
 - Correction: the import of a DXF file reads ellipses, blocks and mirrored curves. Curves with 3 degrees and no weights keep their exact shape. If the app cannot read some curves, the core gives their number. The interface does not show it yet.
+
+## 0.5.0 (2026-12-31)
+
 - Correction: an offset of smooth curves, for example a slot, follows each size change. Before, the shape could become incorrect, or the app could show a conflict.
 - Correction: after a trim, a horizontal line keeps its height dimension, and a vertical line keeps its side dimension.
-- Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
-- Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
 - A sketch with many constraints moves more smoothly: the view keeps the marks that did not change.
 - A constraint in a very large sketch could stop the app for many seconds. Now the limit is approximately 0.5 seconds on a PC.
 - A sketch drag draws only the curves that change.
+- The app shows a changed solid with many flat faces sooner. A plate with 100 holes needs half of the time.
+- Undo and redo in a sketch are faster.
 - A drag in a sketch with many connected curves is 3 times faster (100 equal circles).
 - Correction: a size in a sketch that has a point on a spline does not make the app stop responding.
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
-- Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
-- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
+- Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys.
 - `3/8 in` and `1 1/2 in` give the correct size. Before, the unit belonged only to the last number.
 - Correction: Redo operates after you open or close a sketch.
 - Correction: the solid changes after a pull in a sketch, also for a measurement or an export.
@@ -35,6 +37,7 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: Text. A pad makes solid letters, and a pocket engraves them. You can type or say the words, set the height, and change the words later. It is on the wheel in "Curve".
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
+- "Sketch on plane" makes a sketch on a flat area of a scan. The sketch shows the points of the scan near it, and lines snap to them. The scan can stay visible together with the part.
 - Scans: open a point cloud from the Files panel, clean it, measure it and save it. You can rename and delete scan files in the panel. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
 - Thread: select a cylinder or a round hole. The app proposes the standard pitch. It is on the wheel in "Edges".
 - Helix: makes a spring from a closed sketch. It is on the wheel in "Add".
@@ -42,7 +45,10 @@ The newest version is first. No version has had a test in a headset.
 - Correction: the voice command "select solid" without a selected feature gives a message. Before, the tool started and did nothing.
 - If a shape touches more than one solid, the table of the feature has the row "Solid that it changes". Push it and select the solid.
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
-- Core: a sketch plane can have an angle, or go through three points.
+- Import: the Files panel adds STEP, IGES, BREP, 3MF, STL, OBJ, PLY and DXF files to the part. A DXF file becomes a sketch, and the other files become a solid. You can change the scale, the direction and the position later. For a file without a unit, the app asks for the unit.
+- Export: the Files panel makes STEP, STL, 3MF, IGES, BREP, OBJ, PLY, GLB and DXF files.
+- The table of a box, a cylinder, a sphere, a cone, a torus or an import can change its position.
+- The app asks before an export replaces a file that it did not make since the start.
 - Pull a face: select a flat or round face and pull its arrow. The app changes the size, the dimension or the variable that controls the face.
 - Correction: a cut with a box, a cylinder or a cone on a top face becomes deeper when its height changes.
 - Correction: the selection in a sketch stays after a command from the wheel or the hand panel.
