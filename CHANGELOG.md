@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - Documents: a user guide, the file format, this list, and a script that finds old documentation.
+- Voice: better recognition of tool names. The microphone stops later, so that the last word is not lost.
 
 ## 0.2.0 (2026-12-31)
 
