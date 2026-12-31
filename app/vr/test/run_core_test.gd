@@ -692,6 +692,7 @@ func run() -> void:
 	await saved_part()
 	await downloads()
 	await full_task()
+	await frame_cost()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -1873,7 +1874,7 @@ func marks() -> void:
 	v = ui.sketch.view
 	v.rebuild(0.3, [])
 	tag = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0]
-	check(tag["p"].y > 0.0 and v._labels[0].position.y > 0.0, "the dimension goes to the other side: %s" % tag["p"])
+	check(tag["p"].y > 0.0 and v._marks[int(tag["id"])].icons[0].y > 0.0, "the dimension goes to the other side: %s" % tag["p"])
 
 ## A sketch on an inclined plane of a scan (issue 129). It needs the point cloud library.
 func sketch_on_scan() -> void:
@@ -2518,6 +2519,57 @@ func copied() -> bool:
 	return false
 
 ## One full task with the hands only: a plate and a copy, hide, print side, export and save.
+## Many solids and many dimensions must not need more drawings for each frame.
+func frame_cost() -> void:
+	ui.table.visible = false
+	ui.action("select")
+	ui.exec({"cmd": "new"})
+	for i in 3:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": "8", "y": "8", "z": "8", "op": "new", "at": [12 * i, 0, 0]})
+	await solid("three boxes")
+	var part: RefCounted = ui.part
+	var lines := func() -> int: return part._edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() if part._edges.mesh.get_surface_count() > 0 else 0
+	check(lines.call() == 3 * 24, "one mesh has the edges of all solids: %d" % lines.call())
+	check(part.is_edges(part._edges) and part._edges.get_parent() == ui.model, "the edges move with the model")
+	var one: int = part.bodies.keys()[1]
+	ui.exec({"cmd": "solid.set", "body": one, "hidden": true})
+	frames()
+	check(lines.call() == 2 * 24, "without the edges of a hidden solid: %d" % lines.call())
+	ui.exec({"cmd": "solid.set", "body": one, "hidden": false})
+	frames()
+	check(lines.call() == 3 * 24, "the edges are there again")
+	ui.exec({"cmd": "new"})
+	await solid("empty part")
+	check(lines.call() == 0, "no edges without a solid")
+	open_sketch()
+	for i in 6:
+		var id: int = cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[i * 10, 0], [i * 10, 20 + i]]})["ids"][0]
+		cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": id, "pos": 0}, "expr": str(20 + i)})
+	frames(2)
+	var v: Node3D = ui.sketch.view
+	var texts: Array = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance").map(func(t: Dictionary) -> String: return t["text"])
+	check(texts.has("25") and texts.size() == 6 and v.find_children("*", "Label3D", true, false).is_empty() and v._chars.has("5"), "the texts of the dimensions are one mesh: %s" % [texts])
+	# The lines stay the same while the size changes.
+	var w: float = ui.sketch._drawn_w
+	ui.left.stick = Vector2(0, 1)
+	frames(25)
+	check(ui.sketch._drawn_w == w and ui.view._sizing, "no new lines during a change of the size")
+	ui.left.stick = Vector2.ZERO
+	frames(2)
+	check(ui.sketch._drawn_w != w, "new lines after it")
+	ui.action("finish_sketch")
+	# The display of the frame times
+	ui._on_help("times")
+	for i in 40:
+		ui.frame_times.update(0.02 if i == 3 else 0.0139, 1.5)
+	var t: String = ui.frame_times.text
+	check(ui.frame_times._node.visible and t.contains("71 frames per second") and t.contains("1 slow") and t.contains("Interface 1.5 ms") and t.contains("0 solids"), "the frame times: %s" % t)
+	await shot("frame_times")
+	ui._on_help("times")
+	ui.help.visible = false
+	ui.frame_times.update(0.0139, 1.5)
+	check(not ui.frame_times._node.visible and ui.frame_times.text == "", "the frame times are off")
+
 func full_task() -> void:
 	var part: RefCounted = ui.part
 	ui.files_dir = OS.get_user_data_dir().path_join("task_files_%d" % OS.get_process_id())

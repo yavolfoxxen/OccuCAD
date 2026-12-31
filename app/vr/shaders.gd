@@ -71,6 +71,31 @@ void fragment() {
 const MODES := {"SOLID": "depth_draw_always", "LINE": "unshaded, depth_draw_always", "FLAT": "unshaded, depth_test_disabled"}
 static var _made := {}
 
+## Draws each material one time, too small to see. The graphics driver compiles a shader at its first use, and the picture
+## then stops for some frames. Thus this must occur at the start, not when the user opens the section view or the magnifier.
+## Keep the node: the shaders stay in memory with it.
+static func warm() -> Node3D:
+	var all: Array[Material] = []
+	for lens: bool in [false, true]:
+		for kind: String in MODES:
+			all.append(material(kind, lens))
+			all[-1].set_shader_parameter("lens", Vector4(0, 0, 0, 1.0e6))
+	for clear: bool in [false, true]:   # The materials of a solid, refer to part_editor.gd.
+		var m := StandardMaterial3D.new()
+		m.roughness = 0.55
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
+		all.append(m)
+	var top := Node3D.new()
+	for m in all:
+		var n := MeshInstance3D.new()
+		n.mesh = BoxMesh.new()
+		(n.mesh as BoxMesh).size = Vector3.ONE * 1.0e-4
+		n.material_override = m
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.custom_aabb = AABB(Vector3.ONE * -0.1, Vector3.ONE * 0.2)
+		top.add_child(n)
+	return top
+
 ## kind: "SOLID", "LINE" (edges of a solid) or "FLAT" (drawings that are always on top).
 static func material(kind: String, in_lens: bool, priority: int = 0) -> ShaderMaterial:
 	var key := kind + str(in_lens)
