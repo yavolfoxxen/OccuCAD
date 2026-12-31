@@ -10,6 +10,7 @@
 #include <BRepLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -43,6 +44,7 @@
 #include <TColStd_HArray1OfReal.hxx>
 #include <GeomLib_IsPlanarSurface.hxx>
 #include <Geom_BSplineCurve.hxx>
+#include <Geom_BezierCurve.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
@@ -50,6 +52,7 @@
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <TColgp_Array1OfPnt.hxx>
 #include <TColgp_HArray1OfPnt.hxx>
 #include <gp_Elips.hxx>
 #include <TopExp.hxx>
@@ -89,6 +92,23 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
     struct Tip { V2 p; int pair = -1; };
     std::vector<TopoDS_Edge> open; std::vector<int> ids; std::vector<Tip> ends; bool any = false;
     for (auto& g : s.geos) {
+        for (auto& k : g.outline) {   // The letters of a text
+            std::vector<TopoDS_Vertex> at; for (auto& q : k) at.push_back(BRepBuilderAPI_MakeVertex(P(g.onText(q.p))));
+            BRepBuilderAPI_MakeWire w; const size_t n = k.size(); const double size = std::hypot(g.v[2] - g.v[0], g.v[3] - g.v[1]);
+            const bool shut = std::hypot(k[0].p.x - k[n - 1].p.x, k[0].p.y - k[n - 1].p.y) * size < 1e-6;
+            for (size_t i = 1; i <= n; ++i) {
+                if (i == n && shut) break;
+                auto& a = k[i - 1]; auto& b = k[i % n]; const TopoDS_Vertex& e = i % n == 0 || (i == n - 1 && shut) ? at[0] : at[i];
+                if (std::hypot(a.p.x - b.p.x, a.p.y - b.p.y) * size < 1e-6) { if (i < n) at[i] = at[i - 1]; continue; }
+                BRepBuilderAPI_MakeEdge m;
+                if (i < n && b.curve) { TColgp_Array1OfPnt c(1, 3); c(1) = P(g.onText(a.p)); c(2) = P(g.onText(b.c)); c(3) = P(g.onText(b.p)); m = BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(c), at[i - 1], e); }
+                else m = BRepBuilderAPI_MakeEdge(at[i - 1], e);
+                if (!m.IsDone()) fail("The text is too small");
+                w.Add(m.Edge());
+            }
+            if (!w.IsDone()) fail("The text is too small");
+            wires->Append(w.Wire()); any = true;
+        }
         if (g.construction || g.type == Geo::Point) continue;
         BRepBuilderAPI_MakeEdge m;
         if (g.type == Geo::Line) m = BRepBuilderAPI_MakeEdge(P(g.at(Start)), P(g.at(End)));
