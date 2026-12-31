@@ -171,7 +171,11 @@ json sketchJson(const Sketch& s) {
         if (!k.outline.empty()) { o["tx"] = k.text; o["o"] = outlineJson(k); }
         g.push_back(o);
     }
-    for (auto& k : s.cons) c.push_back({{"id", k.id}, {"t", (int)k.type}, {"r", {k.a.geo, k.a.pos, k.b.geo, k.b.pos, k.c.geo, k.c.pos}}, {"e", k.expr}, {"v", k.value}});
+    for (auto& k : s.cons) {
+        c.push_back({{"id", k.id}, {"t", (int)k.type}, {"r", {k.a.geo, k.a.pos, k.b.geo, k.b.pos, k.c.geo, k.c.pos}}, {"e", k.expr}, {"v", k.value}});
+        if (k.reference) c.back()["ref"] = true;
+        if (!k.name.empty()) c.back()["n"] = k.name;
+    }
     return {{"geos", g}, {"cons", c}, {"next", s.nextId}};
 }
 Sketch sketchFrom(const json& j) {
@@ -193,7 +197,9 @@ Sketch sketchFrom(const json& j) {
     }
     for (auto& o : j.at("cons")) {
         Constraint c; c.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 17) bad("The file is not correct"); c.type = (Con)t; auto& r = o.at("r");
-        c.a = {r.at(0), r.at(1)}; c.b = {r.at(2), r.at(3)}; c.c = {r.at(4), r.at(5)}; c.expr = o.at("e"); c.value = o.at("v"); s.cons.push_back(c);
+        c.a = {r.at(0), r.at(1)}; c.b = {r.at(2), r.at(3)}; c.c = {r.at(4), r.at(5)}; c.expr = o.at("e"); c.value = o.at("v");
+        if (flag(o, "ref")) { c.reference = true; c.expr.clear(); c.name = text(o, "n"); if (!c.name.empty() && !validName(c.name)) bad("The file is not correct"); }
+        s.cons.push_back(c);
     }
     return s;
 }
@@ -228,7 +234,7 @@ void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < feature
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
 // Version 5: a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.type == Con::Shifted) return 5;
+    for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.type == Con::Shifted || k.reference) return 5;
     for (auto& f : d.features) if (f.type == "copy" || (kPattern.count(f.type) && text(f.p, "op") == "new") || f.p.contains("sources") || f.p.contains("areas")) return 5;
     for (auto& f : d.features) {
         if (f.p.contains("screw") || f.type == "transform" || f.p.contains("plane_sig") || f.p.contains("axis_sig")) return 4;
@@ -596,6 +602,15 @@ std::map<int, TopoDS_Shape> Evaluator::redo(const Document& d, const Feature& f,
     std::map<int, std::shared_ptr<const Sketch>> solved; for (auto& q : d.features) if (q.sketch) solved[q.id] = q.sketch;
     Step s; s.bodies = before; s.moves = moves; Evaluator().apply(d, f, vars, s, planes, solved); return s.bodies;
 }
+static const Feature* ownerOf(const Document& d, const std::string& n) {   // The sketch that has a reference dimension with this name
+    for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.name == n && !n.empty()) return &f;
+    return nullptr;
+}
+static std::string explained(const Document& d, const std::string& error) {
+    const std::string unknown = "Unknown variable: "; const size_t i = error.find(unknown); if (i == std::string::npos) return error;
+    const std::string n = error.substr(i + unknown.size()); const Feature* f = ownerOf(d, n);
+    return f ? "The size " + n + " is a result of " + f->name + ". Only later sketches and features can use it" : error;
+}
 Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, uint64_t mine, int view) {
     auto t0 = std::chrono::steady_clock::now();
     Result r; r.serial = mine;
@@ -635,6 +650,11 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                     if (change) { SolveResult q = t.solve(vars, nullptr, {}, nullptr, &moves); if (q.ok) { solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
                 } catch (const KernelError&) { stepErr = "A projected edge is lost"; }
             }
+            if (auto& now = *solved[f.id]; stepErr.empty()) {   // A named size of an earlier sketch possibly changed in this run.
+                bool other = false; double x; std::string e; for (auto& c : now.cons) other |= !c.expr.empty() && evalExpr(c.expr, vars, x, e) && std::fabs(x - c.value) > 1e-9;
+                if (other) { Sketch t = now; if (SolveResult q = t.solve(vars); q.ok) { solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = q.error; }
+            }
+            for (auto& c : solved[f.id]->cons) if (!c.name.empty()) vars[c.name] = c.value;
             { auto& k = keys_[f.id]; if (k.first != solved[f.id]) k = {solved[f.id], sketchKey(*solved[f.id])}; key += k.second; }   // The pointer of a sketch is its version.
             if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
         }
@@ -701,7 +721,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         if (!cur.error.empty()) {   // If the cause is an earlier feature, tell its name.
             std::string e = cur.error; std::vector<int> uses = usesOf(f.p); if (f.p.contains("now")) uses.push_back(num(f.p["now"], "body"));
             for (int i : uses) if (auto* q = d.find(i)) { if (q->suppressed) { e = f.name + " needs " + q->name + ", but " + q->name + " is hidden. Show " + q->name + " again, or undo"; break; } if (r.errors.count(i)) { e = f.name + " needs " + q->name + ", but " + q->name + " has an error. Correct " + q->name + " first"; break; } }
-            r.errors[f.id] = e;
+            r.errors[f.id] = explained(d, e);
         }
         else {
             json k = cur.now; if (!cur.moves.empty() && (f.sketch || !k.empty())) for (auto& [b, t] : cur.moves) k["t"][std::to_string(b)] = trsfJson(t);
@@ -857,10 +877,16 @@ TopoDS_Shape readPart(const std::string& path) {
 void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = {doc_, view_}; ++newest_; } cv_.notify_one(); }
 std::shared_ptr<const Result> Session::result() { std::lock_guard<std::mutex> l(m_); return result_; }
 std::shared_ptr<const Result> Session::wait() { std::unique_lock<std::mutex> l(m_); done_.wait(l, [&] { return !job_ && result_->serial == newest_; }); return result_; }
-std::map<std::string, double> Session::vars() { std::map<std::string, double> v; std::string e; if (!evalVariables(doc_.vars, v, e)) bad(e); return v; }
+std::map<std::string, double> Session::vars(int before) {
+    std::map<std::string, double> v; std::string e; if (!evalVariables(doc_.vars, v, e)) bad(e);
+    for (auto& f : doc_.features) { if (f.id == before) break; if (f.sketch && !f.suppressed) for (auto& k : f.sketch->cons) if (!k.name.empty()) v[k.name] = k.value; }
+    return v;
+}
+const Feature* Session::sizeOwner(const std::string& n) const { return ownerOf(doc_, n); }
 void Session::resolveSketches() {   // A changed variable can move the geometry of all sketches.
-    auto v = vars();
+    std::map<std::string, double> v; std::string err; if (!evalVariables(doc_.vars, v, err)) bad(err);
     for (auto& f : doc_.features) if (f.sketch) {
+        const struct Names { std::map<std::string, double>& v; const Feature& f; ~Names() { if (!f.suppressed) for (auto& k : f.sketch->cons) if (!k.name.empty()) v[k.name] = k.value; } } names{v, f};   // For the later sketches
         bool other = false; double x; std::string e;   // Without a different value, the geometry stays the same.
         for (auto& c : f.sketch->cons) other |= !c.expr.empty() && (!evalExpr(c.expr, v, x, e) || x != c.value);
         if (!other) continue;
@@ -898,6 +924,8 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     if (cmd == "var.rename") return "Rename " + str("name");
     if (cmd == "var.delete") return "Delete " + str("name");
     if (cmd == "sketch.add") return of(shapes, str("kind"), "Draw");
+    if (cmd == "sketch.reference") return flag(c, "on") ? "Reference" : "Dimension";
+    if (cmd == "sketch.name_size") return "Name " + str("name");
     if (cmd == "sketch.set_value") return "Dimension = " + str("expr");
     if (cmd == "sketch.constrain") return str("expr").empty() ? of(constraints, str("type"), "Constraint") : "Dimension = " + str("expr");
     if (cmd == "sketch.begin" || cmd == "feature.add" || cmd == "import") {
@@ -975,7 +1003,9 @@ json Session::exec(const json& c) {
         if (!dragging_) submit();   // Also for a new name: the app saves the part when the result comes.
         r["ok"] = true;
         return r;
-    } catch (const KernelError& e) { return rollback(e.text); }
+    } catch (const KernelError& e) {
+        return rollback(before ? explained(doc_, e.text) : e.text);
+    }
     catch (const std::exception&) { return rollback("The command data is not correct"); }
     catch (...) { return rollback("The command did not work"); }
 }
@@ -1064,6 +1094,7 @@ json Session::faceHandle(int body, int face) {
         if (edit.is_null() && g) bad("No dimension controls this face. Add a dimension to " + k->name);
     }
     if (edit.is_null()) bad("No size controls this face");
+    if (validName(expr) && sizeOwner(expr)) bad("The size " + expr + " of " + sizeOwner(expr)->name + " controls this face");
     if (validName(expr)) { edit = {{"cmd", "var.set"}, {"name", expr}}; field = "expr"; }   // The size is one variable. Then change the variable.
     at = movedPoint(at, later); dir = movedDir(dir, later);
     return {{"feature", id}, {"origin", {at.x, at.y, at.z}}, {"direction", {dir.x, dir.y, dir.z}}, {"value", size}, {"expr", expr}, {"scale", scale}, {"edit", edit}, {"field", field}};
@@ -1227,30 +1258,19 @@ json Session::dispatch(const json& c) {
     if (cmd == "var.set") {
         std::string n = text(c, "name"), e = text(c, "expr"); if (!validName(n)) bad("Use letters, numbers and _ for the name");
         auto it = std::find_if(doc_.vars.begin(), doc_.vars.end(), [&](auto& v) { return v.name == n; });
-        if (it == doc_.vars.end()) doc_.vars.push_back({n, e}); else it->expr = e;
+        if (it == doc_.vars.end() && sizeOwner(n)) bad("This name is in use"); if (it == doc_.vars.end()) doc_.vars.push_back({n, e}); else it->expr = e;
         resolveSketches(); return {{"value", vars().at(n)}};
     }
     if (cmd == "var.rename") {
         std::string a = text(c, "name"), b = text(c, "new_name"); if (!validName(b)) bad("Use letters, numbers and _ for the name");
         bool found = false; for (auto& v : doc_.vars) { if (v.name == b && a != b) bad("This name is in use"); found |= v.name == a; }
-        if (!found) bad("Unknown variable: " + a);
-        for (auto& v : doc_.vars) { if (v.name == a) v.name = b; v.expr = renameIn(v.expr, a, b); }
-        for (auto& f : doc_.features) {
-            eachExpr(f.type, f.p, [&](json& x, const std::string&) { x = renameIn(text(json{{"x", x}}, "x"), a, b); });
-            if (f.sketch) { Sketch s = *f.sketch; for (auto& k : s.cons) k.expr = renameIn(k.expr, a, b); f.sketch = std::make_shared<Sketch>(s); }
-        }
-        return json::object();
+        if (!found) bad("Unknown variable: " + a); if (a != b && sizeOwner(b)) bad("This name is in use");
+        renameAll(a, b); return json::object();
     }
     if (cmd == "var.delete") {
         std::string n = text(c, "name"); auto it = std::find_if(doc_.vars.begin(), doc_.vars.end(), [&](auto& v) { return v.name == n; });
         if (it == doc_.vars.end()) bad("Unknown variable: " + n);
-        doc_.vars.erase(it); auto uses = [&](const std::string& e) { return renameIn(e, n, "?") != e; };
-        for (auto& v : doc_.vars) if (uses(v.expr)) bad("The variable " + v.name + " uses this variable");
-        for (auto& f : doc_.features) {
-            eachExpr(f.type, f.p, [&](const json& x, const std::string&) { if (uses(text(json{{"x", x}}, "x"))) bad(f.name + " uses this variable"); });
-            if (f.sketch) for (auto& k : f.sketch->cons) if (uses(k.expr)) bad(f.name + " uses this variable");
-        }
-        return json::object();
+        doc_.vars.erase(it); mustBeFree(n); return json::object();
     }
     bad("Unknown command: " + cmd);
 }
@@ -1381,7 +1401,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (!g.found) return {{"type", ""}};
         return {{"type", kCon[(int)g.type]}, {"geo", g.geo}, {"point", jp(g.p)}};
     }
-    Sketch s = *f->sketch; auto v = vars(); json out = json::object();
+    const auto old = f->sketch; Sketch s = *old; auto v = vars(f->id); json out = json::object();
     const size_t oldRedundant = solved(*f, v).redundant.size();
     Sketch::Wish wish;                // Constraints of a tool that the solver must examine first
     std::optional<SolveResult> now;   // The solver result for "s", if no change came after it.
@@ -1541,11 +1561,11 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     }
     else if (op == "constrain") {
         Con t = conFrom(text(c, "type")); std::string e = text(c, "expr");
-        bool dim = t >= Con::Distance && t != Con::Lock; if (dim && e.empty()) bad("Give a value for the dimension");
+        const bool dim = t >= Con::Distance && t != Con::Lock, reference = dim && flag(c, "reference"); if (reference) e.clear(); else if (dim && e.empty()) bad("Give a value for the dimension");
         if (t == Con::Distance && num(c.value("a", json::object()), "pos") == Edge && num(c.value("b", json::object()), "pos") == Edge)
             if (const Geometry *g = s.geo(ref(c, "a").geo), *h = s.geo(ref(c, "b").geo); g && h && g->type != Geo::Line && h->type != Geo::Line && g->type != Geo::Point && h->type != Geo::Point
                 && std::hypot(g->v[0] - h->v[0], g->v[1] - h->v[1]) > 1e-6) bad("This constraint cannot use the selected geometry");
-        int id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c"), dim ? e : ""); SolveResult r = s.solve(v);
+        int id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
         if (!r.ok) bad(r.error);
         if (r.redundant.size() > oldRedundant) bad("The sketch already has this constraint");
         now = r;
@@ -1554,6 +1574,22 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
         it->expr = text(c, "expr"); if (it->expr.empty()) bad("Give a value for the dimension");
+    } else if (op == "reference") {   // Only shows the size, or controls it again.
+        int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
+        if (it == s.cons.end() || (it->expr.empty() && !it->reference)) bad("Select a dimension");
+        if (const bool on = flag(c, "on"); on != it->reference) {
+            it->reference = on; it->expr.clear(); if (!on) { it->name.clear(); char b[40]; std::snprintf(b, sizeof b, "%.12g", it->value); it->expr = b; }
+            SolveResult r = s.solve(v); if (!r.ok) bad(r.error); if (!on && r.redundant.size() > oldRedundant) bad("The sketch already has this constraint"); now = r;
+        }
+    } else if (op == "name_size") {
+        int id = num(c, "constraint"); const std::string n = text(c, "name"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
+        if (it == s.cons.end() || !it->reference) bad("Select a reference dimension");
+        if (const std::string old = it->name; n != old) {
+            if (!n.empty() && !validName(n)) bad("Use letters, numbers and _ for the name");
+            if (!n.empty() && (sizeOwner(n) || std::any_of(doc_.vars.begin(), doc_.vars.end(), [&](auto& x) { return x.name == n; }))) bad("This name is in use");
+            if (!old.empty() && !n.empty()) { renameAll(old, n); return out; }
+            it->name = n;
+        }
     } else if (op == "unconstrain") { if (!s.removeConstraint(num(c, "constraint"))) bad("The constraint does not exist"); }
     else if (op == "drag") {
         const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{}; const SolveResult* quick = flag(c, "live") ? &last : nullptr;
@@ -1567,15 +1603,37 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (const json hit = c.value("ref", json()); q.ok && r.pos != Edge && hit.is_object()) { join(r, hit, 0); if (now) q = *now; }   // The snap hit at the end of the movement
         }
         if (!q.ok) bad(q.error);
-        f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); return out;   // Only the version before the drag stays.
+        f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); namedSizes(*f, *old); return out;   // Only the version before the drag stays.
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) bad(r.error);
-    f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, r);
+    f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, r); namedSizes(*f, *old);
     return out;
 }
+// After a change of a sketch: a deleted name must be free, and the later sketches use the new values.
+void Session::namedSizes(const Feature& f, const Sketch& old) {
+    std::map<std::string, double> a, b; for (auto& k : old.cons) if (!k.name.empty()) a[k.name] = k.value; for (auto& k : f.sketch->cons) if (!k.name.empty()) b[k.name] = k.value;
+    if (a == b) return;
+    for (auto& [n, x] : a) if (!b.count(n)) mustBeFree(n);
+    resolveSketches();
+}
 
+void Session::renameAll(const std::string& a, const std::string& b) {
+    for (auto& v : doc_.vars) { if (v.name == a) v.name = b; v.expr = renameIn(v.expr, a, b); }
+    for (auto& f : doc_.features) {
+        eachExpr(f.type, f.p, [&](json& x, const std::string&) { x = renameIn(text(json{{"x", x}}, "x"), a, b); });
+        if (f.sketch) { Sketch s = *f.sketch; for (auto& k : s.cons) { k.expr = renameIn(k.expr, a, b); if (k.name == a) k.name = b; } f.sketch = std::make_shared<Sketch>(s); }
+    }
+}
+void Session::mustBeFree(const std::string& n) const {
+    auto uses = [&](const std::string& e) { return renameIn(e, n, "?") != e; };
+    for (auto& v : doc_.vars) if (uses(v.expr)) bad("The variable " + v.name + " uses this variable");
+    for (auto& f : doc_.features) {
+        json p = f.p; eachExpr(f.type, p, [&](const json& x, const std::string&) { if (uses(text(json{{"x", x}}, "x"))) bad(f.name + " uses this variable"); });
+        if (f.sketch) for (auto& k : f.sketch->cons) if (uses(k.expr)) bad(f.name + " uses this variable");
+    }
+}
 void Session::checkFeature(const Feature& f) {
-    auto v = vars();
+    auto v = vars(f.id);
     if (auto it = kExprs.find(f.type); it != kExprs.end()) for (auto* k : it->second) if (f.p.contains(k)) value(f.p, k, v);
     if (f.p.contains("at")) { if (!f.p["at"].is_array() || f.p["at"].size() != 3) bad("The position must have three values"); for (auto& x : f.p["at"]) if (!x.is_number() && !x.is_string()) bad("The position must have three values"); position(f.p, v); }
     size_t pos = doc_.visible(); for (size_t i = 0; i < doc_.features.size(); ++i) if (doc_.features[i].id == f.id) pos = i;
@@ -1694,6 +1752,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         for (auto& q : L) { for (int i : usesOf(q.p)) if (!seen.count(i)) bad(q.name + " must be after the features that it uses");
             if (q.sketch) for (auto& g : q.sketch->geos) if (g.extBody && !seen.count(g.extBody) && std::any_of(L.begin(), L.end(), [&](auto& k) { return k.id == g.extBody; })) bad(q.name + " uses an edge of " + doc_.find(g.extBody)->name + ". Thus it must be after it");
             seen.insert(q.id); }
+        resolveSketches();   // A sketch possibly uses a named size of a different sketch.
         return json::object();
     }
     if (op == "suppress") { f->suppressed = flag(c, "on"); return json::object(); }
@@ -1746,10 +1805,10 @@ bool sameGeo(const Geometry& a, const Geometry& b) {
     for (size_t i = 0; i < a.outline.size(); ++i) if (!std::equal(a.outline[i].begin(), a.outline[i].end(), b.outline[i].begin(), b.outline[i].end(), same)) return false;
     return a.pace == b.pace;
 }
-json conState(const Constraint& k) { return {{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}}; }
+json conState(const Constraint& k) { return {{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}, {"reference", k.reference}, {"name", k.name}}; }
 bool sameCon(const Constraint& a, const Constraint& b) {
     auto ref = [](Ref x, Ref y) { return x.geo == y.geo && x.pos == y.pos; };
-    return a.id == b.id && a.type == b.type && ref(a.a, b.a) && ref(a.b, b.b) && ref(a.c, b.c) && a.expr == b.expr && a.value == b.value;
+    return a.id == b.id && a.type == b.type && ref(a.a, b.a) && ref(a.b, b.b) && ref(a.c, b.c) && a.expr == b.expr && a.value == b.value && a.reference == b.reference && a.name == b.name;
 }
 // True if the sketch has no curves, or if a curve has an end that touches no other curve. Then sketchFace cannot make a shape,
 // and the slow test is not necessary. This is the usual condition while the user draws. connect() in kernel.cpp uses the same ends.
@@ -1787,6 +1846,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     auto r = result(); json vs = json::array(), fs = json::array(), ss = json::object(), bs = json::array();
     std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e);
     for (auto& x : doc_.vars) vs.push_back({{"name", x.name}, {"expr", x.expr}, {"value", v.count(x.name) ? v[x.name] : 0.0}});
+    json sizes = json::array(); for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) if (!k.name.empty()) sizes.push_back({{"name", k.name}, {"value", k.value}, {"sketch", f.id}, {"constraint", k.id}});
     for (auto& [id, b] : r->bodies) bs.push_back(id);
     std::map<int, gp_Ax3> planes; std::map<int, Shown> kept;
     for (auto& f : doc_.features) {
@@ -1816,7 +1876,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     shown_ = std::move(kept);
     json look = json::object();
     for (auto& [k, x] : doc_.solids.items()) if (const int id = std::stoi(k); r->bodies.count(id)) { json o = x; if (o.erase("print")) o["print_face"] = printFace_.count(id) ? printFace_.at(id) : 0; look[k] = o; }
-    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"solids", look}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
+    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"solids", look}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }
 std::vector<float> Session::faceTriangles(int body, int face) {
