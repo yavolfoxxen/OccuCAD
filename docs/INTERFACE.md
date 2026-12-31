@@ -173,6 +173,7 @@ If you do not give `body`, the core uses the last body.
   "variables": [{"name", "expr", "value"}],
   "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],
                                              # A fillet or a chamfer has "edge_count", not "edges".
+                                             # A shell has "face_count", not "faces".
                                              # A sketch has "plane", "offset" or "cap".
   "bodies": [int],
   "sketches": {"<id>": {

@@ -6,7 +6,12 @@
 #include <vector>
 namespace vrcad {
 struct Vec3 { double x = 0, y = 0, z = 0; };
-struct EdgeSig { int index = 0, count = 0; Vec3 mid; double length = 0; };  // Finds an edge again after a change.
+// Finds an edge or a face again after a change. For a face, "length" is the area.
+struct EdgeSig {
+    int index = 0, count = 0; Vec3 mid; double length = 0;
+    int kind = 0, other = 0;              // Type of the geometry. "other" is the number of faces for an edge, or of edges for a face.
+    Vec3 dir, at, rel; double radius = 0; // Direction or normal, center, and position in the box of the body (0 to 1)
+};
 struct V2 { double x = 0, y = 0; };
 enum class Geo : int { Point, Line, Circle, Arc, Spline };
 // Position on a geometry. The numbers are the same as in FreeCAD.

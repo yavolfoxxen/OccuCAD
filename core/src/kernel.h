@@ -16,7 +16,6 @@ struct Mesh {
 };
 struct FaceInfo { bool planar = false; Vec3 origin, normal, xdir; double area = 0; std::string kind; };
 
-struct FaceSig { int index = 0, count = 0; Vec3 mid, normal; };   // Finds a flat face again after a change.
 
 struct KernelError { std::string text; };        // All functions below throw this error.
 
@@ -46,8 +45,8 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
 int findEdge(const TopoDS_Shape& s, const EdgeSig& e);     // Gives 0 if the edge does not exist.
-FaceSig faceSig(const TopoDS_Shape& s, int face);
-int findFace(const TopoDS_Shape& s, const FaceSig& f);     // Gives 0 if the face does not exist.
+EdgeSig faceSig(const TopoDS_Shape& s, int face);
+int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.
 TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone);
 EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct Item { int face = 0, edge = 0; };                   // One face or one edge of a body
