@@ -66,6 +66,10 @@ int main(int n, char** a) {
             if (k == 30 && R(2)) c = {{"cmd", "feature.add"}, {"type", "copy"}, {"body", pick(bo)}, {"dx", ex()}, {"dz", ex()}, {"ry", ex()}};
             if (k >= 23 && k < 26 && R(2)) { for (auto* n : {"length2", "angle2", "gap", "gap2"}) if (R(2)) c[n] = ex(); if (!bo.empty() && !R(4)) { c["to_body2"] = pick(bo); c["to_face2"] = 1 + R(8); } }
             if (k == 35 && R(2)) { c["screw"] = R(2) ? "M3" : "M5"; if (R(2)) c["fit"] = R(2) ? "insert" : "fine"; if (R(2)) { c["nut"] = R(2) ? "end" : "start"; if (R(2)) c["nut_slot"] = ex(); if (R(2)) c["nut_offset"] = ex(); } c.erase("diameter"); }
+            if (k == 28 && !R(3)) {   // Divides a solid
+                c = {{"cmd", "feature.add"}, {"type", "split"}, {"body", pick(bo)}, {"keep", R(3) ? "both" : "front"}}; const int m = R(4);
+                if (m == 0) c["sketch"] = pick(sk); else { c["distance"] = ex(); if (m == 1) { c["plane_body"] = pick(bo); c["plane_face"] = 1 + R(8); } else if (m == 2) c["plane_sketch"] = pick(sk); else c["plane"] = R(2) ? "XY" : "YZ"; }
+            }
             if (k == 27 && !bo.empty() && R(2)) {   // A solid on a solid
                 json l = json::array(); for (int j = R(3); j >= 0; --j) l.push_back({{R(3) ? "face" : "edge", 1 + R(9)}, {R(3) ? "to_face" : "to_edge", 1 + R(9)}, {"flip", !R(3)}});
                 c = {{"cmd", "feature.add"}, {"type", "place"}, {"body", pick(bo)}, {"to_body", pick(bo)}, {"pairs", l}}; for (auto* n : {"distance", "angle", "x"}) if (!R(3)) c[n] = ex();
@@ -107,8 +111,8 @@ int main(int n, char** a) {
         if (getenv("DEEP")) for (const char* f : {"step", "brep", "iges", "stl", "3mf", "obj"}) for (auto& [id, x] : b.wait()->bodies) {   // Each solid in each file format, and then its import
             const std::string file = "/tmp/deep" + std::to_string(first) + "." + f; auto say = [&](const std::string& what) { ++bad; std::printf("%s: seed %d body %d: %s\n", f, seed, id, what.c_str()); };
             auto t = std::chrono::steady_clock::now(); json e = b.exec({{"cmd", "export"}, {"path", file}, {"body", id}}); if (e["ok"] != true) { if (e.dump().find("print side") == std::string::npos) say("export: " + e.dump()); continue; }
-            Session n; e = n.exec({{"cmd", "import"}, {"path", file}}); if (e["ok"] != true) { say("import: " + e.dump()); continue; }
-            auto r = n.wait(); double v = volume(x.shape), w = 0; for (auto& [j, y] : r->bodies) w += volume(y.shape); for (auto& [j, y] : r->errors) say(y);
+            Session n; e = n.exec({{"cmd", "import"}, {"path", file}}); if (e["ok"] != true) { if (e.dump().find("The maximum is") == std::string::npos) say("import: " + e.dump()); continue; }
+            auto r = n.wait(); double v = volume(x.shape), w = 0; for (auto& [j, y] : r->bodies) w += volume(y.shape); bool large = false; for (auto& [j, y] : r->errors) if (y.find("The maximum is") != std::string::npos) large = true; else say(y); if (large) continue;
             const bool mesh = f[0] != 'b' && std::string(f) != "step" && std::string(f) != "iges"; if (r->errors.empty() && std::fabs(v - w) > (mesh ? 0.03 : 1e-3) * v + 0.1) say("volume " + std::to_string(v) + " file " + std::to_string(w));
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); if (ms > 5000) std::printf("slow file %s: seed %d body %d %.0f ms\n", f, seed, id, ms);
         }

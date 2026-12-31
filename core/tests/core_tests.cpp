@@ -1115,6 +1115,52 @@ static void placeSolids() {   // A solid on a different solid: face on face, axi
         ok(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", a}, {"pairs", json::array({pair(gp_Dir(0, 0, -1), -80, gp_Dir(0, 0, 1), 10), pair(gp_Dir(1, 0, 0), 82, gp_Dir(1, 0, 0), 15), pair(gp_Dir(0, 1, 0), 83, gp_Dir(0, 1, 0), 15)})}}); CHECK(is(s, b, {11, 9, 10, 15, 15, 18}));
     }
 }
+static void splitSolids() {   // Divides a solid (#231)
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); CHECK(r->errors.count(f) && r->errors.at(f).find(text) != std::string::npos); };
+    auto vol = [](Session& s, int b) { auto r = s.wait(); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return volume(r->bodies.at(b).shape); };
+    auto top = [](Session& s, int b, gp_Dir n, double at) { auto q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && gp_Vec(f.normal.x, f.normal.y, f.normal.z).Dot(gp_Vec(n)) > 1 - 1e-9 && std::fabs(gp_Vec(f.origin.x, f.origin.y, f.origin.z).Dot(gp_Vec(n)) - at) < 1e-6) return i; CHECK(false); return 0; };
+    auto box = [](Session& s) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "30"}, {"z", "10"}, {"op", "new"}})["feature"].get<int>(); };
+    auto lines = [](Session& s, const json& p) { for (size_t i = 0; i + 1 < p.size(); ++i) ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", json::array({p[i], p[i + 1]})}}); ok(s, {{"cmd", "sketch.close"}}); };
+    {   // A base plane with a distance. The solid keeps its id at the back, and the front is a new solid.
+        Session s; const int a = box(s); s.wait(); ok(s, {{"cmd", "solid.set"}, {"body", a}, {"color", "#ff0000"}, {"name", "Case"}}); ok(s, {{"cmd", "var.set"}, {"name", "cut"}, {"expr", "4"}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane", "XY"}, {"distance", "cut"}})["feature"]; NEAR(vol(s, a), 2400, 1e-6); NEAR(vol(s, f), 3600, 1e-6); CHECK(s.wait()->bodies.size() == 2);
+        { const json look = s.state()["solids"].value(std::to_string(f), json::object()); CHECK(look.value("color", "") == "#ff0000" && !look.contains("name")); }
+        ok(s, {{"cmd", "var.set"}, {"name", "cut"}, {"expr", "7"}}); NEAR(vol(s, f), 1800, 1e-6); auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); NEAR(h["value"].get<double>(), 7, 1e-9); NEAR(h["origin"][2].get<double>(), 7, 1e-9); NEAR(h["direction"][2].get<double>(), 1, 1e-9); CHECK(h["field"] == "distance");
+        // Later features stay on their solid. An old face of the new solid comes from the box.
+        const int side = top(s, f, gp_Dir(0, 0, 1), 10), k = ok(s, {{"cmd", "sketch.begin"}, {"body", f}, {"face", side}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {2, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"body", f}}); NEAR(vol(s, f), 1800 + 20 * std::acos(-1.0), 0.01); NEAR(vol(s, a), 4200, 1e-6);
+        CHECK(ok(s, {{"cmd", "face_info"}, {"body", f}, {"face", top(s, f, gp_Dir(1, 0, 0), 10)}})["feature"] == a); CHECK(ok(s, {{"cmd", "face_info"}, {"body", f}, {"face", top(s, f, gp_Dir(0, 0, -1), -7)}})["feature"] == f); CHECK(ok(s, {{"cmd", "face_info"}, {"body", a}, {"face", top(s, a, gp_Dir(0, 0, 1), 7)}})["feature"] == f);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "12"}}); NEAR(vol(s, f), 3000 + 20 * std::acos(-1.0), 0.01); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "10"}});
+        json j; ok(s, {{"cmd", "save"}, {"path", "/tmp/split.vrcad"}}); std::ifstream("/tmp/split.vrcad") >> j; CHECK(j["version"] == 6); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/split.vrcad"}}); NEAR(vol(q, a), 4200, 1e-6); NEAR(vol(q, f), 1800 + 20 * std::acos(-1.0), 0.01); }
+        refuse(s, {{"cmd", "feature.delete"}, {"feature", f}}, "use it"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "10"}}); error(s, f, "does not cut"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "-1"}}); error(s, f, "does not cut"); CHECK(s.wait()->bodies.size() == 1);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "3"}}); NEAR(vol(s, a), 1800, 1e-6);
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"keep", "left"}}, "Keep"); refuse(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}}, "Select a plane");
+    }
+    {   // Only one side, a flat face with a distance, and a solid that moved
+        Session s; const int a = box(s); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane", "YZ"}, {"distance", "4"}, {"keep", "front"}})["feature"]; NEAR(vol(s, a), 1800, 1e-6); CHECK(s.wait()->bodies.size() == 1);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"keep", "back"}}); NEAR(vol(s, a), 4200, 1e-6); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"keep", "both"}}); NEAR(vol(s, a), 4200, 1e-6); NEAR(vol(s, f), 1800, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"plane_body", a}, {"plane_face", 0}, {"plane", "XZ"}, {"distance", ""}}); NEAR(vol(s, a), 3000, 1e-6); ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); CHECK(s.wait()->bodies.size() == 1);
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dx", "50"}, {"rx", "30"}}); s.wait(); int up = 0; { auto q = s.wait()->bodies.at(a).shape; for (int i = 1; i <= 6; ++i) if (auto x = faceInfo(q, i); x.normal.z > 0.8) up = i; }
+        const int g = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane_body", a}, {"plane_face", up}, {"distance", "-2.5"}})["feature"]; NEAR(vol(s, a), 4500, 1e-6); NEAR(vol(s, g), 1500, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "15"}}); NEAR(vol(s, a), 7500, 1e-6); NEAR(vol(s, g), 1500, 1e-6); auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", g}}); NEAR(h["value"].get<double>(), -2.5, 1e-9); CHECK(h["direction"][2] > 0.8);
+        // A face of the new solid goes through the split and the movement to the box.
+        auto q = s.wait()->bodies.at(g).shape; for (int i = 1; i <= 6; ++i) if (auto x = faceInfo(q, i); x.normal.z > 0.8 || std::fabs(x.normal.x) > 0.9) CHECK(ok(s, {{"cmd", "face_info"}, {"body", g}, {"face", i}})["feature"] == a);
+        auto fh = s.exec({{"cmd", "face.handle"}, {"body", g}, {"face", up}}); CHECK(fh["ok"] == true); CHECK(fh["feature"] == a);
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", g}, {"dz", "20"}}); NEAR(vol(s, g), 1500, 1e-6); NEAR(vol(s, a), 7500, 1e-6);
+    }
+    {   // The lines of a sketch: an open line whose ends are in the solid, a line with an arc, a closed shape, and lines that do not divide it
+        Session s; const int a = box(s); int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; const int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-5, 5}, {5, 5}}}})["ids"][0]; (void)l; ok(s, {{"cmd", "sketch.close"}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"sketch", k}})["feature"]; NEAR(vol(s, f), 2000, 1e-6); NEAR(vol(s, a), 4000, 1e-6);
+        k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "40"}})["sketch"]; lines(s, {{0, -30}, {0, -10}, {4, -6}, {4, 30}}); refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"sketch", k}}, "does not exist");
+        ok(s, {{"cmd", "feature.delete"}, {"feature", f}}); const int g = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"sketch", k}})["feature"]; const double left = 5 * 10 + 12 * 4 + 21 * 14; NEAR(vol(s, g), left * 10, 1e-6); NEAR(vol(s, a), 6000 - left * 10, 1e-6);
+        k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{-5, 0}, {-3, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+        const int h = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", g}, {"sketch", k}, {"keep", "both"}})["feature"]; const double pi = std::acos(-1.0); CHECK(std::fabs(vol(s, h) - 40 * pi) < 0.01); CHECK(s.wait()->bodies.size() == 3); refuse(s, {{"cmd", "feature.handle"}, {"feature", h}}, "no handle"); refuse(s, {{"cmd", "feature.edit"}, {"feature", h}, {"distance", "2"}}, "Only a plane");
+        for (auto& p : std::vector<json>{{{100, -30}, {100, 30}}, {{0, 0}, {5, 0}, {5, 5}, {2, 5}, {2, -5}}}) {   // A line that misses the solid, and a line that touches itself
+            k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; lines(s, p); const int e = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"sketch", k}})["feature"]; auto r = s.wait(); CHECK(r->errors.count(e)); CHECK(r->bodies.size() == 3); ok(s, {{"cmd", "feature.delete"}, {"feature", e}});
+        }
+    }
+}
 static void thinShell() {   // The quick volume of this shell is 9% too small. "Measure" must give the correct one.
     Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {78.1, 0}, {0, 8.9626}}}}); ok(s, {{"cmd", "sketch.close"}});
     const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; const double full = M_PI * 78.1 * 8.9626 * 5; noErrors(s); CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - full) < 1);
@@ -2313,7 +2359,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},

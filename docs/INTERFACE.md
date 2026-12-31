@@ -215,6 +215,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `copy` | `body`, and the same fields as `transform`. It makes a new solid. Its id is the id of the feature. The copy follows the changes of the first solid, but not the features after the copy. |
 | `transform` | `body`, `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees). A field that is not there is 0. The solid turns about the centre of its box: around X, then Y, then Z. Then it moves. |
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
+| `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face`, or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
@@ -236,6 +237,14 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 - An empty text removes `distance`, `angle`, `x` or `y`.
 
 The solid follows when a size of one of the two solids changes. In the state, `pair_count` is the number of pairs. `rest` (mm) is there if the pairs do not agree fully, for example if the distance between the holes is different.
+
+**Divide a solid.** `split` divides `body` into two solids. The front side becomes a new solid, and its id is the id of the feature. `body` keeps the back side. The new solid gets the color of `body`.
+
+- `plane` ("XY", "XZ" or "YZ"), `plane_sketch` (the plane of a sketch), or a flat face (`plane_body`, `plane_face`): the front is on the side of the normal. `distance` (mm) moves the plane along the normal. `feature.handle` gives an arrow for it.
+- `sketch`: closed shapes, or one connected line. The front is in the closed shapes, or to the left of the line. The ends of the line go straight on, so they can be in the solid.
+- `keep` is `both` (default), `front` or `back`. If only one side stays, it keeps the id of `body`.
+
+If the plane or the line does not divide the solid, the feature shows an error. `face_info` gives the feature that made the face, also before the split.
 
 **A solid that moved.** Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
 
