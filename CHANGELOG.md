@@ -12,7 +12,7 @@ The newest version is first. No version has had a test in a headset.
   - A copy of a solid as a new solid, and "New solids" for mirror and patterns (#195).
   - A name, a color and "hidden" for each solid. 3MF, GLB and STEP files keep the colors (#194).
   - The import of a saved part, and "Read again" for an import (#199).
-- A pull in a very large sketch does not stop the app for some seconds if the point cannot go there.
+- In a very large sketch, a pull or a constraint that is not possible does not stop the app for some seconds. The slowest command of the random test needs 1.3 seconds, not 3.7 seconds on a PC.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
 - "Save" writes the file immediately if the part has a name. "Save as" asks for a name. The spoken words "save" and "save as" do the same.
