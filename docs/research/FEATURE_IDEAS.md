@@ -5,7 +5,7 @@ Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFAC
 - **State.** New: the interface does not have it. Part: the core has a part of it. UI: the core has the data, and only the VR interface must change.
 - **Work.** S, M, L: small, medium, large. These are estimates.
 - **Source.** A link shows a page that we read. "GK" is general knowledge of the program, which we did not verify.
-- The order is our opinion. A test by Yavi in the headset is better evidence.
+- The order is our opinion. A test by the project owner in the headset is better evidence.
 
 ## Level 1: do these first
 

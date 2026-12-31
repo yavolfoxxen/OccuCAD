@@ -18,7 +18,7 @@ The components in use can go together in one app. We found no conflict that stop
 
 ## License of our own code
 
-The license of our own code is **LGPL-2.1-or-later**. Yavi made this decision on 2026-12-31. FreeCAD has the same license, so code can move between the two projects.
+The license of our own code is **LGPL-2.1-or-later**. The project owner made this decision on 2026-12-31. FreeCAD has the same license, so code can move between the two projects.
 
 1. The file `LICENSE` in the top folder contains the license text.
 2. Put this line at the top of each new source file, after the comment mark of the language: `SPDX-License-Identifier: LGPL-2.1-or-later`.
@@ -26,7 +26,7 @@ The license of our own code is **LGPL-2.1-or-later**. Yavi made this decision on
 
 ## LGPL steps
 
-OpenCASCADE and planegcs are in our `.so` file as static libraries. The LGPL steps apply when you give the app to other persons. They do not apply when Yavi uses the app privately.
+OpenCASCADE and planegcs are in our `.so` file as static libraries. The LGPL steps apply when you give the app to other persons. They do not apply when the project owner uses the app privately.
 
 1. Show in the app and in the documents that the app uses OpenCASCADE and FreeCAD `planegcs`, and that the LGPL applies to them.
 2. Include the text of LGPL-2.1.
