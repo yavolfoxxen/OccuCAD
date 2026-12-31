@@ -113,6 +113,8 @@ func run() -> void:
 	type("10")
 	await solid("pad")
 	check(absf(volume() - 28000) < 10, "volume of the plate is %f" % volume())
+	var plate: int = st()["features"].filter(func(f: Dictionary) -> bool: return f["type"] == "pad")[0]["id"]
+	check(ui.part._faces_of(plate).size() == 6 and ui.part._sketch_of(plate) != 0, "the core tells the faces of the pad: %d" % ui.part._faces_of(plate).size())
 	# A hole near one corner.
 	side_view()
 	aim3(Vector3(5, 3, 10))

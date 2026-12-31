@@ -130,8 +130,8 @@ To stop a tool, push B or say "cancel".
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
 | Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
-| History | Shows all features. You can change, move, hide and delete them. | Select a cell in the list. | Data > History | "history" |
-| Files | Saves and opens parts. Makes STL, STEP and 3MF files. | Push a button of the panel. | Data > Files | "files", "save", "save file", "open files" |
+| History | Shows all features. You can change, move, hide and delete them. The model shows the feature of the row below the pointer. | Select a cell in the list. | Data > History | "history" |
+| Files | Saves, opens, renames, copies and deletes parts. Shows a picture and the date of each part. Makes STL, STEP and 3MF files. | Push a button of the panel. | Data > Files | "files", "save", "save file", "open files" |
 | Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
 | Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "make larger" |
 | Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
@@ -165,6 +165,8 @@ To stop a tool, push B or say "cancel".
 | Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
+| Standard views | Turns the model to show the front, back, left, right, top, bottom or a corner. | Point to a side or a corner of the small cube above the hand panel. Pull the trigger. | "front view", "back view", "left view", "right view", "top view", "bottom view", "corner view" |
+| Variable from the number pad | Makes a variable while you type a size. | Type a name that does not exist, and push "Make". As an alternative, type a number and push "Name this value". | |
 | Set a variable | Makes or changes a variable. The app shows a spoken value, and you accept it. | Hand panel: "Variables" | "set width to forty" |
 | Pull arrow | Changes the size of a finished pad, pocket, fillet or chamfer. The solid changes while you pull. | Select a face of the feature. Pull the arrow, or push the thumbstick in to type the size. | |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |

@@ -115,6 +115,9 @@ func _paint(c: Control) -> void:
 			col.a = 0.35
 		var fs: int = it.get("size", 26)
 		var text: String = it.get("text", "")
+		if it.get("image") != null:
+			var z := minf(r.size.x, r.size.y)
+			c.draw_texture_rect(it["image"], Rect2(r.get_center() - Vector2(z, z) * 0.5, Vector2(z, z)), false)
 		if it.has("icon"):
 			var s := minf(r.size.y * (0.5 if text != "" else 0.62), 60)
 			Actions.draw_icon(c, r.get_center() - Vector2(0, fs * 0.55 if text != "" else 0.0), s, it["icon"], col)

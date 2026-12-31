@@ -111,6 +111,10 @@ The variable is a number. It does not change when the part changes. The two elem
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
 
+## Look from the front, the top or a corner
+
+A small cube is above the hand panel. It turns with the model. Point to a side or a corner of the cube and pull the trigger. The model turns so that you see this side. You can also say "front view", "top view" or "corner view". The cube is not there while a sketch is open.
+
 ## See small items
 
 Push "Magnifier" on the hand panel. A round field around the pointer shows the area three times larger. The rest of the view does not change. Dimension texts are not in the field. In a sketch, also hold the grip of the first hand to move the pointer slowly.
@@ -178,6 +182,11 @@ Each size can be a number or an expression.
 
 To make a variable, push "Variables" on the hand panel, then "New variable". The number pad has buttons for the variables. If there are more than four, push "More" to see the next ones.
 
+You can also make a variable while the number pad is open:
+
+- Type a name that does not exist, for example `wall * 2`. Push "Make "wall"" and type its value. Then the first pad opens again.
+- Type a number. Push "Name this value" and type a name. The size then uses the variable.
+
 When you change a variable, all sizes that use it change.
 
 ## Voice
@@ -211,14 +220,18 @@ Push "History" on the hand panel. The list shows each feature of the part.
 - "Up" and "Down" change the sequence.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
-- A red name shows that the feature has an error.
+- When you point to a row, the model shows this feature in pink.
+- A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it. The hand panel tells you how many features have an error.
 
 ## Files
 
 Open the wheel. Select "Data", then "Files".
 
+The list shows a picture and the date of each part. The newest part is first. Select a name to open the part. The title tells you if the current part has changes that are not saved.
+
 | Button | Function |
 |---|---|
+| More | Renames, copies or deletes the file. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file |
 | Make STL | Makes a file for a 3D printer. It contains all solids. |
 | Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
