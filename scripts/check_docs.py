@@ -66,6 +66,8 @@ for name in sorted({labels[i] for i in re.findall(r'"(\w+)"', wheels) if i in la
 # List of tools: the way on the wheel and the spoken words of each tool
 def leaves(items, way=()):
     for item in items:
+        if item == "":   # An empty place on the wheel
+            continue
         if isinstance(item, str):
             yield item, " > ".join(way + (labels[item],))
         else:

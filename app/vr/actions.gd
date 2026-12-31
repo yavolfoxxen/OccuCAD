@@ -41,6 +41,8 @@ const LIST := {
 	"polar2d": {"label": "Round pattern", "icon": [["c", 4,1.5,0.9], ["c", 6.3,5.4,0.9], ["c", 1.7,5.4,0.9], ["d", 4,4]]},
 	"construction": {"label": "Guide line", "icon": [["l", 1,7, 2.4,5.6], ["l", 3.3,4.7, 4.7,3.3], ["l", 5.6,2.4, 7,1]]},
 	"delete": {"label": "Delete", "icon": [["l", 1.5,2, 6.5,2], ["l", 2.2,2, 2.7,7.2, 5.3,7.2, 5.8,2], ["l", 3.2,2, 3.2,1, 4.8,1, 4.8,2]]},
+	"text": {"label": "Text", "icon": [["l", 1.4,2.2, 1.4,1.2, 6.6,1.2, 6.6,2.2], ["l", 4,1.2, 4,6.8], ["l", 3,6.8, 5,6.8]]},
+	"edit_text": {"label": "Edit text", "icon": [["l", 0.8,2, 0.8,1.2, 5.2,1.2, 5.2,2], ["l", 3,1.2, 3,6], ["l", 4.2,7, 4.6,5.6, 6.6,3.6, 7.4,4.4, 5.4,6.4, 4.2,7]]},
 	"connect_ends": {"label": "Connect ends", "icon": [["l", 0.8,6.6, 3,4], ["l", 5,4, 7.2,6.6], ["d", 3,4], ["d", 5,4], ["l", 4,0.8, 4,2.6], ["l", 3.2,1.9, 4,2.7, 4.8,1.9]]},
 	"finish_sketch": {"label": "Finish sketch", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]]},
 	# Part
@@ -110,6 +112,7 @@ const LIST := {
 }
 
 ## A wheel is an Array. An item is a command, or [label, icon command, sub-wheel]. The first item is at the top.
+## "" is an empty place. The nearest item uses it. Thus the other items keep their directions.
 const WHEEL_SKETCH := [
 	"line",
 	["Circle", "circle", ["circle", "ellipse", "circle3", "arc_center"]],
@@ -119,7 +122,7 @@ const WHEEL_SKETCH := [
 	"finish_sketch",
 	["Change", "trim", ["trim", "corner", "offset", "mirror2d", "polar2d", "project", "construction", "delete"]],
 	["Box", "rect", ["rect", "rect_center", "polygon", "slot"]],
-	["Curve", "arc3", ["arc3", "spline", "arc_center", "point"]],
+	["Curve", "arc3", ["arc3", "", "spline", "", "arc_center", "", "point", "text"]],
 ]
 const WHEEL_PART := [
 	"new_sketch",
@@ -152,7 +155,7 @@ static func item_icon(it: Variant) -> Array:
 const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "oval": "ellipse", "centre rectangle": "rect_center",
 	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident", "close the gaps": "connect_ends", "join ends": "connect_ends",
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
-	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
+	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "copy corner": "project", "parallel copy": "offset", "letters": "text", "engrave": "text", "change text": "edit_text", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
 	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",

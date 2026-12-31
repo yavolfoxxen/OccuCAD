@@ -35,6 +35,13 @@ struct Geometry {
     V2 tan[2];
     std::vector<double> pace;
     bool construction = false;
+    // Text only. A text is a guide line (the base line) with an outline. The outline uses the base line as its unit:
+    // (0, 0) is the start, (1, 0) is the end, and +y is to the left. Each contour is closed. Its first piece is only a point.
+    // Each other piece is a line to p, or a curve to p with the control point c.
+    struct Piece { V2 p, c; bool curve = false; };
+    std::string text;
+    std::vector<std::vector<Piece>> outline;
+    V2 onText(V2 q) const { double x = v[2] - v[0], y = v[3] - v[1]; return {v[0] + x * q.x - y * q.y, v[1] + y * q.x + x * q.y}; }
     int extBody = 0;      // Not 0: this geometry is a projected edge of a body and follows it.
     EdgeSig ext;
     Corner corner;        // Only for a copied corner (corner.a.kind is not 0). Then ext is not used.

@@ -62,7 +62,7 @@ func run() -> void:
 	var first := int(a[0]) if a.size() > 0 else 1
 	var seconds := float(a[1]) if a.size() > 1 else 30.0
 	make()
-	var ids: Array = ui.sketch.DRAW.keys() + ui.sketch.FITS.keys() + ["trim", "mirror2d", "polar2d", "offset", "construction", "delete", "select_all", "connect_ends", "make_variable", "select"]
+	var ids: Array = ui.sketch.DRAW.keys() + ui.sketch.FITS.keys() + ["trim", "mirror2d", "polar2d", "offset", "construction", "delete", "select_all", "connect_ends", "make_variable", "edit_text", "select"]
 	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
 	var steps := 0
 	var number := first

@@ -20,8 +20,9 @@ The newest version is first. No version has had a test in a headset.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
 - Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
 - History: a marker shows an earlier state of the part, and new features go there. The app asks before an export if the marker hides some features.
-- Core: a corner of the solid can be a point in a sketch. The point follows the solid.
+- "Model edges" also copies a corner of the solid into the sketch, as a point. The point follows the solid.
 - "Sketch at angle" and "Sketch through points" make inclined sketch planes. They are on the wheel in "Data > Planes", with "Sketch at distance".
+- Sketch: Text. A pad makes solid letters, and a pocket engraves them. You can type or say the words, set the height, and change the words later. It is on the wheel in "Curve".
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
 - Scans: open a point cloud from the Files panel, clean it, measure it and save it. You can rename and delete scan files in the panel. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
@@ -30,6 +31,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a typed length for a hole or a pocket has priority over "Through all".
 - If a shape touches more than one solid, the table of the feature has the row "Solid that it changes". Push it and select the solid.
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
+- Core: a sketch plane can have an angle, or go through three points.
 - Pull a face: select a flat or round face and pull its arrow. The app changes the size, the dimension or the variable that controls the face.
 
 ## 0.4.0 (2026-12-31)

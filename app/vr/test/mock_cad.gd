@@ -113,6 +113,10 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 			doc["active"] = c["sketch"]
 		"sketch.close":
 			doc["active"] = 0
+		"sketch.text":
+			var g: Dictionary = sk["geos"][int(c["geo"])]
+			g["text"] = c["text"]
+			g["outline"] = _letters(g["p"], c["outline"])
 		"sketch.add":
 			var p: Array = c["points"].map(func(q: Variant) -> Vector2: return U.v2(q))
 			var ids := []
@@ -125,6 +129,9 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 					for i in 4:
 						ids.append(_geo(sk, "line", [q[i], q[(i + 1) % 4]]))
 						sk["cons"].append({"id": _id(), "type": "horizontal" if i % 2 == 0 else "vertical", "a": {"geo": ids[i], "pos": 0}})
+				"text":
+					ids.append(_geo(sk, "line", p))
+					sk["geos"][ids[0]].merge({"text": c["text"], "outline": _letters(p, c["outline"]), "construction": true}, true)
 				"circle":
 					ids.append(_geo(sk, "circle", [p[0]], p[0].distance_to(p[1])))
 				"ellipse":
@@ -268,6 +275,10 @@ func _points(g: Dictionary) -> Array:
 			return [[1, g["p"][0]]]
 	return [[1, g["p"][0]], [2, g["p"][-1]]]
 
+## The outline in the sketch. The replacement for the core has no curves.
+func _letters(p: Array, outline: Array) -> Array:
+	return outline.map(func(c: Array) -> PackedVector2Array: return PackedVector2Array(c.map(func(q: Array) -> Vector2: return p[0] + (p[1] - p[0]) * q[-2] - (p[1] - p[0] as Vector2).orthogonal() * q[-1])))
+
 func get_state() -> Dictionary:
 	var s := {}
 	for i: int in doc["sketches"]:
@@ -277,6 +288,8 @@ func get_state() -> Dictionary:
 			var q: Dictionary = sk["geos"][g]
 			geos.append({"id": g, "type": q["type"], "construction": q["construction"], "line": Array(_line(q)).map(func(p: Vector2) -> Array: return [p.x, p.y]),
 				"points": _points(q).map(func(p: Array) -> Dictionary: return {"pos": p[0], "p": [p[1].x, p[1].y]})})
+			if q.has("outline"):
+				geos[-1].merge({"text": q["text"], "outline": q["outline"]})
 		s[str(i)] = {"origin": sk["origin"], "xdir": sk["xdir"], "normal": sk["normal"], "dof": 3, "closed": geos.size() > 0, "conflicts": [], "redundant": [], "geos": geos, "constraints": sk["cons"].duplicate(true)}
 	return {"can_undo": not undo_.is_empty(), "can_redo": not redo_.is_empty(), "active_sketch": doc["active"], "variables": doc["variables"].duplicate(true),
 		"marker": doc.get("marker", 0), "features": doc["features"].duplicate(true), "bodies": doc["bodies"].keys(), "sketches": s}
@@ -321,6 +334,8 @@ func body_edges(b: int) -> ArrayMesh:
 	return m
 
 func edge_points(b: int, e: int) -> PackedVector3Array:
+	if e > 12:   # A box has 12 edges.
+		return PackedVector3Array()
 	var a: AABB = doc["bodies"][b]
 	var ax := (e - 1) / 4
 	var k := (e - 1) % 4
