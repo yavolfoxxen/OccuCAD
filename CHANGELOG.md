@@ -23,9 +23,58 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: pull a box to select many elements. Pull the trigger two times fast on a line to select the full chain. "Select all" is on the wheel.
 - Dimension: two points can have a direct, a horizontal or a vertical distance. The position of the pointer selects it.
 - Pad, Revolve, Sweep, Loft and all solids can add, cut or make a new solid. Move the thumbstick up or down. The table of the feature can change this later.
-- Voice: a box, a slot and a polygon. You can say the sizes, for example "box 20 by 10".
-- Correction: the last pull in a sketch and the last new name are saved when the app pauses.
-- The app shows when the microphone is ready, and shows the volume. A pause does not stop the microphone while you hold the trigger. If voice does not work, the app shows the reason.
+- Voice: a box, a slot and a cylinder can have two sizes in one command, such as "box forty by twenty". Offset and Round corner use a spoken size. A message tells you if a tool cannot use it.
+- Section view: a plane in the second hand shows the inside of a solid.
+- Magnifier: a round field shows the area near the pointer three times larger.
+- Correction: the app asks before Save replaces a different part. It proposes a name that is not in use, and knows the name of the part after a start.
+- Correction: if the last part does not open at the start, a panel tells the reason. The file is in the Files panel.
+- Correction: the hand panel shows "Same point" for two points and "Round corner" for two lines.
+- Standard views: a small cube above the hand panel, and words such as "front view".
+- Files: a picture and the date of each part. You can rename, copy and delete a part. The panel shows if there are changes that are not saved.
+- History: the model shows the feature of the row below the pointer. The app shows the reason for an error.
+- The number pad can make a variable from an unknown name, or give a name to a value.
+- "Fit view" is now in the group "Data > View". It has the same direction as before.
+- The log on the headset also contains the time of each voice answer. It does not contain the spoken words.
+- Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
+- Correction: a sketch keeps its shape after a large change of a dimension or a variable. Before, a line could go to the other side.
+- Tangent: the end of a spline can continue smoothly from a line, an arc or a different spline.
+- Trim can cut a spline. The part that stays keeps its shape. A spline can also cut other curves.
+- "Point on line" also keeps a point on a spline.
+- A pocket, a hole or a pad changes the solid of its sketch, not the last solid. If the shape touches more than one solid, or if a cut removes no material, the feature shows an error.
+- A move in the history does not change the solid that a feature uses.
+- Core: ellipse in a sketch. The interface does not have it yet.
+- Snap finds points on a spline, and its intersections with other curves.
+- Closed shapes that overlap in a sketch make one solid. Before, the solid cut itself.
+- A loft makes holes, and it uses all closed shapes. If the two sketches do not agree, it shows an error.
+- A shell shows an error if the wall is too thick.
+- Correction: a damaged file could stop the app. Now it shows an error, and the open part does not change.
+- Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
+- The calculation of a sketch with many closed shapes is faster.
+
+## 0.3.0 (2026-12-31)
+
+- The app is faster: it keeps data that did not change, and the calculations have a low priority.
+- The app writes frame times and calculation times to `log.txt` on the headset. It does not send this file.
+- Repeat the last tool: push A in the part, or push in the thumbstick in a sketch. You can also say "again".
+- "Make variable" on the hand panel makes a variable from a measurement.
+- Voice: a command can make a variable with all words in its name. The app recognizes more of the short tool names.
+- A shell, a fillet and a sketch find their faces and edges again after a change of the model. If the item is gone, the feature shows an error.
+- A sketch on a flat face follows that face.
+- After a line, a circle, an arc or a box, a number pad at the side shows the size. You can type or say the size, or ignore the pad.
+- The thumbstick of the second hand locks the direction of a line, and turns the model by 15 degrees. A model that is almost level becomes level.
+- The app shows a spoken variable, and you accept it before it changes.
+- Measure: select two faces or edges to see the distance and the angle. One element shows its length, area or diameter, and the volume of the solid.
+- The Files panel can make a 3MF file. This file contains the unit.
+- A pad or a pocket can stop at a flat face. Hold A while you pull, and point to the face.
+- Documents: a list of all tools and features, `docs/TOOLS.md`.
+- The history can change the distance of a sketch from its plane.
+- A solid does not prevent the selection of a base plane for a mirror or for a sketch at a distance.
+
+## 0.2.1 (2026-12-31)
+
+- Documents: a user guide, the file format, this list, and a script that finds old documentation.
+- Voice: better recognition of tool names. The microphone stops later, so that the last word is not lost.
+- Voice: the app shows when the microphone is ready, and shows the volume. A pause does not stop the microphone while you hold the trigger. If voice does not work, the app shows the reason.
 - History: a table shows all sizes and options of a feature. It can copy one feature with a mirror or a pattern.
 - New tools: Cone, Ring and Sketch at distance.
 - The number pad has buttons for all variables.

@@ -76,8 +76,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `save`, `load` | `path` | |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | A 3MF file contains the unit, and one object for each body. |
 | `group.begin`, `group.end` | | All commands between them are one undo step. `undo` closes an open group. |
-| `var.set` | `name`, `expr` | `value` |
-| `var.rename` | `name`, `new_name` | |
+| `var.set` | `name`, `expr` | `value`. The name cannot be `pi`, `sin`, `cos`, `tan`, `sqrt` or `abs`. |
+| `var.rename` | `name`, `new_name` | The new name follows the same rules as `var.set`. |
 | `var.delete` | `name` | |
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |

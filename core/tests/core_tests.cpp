@@ -31,6 +31,7 @@ static void expressions() {
     CHECK(!evalExpr(std::string(100000, '('), v, x, e)); CHECK(!evalExpr(std::string(100000, '-'), v, x, e));
     CHECK(evalVariables({{"a", "b*2"}, {"b", "3"}}, o, e)); NEAR(o["a"], 6, 1e-12);
     CHECK(!evalVariables({{"a", "b"}, {"b", "a"}}, o, e)); CHECK(!validName("1a")); CHECK(validName("a_1"));
+    CHECK(!validName("pi")); CHECK(!validName("sin")); CHECK(!validName("cos")); CHECK(!validName("tan")); CHECK(!validName("sqrt")); CHECK(!validName("abs"));
 }
 static void solver() {
     Sketch s; auto r = s.addRect({0, 0}, {21, 9});
