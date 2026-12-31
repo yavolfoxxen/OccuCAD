@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include <TopExp_Explorer.hxx>
 #include <random>
 #include <cmath>
 #include <cstdio>
@@ -18,6 +19,91 @@ static int faceAt(Session& s, int body, Vec3 n, double h) {
     auto r = s.wait(); auto& b = r->bodies.at(body);
     for (int i = 1; i < 200; ++i) { try { FaceInfo f = faceInfo(b.shape, i); if (f.planar && std::fabs(f.normal.x * n.x + f.normal.y * n.y + f.normal.z * n.z - 1) < 1e-6 && std::fabs(f.origin.x * n.x + f.origin.y * n.y + f.origin.z * n.z - h) < 1e-6) return i; } catch (KernelError&) { break; } }
     return 0;
+}
+
+static void holeOnFace() {   // #44: a hole directly on a flat face. The sketch with the point stays, so the user can give exact distances later.
+    auto topOf = [](Session& s, int b) { return faceAt(s, b, {0, 0, 1}, 10); };
+    // Through hole at the centre of the top face. Box 20 x 20 x 10.
+    {
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"];
+        int top = topOf(s, b); CHECK(top);
+        auto snap = ok(s, {{"cmd", "face_snap"}, {"body", b}, {"face", top}, {"point", {0.4, -0.3, 10}}, {"radius", 2}});
+        CHECK(snap["kind"] == "face_center"); NEAR(snap["point"][0], 0, 1e-6); NEAR(snap["point"][1], 0, 1e-6); NEAR(snap["point"][2], 10, 1e-6);
+        auto made = ok(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", top}, {"point", {0.4, -0.3, 10}}, {"snap", true}, {"radius", 2}, {"diameter", "4"}, {"through", true}});
+        noErrors(s); NEAR(vol(s, b), 4000 - PI * 4 * 10, 0.05);
+        CHECK(made["kind"] == "face_center");
+        int sketch = made["sketch"], hole = made["feature"];
+        CHECK(sketch && hole);
+        // One undo removes the sketch and the hole.
+        ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s, b), 4000, 1e-6);
+        ok(s, {{"cmd", "redo"}}); noErrors(s); NEAR(vol(s, b), 4000 - PI * 4 * 10, 0.05);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/hole_face.vrcad"}});
+        { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/hole_face.vrcad"}}); noErrors(z); NEAR(vol(z, b), 4000 - PI * 4 * 10, 0.05); }
+        // The sketch stays on the face when the size changes.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "16"}}); noErrors(s); NEAR(vol(s, b), 20 * 20 * 16 - PI * 4 * 16, 0.1);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "30"}}); noErrors(s); CHECK(vol(s, b) > 30 * 20 * 16 - PI * 4 * 16 - 1);
+        // The user opens the sketch later and moves the point.
+        ok(s, {{"cmd", "sketch.open"}, {"sketch", sketch}});
+        auto st = s.state();
+        int geo = 0;
+        if (st["sketches"].contains(std::to_string(sketch))) { for (auto& g : st["sketches"][std::to_string(sketch)]["geos"]) if (g.value("type", "") == "point") geo = g["id"]; }
+        CHECK(geo);
+        ok(s, {{"cmd", "sketch.drag"}, {"geo", geo}, {"pos", 1}, {"to", {4, 0}}});
+        ok(s, {{"cmd", "sketch.close"}}); noErrors(s);
+        NEAR(vol(s, b), 30 * 20 * 16 - PI * 4 * 16, 0.2);
+    }
+    // Blind hole, and exact sketch coordinates.
+    {
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"];
+        int top = topOf(s, b);
+        auto made = ok(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", top}, {"u", "3"}, {"v", "-2"}, {"diameter", "4"}, {"length", "4"}});
+        noErrors(s); NEAR(vol(s, b), 4000 - PI * 4 * 4, 0.05);
+        NEAR(made["uv"][0], 3, 1e-6); NEAR(made["uv"][1], -2, 1e-6);
+        CHECK(made["kind"] == "point");
+    }
+    // Counterbore and countersink.
+    {
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"];
+        int top = topOf(s, b);
+        ok(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", top}, {"diameter", "4"}, {"through", true}, {"head_diameter", "8"}, {"head_depth", "2"}});
+        noErrors(s); NEAR(vol(s, b), 4000 - PI * 4 * 10 - PI * (16 - 4) * 2, 0.1);
+    }
+    {
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"];
+        int top = topOf(s, b);
+        ok(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", top}, {"diameter", "4"}, {"through", true}, {"head_diameter", "8"}, {"head_depth", "2"}, {"countersink", true}});
+        noErrors(s);
+        double cone = PI * 2 / 3 * (16 + 8 + 4);   // Cone from radius 4 to radius 2, height 2.
+        NEAR(vol(s, b), 4000 - PI * 4 * 10 - (cone - PI * 4 * 2), 0.2);
+    }
+    // Snap to the centre of a round edge.
+    {
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"];
+        int top = topOf(s, b);
+        ok(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", top}, {"u", "5"}, {"v", "0"}, {"diameter", "4"}, {"through", true}});
+        noErrors(s);
+        top = faceAt(s, b, {0, 0, 1}, 10); CHECK(top);
+        auto snap = ok(s, {{"cmd", "face_snap"}, {"body", b}, {"face", top}, {"point", {5.4, 0.2, 10}}, {"radius", 2}});
+        CHECK(snap["kind"] == "edge_center"); NEAR(snap["point"][0], 5, 1e-4); NEAR(snap["point"][1], 0, 1e-4);
+        auto far = ok(s, {{"cmd", "face_snap"}, {"body", b}, {"face", top}, {"point", {-6, 4, 10}}, {"radius", 1.5}});
+        CHECK(far["kind"] == "point"); NEAR(far["point"][0], -6, 1e-4); NEAR(far["point"][1], 4, 1e-4);
+    }
+    // A curved face is refused. A missing size is refused.
+    {
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "8"}, {"height", "12"}})["feature"]; s.wait(); 
+        int round = 0; for (int i = 1; i <= 3; ++i) { auto f = ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", i}}); if (f["kind"] == "cylinder") round = i; }
+        CHECK(round);
+        std::string e = err(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", round}, {"diameter", "3"}, {"through", true}});
+        CHECK(e.find("flat") != std::string::npos);
+        err(s, {{"cmd", "face_snap"}, {"body", b}, {"face", round}});
+        int top = faceAt(s, b, {0, 0, 1}, 12); CHECK(top);
+        err(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", top}, {"through", true}});
+        err(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", top}, {"diameter", "3"}});
+        err(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", 99}, {"diameter", "3"}, {"through", true}});
+        double before = vol(s, b);
+        ok(s, {{"cmd", "hole_on_face"}, {"body", b}, {"face", top}, {"diameter", "3"}, {"through", true}});
+        noErrors(s); NEAR(vol(s, b), before - PI * 2.25 * 12, 0.05);
+    }
 }
 static void expressions() {
     std::map<std::string, double> v{{"w", 10}}, o; double x; std::string e;
@@ -296,7 +382,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"hole on face", holeOnFace}, {"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
