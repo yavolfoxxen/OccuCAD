@@ -10,7 +10,8 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 |---|---|---|---|---|
 | [FreeCAD](https://github.com/FreeCAD/FreeCAD) | 26.3 | LGPL-2.1-or-later | The sketch solver `planegcs` (11 files) and `boost_graph_adjacency_list.hpp` | Obey the LGPL steps in `LICENSE_RULES.md`. Keep the notices of Konstantinos Poulios and Victor Titov. |
 | [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, and STEP, IGES and BREP files, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. We change two files (2026-12-31): `scripts/patches/occt-empty-curve.patch` and `occt-empty-shape.patch` give an error for an empty curve or an empty shape. The license of the patches is the same as for OpenCASCADE. |
-| Delabella (in OpenCASCADE) | in 7.9.3 | MIT | Triangles for the display | Include the notice. |
+| Delabella (in OpenCASCADE) | in 7.9.3 | MIT | A part of the OpenCASCADE library. The app does not use it. | Include the notice. |
+| [earcut.hpp](https://github.com/mapbox/earcut.hpp) | 2.2.4 | ISC | Triangles for flat faces (`third_party/earcut/`, one file, no change) | Include the notice (`app/licenses/earcut-ISC.txt`). |
 | [Eigen](https://gitlab.com/libeigen/eigen) | 3.4.0 | MPL-2.0. Some files are BSD, MINPACK or LGPL. | Matrix calculations for the solver | Include the notices. Tell the user where the source is. Set `EIGEN_MPL2_ONLY` in the build. |
 | [Boost](https://github.com/boostorg/boost) | 1.83, from the system package | BSL-1.0 | Headers for the solver | Keep the notice in the source. The license does not require a notice with only a binary. |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Save files | Include the notice. |

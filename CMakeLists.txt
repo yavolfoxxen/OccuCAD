@@ -28,7 +28,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/session.cpp
 )
 target_include_directories(vrcad_core PUBLIC core/src)
-target_include_directories(vrcad_core SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR} third_party/nlohmann)
+target_include_directories(vrcad_core SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR} third_party/nlohmann third_party/earcut)
 set(TK TKFillet TKOffset TKFeat TKBool TKBO TKMesh TKPrim TKShHealing TKTopAlgo TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel)
 if(TARGET TKDESTEP)
   target_compile_definitions(vrcad_core PUBLIC VRCAD_STEP)

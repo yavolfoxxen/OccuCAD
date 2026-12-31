@@ -19,6 +19,7 @@ struct Mesh {
 };
 struct MeshHit { int tri = -1; double t = 0; Vec3 p, n; };   // n points out of the solid. p = from + dir * t.
 void buildBvh(Mesh& m);
+int slowMeshCount();                                       // For tests: how many times tessellate could not use the quick method for flat faces.
 MeshHit rayMesh(const Mesh& m, Vec3 from, Vec3 dir);         // Finds the nearest triangle on the ray. It hits the two sides of a triangle.
 struct FaceInfo { bool planar = false; Vec3 origin, normal, xdir; double area = 0; std::string kind; };
 
@@ -60,7 +61,8 @@ TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
 double diagonal(const TopoDS_Shape& s);
 double volume(const TopoDS_Shape& s);
 void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);
-Mesh tessellate(const TopoDS_Shape& s, double deflection);
+// quickFlat: flat faces get their triangles from the "ear" method. false is only for tests.
+Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true);
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
@@ -87,7 +89,7 @@ struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, 
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
-TriMesh weldedMesh(const TopoDS_Shape& s, double deflection);   // Triangles share their corners.
+TriMesh weldedMesh(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // Triangles share their corners.
 bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, double deflection);
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);
 bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path);
