@@ -496,6 +496,25 @@ static void cornersAndPlanes() {   // Copied corners, and sketch planes at an an
         ok(z, {{"cmd", "save"}, {"path", "/tmp/pl.vrcad"}}); Session y; ok(y, {{"cmd", "load"}, {"path", "/tmp/pl.vrcad"}}); noErrors(y); NEAR(vol(y), 10000, 1e-2);
     }
 }
+static void drafts() {   // Tilted faces
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    const double t = 10 * std::tan(5 * PI / 180), up = 10 * (400 + (20 - 2 * t) * (20 - 2 * t) + 20 * (20 - 2 * t)) / 3;   // A truncated pyramid
+    auto sides = [](Session& s, int b, double h) { return json{faceAt(s, b, {1, 0, 0}, h), faceAt(s, b, {-1, 0, 0}, h), faceAt(s, b, {0, 1, 0}, h), faceAt(s, b, {0, -1, 0}, h)}; };
+    Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"]; s.wait();
+    int f = ok(s, {{"cmd", "feature.add"}, {"type", "draft"}, {"body", b}, {"faces", sides(s, b, 10)}, {"angle", "5"}})["feature"]; NEAR(vol(s), up, 1e-3); noErrors(s);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "-5"}}); CHECK(vol(s) > 4000); noErrors(s); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "5"}});
+    json q = ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); CHECK(q["faces"].size() == 4); int top = faceAt(s, b, {0, 0, 1}, 10), bottom = faceAt(s, b, {0, 0, -1}, 0);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"neutral_face", top}}); NEAR(vol(s), up, 1e-3); noErrors(s); { Vec3 lo, hi; bounds(s.wait()->bodies.at(b).shape, lo, hi); auto r = s.wait(); FaceInfo i = faceInfo(r->bodies.at(b).shape, faceAt(s, b, {0, 0, 1}, 10)); (void)i; }
+    q = ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); CHECK(q["neutral_face"] == top); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", {bottom}}}); CHECK(error(s, f) == "This face is parallel to the face that does not change"); NEAR(vol(s), 4000, 1e-6);
+    ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "20"}}); noErrors(s); const double u = 2 * t; NEAR(vol(s), 20 * (400 + (20 - 2 * u) * (20 - 2 * u) + 20 * (20 - 2 * u)) / 3, 1e-2);   // The draft follows a size change.
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/dr.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/dr.vrcad"}}); NEAR(vol(z), vol(s), 1e-6); noErrors(z); }
+    for (const char* a : {"0", "75", "45"}) { ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", a}}); CHECK(!error(s, f).empty()); NEAR(vol(s), 8000, 1e-3); }   // At 45 degrees, the faces meet before the end.
+    CHECK(!s.exec({{"cmd", "feature.add"}, {"type", "draft"}, {"body", b}, {"angle", "5"}})["ok"].get<bool>());
+    {   // A cylinder becomes a cone. A hole becomes narrower to the inside of the solid, because the draft removes the core of a mold.
+        Session z; int c = ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "10"}, {"height", "10"}})["feature"]; z.wait(); int side = 0; for (int i = 1; i <= 3; ++i) if (!faceInfo(z.wait()->bodies.at(c).shape, i).planar) side = i;
+        ok(z, {{"cmd", "feature.add"}, {"type", "draft"}, {"body", c}, {"faces", {side}}, {"angle", "5"}}); noErrors(z); NEAR(vol(z), PI * 10 * (100 + (10 - t) * (10 - t) + 10 * (10 - t)) / 3, 1e-2);
+    }
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -653,6 +672,7 @@ int main() {
         {"change edges", changeEdges},
         {"marker", marker},
         {"corners and planes", cornersAndPlanes},
+        {"drafts", drafts},
         {"handles", handles},
         {"refs", refs},
         {"editing", editing},

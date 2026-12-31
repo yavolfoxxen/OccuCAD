@@ -37,6 +37,9 @@ bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the tw
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
+// Tilts faces. The section at the neutral plane stays. "neutral" is the number of a flat face, or 0 for the bottom of the solid.
+// A positive angle makes the solid narrower away from the neutral plane.
+TopoDS_Shape draft(const TopoDS_Shape& s, const std::vector<int>& faces, int neutral, double degrees);
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);
 TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z);
 TopoDS_Shape makeCylinder(const gp_Ax3& p, double r, double h);

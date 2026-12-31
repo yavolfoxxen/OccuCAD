@@ -8,6 +8,7 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepLib.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -20,6 +21,7 @@
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
+#include <BRepOffsetAPI_DraftAngle.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -487,6 +489,34 @@ TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, doubl
         f.Build();
         if (!f.IsDone()) fail("Chamfer did not work. Use a smaller distance");
         return needSolid(f.Shape(), "Chamfer");
+    });
+}
+TopoDS_Shape draft(const TopoDS_Shape& solid, const std::vector<int>& faces, int neutral, double degrees) {
+    if (std::fabs(degrees) < 0.01 || std::fabs(degrees) > 60) fail("The angle must be from 0.01 to 60 degrees");
+    return guard("Draft", [&] {
+        // OpenCASCADE uses the display mesh of the solid here, and the new edges are then not exact (0.001 mm). Thus use a copy without the mesh.
+        const TopoDS_Shape s = BRepBuilderAPI_Copy(solid, true, false).Shape();
+        Vec3 lo, hi; bounds(s, lo, hi); gp_Pln plane(gp_Pnt(0, 0, lo.z), gp_Dir(0, 0, 1));
+        TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+        if (neutral) {
+            FaceInfo q = faceInfo(s, neutral); if (!q.planar) fail("The face that does not change must be flat");
+            plane = gp_Pln(gp_Pnt(q.origin.x, q.origin.y, q.origin.z), gp_Dir(-q.normal.x, -q.normal.y, -q.normal.z));   // To the inside of the solid
+        }
+        const gp_Dir up = plane.Axis().Direction();
+        BRepOffsetAPI_DraftAngle d(s);
+        for (int i : faces) {
+            if (i < 1 || i > m.Extent()) fail("The face does not exist");
+            if (i == neutral) fail("Select a different face as the face that does not change");
+            const TopoDS_Face f = TopoDS::Face(m(i)); BRepAdaptor_Surface a(f); const auto t = a.GetType();
+            if (t != GeomAbs_Plane && t != GeomAbs_Cylinder && t != GeomAbs_Cone) fail("A draft works only with flat faces, cylinders and cones");
+            if (t == GeomAbs_Plane && std::fabs(a.Plane().Axis().Direction().Dot(up)) > 1 - 1e-6) fail("This face is parallel to the face that does not change");
+            d.Add(f, up, degrees * kPi / 180, plane);
+            if (!d.AddDone()) fail("The app cannot tilt this face. Add the draft before the fillets");
+        }
+        d.Build(); if (!d.IsDone()) fail("The draft does not work with this angle. Use a smaller angle");
+        TopoDS_Shape r = needSolid(d.Shape(), "Draft");
+        if (!BRepCheck_Analyzer(r).IsValid()) fail("The draft does not work with this angle. Use a smaller angle");
+        return r;
     });
 }
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t) {
