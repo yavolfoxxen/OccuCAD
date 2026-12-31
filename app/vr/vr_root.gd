@@ -321,7 +321,7 @@ func tick(power: float, time: float = 0.02) -> void:
 func ask(title: String, value: String, done: Callable, unit: String = "mm", cancel: Callable = Callable(), name_: bool = false) -> void:
 	if not _live.is_empty():   # A different pad replaces the preview.
 		_live_cancel()
-	keypad.variables = state.get("variables", [])
+	keypad.variables = _names()
 	keypad.open(title, value, done, cancel, unit, name_)
 	_place_panel(keypad, 0.5, 0.05, -0.14)
 
@@ -390,7 +390,7 @@ func _variable_for_pad(name_: String) -> void:
 			exec({"cmd": "group.begin"}, true)
 			_live = live
 			_live.merge({"sent": "", "seen": "", "dirty": _dirty}, true)
-		keypad.variables = state.get("variables", [])
+		keypad.variables = _names()
 		keypad.open_again(pad)
 	if name_ != "":
 		ask("Value of %s" % name_, U.start_value("10", pad["unit"]), func(e: String) -> void:
@@ -535,8 +535,8 @@ func action(id: String) -> void:
 		_ when ScanEditor.LIST.has(id):
 			toast("This command is for a scan. Open a scan in the Files panel first.", true)
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "edit_text"]):
-				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text"]:
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "edit_text", "reference"]):
+				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "reference"]:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
@@ -628,8 +628,18 @@ func _make_variable() -> void:
 		return
 	_ask_new_name(_free_variable(m[0]), U.num(m[1], 6) + ("" if m[0] in ["angle", "area"] or not U.inches else " mm"))
 
+## The variables, and the named sizes that the present sketch or feature can use.
+func _names() -> Array:
+	var out: Array = state.get("variables", []).duplicate()
+	var before := {}
+	for f: Dictionary in state.get("features", []):
+		if int(f["id"]) == active:
+			break
+		before[int(f["id"])] = true
+	return out + state.get("sizes", []).filter(func(s: Dictionary) -> bool: return before.has(int(s["sketch"])))
+
 func _free_variable(start: String) -> String:
-	var used: Array = state.get("variables", []).map(func(v: Dictionary) -> String: return v["name"])
+	var used: Array = (state.get("variables", []) + state.get("sizes", [])).map(func(v: Dictionary) -> String: return v["name"])
 	var i := 1
 	while used.has("%s_%d" % [start, i]):
 		i += 1
@@ -870,6 +880,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 					val = U.length(float(v["value"]))
 				rows.append([{"id": "name:" + n, "text": n, "w": 0.4}, {"id": "value:" + n, "text": e if e == val else "%s = %s" % [e, val], "w": 0.42},
 					{"id": "drop:" + n, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
+			for v: Dictionary in state.get("sizes", []):   # Results of the sketches. The sketch changes them.
+				var owner_: Array = state.get("features", []).filter(func(f: Dictionary) -> bool: return int(f["id"]) == int(v["sketch"]))
+				rows.append([{"text": v["name"], "w": 0.4}, {"text": "(%s)" % U.length(float(v["value"])) if U.inches else "(%s)" % U.num(float(v["value"])), "w": 0.3}, {"text": owner_[0]["name"] if not owner_.is_empty() else "", "w": 0.3}])
 			foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
 		"history":
 			title = "History"
@@ -1977,7 +1990,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 				if expr != "" and keypad.blocks():   # The tool asks for its size immediately.
 					keypad.enter(expr, true)
 					keypad.key("ok")
-				elif sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id == "corner"):
+				elif sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id in SketchEditor.CORNERS):
 					sketch.spoken = U.pad_input(expr, "mm")
 					sketch.spoken2 = U.pad_input(expr2, "mm")
 				else:
