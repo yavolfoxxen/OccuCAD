@@ -38,6 +38,7 @@ The newest version is first. No version has had a test in a headset.
 - "Fit view" is now in the group "Data > View". It has the same direction as before.
 - The log on the headset also contains the time of each voice answer. It does not contain the spoken words.
 - Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
+- Correction: a sketch keeps its shape after a large change of a dimension or a variable. Before, a line could go to the other side.
 - Tangent: the end of a spline can continue smoothly from a line, an arc or a different spline.
 - Trim can cut a spline. The part that stays keeps its shape. A spline can also cut other curves.
 - "Point on line" also keeps a point on a spline.

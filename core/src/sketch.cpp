@@ -217,7 +217,96 @@ bool Sketch::removeConstraint(int id) {
 
 // The time of the solver increases with the third power of the number of values.
 // Thus divide the sketch into parts that have no common constraint, and solve small groups of these parts.
+// The value that a dimension has in the geometry now. Gives false if the geometry cannot tell the value.
+static bool measured(const Sketch& s, const Constraint& k, double& out) {
+    auto line = [&](Ref r, V2& a, V2& b) {
+        if (r.pos != Edge) return false;
+        if (r.geo == kAxisX || r.geo == kAxisY) { a = {0, 0}; b = r.geo == kAxisX ? V2{1, 0} : V2{0, 1}; return true; }
+        const Geometry* g = s.geo(r.geo); if (!g || g->type != Geo::Line) return false;
+        a = g->at(Start); b = g->at(End); return true;
+    };
+    auto point = [&](Ref r, V2& p) {
+        if (r.geo == kAxisX || r.geo == kAxisY) { if (r.pos != Start && r.pos != End) return false; p = r.pos == Start ? V2{0, 0} : r.geo == kAxisX ? V2{1, 0} : V2{0, 1}; return true; }
+        const Geometry* g = s.geo(r.geo); if (!g || (r.pos == Edge && g->type != Geo::Point)) return false;
+        if (g->type == Geo::Circle && r.pos != Center) return false;
+        p = g->at(r.pos); return true;
+    };
+    V2 a, b, c, d, p, q; const bool la = line(k.a, a, b), lb = line(k.b, c, d), pa = point(k.a, p), pb = point(k.b, q);
+    switch (k.type) {
+        case Con::Distance:
+            if (la && !k.b.geo) out = dist(a, b);
+            else if (pa && pb) out = dist(p, q);
+            else if (pa && lb) out = std::fabs((d.x - c.x) * (p.y - c.y) - (d.y - c.y) * (p.x - c.x)) / std::max(1e-12, dist(c, d));
+            else return false;
+            return true;
+        case Con::DistanceX: case Con::DistanceY:
+            if (la && !k.b.geo) { p = a; q = b; } else if (!pa || !pb) return false;
+            out = k.type == Con::DistanceX ? q.x - p.x : q.y - p.y; return true;
+        case Con::Radius: case Con::Diameter: {
+            const Geometry* g = s.geo(k.a.geo); if (!g || (g->type != Geo::Circle && g->type != Geo::Arc)) return false;
+            out = g->v[2] * (k.type == Con::Diameter ? 2 : 1); return true;
+        }
+        case Con::Angle: {
+            if (!la) return false;
+            double u = std::atan2(b.y - a.y, b.x - a.x);
+            if (lb) u = std::atan2(d.y - c.y, d.x - c.x) - u; else if (k.b.geo) return false;
+            out = u * 180 / kPi; return true;
+        }
+        default: return false;
+    }
+}
+// Gives true if a line points in the opposite direction, or if a corner of two lines turns to the other side.
+static bool turnedOver(const Sketch& before, const Sketch& now) {
+    auto dir = [](const Sketch& s, int id, V2& d) {
+        const Geometry* g = s.geo(id); if (!g || g->type != Geo::Line) return false;
+        d = {g->v[2] - g->v[0], g->v[3] - g->v[1]}; double n = std::hypot(d.x, d.y); if (n < 1e-9) return false;
+        d = {d.x / n, d.y / n}; return true;
+    };
+    for (auto& g : before.geos) { V2 a, b; if (dir(before, g.id, a) && dir(now, g.id, b) && a.x * b.x + a.y * b.y < 0) return true; }
+    constexpr double kTurn = 0.1;   // A corner that is almost straight can change its side in a correct movement.
+    for (auto& k : now.cons) if (k.type == Con::Coincident && k.a.pos != Edge && k.b.pos != Edge && k.a.geo != k.b.geo) {
+        V2 a, b, c, d; if (!dir(before, k.a.geo, a) || !dir(before, k.b.geo, b) || !dir(now, k.a.geo, c) || !dir(now, k.b.geo, d)) continue;
+        double u = a.x * b.y - a.y * b.x, w = c.x * d.y - c.y * d.x;
+        if (std::fabs(u) > kTurn && std::fabs(w) > kTurn && (u > 0) != (w > 0)) return true;
+    }
+    return false;
+}
 SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target) {
+    if (drag) return solveOnce(vars, drag, target);
+    const Sketch start = *this;
+    SolveResult direct = solveOnce(vars, nullptr, {});
+    if (!direct.ok || !turnedOver(start, *this)) return direct;
+    // Go from the values in the start geometry to the new values. Each step starts from the result of the step before it.
+    struct Dim { int id; double from, to; };
+    std::vector<Dim> dims;
+    for (auto& k : start.cons) if (!k.expr.empty()) {
+        double from, to = 0; for (auto& n : cons) if (n.id == k.id) to = n.value;
+        if (!measured(start, k, from)) continue;
+        if (k.type == Con::Angle) from = to + std::remainder(from - to, 360.0);   // Use the short way.
+        if (std::fabs(from - to) > 1e-9 * std::max(1.0, std::fabs(to))) dims.push_back({k.id, from, to});
+    }
+    if (dims.empty()) return direct;
+    const Sketch result = *this; *this = start;
+    double size = 1, change = 0;
+    for (auto& g : start.geos) for (int e : {Start, End}) size = std::max(size, std::hypot(g.at(e).x, g.at(e).y));
+    for (auto& d : dims) { double u = std::fabs(d.to - d.from); for (auto& k : start.cons) if (k.id == d.id && k.type == Con::Angle) u *= kPi / 180 * size; change += u; }
+    auto moved = [](const Sketch& a, const Sketch& b) { double m = 0; for (size_t i = 0; i < a.geos.size(); ++i) for (int e : {Start, End}) m = std::max(m, dist(a.geos[i].at(e), b.geos[i].at(e))); return m; };
+    constexpr double kSmallest = 1.0 / 512;
+    double t = 0, step = 0.5; SolveResult r;
+    for (int n = 0; n < 100 && t < 1; ++n) {
+        const double next = std::min(1.0, t + step); const Sketch here = *this;
+        std::map<int, double> values; for (auto& d : dims) values[d.id] = next >= 1 ? d.to : d.from + (d.to - d.from) * next;
+        r = solveOnce(vars, nullptr, {}, &values);
+        // A line can turn over in a correct movement, when its length goes through zero. Then its points move only a small distance.
+        const bool smooth = r.ok && (!turnedOver(here, *this) || (step <= kSmallest && moved(here, *this) < 8 * change * step));
+        if (smooth) { t = next; step = std::min(0.5, step * 2); continue; }
+        *this = here; r.ok = false; if (step <= kSmallest) break;
+        step /= 2;
+    }
+    if (t >= 1 && r.ok) return r;
+    *this = result; return direct;   // The small steps did not help.
+}
+SolveResult Sketch::solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed) {
     constexpr size_t kGroup = 40;   // Values in one group. Very small groups are also slow, because each group has a fixed cost.
     std::map<int, size_t> at; for (size_t i = 0; i < geos.size(); ++i) at[geos[i].id] = i;
     std::vector<size_t> up(geos.size()); std::iota(up.begin(), up.end(), size_t(0));
@@ -228,13 +317,13 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     std::vector<size_t> values(geos.size()), group(geos.size()); for (size_t i = 0; i < geos.size(); ++i) values[root(i)] += size(geos[i]);
     size_t count = 0, used = kGroup;
     for (size_t i = 0; i < geos.size(); ++i) if (root(i) == i) { if (used + values[i] > kGroup) { ++count; used = 0; } used += values[i]; group[i] = count - 1; }
-    if (count < 2) return solveGroup(vars, drag, target);
+    if (count < 2) return solveGroup(vars, drag, target, fixed);
     std::vector<Sketch> parts(count);
     for (size_t i = 0; i < geos.size(); ++i) parts[group[root(i)]].geos.push_back(geos[i]);
     for (auto& k : cons) parts[group[root(index(k))]].cons.push_back(k);
     SolveResult all; all.ok = true; all.dof = 0;
     for (auto& t : parts) {
-        const SolveResult r = t.solveGroup(vars, drag && t.geo(drag->geo) ? drag : nullptr, target);
+        const SolveResult r = t.solveGroup(vars, drag && t.geo(drag->geo) ? drag : nullptr, target, fixed);
         if (!r.ok && all.ok) { all.ok = false; all.error = r.error; }
         all.dof = r.dof < 0 || all.dof < 0 ? -1 : all.dof + r.dof;
         for (auto [to, from] : {std::pair{&all.freeGeos, &r.freeGeos}, {&all.conflicting, &r.conflicting}, {&all.redundant, &r.redundant}}) to->insert(to->end(), from->begin(), from->end());
@@ -246,7 +335,7 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     for (auto& k : cons) { size_t n = group[root(index(k))]; k.value = parts[n].cons[c[n]++].value; }
     return all;
 }
-SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target) {
+SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed) {
     SolveResult res;
     std::deque<double> pool;  // A deque keeps the addresses of its items.
     std::vector<double*> unknown;
@@ -361,6 +450,7 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
         newValue[i] = k.value;
         if (!k.expr.empty()) {
             if (!evalExpr(k.expr, vars, val, res.error)) return res;
+            if (fixed) if (auto it = fixed->find(k.id); it != fixed->end()) val = it->second;
             newValue[i] = val;
             bool positive = k.type == Con::Distance || k.type == Con::Radius || k.type == Con::Diameter;
             if (positive && val < 0) { res.error = "The value must not be negative"; return res; }
