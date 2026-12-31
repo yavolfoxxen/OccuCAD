@@ -82,6 +82,7 @@ The newest version is first. No version has had a test in a headset.
 - A shell shows an error if the wall is too thick.
 - Correction: a damaged file could stop the app. Now it shows an error, and the open part does not change.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
+- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
 - Core: pattern along a path. The interface does not have it yet.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
