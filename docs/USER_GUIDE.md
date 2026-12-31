@@ -48,7 +48,7 @@ This procedure makes a plate with a hole.
 11. Select "Finish sketch". Then push "Hole" on the hand panel.
 12. Type the diameter and push OK. Pull the trigger to accept the hole through the full part.
 
-If a step is wrong, push X to undo it.
+If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
 ## The tool wheel
 

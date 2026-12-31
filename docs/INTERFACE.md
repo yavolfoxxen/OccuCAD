@@ -75,7 +75,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `new`, `undo`, `redo` | | |
 | `save`, `load` | `path` | |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | A 3MF file contains the unit, and one object for each body. |
-| `group.begin`, `group.end` | | All commands between them are one undo step. `undo` closes an open group. |
+| `group.begin`, `group.end` | `name` (optional, `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` is the name of this undo step, for example "Line". |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |
@@ -172,6 +172,7 @@ If you do not give `body`, the core uses the last body.
 ```
 {
   "can_undo": bool, "can_redo": bool,
+  "undo_name": string, "redo_name": string,  # What the next undo step and the next redo step changed, for example "Pad 1" or "width = 40". Empty if there is no step.
   "active_sketch": int,                      # 0 if no sketch is open
   "variables": [{"name", "expr", "value"}],
   "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],

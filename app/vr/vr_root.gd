@@ -276,7 +276,10 @@ func action(id: String) -> void:
 	match id:
 		"undo", "redo":
 			if exec({"cmd": id}).get("ok", false):
-				toast("%s: complete." % Actions.label(id))
+				# After Undo, the step that came back is the next redo step, and the other way round.
+				var st: Dictionary = cad.get_state()
+				var what := str(st.get("redo_name" if id == "undo" else "undo_name", ""))
+				toast("%s: %s" % [Actions.label(id), what] if what != "" else "%s: complete." % Actions.label(id))
 				if _switched:
 					_sure = false
 		"lock_view":

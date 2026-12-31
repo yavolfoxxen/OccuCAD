@@ -411,6 +411,40 @@ const SolveResult& Session::solved(const Feature& f, const std::map<std::string,
     if (q.sketch != f.sketch) { Sketch t = *f.sketch; q = {f.sketch, t.solve(vars)}; }
     return q.r;
 }
+// The name of an undo step that is not in a group with a name. It tells what the command changed.
+std::string Session::stepName(const std::string& cmd, const json& c, const Document& was, const Document& d) const {
+    auto str = [&](const char* k) { return c.contains(k) && c[k].is_string() ? c[k].get<std::string>() : std::string(); };
+    if (cmd == "new") return "New part";
+    if (cmd == "load") return "Open";
+    if (cmd == "var.set") return str("name") + " = " + str("expr");
+    if (cmd == "var.rename") return "Rename " + str("name");
+    if (cmd == "var.delete") return "Delete " + str("name");
+    if (cmd == "feature.add") { std::string t = str("type"); for (auto it = d.features.rbegin(); it != d.features.rend(); ++it) if (it->type == t) return it->name; return kNames.count(t) ? kNames.at(t) : "Feature"; }   // For example "Fillet 2".
+    if (cmd.rfind("feature.", 0) == 0) {
+        std::string n = "", op = cmd.substr(8); if (c.contains("feature")) for (auto& f : was.features) if (f.id == num(c, "feature")) n = f.name;   // The name before the change. Delete removes the feature.
+        if (op == "rename") return "Rename " + n;
+        if (op == "delete") return "Delete " + n;
+        if (op == "suppress") return (flag(c, "on") ? "Suppress " : "Unsuppress ") + n;
+        if (op == "move") return "Move " + n;
+        if (op == "edit") {   // One changed value is in the name, for example "Pad 1: length = 20".
+            std::vector<std::string> keys; for (auto& [k, x] : c.items()) if (k != "cmd" && k != "feature" && k != "live") keys.push_back(k);
+            if (keys.size() == 1 && c[keys[0]].is_string()) return n + ": " + keys[0] + " = " + c[keys[0]].get<std::string>();
+            if (keys.size() == 1 && c[keys[0]].is_number()) return n + ": " + keys[0] + " = " + c[keys[0]].dump();
+            return n;
+        }
+        return n;
+    }
+    if (cmd == "sketch.begin") { for (auto it = d.features.rbegin(); it != d.features.rend(); ++it) if (it->type == "sketch") return it->name; return "Sketch"; }
+    static const std::map<std::string, std::string> sketchNames = {{"sketch.add", "Draw"}, {"sketch.delete", "Delete"}, {"sketch.construction", "Guide line"},
+        {"sketch.trim", "Trim"}, {"sketch.fillet", "Round corner"}, {"sketch.mirror", "Mirror"}, {"sketch.polar", "Round pattern"}, {"sketch.offset", "Offset"},
+        {"sketch.project", "Project"}, {"sketch.drag", "Move"}, {"sketch.constrain", "Constraint"}, {"sketch.unconstrain", "Delete constraint"},
+        {"sketch.open", "Open sketch"}, {"sketch.close", "Close sketch"}};
+    if (cmd == "sketch.set_value") return "Dimension = " + str("expr");
+    if (cmd == "sketch.constrain" && !str("expr").empty()) return "Dimension = " + str("expr");
+    if (auto it = sketchNames.find(cmd); it != sketchNames.end()) return it->second;
+    return "Change";
+}
+
 json Session::exec(const json& c) {
     absorb();
     std::optional<Document> before; const int active = active_;
@@ -423,11 +457,11 @@ json Session::exec(const json& c) {
             auto &from = cmd == "undo" ? undo_ : redo_, &to = cmd == "undo" ? redo_ : undo_;
             group_ = dragging_ = false;
             if (from.empty()) bad(cmd == "undo" ? "There is nothing to undo" : "There is nothing to redo");
-            to.push_back({doc_, active_, ""}); doc_ = from.back().doc; active_ = from.back().active; from.pop_back(); liveKey_.clear();
+            to.push_back({doc_, active_, "", from.back().name}); doc_ = from.back().doc; active_ = from.back().active; from.pop_back(); liveKey_.clear();
             submit();
             return {{"ok", true}};
         }
-        if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
+        if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupName_ = c.contains("name") && c["name"].is_string() ? c["name"].get<std::string>() : ""; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
         static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
@@ -435,7 +469,10 @@ json Session::exec(const json& c) {
         json r = dispatch(c);
         // One movement of the hand is one undo step.
         std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") : "";
-        if (group_ ? !groupUsed_ : (key.empty() || key != liveKey_)) { undo_.push_back({std::move(*before), active, key}); if (undo_.size() > 200) undo_.erase(undo_.begin()); }
+        if (group_ ? !groupUsed_ : (key.empty() || key != liveKey_)) {
+            std::string name = group_ && !groupName_.empty() ? groupName_ : stepName(cmd, c, *before, doc_);   // Before the move below.
+            undo_.push_back({std::move(*before), active, key, std::move(name)}); if (undo_.size() > 200) undo_.erase(undo_.begin());
+        }
         liveKey_ = key; groupUsed_ = true; redo_.clear();
         // During a drag the solids wait. The next command, for example sketch.close, updates them.
         dragging_ = cmd == "sketch.drag" && flag(c, "live");
@@ -813,7 +850,7 @@ json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
         if (sketches) (*sketches)[f.id] = w.out; else ss[std::to_string(f.id)] = *w.out;
     }
     shown_ = std::move(kept);
-    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"active_sketch", active_}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
+    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"active_sketch", active_}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }
 std::vector<float> Session::faceTriangles(int body, int face) {
