@@ -4,6 +4,13 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).
+- A sweep can have a twist and a different scale at its end. You select if the shape turns with the path, keeps its direction, or stays upright (#240). An older app cannot open a part that uses these paths or options.
+- Correction: a fillet of two edges could stop the app, for example near the line between a box and a cone. Also rarely, a different fillet stopped it.
+- Correction: a sweep along an arc could give the error "Sweep did not work" if a side of the shape touched the arc.
+
+## 0.9.0 (2026-12-31)
+
 - "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.
 - The wheel shows a short hint for each tool, and the names of the tools in a group. A dim tool tells you what to do first. Tools that fit the selection are green.
 - "Help" has a list of all tools, with a hint and the way on the wheel.
@@ -13,8 +20,6 @@ The newest version is first. No version has had a test in a headset.
 - "Final part" shows the solids and the sculptures together: joined, cut or intersected. STL, 3MF, OBJ, PLY and GLB files contain this result. The objects stay separate in the part, and the edges of the solids stay exact.
 - "Mesh" lets you change a shape directly: select, move, add and remove points, edges and faces. It has 43 tools, for example "Extrude", "Inset", "Bevel", "Loop cut", "Bridge", "Fill", "Soft movement", "Mirror edits" and "Smooth surface". You can start with a simple shape or change a solid into a mesh. A mesh is a feature in the history, so it can join, cut or intersect the other solids. Red lines show open edges, and "Close holes" closes them. An older app cannot open a part that has a mesh.
 - On the wheel, "Ring" is now in the group "More" of "Solid", together with "Mesh", "Sculpture" and "Gear".
-- On the wheel, "Ring" is now in the group "More" of "Solid", together with "Sculpture".
-- "Gear" makes an external or an internal gear from the module and the number of teeth. The table shows the pitch diameter, and adds a second gear that fits (#248). An older app cannot open a part that has it.
 - "Trim" can remove a part of an ellipse (#244).
 - "Chamfer" can have two sizes, or a size and an angle. The purple key on the number pad changes the type. An arrow on each face shows its size, and "Change the two faces" exchanges them. You can say "chamfer two by three" (#242). An older app cannot open a part that has it.
 - "Point pattern" copies features to each point and each circle center of a sketch (#243). An older app cannot open a part that has it.
@@ -25,8 +30,7 @@ The newest version is first. No version has had a test in a headset.
 - "Sketch on shape" makes a sketch on a plane across a line or an edge, on a round face, or in the middle of two faces (#241). "New sketch" also accepts a round face. In "Change plane", "Copy sketch", "Mirror" and "Split solid", push A to use these planes. An older app cannot open a part that has them.
 - Correction: a hole through a solid that is not correct could use all the memory and stop the app. Now it is quick (#249).
 - A pattern of many copies that touch each other uses less than half of the memory.
-- Correction: a fillet of two edges could stop the app, for example near the line between a box and a cone. Also rarely, a different fillet stopped it.
-- Correction: a sweep along an arc could give the error "Sweep did not work" if a side of the shape touched the arc.
+- Correction: rarely, a fillet stopped the app. Now it gives an error.
 - A new command, for example "Undo", stops a slow calculation of a solid. Before, the app waited for the end of the feature. The hand panel tells you when a calculation needs more than 1.5 seconds. An export does not wait more than 5 seconds for a solid. A feature that needs more than 2 minutes or too much memory gives an error (#257, #258).
 - "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
 - A pad or a pocket can have inclined sides, for example for a part that must come out of a mold. Push "Inclined sides" while you pull. It operates with arcs, splines and text. If the sides touch, the message gives the largest possible length (#238).
@@ -36,8 +40,6 @@ The newest version is first. No version has had a test in a headset.
 - Correction: rarely, a pad from selected areas of a sketch was not correct where two curves almost touch.
 - "Lessons" has five short lessons: a first part, holes and fillets, a scan, a sculpture, and a file for a 3D printer. Each one needs 2 to 5 minutes. Each step shows the correct button. Your part stays safe.
 - The names of the buttons on the panel of the second hand are larger. Long names have two lines.
-- "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).
-- A sweep can have a twist and a different scale at its end. You select if the shape turns with the path, keeps its direction, or stays upright (#240). An older app cannot open a part that uses these paths or options.
 
 ## 0.8.0 (2026-12-31)
 

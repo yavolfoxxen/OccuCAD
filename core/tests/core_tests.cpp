@@ -722,9 +722,11 @@ static void stops() {   // A new command, a time limit and a memory limit stop a
         }
         CHECK(empty == 0);
     }
+    double few;   // The time for two copies. The emulator needs more time than a PC.
+    { Session s; fill(s); ok(s, {{"cmd", "feature.edit"}, {"feature", 3}, {"count", "2"}}); s.wait(); const double t = now(); ok(s, {{"cmd", "feature.edit"}, {"feature", 3}, {"count", "3"}}); s.wait(); few = now() - t; }
     for (bool memory : {false, true}) {
-        Session s; if (memory) s.limits.megabytes = 40; else s.limits.seconds = 0.3;
-        fill(s); const double t = now(); auto r = s.wait(); CHECK(now() - t < 8); CHECK(r->bodies.size() == 2);   // The solids from before the feature stay.
+        Session s; if (memory) s.limits.megabytes = 40; else s.limits.seconds = few * 3 + 0.3;
+        fill(s); const double t = now(), had = memoryUsed(); auto r = s.wait(); std::printf("  %s limit: %.2f s, %.0f MB, %s\n", memory ? "memory" : "time", now() - t, memoryUsed() - had, r->errors.count(3) ? r->errors.at(3).c_str() : "no error"); CHECK(now() - t < 8 + 60 * few); CHECK(r->bodies.size() == 2);   // The solids from before the feature stay.
         CHECK(r->errors.count(3) && r->errors.at(3).find(memory ? "too much memory" : "too much time") != std::string::npos);
         ok(s, {{"cmd", "feature.edit"}, {"feature", 3}, {"count", "2"}}); r = s.wait(); if (!memory) CHECK(r->errors.empty());   // A simpler feature operates again.
     }

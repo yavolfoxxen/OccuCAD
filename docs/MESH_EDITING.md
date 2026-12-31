@@ -34,7 +34,7 @@ All commands that change the mesh use the selection, and then select their resul
 | `set` | `mesh` | Replaces the mesh. The selection stays if the faces are the same. |
 | `keep`, `back` | | Keeps the mesh and the selection, and brings them back. The preview of a tool uses them. |
 | `shape` | `shape` ("box", "cylinder", "cone", "ball", "torus"), `size`, `height`, `depth`, `parts`, `at`, `join` | A simple shape. `parts` is the number of divisions. With `join`, it is added to the mesh. |
-| `triangles` | `triangles` (three corners for each one), `weld`, `join` ("flat", "quads" or ""), `most` | Makes a mesh from triangles, for example from `Mesh.get_faces()`. `flat` joins the triangles of each flat area. `most` is the largest number of triangles. |
+| `triangles` | `triangles` (three corners for each one), `weld`, `join` ("flat", "quads" or ""), `most` | Makes a mesh from triangles, for example from `VrCad.face_triangles()`. The corners go counterclockwise when you look from the outside. `Mesh.get_faces()` of Godot has the opposite sequence. `flat` joins the triangles of each flat area. `most` is the largest number of triangles. |
 | `kind` | `kind` | Changes the type of the selection. The selection becomes the elements of the new type. |
 | `pick` | `kind`, `from`, `direction`, `angle` | The element at the pointer: `item`, `edge`, `at`, `distance`, `position` (0 to 1 on an edge), `points`, `normal`, `selected`. Without `item`, there is no element. |
 | `select` | `item` or `edge`, `mode` ("toggle", "add", "remove", "replace") | `count` |
