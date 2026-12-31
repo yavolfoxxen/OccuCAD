@@ -1086,7 +1086,11 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "draft") { want({"angle"}); if (!f.p.contains("face_sigs")) bad("Select one face or more"); }
     if (f.type == "thread") { want({"pitch"}); if (!f.p.contains("face_sigs")) bad("Select a cylinder or a round hole"); }
     if (f.type == "helix") { want({"sketch", "pitch"}); if (!f.p.contains("turns")) want({"height"}); }
-    if (f.type == "sweep") want({"sketch", "path"});
+    if (f.type == "sweep") {
+        want({"sketch", "path"});
+        // A sweep with the same sketch for the shape and the path can take a long time and give a solid with volume 0. Refuse it early.
+        if (num(f.p, "sketch") == num(f.p, "path")) bad("The shape and the path must be different sketches");
+    }
     if (f.type == "loft") want({"sketch", "sketch2"});
     if (f.type == "polar") want({"count"});
     if (f.type == "linear") want({"count", "step"});
