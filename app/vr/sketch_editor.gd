@@ -87,6 +87,7 @@ var _press_at := Vector2.ZERO
 var _drag := false
 var _edge: Variant = null       # Edge of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
+var _arc := false               # The next part of the chain of lines is a tangent arc.
 var _last_key := ""
 var _last_ids: Array = []
 var _last_tool := ""
@@ -103,6 +104,7 @@ func set_tool(t: String) -> void:
 	tool = t
 	placed.clear()
 	_first = null
+	_arc = false
 	_press = null
 	_drag = false
 	_dirty = true
@@ -643,7 +645,11 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			if tool == "polygon" and main.step.y != 0:
 				sides = clampi(sides + main.step.y, 3, 24)
 				ui.tick(0.3)
-			if main.step.x != 0 and placed.is_empty():
+			if main.step.x != 0 and tool == "line" and _first != null and not placed.is_empty():
+				_arc = not _arc   # In a chain of lines: the next part is a tangent arc, or a line again.
+				ui.tick(0.3)
+				ui.toast("Tangent arc" if _arc else "Line")
+			elif main.step.x != 0 and placed.is_empty():
 				for v: Array in VARIANTS:
 					if v.has(tool):
 						set_tool(v[posmod(v.find(tool) + main.step.x, v.size())])
@@ -821,6 +827,9 @@ func _has_constraint(t: String, geo: int) -> bool:
 func _commit() -> void:
 	var pts := placed.duplicate()
 	var cmd := {"cmd": "sketch.add", "kind": tool}
+	var arc := tool == "line" and _arc and _first != null and placed.size() == 2
+	if arc:
+		cmd["kind"] = "arc_tangent"
 	if tool == "arc3":   # The user sets the end before the point on the arc.
 		pts = [placed[0], placed[2], placed[1]]
 	elif tool == "slot":
@@ -842,8 +851,8 @@ func _commit() -> void:
 	var ok: bool = r.get("ok", false)
 	if ok:
 		_last_ids = r.get("ids", [])
-		_last_tool = tool
-		if tool == "line" and end["kind"] in [HORIZONTAL, VERTICAL] and not _last_ids.is_empty():
+		_last_tool = "arc3" if arc else tool
+		if tool == "line" and not arc and end["kind"] in [HORIZONTAL, VERTICAL] and not _last_ids.is_empty():
 			var t := "horizontal" if end["kind"] == HORIZONTAL else "vertical"
 			ui.sync()
 			if not _has_constraint(t, int(_last_ids[0])):   # The core can add it too.
@@ -853,6 +862,14 @@ func _commit() -> void:
 		placed.pop_back()
 		return
 	var chain := tool == "line" and not _last_ids.is_empty()
+	var tip_pos := 2
+	if arc and chain:   # A clockwise arc has its end at the start point of the arc.
+		ui.sync()
+		var ps: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": 1})
+		var pe: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": 2})
+		if ps != null and pe != null and (ps as Vector2).distance_to(end["p"]) < (pe as Vector2).distance_to(end["p"]):
+			tip_pos = 1
+	_arc = false   # After the arc, the chain continues with a line.
 	if chain and _first == null:
 		_first = {"geo": int(_last_ids[0]), "pos": 1}
 	placed.clear()
@@ -860,13 +877,13 @@ func _commit() -> void:
 		# The chain stops when it comes back to its start.
 		var e: Variant = end["ref"]
 		var start: Variant = view.point_of(_first)
-		var tip_at: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": 2})
+		var tip_at: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": tip_pos})
 		if (e != null and int(e["geo"]) == _first["geo"] and int(e["pos"]) == _first["pos"]) \
 				or (start != null and tip_at != null and (start as Vector2).distance_to(tip_at) < 1e-5):
 			_first = null
 			ui.toast("The shape is closed.")
 		else:
-			var tip := {"geo": int(_last_ids[0]), "pos": 2, "kind": 1}
+			var tip := {"geo": int(_last_ids[0]), "pos": tip_pos, "kind": 1}
 			var q: Variant = view.point_of(tip)
 			placed.append({"p": q if q != null else end["p"], "ref": tip, "kind": 1})
 	_dirty = true
@@ -880,6 +897,7 @@ func back() -> bool:
 		if chain:
 			placed.clear()
 			_first = null
+			_arc = false
 		return true
 	if tool != "select":
 		set_tool("select")
@@ -894,6 +912,10 @@ func back() -> bool:
 func prompt() -> String:
 	if DRAW.has(tool):
 		var d: Array = DRAW[tool]
+		if tool == "line" and _first != null and not placed.is_empty():
+			if _arc:
+				return "Tangent arc: Set the end of the arc. Thumbstick left or right: line again."
+			return "Line: Set the end of the line. Thumbstick left or right: tangent arc."
 		return "%s: %s" % [Actions.label(tool), d[mini(placed.size(), d.size() - 1)]]
 	if tool == "select":
 		if not selection.is_empty():
@@ -902,6 +924,30 @@ func prompt() -> String:
 	return "%s: %s" % [Actions.label(tool), HOW.get(tool, "")]
 
 # --- Preview ---
+
+## The arc from "a", the end of the last part of the chain, to "b" that is tangent there. Empty if there is no such arc.
+func _tangent_arc(a: Vector2, b: Vector2) -> Dictionary:
+	var tip: Variant = placed[0]["ref"] if not placed.is_empty() else null
+	if tip == null or not view.lines.has(int(tip["geo"])):
+		return {}
+	var l: PackedVector2Array = view.lines[int(tip["geo"])]
+	if l.size() < 2:
+		return {}
+	var t := (l[-1] - l[-2]) if int(tip["pos"]) == 2 else (l[0] - l[1])   # Direction in which the last part leaves its end.
+	var d := b - a
+	var side := t.cross(d)
+	if t.length() < 1e-9 or d.length() < 1e-9 or absf(side) < 1e-6 * d.length() * t.length():
+		return {}
+	var n := t.orthogonal().normalized()
+	if side < 0.0:
+		n = -n
+	var rr := d.length_squared() / (2.0 * absf(side) / t.length())
+	var o := a + n * rr
+	var a0 := (a - o).angle()
+	var sweep := fposmod((b - o).angle() - a0, TAU)
+	if Vector2.from_angle(a0).orthogonal().dot(t) < 0.0:   # The arc goes clockwise.
+		sweep -= TAU
+	return {"c": o, "r": rr, "a0": a0, "sweep": sweep}
 
 func _draw_overlay(at: Variant) -> void:
 	var r := U.Ribbons.new()
@@ -917,8 +963,13 @@ func _draw_overlay(at: Variant) -> void:
 			var b: Vector2 = pts[1] if pts.size() > 1 else c
 			match tool:
 				"line":
-					r.seg(a, c, _w, g)
-					info = "%s mm   %s\u00b0" % [U.num(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
+					var k := _tangent_arc(a, c) if _arc and _first != null else {}
+					if k.is_empty():
+						r.seg(a, c, _w, g)
+						info = "%s mm   %s\u00b0" % [U.num(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
+					else:
+						r.path(U.arc_points(k["c"], k["r"], k["a0"], k["sweep"]), _w, g)
+						info = "R %s mm" % U.num(k["r"], 2)
 				"rect", "rect_center":
 					var o := a if tool == "rect" else a * 2.0 - c
 					r.path(PackedVector2Array([o, Vector2(c.x, o.y), c, Vector2(o.x, c.y), o]), _w, g)
