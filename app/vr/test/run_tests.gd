@@ -735,8 +735,7 @@ func t_behind() -> void:
 	ui.part.sel.clear()
 	ui.action("fillet")
 	aim3(Vector3(0, 0, 20))
-	stick(Vector2(1, 0))
-	check(ui.part.hover == null or ui.part.hover["kind"] == "edge", "Fillet finds only edges")
+	check(ui.part.hover["kind"] == "face", "Fillet accepts a face for its edges")
 	ui.part.cancel()
 
 func t_view() -> void:

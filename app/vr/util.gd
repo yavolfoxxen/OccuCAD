@@ -28,6 +28,44 @@ static func num(v: float, decimals: int = 3) -> String:
 		s = s.rstrip("0").rstrip(".")
 	return "0" if s == "-0" or s == "" else s
 
+## True if the interface shows and reads lengths in inches. The core and the part files always use millimetres.
+static var inches := false
+const INCH := 25.4
+
+## A length in millimetres as a text with the selected unit.
+static func length(mm: float, decimals: int = 3) -> String:
+	return (num(mm / INCH, decimals + 2) + " in") if inches else (num(mm, decimals) + " mm")
+
+## A length for the core. An inch step, such as 1/16 in, needs more decimals.
+static func expr(mm: float) -> String:
+	return num(mm, 5 if inches else 3)
+
+## The text of a stored size. A number without a unit is in millimetres. Other expressions stay as they are.
+static func size_text(e: String) -> String:
+	return length(e.to_float()) if inches and e.is_valid_float() else e
+
+## The text that the number pad shows first for a stored size.
+static func pad_value(e: String, unit: String) -> String:
+	return num(e.to_float() / INCH, 5) if inches and unit == "mm" and e.is_valid_float() else e
+
+## A typed or spoken value for the core. In inches, a number or a calculation without a unit and without a variable is in inches.
+static func pad_input(e: String, unit: String) -> String:
+	if not inches or unit != "mm" or e == "":
+		return e
+	if e.is_valid_float():
+		return e + " in"
+	for m in RegEx.create_from_string("[A-Za-z_][A-Za-z0-9_]*").search_all(e):
+		if not m.get_string() in ["sin", "cos", "tan", "sqrt", "abs", "pi"]:
+			return e
+	return "(" + e + ") * 1 in"
+
+## A first value for a tool, in millimetres. In inches, it is near and it has a usual size, such as 0.75 in.
+static func start_value(e: String, unit: String) -> String:
+	if not inches or unit != "mm" or not e.is_valid_float():
+		return e
+	var v := e.to_float() / INCH
+	return expr(maxf(snappedf(v, 0.125 if v > 0.25 else 0.0625), 0.0625) * INCH)
+
 ## Hit of a ray on a plane. Gives null if there is no hit in front of the ray.
 static func ray_plane(o: Vector3, d: Vector3, at: Vector3, n: Vector3) -> Variant:
 	var k := d.dot(n)
@@ -110,6 +148,8 @@ static func spline_points(p: PackedVector2Array) -> PackedVector2Array:
 ## Grid step in millimetres: 1, 2 or 5 times a power of 10. mm is the length of 1 mm in the world, in metres.
 static func grid_step(mm: float) -> float:
 	var want := 0.008 / mm
+	if inches:   # 1/16, 1/8, 1/4, 1/2, 1, 2 in and so on
+		return INCH * pow(2.0, ceilf(log(want / INCH) / log(2.0) - 0.001))
 	var p := pow(10.0, floorf(log(want) / log(10.0)))
 	for k: float in [1.0, 2.0, 5.0]:
 		if p * k >= want * 0.999:

@@ -11,7 +11,7 @@ func _initialize() -> void:
 		quit(1))
 
 func tests() -> Array[String]:
-	return ["again", "make_variable", "section", "magnifier", "files", "fits", "views", "history", "pad_variable", "lesson", "room", "marker"]
+	return ["again", "make_variable", "section", "magnifier", "files", "fits", "views", "history", "pad_variable", "lesson", "room", "marker", "inches"]
 
 ## A block of 60 x 40 x 20 mm.
 func block() -> void:
@@ -660,3 +660,64 @@ func t_marker() -> void:
 	press_item(ui.table, "answer:0")
 	check(not last("export").is_empty() and cad.get_state()["marker"] == 0, "export the full part")
 	DirAccess.remove_absolute(ui.files_dir)
+
+func t_inches() -> void:
+	ui.action("help")
+	press_item(ui.help, "units")
+	check(U.inches and ui.help.find("units")["text"] == "Show sizes in millimetres", "the button changes the unit")
+	await shot("inches_help")
+	ui.help.visible = false
+	for a: Array in [["2", "2 in"], ["1/2", "(1/2) * 1 in"], ["2*pi", "(2*pi) * 1 in"], ["2 mm", "2 mm"], ["1 in + 3", "1 in + 3"], ["width/2", "width/2"]]:
+		check(U.pad_input(a[0], "mm") == a[1], "%s goes to the core as %s" % [a[0], U.pad_input(a[0], "mm")])
+	check(U.pad_input("30", "\u00b0") == "30" and U.pad_input("4", "") == "4", "angles and counts do not change")
+	check(U.start_value("20", "mm") == "19.05" and U.start_value("1", "mm") == "1.5875" and U.start_value("360", "\u00b0") == "360", "first values: %s %s" % [U.start_value("20", "mm"), U.start_value("1", "mm")])
+	check(is_equal_approx(U.grid_step(1e-3), 12.7) and is_equal_approx(U.grid_step(4e-3), 3.175), "the grid uses parts of an inch: %f %f" % [U.grid_step(1e-3), U.grid_step(4e-3)])
+	open_sketch()
+	ui.sketch.action("select")
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[0, 0], [12.7, 0]]})
+	frames(2)
+	var g: int = ui.sketch.view.types.find_key("circle")
+	ui.sketch._ask_dimension([{"geo": g, "pos": 0}])
+	check(ui.keypad.text == "1" and ui.keypad._info == "= 1 in", "the pad shows inches: %s %s" % [ui.keypad.text, ui.keypad._info])
+	await shot("inches_pad")
+	ui.keypad.key("ok")
+	check(last("sketch.constrain").get("expr") == "25.4", "a value without a change stays exact: %s" % last("sketch.constrain"))
+	frames(2)
+	check(ui.sketch.view.tags.any(func(t: Dictionary) -> bool: return t["text"] == "Dia 1 in"), "the dimension: %s" % [ui.sketch.view.tags])
+	await shot("inches_sketch")
+	ui.voice_command("circle two", "circle", "", "2", "")
+	aim(Vector3(0.05, 1.2, -0.6))
+	pull()
+	check(last("sketch.constrain").get("expr") == "2 in", "a spoken size: %s" % last("sketch.constrain"))
+	ui.action("finish_sketch")
+	ui.part.cancel()
+	ui.voice_command("box", "box", "", "3", "")
+	check(ui.part.spoken == "3", "the size waits for its step")
+	ui.part.cancel()
+	var id: int = cad.exec({"cmd": "feature.add", "type": "box", "x": "25.4", "y": "width / 2", "z": "10", "at": [0, 0, 0], "op": "new"}).get("feature", 0)
+	frames(2)
+	ui._shown = id
+	ui._show_table("feature")
+	check(ui.table.find("size:x")["text"] == "1 in" and ui.table.find("size:y")["text"] == "width / 2", "sizes in the history")
+	await shot("inches_history")
+	press_item(ui.table, "size:x")
+	cad.log_.clear()
+	frames(40)
+	check(ui.keypad.text == "1" and last("feature.edit").is_empty(), "the preview starts only after a change")
+	ui.keypad.enter("2", true)
+	frames(40)
+	check(last("feature.edit").get("x") == "2 in", "the preview uses inches: %s" % last("feature.edit"))
+	press_item(ui.keypad, "unit:mm")
+	check(ui.keypad.text == "2 mm" and ui.keypad.value() == "2 mm", "a key changes the unit: " + ui.keypad.text)
+	press_item(ui.keypad, "unit:in")
+	check(ui.keypad.text == "2 in", "the other key replaces it: " + ui.keypad.text)
+	ui.keypad.key("ok")
+	ui._on_table("new")
+	type("gap")
+	ui.keypad.enter("1", true)
+	check(ui.keypad.value() == "1" and ui.keypad._info.contains("As a length: 0.03937 in"), "a variable keeps its number: " + ui.keypad._info)
+	press_item(ui.keypad, "unit:in")
+	ui.keypad.key("ok")
+	check(last("var.set").get("expr") == "1 in", "a variable with a unit: %s" % last("var.set"))
+	ui._on_help("units")
+	check(not U.inches and ui._size_text({"x": "25.4"}, "x") == "25.4", "back to millimetres")
