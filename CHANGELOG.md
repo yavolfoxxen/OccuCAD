@@ -25,6 +25,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a pull on a face of an imported solid does not change the scale of the full solid now.
 - Correction: rarely, the join of coplanar faces also changed an edge of an adjacent face, and the solid was not correct after that.
 - Correction: a sweep that gives an open shell shows an error. Before, it made a solid that is not correct.
+- New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 
 ## 0.7.0 (2026-12-31)
 
@@ -47,7 +48,6 @@ The newest version is first. No version has had a test in a headset.
 - Voice: a sound after the name of a tool without a size, such as "move solid", cannot become a number. A short word that is not clear starts the wrong tool less frequently.
 - Voice: more words for tools, for example "magnify", "fit a sphere", "keep these points" and "smooth points". Say "pointer tool" for "Select", because "pointer" sounded like "point".
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
-- New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 - Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
 - Correction: a boolean uses the divided faces if the join of these faces gives a face that is not correct.
 - Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
