@@ -390,6 +390,30 @@ static void along() {   // A pattern along a path
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path", two}}); CHECK(error(s, f) == "The path must be one connected line");
     }
 }
+static void changeEdges() {   // Change the edges of a finished fillet, and the faces of a shell
+    Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"]; s.wait();
+    const double one = (1 - PI / 4) * 4 * 20;
+    std::vector<int> par;   // The four edges in the Z direction
+    for (int e = 1; e <= 12; ++e) { json i = ok(s, {{"cmd", "edge_info"}, {"body", b}, {"edge", e}}); auto p = s.edgePoints(b, e); if (std::fabs(p[2] - p[p.size() - 1]) > 1) par.push_back(e); }
+    CHECK(par.size() == 4);
+    int f = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {par[0]}}, {"radius", "2"}})["feature"]; NEAR(vol(s), 8000 - one, 1e-3);
+    int h = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", b}, {"faces", {faceAt(s, b, {0, 0, 1}, 20)}}, {"thickness", "1"}})["feature"]; const double full = vol(s); noErrors(s);
+    json q = ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); CHECK(q["edges"] == json({par[0]})); CHECK(q["body"] == b && q["lost"] == 0);
+    NEAR(vol(s), 8000, 1e-6); CHECK(s.edgePoints(b, 12).size() > 0 && s.edgePoints(b, 13).empty()); CHECK(ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", 1}})["feature"] == b);
+    CHECK(!s.exec({{"cmd", "export_stl"}, {"path", "/tmp/no.stl"}})["ok"].get<bool>()); CHECK(!s.exec({{"cmd", "feature.edit"}, {"feature", h}, {"thickness", "2"}})["ok"].get<bool>());
+    ok(s, {{"cmd", "feature.show_before"}, {"feature", 0}}); NEAR(vol(s), full, 1e-6);
+    ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); s.wait(); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"edges", par}}); noErrors(s);
+    {   auto r = s.wait(); NEAR(volume(r->steps[1].second.at(b)), 8000 - 4 * one, 1e-3); }                      // The shell stays after the fillet.
+    q = ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); CHECK(q["edges"] == json(par)); ok(s, {{"cmd", "undo"}}); NEAR(vol(s), full, 1e-6);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"edges", {par[1], par[2]}}}); { auto r = s.wait(); NEAR(volume(r->steps[1].second.at(b)), 8000 - 2 * one, 1e-3); } noErrors(s);   // The view is not necessary.
+    CHECK(!s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"edges", json::array()}})["ok"].get<bool>());
+    // The shell: open the bottom also.
+    q = ok(s, {{"cmd", "feature.show_before"}, {"feature", h}}); CHECK(q["faces"].size() == 1); int top = q["faces"][0], bottom = faceAt(s, b, {0, 0, -1}, 0); CHECK(top == faceAt(s, b, {0, 0, 1}, 20));
+    ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"faces", {top, bottom}}}); const double open = vol(s); CHECK(open < full); noErrors(s);
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/ce.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/ce.vrcad"}}); NEAR(vol(z), open, 1e-6);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "30"}}); noErrors(s);                                 // The new edges follow a size change.
+    q = ok(s, {{"cmd", "feature.show_before"}, {"feature", b}}); CHECK(s.wait()->bodies.empty()); ok(s, {{"cmd", "new"}}); CHECK(s.wait()->bodies.empty()); ok(s, {{"cmd", "undo"}}); CHECK(s.wait()->bodies.size() == 1);
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -483,7 +507,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"shapes", shapes}, {"along a path", along}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"shapes", shapes}, {"along a path", along}, {"change edges", changeEdges}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
