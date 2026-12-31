@@ -105,8 +105,8 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Fillet | Makes edges round. | Select the edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
-| Chamfer | Cuts edges at an angle. | Select the edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
+| Fillet | Makes edges round. | Select the edges or a face. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
+| Chamfer | Cuts edges at an angle. | Select the edges or a face. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
 | Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Shell | "shell", "hollow" |
 
 ### Combine
