@@ -59,6 +59,7 @@ var _table_kind := ""
 var _file := ""
 var _listening := false
 var _placed := false
+var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
 
 func setup(cad_node: Node, voice_node: Node = null) -> void:
@@ -121,6 +122,7 @@ func _build() -> void:
 	add_child(_dot)
 	_prompt = _label(48, 0.00055)
 	_info = _label(44, 0.0004)
+	_info.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 
 func _label(fs: int, px: float) -> Label3D:
 	var l := Label3D.new()
@@ -210,7 +212,10 @@ func show_info(at: Variant, info: String, snap: String) -> void:
 	_info.modulate = U.C_SNAP.lightened(0.4) if snap != "" else U.C_TEXT
 	var d := eye().distance_to(at)
 	var b := U.facing(at, eye())
-	_info.global_transform = Transform3D(b.scaled(Vector3.ONE * d / 0.6), (at as Vector3) + (b.y * 0.045 + b.x * 0.02) * d / 0.6)
+	# The text is above the point and on the side away from the hand, so the point and the ray stay visible.
+	var side := -1.0 if main == right else 1.0
+	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if main == right else HORIZONTAL_ALIGNMENT_LEFT
+	_info.global_transform = Transform3D(b.scaled(Vector3.ONE * d / 0.6), (at as Vector3) + (b.y * 0.022 + b.x * 0.016 * side) * d / 0.6)
 
 func can(id: String) -> bool:
 	return sketch.can(id) if active != 0 else part.can(id)
@@ -245,7 +250,7 @@ func action(id: String) -> void:
 				if exec({"cmd": "sketch.close"}).get("ok", false):
 					part.select_sketch(id_)
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "delete", "construction"]):
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "delete", "construction", "offset"]):
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch"]):
 				part.action(id)
@@ -331,7 +336,7 @@ func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
 
 func _open_help() -> void:
 	help.left_handed = main == left
-	help.show_page(0)
+	help.go("controls")
 	_place_panel(help, 0.6, 0.0, -0.08)
 	_save_settings()
 
@@ -339,11 +344,14 @@ func _on_help(id: String) -> void:
 	match id:
 		"close":
 			help.visible = false
-		"about":
-			help.show_page(1 - help.page)
+		"about", "controls", "licenses", "previous", "next":
+			help.go(id)
 		"swap":
 			_swap()
-			help.show_page(0)
+			help.show_page()
+		_:
+			if id.begins_with("file:"):
+				help.go(id.substr(5))
 
 func _swap() -> void:
 	main = left if main == right else right
@@ -380,11 +388,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var size := _feature_size(f)
 				var err := str(f.get("error", "")) != ""
 				var hide: bool = f.get("suppressed", false)
-				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.36, "col": U.C_BAD if err else (U.C_DIM if hide else U.C_TEXT)},
-					{"id": ("size:" if size != "" else "edit:") + i, "text": str(f[size]) if size != "" else ("Edit" if f.get("type") == "sketch" else ""), "w": 0.28,
+				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "col": U.C_BAD if err else (U.C_DIM if hide else U.C_TEXT)},
+					{"id": ("size:" if size != "" else "edit:") + i, "text": str(f[size]) if size != "" else ("Edit" if f.get("type") == "sketch" else ""), "w": 0.2,
 						"off": size == "" and f.get("type") != "sketch"},
-					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.18, "align": 1},
-					{"id": "kill:" + i, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
+					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
+					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
+					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
 		"files":
 			title = "Files" if _file == "" else "Files: " + _file
 			DirAccess.make_dir_recursive_absolute(files_dir)
@@ -398,11 +407,19 @@ func _show_table(kind: String, place: bool = true) -> void:
 		table.top = 0
 		_place_panel(table, 0.58, 0.0, -0.1)
 
+func _move_feature(id: int, up: bool) -> void:
+	var ids: Array = state.get("features", []).map(func(f: Dictionary) -> int: return int(f["id"]))
+	var i := ids.find(id)
+	if i < 0 or (up and i == 0) or (not up and i == ids.size() - 1):
+		return
+	var before: int = ids[i - 1] if up else (ids[i + 2] if i + 2 < ids.size() else 0)
+	exec({"cmd": "feature.move", "feature": id, "before": before})
+
 func _path(f: String) -> String:
 	return ProjectSettings.globalize_path(files_dir.path_join(f))
 
 static func _feature_size(f: Dictionary) -> String:
-	for k: String in ["length", "angle", "radius", "thickness", "count", "x", "step"]:
+	for k: String in ["length", "diameter", "angle", "radius", "thickness", "count", "x", "step"]:
 		if f.has(k) and str(f[k]) != "":
 			return k
 	return ""
@@ -443,7 +460,17 @@ func _on_table(id: String) -> void:
 		"hide":
 			exec({"cmd": "feature.suppress", "feature": int(a), "on": not _feature(int(a)).get("suppressed", false)})
 		"kill":
-			exec({"cmd": "feature.delete", "feature": int(a)})
+			# If other features use this feature, the user must push the button two times.
+			var again := _kill == int(a) and _toast_t > 0.0
+			_kill = int(a)
+			var r := exec({"cmd": "feature.delete", "feature": int(a), "with_dependents": again}, true)
+			if r.get("ok", false):
+				_kill = 0
+				toast("Delete: complete. Push X to undo.")
+			else:
+				toast(str(r.get("error", "")).trim_suffix(".") + ". Push Delete again to delete all of them.", true)
+		"up", "down":
+			_move_feature(int(a), k == "up")
 		"save":
 			ask("Name of the part", _file if _file != "" else "part_1", func(n: String) -> void:
 				if exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
@@ -587,6 +614,8 @@ func frame(dt: float) -> void:
 		_capture = true
 		if over.press():
 			tick(0.5)
+	if over == help and main.step.y != 0:
+		help.go("previous" if main.step.y > 0 else "next")
 	if over == table and main.step.y != 0:
 		table.scroll(-main.step.y)
 	# The number pad stops the drawing tools until the user accepts or cancels it.
@@ -675,14 +704,15 @@ func _show_prompt(dt: float) -> void:
 	if _prompt.text != t:
 		_prompt.text = t
 	_prompt.modulate = U.C_BAD if bad else U.C_TEXT
-	# The prompt follows the head slowly and stays below the work area.
+	# This text follows the head slowly and stays above the work area. The hand panel always shows the next step.
+	# Thus this text shows only messages, or the next step if the second controller is off.
 	var fwd := -head.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
-	var want := head.origin + fwd * 0.85 + Vector3.DOWN * 0.5
+	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
 	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
-	_prompt.visible = not keypad.visible
+	_prompt.visible = not keypad.visible and (_toast_t > 0.0 or not hand_panel.visible)
 	var hint := "Hold B for the tools"
 	if active != 0:
 		var n := int(sketch.view.data.get("dof", -1))
@@ -691,5 +721,8 @@ func _show_prompt(dt: float) -> void:
 	var s := sketch.suggestions() if active != 0 else part.suggestions()
 	if active == 0 and part.want().ends_with("?"):
 		hint = "Push A to continue"
+	var fact: String = part.facts() if active == 0 else ""
+	if fact != "":
+		t = fact if _toast_t <= 0.0 else t
 	hand_panel.show_state(t, bad, s, {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap,
 		"no_undo": not state.get("can_undo", false), "no_redo": not state.get("can_redo", false)})
