@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- New app icon: an octopus in a gear, with 4 soft arms and 4 mechanical arms.
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 - "Solids" on the wheel "Combine" shows a list of all solids. You can hide a solid, show only one solid, and change the name and the color. A hidden solid does not stop the pointer. 3MF, GLB and STEP files keep the colors.

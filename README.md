@@ -1,3 +1,5 @@
+<img src="app/icon.svg" width="128" alt="OccuCAD icon: an octopus in a gear, with four soft arms and four mechanical arms">
+
 # OccuCAD
 
 OccuCAD is a parametric CAD app for the Meta Quest 2. It runs on the headset. A PC is not necessary.
