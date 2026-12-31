@@ -68,9 +68,14 @@ func run() -> void:
 	var id: int = cad.get_state()["active_sketch"]
 	var t := Time.get_ticks_usec()
 	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": id, "length": "10"})
-	done = false
-	while not done or ui.part.bodies.is_empty():
+	# The core calculates the solid in another thread and sends it in a later frame.
+	# This part is new and has no solid before this pad.
+	while ui.part.bodies.is_empty():
 		await process_frame
+		if not errors.is_empty():
+			printerr("FAIL: the plate is not ready: %s" % errors)
+			quit(1)
+			return
 	var b: int = ui.part.bodies.keys()[0]
 	ui.sync()
 	side_view()
