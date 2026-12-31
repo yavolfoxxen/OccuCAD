@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iomanip>
+#include <sstream>
 #include <cstdio>
 #include <fstream>
 #include <set>
@@ -71,12 +73,12 @@ const json& refs(const json& p, const char* k) { return p.contains("now") && p["
 int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now) { std::vector<EdgeSig> e{sig(refs(p, k))}; if (!findItems(s, e, true)) return 0; now[k] = sig(e[0]); return e[0].index; }
 const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "hole", "box", "cylinder", "sphere", "cone", "torus"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
-    {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z"}},
-    {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
-    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"sketch", {"offset"}}};
+    {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z", "at_x", "at_y", "at_z"}},
+    {"cylinder", {"radius", "height", "at_x", "at_y", "at_z"}}, {"sphere", {"radius", "at_x", "at_y", "at_z"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth"}}, {"cone", {"radius", "radius2", "height", "at_x", "at_y", "at_z"}}, {"torus", {"radius", "radius2", "at_x", "at_y", "at_z"}},
+    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"sketch", {"offset"}}};
 const std::map<std::string, std::string> kNames = {{"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"},
-    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"sketch", "Sketch"}};
+    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"transform", "Move"}, {"sketch", "Sketch"}};
 json sketchJson(const Sketch& s) {
     json g = json::array(), c = json::array();
     for (auto& k : s.geos) {
@@ -231,6 +233,18 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
         s.tools[f.id] = out;
         return;
     }
+    if (f.type == "transform") {
+        int b = bodyOf("body");
+        double dx = value(p, "dx", vars, "0"), dy = value(p, "dy", vars, "0"), dz = value(p, "dz", vars, "0");
+        double rx = value(p, "rx", vars, "0") * kPi / 180.0, ry = value(p, "ry", vars, "0") * kPi / 180.0, rz = value(p, "rz", vars, "0") * kPi / 180.0;
+        gp_Trsf tx, ty, tz, tr;
+        tx.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), rx);
+        ty.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), ry);
+        tz.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), rz);
+        tr.SetTranslation(gp_Vec(dx, dy, dz));
+        s.bodies[b] = BRepBuilderAPI_Transform(s.bodies.at(b), tr * tz * ty * tx, true).Shape();
+        return;
+    }
     // Solid features
     TopoDS_Shape t; char op = f.type == "pocket" || f.type == "groove" || f.type == "hole" ? '-' : '+';
     std::string o = text(p, "op"); bool fresh = false;
@@ -266,7 +280,9 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
     else if (f.type == "loft") t = loft(sketchFace(sk("sketch"), plane("sketch")), sketchFace(sk("sketch2"), plane("sketch2")));
     else {
         gp_Ax3 a = basePlane(text(p, "plane", "XY"));
-        if (p.contains("at") && p["at"].is_array() && p["at"].size() == 3) a.Translate(gp_Vec(p["at"][0].get<double>(), p["at"][1].get<double>(), p["at"][2].get<double>()));
+        auto atVal = [&](const char* k, int i) { return p.contains(k) ? value(p, k, vars) : (p.contains("at") && p["at"].is_array() && p["at"].size() == 3 ? (p["at"][i].is_string() ? value(json{{k, p["at"][i]}}, k, vars) : p["at"][i].get<double>()) : 0.0); };
+        double ax = atVal("at_x", 0), ay = atVal("at_y", 1), az = atVal("at_z", 2);
+        if (ax != 0 || ay != 0 || az != 0) a.Translate(gp_Vec(ax, ay, az));
         if (f.type == "box") t = makeBox(a, value(p, "x", vars), value(p, "y", vars), value(p, "z", vars));
         else if (f.type == "cylinder") t = makeCylinder(a, value(p, "radius", vars), value(p, "height", vars));
         else if (f.type == "sphere") t = makeSphere(a, value(p, "radius", vars));
@@ -429,7 +445,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "snap3d", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -505,6 +521,20 @@ json Session::dispatch(const json& c) {
         Between m = between(*s[0], i[0], *s[1], i[1]);
         json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle;
         return o;
+    }
+    if (cmd == "snap3d") {
+        auto r = result();
+        if (!c.contains("point") || !c["point"].is_array() || c["point"].size() != 3) bad("Give a 3D point");
+        Vec3 p{c["point"][0].get<double>(), c["point"][1].get<double>(), c["point"][2].get<double>()};
+        double rad = c.value("radius", 5.0); int wantBody = num(c, "body");
+        Snap3d best; int bestBody = 0;
+        for (auto& [id, b] : r->bodies) {
+            if (wantBody && id != wantBody) continue;
+            Snap3d h = snapSolid(b.shape, p, rad);
+            if (h.found && (!best.found || h.dist < best.dist)) { best = h; bestBody = id; }
+        }
+        if (!best.found) return {{"found", false}};
+        return {{"found", true}, {"kind", best.kind}, {"point", {best.p.x, best.p.y, best.p.z}}, {"body", bestBody}};
     }
     if (cmd == "face_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
@@ -718,6 +748,20 @@ json Session::featureCmd(const std::string& op, const json& c) {
         for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "now") f.p[k] = x;
         for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); }   // The user selected a different end.
+        if (c.contains("at") && c["at"].is_array() && c["at"].size() == 3) {
+            const char* ks[3] = {"at_x", "at_y", "at_z"};
+            for (int i = 0; i < 3; ++i) if (!c.contains(ks[i])) {
+                if (c["at"][i].is_string()) f.p[ks[i]] = c["at"][i].get<std::string>();
+                else { std::ostringstream ss; ss << std::setprecision(10) << c["at"][i].get<double>(); f.p[ks[i]] = ss.str(); }
+            }
+            f.p.erase("at");
+        }
+        if (op == "add") {
+            if (f.type == "box" || f.type == "cylinder" || f.type == "sphere" || f.type == "cone" || f.type == "torus")
+                for (auto* k : {"at_x", "at_y", "at_z"}) if (!f.p.contains(k)) f.p[k] = "0";
+            if (f.type == "transform")
+                for (auto* k : {"dx", "dy", "dz", "rx", "ry", "rz"}) if (!f.p.contains(k)) f.p[k] = "0";
+        }
         if (num(c, "to_face")) {
             if (f.type != "pad" && f.type != "pocket") bad("Only a pad or a pocket can stop at a face");
             auto r = result(); int b = num(c, "to_body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;

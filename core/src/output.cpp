@@ -2,6 +2,9 @@
 // 3MF export and measurements between two items.
 #include "kernel.h"
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepGProp.hxx>
+#include <BRep_Tool.hxx>
+#include <GProp_GProps.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <Standard_Failure.hxx>
@@ -106,5 +109,35 @@ Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, co
         r.angle = i.flat != j.flat ? 90 - t : t; r.hasAngle = true;
     }
     return r;
+}
+
+Snap3d snapSolid(const TopoDS_Shape& s, Vec3 p, double radius) {
+    Snap3d best; int bestPrio = 99; double bestDist = radius;
+    auto consider = [&](const char* kind, int prio, const gp_Pnt& q) {
+        double dx = q.X() - p.x, dy = q.Y() - p.y, dz = q.Z() - p.z;
+        double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > radius) return;
+        bool better = !best.found || (prio < bestPrio && d <= radius * 0.6) || (prio == bestPrio && d < bestDist) || (prio > bestPrio && d < bestDist * 0.35);
+        if (better) { best = {true, kind, {q.X(), q.Y(), q.Z()}, d}; bestPrio = prio; bestDist = d; }
+    };
+    try {
+        TopTools_IndexedMapOfShape vm, em, fm;
+        TopExp::MapShapes(s, TopAbs_VERTEX, vm);
+        for (int i = 1; i <= vm.Extent(); ++i) consider("corner", 0, BRep_Tool::Pnt(TopoDS::Vertex(vm(i))));
+        TopExp::MapShapes(s, TopAbs_EDGE, em);
+        for (int i = 1; i <= em.Extent(); ++i) {
+            TopoDS_Edge e = TopoDS::Edge(em(i));
+            if (BRep_Tool::Degenerated(e)) continue;
+            BRepAdaptor_Curve c(e);
+            if (c.GetType() == GeomAbs_Circle) consider("center", 1, c.Circle().Location());
+            consider("middle", 1, c.Value((c.FirstParameter() + c.LastParameter()) * 0.5));
+        }
+        TopExp::MapShapes(s, TopAbs_FACE, fm);
+        for (int i = 1; i <= fm.Extent(); ++i) {
+            GProp_GProps g; BRepGProp::SurfaceProperties(TopoDS::Face(fm(i)), g);
+            consider("face", 2, g.CentreOfMass());
+        }
+    } catch (const Standard_Failure&) {}
+    return best;
 }
 }

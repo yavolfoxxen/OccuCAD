@@ -294,9 +294,85 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void solidPlacement() {   // #52: 3D snap, parametric primitive position (at_x/at_y/at_z), and transform history feature.
+    // 1. snap3d: corner, edge midpoint, round edge center, face center.
+    {
+        Session s;
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}, {"at_x", "10"}, {"at_y", "10"}, {"at_z", "0"}})["feature"]; noErrors(s);
+        // Box spans x:[0,20], y:[0,20], z:[0,10]. Cut a central through-hole at (10,10), diameter 6.
+        int top = faceAt(s, b, {0, 0, 1}, 10);
+        int sk = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", top}})["sketch"]; s.wait();
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 0}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", sk}, {"diameter", "6"}, {"through", true}}); noErrors(s);
+        // Corner near (20, 20, 10)
+        auto hc = ok(s, {{"cmd", "snap3d"}, {"point", {19.7, 20.2, 9.8}}, {"radius", 2.0}});
+        CHECK(hc["found"] == true && hc["kind"] == "corner");
+        NEAR(hc["point"][0].get<double>(), 20, 1e-4); NEAR(hc["point"][1].get<double>(), 20, 1e-4); NEAR(hc["point"][2].get<double>(), 10, 1e-4);
+        // Edge midpoint near (10, 0, 10)
+        auto hm = ok(s, {{"cmd", "snap3d"}, {"point", {10.2, 0.1, 9.9}}, {"radius", 2.0}});
+        CHECK(hm["found"] == true && hm["kind"] == "middle");
+        NEAR(hm["point"][0].get<double>(), 10, 1e-4); NEAR(hm["point"][1].get<double>(), 0, 1e-4); NEAR(hm["point"][2].get<double>(), 10, 1e-4);
+        // Round hole edge center near (10, 10, 10)
+        auto hr = ok(s, {{"cmd", "snap3d"}, {"point", {10.2, 9.8, 10.1}}, {"radius", 2.0}});
+        CHECK(hr["found"] == true && hr["kind"] == "center");
+        NEAR(hr["point"][0].get<double>(), 10, 1e-4); NEAR(hr["point"][1].get<double>(), 10, 1e-4); NEAR(hr["point"][2].get<double>(), 10, 1e-4);
+        // Side face center near (20, 10, 5)
+        auto hf = ok(s, {{"cmd", "snap3d"}, {"point", {20.1, 10.2, 4.9}}, {"radius", 2.0}});
+        CHECK(hf["found"] == true && hf["kind"] == "face");
+        NEAR(hf["point"][0].get<double>(), 20, 1e-4); NEAR(hf["point"][1].get<double>(), 10, 1e-4); NEAR(hf["point"][2].get<double>(), 5, 1e-4);
+        // Far away -> not found
+        auto hn = ok(s, {{"cmd", "snap3d"}, {"point", {100, 100, 100}}, {"radius", 2.0}});
+        CHECK(hn["found"] == false);
+    }
+    // 2. Parametric at_x/at_y/at_z expressions & variables + backward-compatible at array + state() exposure.
+    {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "px"}, {"expr", "15"}});
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"at", {"px", 20, 0}}})["feature"]; noErrors(s);
+        auto checkBox = [&](Session& z, double cx, double cy, double cz) {
+            Vec3 lo, hi; bounds(z.wait()->bodies.at(b).shape, lo, hi);
+            NEAR((lo.x + hi.x) * 0.5, cx, 1e-4); NEAR((lo.y + hi.y) * 0.5, cy, 1e-4); NEAR((lo.z + hi.z) * 0.5, cz, 1e-4);
+        };
+        checkBox(s, 15, 20, 5);
+        // Change variable px -> box moves parametrically.
+        ok(s, {{"cmd", "var.set"}, {"name", "px"}, {"expr", "35"}}); noErrors(s);
+        checkBox(s, 35, 20, 5);
+        // Edit at_y in feature table.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"at_y", "px * 2"}}); noErrors(s);
+        checkBox(s, 35, 70, 5);
+        // Check state() exposes at_x/at_y/at_z.
+        auto st = s.state(); CHECK(st["features"][0]["at_x"] == "px" && st["features"][0]["at_y"] == "px * 2" && st["features"][0]["at_z"] == "0");
+    }
+    // 3. Transform history feature: move + turn, parametric edit, dependent boolean update, undo/redo, save/load.
+    {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "shift"}, {"expr", "10"}});
+        int b1 = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "10"}})["feature"]; noErrors(s);
+        // Move by (shift, 0, 0) and turn 90 deg around Z: box becomes 10 (X) x 20 (Y) x 10 (Z) centered at (10, 0, 0).
+        int tr = ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b1}, {"dx", "shift"}, {"rz", "90"}})["feature"]; noErrors(s);
+        NEAR(vol(s, b1), 2000, 1e-3);
+        Vec3 lo, hi; bounds(s.wait()->bodies.at(b1).shape, lo, hi);
+        NEAR(lo.x, 5, 1e-3); NEAR(hi.x, 15, 1e-3); NEAR(lo.y, -10, 1e-3); NEAR(hi.y, 10, 1e-3);
+        // Dependent feature: a second box at (15, 0, 0) cut from b1 (overlap is x:[10,15], y:[-5,5], z:[-5,5] -> vol 500).
+        int b2 = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"at_x", "15"}})["feature"]; noErrors(s);
+        ok(s, {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", "cut"}, {"body", b1}, {"body2", b2}}); noErrors(s);
+        NEAR(vol(s, b1), 1500, 1e-3);
+        // Parametric update: shift = 15 -> full overlap (x:[10,20], y:[-5,5], z:[-5,5] -> vol 1000 cut -> 1000 remaining).
+        ok(s, {{"cmd", "var.set"}, {"name", "shift"}, {"expr", "15"}}); noErrors(s);
+        NEAR(vol(s, b1), 1000, 1e-3);
+        // Save/load preserves transform and dependent result.
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/solid_place.vrcad"}});
+        { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/solid_place.vrcad"}}); noErrors(z); NEAR(vol(z, b1), 1000, 1e-3); }
+        // Undo/redo.
+        ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s, b1), 1500, 1e-3);
+        ok(s, {{"cmd", "redo"}}); noErrors(s); NEAR(vol(s, b1), 1000, 1e-3);
+        // Suppress transform -> b1 returns to origin (-10..10), no overlap with b2 (10..20) -> vol 2000.
+        ok(s, {{"cmd", "feature.suppress"}, {"feature", tr}, {"on", true}}); noErrors(s);
+        NEAR(vol(s, b1), 2000, 1e-3);
+    }
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}, {"solid placement", solidPlacement}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
