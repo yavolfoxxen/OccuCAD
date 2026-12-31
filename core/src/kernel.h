@@ -61,6 +61,10 @@ struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = fal
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
+// Edges of a face (all its loops, with holes), all edges of the solid, or the chain of edges that continue smoothly from the given edges.
+std::vector<int> faceEdges(const TopoDS_Shape& s, int face);
+std::vector<int> allEdges(const TopoDS_Shape& s);
+std::vector<int> tangentChain(const TopoDS_Shape& s, const std::vector<int>& edges);
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
 TriMesh weldedMesh(const TopoDS_Shape& s, double deflection);   // Triangles share their corners.
 bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, double deflection);
