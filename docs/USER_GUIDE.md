@@ -410,7 +410,9 @@ To see where the part and the scan are different:
 1. Make the part on the scan, as in the steps above. Then open the scan tools again.
 2. Open the wheel. Select "Measure", then "Compare with part". Each point gets a color. Green points are on the part. Yellow and pink points are outside. Blue points are inside.
 3. The display shows the usual difference and the largest difference. To see smaller differences, push "Color range" and type a smaller distance.
-4. Select "Compare with part" again to see the normal colors.
+4. Two marks show the largest difference outside and inside. Push "Largest difference" to move the view to a mark. Push it again for the other mark.
+5. To correct the part, push "Close scan". The colors stay, and the part is transparent. Change the part. The app calculates the colors again after each change. The marks come back when the calculation is complete.
+6. To hide the scan, open the history and push "Hide" in the row of the scan. To see the normal colors again, push "Edit" in the same row, and select "Compare with part" again.
 
 If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
 
