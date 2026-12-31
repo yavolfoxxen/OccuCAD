@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.3.1 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.4.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -30,6 +30,8 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | Trigger, hold | Speak |
 
 The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
+
+To see the function of each button at this time, look at a controller. The texts are at its side. To hide them, push the menu button, then "Hide the button labels".
 
 ## Your first part
 
@@ -112,6 +114,10 @@ The variable is a number. It does not change when the part changes. The two elem
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
 
+## Look from the front, the top or a corner
+
+A small cube is above the hand panel. It turns with the model. Point to a side or a corner of the cube and pull the trigger. The model turns so that you see this side. You can also say "front view", "top view" or "corner view". The cube is not there while a sketch is open.
+
 ## See small items
 
 Push "Magnifier" on the hand panel. A round field around the pointer shows the area three times larger. The rest of the view does not change. Dimension texts are not in the field. In a sketch, also hold the grip of the first hand to move the pointer slowly.
@@ -126,6 +132,14 @@ Push "Magnifier" on the hand panel. A round field around the pointer shows the a
 The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
 
 To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
+
+You can also change all other features from the model:
+
+1. Stop the tool with B.
+2. Select a face or an edge. The hand panel shows the name of the feature that made it.
+3. Push "Edit sizes", "Edit sketch", "Hide feature" or "Delete" on the hand panel.
+
+When you type a new size or the value of a variable, the model shows the result before you push OK. Move the thumbstick up or down to change the value in steps. If you cancel, the old value comes back.
 
 ## Size after a shape
 
@@ -182,6 +196,11 @@ Each size can be a number or an expression.
 
 To make a variable, push "Variables" on the hand panel, then "New variable". The number pad has buttons for the variables. If there are more than four, push "More" to see the next ones.
 
+You can also make a variable while the number pad is open:
+
+- Type a name that does not exist, for example `wall * 2`. Push "Make "wall"" and type its value. Then the first pad opens again.
+- Type a number. Push "Name this value" and type a name. The size then uses the variable.
+
 When you change a variable, all sizes that use it change.
 
 ## Voice
@@ -216,19 +235,24 @@ Push "History" on the hand panel. The list shows each feature of the part.
 - "Up" and "Down" change the sequence.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
-- A red name shows that the feature has an error.
+- When you point to a row, the model shows this feature in pink.
+- If you selected a face or an edge in the model, the row of its feature is blue.
+- A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it. The hand panel tells you how many features have an error.
 
 ## Files
 
 Open the wheel. Select "Data", then "Files".
 
+The list shows a picture and the date of each part. The newest part is first. Select a name to open the part. The title tells you if the current part has changes that are not saved.
+
 | Button | Function |
 |---|---|
+| More | Renames, copies or deletes the file. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file |
 | Make STL | Makes a file for a 3D printer. It contains all solids. |
 | Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
 | Make STEP | Makes a file for other CAD programs. It contains all solids. |
-| New part | Removes the current part. Undo brings it back. |
+| New part | Removes the current part. Undo brings it back, with its name. |
 
 If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
 

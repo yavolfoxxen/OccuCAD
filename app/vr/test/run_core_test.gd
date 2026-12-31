@@ -113,6 +113,8 @@ func run() -> void:
 	type("10")
 	await solid("pad")
 	check(absf(volume() - 28000) < 10, "volume of the plate is %f" % volume())
+	var plate: int = st()["features"].filter(func(f: Dictionary) -> bool: return f["type"] == "pad")[0]["id"]
+	check(ui.part._faces_of(plate).size() == 6 and ui.part._sketch_of(plate) != 0, "the core tells the faces of the pad: %d" % ui.part._faces_of(plate).size())
 	# A hole near one corner.
 	side_view()
 	aim3(Vector3(5, 3, 10))
@@ -364,6 +366,23 @@ func run() -> void:
 	push("low", ui.left)
 	await solid("undo of the pull")
 	check(absf(volume() - 27000.0 - PI * 200.0) < 15.0, "one undo for the full pull: %f" % volume())
+	# The number pad shows the value in the model before OK. Cancel brings the old value back.
+	aim3(Vector3(60, 0, 8))
+	pull()
+	check(ui.part.suggestions().has("edit_feature") and ui.part.selected_feature() == h.feature, "the face gives its feature: %d" % ui.part.selected_feature())
+	ui.action("edit_feature")
+	frames(2)
+	press_item(ui.table, "size:length")
+	ui.keypad.enter("16", true)
+	ui.frame(0.02)
+	ui.frame(0.2)
+	ui.frame(0.2)
+	await solid("preview")
+	check(absf(volume() - 27000.0 - PI * 400.0) < 25.0, "the solid shows the value before OK: %f" % volume())
+	push("high")
+	await solid("cancel of the number pad")
+	check(absf(volume() - 27000.0 - PI * 200.0) < 15.0 and not ui.keypad.visible, "cancel brings the old solid back: %f" % volume())
+	ui.table.visible = false
 	# A cylinder that cuts, and the same pad as a new solid.
 	var plain := volume()
 	ui.action("cylinder")
@@ -468,6 +487,33 @@ func run() -> void:
 	check(int(ui.part.data.get("path", 0)) == open_id or ui.part.tool == "select", "Sweep accepts the open path: %s" % [ui.part.data])
 	ui.part.cancel()
 	frames()
+	# Ellipse with the core: two radii, a tangent line and a solid (issue 22).
+	open_sketch()
+	ui.sketch.action("ellipse")
+	for p: Vector2 in [Vector2(0, 0), Vector2(28, 0), Vector2(5, 13)]:
+		click2(p)
+	type("30")
+	type("15")
+	var oval: int = geos()[-1]["id"]
+	var osv: Node3D = ui.sketch.view
+	check(absf((osv.point_of({"geo": oval, "pos": 1}) as Vector2).distance_to(osv.point_of({"geo": oval, "pos": 3})) - 30.0) < 1e-3 and absf((osv.point_of({"geo": oval, "pos": 2}) as Vector2).distance_to(osv.point_of({"geo": oval, "pos": 3})) - 15.0) < 1e-3, "the two radii of the ellipse: %s" % [cons("distance")])
+	check(osv.closed and osv.open_ends().is_empty() and (osv.data["conflicts"] as Array).is_empty(), "an ellipse is a closed sketch")
+	push("high")
+	cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[-30, 18], [30, 17]]})
+	ui.sync()
+	ui.sketch.selection.assign([{"geo": oval, "pos": 0}, {"geo": int(geos()[-1]["id"]), "pos": 0}])
+	ui.action("tangent")
+	check(cons("tangent").size() == 1 and (ui.sketch.view.data["conflicts"] as Array).is_empty(), "a line is tangent to the ellipse: %s" % ui._toast)
+	var oval_id: int = ui.active
+	cad.exec({"cmd": "sketch.delete", "ids": [int(geos()[-1]["id"])]})
+	ui.action("finish_sketch")
+	var full := volume()
+	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": oval_id, "length": "10", "op": "new"})
+	await solid("a pad of an ellipse")
+	check(absf(volume() - full - PI * 30.0 * 15.0 * 10.0) < 60.0, "volume of the oval solid: %f" % (volume() - full))
+	cad.exec({"cmd": "feature.delete", "feature": oval_id})
+	cad.exec({"cmd": "feature.delete", "feature": oval_id, "force": true})
+	await solid_any()
 	# Open ends: marks, the text at the end, and one button that connects them (issue 46).
 	open_sketch()
 	var gap_box: Array = [[-20, -20], [20, -20], [20, 20], [-20, 20], [-20, -19]]
@@ -506,5 +552,38 @@ func run() -> void:
 	check(ui.sketch.view.open_ends().is_empty() and ui.sketch.view.open_text() == "", "a sketch for holes gives no message")
 	ui.action("finish_sketch")
 	frames()
+	await names()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
+
+
+## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
+func names() -> void:
+	ui.files_dir = OS.get_user_data_dir().path_join("core_names_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(ui.files_dir)
+	ui.table.visible = false
+	ui.keypad.visible = false
+	ui._save_as("b_part")
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new"})
+	await solid("box")
+	ui._save_as("a_part")
+	ui._on_table("open:b_part")
+	await solid("open")
+	var v := volume()
+	check(ui.part_name() == "b_part" and v > 6100.0, "open the first part: %s %f" % [ui.part_name(), v])
+	ui._on_table("open:a_part")
+	await solid("open the box")
+	check(ui.part_name() == "a_part" and absf(volume() - 6000.0) < 1.0, "open the second part")
+	ui.action("undo")
+	await solid("undo of open")
+	check(ui.part_name() == "b_part" and absf(volume() - v) < 1.0, "undo of \"open\": the name is %s" % ui.part_name())
+	ui.action("redo")
+	await solid("redo of open")
+	check(ui.part_name() == "a_part", "redo of \"open\": the name is %s" % ui.part_name())
+	for f in DirAccess.get_files_at(ui.files_dir.path_join("pictures")):
+		DirAccess.remove_absolute(ui.files_dir.path_join("pictures").path_join(f))
+	DirAccess.remove_absolute(ui.files_dir.path_join("pictures"))
+	for f in DirAccess.get_files_at(ui.files_dir):
+		DirAccess.remove_absolute(ui.files_dir.path_join(f))
+	DirAccess.remove_absolute(ui.files_dir)

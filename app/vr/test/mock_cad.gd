@@ -166,7 +166,11 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 				g["p"][c["pos"] - 1] = U.v2(c["to"])
 			elif c["pos"] == 3:
 				g["p"][0] = U.v2(c["to"])
-		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.edit", "feature.suppress", "save", "load", "new", "export_stl", "export_step", "export_3mf":
+		"new", "load":   # A file of the mock core contains one variable with the name of the file.
+			doc = {"next": doc["next"], "active": 0, "sketches": {}, "features": [], "variables": [], "bodies": {}}
+			if k == "load":
+				doc["variables"].append({"name": str(c["path"]).get_file().get_basename(), "expr": "1", "value": 1.0})
+		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.suppress", "save", "export_stl", "export_step", "export_3mf":
 			return {"ok": true, "ids": []}
 		"feature.add":
 			var f := c.duplicate(true)
@@ -190,6 +194,13 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 					a.size.z = _eval(c.get("length", "10"))["value"]
 				doc["bodies"][doc["bodies"].size() + 1] = a
 			return {"ok": true, "feature": f["id"]}
+		"feature.edit":
+			for f: Dictionary in doc["features"]:
+				if f["id"] == c["feature"]:
+					f.merge(c, true)
+					f.erase("cmd")
+					f.erase("feature")
+					f.erase("live")
 		"feature.delete":
 			doc["features"] = doc["features"].filter(func(f: Dictionary) -> bool: return f["id"] != c["feature"])
 			doc["sketches"].erase(c["feature"])
