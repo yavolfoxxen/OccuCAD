@@ -892,6 +892,16 @@ static void faceDxf() {   // The file of a face, read again as a sketch, gives t
     }
     CHECK(tested >= 6); CHECK(!s.exec({{"cmd", "export"}, {"path", "/tmp/face.dxf"}, {"body", 9}, {"face", 1}})["ok"].get<bool>());
 }
+// A new command stops the calculation of the last one. The meshes of the solids that did not change must stay, or the app loses the selection.
+static void keepMeshes() {
+    Session s; std::vector<int> b;
+    for (int i = 0; i < 12; ++i) b.push_back(ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"radius", "10"}, {"radius2", "2"}, {"at", {i * 30, 0, 0}}, {"op", "new"}})["feature"]);
+    noErrors(s); std::map<int, const Mesh*> was; for (auto& [id, x] : s.wait()->bodies) was[id] = x.mesh.get();
+    CHECK(was.size() == 12);
+    for (int i = 0; i < 300; ++i) { ok(s, {{"cmd", "solid.set"}, {"body", b[i % 12]}, {"name", "n" + std::to_string(i)}}); std::this_thread::sleep_for(std::chrono::microseconds(i * 7 % 400)); }
+    int lost = 0; for (auto& [id, x] : s.wait()->bodies) lost += was[id] != x.mesh.get();
+    CHECK(lost == 0);
+}
 static void solidLooks() {
     Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "5"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "h"}})["feature"];
     const int b = ok(s, {{"cmd", "feature.add"}, {"type", "copy"}, {"body", a}, {"dx", "50"}, {"ry", "90"}})["feature"]; noErrors(s); CHECK(s.wait()->bodies.size() == 2 && about(vol(s, b), 1000));
@@ -2079,7 +2089,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"solid looks", solidLooks},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
