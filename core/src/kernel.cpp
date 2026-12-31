@@ -1528,20 +1528,6 @@ std::vector<std::pair<int, Geometry>> projectEdges(const TopoDS_Shape& s, const 
     }
     return out;
 }
-bool writeStl(const TopoDS_Shape& s, const std::string& path, double defl) {
-    Mesh m = tessellate(s, defl);
-    FILE* f = std::fopen(path.c_str(), "wb"); if (!f) return false;
-    char head[80] = "VR CAD binary STL. Units: millimetres"; uint32_t n = (uint32_t)m.triFace.size();
-    bool ok = std::fwrite(head, 1, 80, f) == 80 && std::fwrite(&n, 4, 1, f) == 1;
-    for (uint32_t i = 0; ok && i < n; ++i) {
-        float v[12]; for (int k = 0; k < 3; ++k) for (int j = 0; j < 3; ++j) v[3 + 3 * k + j] = m.pos[3 * m.tri[3 * i + k] + j];
-        gp_Vec a(v[6] - v[3], v[7] - v[4], v[8] - v[5]), b(v[9] - v[3], v[10] - v[4], v[11] - v[5]), c = a.Crossed(b);
-        if (c.Magnitude() > 0) c.Normalize();
-        v[0] = (float)c.X(); v[1] = (float)c.Y(); v[2] = (float)c.Z(); uint16_t z = 0;
-        ok = std::fwrite(v, 4, 12, f) == 12 && std::fwrite(&z, 2, 1, f) == 1;
-    }
-    return std::fclose(f) == 0 && ok;
-}
 Sketch faceDrawing(const TopoDS_Shape& s, int face) {
     const FaceInfo q = faceInfo(s, face); if (!q.planar) fail("Select a flat face");
     return guard("The drawing of the face", [&] {

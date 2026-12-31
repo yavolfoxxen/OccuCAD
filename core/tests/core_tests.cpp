@@ -1742,6 +1742,23 @@ static void farPull() {
         s.exec({{"cmd", "sketch.drag"}, {"geo", r[g]}, {"pos", pos}, {"to", to}, {"live", true}}); CHECK(largest(s, k) < 1000);
     }
 }
+// Sculptures: the core keeps their data, and puts their triangles in a file together with the solids.
+static void sculptures() {
+    const std::string path = "clay.vrcad", ply = "clay.ply"; Session s; CHECK(s.state()["sculptures"].empty()); auto n = [&](Session& t) { return t.state()["sculptures"].size(); };
+    const int a = ok(s, {{"cmd", "sculpture.set"}, {"data", "QUJD"}, {"color", "#C08060"}})["sculpture"]; json q = s.state()["sculptures"][0]; CHECK(q["name"] == "Sculpture 1" && q["color"] == "#c08060" && q["hidden"] == false && !q.contains("data")); const int stamp = q["stamp"];
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"data", "REVG"}, {"live", true}}); ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"data", "REVH"}, {"live", true}}); CHECK(ok(s, {{"cmd", "sculpture.get"}, {"sculpture", a}})["data"] == "REVH"); CHECK(s.state()["sculptures"][0]["stamp"] != stamp);
+    ok(s, {{"cmd", "undo"}}); CHECK(ok(s, {{"cmd", "sculpture.get"}, {"sculpture", a}})["data"] == "QUJD"); CHECK(s.state()["sculptures"][0]["stamp"] == stamp);
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"name", "Handle"}}); ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"hidden", true}}); const int b = ok(s, {{"cmd", "sculpture.set"}, {"data", "QUJD"}})["sculpture"]; CHECK(a != b && s.state()["sculptures"][0]["hidden"] == true && s.state()["sculptures"][0]["stamp"] == stamp);
+    ok(s, {{"cmd", "save"}, {"path", path}}); { std::ifstream f(path); CHECK(json::parse(f)["version"] == 7); } Session z; ok(z, {{"cmd", "load"}, {"path", path}}); CHECK(n(z) == 2 && z.state()["sculptures"][0]["name"] == "Handle" && z.state()["sculptures"][0]["hidden"] == true); CHECK(ok(z, {{"cmd", "sculpture.get"}, {"sculpture", b}})["data"] == "QUJD");
+    for (json c : {json{{"data", ""}}, json{{"data", "a b"}}, json{{"data", 5}}, json{{"name", "x"}}, json{{"sculpture", 99}, {"data", "QUJD"}}, json{{"sculpture", a}, {"color", "red"}}}) { c["cmd"] = "sculpture.set"; err(s, c); } err(s, {{"cmd", "sculpture.get"}}); err(s, {{"cmd", "sculpture.delete"}, {"sculpture", 99}}); CHECK(n(s) == 2);
+    ok(s, {{"cmd", "sculpture.delete"}, {"sculpture", a}}); CHECK(n(s) == 1); ok(s, {{"cmd", "undo"}}); CHECK(n(s) == 2);
+    { std::ofstream f(ply); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n10 0 0\n0 10 0\n0 0 10\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
+    const json m = {{{"path", ply}, {"name", "Handle"}, {"color", "#c08060"}}}; auto volumeOf = [](const std::string& p, const std::string& f) { double v = 0; for (auto& t : readMesh(readFile(p), f)) for (size_t i = 0; i < t.tri.size(); i += 3) { auto &a = t.pos[t.tri[i]], &b = t.pos[t.tri[i + 1]], &c = t.pos[t.tri[i + 2]]; v += (a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)) / 6; } return v; };
+    err(s, {{"cmd", "export"}, {"path", "clay.stl"}}); for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) { ok(s, {{"cmd", "export"}, {"path", "clay_out." + f}, {"meshes", m}}); if (f != "glb") NEAR(volumeOf("clay_out." + f, f), 1000. / 6, 1e-3); }
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}, {"at", {50, 0, 0}}}); for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) { ok(s, {{"cmd", "export"}, {"path", "clay_out." + f}, {"meshes", m}}); if (f != "glb") NEAR(volumeOf("clay_out." + f, f), 1000 + 1000. / 6, 1e-3); }
+    ok(s, {{"cmd", "export"}, {"path", "clay_out.stl"}, {"meshes", m}, {"only_meshes", true}}); NEAR(volumeOf("clay_out.stl", "stl"), 1000. / 6, 1e-3); err(s, {{"cmd", "export"}, {"path", "clay_out.step"}, {"meshes", m}});
+    for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) std::remove(("clay_out." + f).c_str()); std::remove(path.c_str()); std::remove(ply.c_str());
+}
 // The link to a scan (#129), and a group that is cancelled (#155)
 static void scanAndCancel() {
     const std::string path = "scan.vrcad"; const double x = 2634567.123456789, y = 0.1 + 0.2; Session s; CHECK(s.state()["scan"] == json::object());
@@ -2658,7 +2675,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"shapes", shapes},
         {"damaged", damaged},
         {"limits", limits},
-        {"scan and cancel", scanAndCancel},
+        {"sculptures", sculptures}, {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
         {"background", background},
         {"large changes", largeChanges},

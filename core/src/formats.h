@@ -16,11 +16,14 @@ void writeFile(const std::string& path, const std::string& data);
 TopoDS_Shape readSolids(const std::string& path);
 TopoDS_Shape readPart(const std::string& path);                   // The solids of a part file of this app. It is in session.cpp.
 // Writes "stl", "step", "iges", "brep", "3mf", "obj", "ply" or "glb".
-void writeSolids(const Named& bodies, const std::string& format, const std::string& path, const Colors& colors = {});
+struct NamedMesh { std::string name, color; TriMesh mesh; };       // A sculpture. Its triangles must share their corners.
+void writeSolids(const Named& bodies, const std::string& format, const std::string& path, const Colors& colors = {}, const std::vector<NamedMesh>& meshes = {});   // meshes: only for triangle formats
 std::vector<TriMesh> readMesh(const std::string& data, const std::string& format);   // "stl", "obj", "ply" or "3mf"
 TopoDS_Shape meshSolid(const TriMesh& m);                         // The mesh must be closed.
 std::map<std::string, std::string> readZip(const std::string& data);
-void writeMesh(const Named& bodies, const std::string& format, const std::string& path, const Colors& colors = {});
+void writeMesh(const Named& bodies, const std::string& format, const std::string& path, const Colors& colors = {}, const std::vector<NamedMesh>& meshes = {});
+bool write3mf(const Named& s, const std::string& path, double deflection, const Colors& colors = {}, const std::vector<NamedMesh>& meshes = {});   // colors: "#rrggbb" or "" for each solid
+bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection, const std::vector<NamedMesh>& meshes = {});
 void writeDxf(const Sketch& s, const std::string& path);
 struct Drawing { std::vector<int> ids; int skipped = 0; };        // skipped: the number of curves that the app cannot read
 Drawing readDxf(const std::string& path, Sketch& s);              // Adds the curves to the sketch.

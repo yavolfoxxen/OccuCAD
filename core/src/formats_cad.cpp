@@ -117,13 +117,13 @@ TopoDS_Shape readSolids(const std::string& path) {
     } catch (const Standard_Failure&) { fail("The app cannot read this file"); } catch (const std::exception&) { fail("The app cannot read this file"); }
     fail("The app cannot import this type of file");
 }
-void writeSolids(const Named& v, const std::string& f, const std::string& path, const Colors& colors) {
+void writeSolids(const Named& v, const std::string& f, const std::string& path, const Colors& colors, const std::vector<NamedMesh>& meshes) {
     bool ok = true;
     try {
-        if (f == "stl") { std::vector<TopoDS_Shape> all; for (auto& x : v) all.push_back(x.second); ok = writeStl(compound(all), path, 0.02); }
+        if (f == "stl") { std::vector<TopoDS_Shape> all; for (auto& x : v) all.push_back(x.second); ok = writeStl(compound(all), path, 0.02, meshes); }
         else if (f == "step") ok = writeStep(v, path, colors);
-        else if (f == "3mf") ok = write3mf(v, path, 0.02, colors);
-        else if (f == "obj" || f == "ply" || f == "glb") writeMesh(v, f, path, colors);
+        else if (f == "3mf") ok = write3mf(v, path, 0.02, colors, meshes);
+        else if (f == "obj" || f == "ply" || f == "glb") writeMesh(v, f, path, colors, meshes);
         else if (f == "brep") { std::vector<TopoDS_Shape> all; for (auto& x : v) all.push_back(x.second); std::ostringstream o; BRepTools::Write(compound(all), o, false, false, TopTools_FormatVersion_CURRENT); writeFile(path, o.str()); }
 #ifdef VRCAD_IGES
         else if (f == "iges") { IGESControl_Controller::Init(); IGESControl_Writer w("MM", 1); for (auto& x : v) {

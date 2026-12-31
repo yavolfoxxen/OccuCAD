@@ -68,18 +68,21 @@ TriMesh weldedMesh(const TopoDS_Shape& s, double defl, bool quickFlat) {
     for (size_t i = 0; i + 2 < m.pos.size(); i += 3) r.pos.push_back({m.pos[i], m.pos[i + 1], m.pos[i + 2]});
     r.tri.assign(m.tri.begin(), m.tri.end()); return weld(r);
 }
-bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& v, const std::string& path, double defl, const std::vector<std::string>& colors) {
+bool write3mf(const Named& v, const std::string& path, double defl, const Colors& solidColors, const std::vector<NamedMesh>& meshes) {
+    Colors colors = solidColors; colors.resize(v.size()); for (auto& m : meshes) colors.push_back(m.color);
     std::string x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">OccuCAD</metadata>\n<resources>\n", items; char b[160]; int id = 0;
     std::string base; for (auto& c : colors) if (!c.empty()) base += "<base name=\"" + c + "\" displaycolor=\"" + c + "\"/>";   // One material for each solid with a color
-    const int first = (int)v.size() + 1; int used = 0; if (!base.empty()) x += "<basematerials id=\"" + std::to_string(first) + "\">" + base + "</basematerials>\n";
-    for (auto& [name, s] : v) {
-        TriMesh m = weldedMesh(s, defl); const std::string color = (size_t)id < colors.size() && !colors[(size_t)id].empty() ? " pid=\"" + std::to_string(first) + "\" pindex=\"" + std::to_string(used++) + "\"" : "";
+    const int first = (int)(v.size() + meshes.size()) + 1; int used = 0; if (!base.empty()) x += "<basematerials id=\"" + std::to_string(first) + "\">" + base + "</basematerials>\n";
+    auto add = [&](const std::string& name, const TriMesh& m) {
+        const std::string color = (size_t)id < colors.size() && !colors[(size_t)id].empty() ? " pid=\"" + std::to_string(first) + "\" pindex=\"" + std::to_string(used++) + "\"" : "";
         x += "<object id=\"" + std::to_string(++id) + "\" type=\"model\" name=\"" + escaped(name) + "\"" + color + "><mesh><vertices>\n";
         for (auto& p : m.pos) { std::snprintf(b, sizeof b, "<vertex x=\"%.9g\" y=\"%.9g\" z=\"%.9g\"/>\n", p.x, p.y, p.z); x += b; }
         x += "</vertices><triangles>\n";
         for (size_t i = 0; i + 2 < m.tri.size(); i += 3) { std::snprintf(b, sizeof b, "<triangle v1=\"%d\" v2=\"%d\" v3=\"%d\"/>\n", m.tri[i], m.tri[i + 1], m.tri[i + 2]); x += b; }
         x += "</triangles></mesh></object>\n"; items += "<item objectid=\"" + std::to_string(id) + "\"/>\n";
-    }
+    };
+    for (auto& [name, s] : v) add(name, weldedMesh(s, defl));
+    for (auto& m : meshes) add(m.name, m.mesh);
     x += "</resources>\n<build>\n" + items + "</build>\n</model>\n";
     const std::string head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     return writeZip({{"[Content_Types].xml", head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>"},
