@@ -27,7 +27,7 @@ Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFAC
 
 | # | Idea | Why it helps | Source | State | Work | Owner |
 |---|---|---|---|---|---|---|
-| 11 | **Pad or pocket up to a face.** | The part stays correct when a size changes. | GK: FreeCAD | UI | M | Core |
+| 11 | **Pad or pocket up to a face.** | The part stays correct when a size changes. | GK: FreeCAD | **In the app** | M | Core |
 | 12 | **History strip.** Show the features in a row. Select one to edit it. Move a marker to see an earlier state. Change the order. | This is the center of parametric work. | [Shapr3D](https://www.shapr3d.com/content-library/shapr3d-history-based-parametric-modeling) | Part: the History panel edits, hides and moves features. There is no marker. | M | Core, VR |
 | 13 | **Offset a sketch curve.** | Walls and clearances | GK | **In the app** | S | VR |
 | 14 | **Hole feature.** Clearance, thread, counterbore and countersink from a table of screw sizes. | Most printed parts have screw holes. | [FreeCAD 1.1](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/Release_notes_1.1.html) | Part: plain, counterbore and countersink. There is no table of screw sizes and no thread. | M | Core |

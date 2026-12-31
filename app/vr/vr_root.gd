@@ -411,7 +411,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for f: Dictionary in state.get("features", []):
 				var i := str(int(f["id"]))
 				var sizes := _feature_sizes(f)
-				var text := ", ".join(sizes.map(func(s: String) -> String: return str(f[s])))
+				var text := ", ".join(sizes.map(func(s: String) -> String: return _size_text(f, s)))
 				var sk: bool = f.get("type") == "sketch"
 				var err := str(f.get("error", "")) != ""
 				var hide: bool = f.get("suppressed", false)
@@ -431,8 +431,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 				return
 			title = str(f.get("name", ""))
 			for s: String in _feature_sizes(f):
-				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": str(f[s]), "w": 0.5}])
+				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
+				if f.get("to_face", false) and o != "through":   # The face gives the direction.
+					continue
 				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.2, "align": 1}]
 			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear"]:
@@ -463,7 +465,14 @@ func _path(f: String) -> String:
 	return ProjectSettings.globalize_path(files_dir.path_join(f))
 
 static func _feature_sizes(f: Dictionary) -> Array:
-	return SIZES.keys().filter(func(k: String) -> bool: return f.has(k) and str(f[k]) != "" and not (k == "length" and f.get("through", false)))
+	return SIZES.keys().filter(func(k: String) -> bool:
+		if k == "length" and f.get("to_face", false):
+			return true
+		return f.has(k) and str(f[k]) != "" and not (k == "length" and f.get("through", false)))
+
+## A pad or a pocket that stops at a face has no length.
+static func _size_text(f: Dictionary, k: String) -> String:
+	return "Up to a face" if k == "length" and f.get("to_face", false) else str(f[k])
 
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):
@@ -493,7 +502,7 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask(SIZES[a], str(_feature(id_)[a]), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": id_, a: e}), "\u00b0" if a == "angle" else "" if a == "count" else "mm")
+			ask(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": id_, a: e}), "\u00b0" if a == "angle" else "" if a == "count" else "mm")
 		"option":
 			var now: bool = _feature(_shown).get(a, false)
 			var cmd := {"cmd": "feature.edit", "feature": _shown, a: not now}

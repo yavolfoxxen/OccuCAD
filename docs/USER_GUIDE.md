@@ -15,7 +15,7 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | Trigger | Set a point, select, or push a key on a panel |
 | B, hold | Open the tool wheel. Move the hand to a tool. Release B. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
-| A, hold | In a sketch: snap |
+| A, hold | In a sketch: snap. In a pad or a pocket: stop at a face |
 | A, push | In the part: continue to the next step |
 | Grip, hold | Slow, accurate pointer |
 | Thumbstick, push in | Type a size, or complete a spline |
@@ -83,6 +83,7 @@ Before the first point, move the thumbstick left or right to change between simi
 | Data | Variables, History, Files, Fit view, Sketch at distance, Edit sketch, Delete, Help |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
+- **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
 - **Hole:** move the thumbstick up or down for plain, counterbore or countersink.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
