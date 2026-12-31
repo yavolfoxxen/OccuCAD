@@ -72,6 +72,7 @@ const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
 var files_dir := "user://parts"
+var _clay_file := ""        # The triangles of the clay that become a solid.
 var importing := 0          # The import feature that the core calculates now.
 var _import_type := ""
 var _fit_next := false      # Show the full part after the next calculation.
@@ -668,9 +669,9 @@ func import_clay(path: String) -> void:
 		return
 	save_needed.emit()
 	var r := exec({"cmd": "import", "path": path})
-	DirAccess.remove_absolute(path)
 	if r.get("ok", false):
 		_import_type = "clay"
+		_clay_file = path   # The worker of the core reads the file later. _import_end() deletes it.
 		importing = int(r["feature"])
 
 func _on_clay_row(k: String, i: int) -> void:
@@ -1550,6 +1551,9 @@ func _read_again(id: int) -> void:
 func _import_end(error: String) -> void:
 	var id := importing
 	importing = 0
+	if _clay_file != "":
+		DirAccess.remove_absolute(_clay_file)
+		_clay_file = ""
 	if error != "":
 		_toast_t = 0.0
 		message("The import did not work", error, [["Remove the import", func() -> void: exec({"cmd": "feature.delete", "feature": id}), Color("20734a")], ["Keep it", func() -> void: table.visible = false]])

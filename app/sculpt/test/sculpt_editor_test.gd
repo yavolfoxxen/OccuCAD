@@ -281,7 +281,15 @@ func with_solids() -> void:
 	check(clay_volume() < half and clay_volume() > half * 0.8, "the solid cuts the clay: %f" % (clay_volume() / half))
 	# A solid from the clay
 	ui.action("clay_to_solid")
+	for i in 600:
+		if ui.importing != 0:
+			break
+		await process_frame
+		frames()
+	var clay_file: String = ui._clay_file
+	check(ui.part.bodies.size() == 2 or clay_file != "" and FileAccess.file_exists(clay_file), "the file stays until the core reads it")
 	await wait_for(func() -> bool: return ui.part.bodies.size() == 2 and ui.importing == 0, "the clay is a solid: " + ui._toast)
+	check(clay_file != "" and not FileAccess.file_exists(clay_file), "then the app deletes the file")
 	check(not ui.clay.active and clays()[0]["hidden"], "the sculpture is hidden after that")
 	near(volume(), 72000.0 + half * 0.93, 0.05, "volume of the two solids")
 	ui.action("undo")
