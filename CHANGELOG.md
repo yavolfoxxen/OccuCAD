@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: a shell can open the bottom of a pocket. Before, that face stayed closed, and sometimes the app said that the wall is too thick.
 - Correction: a fillet or a chamfer that is too large shows an error. Before, the solid could cut itself without an error, and some fillets stopped the app.
 - Correction: a sweep shows an error if its path turns too tightly for the shape. Before, the solid cut itself without an error.
 
