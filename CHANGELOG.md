@@ -25,6 +25,7 @@ The newest version is first. No version has had a test in a headset.
 - "Print side": select the face that goes on the 3D printer. STL, 3MF and OBJ files have this face at the bottom. The model does not move.
 - Export of a flat face as DXF, with its outline and its holes. A sketch is not necessary.
 - The import list shows your saved parts. A saved part comes in as one feature. "Read again" reads the file of an import again.
+- Correction: after some commands in quick sequence, the selection could go away, and the app made the triangles of all solids again.
 - Files without a cable: "Copy to Download" puts an export or a saved part in the folder Download of the headset. "From Download" in the import list brings a file into the app. This needs a test in a headset.
 - The Export table can put the selected face at the bottom for a printer. After "Pad" on the hand panel, you can push the thumbstick in to type the length immediately. The text of a new tool replaces the last message.
 - An older app cannot open a part that has a copied solid or copies that are a new solid.
