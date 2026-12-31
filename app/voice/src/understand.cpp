@@ -40,7 +40,7 @@ bool newVariable(const std::string& free, const std::vector<std::string>& vars, 
 bool isAction(const std::string& id) {
     static const std::vector<std::string> v = {
         "undo", "redo", "ok", "cancel", "save", "files", "delete", "help", "history", "variables", "select", "sketch.close",
-        "finish_sketch", "view.lock", "view.unlock", "lock_view", "unlock_view", "fit_view", "auto_snap"};
+        "finish_sketch", "view.lock", "view.unlock", "lock_view", "unlock_view", "fit_view", "auto_snap", "solid_snap"};
     return std::find(v.begin(), v.end(), id) != v.end();
 }
 Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& vars, const Commands& commands) {

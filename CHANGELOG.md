@@ -8,6 +8,10 @@ The newest version is first. No version has had a test in a headset.
 - "Set as front" turns a scan, so that a surface is parallel to a main plane. "Set as zero" puts a hole, a pin or the selection at X = 0 and Y = 0.
 - "Fit to scan" in a sketch finds a line, a circle or an arc in the points of the scan, and proposes a round size.
 - The wheel for scans: the tools that move a scan are now in the group "Scan". "Compare with part" and "Color range" are in the group "Measure".
+- The text after Undo and Redo tells what changed, for example "Undo: Fillet 2" or "Undo: width = 40".
+- The snap in a sketch also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. "Solid snap" on the hand panel turns it off.
+- Pull a line to move it. If more than one element is selected, all of them move. A pulled point snaps to points and lines, and connects when you release it. One undo removes the movement and the constraint. The edge of an arc changes its radius.
+- Tangent arc: in a chain of lines, move the thumbstick left or right. The next part is an arc that is tangent to the last line or arc, and the core adds the tangent constraint. After the arc, the chain continues with a line.
 - A new solid snaps to corners, to the middle of an edge, and to the centre of a face or of a round edge. The table shows its position X, Y and Z, and accepts variables.
 - "Move solid" moves and turns a full solid: select a point and its new position, or type the values. It is a step in the history. An older app cannot open a part with this step.
 - Round pattern and Line pattern accept an edge or a round face as the axis. Mirror accepts a flat face. The copies follow the edge or the face when a size changes.
