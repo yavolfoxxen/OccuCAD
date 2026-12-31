@@ -8,7 +8,7 @@ const PPM := 2000.0   # Texture points for each metre. This agrees with the Ques
 
 signal pressed(id: String)
 
-## Each item: {id, rect: Rect2, text, and optionally icon, size, col, bg, align (0 left, 1 centre), off: bool, on: bool}
+## Each item: {id, rect: Rect2, text, and optionally icon, size, col, bg, align (0 left, 1 centre), off: bool, on: bool, mark: bool (a bright frame)}
 var items: Array[Dictionary] = []
 var size_px := Vector2(600, 400)
 var hover := -1
@@ -110,6 +110,8 @@ func _paint(c: Control) -> void:
 			bg = U.C_ACCENT
 		if bg.a > 0.0:
 			_box(c, r, bg * Color(1, 1, 1, 0.4 if off else 1.0), 12)
+		if it.get("mark", false):
+			_box(c, r, Color.TRANSPARENT, 12, U.C_ACCENT)
 		var col: Color = Color("10151d") if i == hover else it.get("col", U.C_TEXT)
 		if off:
 			col.a = 0.35
@@ -126,10 +128,13 @@ func _paint(c: Control) -> void:
 		elif text != "":
 			put(c, r, text, fs, col, it.get("align", 1))
 
-func _box(c: Control, r: Rect2, col: Color, radius: int) -> void:
+func _box(c: Control, r: Rect2, col: Color, radius: int, frame := Color.TRANSPARENT) -> void:
 	var s := StyleBoxFlat.new()
 	s.bg_color = col
 	s.set_corner_radius_all(radius)
+	if frame.a > 0.0:
+		s.border_color = frame
+		s.set_border_width_all(5)
 	c.draw_style_box(s, r)
 
 ## Text in a box. The text becomes smaller if it is too wide.

@@ -12,6 +12,8 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: a red ring shows each open end. "Connect ends" on the hand panel connects the ends that are almost at the same position. A message gives the number of open ends when you complete the sketch.
 - Correction: Trim does not give a script error when it removes a full line.
 - Select an item that is behind other items: move the thumbstick left or right in the part.
+- "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
+- Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
 
 ## 0.4.0 (2026-12-31)
 
