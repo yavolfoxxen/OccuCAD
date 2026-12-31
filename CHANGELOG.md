@@ -11,7 +11,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
 - The areas of a very complex sketch need approximately 3 seconds, not 10 seconds on a PC.
 - Correction: the app reads an STL, 3MF, OBJ or PLY file if two parts of the solid touch along one edge, or if the file has triangles without an area. Before, it told you to repair the file on a PC.
-- Correction: some solids made an STL, 3MF or OBJ file with an open edge, or an IGES file that no program could read.
+- Correction: some solids made an STL, 3MF or OBJ file with an open edge, or an IGES file that the app could not read again.
 - Correction: "Measure" showed a volume that was too small for the shell of a very thin ellipse.
 - In a very large sketch, a pull or a constraint that is not possible does not stop the app for some seconds. The slowest command of the random test needs 1.3 seconds, not 3.7 seconds on a PC.
 - "Solids" on the wheel "Combine" shows a list of all solids. You can hide a solid, show only one solid, and change the name and the color. A hidden solid does not stop the pointer. 3MF, GLB and STEP files keep the colors.
