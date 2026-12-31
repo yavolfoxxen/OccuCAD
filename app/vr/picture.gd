@@ -10,16 +10,17 @@ func _init() -> void:
 	transparent_bg = true
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 
-## meshes: the meshes of the solids. path: a PNG file. done: a function that starts when the file is ready.
-func take(meshes: Array, path: String, done: Callable) -> void:
+## meshes: the meshes of the solids. colors: a color for each mesh. path: a PNG file. done: a function that starts when the file is ready.
+func take(meshes: Array, colors: Array, path: String, done: Callable) -> void:
 	for c in get_children():
 		c.queue_free()
 	var box := AABB()
-	for m: Mesh in meshes:
+	for j in meshes.size():
+		var m: Mesh = meshes[j]
 		var n := MeshInstance3D.new()
 		n.mesh = m
 		var k := StandardMaterial3D.new()
-		k.albedo_color = Color("9fb4c8")
+		k.albedo_color = colors[j]
 		n.material_override = k
 		add_child(n)
 		box = m.get_aabb() if box.size == Vector3.ZERO else box.merge(m.get_aabb())

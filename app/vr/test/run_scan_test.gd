@@ -383,7 +383,7 @@ func compare() -> void:
 	ui.action("scan_close")
 	frames(3)
 	check(not ui.scan.active and ui.scan.colored() and ui.scan.node.visible and ui.scan.state["compared"], "the colors stay with the part")
-	check(ui.part._mat.albedo_color.a < 0.5 and ui.scan._marks[1]["label"].visible and ui._phrases().has("largest difference"), "the points in the solid and the marks are visible")
+	check(ui.part._mats[ui.part.SOLID_COLOR].albedo_color.a < 0.5 and ui.scan._marks[1]["label"].visible and ui._phrases().has("largest difference"), "the points in the solid and the marks are visible")
 	await shot("scan_follow")
 	var body: Dictionary = ui.part.bodies.values()[0]
 	var moved := BoxMesh.new()
