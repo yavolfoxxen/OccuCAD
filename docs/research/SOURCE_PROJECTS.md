@@ -76,6 +76,7 @@ Our license, LGPL-2.1-or-later, permits commercial use. We cannot make sure that
 | [CadQuery](https://github.com/CadQuery/cadquery), [build123d](https://github.com/gumyr/build123d) | Apache-2.0 | Examples of correct OpenCASCADE calls |
 | [Manifold](https://github.com/elalish/manifold) | Apache-2.0 | Fast booleans on triangles, for previews. Godot contains a copy. |
 | [Clipper2](https://github.com/AngusJohnson/Clipper2) | BSL-1.0 | Offset of 2D shapes |
+| [nanoflann](https://github.com/jlblancoc/nanoflann), [tinyply](https://github.com/ddiakopoulos/tinyply), [laz-perf](https://github.com/hobuinc/laz-perf) | BSD-2-Clause; public domain or BSD-2-Clause; Apache-2.0 | Point clouds. See [POINT_CLOUDS.md](POINT_CLOUDS.md) for these and other libraries. |
 | [Tabler Icons](https://github.com/tabler/tabler-icons) | MIT | Icons for the wheels |
 | [Material Icons](https://github.com/google/material-design-icons) | Apache-2.0 | Icons for the wheels |
 
@@ -89,6 +90,8 @@ FreeCAD icons do not all have the same license. Many are LGPL, and some are CC-B
 | [Dune 3D](https://github.com/dune3d/dune3d) | GPL-3.0 | Same reason |
 | [CAD Sketcher](https://github.com/hlorus/CAD_Sketcher) | GPL-3.0 | Same reason |
 | [OpenSCAD](https://github.com/openscad/openscad) | GPL, with a CGAL exception | Same reason |
+| CloudCompare, MeshLab, VCGlib | GPL | Same reason |
+| Efficient RANSAC (original code of Schnabel and Wahl) | Research use only | This is not a FOSS license. |
 | Onshape, Fusion, Inventor, SolidWorks, Shapr3D, Plasticity, Rhino, Gravity Sketch, Tinkercad | Not FOSS | We cannot use the code, icons, sounds or text. |
 | TinkerXR, VR-CAD research papers | Papers | Ideas only |
 
