@@ -25,6 +25,14 @@ func exec(c: Dictionary) -> Dictionary:
 			if f["type"] == "pad":
 				made = f["id"]
 		return {"ok": true, "length": 60.0, "area": 2400.0, "radius": 0.0, "feature": made}
+	if k == "face.handle":
+		return {"ok": false, "error": "No size controls this face"}
+	if k == "face_features":
+		var by := 0
+		for f: Dictionary in doc["features"]:
+			if f["type"] == "pad":
+				by = f["id"]
+		return {"ok": true, "features": [by, by, by, by, by, by]}
 	if k == "feature.handle":
 		for f: Dictionary in doc["features"]:
 			if f["id"] == c["feature"] and f["type"] == "pad" and f.has("length"):
@@ -172,6 +180,8 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 				doc["variables"].append({"name": str(c["path"]).get_file().get_basename(), "expr": "1", "value": 1.0})
 		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.suppress", "save", "export_stl", "export_step", "export_3mf":
 			return {"ok": true, "ids": []}
+		"history.marker":
+			doc["marker"] = c["feature"]
 		"feature.add":
 			var f := c.duplicate(true)
 			f.erase("cmd")
@@ -269,7 +279,7 @@ func get_state() -> Dictionary:
 				"points": _points(q).map(func(p: Array) -> Dictionary: return {"pos": p[0], "p": [p[1].x, p[1].y]})})
 		s[str(i)] = {"origin": sk["origin"], "xdir": sk["xdir"], "normal": sk["normal"], "dof": 3, "closed": geos.size() > 0, "conflicts": [], "redundant": [], "geos": geos, "constraints": sk["cons"].duplicate(true)}
 	return {"can_undo": not undo_.is_empty(), "can_redo": not redo_.is_empty(), "active_sketch": doc["active"], "variables": doc["variables"].duplicate(true),
-		"features": doc["features"].duplicate(true), "bodies": doc["bodies"].keys(), "sketches": s}
+		"marker": doc.get("marker", 0), "features": doc["features"].duplicate(true), "bodies": doc["bodies"].keys(), "sketches": s}
 
 func _snap(c: Dictionary) -> Array:
 	var out := []
@@ -327,6 +337,15 @@ func pick_edge(b: int, p: Vector3, r: float) -> int:
 		if Geometry3D.get_closest_point_to_segment(p, l[0], l[1]).distance_to(p) < r:
 			return e
 	return 0
+
+func pick_ray(b: int, from: Vector3, dir: Vector3) -> Dictionary:
+	var m := body_mesh(b)
+	var h := m.generate_triangle_mesh().intersect_ray(from, dir)
+	if h.is_empty():
+		return {}
+	var f := m.get_faces()
+	var i: int = h["face_index"] * 3
+	return {"position": h["position"], "normal": (f[i + 2] - f[i]).cross(f[i + 1] - f[i]).normalized(), "triangle": h["face_index"], "face": pick_face(b, h["face_index"])}
 
 func pick_edge_ray(b: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary:
 	var out := {"edge": 0, "point": Vector3.ZERO, "angle": angle}

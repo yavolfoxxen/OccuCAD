@@ -9,10 +9,11 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an inclined sketch plane, a copied corner, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
+| `marker` | The last visible feature. This key is not in the file if all features are visible. An old app does not read it, and shows the full part. |
 
 ## Feature
 
@@ -30,12 +31,17 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key in `p` | Contents |
 |---|---|
 | `edge_sigs` | The edges of a fillet or a chamfer. See "Faces and edges" below. |
-| `face_sigs` | The open faces of a shell |
+| `face_sigs` | The open faces of a shell, or the faces of a draft or a thread |
+| `neutral_sig` | The face that does not change in a draft |
 | `face_sig`, `face_body` | The face of a sketch, and its body |
 | `auto_body` | `true`: the core selects the solid (`body`). See [INTERFACE.md](INTERFACE.md#feature-commands). A file from version 0.3.0 or before does not have it. Then the core uses the last solid. |
 | `now` | The newest data of the faces and edges above, with the same keys, and the `body` that the core selected. If you make a file, do not write it. |
 | `to_sig`, `to_body` | A pad or a pocket stops at this face. `to_body` is the body of the face. |
 | `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |
+| `points` | A sketch plane through three fixed points |
+| `corners`, `corner_body` | A sketch plane through three corners of this body |
+| `edge_sig`, `edge_body` | A sketch plane that turns around this edge |
+| `start` | The first position of such a plane, in the format of `frame`. The app shows it until the solids are ready. |
 | `cap`, `cap_end` | The sketch is on an end of the pad `cap`. `cap_end` is `true` for the end in the direction of the normal. |
 
 ### Faces and edges
@@ -68,6 +74,8 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `ts`, `te` | Only for a spline, optional: the derivative `[x, y]` at the start and at the end. Without it, the points give the direction. |
 | `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
 | `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs` |
+| `xk` | Only for a copied model edge after a trim: 1 if the start is free, 2 if the end is free, 3 for the two ends. For a line, `p` then has the two ends of the full edge. |
+| `xb`, `xc` | Only for a copied corner: the body, and the corner. A corner is `{"a": edge, "b": edge, "p": [x, y, z]}`: two edges that end there, and the last position. |
 
 | `t` | Type | `v` |
 |---|---|---|
@@ -98,6 +106,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | 5 | `perpendicular` | 13 | `diameter` |
 | 6 | `tangent` | 14 | `angle` |
 | 7 | `equal` | 15 | `lock` |
+| 16 | `rotated`. `v` is the angle of the copy in degrees. | | |
 
 ## Rules for changes
 

@@ -50,6 +50,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `body_edges(body: int) -> ArrayMesh` | Surface 0 has lines (`PRIMITIVE_LINES`). |
 | `pick_face(body: int, triangle: int) -> int` | Changes a triangle number to a face number. Gives 0 if there is no face. |
 | `pick_edge(body: int, point: Vector3, radius: float) -> int` | Gives the nearest edge number, or 0. |
+| `pick_ray(body: int, from: Vector3, dir: Vector3) -> Dictionary` | Finds the nearest triangle of a solid on a ray. Gives an empty dictionary if there is none. If not, it gives `position`, `normal` (it points out of the solid), `triangle` and `face`. Use this, and do not make a `TriangleMesh` from `body_mesh`: that stops the picture for some frames. |
 | `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
 | `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
@@ -82,6 +83,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
+| `face_features` | `body` | `features`: for each face of the body, the feature that made it, or 0. The first number is for face 1. Use this for many faces. It is much faster than `face_info` for each face. |
 | `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
 
@@ -89,21 +91,21 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 
 | `cmd` | Fields | Result |
 |---|---|---|
-| `sketch.begin` | `plane` ("XY", "XZ", "YZ") and `offset` (expr, optional), or `body` and `face` | `sketch` |
+| `sketch.begin` | `plane` ("XY", "XZ", "YZ") and `offset` (expr, optional), or `body` and `face`. For an inclined plane, see "Sketch planes" below. | `sketch` |
 | `sketch.open` | `sketch` | |
 | `sketch.close` | | |
 | `sketch.add` | `kind`, `points`, `refs` (optional, one Ref or null for each point), `radius`, `sides`, `construction` | `ids` |
 | `sketch.delete` | `ids` | |
 | `sketch.construction` | `ids`, `on` | |
-| `sketch.trim` | `geo`, `point` | |
-| `sketch.fillet` | `a`, `b` (line ids), `radius` | `ids` |
-| `sketch.mirror` | `ids`, `axis` (Ref) | `ids` |
-| `sketch.polar` | `ids`, `center` (`[x, y]`), `count`, `angle` (360 if you do not give it) | `ids` |
-| `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids` |
-| `sketch.project` | `body`, `edges`, `solid` (optional) | `ids`. Copies model edges into the sketch. They are locked. They follow later changes of the model. |
+| `sketch.trim` | `geo`, `point` | A circle becomes an arc with the same id. If the curve has copies (mirror, round pattern), the full curve stays as a guide line. |
+| `sketch.fillet` | `a`, `b` (line ids), `radius` (expr) | `ids`. The arc gets a `radius` constraint. A guide point at the old corner keeps the constraints and the dimensions. |
+| `sketch.mirror` | `ids`, `axis` (Ref) | `ids`. A point on the mirror line is connected to its copy. A curve that is its own copy gives no new curve. |
+| `sketch.polar` | `ids`, `center` (`[x, y]`), `count`, `angle` (360 if you do not give it) | `ids`. Each copy follows its initial curve with one `rotated` constraint. If there is no point at the center, the core adds a locked guide point. |
+| `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids`. Each copy gets the distance as a dimension, if the dimension is not redundant. |
+| `sketch.project` | `body`, `edges` or `corners` (or both), `solid` (optional) | `ids`. Copies model edges and corners into the sketch. `corners` is an Array of `[x, y, z]`. The core uses the corner of the body that is nearest to each point. A corner becomes a point. They are locked. They follow later changes of the model. The edge must be in the solid before the sketch in the history. If not, the command gives an error. |
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
-| `sketch.set_value` | `constraint`, `expr` | |
+| `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
 | `sketch.unconstrain` | `constraint` | |
 | `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
 | `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
@@ -127,7 +129,7 @@ Kinds for `sketch.add` and the points that they use:
 
 Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular).
 
-Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`.
+Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`, `rotated`. A `distance` can also have two circles or arcs with a common center (position 0): it is the difference of the radii. `rotated` connects a copy of a round pattern to its initial curve: `a` is the curve, `b` the copy, `c` the center and `value` the angle. Only `sketch.polar` makes it.
 
 A spline accepts `tangent` only at its start or end (positions 1 and 2). The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
 
@@ -135,25 +137,39 @@ An ellipse has three points: 1 is the end of the first axis, 2 is the end of the
 
 Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quadrant, 16 intersection, 32 tangent, 64 perpendicular, 128 on curve, 256 grid.
 
+### Sketch planes
+
+`sketch.begin` can also make these planes. `offset` operates with all of them.
+
+- **Around an axis:** `plane`, `angle` (expr) and `axis` ("X" or "Y", an axis of the plane).
+- **Around an edge:** `body`, `edge`, `angle`, and `face` or `plane`. The edge must be straight and parallel to the face or the plane. The new plane goes through the edge. A positive angle lifts the plane from the material of the face.
+- **Through three points:** `points`, an Array of three `[x, y, z]`. The first point is the origin. The second point gives the X direction. With `body`, the core uses the nearest corner of the body for each point, and the plane follows the solid.
+
+`feature.edit` changes `angle`, `axis` and `offset`.
+
 ### Feature commands
 
 | `cmd` | Fields | Result |
 |---|---|---|
 | `feature.add` | `type` and the fields below | `feature` |
-| `feature.edit` | `feature` and the fields to change | It cannot change `edges`. Delete the feature and add it again. |
+| `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
+| `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
 | `feature.handle` | `feature` | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length` or `radius`). It gives the arrow that changes a pad, a pocket, a fillet or a chamfer. A symmetric pad extends half of `value` in each direction. Other features give an error, also a feature with `through` or `to_face`. |
+| `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
+| `face.handle` | `body`, `face` | The arrow that pulls a face. See "Pull a face". |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
 | `feature.suppress` | `feature`, `on` | |
-| `feature.move` | `feature`, `before` (feature id, or 0 for the end) | Changes the position in the history. |
+| `feature.move` | `feature`, `before` (feature id, or 0 for the end) | Changes the position in the history. A sketch must stay after the solids of its copied model edges. |
 
 | `type` | Fields |
 |---|---|
 | `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see below). |
 | `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed` |
-| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. One hole at each point or circle center of the sketch. The core ignores construction circles. |
+| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. |
 | `sweep` | `sketch`, `path` (a second sketch). There is an error if the path turns too tightly for the shape. |
 | `loft` | `sketch`, `sketch2` |
+| `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
 | `box` | `plane`, `x`, `y`, `z`, `at` |
 | `cylinder` | `plane`, `radius`, `height`, `at` |
 | `sphere` | `radius`, `at` |
@@ -162,14 +178,27 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers), `radius` |
 | `shell` | `body`, `faces`, `thickness` |
+| `thread` | `body`, `faces` (cylinders or round holes), `pitch`, `length` (optional), `left`, `reversed`. See "Threads". |
+| `draft` | `body`, `faces`, `angle` (0.01 to 60, or negative), `neutral_face` (a flat face number, or 0). It tilts flat faces, cylinders and cones. The section at the neutral face stays the same. With 0, this is the bottom of the solid. A positive angle makes the solid narrower away from the neutral face. |
 | `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane) |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), `count`, `angle` |
 | `linear` | `source`, `axis`, `count`, `step` |
+| `path_pattern` | `source`, `path` (a sketch), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
 
 All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
+
+**Change the edges of a feature.** `feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell, draft, thread). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
+
+**Pull a face.** `face.handle` finds the size that moves a flat face, a cylinder or a sphere. The result has `feature`, `origin`, `direction` (a unit vector), `value` (the present size), `expr` (its text), `scale`, `edit` and `field`. If the user pulls the face by `d` mm in `direction`, the new size is `value + scale * d`. To change it, send `edit` with the new size in `field`. Add `"live": true` during the movement. The size can be a field of the feature, a dimension in its sketch, or a variable. If `expr` contains a formula, the new size replaces it, so ask the user first. If no size moves the face, the command gives an error with the reason.
+
+**The marker in the history.** The core calculates only the features up to the marker. `feature.add` and `sketch.begin` put the new feature at the marker, and the marker moves behind it. A new feature can use only features before the marker. An export contains only the visible part, because the file must agree with what the user sees. Save keeps all features and the marker. The marker is an undo step. If the user puts the marker on the last feature, it becomes 0. If the open sketch is after the marker, the core closes it. If you delete the feature of the marker, the marker moves to the feature before it.
+
+**Threads.** A thread has the ISO shape with 60 degrees. On a cylinder, the radius of the cylinder is the outer radius of the thread. In a hole, the radius of the hole is the inner radius of the thread. Thus an M8 bolt has a cylinder of 8 mm, and its nut has a hole of 6.65 mm. Without `length`, the thread uses the full face. To remove `length`, send an empty text. The thread starts at the open end. If the two ends are open, it starts at the upper end. `reversed` starts at the other end. The thread stops before a head or the bottom of a hole. Each 10 turns need approximately 0.6 s on a PC, and more on the headset.
+
+**Pattern along a path.** The source is the first copy, and `count` includes it. The path starts at the end that is nearest to the source. If the path is closed, it starts at the nearest point. `reversed` uses the other end or the other direction. Without `step`, the copies divide the full path. To remove `step`, send an empty text. If the path is too short for `count` and `step`, the feature shows an error. The copies turn with the path. With `keep_direction`, they do not turn.
 
 **The solid that changes.** For a feature with a sketch, `body` is optional. If you do not give it, the core selects the solid:
 
@@ -190,6 +219,8 @@ A cut that removes no material shows an error.
 {
   "can_undo": bool, "can_redo": bool,
   "active_sketch": int,                      # 0 if no sketch is open
+  "marker": int,                             # the last visible feature, or 0 if all features are visible
+  "show_before": int,                        # the feature of `feature.show_before`, or 0
   "variables": [{"name", "expr", "value"}],
   "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],
                                              # A fillet or a chamfer has "edge_count", not "edges".

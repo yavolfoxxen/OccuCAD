@@ -1,0 +1,5 @@
+cloud/
+addons/
+android/
+.godot/
+*.uid

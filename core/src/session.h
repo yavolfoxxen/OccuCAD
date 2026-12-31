@@ -26,6 +26,10 @@ struct Document {
     std::vector<Variable> vars;
     std::vector<Feature> features;
     int nextId = 1;
+    int marker = 0;               // The last visible feature. 0: all features are visible.
+    size_t visible() const;       // The number of visible features
+    void show(size_t n);          // Puts the marker after n features
+    void insert(const Feature& f);   // Puts a new feature at the marker
     Feature* find(int id);
     const Feature* find(int id) const;
 };
@@ -38,6 +42,7 @@ struct Result {
     // Sketches that moved because a projected edge moved: the old sketch and the new sketch.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
     std::vector<std::pair<int, std::map<int, TopoDS_Shape>>> steps;   // The bodies after each feature
+    size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;
     uint64_t serial = 0;
     int cached = 0;                        // number of features that the evaluator did not calculate again
@@ -45,7 +50,9 @@ struct Result {
 // Calculates the solids. It keeps the result of each step and starts at the first changed step.
 class Evaluator {
 public:
-    Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0);
+    Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0, int view = 0);   // view: show the bodies before this feature
+    // Calculates one feature again with other sizes. It gives the solids after the feature. Not for a feature that repeats another feature.
+    static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes);
 private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; };
     struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::string error; json now = json::object(); };
@@ -53,6 +60,13 @@ private:
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     void apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
 };
+// The data of one sketch for the display. Session::state fills it.
+struct SketchShown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; int dof = -1; std::vector<int> conflicts, redundant, free; };
+json sketchHead(const SketchShown& s);                    // The data of a sketch in state(), without "geos" and "constraints".
+json geoState(const Geometry& g, bool free);              // One item of "geos".
+json conState(const Constraint& c);                       // One item of "constraints".
+bool sameGeo(const Geometry& a, const Geometry& b);       // True if geoState gives the same data for the two.
+bool sameCon(const Constraint& a, const Constraint& b);   // True if conState gives the same data for the two.
 class Session {
 public:
     Session();
@@ -60,7 +74,8 @@ public:
     json exec(const json& cmd);            // Does not throw.
     // The document for the interface. If "sketches" is not null, the function puts the sketches there and not in the result.
     // It gives the same pointer again if a sketch did not change.
-    json state(std::map<int, std::shared_ptr<const json>>* sketches = nullptr);
+    // With "sketches", the result has no data in "sketches". The caller gets the sketches, and makes data only for the parts that changed.
+    json state(std::map<int, SketchShown>* sketches = nullptr);
     std::shared_ptr<const Result> result();      // The newest finished result.
     std::shared_ptr<const Result> wait();        // Waits for the calculation. For tests and export.
     int pickFace(int body, int triangle);
@@ -70,15 +85,17 @@ public:
     // Finds the edge that is nearest to a ray. "angle" is the largest distance, divided by the distance from the start of the ray.
     struct RayHit { int edge = 0; Vec3 p; double angle = 0; };
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
+    MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
     struct Undo { Document doc; int active; std::string liveKey; };
     Document doc_;
     int active_ = 0;                       // The open sketch.
+    int view_ = 0;                         // The result shows the solids before this feature. 0: the full model.
     std::vector<Undo> undo_, redo_;
     std::string liveKey_;
     // Results for one version of a sketch. A sketch does not change after it is made, so its pointer tells the version.
     struct Solved { std::shared_ptr<const Sketch> sketch; SolveResult r; };
-    struct Shown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; std::shared_ptr<const json> out; std::shared_ptr<const Sketch> tested; };
+    struct Shown { std::shared_ptr<const Sketch> tested; bool closed = false; };   // The sketch that had the test for a closed shape, and its result.
     std::map<int, Solved> solve_;
     std::map<int, Shown> shown_;
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
@@ -88,7 +105,7 @@ private:
     std::thread worker_;
     std::mutex m_;
     std::condition_variable cv_, done_;
-    std::optional<Document> job_;
+    std::optional<std::pair<Document, int>> job_;
     std::atomic<uint64_t> newest_{0};
     bool stop_ = false;
     std::shared_ptr<const Result> result_ = std::make_shared<Result>();
@@ -101,6 +118,9 @@ private:
     json featureCmd(const std::string& op, const json& c);
     void resolveSketches();
     void checkFeature(const Feature& f);
+    json inputs(int feature);
+    json faceHandle(int body, int face);
+    bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars();
 };
 json documentToJson(const Document& d);

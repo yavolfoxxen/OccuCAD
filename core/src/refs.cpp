@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Finds a face or an edge again after the model changed. docs/DESIGN.md explains the method.
 #include "kernel.h"
+#include <algorithm>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
+#include <BOPTools_AlgoTools3D.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <IntTools_Context.hxx>
 #include <BRepGProp.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom2d_Curve.hxx>
@@ -18,6 +25,7 @@
 #include <TopoDS.hxx>
 #include <cmath>
 #include <map>
+#include <memory>
 namespace vrcad {
 namespace {
 constexpr double kNear = 1e-4;
@@ -100,12 +108,18 @@ int find(const Body& b, const EdgeSig& e) {
     }
     return byNumber ? e.index : geo ? geo : place;
 }
+// The last body of this thread, for faces and for edges. Many calls for one body then read its faces and edges only one time.
+const Body& bodyOf(const TopoDS_Shape& s, bool face) {
+    thread_local std::unique_ptr<Body> kept[2]; thread_local TopoDS_Shape of[2];
+    if (!kept[face] || !of[face].IsEqual(s)) { kept[face].reset(); kept[face] = std::make_unique<Body>(s, face); of[face] = s; }
+    return *kept[face];
+}
 }
 EdgeSig edgeSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, false)[0]; }
 EdgeSig faceSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, true)[0]; }
 bool findItems(const TopoDS_Shape& s, std::vector<EdgeSig>& e, bool face) {
     try {
-        Body b(s, face); std::vector<EdgeSig> r;
+        const Body& b = bodyOf(s, face); std::vector<EdgeSig> r;
         for (auto& k : e) { int i = find(b, k); if (!i) return false; r.push_back(b.at(i)); }
         e = r; return true;
     } catch (const Standard_Failure&) { return false; }
@@ -114,7 +128,7 @@ int findEdge(const TopoDS_Shape& s, const EdgeSig& e) { std::vector<EdgeSig> v{e
 int findFace(const TopoDS_Shape& s, const EdgeSig& e) { std::vector<EdgeSig> v{e}; return findItems(s, v, true) ? v[0].index : 0; }
 std::vector<EdgeSig> itemSigs(const TopoDS_Shape& s, const std::vector<int>& items, bool face) {
     try {
-        Body b(s, face); std::vector<EdgeSig> r;
+        const Body& b = bodyOf(s, face); std::vector<EdgeSig> r;
         for (int i : items) { if (i < 1 || i > b.count() || b.skip(i)) throw KernelError{face ? "The face does not exist" : "The edge does not exist"}; r.push_back(b.at(i)); }
         return r;
     } catch (const Standard_Failure&) { throw KernelError{"The app cannot use this item"}; }
@@ -126,6 +140,75 @@ bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i) {
         EdgeSig e = b.at(n); for (int k = 1; k <= a.count(); ++k) if (!a.skip(k) && sameGeometry(a.at(k), e)) return true;
     } catch (const Standard_Failure&) {}
     return false;
+}
+// The ends of an edge. A closed edge, for example a circle, has no ends. The seam of a cylinder is not an edge that the user sees.
+static std::vector<TopoDS_Vertex> ends(const TopoDS_Shape& s, const TopoDS_Edge& e) {
+    if (BRep_Tool::Degenerated(e)) return {};
+    for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) if (BRep_Tool::IsClosed(e, TopoDS::Face(f.Current()))) return {};
+    TopoDS_Vertex a, b; TopExp::Vertices(e, a, b); if (a.IsNull() || b.IsNull() || a.IsSame(b)) return {};
+    return {a, b};
+}
+int edgeBelow(const TopoDS_Shape& s, const TopoDS_Shape& later, int edge) {
+    try {
+        Body a(s, false), b(later, false); if (edge < 1 || edge > b.count()) throw KernelError{"The edge does not exist"};
+        if (int i = a.edges.FindIndex(b.edges(edge))) return i;
+        const EdgeSig e = b.at(edge); const TopoDS_Shape middle = BRepBuilderAPI_MakeVertex(gp_Pnt(e.mid.x, e.mid.y, e.mid.z));
+        for (int i = 1; i <= a.count(); ++i) if (!a.skip(i)) {
+            const EdgeSig k = a.at(i); if (k.kind != e.kind || (k.kind != Curve && !sameGeometry(k, e))) continue;
+            BRepExtrema_DistShapeShape d(middle, a.edges(i)); if (d.IsDone() && d.NbSolution() && d.Value() < 1e-5) return i;
+        }
+    } catch (const Standard_Failure&) {}
+    return 0;
+}
+bool overProfile(const TopoDS_Shape& s, int face, const TopoDS_Shape& profile, const gp_Vec& move) {
+    try {
+        Body b(s, true); if (face < 1 || face > b.count()) return false;
+        gp_Pnt p; gp_Pnt2d q; if (BOPTools_AlgoTools3D::PointInFace(TopoDS::Face(b.faces(face)), p, q, new IntTools_Context) != 0) return false;
+        BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(p.Translated(-move)).Shape(), profile); return d.IsDone() && d.NbSolution() && d.Value() < 1e-5;
+    } catch (const Standard_Failure&) { return false; }
+}
+Corner cornerNear(const TopoDS_Shape& s, Vec3 p) {
+    try {
+        TopTools_IndexedMapOfShape edges; TopExp::MapShapes(s, TopAbs_EDGE, edges);
+        TopTools_IndexedDataMapOfShapeListOfShape m; TopExp::MapShapesAndAncestors(s, TopAbs_VERTEX, TopAbs_EDGE, m);
+        std::vector<std::pair<double, int>> near; for (int i = 1; i <= m.Extent(); ++i) near.push_back({len(sub(v3(BRep_Tool::Pnt(TopoDS::Vertex(m.FindKey(i))).XYZ()), p)), i});
+        std::sort(near.begin(), near.end());
+        for (auto& [d, i] : near) {
+            std::vector<int> n;
+            for (TopTools_ListOfShape l = m(i); !l.IsEmpty(); l.RemoveFirst()) if (!ends(s, TopoDS::Edge(l.First())).empty()) if (int k = edges.FindIndex(l.First()); std::find(n.begin(), n.end(), k) == n.end()) n.push_back(k);
+            if (n.size() < 2) continue;
+            std::sort(n.begin(), n.end()); auto e = itemSigs(s, {n[0], n[1]}, false);
+            return {e[0], e[1], v3(BRep_Tool::Pnt(TopoDS::Vertex(m.FindKey(i))).XYZ())};
+        }
+    } catch (const Standard_Failure&) {}
+    throw KernelError{"This solid has no corner"};
+}
+bool findCorner(const TopoDS_Shape& s, Corner& c) {
+    std::vector<EdgeSig> e{c.a, c.b}; if (!findItems(s, e, false)) return false;
+    try {
+        TopTools_IndexedMapOfShape edges; TopExp::MapShapes(s, TopAbs_EDGE, edges);
+        double low = 1e300; Vec3 at;   // Two edges can have two common ends, for example a half circle and its line.
+        for (auto& u : ends(s, TopoDS::Edge(edges(e[0].index)))) for (auto& w : ends(s, TopoDS::Edge(edges(e[1].index)))) if (u.IsSame(w)) { Vec3 q = v3(BRep_Tool::Pnt(u).XYZ()); if (double d = len(sub(q, c.p)); d < low) { low = d; at = q; } }
+        if (low == 1e300) return false;
+        c = {e[0], e[1], at}; return true;
+    } catch (const Standard_Failure&) { return false; }
+}
+Geometry projectCorner(const Corner& c, const gp_Ax3& ax) {
+    gp_Vec v(ax.Location(), gp_Pnt(c.p.x, c.p.y, c.p.z)); Geometry g; g.type = Geo::Point; g.corner = c;
+    g.v[0] = v.Dot(gp_Vec(ax.XDirection())); g.v[1] = v.Dot(gp_Vec(ax.YDirection())); g.v[2] = g.v[0]; g.v[3] = g.v[1]; return g;
+}
+// The same test as hadItem for many items of one kind. It reads the two bodies only one time.
+std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const std::vector<int>& items, bool face) {
+    std::vector<bool> r(items.size(), false);
+    try {
+        Body a(old, face); const Body& b = bodyOf(s, face);
+        for (size_t q = 0; q < items.size(); ++q) try {
+            int n = items[q]; if (n < 1 || n > b.count()) continue;
+            if ((face ? a.faces : a.edges).Contains((face ? b.faces : b.edges)(n))) { r[q] = true; continue; }
+            const EdgeSig& e = b.at(n); for (int k = 1; k <= a.count() && !r[q]; ++k) r[q] = !a.skip(k) && sameGeometry(a.at(k), e);
+        } catch (const Standard_Failure&) {}
+    } catch (const Standard_Failure&) {}
+    return r;
 }
 Vec3 edgeOut(const TopoDS_Shape& s, int edge) {
     try {

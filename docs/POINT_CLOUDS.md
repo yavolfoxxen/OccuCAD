@@ -1,0 +1,87 @@
+# Point clouds
+
+This document describes the point cloud module: the files that it reads, the commands and the limits. The reasons and the sources are in [the research](research/POINT_CLOUDS.md).
+
+No person has tested the module in a headset. The limits for the Quest 2 are estimates. The [user guide](USER_GUIDE.md#scans) tells you how to use the tools.
+
+## Parts
+
+| Folder | Contents |
+|---|---|
+| `cloud/src/` | The library in C++. It does not use Godot. |
+| `cloud/gdext/` | The node `VrCloud`: commands and display |
+| `cloud/tests/` | Tests of the library |
+| `cloud/headset_test/` | A small app that measures the speed of the display |
+| `app/cloud/` | The scan mode for the headset (`scan_editor.gd`), the shader and the tests |
+
+The module does not change the CAD core. If the library is not in the app, `scan_editor.gd` gives a message, and all other functions operate.
+
+## Files
+
+| Source | Files |
+|---|---|
+| Scanners and mesh programs | `.ply`, `.pcd`, `.xyz`, `.pts`, `.asc`, `.csv`, `.txt` |
+| USGS lidar and other surveys | `.las`, `.laz` (LAS 1.0 to 1.4) |
+| COLMAP | `points3D.bin`, `points3D.txt`, `fused.ply` |
+| Meshroom | `densePointCloud.usda`, `sfm.usda`, `.abc`, `.sfm`, `.json`, `.ply` |
+
+The module writes `.ply`, `.xyz` and `.pcd`. It does not change the original file. The scan mode writes a new file with `_clean` in its name.
+
+- **Units.** The positions are in millimetres. LAS files contain the unit of the map. For other files, the module uses metres if the scan is smaller than 20 units, and millimetres if not. The user can change the unit.
+- **COLMAP and Meshroom** do not know the true size of an object. Use "Set true size": select two points and type their distance.
+- **Map coordinates.** The module keeps large coordinates as a 64-bit origin. The saved file has them again. A turn or a change to the true size removes them.
+- **Large files.** The module keeps a maximum of 5 million points. From a larger file, it uses one point of 2, 3 or more. It tells the user.
+- **USGS noise.** Points that the survey marks as noise are selected after the load. The user can delete them immediately.
+- LAZ point formats 4, 5, 9 and 10 contain waveforms. The module cannot read them.
+
+## Commands
+
+`exec(cmd: Dictionary) -> Dictionary` has the same form as in the CAD core: the result has `ok`, and `error` if a command does not work. Lengths are in millimetres.
+
+The commands in the first table are slow. They give `started` and operate on a second thread. The signal `progress(value)` gives 0 to 1. The signal `finished(command, result)` gives the result. During this time, only `cancel` operates.
+
+`mode` is "replace", "add" or "remove". A filter only selects points. Then use `delete`.
+
+| `cmd` | Fields | Result and function |
+|---|---|---|
+| `load` | `path`, `unit` ("auto", "mm", "cm", "m", "in", "ft", "usft"), `max_points` | `count`, `in_file`, `step`, `format`, `unit`, `unit_known` |
+| `save` | `path` | Writes the points that are not deleted |
+| `mark.clean` | | Small groups and single points, with automatic values |
+| `mark.outliers` | `k`, `n`, `mode` | Points that are far from their `k` nearest points. A larger `n` finds fewer points. |
+| `mark.small_groups` | `cell`, `min_points`, `mode` | Groups that do not touch the part |
+| `mark.plane` | `tolerance`, `mode` | The largest plane, such as a table |
+| `select.grow` | `point`, `distance`, `mode` | All points that touch a point |
+| `downsample` | `cell` | Keeps one point in each cube |
+| `smooth` | `radius` | Moves the points to a smooth surface |
+| `fit` | `shape` ("plane", "cylinder", "sphere"), `tolerance` | `point`, `direction`, `radius`, `length`, `rms`. It uses the selection, or all points. |
+| `level` | | Turns the scan. The selected plane becomes Z = 0. |
+| `test.make` | `count` | An artificial scan for tests. It ends as `load`. |
+
+| `cmd` | Fields | Function |
+|---|---|---|
+| `cancel` | | Stops the slow command |
+| `undo`, `redo` | | The module has its own list of steps |
+| `group.begin`, `group.end` | | All changes between them are one step |
+| `select.sphere` | `center`, `to`, `radius`, `mode` | Selects the points along a path from `center` to `to` |
+| `select.box` | `transform`, `size`, `mode` | Selects the points in a box |
+| `select.half` | `point`, `normal`, `mode` | Selects one side of a plane |
+| `select.class` | `classes`, `mode` | Selects classes of a lidar file. 2 is the ground. |
+| `select.invert`, `select.clear` | | Changes the selection |
+| `delete`, `keep` | | Deletes the selection, or all other points |
+| `transform` | `transform` | Moves, turns or scales the scan |
+| `unit` | `unit` | Changes the unit of the file, and thus the size |
+| `clip` | `on`, `point`, `normal` | Hides one side of a plane. The tools do not change hidden points. |
+| `slice` | `point`, `normal`, `thickness`, `max_points` | Gives the points near a plane |
+| `pick` | `from`, `direction`, `angle` | Gives the first point along a ray |
+| `bounds`, `classes` | | Gives the box of the scan, or the number of points in each class |
+
+`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `format`, `unit`, `unit_known`, `in_file`, `step` and `note`. The signal `changed` tells you to read it again.
+
+The properties `budget` (points on the display) and `point_scale` change the display. `set_brush(center, radius, color)` shows the sphere tool.
+
+## Known limits
+
+- The display shows 500 000 points at the same time. This number is an estimate. [Issue 37](https://github.com/yavolfoxxen/OccuCAD/issues/37) measures it.
+- "Clean" is for scans of objects. In an aerial lidar file it can also select trees. Examine the red points before you delete them.
+- The list of undo steps uses a maximum of 200 MB. Then the module removes the oldest steps.
+- The `.vrcad` file does not contain the scan.
