@@ -221,6 +221,7 @@ Push "History" on the hand panel. The list shows each feature of the part.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
 - When you point to a row, the model shows this feature in pink.
+- If you selected a face or an edge in the model, the row of its feature is blue.
 - A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it. The hand panel tells you how many features have an error.
 
 ## Files
@@ -236,7 +237,7 @@ The list shows a picture and the date of each part. The newest part is first. Se
 | Make STL | Makes a file for a 3D printer. It contains all solids. |
 | Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
 | Make STEP | Makes a file for other CAD programs. It contains all solids. |
-| New part | Removes the current part. Undo brings it back. |
+| New part | Removes the current part. Undo brings it back, with its name. |
 
 If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
 

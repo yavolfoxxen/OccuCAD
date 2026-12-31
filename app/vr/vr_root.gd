@@ -77,8 +77,11 @@ var _b_pos := Vector3.ZERO
 var _capture := false      # A panel took this trigger pull.
 var _table_kind := ""
 var _file := ""            # Name of the current part, or "".
-var _sure := true          # False: after Undo, the part is possibly not the part with this name.
-var _switched := false     # The user opened a file or started a new part, so Undo can bring a different part back.
+var _sure := true          # False: the part is possibly not the part with this name.
+## Each "Open" and "New part": {before, after: signatures of the part, name, dirty: before the step, to: name after the step}.
+## Undo and Redo of such a step change the name of the part.
+var _switches: Array[Dictionary] = []
+var _lost_switch := false  # The list was too long, so the oldest step is not in it.
 var _dirty := false        # The part has changes that are not in its file.
 var _picture := Picture.new()
 var _pictures := {}        # Path -> [time of the file, texture]
@@ -309,10 +312,10 @@ func action(id: String) -> void:
 		keypad.cancel()
 	match id:
 		"undo", "redo":
+			var was := _signature()
 			if exec({"cmd": id}).get("ok", false):
 				toast("%s: complete." % Actions.label(id))
-				if _switched:
-					_sure = false
+				_follow_switch(id == "undo", was)
 		"lock_view":
 			_toggle_lock()
 		"auto_snap":
@@ -546,6 +549,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
 		"history":
 			title = "History"
+			# The row of the selected face or edge has a different color.
+			var chosen: int = part.selected_feature() if part.has_method("selected_feature") else part.handle.feature
 			for f: Dictionary in state.get("features", []):
 				var i := str(int(f["id"]))
 				var sizes := _feature_sizes(f)
@@ -557,7 +562,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var main_cells: Array = [{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2}]
 				if sk and text != "":
 					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": text, "w": 0.1}]
-				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "col": U.C_BAD if err else (U.C_DIM if hide else U.C_TEXT)}] + main_cells + [
+				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": Color("1f6fb8") if int(f["id"]) == chosen else U.C_KEY, "col": U.C_BAD if err else (U.C_DIM if hide else U.C_TEXT)}] + main_cells + [
 					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
 					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
 					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
@@ -605,6 +610,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 	table.show_rows(title, rows, foot)
 	if place:
 		table.top = 0
+		if kind == "history":   # Show the row of the selected feature.
+			for i in rows.size():
+				if rows[i][0].get("bg") == Color("1f6fb8"):
+					table.top = maxi(0, i - 3)
 		_place_panel(table, 0.58, 0.0, -0.1)
 
 func _move_feature(id: int, up: bool) -> void:
@@ -697,6 +706,10 @@ func _rename_file(from: String, to: String) -> void:
 		return
 	if FileAccess.file_exists(_picture_path(from)):
 		DirAccess.rename_absolute(_picture_path(from), _picture_path(to))
+	for s in _switches:
+		for k: String in ["name", "to"]:
+			if s[k] == from:
+				s[k] = to
 	if _file == from:
 		_file = to
 		part_saved.emit()
@@ -717,12 +730,64 @@ func _delete_file(n: String) -> void:
 		toast("The app cannot delete the file.", true)
 		return
 	DirAccess.remove_absolute(_picture_path(n))
+	for s in _switches:
+		for k: String in ["name", "to"]:
+			if s[k] == n:
+				s[k] = ""
 	if _file == n:   # The part stays open, but it has no file.
 		_file = ""
 		_dirty = true
 		part_saved.emit()
 	toast("The file is deleted.")
 	_show_table("files", false)
+
+## A number that is the same for the same part. It does not use calculated values, because they can change by a very small quantity.
+func _signature() -> int:
+	var a: Array = []
+	for f: Dictionary in state.get("features", []):
+		var d := f.duplicate()
+		d.erase("error")
+		a.append(d)
+	for v: Dictionary in state.get("variables", []):
+		a.append([v["name"], str(v["expr"])])
+	var all: Dictionary = state.get("sketches", {})
+	for k: Variant in all:
+		var sk: Dictionary = all[k]
+		a.append([str(k), (sk.get("geos", []) as Array).size(), (sk.get("constraints", []) as Array).map(func(c: Dictionary) -> Array: return [c.get("type"), str(c.get("expr", ""))])])
+	return hash(a)
+
+func _switch_start() -> Dictionary:
+	return {"before": _signature(), "name": _file, "dirty": _dirty}
+
+## The app opened a file or started a new part. One Undo brings the part before back, with its name.
+func _switch_end(step: Dictionary, name_: String) -> void:
+	_file = name_
+	_sure = true
+	_dirty = false
+	step["after"] = _signature()
+	step["to"] = name_
+	_switches.append(step)
+	if _switches.size() > 50:
+		_switches.pop_front()
+		_lost_switch = true
+	part_saved.emit()
+
+## Call after Undo or Redo. was is the signature before it.
+func _follow_switch(undo: bool, was: int) -> void:
+	var now := _signature()
+	for i in range(_switches.size() - 1, -1, -1):
+		var s := _switches[i]
+		if was == s["after" if undo else "before"] and now == s["before" if undo else "after"]:
+			_file = s["name"] if undo else s["to"]
+			_dirty = s["dirty"] if undo else false
+			_sure = true
+			part_saved.emit()
+			toast("%s: the part is %s again." % [Actions.label("undo" if undo else "redo"), "\"%s\"" % _file if _file != "" else "the part without a name"])
+			if table.visible and _table_kind == "files":
+				_show_table("files", false)
+			return
+	if _lost_switch:
+		_sure = false
 
 ## The storage of the headset does not find a difference between "Part" and "part".
 func _in_use(name_: String, types: Array = FILE_TYPES) -> bool:
@@ -745,7 +810,6 @@ func _save_as(n: String) -> void:
 		if exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
 			_file = n
 			_sure = true
-			_switched = false
 			_dirty = false
 			part_saved.emit()
 			_take_picture(n)
@@ -870,21 +934,17 @@ func _on_table(id: String) -> void:
 			table.visible = false
 			(_message["buttons"][int(a)][1] as Callable).call()
 		"open":
+			var from := _switch_start()
 			if exec({"cmd": "load", "path": _path(a + ".vrcad")}).get("ok", false):
-				_file = a
-				_sure = true
-				_switched = true
-				_dirty = false
+				_switch_end(from, a)
 				table.visible = false
 				fit()
 		"stl", "step", "3mf":
 			_export(k)
 		"clear":
+			var from := _switch_start()
 			if exec({"cmd": "new"}).get("ok", false):
-				_file = ""
-				_sure = true
-				_switched = true
-				_dirty = false
+				_switch_end(from, "")
 				table.visible = false
 				toast("New part. Use Undo to go back.")
 

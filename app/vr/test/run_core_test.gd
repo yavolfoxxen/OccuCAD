@@ -388,5 +388,38 @@ func run() -> void:
 	await solid_any()
 	frames(2)
 	check(not h.held and errors.is_empty() and absf(volume() - before) < 1.0, "the last correct size stays: %s %f" % [errors, volume() - before])
+	await names()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
+
+
+## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
+func names() -> void:
+	ui.files_dir = OS.get_user_data_dir().path_join("core_names_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(ui.files_dir)
+	ui.table.visible = false
+	ui.keypad.visible = false
+	ui._save_as("b_part")
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new"})
+	await solid("box")
+	ui._save_as("a_part")
+	ui._on_table("open:b_part")
+	await solid("open")
+	var v := volume()
+	check(ui.part_name() == "b_part" and v > 6100.0, "open the first part: %s %f" % [ui.part_name(), v])
+	ui._on_table("open:a_part")
+	await solid("open the box")
+	check(ui.part_name() == "a_part" and absf(volume() - 6000.0) < 1.0, "open the second part")
+	ui.action("undo")
+	await solid("undo of open")
+	check(ui.part_name() == "b_part" and absf(volume() - v) < 1.0, "undo of \"open\": the name is %s" % ui.part_name())
+	ui.action("redo")
+	await solid("redo of open")
+	check(ui.part_name() == "a_part", "redo of \"open\": the name is %s" % ui.part_name())
+	for f in DirAccess.get_files_at(ui.files_dir.path_join("pictures")):
+		DirAccess.remove_absolute(ui.files_dir.path_join("pictures").path_join(f))
+	DirAccess.remove_absolute(ui.files_dir.path_join("pictures"))
+	for f in DirAccess.get_files_at(ui.files_dir):
+		DirAccess.remove_absolute(ui.files_dir.path_join(f))
+	DirAccess.remove_absolute(ui.files_dir)
