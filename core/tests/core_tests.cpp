@@ -1119,11 +1119,22 @@ static void drawings() {
     ok(s, {{"cmd", "export"}, {"path", "/tmp/d.dxf"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "2"}}); const double v = vol(s); NEAR(v, 2 * (800 + PI * 100 - PI * 25), 1e-6);
     Session z; int q = ok(z, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}})["sketch"]; json t = sk(z, q); CHECK(t["geos"].size() == 5 && t["closed"] == true); ok(z, {{"cmd", "sketch.close"}}); ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q}, {"length", "2"}}); NEAR(vol(z), v, 1e-4); noErrors(z);
     ok(z, {{"cmd", "undo"}}); ok(z, {{"cmd", "undo"}}); CHECK(z.state()["features"].empty());   // The import is one undo step.
-    auto draw = [&](const std::string& d) { std::ofstream f("/tmp/d.dxf"); f << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" << d << "0\nENDSEC\n0\nEOF\n"; f.close(); Session y; if (!y.exec({{"cmd", "import"}, {"path", "/tmp/d.dxf"}})["ok"].get<bool>()) return -1.0; int i = y.state()["features"][0]["id"]; ok(y, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", i}, {"length", "1"}}); return y.wait()->errors.empty() ? vol(y) : -2.0; };
+    auto draw = [&](const std::string& d, int unit = 1) { std::ofstream f("/tmp/d.dxf"); f << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n" << unit << "\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" << d << "0\nENDSEC\n0\nEOF\n"; f.close(); Session y; if (!y.exec({{"cmd", "import"}, {"path", "/tmp/d.dxf"}})["ok"].get<bool>()) return -1.0; int i = y.state()["features"][0]["id"]; ok(y, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", i}, {"length", "1"}}); return y.wait()->errors.empty() ? vol(y) : -2.0; };
     // Inches. A square of 2 x 2 with one round side
     NEAR(draw("0\nLWPOLYLINE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n42\n1\n10\n2\n20\n2\n10\n0\n20\n2\n"), (4 + PI / 2) * 25.4 * 25.4, 1e-3);
     // A spline of degree 1 is a line through its points.
     NEAR(draw("0\nCIRCLE\n10\n1\n20\n1\n40\n0.5\n0\nTEXT\n10\n0\n20\n0\n1\nABC\n"), PI / 4 * 25.4 * 25.4, 1e-3); CHECK(draw("0\nTEXT\n10\n0\n20\n0\n1\nABC\n") == -1); CHECK(draw("") == -1); CHECK(draw("0\nCIRCLE\n10\n1e30\n20\n1\n40\n0.5\n") == -1); CHECK(draw("0\nLINE\n10\n0\n") < 0);
+    // Paper space (issue 174). The unit is the millimetre.
+    const std::string square = "0\nLWPOLYLINE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n10\n20\n0\n10\n10\n20\n10\n10\n0\n20\n10\n";
+    const std::string frame = "0\nLWPOLYLINE\n67\n1\n90\n4\n70\n1\n10\n-20\n20\n-20\n10\n180\n20\n-20\n10\n180\n20\n80\n10\n-20\n20\n80\n";
+    NEAR(draw(square + frame, 4), 100, 1e-6);
+    NEAR(draw(frame + square, 4), 100, 1e-6);
+    NEAR(draw(frame, 4), 20000, 1e-6);
+    NEAR(draw("0\nTEXT\n1\nA\n" + frame, 4), 20000, 1e-6);
+    NEAR(draw("0\nLINE\n10\n0\n20\n0\n11\n0\n21\n0\n" + frame, 4), 20000, 1e-6);
+    const std::string paperPoly = "0\nPOLYLINE\n67\n1\n70\n1\n0\nVERTEX\n10\n0\n20\n0\n0\nVERTEX\n10\n2\n20\n0\n0\nVERTEX\n10\n2\n20\n2\n0\nVERTEX\n10\n0\n20\n2\n0\nSEQEND\n";
+    NEAR(draw(paperPoly, 4), 4, 1e-6);
+    NEAR(draw(paperPoly + square, 4), 100, 1e-6);
     // Ellipses, mirrored curves and blocks (issue 156). The unit is the inch.
     const double in = 25.4 * 25.4; const std::string ring = "0\nCIRCLE\n10\n1\n20\n1\n40\n0.5\n";
     auto file = [&](const std::string& blocks, const std::string& d) { std::ofstream f("/tmp/d.dxf"); f << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n" << blocks << "0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" << d << "0\nENDSEC\n0\nEOF\n"; };

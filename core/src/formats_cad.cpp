@@ -298,15 +298,16 @@ struct DxfReader {
 };
 }
 Drawing readDxf(const std::string& path, Sketch& s) {
-    std::istringstream f(readFile(path)); std::string a, b, section, var; double unit = 1; bool any = false; DxfReader d{s, {}, {}}; std::vector<DxfEntity> drawing; DxfEntity x; DxfBlock* block = nullptr; bool inPoly = false;
+    std::istringstream f(readFile(path)); std::string a, b, section, var; double unit = 1; bool any = false; DxfReader d{s, {}, {}}; std::vector<DxfEntity> drawing, paper; DxfEntity x; DxfBlock* block = nullptr; std::vector<DxfEntity>* poly = nullptr; bool inPoly = false;
     auto trim = [](std::string& t) { while (!t.empty() && std::isspace((unsigned char)t.back())) t.pop_back(); size_t i = t.find_first_not_of(" \t"); t = i == std::string::npos ? "" : t.substr(i); };
     auto finish = [&] {
         if (x.type.empty()) return;
         if (section == "BLOCKS" && x.type == "BLOCK") { block = &d.blocks[DxfReader::upper(x.s(2))]; *block = {{x.n(10), x.n(20)}, ((int)x.n(70) & (4 | 8)) != 0, {}}; inPoly = false; return; }
         if (section == "BLOCKS" && x.type == "ENDBLK") { block = nullptr; return; }
-        auto* v = section == "ENTITIES" ? &drawing : block ? &block->v : nullptr; if (!v) return;
-        if (x.type == "VERTEX") { if (inPoly && !((int)x.n(70) & 16)) for (auto& q : x.e) if (q.code == 10 || q.code == 20 || q.code == 42) v->back().chain.push_back(q); return; }   // 16: a point that is not on the curve
-        inPoly = x.type == "POLYLINE"; if (x.type != "SEQEND") v->push_back(std::move(x));
+        // Code 67 is 1 for an entity on the paper, not the model.
+        auto* v = section == "ENTITIES" ? (x.n(67) == 1 ? &paper : &drawing) : block ? &block->v : nullptr; if (!v) return;
+        if (x.type == "VERTEX") { if (inPoly && !((int)x.n(70) & 16)) for (auto& q : x.e) if (q.code == 10 || q.code == 20 || q.code == 42) poly->back().chain.push_back(q); return; }   // 16: a point that is not on the curve
+        inPoly = x.type == "POLYLINE"; if (inPoly) poly = v; if (x.type != "SEQEND") v->push_back(std::move(x));
     };
     while (std::getline(f, a) && std::getline(f, b)) {
         trim(a); trim(b); const int code = std::atoi(a.c_str());
@@ -320,6 +321,7 @@ Drawing readDxf(const std::string& path, Sketch& s) {
     }
     if (!any) fail("The file is damaged");
     for (auto& e : drawing) d.add(e, {{unit, 0}, {0, unit}, {0, 0}}, 0);
+    if (d.out.ids.empty()) for (auto& e : paper) d.add(e, {{unit, 0}, {0, unit}, {0, 0}}, 0);
     const std::vector<int>& ids = d.out.ids;
     if (ids.empty()) fail("The drawing has no lines that the app can use");
     for (int id : ids) { auto* g = s.geo(id); for (double v : g->v) if (!std::isfinite(v) || std::fabs(v) > 1e6) fail("The file is damaged"); for (V2 p : g->pts) if (!(std::fabs(p.x) < 1e6 && std::fabs(p.y) < 1e6)) fail("The file is damaged"); }

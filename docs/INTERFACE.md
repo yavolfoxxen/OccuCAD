@@ -218,6 +218,8 @@ The triangles of a mesh become a solid only if the mesh is closed. The maximum i
 
 `import` of a DXF file adds its curves to the open sketch. If no sketch is open, it makes a new sketch, and `plane` selects the plane. It reads lines, circles, arcs, ellipses, points, polylines, splines and blocks, and connects the ends that touch. A part of an ellipse becomes a spline. The largest difference is approximately 0.001 mm. The maximum is 500 curves. It ignores text, dimensions, hatches and pictures. If it cannot read other parts of the drawing, the result has `skipped`, their number.
 
+The import uses the model space curves. If there are no usable model space curves, it uses the paper space curves.
+
 A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE can stop the app if a complete file has incorrect data. Thus the interface must save the part before it sends `import`.
 
 **Change the edges of a feature.** `feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell, draft, thread). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
