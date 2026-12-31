@@ -365,7 +365,11 @@ void readText(In& in, Sink& s, LoadInfo& info) {
             }
             return normal ? 0 : whole && most > 1 ? 1 : small && !whole ? 2 : 0;
         };
-        for (size_t c : {size_t(3), size_t(4), size_t(6)})    // "x y z rgb", "x y z intensity rgb", "x y z normal rgb"
+        // Prefer the color after an intensity when the line has 7 numbers: x y z intensity r g b.
+        // Otherwise the intensity (often 0-255) is taken as the red channel.
+        const size_t first_c = n == 7 ? 4 : 3;
+        const size_t second_c = n == 7 ? 3 : 4;
+        for (size_t c : {first_c, second_c, size_t(6)})    // intensity-rgb or rgb, then the other, then normal-rgb
             if (!color && n >= c + 3) if (const int k = test(c)) { color = c; scale = k == 2 ? 255 : 1; }
     }
     const size_t need = std::max(first + 3, color ? color + 3 : 0);
