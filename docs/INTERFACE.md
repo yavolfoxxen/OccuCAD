@@ -120,7 +120,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.extend` | `geo`, `point` | Makes a line or an arc longer to the next curve. `point` selects the end. The new end gets `point_on` or `coincident`. A length dimension of the line goes away. |
 | `sketch.extension` | `geo`, `point` | `line` (points of the part that `sketch.extend` adds, or `[]`), `pos` (the end) and `other` (the id of the next curve). It changes nothing. |
 | `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids`. Each copy gets the distance as a dimension, if the dimension is not redundant. Where the initial curves are `tangent`, the copies are also `tangent`. |
-| `sketch.project` | `body`, `edges` or `corners` (or both), `solid` (optional) | `ids`. Copies model edges and corners into the sketch. `corners` is an Array of `[x, y, z]`. The core uses the corner of the body that is nearest to each point. A corner becomes a point. They are locked. They follow later changes of the model. The edge must be in the solid before the sketch in the history. If not, the command gives an error. |
+| `sketch.project` | `body`, `edges` or `corners` (or both), or `cut` with `faces` (optional), `solid` (optional) | `ids`. Copies model edges and corners into the sketch. `corners` is an Array of `[x, y, z]`. The core uses the corner of the body that is nearest to each point. A corner becomes a point. They are locked. They follow later changes of the model. The edge must be in the solid before the sketch in the history. If not, the command gives an error. With `cut` (true), it copies the lines where the sketch plane cuts the faces in `faces`, or all faces of the body without `faces`. They follow the solid too. If the sketch already has a line, `ids` contains its id. If the plane does not cut the solid, there is an error. |
 | `sketch.text` | `geo`, `text`, `outline` | Changes the letters of a text. The base line and its constraints stay. |
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr`, `reference` or `or_reference` (optional) | `constraint`. With `reference: true`, a dimension only shows its value and needs no `expr`. With `or_reference: true`, the core does this only if the sketch already sets this size, and the result then has `reference: true`. |
@@ -224,6 +224,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `copy` | `body`, and the same fields as `transform`. It makes a new solid. Its id is the id of the feature. The copy follows the changes of the first solid, but not the features after the copy. |
 | `transform` | `body`, `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees). A field that is not there is 0. The solid turns about the centre of its box: around X, then Y, then Z. Then it moves. |
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
+| `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face`, or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
@@ -245,6 +246,14 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 - An empty text removes `distance`, `angle`, `x` or `y`.
 
 The solid follows when a size of one of the two solids changes. In the state, `pair_count` is the number of pairs. `rest` (mm) is there if the pairs do not agree fully, for example if the distance between the holes is different.
+
+**Divide a solid.** `split` divides `body` into two solids. The front side becomes a new solid, and its id is the id of the feature. `body` keeps the back side. The new solid gets the color of `body`.
+
+- `plane` ("XY", "XZ" or "YZ"), `plane_sketch` (the plane of a sketch), or a flat face (`plane_body`, `plane_face`): the front is on the side of the normal. `distance` (mm) moves the plane along the normal. `feature.handle` gives an arrow for it.
+- `sketch`: closed shapes, or one connected line. The front is in the closed shapes, or to the left of the line. The ends of the line go straight on, so they can be in the solid.
+- `keep` is `both` (default), `front` or `back`. If only one side stays, it keeps the id of `body`.
+
+If the plane or the line does not divide the solid, the feature shows an error. `face_info` gives the feature that made the face, also before the split.
 
 **A solid that moved.** Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
 

@@ -91,6 +91,9 @@ Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true)
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
+std::vector<Geometry> cutFace(const TopoDS_Shape& s, int face, const gp_Ax3& plane);   // The lines where the plane cuts the face. None if the face is in the plane.
+void alignTo(Geometry& g, const Geometry& old);   // The same start as "old", if the two are open lines
+double farFrom(const Geometry& a, const Geometry& b);   // Compares two lines of the same type. A different type is very far.
 // All edges with their numbers. onPlane: only the edges that are on the plane.
 std::vector<std::pair<int, Geometry>> projectEdges(const TopoDS_Shape& s, const gp_Ax3& plane, bool onPlane);
 int findEdge(const TopoDS_Shape& s, const EdgeSig& e);     // Gives 0 if the edge does not exist.
@@ -139,4 +142,11 @@ struct PlacePair { PlaceItem own, to; bool flip = false; };
 struct Placed { gp_Trsf move; double rest = 0; };                    // "rest" is the distance that stays if the pairs do not agree exactly, in mm.
 PlaceItem placeItem(const TopoDS_Shape& s, const Item& i);
 Placed placeSolid(const std::vector<PlacePair>& pairs, double distance, double angle, double x, double y);
+// ---------------------------------------------------------------- Divide a solid (split.cpp)
+// The two sides of a solid. "front" is on the side of the plane normal, to the left of the line, or in the closed shape.
+struct Halves { TopoDS_Shape front, back; };
+Halves splitByPlane(const TopoDS_Shape& s, const gp_Ax3& plane);
+Halves splitByShape(const TopoDS_Shape& s, const TopoDS_Shape& face, const gp_Ax3& plane);
+Halves splitByLine(const TopoDS_Shape& s, const TopoDS_Shape& line, const gp_Ax3& plane);   // The ends of the line go straight on.
+Halves halves(const TopoDS_Shape& s, const TopoDS_Shape& tool, const char* text);   // text: the error if the tool does not divide the solid
 }
