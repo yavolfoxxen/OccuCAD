@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.3.1 (2026-12-31)
 
+- Undo and Redo tell what they changed, for example "Undo: Pad 1" or "Undo: width = 40". The state gives the name of the next undo step and the next redo step.
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.
