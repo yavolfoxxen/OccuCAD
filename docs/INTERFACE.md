@@ -239,6 +239,8 @@ The largest size and the largest coordinate are 1,000,000 mm. A solid that is la
 
 **Threads.** A thread has the ISO shape with 60 degrees. On a cylinder, the radius of the cylinder is the outer radius of the thread. In a hole, the radius of the hole is the inner radius of the thread. Thus an M8 bolt has a cylinder of 8 mm, and its nut has a hole of 6.65 mm. Without `length`, the thread uses the full face. To remove `length`, send an empty text. The thread starts at the open end. If the two ends are open, it starts at the upper end. `reversed` starts at the other end. The thread stops before a head or the bottom of a hole. Each 10 turns need approximately 0.6 s on a PC, and more on the headset.
 
+**More than one feature.** `mirror` and the patterns accept `sources`, a list of feature ids, in place of `source`. The copies use the order of the history, so a hole also cuts the copies of its boss. The core changes a list with one id to `source`.
+
 **Pattern along a path.** The source is the first copy, and `count` includes it. The path starts at the end that is nearest to the source. If the path is closed, it starts at the nearest point. `reversed` uses the other end or the other direction. Without `step`, the copies divide the full path. To remove `step`, send an empty text. If the path is too short for `count` and `step`, the feature shows an error. The copies turn with the path. With `keep_direction`, they do not turn.
 
 **The solid that changes.** For all features that make a shape (also a box or a cylinder), `body` is optional. If you do not give it, the core selects the solid:

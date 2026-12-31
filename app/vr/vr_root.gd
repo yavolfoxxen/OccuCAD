@@ -29,6 +29,7 @@ const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "He
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"scale": "Scale", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
+const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread"}
 const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
@@ -106,6 +107,7 @@ var _sure := true          # False: the part is possibly not the part with this 
 ## Undo and Redo of such a step change the name of the part.
 var _switches: Array[Dictionary] = []
 var _lost_switch := false  # The list was too long, so the oldest step is not in it.
+var _which := 0           # The solids of an export: see WHICH.
 var _dirty := false        # The part has changes that are not in its file.
 var _picture := Picture.new()
 var _pictures := {}        # Path -> [time of the file, texture]
@@ -440,8 +442,14 @@ func action(id: String) -> void:
 			_show_table("variables")
 		"history":
 			_show_table("history")
-		"files":
+		"files", "open_part":
 			_show_table("files")
+		"import":
+			_show_table("imports")
+		"save":
+			_save()
+		"save_as":
+			_ask_save(_new_name())
 		"help":
 			_open_help()
 		"again":
@@ -496,7 +504,7 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "smooth_edges", "all_edges"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges"]):
 				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body"]:
 					_last["part"] = id
 				part.action(id)
@@ -890,6 +898,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if _shown != int(state["features"][-1]["id"]) or int(state.get("marker", 0)) != 0:
 				var here := int(state.get("marker", 0)) == _shown
 				rows.append([{"text": "Later features", "w": 0.5}, {"id": "mark_end" if here else "mark_here", "text": "Hidden" if here else "Hide", "w": 0.5}])
+			if f.get("type") in ["mirror", "polar", "linear", "path_pattern"]:
+				var from: Array = f.get("sources", [f["source"]] if int(f.get("source", 0)) != 0 else [])
+				rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(_feature(int(i)).get("name", "")))), "w": 0.5}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
 			if f.get("type") == "thread":
@@ -897,7 +908,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
 			if PartEditor.EDITS.has(f.get("type")):
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
-			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform"]:
+			if PartEditor.can_copy(f):
 				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
 					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
 		"screws":
@@ -908,7 +919,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "screw:", "text": "Type the diameter", "w": 0.4, "align": 1}]
 		"files":
 			title = "Files" if _file == "" else "Files: " + _file
-			if _dirty and not state.get("features", []).is_empty():
+			if _changed():
 				title += " (changes not saved)"
 			for f in _files():
 				if f["type"] == "scan":
@@ -917,8 +928,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 					continue
 				rows.append([{"picture": f["path"], "w": 0.09}, {"id": "open:" + f["name"], "text": f["name"], "w": 0.5},
 					{"text": _date(f["time"]), "w": 0.26, "col": U.C_DIM}, {"id": "file:" + f["name"], "text": "More", "w": 0.15, "align": 1}])
-			foot = [{"id": "save", "text": "Save", "w": 0.25, "bg": Color("20734a"), "align": 1}, {"id": "imports", "text": "Import", "w": 0.25, "align": 1},
-				{"id": "exports", "text": "Export", "w": 0.25, "align": 1}, {"id": "clear", "text": "New part", "w": 0.25, "align": 1}]
+			foot = [{"id": "save", "text": "Save", "w": 0.17, "bg": Color("20734a"), "align": 1}, {"id": "save_as", "text": "Save as", "w": 0.21, "align": 1}, {"id": "imports", "text": "Import", "w": 0.19, "align": 1},
+				{"id": "exports", "text": "Export", "w": 0.19, "align": 1}, {"id": "clear", "text": "New part", "w": 0.24, "align": 1}]
 		"imports":
 			title = "Import a file"
 			for f in _import_files():
@@ -929,10 +940,15 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 		"exports":
 			title = "Export the part" if active == 0 else "Export the sketch"
+			var info := _part_info() if active == 0 else {}
 			for t: String in (["dxf"] if active != 0 else EXPORTS.keys()):   # In a sketch, the user wants the sketch.
 				var off: bool = t == "dxf" and _export_sketch() == 0
 				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": EXPORTS[t] if not off else "Lines of a sketch. Select a sketch first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
-			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
+			foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
+			if active == 0 and part.bodies.size() > 1:
+				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
+			if not info.is_empty():
+				foot.append({"text": "%s, %s" % [info["size"], _solids_text(info["solids"])], "w": 0.56, "col": U.C_TEXT if info["solids"] == 1 else U.C_ACCENT})
 		"file":
 			title = _shown_file
 			rows = [[{"id": "open:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "frename", "text": "Rename", "w": 1.0}],
@@ -1278,10 +1294,37 @@ func _free_name(start: String) -> String:
 		i += 1
 	return "%s_%d" % [start, i]
 
-func _ask_save(name_: String) -> void:
-	ask("Name of the part", name_, _save_as, "", Callable(), true)
+## Writes the file again without a question if the part has a name.
+func _save() -> void:
+	if part_name() != "":
+		_save_as(_file, Callable(), table.visible)
+	else:
+		_ask_save(_new_name())
 
-func _save_as(n: String) -> void:
+func _new_name() -> String:
+	return _file if _file != "" else _free_name("part")
+
+func _changed() -> bool:
+	return _dirty and not (state.get("features", []).is_empty() and state.get("variables", []).is_empty())
+
+## "Open" and "New part" remove the part. If it has changes, the user can save them first.
+func _ask_changes(go: Callable) -> void:
+	if not _changed():
+		go.call()
+		return
+	message("Save the changes?", "%s has changes that are not saved." % ("The part \"%s\"" % _file if _file != "" else "The part"),
+		[["Save", func() -> void:
+			if part_name() != "":
+				_save_as(_file, go)
+			else:
+				_ask_save(_new_name(), go), Color("20734a")],
+		["Do not save", go], ["Cancel", func() -> void: _show_table("files", false)]])
+
+## then: the step after a correct save.
+func _ask_save(name_: String, then := Callable()) -> void:
+	ask("Name of the part", name_, func(n: String) -> void: _save_as(n, then), "", Callable(), true)
+
+func _save_as(n: String, then := Callable(), show := true) -> void:
 	var save := func() -> void:
 		if exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
 			_file = n
@@ -1289,36 +1332,120 @@ func _save_as(n: String) -> void:
 			_dirty = false
 			part_saved.emit()
 			_take_picture(n)
-			toast("The part is saved.")
-			_show_table("files", false)
+			toast("The part \"%s\" is saved." % n)
+			if show:
+				_show_table("files", false)
+			if then.is_valid():
+				then.call()
 	if _in_use(n) and not (_sure and n.to_lower() == _file.to_lower()):
-		_ask_replace(n, save, func() -> void: _ask_save(_free_name("part")))
+		_ask_replace(n, save, func() -> void: _ask_save(_free_name("part"), then))
 	else:
 		save.call()
+
+func _open_part(n: String) -> void:
+	var from := _switch_start()
+	if exec({"cmd": "load", "path": _path(n + ".vrcad")}).get("ok", false):
+		_switch_end(from, n)
+		scan.shown = not _linked().is_empty()
+		table.visible = false
+		fit()
+
+func _new_part() -> void:
+	var from := _switch_start()
+	if exec({"cmd": "new"}).get("ok", false):
+		_switch_end(from, "")
+		scan.shown = false
+		table.visible = false
+		toast("New part. Use Undo to go back.")
 
 ## The sketch for a DXF file: the open sketch or the selected one. 0: there is no such sketch.
 func _export_sketch() -> int:
 	return active if active != 0 else part._selected_sketch()
 
-## all_: the user knows that the marker hides some features.
-func _export(type: String, all_ := false) -> void:
+## The full size and the number of separate solids in the next file, or {} without a solid.
+func _part_info() -> Dictionary:
+	var cmd := {"cmd": "part_info"}
+	if _which_now() == 1:
+		cmd["body"] = _selected_body()
+	var r: Dictionary = cad.exec(cmd) if not part.bodies.is_empty() else {}
+	if int(r.get("solids", 0)) < 1:
+		return {}
+	var s := (U.v3(r["max"]) - U.v3(r["min"])) / (U.INCH if U.inches else 1.0)
+	return {"solids": int(r["solids"]), "size": "%s x %s x %s %s" % [U.num(s.x, 2), U.num(s.y, 2), U.num(s.z, 2), "in" if U.inches else "mm"]}
+
+## The solid of the selected face or edge, or 0.
+func _selected_body() -> int:
+	return int(part.sel[-1].get("body", 0)) if not part.sel.is_empty() else 0
+
+## The selected type of export. The app exports all solids if there is only one, or if no solid is selected.
+func _which_now() -> int:
+	return 0 if part.bodies.size() < 2 or (_which == 1 and _selected_body() == 0) else _which
+
+## The files of one export: [name, solid]. Solid 0 is all solids.
+func _export_files(n: String, type: String) -> Array:
+	var w := _which_now() if type != "dxf" else 0
+	if w == 0:
+		return [["%s.%s" % [n, type], 0]]
+	var out: Array = []
+	var used := {}
+	for b: int in ([_selected_body()] if w == 1 else part.bodies.keys()):
+		var name_ := "%s_%s" % [n, str(_feature(b).get("name", b)).validate_filename().replace(" ", "_")]
+		if used.has(name_.to_lower()):
+			name_ += "_%d" % b
+		used[name_.to_lower()] = true
+		out.append(["%s.%s" % [name_, type], b])
+	return out
+
+static func _solids_text(n: int) -> String:
+	return "1 solid" if n == 1 else "%d solids" % n
+
+## The visible features that have an error. The file does not contain them.
+func _failed() -> Array:
+	var out: Array = []
+	for f: Dictionary in state.get("features", []):
+		if str(f.get("error", "")) != "" and not f.get("suppressed", false):
+			out.append(f)
+		if int(f["id"]) == int(state.get("marker", 0)):
+			break
+	return out
+
+## all_: the user knows that the marker hides some features. wrong: the user knows that some features have an error.
+func _export(type: String, all_ := false, wrong := false) -> void:
 	var n := _file if _file != "" else _free_name("part")
+	var files := _export_files(n, type)
 	var write := func() -> void:
-		var cmd := {"cmd": "export", "path": _path(n + "." + type)}
-		if type == "dxf":
-			cmd["sketch"] = _export_sketch()
-		if exec(cmd).get("ok", false):
-			_exported["%s.%s" % [n, type]] = true
-			toast("The file is ready: %s.%s" % [n, type])
-			_show_table("files", false)
+		for f: Array in files:
+			var cmd := {"cmd": "export", "path": _path(f[0])}
+			if type == "dxf":
+				cmd["sketch"] = _export_sketch()
+			elif f[1] != 0:
+				cmd["body"] = f[1]
+			if not exec(cmd).get("ok", false):
+				return
+			_exported[f[0]] = true
+		if files.size() > 1:
+			toast("%d files are ready: %s, ..." % [files.size(), files[0][0]])
+		else:
+			var info := _part_info() if type != "dxf" else {}
+			toast("The file is ready: %s%s" % [files[0][0], ". It has %d separate solids." % info["solids"] if int(info.get("solids", 1)) > 1 else ""])
+		_show_table("files", false)
+	var there := files.filter(func(f: Array) -> bool: return _in_use((f[0] as String).get_basename(), [type]) and not _exported.has(f[0]))
 	if int(state.get("marker", 0)) != 0 and not all_ and type != "dxf":
 		message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
 			[["Export all", func() -> void:
 				_move_marker("mark_end")
-				_export(type, true), Color("20734a")],
-			["Export this part", func() -> void: _export(type, true)], ["Cancel", func() -> void: _show_table("files", false)]])
-	elif _in_use(n, [type]) and not _exported.has("%s.%s" % [n, type]):   # The file can be from a different program.
-		_ask_replace("%s.%s" % [n, type], write, func() -> void: _show_table("files", false))
+				_export(type, true, wrong), Color("20734a")],
+			["Export this part", func() -> void: _export(type, true, wrong)], ["Cancel", func() -> void: _show_table("files", false)]])
+	elif type != "dxf" and not wrong and not _failed().is_empty():
+		var bad := _failed()
+		var names := ", ".join(bad.slice(0, 3).map(func(f: Dictionary) -> String: return str(f["name"]))) + (", ..." if bad.size() > 3 else "")
+		message("The part has an error" if bad.size() == 1 else "The part has %d errors" % bad.size(), "The file will not contain: %s. %s" % [names, str(bad[0]["error"]).trim_suffix(".") + "."],
+			[["Show the feature", func() -> void:
+				_shown = int(bad[0]["id"])
+				_show_table("feature"), Color("20734a")],
+			["Export without it" if bad.size() == 1 else "Export without them", func() -> void: _export(type, all_, true)], ["Cancel", func() -> void: _show_table("files", false)]])
+	elif not there.is_empty():   # The file can be from a different program.
+		_ask_replace(there[0][0], write, func() -> void: _show_table("files", false))
 	else:
 		write.call()
 
@@ -1447,10 +1574,7 @@ func _on_table(id: String) -> void:
 			table.visible = false
 			part.change_elements(_shown)
 		"copy":
-			var from := _shown
-			table.visible = false
-			action(a)
-			part.source = from
+			part.copy(a, [_shown] as Array[int])
 		"edit":
 			table.visible = false
 			exec({"cmd": "sketch.open", "sketch": int(a)})
@@ -1470,8 +1594,10 @@ func _on_table(id: String) -> void:
 			_move_marker(k)
 		"up", "down":
 			_move_feature(int(a), k == "up")
-		"save":
-			_ask_save(_file if _file != "" else _free_name("part"))
+		"save":   # Also while a scan is open. The action is then for the scan.
+			_save()
+		"save_as":
+			_ask_save(_new_name())
 		"files":
 			_show_table("files", false)
 		"file":
@@ -1522,25 +1648,20 @@ func _on_table(id: String) -> void:
 		"open", "clear" when not _leave_scan():
 			pass
 		"open":
-			var from := _switch_start()
-			if exec({"cmd": "load", "path": _path(a + ".vrcad")}).get("ok", false):
-				_switch_end(from, a)
-				scan.shown = not _linked().is_empty()
-				table.visible = false
-				fit()
+			_ask_changes(func() -> void: _open_part(a))
 		"imports", "exports":
 			_show_table(k)
 		"import":
 			_import(a)
 		"export":
 			_export(a)
+		"which":
+			_which = posmod(_which_now() + 1, 3)
+			if _which == 1 and _selected_body() == 0:
+				_which = 2
+			_show_table("exports", false)
 		"clear":
-			var from := _switch_start()
-			if exec({"cmd": "new"}).get("ok", false):
-				_switch_end(from, "")
-				scan.shown = false
-				table.visible = false
-				toast("New part. Use Undo to go back.")
+			_ask_changes(_new_part)
 
 # --- Voice ---
 
@@ -1860,8 +1981,6 @@ func _show_prompt(dt: float) -> void:
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
 	if scan.active:
 		hint = "Hold B for the scan tools"
-	elif active == 0 and part.tool == "select" and _last["part"] != "":
-		hint = "Push A to repeat: %s. Hold B for the tools." % Actions.label(_last["part"])
 	elif active != 0 and sketch.tool == "select" and _last["sketch"] != "" and not hint.begins_with("Red"):
 		hint += "%s Push the thumbstick in to repeat: %s." % ["" if hint == "" or hint.ends_with(".") else ".", Actions.label(_last["sketch"])]
 	var s: Array[String] = scan.suggestions() if scan.active else sketch.suggestions() if active != 0 else part.suggestions()
@@ -1892,5 +2011,10 @@ func _show_prompt(dt: float) -> void:
 			flags["no_" + id] = true
 	elif wrong > 0 and active == 0 and part.tool == "select":
 		flags["alert"] = "1 feature has an error. Open the history." if wrong == 1 else "%d features have an error. Open the history." % wrong
+	if part.is_free() and active == 0 and not scan.active:
+		if flags.has("alert") or flags.has("note"):   # These messages are more important than the first steps.
+			s.clear()
+		if _toast_t <= 0.0 and _last["part"] != "" and importing == 0:
+			t += " Push A to repeat: %s." % Actions.label(_last["part"])
 	lesson.update()
 	hand_panel.show_state(t, bad, s, flags, lesson.tools)

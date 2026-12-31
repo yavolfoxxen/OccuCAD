@@ -106,7 +106,7 @@ Before the first point, move the thumbstick left or right to change between simi
 - **Position of a solid:** the pointer finds corners, the middle of an edge, and the centre of a face or of a round edge. A text shows which one. At all other places, the solid goes to the grid. The table of the solid in the history has the position X, Y and Z. You can type variables there.
 - **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, push A and do not select a new position. Holes and fillets that you add later stay on the solid.
 - **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
-- **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
+- **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it.
 - **Sketch at distance:** select a base plane. Then type the distance.
 - **Sketch at angle:** select a base plane or a flat face. Select the line that the plane turns about. This is an axis or a straight edge. Then type the angle. You can change the angle in the history.
 - **Sketch through points:** select three corners of a solid.
@@ -162,7 +162,7 @@ You can also change all other features from the model:
 
 1. Stop the tool with B.
 2. Select a face or an edge. The hand panel shows the name of the feature that made it.
-3. Push "Edit sizes", "Edit sketch", "Hide feature" or "Delete" on the hand panel.
+3. Push "Edit sizes", "Edit sketch", "Copy feature", "Hide feature" or "Delete" on the hand panel.
 
 To add or remove an edge of a finished fillet or chamfer:
 
@@ -301,10 +301,13 @@ The list shows a picture and the date of each part. The newest part is first. Se
 | Button | Function |
 |---|---|
 | More | Renames, copies or deletes the file. A scan has no copy function. The app asks before it deletes a file. |
-| Save | Saves the part as a `.vrcad` file |
+| Save | Saves the part as a `.vrcad` file. If the part has a name, the app asks nothing. You can also say "save". |
+| Save as | Asks for a name and saves the part with it. You can also say "save as". |
 | Import | Shows the files of other programs. Select a file to add it to the part. |
-| Export | Makes a file for a different program. The file contains all solids. |
+| Export | Makes a file for a different program. You can export all solids, one solid, or one file for each solid. |
 | New part | Removes the current part. Undo brings it back, with its name. |
+
+If the part has changes and you open a different part or start a new one, the app asks: "Save", "Do not save" or "Cancel".
 
 If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
 
@@ -323,6 +326,16 @@ If the name is in use by a different part, the app asks before it replaces the f
 | DXF | The lines of one sketch, for a laser cutter. Open or select the sketch first. |
 
 The list shows seven types. Move the thumbstick down to see the others. If a sketch is open, the list shows only DXF.
+
+If the part has more than one solid, the table has a button for the solids. Push it to change the type of export:
+
+- "All solids" puts all solids in one file.
+- "Selected solid" exports the solid of the selected face or edge. You see this only after you select a face or an edge.
+- "One file for each" makes one file for each solid. The name of each file contains the name of the solid.
+
+At the bottom, the table shows the full size of the part and the number of separate solids. More than one solid is usually an error for a 3D print. The app tells you, and you can continue.
+
+If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
 
 ### Import
 
@@ -358,7 +371,7 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 3. Push "Clean" on the hand panel. The app selects bad points and shows them in red. Examine them. In an aerial survey, these points can be trees.
 4. Push "Delete points". X brings them back.
 5. To select points with your hand, hold the trigger and move the sphere. Move the thumbstick up or down to change its size. Push A to remove points from the selection.
-6. To measure, select the points of a hole or a pin, and push "Fit cylinder". "Make variable" gives the diameter to your part.
+6. To measure a hole or a pin, start "Fit cylinder", point to its surface, and pull the trigger. You can point to a different place immediately. If you select points first, the app uses only these points. "Make variable" gives the diameter to your part.
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
 
@@ -374,13 +387,15 @@ To align the scan with the main planes, do this before you draw:
 
 1. Select points on the bottom surface, and select "Set as bottom" on the wheel in "Scan".
 2. Select points on a vertical surface. Select "Set as front". The scan turns, and this surface points to the front.
-3. Select the points of a hole or a pin, and push "Fit cylinder". Then push "Set as zero". The axis is now at X = 0 and Y = 0. You can also use the center of a selection.
+3. Start "Fit cylinder" and point to a hole or a pin. Pull the trigger. Then push "Set as zero". The axis is now at X = 0 and Y = 0. You can also use the center of a selection.
 4. Save the scan. Then the part file keeps the new position.
 
 To draw on a scan:
 
-1. Select points on a flat area of the scan, and push "Fit plane".
+1. Start "Fit plane", point to a flat area of the scan, and pull the trigger. As an alternative, set the cut plane. If it is almost parallel to a main plane, it becomes parallel.
 2. Push "Sketch on plane". The app opens a sketch and shows only the points of the scan near the sketch.
+
+   After "Fit cylinder", "Sketch on plane" makes a sketch at a right angle to the axis, with a circle. After "Fit sphere", it makes a horizontal sketch with a point at the center. "Make solid" makes a solid cylinder or a solid sphere. The app proposes the nearest usual size. You can type a different value or a variable.
 3. Draw the lines. The pointer goes to the points of the scan. To snap only to them, hold A and move the thumbstick up or down until you see "Scan point".
 4. To use many points together, push "Fit to scan" on the hand panel, and point to a side or a hole. The app shows the line that agrees best with the points. Move the thumbstick left or right for a circle or an arc. Pull the trigger to add the shape. The number pad proposes a round size. You can ignore it.
 5. Complete the sketch. The full scan is visible together with the part.

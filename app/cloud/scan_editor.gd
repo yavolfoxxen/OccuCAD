@@ -20,6 +20,7 @@ const LIST := {
 	"scan_invert": {"label": "Invert selection", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,7, 7,1], ["d", 5.4,5.4]]},
 	"scan_clear": {"label": "Clear selection", "icon": [["c", 4,4,3.2], ["l", 2.6,2.6, 5.4,5.4], ["l", 5.4,2.6, 2.6,5.4]]},
 	"scan_plane": {"label": "Fit plane", "icon": [["l", 0.8,4.4, 4,2.4, 7.2,4.4, 4,6.4, 0.8,4.4], ["d", 3,4.2], ["d", 5,4.6]]},
+	"scan_solid": {"label": "Make solid", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4], ["d", 4,2.6]]},
 	"scan_sketch": {"label": "Sketch on plane", "icon": [["l", 0.8,5.4, 4,3.6, 7.2,5.4, 4,7.2, 0.8,5.4], ["l", 3.4,5.2, 6.4,1.4], ["d", 3.2,5.4]]},
 	"scan_cylinder": {"label": "Fit cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2], ["d", 4,5]]},
 	"scan_ball": {"label": "Fit sphere", "icon": [["c", 4,4,3.2], ["d", 2.4,3], ["d", 5.4,3.4], ["d", 4,6]]},
@@ -41,7 +42,7 @@ const WHEEL_SCAN := [
 	"scan_sphere",
 	["Clean", "scan_clean", ["scan_clean", "scan_groups", "scan_outliers", "scan_table", "scan_thin", "scan_smooth"]],
 	"scan_keep",
-	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_variable", "scan_compare", "scan_range", "scan_sketch"]],
+	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_variable", "scan_compare", "scan_range", "scan_sketch", "scan_solid"]],
 	["Scan", "scan_save", ["scan_save", "scan_level", "scan_front", "scan_zero", "scan_scale", "scan_unit", "scan_area", "scan_close"]],
 	"scan_cut",
 	"scan_delete",
@@ -52,7 +53,7 @@ const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove ta
 	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
 	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range", "show largest difference": "scan_mark", "next difference": "scan_mark",
 	"area": "scan_area", "load area": "scan_area", "show all points": "scan_area", "full file": "scan_area",
-	"sketch": "scan_sketch", "new sketch": "scan_sketch",
+	"solid": "scan_solid", "make a solid": "scan_solid", "sketch": "scan_sketch", "new sketch": "scan_sketch",
 	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
 const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
 	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan", "front": "Turn the scan", "compare": "Compare the scan with the part"}
@@ -62,6 +63,8 @@ const C_REMOVE := Color("6db6ff")
 const C_SLICE := Color(0.62, 0.45, 0.2)   # Darker than the lines of the sketch
 const MOST := 6000             # Largest number of points near a sketch.
 const SIDES := ["outside", "inside"]
+const SHAPES := {"scan_plane": "plane", "scan_cylinder": "cylinder", "scan_ball": "sphere"}
+const CUT_STRAIGHT := 5.0      # The same for the cut plane, which the hand holds.
 const STRAIGHT := 0.5          # A plane with a smaller angle to a main plane, in degrees, becomes parallel to it.
 
 var ui: Node
@@ -90,6 +93,7 @@ var _slow_from: Variant = null # Position of the hand at the start of the slow m
 var _from: Variant = null      # First corner of the box, or first point of a distance
 var _helper: MeshInstance3D    # Box, plane, cylinder or ball
 var _fit := {}
+var _at: Variant = null        # The point of the surface that gave the shape, or null: the selection gave it.
 var _diff := {}                # The result of the last comparison with the part
 var _solids: Array = []        # The meshes of the last comparison
 var _solids_t := 0             # Time of their last change
@@ -378,33 +382,121 @@ static func usual(v: float, error: float) -> float:
 			return q
 	return snappedf(v / k, 0.001 if U.inches else 0.01) * k
 
-## Makes a sketch on the plane that the user found. The scan stays visible with the part.
-func _sketch() -> void:
-	if _fit.get("shape", "") != "plane":
-		ui.toast("Select Fit plane first.", true)
-		return
-	var o: Vector3 = _fit["point"]
-	var n: Vector3 = (_fit["direction"] as Vector3).normalized()
+## A direction that is almost a main axis becomes this axis. The error of the scan must not turn the sketch.
+static func _straight(n: Vector3, angle: float) -> Vector3:
 	for axis: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
-		if absf(n.dot(axis)) > cos(deg_to_rad(STRAIGHT)):   # The error of the scan must not turn the sketch.
-			n = axis
+		if absf(n.dot(axis)) > cos(deg_to_rad(angle)):
+			return axis * signf(n.dot(axis))
+	return n.normalized()
+
+## Makes a sketch on the plane that the user found, or on the cut plane. On a cylinder, the sketch is at a right angle to the axis,
+## with a circle. On a sphere, it is horizontal, with a point at the center. The scan stays visible with the part.
+func _sketch() -> void:
+	match _fit.get("shape", "cut" if state.get("clip", false) else ""):
+		"plane":
+			_open_sketch(_fit["point"], _fit["direction"])
+		"cut":
+			_open_sketch(state["clip_point"], state["clip_normal"])
+		"cylinder":
+			_ask_size("Diameter", _fit["radius"] * 2.0, _error(), func(e: String) -> void: _open_sketch(_near_end(), _fit["direction"], _near_end(), e))
+		"sphere":
+			_open_sketch(_fit["point"], Vector3.BACK, _fit["point"])
+		_:
+			ui.toast("Select Fit plane first, or set the cut plane.", true)
+
+## Makes a solid cylinder or a solid sphere from the shape that the user found.
+func _solid() -> void:
+	if not _fit.get("shape", "") in ["cylinder", "sphere"]:
+		ui.toast("Find a cylinder or a sphere first.", true)
+		return
+	_ask_size("Diameter", _fit["radius"] * 2.0, _error(), func(e: String) -> void:
+		if _fit["shape"] == "cylinder":
+			_ask_size("Length", _fit["length"], maxf(_error(), float(state.get("spacing", 0.0)) * 2.0), func(l: String) -> void: _open_sketch(_near_end(), _fit["direction"], _near_end(), e, l))
+			return
+		var at: Vector3 = _fit["point"]
+		_to_part()
+		var r: Dictionary = ui.exec({"cmd": "feature.add", "type": "sphere", "radius": "(%s) / 2" % e, "at": [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)], "op": "new"})
+		ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
+		if r.get("ok", false):
+			ui.toast("The sphere is a new solid. To add it or to cut with it, open its table in the history."))
+
+## The usual error of the shape, and not less than 0.3 percent of its size.
+func _error() -> float:
+	return maxf(2.0 * _fit["rms"], _fit["radius"] * 0.006)
+
+## Asks for a size and proposes the nearest usual value. The user can type an expression or a variable.
+func _ask_size(title: String, v: float, error: float, done: Callable) -> void:
+	ui.ask(title, U.expr(usual(v, error)), func(e: String) -> void:
+		if float(ui.cad.exec({"cmd": "eval", "expr": e}).get("value", 0.0)) > 0.0:
+			done.call(e)
+		else:
+			ui.toast("The value must be more than 0.", true))
+
+## The end of the cylinder that is nearest to the user.
+func _near_end() -> Vector3:
+	var half: Vector3 = (_fit["direction"] as Vector3).normalized() * _fit["length"] * 0.5
+	var a: Vector3 = _fit["point"] + half
+	var b: Vector3 = _fit["point"] - half
+	var eye: Vector3 = node.to_local(ui.eye())
+	return a if a.distance_to(eye) < b.distance_to(eye) else b
+
+## Stops the scan mode and keeps the scan visible with the part. This starts a group of commands.
+func _to_part() -> void:
+	close()
+	shown = true
+	_lent = false
+	ui.exec({"cmd": "group.begin"})
+	ui.link_scan()
+
+## center: the position of a circle with this diameter, or of a point if there is no diameter. length: also make a solid cylinder that goes away from the user.
+func _open_sketch(o: Vector3, n: Vector3, center: Variant = null, diameter := "", length := "") -> void:
+	n = _straight(n, STRAIGHT)
 	if n.dot(node.to_local(ui.eye()) - o) < 0.0:   # The front of the sketch points to the user.
 		n = -n
 	var x := Vector3.BACK.cross(n)   # Horizontal
 	x = x.normalized() if x.length() > 0.01 else Vector3.RIGHT
 	var y := n.cross(x)
+	var main: bool = n.abs().is_equal_approx(n.abs().round())
+	if center != null and main:   # The position then has the same zero point as the part.
+		o = n * n.dot(o)
 	var points: Array = [o, o + x * 10.0, o + y * 10.0].map(func(p: Vector3) -> Array: return [p.x, p.y, p.z])
 	var why := " The scan has changes." if not _saved else " This area does not have its own file." if saved == "" else ""
-	close()
-	shown = true
-	ui.exec({"cmd": "group.begin"})
-	ui.link_scan()
+	_to_part()
 	var r: Dictionary = ui.exec({"cmd": "sketch.begin", "points": points})
-	ui.exec({"cmd": "group.end"})
-	if r.get("ok", false):
-		show_with(ui.sketch.view)
-		ui.fit()
-		ui.toast("The points of the scan near the sketch are visible." + (why + " Save the scan, so that the part can open it again." if why != "" else ""))
+	if r.get("ok", false) and center != null:
+		_place(Vector2((center - o).dot(x), (center - o).dot(y)), diameter)
+	if r.get("ok", false) and length != "":
+		var id: int = r["sketch"]
+		ui.exec({"cmd": "sketch.close"})
+		r = ui.exec({"cmd": "feature.add", "type": "pad", "sketch": id, "length": length, "reversed": true, "op": "new"})
+	ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
+	if not r.get("ok", false):
+		return
+	if length != "":
+		ui.toast("The cylinder is a new solid.")
+		return
+	show_with(ui.sketch.view)
+	ui.fit()
+	ui.toast("The points of the scan near the sketch are visible." + (why + " Save the scan, so that the part can open it again." if why != "" else ""))
+
+## Puts a circle or a point in the open sketch. Two dimensions give its position, so the user can change them to exact values.
+func _place(p: Vector2, diameter: String) -> void:
+	p = p.snapped(Vector2(0.01, 0.01))
+	var cmd := {"cmd": "sketch.add", "kind": "point", "points": [p]}
+	if diameter != "":
+		cmd.merge({"kind": "circle", "radius": float(ui.cad.exec({"cmd": "eval", "expr": diameter}).get("value", 10.0)) * 0.5}, true)
+	var ids: Array = ui.exec(cmd).get("ids", [])
+	if ids.is_empty():
+		return
+	var at := {"geo": int(ids[0]), "pos": 3 if diameter != "" else 1}
+	var zero := {"geo": -1, "pos": 1}
+	for i in 2:
+		if absf(p[i]) < 0.005:   # On the axis
+			ui.exec({"cmd": "sketch.constrain", "type": "point_on", "a": at, "b": {"geo": -2 if i == 0 else -1, "pos": 0}})
+		else:   # The core measures from a to b.
+			ui.exec({"cmd": "sketch.constrain", "type": "distance_x" if i == 0 else "distance_y", "a": zero if p[i] > 0.0 else at, "b": at if p[i] > 0.0 else zero, "expr": U.num(absf(p[i]), 2)})
+	if diameter != "":
+		ui.exec({"cmd": "sketch.constrain", "type": "diameter", "a": {"geo": int(ids[0]), "pos": 0}, "expr": diameter})
 
 func close() -> void:
 	if state.get("busy", false):
@@ -493,9 +585,11 @@ func can(id: String) -> bool:
 		"scan_variable":
 			return _fit.get("radius", 0.0) > 0.0
 		"scan_sketch":
-			return _fit.get("shape", "") == "plane"
+			return not _fit.is_empty() or state.get("clip", false)
 		"scan_area":
 			return int(state.get("step", 1)) > 1 or state.get("area", false)
+		"scan_solid":
+			return _fit.get("shape", "") in ["cylinder", "sphere"]
 		"scan_zero":
 			return n > 0 or _fit.get("shape", "plane") != "plane"
 	return LIST.has(id)
@@ -507,7 +601,8 @@ func action(id: String) -> void:
 		return
 	if not id in ["scan_close", "scan_area"]:
 		_sure = false
-	if not id in ["scan_variable", "scan_sketch", "scan_zero", "scan_mark"]:
+	var at: Variant = _at if _fit.get("shape", "") == "plane" else null
+	if not id in ["scan_variable", "scan_sketch", "scan_solid", "scan_zero", "scan_mark"]:
 		_fit = {}
 		_helper.visible = false
 	match id:
@@ -556,18 +651,18 @@ func action(id: String) -> void:
 			_exec({"cmd": "select.clear"})
 		"scan_ground":
 			_exec({"cmd": "select.class", "classes": [2]})
-		"scan_plane":
-			_exec({"cmd": "fit", "shape": "plane"})
-		"scan_cylinder":
-			_exec({"cmd": "fit", "shape": "cylinder"})
-		"scan_ball":
-			_exec({"cmd": "fit", "shape": "sphere"})
+		"scan_plane", "scan_cylinder", "scan_ball":
+			if int(state.get("selected", 0)) > 0:
+				_find_shape(id)
+			else:   # The user points to the surface.
+				tool = id
+				_from = null
 		"scan_sketch":
 			_sketch()
-		"scan_level":
-			_exec({"cmd": "level"})
-		"scan_front":
-			_exec({"cmd": "front"})
+		"scan_solid":
+			_solid()
+		"scan_level", "scan_front":
+			_exec({"cmd": id.trim_prefix("scan_")}.merged({"point": at} if at != null else {}))
 		"scan_zero":
 			_zero()
 		"scan_compare":
@@ -589,9 +684,7 @@ func action(id: String) -> void:
 				ui.toast("Unit of the file: %s. Size: %s%s" % [u, _size(), _stay()])
 		"scan_variable":
 			var v := _text(_fit["radius"] * 2.0) + (" mm" if U.inches else "")
-			ui.ask("Name for the diameter %s" % (_length(_fit["radius"] * 2.0) if U.inches else v), "diameter_1", func(n: String) -> void:
-				var r: Dictionary = ui.exec({"cmd": "var.set", "name": n, "expr": v})
-				ui.toast("%s = %s" % [n, v] if r.get("ok", false) else str(r.get("error", "")), not r.get("ok", false)), "", Callable(), true)
+			ui._ask_new_name(ui._free_variable("diameter"), v)   # A name in use belongs to the part. Thus it does not change here.
 		"scan_save":
 			_save_to = ProjectSettings.globalize_path(_free_name())
 			_exec({"cmd": "save", "path": _save_to})
@@ -603,6 +696,13 @@ func action(id: String) -> void:
 				_saved = true
 				_sure = false
 				close()
+
+## Finds a shape. at: a point on its surface. null: use the selection, or all points.
+func _find_shape(id: String, at: Variant = null) -> void:
+	_fit = {}
+	_helper.visible = false
+	_at = at
+	_exec({"cmd": "fit", "shape": SHAPES[id]}.merged({"point": at} if at != null else {}))
 
 ## Moves the center of the shape that the user found, or of the selection, to X = 0 and Y = 0. The height stays.
 func _zero() -> void:
@@ -805,6 +905,11 @@ func update(main: Variant, free: bool, dt: float) -> void:
 				var hit: Variant = _pick(o, d)
 				if hit != null:
 					_exec({"cmd": "select.grow", "point": hit})
+		"scan_plane", "scan_cylinder", "scan_ball":
+			if free and main.trigger_down:
+				var hit: Variant = _pick(o, d)
+				if hit != null:
+					_find_shape(tool, hit)
 		"scan_scale":
 			if free and main.trigger_down:
 				_distance(_pick(o, d))
@@ -878,7 +983,7 @@ func _cut(main: Variant, free: bool, o: Vector3, d: Vector3) -> void:
 	if state.get("busy", false):
 		return
 	var inv := node.global_transform.affine_inverse()
-	node.call("exec", {"cmd": "clip", "on": true, "point": inv * (o + d * reach), "normal": (inv.basis * -d).normalized()})
+	node.call("exec", {"cmd": "clip", "on": true, "point": inv * (o + d * reach), "normal": _straight(inv.basis * -d, CUT_STRAIGHT)})
 	if free and main.trigger_down:
 		tool = "scan_sphere"
 		_read()
@@ -922,8 +1027,10 @@ func _info(tip: Vector3) -> void:
 		t = "Second point"
 	ui.show_info(tip if t != "" else null, t, "")
 
-## Push of the thumbstick: type the size of the sphere.
+## Push of the thumbstick: type the size of the sphere, or find a shape in all points.
 func next() -> void:
+	if SHAPES.has(tool) and not state.get("busy", false):
+		_find_shape(tool)
 	if tool == "scan_sphere" and not state.get("busy", false):
 		var mm: float = 1.0 / node.global_basis.x.length()
 		_ask("Radius of the sphere", _text(radius * mm), func(v: float) -> void:
@@ -966,6 +1073,8 @@ func prompt() -> String:
 			_:
 				return "Sphere. Diameter %s. %s" % [_length(_fit["radius"] * 2.0), e]
 	match tool:
+		"scan_plane", "scan_cylinder", "scan_ball":
+			return "Point to the surface of the %s. Pull the trigger. To use all points, push the thumbstick in." % {"scan_plane": "plane", "scan_cylinder": "cylinder or the hole", "scan_ball": "sphere"}[tool]
 		"scan_box":
 			return "Hold the trigger at one corner. Move to the opposite corner. Release."
 		"scan_area":
@@ -989,12 +1098,14 @@ func suggestions() -> Array[String]:
 	if state.get("busy", false) or state.is_empty():
 		return out
 	if not _fit.is_empty():
-		out.append_array(["scan_variable", "scan_zero"] if _fit["shape"] != "plane" else ["scan_sketch", "scan_level", "scan_front"])
+		out.append_array(["scan_solid", "scan_sketch", "scan_variable", "scan_zero"] if _fit["shape"] != "plane" else ["scan_sketch", "scan_level", "scan_front"])
 	elif state.get("selected", 0) > 0:
 		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder", "scan_zero"])
 	else:
 		if state.get("compared", false):
 			out.append_array(["scan_mark", "scan_range", "scan_compare"])
+		if state.get("clip", false):
+			out.append("scan_sketch")
 		out.append("scan_area")
 		out.append_array(["scan_clean", "scan_table", "scan_box", "scan_cut", "scan_level", "scan_save", "scan_close"])
 	return out.filter(func(t: String) -> bool: return can(t))
