@@ -2307,7 +2307,7 @@ func _on_table(id: String) -> void:
 				else:
 					toast("The value must be more than 0.", true))
 		"mesh_level":
-			exec({"cmd": "feature.edit", "feature": _shown, "smooth": (int(_feature(_shown).get("smooth", 0)) + 1) % 4})
+			MeshEditor.set_smooth(self, _shown, (int(_feature(_shown).get("smooth", 0)) + 1) % 4)
 		"clay_edit", "clay_how", "clay_hide", "clay_kill", "clay_name":
 			_on_clay_row(k, int(a))
 		"final_part":
@@ -2775,7 +2775,7 @@ func _show_prompt(dt: float) -> void:
 	for f: Dictionary in state.get("features", []):
 		wrong += int(f.get("error", "") != "")
 	if mode != null:   # These commands are for the part.
-		for id: String in ["auto_snap", "solid_snap", "history", "magnifier"]:
+		for id: String in ["auto_snap", "solid_snap", "magnifier"] + ([] if mesh.active else ["history"]):
 			flags["no_" + id] = true
 	elif wrong > 0 and active == 0 and part.tool == "select":
 		flags["alert"] = "1 feature has an error. Open the history." if wrong == 1 else "%d features have an error. Open the history." % wrong

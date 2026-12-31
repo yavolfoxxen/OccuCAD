@@ -213,22 +213,22 @@ func start(shape: String, size: float) -> bool:
 	var at := Vector3(0, 0, size * 0.5)
 	if not ui.part.bodies.is_empty():   # At the side of the other solids
 		at = Vector3(b.end.x + size, b.get_center().y, b.position.z + size * 0.5)
-	return _make({"cmd": "shape", "shape": shape, "size": size, "height": size if shape != "torus" else size * 0.3, "at": at}, {"op": "new"}, "New mesh")
+	return _make({"cmd": "shape", "shape": shape, "size": size, "height": size if shape != "torus" else size * 0.3, "at": at}, {"op": "new"})
 
 ## A mesh that takes the place of a solid. The history keeps the features of the solid.
 func start_from(body: int) -> bool:
 	if not _library():
 		return false
 	var t: PackedVector3Array = ui.cad.face_triangles(body, 0)
-	if not _make({"cmd": "triangles", "triangles": t, "join": "flat", "most": COPY_MOST}, {"op": "replace", "body": body}, "Solid to mesh"):
+	if not _make({"cmd": "triangles", "triangles": t, "join": "flat", "most": COPY_MOST}, {"op": "replace", "body": body}):
 		return false
 	var fewer := " It has fewer triangles than the solid, so small details can be different." if t.size() / 3 > COPY_MOST else ""
 	ui.toast("The mesh is in the place of the solid.%s To get the exact solid back, hide the mesh in the history." % fewer)
 	return true
 
 ## A mesh from triangles, for example from clay.
-func start_with(triangles: PackedVector3Array, name_ := "New mesh") -> bool:
-	return _library() and _make({"cmd": "triangles", "triangles": triangles, "join": "quads", "most": COPY_MOST}, {"op": "new"}, name_)
+func start_with(triangles: PackedVector3Array) -> bool:
+	return _library() and _make({"cmd": "triangles", "triangles": triangles, "join": "quads", "most": COPY_MOST}, {"op": "new"})
 
 func _library() -> bool:
 	setup()
@@ -236,16 +236,14 @@ func _library() -> bool:
 		ui.toast("This version of the app cannot edit meshes.", true)
 	return node != null
 
-func _make(shape: Dictionary, how: Dictionary, name_: String) -> bool:
+func _make(shape: Dictionary, how: Dictionary) -> bool:
 	if active:
 		finish()
 	var r: Dictionary = node.call("exec", shape)
 	if not r.get("ok", false):
 		ui.toast(str(r.get("error", "")), true)
 		return false
-	ui.exec({"cmd": "group.begin", "name": name_}, true)
 	r = ui.exec({"cmd": "feature.add", "type": "mesh", "mesh": node.call("exec", {"cmd": "get"})}.merged(how))
-	ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
 	return r.get("ok", false) and edit(int(r["feature"]))
 
 ## Opens the mode for a mesh feature.
@@ -460,7 +458,7 @@ func action(id: String) -> void:
 					ui.toast("The mesh has too many faces for the next smooth level." if smooth == 0 else "The surface is not smooth now. The mesh has too many faces for the next level.", smooth == 0)
 					n = 0
 				if n != smooth:
-					ui.exec({"cmd": "feature.edit", "feature": feature, "smooth": n})
+					set_smooth(ui, feature, n)
 					load_state()
 					if n > 0 or most <= 20000:
 						ui.toast("Smooth level %d. Select again for the next level." % n if n > 0 else "The surface is not smooth.")
@@ -474,6 +472,12 @@ func action(id: String) -> void:
 					ui.toast("The mesh is in the part, but it is not a solid. " + text, true)
 	if not id in ["mesh_done"]:
 		_old = true
+
+## One step for Undo with a clear name
+static func set_smooth(ui_: Node, id: int, level: int) -> void:
+	ui_.exec({"cmd": "group.begin", "name": LIST["mesh_smooth"]["label"]}, true)
+	ui_.exec({"cmd": "feature.edit", "feature": id, "smooth": level})
+	ui_.exec({"cmd": "group.end"}, true)
 
 func _need(id: String) -> String:
 	if id in ["mesh_close", "mesh_open"]:
@@ -918,7 +922,7 @@ func _draw() -> void:
 			if p.size() > 2:
 				p.append(p[0])
 			r.path3(p, w, Color.WHITE)
-	if tool == "mesh_loop_cut" and not hover.is_empty():
+	if tool == "mesh_loop_cut" and hover.has("position"):
 		for l: PackedVector3Array in _preview:
 			r.path3(l, w, U.C_ACCENT)
 	var size_ := maxf(1.0, bounds().get_longest_axis_size())
@@ -936,7 +940,7 @@ func _draw() -> void:
 		r.seg3(m - AXES[a] * size_, m + AXES[a] * size_, 0.003, AXIS_COLORS[a])
 	r.commit(_over)
 	var t: String = _pull.get("text", _drag.get("text", ""))
-	if tool == "mesh_loop_cut" and not hover.is_empty():
+	if tool == "mesh_loop_cut" and hover.has("position"):
 		t = "%d cuts" % cuts if cuts > 1 else "%d %%" % roundi(hover["position"] * 100.0)
 	ui.show_info(root.to_global(_tip) if t != "" else null, t, "")
 

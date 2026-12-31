@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Tests of the mesh mode in the full interface, with the real CAD core and simulated hands. The library for Linux must be in app/bin/.
 # Run: godot --headless --path app -s res://mesh/test/mesh_editor_test.gd
+# More random steps: add -- --random <number>
 # With pictures: xvfb-run godot --path app -s res://mesh/test/mesh_editor_test.gd -- --shots <folder>
 extends "res://vr/test/run_core_test.gd"
 
@@ -27,6 +28,7 @@ func run() -> void:
 	await repair()
 	await from_solid()
 	await other_part()
+	await random(int(a[a.find("--random") + 1]) if a.has("--random") else 1, 400)
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -360,3 +362,77 @@ func other_part() -> void:
 		press_item(ui.table, "answer:1")
 	frames()
 	check(not mesh.active and ui.part.bodies.is_empty() or not mesh.active, "a new part stops the mode")
+
+## Random tools, clicks and pulls. After each step, the core and the editor must have the same mesh, and Undo must bring the first mesh back.
+func random(number: int, steps: int) -> void:
+	seed(number)
+	cad.exec({"cmd": "new"})
+	frames()
+	check(mesh.start(["box", "cylinder", "ball"].pick_random(), 20.0), "a mesh for the random steps")
+	turned()
+	var tools_: Array = MeshEditor.LIST.keys().filter(func(t: String) -> bool: return t != "mesh_done")
+	var first := JSON.stringify(cad.exec({"cmd": "mesh.get", "feature": mesh.feature}))
+	var log_: Array = []
+	var start_ := undo_name()
+	for i in steps:
+		var k := randi() % 10
+		if ui.keypad.visible:
+			var v: String = ["1", "2.5", "-3", "0", "40", "200"].pick_random()
+			log_.append("type " + v)
+			ui.keypad.enter(v, true)
+			ui.keypad.key("ok")
+			frames()
+			if ui.keypad.visible:
+				ui.keypad.cancel()
+		elif k < 4:
+			log_.append(tools_.pick_random())
+			ui.action(log_[-1])
+			frames()
+		elif k < 7:
+			var b: AABB = mesh.bounds()
+			var p := b.position + b.size * Vector3(randf(), randf(), randf())
+			log_.append("aim %s" % p)
+			aim3(p)
+			if k > 4:
+				pull()
+		elif k == 7:
+			log_.append("drag")
+			ui.right.trigger = 1.0
+			frames()
+			for j in 3:
+				shift(Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4)))
+			ui.right.low = randi() % 2 == 0
+			frames()
+			ui.right.trigger = 0.0
+			frames()
+			ui.right.low = false
+			frames()
+		elif k == 8:
+			var b: String = ["click", "low"].pick_random()
+			log_.append(b)
+			push(b)
+		else:
+			log_.append("stick")
+			stick([Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN].pick_random())
+		if not mesh.active:
+			check(false, "seed %d, step %d: the mode stopped after %s" % [number, i, log_.slice(-4)])
+			return
+		if mesh._pull.is_empty() and mesh._drag.is_empty():
+			var here: Dictionary = mesh.node.exec({"cmd": "get"})
+			var there: Dictionary = cad.exec({"cmd": "mesh.get", "feature": mesh.feature})
+			if here["points"].size() != there["points"].size() or Array(here["corners"]) != Array(there["corners"]).map(func(c: Variant) -> int: return int(c)):
+				check(false, "seed %d, step %d: a different mesh after %s" % [number, i, log_.slice(-4)])
+				return
+		if int(mesh.state["faces"]) > 3000 or i % 60 == 59:
+			mesh.stop()
+			if ui.keypad.visible:
+				ui.keypad.cancel()
+			var n := 0
+			while undo_name() != start_ and n < 200:
+				cad.exec({"cmd": "undo"})
+				n += 1
+			frames()
+			if JSON.stringify(cad.exec({"cmd": "mesh.get", "feature": mesh.feature})) != first:
+				check(false, "seed %d, step %d: Undo does not bring the first mesh back" % [number, i])
+				return
+	check(true, "random steps")
