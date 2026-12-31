@@ -1,0 +1,165 @@
+# List of tools and features
+
+This list shows each tool of OccuCAD: what it does and how to start it. The [user guide](USER_GUIDE.md) has more instructions.
+
+The first hand draws. It is the right hand, unless you change this. If you draw with the left hand, A changes places with X, and B changes places with Y.
+
+## How to start a tool
+
+- **Wheel:** hold B on the first hand. Move the hand to the tool. Release B. The "Wheel" column shows the way. "Circle > Centre circle" means: open "Circle", then select "Centre circle".
+- **Voice:** hold the trigger of the second hand. Wait for "Speak now". Say one of the phrases in the "Say" column. Then release the trigger. You can also say "center" for "centre" and "make a" or "draw a" before a tool name.
+- **Hand panel:** select an element first. The panel above the second hand then shows the tools that fit.
+
+You can say a size with some tools, for example "circle twenty" or "extrude ten millimeters".
+
+To stop a tool, push B or say "cancel".
+
+## Tools in a sketch
+
+### Draw
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. | Line | "line" |
+| Centre circle | Draws a circle from its centre. | Set the centre. Set the radius, or push the thumbstick in to type the diameter. | Circle > Centre circle | "centre circle", "circle" |
+| 3-point circle | Draws a circle through three points. | Set three points. | Circle > 3-point circle | "three point circle" |
+| Corner box | Draws a box from two corners. | Set two opposite corners, or push the thumbstick in to type the width and the height. | Box > Corner box | "corner box", "box", "rectangle", "square", "make a box" |
+| Centre box | Draws a box around its centre. | Set the centre and a corner. | Box > Centre box | "centre box", "centre rectangle" |
+| Polygon | Draws a shape with 3 to 24 equal sides. | Move the thumbstick up or down for the number of sides. Set the centre and a corner. | Box > Polygon | "polygon" |
+| Slot | Draws a long hole with round ends. | Set the two centres. Then set the width. | Box > Slot | "slot" |
+| 3-point arc | Draws an arc through three points. | Set the start, the end and a point on the arc. | Curve > 3-point arc | "three point arc", "arc" |
+| Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. | Curve > Centre arc | "centre arc" |
+| Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
+| Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
+
+### Constrain
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Dimension | Sets a length, distance, diameter, radius or angle. | Select one or two elements. For one element, then pull the trigger on an empty area. Type the value. | Dimension or Constrain > Dimension | "dimension", "measure", "size", "constrain" |
+| Horizontal | Makes a line horizontal, or puts two points at the same height. | Select a line or two points. | Constrain > Horizontal | "horizontal" |
+| Vertical | Makes a line vertical, or puts one point above the other. | Select a line or two points. | Constrain > Vertical | "vertical" |
+| Parallel | Gives two lines the same direction. | Select two lines. | Constrain > Parallel | "parallel" |
+| Perpendicular | Puts two lines at 90 degrees. | Select two lines. | Constrain > Perpendicular | "perpendicular" |
+| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle, two circles, or two end points. | Constrain > Tangent | "tangent" |
+| Equal | Makes two lines or two circles the same size. | Select two lines or two circles. | Constrain > Equal | "equal", "same length" |
+| Same point | Connects two points. | Select two points. | Constrain > More > Same point | "same point", "join points" |
+| Point on line | Keeps a point on a line or a circle. | Select a point and a line or a circle. | Constrain > More > Point on line | "point on line" |
+| Middle | Keeps a point at the middle of a line. | Select a point and a line. | Constrain > More > Middle | "middle" |
+| Symmetric | Keeps two points at equal distances from a line or a point. | Select two points. Then select the mirror line or the centre point. | Constrain > More > Symmetric | "symmetric", "symmetry" |
+| Lock position | Stops the movement of a point. | Select a point. | Constrain > More > Lock position | "lock position" |
+
+### Change
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Trim | Removes the part of a curve between two intersections. | Point to the part. Pull the trigger. | Change > Trim | "trim" |
+| Round corner | Makes a corner round. | Select two lines that touch. Type the radius. | Change > Round corner | "round corner" |
+| Offset | Makes a parallel copy of curves. | Select the curves first. Start the tool. Type the distance. A negative value goes in. | Change > Offset | "offset", "parallel copy" |
+| Mirror | Makes a symmetrical copy. | Select the curves first. Start the tool. Select the mirror line. | Change > Mirror | "mirror" |
+| Round pattern | Makes copies around a point (rotational symmetry). | Select the curves first. Start the tool. Select the centre point. Type the number of copies. | Change > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
+| Model edges | Copies an edge of the solid into the sketch. The copy follows the solid. | Point to an edge. Pull the trigger. | Change > Model edges | "model edges", "project", "use edge" |
+| Guide line | Changes lines to guide lines, or back. A guide line does not become part of the solid. | Select the lines first. Start the tool. | Change > Guide line | "guide line" |
+| Delete | Removes the selected curves or constraints. | Select them first. Start the tool. | Change > Delete | "delete", "delete selection" |
+| Finish sketch | Closes the sketch and goes back to the part. | Start the tool. | Finish sketch | "finish sketch", "done", "finish", "close sketch" |
+
+## Tools in the part
+
+### Sketches
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| New sketch | Opens a sketch on a plane or a flat face. | Select a plane or a flat face. | New sketch | "new sketch", "sketch" |
+| Sketch at distance | Opens a sketch parallel to a base plane. | Select a base plane. Type the distance. | Data > Sketch at distance | "sketch at distance", "offset sketch" |
+| Edit sketch | Opens a sketch again. | Select the sketch first. Start the tool. | Data > Edit sketch | "edit sketch" |
+
+### Add material
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. | Add > Pad | "pad", "extrude" |
+| Revolve | Turns a closed sketch around an axis to make a solid. | Select a sketch. Select the axis: a line of the sketch, or the red or green axis. Type the angle. | Add > Revolve | "revolve" |
+| Sweep | Moves a closed sketch along a path to make a solid. | Select the shape. Then select the sketch of the path. | Add > Sweep | "sweep", "trace", "follow path", "sweep along path" |
+| Loft | Makes a solid between two closed sketches. | Select the first sketch. Then select the second sketch. | Add > Loft | "loft", "loft between sketches" |
+
+### Cut material
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Pocket | Cuts the shape of a closed sketch out of the solid. | Select a sketch. Pull to the depth, or move the thumbstick left or right for through all. Pull the trigger. | Cut > Pocket | "pocket", "cut", "extrude cut" |
+| Hole | Cuts a hole at each point or circle of a sketch. | Select a sketch. Type the diameter. Move the thumbstick up or down for plain, counterbore or countersink. Pull the trigger. | Cut > Hole | "hole", "drill", "make a hole", "drill a hole" |
+| Revolve cut | Turns a closed sketch around an axis to cut the solid. | The same steps as for Revolve. | Cut > Revolve cut | "revolve cut", "groove" |
+| Sweep cut | Moves a closed sketch along a path to cut the solid. | The same steps as for Sweep. | Cut > Sweep cut | "sweep cut" |
+
+### Solids
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Box | Makes a solid box. | Set the position. Type the sizes X, Y and Z. | Solid > Box | "box", "make a box" |
+| Cylinder | Makes a solid cylinder. | Set the position. Type the radius and the height. | Solid > Cylinder | "cylinder", "make a cylinder" |
+| Sphere | Makes a solid sphere. | Set the position. Type the radius. | Solid > Sphere | "sphere", "make a sphere" |
+| Cone | Makes a solid cone. | Set the position. Type the radius, the radius at the top and the height. | Solid > Cone | "cone", "make a cone" |
+| Ring | Makes a solid ring. | Set the position. Type the radius and the radius of the tube. | Solid > Ring | "ring", "torus", "make a ring" |
+
+### Edges and faces
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Fillet | Makes edges round. | Select the edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
+| Chamfer | Cuts edges at an angle. | Select the edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
+| Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Shell | "shell", "hollow" |
+
+### Combine
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Join | Makes one solid from two. | Select the two solids. | Combine > Join | "join", "union", "add" |
+| Subtract | Removes the second solid from the first. | Select the solid to keep. Then select the solid to remove. | Combine > Subtract | "subtract", "remove" |
+| Keep common | Keeps only the volume that is in the two solids. | Select the two solids. | Combine > Keep common | "keep common", "intersect" |
+
+### Copy
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Mirror | Makes a symmetrical copy. | Select a base plane. | Copy > Mirror | "mirror" |
+| Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
+| Line pattern | Makes copies in a line. | Select an axis. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
+
+### Data and view
+
+| Tool | What it does | How to use it | Wheel | Say |
+|---|---|---|---|---|
+| Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
+| History | Shows all features. You can change, move, hide and delete them. | Select a cell in the list. | Data > History | "history" |
+| Files | Saves and opens parts. Makes STL and STEP files. | Push a button of the panel. | Data > Files | "files", "save", "save file", "open files" |
+| Fit view | Shows the full model in front of you. | Start the tool. | Data > Fit view | "fit view" |
+| Delete | Removes the selected sketch. To remove a different feature, use the history. | Select the sketch first. Start the tool. | Data > Delete | "delete", "delete selection" |
+| Help | Shows the controls, examples for voice, and the licenses. | Start the tool. | Data > Help | "help" |
+
+"Mirror", "Round pattern" and "Line pattern" copy the full last solid. To copy only one feature, open the history, select the size of the feature, and push the button below the table.
+
+## Controls and functions
+
+| Function | What it does | How to start it | Say |
+|---|---|---|---|
+| Undo | Removes the last step. | X on the second hand, or the hand panel | "undo" |
+| Redo | Does the removed step again. | Y on the second hand, or the hand panel | "redo" |
+| Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
+| Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
+| Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
+| Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer" |
+| Continue | Goes to the next step of a tool in the part. In a sketch, it completes a spline or opens the number pad for a size. | A in the part. Push the thumbstick in, in the part or in a sketch. | "okay", "accept", "next" |
+| Go back | Stops one step. | Push B | "cancel", "stop", "back" |
+| Accurate pointer | Makes the pointer 5 times slower in a sketch. When you pull a length, the steps are smaller. | Hold the grip of the first hand | |
+| Move the model | Moves and turns the model. | Hold the grip of the second hand | |
+| Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
+| Move a point | Changes the shape of a sketch. | Pull a point or a circle with the trigger | |
+| Measure | Shows the length of an edge or the area of a face on the hand panel. | Select one edge or one face | |
+| Set a variable | Makes or changes a variable. | Hand panel: "Variables" | "set width to forty" |
+| Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
+| Automatic save | Saves the part, and opens it again at the next start. | Automatic | |
+| Drawing hand | Changes the hand that draws. | Menu button, then "Draw with the left hand" | |
+
+## Not in the interface
+
+- The core can stop a pad or a pocket at a flat face. No tool uses this function at this time.

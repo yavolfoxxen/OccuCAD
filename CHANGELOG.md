@@ -6,6 +6,7 @@ The newest version is first. No version has had a test in a headset.
 
 - Core: 3MF export, and a measurement of the distance and the angle between two faces or edges. The interface does not have these functions.
 - A pad or a pocket can stop at a flat face. Hold A while you pull, and point to the face.
+- Documents: a list of all tools and features, `docs/TOOLS.md`.
 - The history can change the distance of a sketch from its plane.
 - A solid does not prevent the selection of a base plane for a mirror or for a sketch at a distance.
 

@@ -11,6 +11,7 @@ You draw sketches in 3D space, add constraints and named variables, and make sol
 | Document | Contents |
 |---|---|
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | How to use the app |
+| [docs/TOOLS.md](docs/TOOLS.md) | List of all tools and features: what they do and how to start them |
 | [CHANGELOG.md](CHANGELOG.md) | Changes in each version |
 | [docs/INTERFACE.md](docs/INTERFACE.md) | Commands and data of the CAD core |
 | [app/vr/README.md](app/vr/README.md) | Controls and the VR interface |

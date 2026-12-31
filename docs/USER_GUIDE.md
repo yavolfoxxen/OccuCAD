@@ -52,6 +52,8 @@ If a step is wrong, push X to undo it.
 
 ## The tool wheel
 
+[TOOLS.md](TOOLS.md) lists each tool, what it does, and the words that start it.
+
 An item always has the same direction. After some practice, a fast flick is sufficient. To open a group, move the hand farther.
 
 ### In a sketch
