@@ -387,7 +387,7 @@ TopoDS_Shape loft(const TopoDS_Shape& a, const TopoDS_Shape& b) {
         if (P[0].size() != P[1].size()) fail("The two sketches must have the same number of closed shapes");
         auto to = pairs(c[0], c[1]); std::vector<TopoDS_Shape> parts;
         for (size_t i = 0; i < to.size(); ++i) {
-            const Part &u = P[0][i], &w = P[1][to[i]]; if (u.holes.size() != w.holes.size()) fail("The two sketches must have the same number of holes");
+            const Part &u = P[0][i], &w = P[1][to[i]]; if (u.holes.size() != w.holes.size()) fail("The two shapes of a loft must have the same number of holes");
             TopoDS_Shape s = one(u.outer, w.outer); auto h = pairs(u.at, w.at);
             for (size_t k = 0; k < h.size(); ++k) s = boolean(s, one(u.holes[k], w.holes[h[k]]), '-');
             parts.push_back(s);
