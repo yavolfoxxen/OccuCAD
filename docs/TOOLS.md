@@ -147,7 +147,7 @@ To stop a tool, push B or say "cancel".
 | Pad or Pocket up to a face | Stops the shape at a flat face. The shape follows the face when the part changes. | While you pull a pad or a pocket, hold A and point to the face. Pull the trigger. | |
 | Undo | Removes the last step. | X on the second hand, or the hand panel | "undo" |
 | Redo | Does the removed step again. | Y on the second hand, or the hand panel | "redo" |
-| Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
+| Snap | Puts the pointer on a point, a line, a tangent point or the grid. Also connects a pulled point when you release it. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
 | Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
 | Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
 | Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer" |
