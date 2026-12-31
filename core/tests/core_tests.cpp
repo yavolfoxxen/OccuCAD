@@ -411,6 +411,24 @@ static void cache() {   // state() keeps the data of sketches that did not chang
     NEAR(len(), 9, 1e-6); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "11"}}); NEAR(len(), 11, 1e-6); ok(s, {{"cmd", "undo"}}); NEAR(len(), 9, 1e-6);
     std::map<int, std::shared_ptr<const json>> a, b; s.state(&a); s.state(&b); CHECK(a.size() == 1 && a[k] == b[k]); CHECK(*a[k] == sk(s, k));
 }
+static void sketchOpenCloseRedo() {
+    // Issue #116: opening or closing a sketch must not clear the redo stack.
+    Session s;
+    int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}});
+    double v = vol(s);
+    ok(s, {{"cmd", "undo"}});   // remove the pad; redo is available
+    CHECK(s.state()["can_redo"].get<bool>());
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}});
+    CHECK(s.state()["can_redo"].get<bool>());
+    ok(s, {{"cmd", "sketch.close"}});
+    CHECK(s.state()["can_redo"].get<bool>());
+    // Redo still restores the pad.
+    ok(s, {{"cmd", "redo"}});
+    NEAR(vol(s), v, 1e-3);
+}
+
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
     for (int i = 0; i < 8; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 30, 0}, {i * 30 + 20, 10}}}})["ids"][0];
@@ -434,6 +452,7 @@ int main() {
         {"handles", handles},
         {"refs", refs},
         {"editing", editing},
+        {"sketch open/close redo", sketchOpenCloseRedo},
         {"groups", groups},
         {"cache", cache},
         {"splines", splines},
