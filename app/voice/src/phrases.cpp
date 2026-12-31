@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "phrases.h"
 #include "grammar.h"
+#include "understand.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -238,6 +239,7 @@ std::string wordsToName(const std::string& words) {
 }
 bool wordsToCommand(const std::string& words, const std::vector<std::string>& vars, const Commands& commands, Command& c) {
     Words w = split(words);
+    if (words == "o k") w = {"okay"};
     // Ignore "draw a" in "draw a circle" and "tool" in "line tool".
     size_t first = 0;
     for (const auto& k : kVerbs) if (first == 0 && w.size() > 1 && w[0] == k) first = 1;
@@ -251,6 +253,7 @@ bool wordsToCommand(const std::string& words, const std::vector<std::string>& va
         if (at < w.size() && w[at] == "tool") ++at;
         std::string rest, expr;
         for (size_t i = at; i < w.size(); ++i) rest += (i > at ? " " : "") + w[i];
+        if (!rest.empty() && isAction(k.second)) continue;
         if (!rest.empty() && !wordsToExpr(rest, vars, expr)) continue;
         best = p.size();
         c = {k.second, "", expr};
