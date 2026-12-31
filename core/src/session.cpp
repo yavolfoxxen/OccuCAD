@@ -8,6 +8,7 @@
 #include <TopoDS_Compound.hxx>
 #include <gp_Trsf.hxx>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -874,6 +875,36 @@ bool sameCon(const Constraint& a, const Constraint& b) {
     auto ref = [](Ref x, Ref y) { return x.geo == y.geo && x.pos == y.pos; };
     return a.id == b.id && a.type == b.type && ref(a.a, b.a) && ref(a.b, b.b) && ref(a.c, b.c) && a.expr == b.expr && a.value == b.value;
 }
+// True if the sketch has no curves, or if a curve has an end that touches no other curve. Then sketchFace cannot make a shape,
+// and the slow test is not necessary. This is the usual condition while the user draws. connect() in kernel.cpp uses the same ends.
+static bool openEnd(const Sketch& s) {
+    struct Tip { V2 p; int geo; }; std::vector<Tip> ends; bool any = false;
+    for (auto& g : s.geos) {
+        if (g.construction || g.type == Geo::Point) continue;
+        any = true; if (g.type == Geo::Circle || g.type == Geo::Ellipse || (g.type == Geo::Spline && g.pts.empty())) continue;
+        V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
+        if (std::hypot(p.x - q.x, p.y - q.y) < 1e-5) continue;
+        ends.push_back({p, g.id}); ends.push_back({q, g.id});
+    }
+    if (!any) return true;
+    const double far = 2e-4;   // connect() joins ends that are nearer than 1e-4.
+    std::sort(ends.begin(), ends.end(), [](const Tip& a, const Tip& b) { return a.p.x < b.p.x; });
+    for (size_t i = 0; i < ends.size(); ++i) {
+        bool found = false;
+        for (size_t k = i; k-- > 0 && ends[i].p.x - ends[k].p.x <= far && !found;) found = ends[k].geo != ends[i].geo && std::hypot(ends[i].p.x - ends[k].p.x, ends[i].p.y - ends[k].p.y) <= far;
+        for (size_t k = i + 1; k < ends.size() && ends[k].p.x - ends[i].p.x <= far && !found; ++k) found = ends[k].geo != ends[i].geo && std::hypot(ends[i].p.x - ends[k].p.x, ends[i].p.y - ends[k].p.y) <= far;
+        if (!found) return true;
+    }
+    return false;
+}
+// True if the two sketches give the same shape. Then the result of the test for a closed shape is the same.
+static bool sameCurves(const Sketch& a, const Sketch& b) {
+    if (a.geos.size() != b.geos.size()) return false;
+    for (size_t i = 0; i < a.geos.size(); ++i) if (!sameGeo(a.geos[i], b.geos[i])) return false;
+    // connect() uses these constraints to select the curve that continues at a point with more than two curves.
+    auto joins = [](const Sketch& s) { std::vector<std::array<int, 4>> v; for (auto& k : s.cons) if (k.type == Con::Coincident || k.type == Con::Tangent) v.push_back({k.a.geo, k.a.pos, k.b.geo, k.b.pos}); return v; };
+    return joins(a) == joins(b);
+}
 json Session::state(std::map<int, SketchShown>* sketches) {
     absorb();
     auto r = result(); json vs = json::array(), fs = json::array(), ss = json::object(), bs = json::array();
@@ -893,7 +924,11 @@ json Session::state(std::map<int, SketchShown>* sketches) {
         if (face) a = planes[f.id] = r->planes.count(f.id) ? r->planes.at(f.id) : fromFrame(f.p.at("frame"));
         else try { a = sketchPlane(doc_, f, v, planes, none, now); planes[f.id] = a; } catch (const KernelError&) {}
         Shown& w = kept[f.id] = std::move(shown_[f.id]);
-        if (w.tested != f.sketch && !(dragging_ && w.tested)) { w.tested = f.sketch; try { sketchFace(*f.sketch, basePlane("XY")); w.closed = true; } catch (const KernelError&) { w.closed = false; } }
+        if (w.tested != f.sketch && !(dragging_ && w.tested)) {
+            const bool same = w.tested && sameCurves(*w.tested, *f.sketch); w.tested = f.sketch;
+            if (same) {} else if (openEnd(*f.sketch)) w.closed = false;
+            else try { sketchFace(*f.sketch, basePlane("XY")); w.closed = true; } catch (const KernelError&) { w.closed = false; }
+        }
         const SolveResult& q = solved(f, v); SketchShown x{f.sketch, a, w.closed, q.dof, q.conflicting, q.redundant, q.freeGeos};
         if (sketches) { (*sketches)[f.id] = std::move(x); continue; }   // The caller makes its data only for the curves that changed.
         json all = sketchHead(x), gs = json::array(), cs = json::array();

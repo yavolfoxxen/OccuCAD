@@ -462,6 +462,25 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+static void closedTest() {   // state() must give the same value of "closed" as sketchFace.
+    std::mt19937 r(3); auto n = [&](int k) { return (int)(r() % k); }; int closed = 0, open = 0;
+    for (int t = 0; t < 150; ++t) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; std::vector<std::array<double, 2>> p;
+        for (int i = 0, m = 3 + n(4); i < m; ++i) p.push_back({n(8) * 10.0 + 100 * (t % 2), n(8) * 10.0});
+        auto same = [&] {
+            std::map<int, SketchShown> m; s.state(&m); bool want = true; try { sketchFace(*m[k].sketch, basePlane("XY")); } catch (const KernelError&) { want = false; }
+            CHECK(m[k].closed == want); (want ? closed : open)++;
+        };
+        for (size_t i = 0; i + 1 < p.size(); ++i) { s.exec({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {p[i], p[i + 1]}}}); same(); }
+        if (n(3)) { s.exec({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {p.back(), p[0]}}}); same(); }
+        if (n(2)) { s.exec({{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{300 + n(5), 0}, {310, 0}}}}); same(); }
+        if (n(2)) { s.exec({{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{400, 0}, {420 + n(9), 20}}}}); same(); }
+        if (n(3) == 0) { auto g = sk(s, k)["geos"]; s.exec({{"cmd", "sketch.construction"}, {"ids", {g[n((int)g.size())]["id"]}}, {"on", true}}); same(); }
+        if (n(3) == 0) { auto g = sk(s, k)["geos"]; s.exec({{"cmd", "sketch.delete"}, {"ids", {g[n((int)g.size())]["id"]}}}); same(); }
+        s.exec({{"cmd", "undo"}}); same(); s.exec({{"cmd", "redo"}}); same();
+    }
+    std::printf("  %d closed, %d open\n", closed, open); CHECK(closed > 20 && open > 100);
+}
 static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
     double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
@@ -558,6 +577,7 @@ int main() {
         {"editing", editing},
         {"meshes", meshes},
         {"groups", groups},
+        {"closed", closedTest},
         {"cache", cache},
         {"splines", splines},
         {"ellipses", ellipses},

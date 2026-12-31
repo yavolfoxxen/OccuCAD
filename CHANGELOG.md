@@ -6,6 +6,7 @@ The newest version is first. No version has had a test in a headset.
 
 - The app shows a changed solid sooner. A solid with many holes needs half of the time.
 - The picture does not stop when a new solid arrives.
+- A sketch command is faster when the sketch is open or when its curves do not change.
 
 ## 0.4.0 (2026-12-31)
 
