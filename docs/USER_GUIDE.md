@@ -79,7 +79,6 @@ Before the first point, move the thumbstick left or right to change between simi
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Chamfer, Shell |
 | Combine | Join, Subtract, Keep common |
-
 | Copy | Mirror, Round pattern, Line pattern |
 | Data | Variables, History, Files, Fit view, Sketch at distance, Edit sketch, Delete, Help |
 

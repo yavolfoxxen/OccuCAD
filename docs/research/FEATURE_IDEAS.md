@@ -2,7 +2,7 @@
 
 Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFACE.md`).
 
-- We compared the state of all ideas with the source of version 0.2.0 on 2026-12-31. We did no test of the app.
+- We compared the state of all ideas with the source of version 0.2.1 on 2026-12-31. We did no test of the app.
 - **State.** In the app: complete. New: the interface does not have it. Part: the core has a part of it. UI: the core has the data, and only the VR interface must change.
 - **Work.** S, M, L: small, medium, large. These are estimates.
 - **Source.** A link shows a page that we read. "GK" is general knowledge of the program, which we did not verify.
@@ -49,7 +49,7 @@ Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFAC
 | 25 | Helix and thread | [SolveSpace](https://solvespace.com/ref.pl) | New | M |
 | 26 | STEP import | GK | New | M |
 | 27 | Text and engraving | GK | New | M |
-| 28 | Datum plane at an angle, or through three points | GK: FreeCAD | Part: the core has `offset`. The interface does not have it. | M |
+| 28 | Datum plane at an angle, or through three points | GK: FreeCAD | Part: "Sketch at distance" makes a sketch parallel to a base plane. | M |
 | 29 | Pull a face by hand, and see sizes nearest to the hand position | [VR-CAD paper](https://arxiv.org/pdf/2402.09406) (no test results) | New | L |
 | 30 | Ellipse, and constraints on splines | GK: FreeCAD | New | M |
 | 31 | Passthrough: see the part on the real table at full size | GK | UI | M |

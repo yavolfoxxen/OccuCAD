@@ -84,6 +84,11 @@ def anchors(path):
 
 docs = [p for p in ROOT.rglob("*.md") if not {"third_party", "addons", "android", "build"} & set(p.relative_to(ROOT).parts)]
 for p in docs:
+    # An empty line in a table makes two tables. The second one has no header, so it is not a table.
+    lines = p.read_text(encoding="utf-8").split("\n")
+    for i, line in enumerate(lines):
+        if line.startswith("|") and (i == 0 or not lines[i - 1].startswith("|")) and not lines[i + 1].startswith("|--"):
+            problems.append(f"{p.relative_to(ROOT)}:{i + 1}: the table has no header")
     for link in re.findall(r"\]\(([^)\s]+)\)", p.read_text(encoding="utf-8")):
         if re.match(r"\w+:", link):
             continue
