@@ -87,6 +87,10 @@ jobs:
           app/voice/get_model.sh
           app/voice/build.sh host
           ../voice-deps/build-host/test_phrases
+      - name: Build the point cloud library, and run its tests
+        run: |
+          cloud/build.sh host
+          ../build/cloud-host/cloud_tests
       - name: Load the project in Godot
         # Godot 4.8 stops with a segmentation fault at the end of the first import, if the project has a native library.
         # The fault is in Godot, after the import is complete. The second import must be correct.
@@ -98,7 +102,7 @@ jobs:
         run: |
           # Each test runs, also after a failure. A script error is also a failure.
           failed=0
-          for t in tests/cad_node_test tests/part_test tests/number_pad_test tests/start_test vr/test/run_tests vr/test/run_extra_test vr/test/run_core_test voice/test/voice_test "tests/random_hand_test 1" "tests/random_hand_test 2" "tests/random_hand_test 6"; do
+          for t in tests/cad_node_test tests/part_test tests/number_pad_test tests/start_test vr/test/run_tests vr/test/run_extra_test vr/test/run_core_test voice/test/voice_test vr/test/run_random_test vr/test/run_scan_test cloud/test/cloud_node_test cloud/test/scan_editor_test "tests/random_hand_test 1" "tests/random_hand_test 2" "tests/random_hand_test 6"; do
             read -r file seed <<< "$t"
             echo "::group::$t"
             code=0; timeout 300 "$GODOT" --headless --path app -s "res://$file.gd" ${seed:+-- "$seed"} > log.tmp 2>&1 || code=$?

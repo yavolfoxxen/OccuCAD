@@ -42,8 +42,8 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 GitHub does these tests for each pull request and for each push to `main`. The file is `.github/workflows/test.yml`.
 
 1. It runs `scripts/check_docs.py`.
-2. It builds OpenCASCADE, the core and the voice library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh`, is slow.
-3. It runs the core tests, 20 random tests, the text tests of the voice library and all Godot tests.
+2. It builds OpenCASCADE, the core, the voice library and the point cloud library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh` or of a file in `scripts/patches/`, is slow.
+3. It runs the core tests, 20 random tests, the text tests of the voice library, the tests of the point cloud library and all Godot tests.
 
 It does not build the APK, and it cannot do a test in the headset. It runs `random_hand_test.gd` with three numbers.
 
