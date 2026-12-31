@@ -79,7 +79,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 |---|---|---|
 | `new`, `undo`, `redo` | | |
 | `save`, `load` | `path`. For `save`, also `background` (bool, optional) | With `background`, a different thread writes the file, and the command does not wait. The result then has `last_error`: the error of an earlier save of this type, or "". A later `save` without `background`, a `load` and the end of the app wait until the file is complete. |
-| `export` | `path`, `body` (optional, for one solid), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". |
+| `export` | `path`, `body` (optional, for one solid), `meshes` and `skip` (optional), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". `meshes` adds objects from PLY files, for example sculptures: `path`, `name`, `color` and `body` (optional: the solid that gives the print side). A STEP, IGES or BREP file cannot contain them. `skip` has the bodies that do not go into the file. |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
 | `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`, and possibly `skipped`. |
 | `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
@@ -205,6 +205,9 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
 | `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
+| `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. |
+| `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
+| `sculpture.delete` | `sculpture` | Deletes the sculpture |
 | `face.handle` | `body`, `face` | The arrow that pulls a face. See "Pull a face". |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
@@ -422,6 +425,7 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
   "marker": int,                             # the last visible feature, or 0 if all features are visible
   "solids": {"1": {"name", "color", "hidden", "print_face"}},   # only the solids and the fields that have a value. The key is the body.
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary
+  "sculptures": [{"id", "name", "color", "hidden", "how", "replaces", "stamp"}],   # "stamp" is different after each change of the data
   "show_before": int,                        # the feature of `feature.show_before`, or 0
   "variables": [{"name", "expr", "value"}],
   "sizes": [{"name", "value", "sketch", "constraint"}],   // the reference dimensions with a name
