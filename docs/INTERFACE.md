@@ -101,7 +101,9 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `cmd` | Fields | Result |
 |---|---|---|
 | `sketch.begin` | `plane` ("XY", "XZ", "YZ") and `offset` (expr, optional), or `body` and `face`. For an inclined plane, see "Sketch planes" below. | `sketch` |
-| `sketch.open` | `sketch` | |
+| `sketch.open` | `sketch` | A copy that follows a different sketch gives an error. |
+| `sketch.set_plane` | `sketch`, and the plane as in `sketch.begin`. Also, or only: `turn` (0, 90, 180 or 270) and `over` (bool) | Puts a finished sketch on a different plane. See "Sketch planes" below. |
+| `sketch.release` | `sketch` | Makes a copy independent. |
 | `sketch.import` | `path` of a DXF file | `ids`, and possibly `skipped`. See "Files of other programs". |
 | `sketch.close` | | |
 | `sketch.add` | `kind`, `points`, `refs` (optional, one Ref or null for each point), `radius`, `sides`, `construction` | `ids` |
@@ -170,6 +172,10 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 - **Through three points:** `points`, an Array of three `[x, y, z]`. The first point is the origin. The second point gives the X direction. With `body`, the core uses the nearest corner of the body for each point, and the plane follows the solid.
 
 `feature.edit` changes `angle`, `axis` and `offset`.
+
+**Change the plane.** `sketch.set_plane` keeps the curves, the constraints and the names. A new plane removes the old distance, angle, `turn` and `over`. `turn` turns the sketch about its origin, and `over` turns it over. The numbers of the faces and the edges are for the solid that the app shows. Use `feature.show_before` with the sketch first. Without it, the core finds the same face on the solid before the sketch. If that solid does not have the face, the core gives an error.
+
+**Copy a sketch.** `sketch.begin` with `copy` (a sketch) makes a finished copy on the plane, and does not open it. With `follow: true`, the copy gets each change of the first sketch. Its feature in the state then has `follows`. A copy has no named sizes, and its model edges stay at their position.
 
 ### Feature commands
 

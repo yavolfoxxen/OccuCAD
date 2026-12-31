@@ -1906,6 +1906,52 @@ static void lineInArea() {   // A free line in an area: it stopped the program i
     }
 }
 static json conOf(Session& s, int k, int id) { const json z = sk(s, k)["constraints"]; for (auto& c : z) if (c["id"] == id) return c; return {}; }
+static void planeOfSketch() {   // Issue 232
+    auto box = [](Session& s, int b, Vec3 lo, Vec3 hi) { Vec3 p, q; exactBounds(s.wait()->bodies.at(b).shape, p, q); NEAR(p.x, lo.x, 1e-4); NEAR(p.y, lo.y, 1e-4); NEAR(p.z, lo.z, 1e-4); NEAR(q.x, hi.x, 1e-4); NEAR(q.y, hi.y, 1e-4); NEAR(q.z, hi.z, 1e-4); };
+    auto rect = [](double a, double b, double c, double d) { return json{{"kind", "rect"}, {"points", {{a, b}, {c, d}}}}; };
+    auto plane = [](int k, json c) { c["cmd"] = "sketch.set_plane"; c["sketch"] = k; return c; };
+    {   // All later features go with the sketch, also a rounded edge, a sketch on the end of the pad and a sketch on its side.
+        Session s; int k = profile(s, "XY", rect(0, 0, 30, 20)); int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
+        ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {edgeAt(s, b, {0, 0, 5})}}, {"radius", "2"}}); s.wait();
+        auto on = [&](Vec3 n, double h, json shape, const char* L) { int q = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, n, h)}})["sketch"]; shape["cmd"] = "sketch.add"; ok(s, shape); ok(s, {{"cmd", "sketch.close"}}); s.wait(); int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q}, {"length", L}, {"op", "add"}})["feature"]; noErrors(s); return std::pair{q, f}; };
+        auto top = on({0, 0, 1}, 10, {{"kind", "circle"}, {"points", {{0, 0}, {3, 0}}}}, "5"); on({0, 0, 1}, 15, {{"kind", "circle"}, {"points", {{0, 0}, {2, 0}}}}, "1"); on({1, 0, 0}, 30, {{"kind", "circle"}, {"points", {{0, 0}, {2, 0}}}}, "4"); s.state();
+        const double V = vol(s, b); box(s, b, {0, 0, 0}, {34, 20, 16}); auto same = [&] { noErrors(s); NEAR(vol(s, b), V, 1e-3); };
+        ok(s, plane(k, {{"plane", "XZ"}, {"offset", "7"}})); same(); CHECK(s.state()["undo_name"] == "Plane of Sketch 1"); { Vec3 p, q; exactBounds(s.wait()->bodies.at(b).shape, p, q); NEAR(q.y - p.y, 16, 1e-4); NEAR(q.z - p.z, 20, 1e-4); NEAR(q.x, 34, 1e-4); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"length", "14"}}); noErrors(s); NEAR(vol(s, b), V + 4 * (600 - (4 - PI)), 1e-2); { Vec3 p, q; exactBounds(s.wait()->bodies.at(b).shape, p, q); NEAR(q.y - p.y, 20, 1e-4); } ok(s, {{"cmd", "undo"}}); same();
+        ok(s, plane(k, {{"plane", "XY"}, {"turn", 90}})); same(); box(s, b, {-20, 0, 0}, {0, 34, 16}); ok(s, plane(k, {{"over", true}, {"turn", 0}})); same(); box(s, b, {-34, 0, -16}, {0, 20, 0}); CHECK(err(s, plane(k, {{"turn", 45}})) == "The turn must be 0, 90, 180 or 270");
+        ok(s, plane(k, {{"plane", "XY"}, {"angle", "90"}, {"axis", "X"}})); same(); box(s, b, {0, -16, 0}, {34, 0, 20});
+        // New features on the moved solid, and then a different plane again.
+        int side = on({0, -1, 0}, 16, {{"kind", "circle"}, {"points", {{0, 0}, {1, 0}}}}, "1").first; (void)side; const double W = vol(s, b);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", top.second}, {"length", "6"}}); noErrors(s); NEAR(vol(s, b), W + 9 * PI, 1e-3); ok(s, plane(k, {{"plane", "YZ"}})); noErrors(s); NEAR(vol(s, b), W + 9 * PI, 1e-3); box(s, b, {0, 0, 0}, {18, 34, 20});
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/plane.vrcad"}}); json file; std::ifstream("/tmp/plane.vrcad") >> file; CHECK(file["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/plane.vrcad"}}); noErrors(t); box(t, b, {0, 0, 0}, {18, 34, 20});
+        // A plane that the sketch itself makes, or that comes later
+        const std::string late = "This plane is from a feature after the sketch. Move the sketch behind that feature in the history first";
+        CHECK(err(s, plane(k, {{"body", b}, {"face", faceAt(s, b, {1, 0, 0}, 18)}})) == late); CHECK(err(s, plane(top.first, {{"body", b}, {"face", faceAt(s, b, {1, 0, 0}, 18)}})) == late);
+        // The sketch on the top goes to the opposite side. The user sees the solid before the sketch.
+        ok(s, {{"cmd", "feature.show_before"}, {"feature", top.first}}); s.wait(); ok(s, plane(top.first, {{"body", b}, {"face", faceAt(s, b, {-1, 0, 0}, 0)}})); CHECK(s.state()["show_before"] == 0); auto r = s.wait(); NEAR(r->planes.at(top.first).Direction().X(), -1, 1e-9); CHECK(!r->errors.count(top.second));
+    }
+    {   // The face is lost.
+        Session s; int k = profile(s, "XY", rect(0, 0, 30, 20)); int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; int k2 = profile(s, "XY", rect(40, 0, 50, 10)); int b2 = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k2}, {"length", "12"}, {"op", "new"}})["feature"]; s.wait();
+        int q = ok(s, {{"cmd", "sketch.begin"}, {"body", b2}, {"face", faceAt(s, b2, {1, 0, 0}, 50)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {2, 3}}}}); ok(s, {{"cmd", "sketch.close"}}); s.wait(); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q}, {"length", "4"}, {"op", "new"}})["feature"]; noErrors(s);
+        ok(s, {{"cmd", "feature.suppress"}, {"feature", b2}, {"on", true}}); CHECK(s.wait()->errors.count(q)); ok(s, plane(q, {{"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})); auto r = s.wait(); CHECK(!r->errors.count(q)); CHECK(!r->errors.count(p)); NEAR(vol(s, p), 24, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"length", "11"}}); r = s.wait(); NEAR(r->planes.at(q).Location().Z(), 11, 1e-9);
+    }
+    {   // Copies
+        Session s; setVar(s, "w", "10"); int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 20}}}})["ids"]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(l[0])}, {"expr", "w"}});
+        int d = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(l[1])}, {"expr", "20"}})["constraint"], m = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(l[2])}, {"reference", true}, {"expr", ""}})["constraint"]; ok(s, {{"cmd", "sketch.name_size"}, {"constraint", m}, {"name", "wide"}}); ok(s, {{"cmd", "sketch.close"}});
+        int a = ok(s, {{"cmd", "sketch.begin"}, {"copy", k}, {"plane", "XY"}, {"offset", "30"}})["sketch"], f = ok(s, {{"cmd", "sketch.begin"}, {"copy", k}, {"follow", true}, {"plane", "XY"}, {"offset", "30"}})["sketch"]; CHECK(s.state()["active_sketch"] == 0); CHECK(s.state()["sizes"].size() == 1);
+        int loft = ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", f}})["feature"]; noErrors(s); NEAR(vol(s, loft), 6000, 1e-3); auto high = [&](int i) { const json p = pointOf(s, i, l[0], 1), q = pointOf(s, i, l[1], 2); return std::fabs(p[0].get<double>() - q[0].get<double>()) * 1000 + std::fabs(p[1].get<double>() - q[1].get<double>()); };
+        ok(s, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", d}, {"expr", "25"}}); NEAR(high(f), 10025, 1e-6); NEAR(high(a), 10020, 1e-6); noErrors(s); NEAR(vol(s, loft), 7500, 1e-3); setVar(s, "w", "12"); noErrors(s); NEAR(high(f), 12025, 1e-6); NEAR(high(a), 12020, 1e-6); NEAR(vol(s, loft), 9000, 1e-3);
+        ok(s, {{"cmd", "undo"}}); NEAR(high(f), 10025, 1e-6); noErrors(s); NEAR(vol(s, loft), 7500, 1e-3); const std::string no = "Copy of Sketch 1 follows Sketch 1. Change Sketch 1, or make the copy independent"; CHECK(err(s, {{"cmd", "sketch.open"}, {"sketch", f}}) == no); CHECK(err(s, {{"cmd", "sketch.set_value"}, {"sketch", f}, {"constraint", d}, {"expr", "9"}}) == no);
+        CHECK(err(s, {{"cmd", "feature.delete"}, {"feature", k}}).find("Copy of Sketch 1") != std::string::npos); ok(s, {{"cmd", "sketch.set_plane"}, {"sketch", f}, {"plane", "XY"}, {"offset", "10"}}); noErrors(s); NEAR(vol(s, loft), 2500, 1e-3); CHECK(err(s, {{"cmd", "sketch.release"}, {"sketch", a}}) == "This sketch does not follow a different sketch");
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/plane.vrcad"}}); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/plane.vrcad"}}); noErrors(t); ok(t, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", d}, {"expr", "30"}}); noErrors(t); NEAR(vol(t, loft), 3000, 1e-3); json bad; std::ifstream("/tmp/plane.vrcad") >> bad; for (auto& x : bad["features"]) if (x["p"].contains("follows")) x["p"]["follows"] = 999; std::ofstream("/tmp/plane.vrcad") << bad; err(t, {{"cmd", "load"}, {"path", "/tmp/plane.vrcad"}});
+        ok(s, {{"cmd", "sketch.release"}, {"sketch", f}}); ok(s, {{"cmd", "sketch.open"}, {"sketch", f}}); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", d}, {"expr", "15"}}); NEAR(high(f), 10015, 1e-6); NEAR(high(k), 10025, 1e-6);
+    }
+    {   // The model edges in a copy do not follow the solid. The first sketch continues to follow it.
+        Session s; int k = profile(s, "XY", rect(0, 0, 30, 20)); int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait(); int q = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["sketch"]; s.wait();
+        int g = ok(s, {{"cmd", "sketch.project"}, {"body", b}, {"edges", {edgeAt(s, b, {30, 10, 10})}}})["ids"][0]; ok(s, {{"cmd", "sketch.close"}}); s.wait(); int a = ok(s, {{"cmd", "sketch.begin"}, {"copy", q}, {"plane", "XZ"}})["sketch"]; noErrors(s); json x = pointOf(s, q, g, 1), y = pointOf(s, a, g, 1); NEAR(x[0].get<double>(), y[0].get<double>(), 1e-9); NEAR(x[1].get<double>(), y[1].get<double>(), 1e-9); CHECK(sk(s, a)["dof"] == 0);
+    }
+}
 static void references() {   // Issue 229
     Session s; setVar(s, "w", "30"); int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {30, 40}}}, {"refs", {{{"geo", -1}, {"pos", 1}, {"kind", 1}}, nullptr}}})["ids"];
     auto con = [&](const char* t, json a, json b, const char* e) { json c = {{"cmd", "sketch.constrain"}, {"type", t}, {"a", a}, {"expr", e}}; if (!b.is_null()) c["b"] = b; if (!*e) c["reference"] = true; return c; };
@@ -2457,6 +2503,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"tangent at a center", tangentAtCenter},
         {"free line in an area", lineInArea},
         {"reference dimensions", references},
+        {"plane of a sketch", planeOfSketch},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},
@@ -2476,6 +2523,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"reuse moved", reuseMoved},
         {"speed", speed},
     };
+    if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }
     for (auto& [name, f] : t) { if (n > 1 && std::string(args[1]) != name) continue; std::printf("%s\n", name); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::filesystem::current_path("/"); std::filesystem::remove_all(folder);
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
