@@ -1376,7 +1376,7 @@ func _new_name() -> String:
 	return _file if _file != "" else _free_name("part")
 
 func _changed() -> bool:
-	return _dirty and not (state.get("features", []).is_empty() and state.get("variables", []).is_empty())
+	return _dirty and not (state.get("features", []).is_empty() and state.get("variables", []).is_empty() and _linked().is_empty())
 
 ## "Open" and "New part" remove the part. If it has changes, the user can save them first.
 func _ask_changes(go: Callable) -> void:

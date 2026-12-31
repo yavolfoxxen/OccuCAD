@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
 - New app icon: an octopus in a gear, with 4 soft arms and 4 mechanical arms.
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
