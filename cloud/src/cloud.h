@@ -61,6 +61,7 @@ public:
     size_t erase();                                                       // Deletes the selected points.
     size_t keep();                                                        // Deletes all other visible points.
     void transform(const Affine& a);                                      // Turn, movement and equal scale.
+    void setUnit(const std::string& unit);                                // The numbers of the file stay. The size changes.
     size_t downsample(double cell, Task& t);                              // Keeps one point in each cube.
     void smooth(double radius, Task& t);
     FitResult level(Task& t);                                             // Turns the scan. The plane of the selection becomes Z = 0.

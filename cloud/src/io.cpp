@@ -599,6 +599,17 @@ LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
     return i;
 }
 
+void Cloud::setUnit(const std::string& unit) {
+    const double k = metres(unit) / metres(info.unit.empty() ? "mm" : info.unit);
+    if (k != 1) {
+        Affine a;
+        for (D3& r : a.m) r = r * k;
+        transform(a);
+    }
+    info.unit = unit;
+    info.unit_known = true;
+}
+
 void Cloud::save(const std::string& path, Task& t) {
     const std::string e = ending(path), part = path + ".tmp";
     if (e != "ply" && e != "xyz" && e != "pcd") throw Error("OccuCAD can write PLY, XYZ and PCD files.");

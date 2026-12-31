@@ -174,6 +174,7 @@ Dictionary VrCloud::exec(const Dictionary& c) {
         if (cmd == "delete") { const size_t n = cloud_.erase(); return n ? found(n) : fail("Select the points to delete."); }
         if (cmd == "keep") return found(cloud_.keep());
         if (cmd == "transform") { cloud_.transform(affine(c.get("transform", Transform3D()))); return good(); }
+        if (cmd == "unit") { cloud_.setUnit(String(c.get("unit", "mm")).utf8().get_data()); return good(); }
         if (cmd == "clip") {
             clip_ = c.get("on", true);
             clip_p_ = c.get("point", Vector3()); clip_n_ = Vector3(c.get("normal", Vector3(0, 0, 1))).normalized();

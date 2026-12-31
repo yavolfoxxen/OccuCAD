@@ -276,6 +276,11 @@ static void test_files() {
     D3 lo, hi;
     c.bounds(lo, hi);
     CHECK(close(hi.x, 1000, 1e-3));
+    c.setUnit("in");
+    c.bounds(lo, hi);
+    CHECK(close(hi.x, 25.4, 1e-4)); CHECK(c.info.unit == "in");
+    c.save(dir + "inch.xyz", t);     // The numbers in the file do not change.
+    { std::ifstream f(dir + "inch.xyz"); double x, y, z, m = 0; int r, g, b; while (f >> x >> y >> z >> r >> g >> b) m = std::max(m, x); CHECK(close(m, 1, 1e-6)); }
     load("n.xyz", "# header\nx,y,z\n1,2,3\n4,5,6\n7,8,9\n", c, mm);
     CHECK(c.size() == 3); CHECK(!c.has_color);
     i = load("p.pts", "2\n1 2 3 -500 10 20 30\n4 5 6 -400 40 50 60\n", c, mm);
