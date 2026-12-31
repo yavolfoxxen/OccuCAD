@@ -412,6 +412,9 @@ func t_fits() -> void:
 				ui.sketch.selection.append(of[c][n[c]])
 				n[c] += 1
 			var s: Array = ui.sketch.suggestions()
+			if t in ["corner", "cut_corner"]:   # The elements of this test do not touch. sketch_corners() in run_core_test.gd has the other test.
+				check(not s.has(t), "no corner tool without a corner: %s" % [s])
+				continue
 			check(s.has(t) and s.has("delete") and s.size() <= 7, "%s for %s: %s" % [t, f, s])
 			if f == "PP":
 				check(s.find("coincident") < s.find("tangent"), "\"Same point\" is before \"Tangent\"")
