@@ -76,7 +76,5 @@ The second command also saves pictures. The program gives exit code 1 if a check
 
 ## Limits
 
-- The history panel changes only the first size of a feature. For example, it changes X of a box, but not Y or Z.
-- The core can make a cone, a torus, a sketch plane at a distance, and patterns of one feature. The wheels do not have these tools.
 - No person has tested the interface in a headset. The distances, text sizes and filter values are estimates.
 - All icons and code in this folder are original work.

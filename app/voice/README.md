@@ -25,7 +25,7 @@ The library uses one worker thread. ONNX Runtime uses two threads for the model 
 | `is_listening() -> bool` | True while the microphone is on. |
 | `set_variables(names: PackedStringArray)` | Gives the variable names that the user can say. The module does this automatically if `/root/Main/Cad` exists. |
 | `set_commands(phrases: Dictionary)` | Replaces the command list. Key: spoken phrase in lower case, without digits. Value: command id. |
-| `auto_stop: bool` | If true, a pause of 1.2 seconds stops the microphone. Set it to false if the user holds a button to speak. The VR interface does not set it, so a pause stops the microphone there too. |
+| `auto_stop: bool` | If true, a pause of 1.2 seconds stops the microphone. Set it to false if the user holds a button to speak. The VR interface sets it to false. |
 | signal `partial(text)` | The words up to now. |
 | signal `result(mode, text, value)` | See the table below. |
 | signal `failed(reason)` | A text for the user. |

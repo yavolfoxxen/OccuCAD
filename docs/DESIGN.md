@@ -62,5 +62,3 @@ A tangent line that ends on a curve uses the angle at the common point. The usua
 - No test in a headset is complete.
 - A spline has no tangent constraint.
 - Trim cannot use a spline.
-- The core has functions that the interface does not have: cone, torus, a sketch plane at a distance, and patterns of one feature.
-- The history panel changes only the first size of a feature.
