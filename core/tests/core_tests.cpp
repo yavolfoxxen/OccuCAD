@@ -2,9 +2,12 @@
 #include "session.h"
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
+#include "spline.h"
 #include <random>
+#include <array>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <functional>
 using namespace vrcad;
 static int failed = 0, checks = 0;
@@ -55,6 +58,101 @@ static void trimming() {
     CHECK(s.trim(c, {0, 5})); q = s.solve({}); CHECK(q.ok); bool arc = false; for (auto& g : s.geos) if (g.type == Geo::Arc) { arc = true; NEAR(std::sin((g.v[3] + g.v[4]) / 2), -1, 1e-6); } CHECK(arc);
     Sketch t; int a = t.addLine({0, 0}, {10, 0}); t.addLine({4, -3}, {4, 3}); CHECK(t.trim(a, {8, 0})); NEAR(t.geo(a)->v[2], 4, 1e-9); CHECK(t.solve({}).ok);
     int b = t.addLine({50, 50}, {60, 50}); CHECK(t.trim(b, {55, 50})); CHECK(!t.geo(b));
+}
+// The largest distance between a part and the old curve.
+static double away(const Geometry& part, const Geometry& old) {
+    SplineCurve c(old); double m = 0; for (V2 p : part.polyline()) { V2 q = c.at(c.nearest(p)); m = std::max(m, std::hypot(p.x - q.x, p.y - q.y)); } return m;
+}
+static double cross(V2 a, V2 b) { return (a.x * b.y - a.y * b.x) / std::hypot(a.x, a.y) / std::hypot(b.x, b.y); }
+static double inner(V2 a, V2 b) { return (a.x * b.x + a.y * b.y) / std::hypot(a.x, a.y) / std::hypot(b.x, b.y); }
+static void splines() {
+    const std::vector<V2> P{{10, 0}, {15, 8}, {25, 4}, {30, 12}, {42, 5}};
+    {   // A smooth joint with a line and with an arc.
+        Sketch s; int l = s.addLine({0, 0}, {10, 0}), k = s.addSpline(P), a = s.addArc({42, 0}, 5, 0, PI / 2);
+        for (auto c : {Con::Horizontal, Con::Lock}) s.addConstraint(c, {l, c == Con::Lock ? Start : Edge});
+        auto q = s.solve({}); int dof = q.dof; s.addConstraint(Con::Tangent, {l, End}, {k, Start}); s.addConstraint(Con::Tangent, {k, End}, {a, End});
+        q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(q.dof, dof - 4, 0);   // Two points join. Two directions are new, and two angles fix them.
+        SplineCurve c(*s.geo(k)); NEAR(c.d1(0).y, 0, 1e-7); CHECK(c.d1(0).x > 0); auto& g = *s.geo(a);
+        CHECK(inner(c.d1(c.end()), {std::sin(g.v[4]), -std::cos(g.v[4])}) > 1 - 1e-9);
+        s.addConstraint(Con::Angle, {l, Edge}, {}, {}, "30"); s.cons.erase(s.cons.begin()); q = s.solve({}); CHECK(q.ok); c = SplineCurve(*s.geo(k)); NEAR(std::atan2(c.d1(0).y, c.d1(0).x) * 180 / PI, 30, 1e-6);
+        Ref r{k, Knot + 1}; q = s.solve({}, &r, {12, 15}); CHECK(q.ok); c = SplineCurve(*s.geo(k)); NEAR(std::atan2(c.d1(0).y, c.d1(0).x) * 180 / PI, 30, 1e-6);
+        CHECK(s.removeConstraint(s.cons[1].id)); CHECK(s.solve({}).ok);
+    }
+    {   // Two splines, and a spline end on a circle.
+        Sketch s; int a = s.addSpline({{0, 0}, {5, 5}, {10, 0}}), b = s.addSpline({{10, 0}, {14, 7}, {20, 0}}); s.addConstraint(Con::Tangent, {a, End}, {b, Start});
+        auto q = s.solve({}); CHECK(q.ok); CHECK(inner(SplineCurve(*s.geo(a)).m.back(), SplineCurve(*s.geo(b)).m[0]) > 1 - 1e-9);
+        int c = s.addCircle({30, 0}, 8); s.addConstraint(Con::Tangent, {b, End}, {c, Edge}); q = s.solve({}); CHECK(q.ok); auto g = *s.geo(c); V2 e = s.geo(b)->at(End);
+        NEAR(std::hypot(e.x - g.v[0], e.y - g.v[1]), g.v[2], 1e-6); NEAR(inner(SplineCurve(*s.geo(b)).m.back(), {e.x - g.v[0], e.y - g.v[1]}), 0, 1e-6);
+        Sketch m; int x = m.addSpline(P), l = m.addLine({0, -10}, {10, 0}); auto y = m.mirror({x}, {kAxisY, Edge}); m.addConstraint(Con::Tangent, {l, End}, {x, Start}); CHECK(m.solve({}).ok);
+        auto u = m.geo(x)->polyline(), w = m.geo(y[0])->polyline(); double d = 0; for (size_t i = 0; i < u.size(); ++i) d = std::max(d, std::hypot(u[i].x + w[i].x, u[i].y - w[i].y)); NEAR(d, 0, 1e-6);
+    }
+    {   // A point on a spline. The spline and the point can move.
+        Sketch s; int k = s.addSpline(P), l = s.addLine({20, 20}, {20, 7}); s.addConstraint(Con::PointOnObject, {l, End}, {k, Edge}); auto q = s.solve({}); CHECK(q.ok); NEAR(q.dof, 13, 0);
+        auto off = [&] { SplineCurve c(*s.geo(k)); V2 e = s.geo(l)->at(End), p = c.at(c.nearest(e)); return std::hypot(e.x - p.x, e.y - p.y); };
+        NEAR(off(), 0, 1e-6); Ref r{k, Knot + 2}; for (int i = 0; i < 10; ++i) CHECK(s.solve({}, &r, {25.0, 4 + i * 0.7}).ok); NEAR(off(), 0, 1e-6); NEAR(s.geo(k)->pts[2].y, 10.3, 1e-3);
+        s.addConstraint(Con::Tangent, {s.addLine({0, 0}, {10, 0}), End}, {k, Start}); CHECK(s.solve({}).ok); NEAR(off(), 0, 1e-6);
+    }
+    {   // Trim: the start, the end and the middle. The other parts keep their shape.
+        auto make = [&](Sketch& s, bool two) { int k = s.addSpline(P); s.addLine({20, -10}, {20, 20}); if (two) s.addLine({35, -10}, {35, 20}); return k; };
+        Sketch s; int k = make(s, false); Geometry o = *s.geo(k); int join = s.addLine({42, 5}, {60, 5}); s.addConstraint(Con::Coincident, {join, Start}, {k, End});
+        CHECK(s.trim(k, {12, 5})); NEAR(s.geo(k)->at(Start).x, 20, 1e-6); NEAR(s.geo(k)->at(End).x, 42, 1e-9); NEAR(away(*s.geo(k), o), 0, 1e-6);
+        auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(away(*s.geo(k), o), 0, 1e-6); CHECK(s.cons.size() == 2);
+        Sketch e; k = make(e, false); CHECK(e.trim(k, {30, 12})); NEAR(e.geo(k)->at(End).x, 20, 1e-6); NEAR(away(*e.geo(k), o), 0, 1e-6); CHECK(e.solve({}).ok);
+        Sketch m; k = make(m, true); m.addConstraint(Con::Lock, {k, Knot + 1}); m.addConstraint(Con::Lock, {k, Knot + 3}); m.addConstraint(Con::Lock, {k, End}); size_t n = m.geos.size(); CHECK(m.trim(k, {28, 9})); CHECK(m.geos.size() == n + 1);
+        auto& t = m.geos.back(); NEAR(t.at(Start).x, 35, 1e-6); NEAR(away(t, o), 0, 1e-6); NEAR(away(*m.geo(k), o), 0, 1e-6); int locks = 0; for (auto& c : m.cons) if (c.type == Con::Lock) { ++locks; V2 p = m.geo(c.a.geo)->at(c.a.pos); NEAR(std::min(std::hypot(p.x - 15, p.y - 8), std::hypot(p.x - 42, p.y - 5)), 0, 1e-6); } CHECK(locks == 2);
+        q = m.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); CHECK(m.trim(t.id, {40, 7})); CHECK(m.geos.size() == n);   // No other curve crosses this part, so all of it goes away.
+        Sketch z; k = z.addSpline(P); int l = z.addLine({25, 4}, {25, -9}); z.addConstraint(Con::Coincident, {l, Start}, {k, Knot + 2}); CHECK(z.trim(k, {40, 8})); CHECK(z.geo(k)->pts.size() == 3); CHECK(z.cons.size() == 1); q = z.solve({}); CHECK(q.ok && q.redundant.empty()); NEAR(away(*z.geo(k), o), 0, 1e-6);
+    }
+    {   // A spline cuts a line, a circle and a different spline.
+        Sketch s; s.addSpline(P); int l = s.addLine({20, -10}, {20, 20}), c = s.addCircle({25, 4}, 3), w = s.addSpline({{38, -5}, {36, 5}, {38, 20}});
+        CHECK(s.trim(l, {20, 18})); SplineCurve k(s.geos[0]); V2 p = s.geo(l)->at(End); NEAR(k.at(k.nearest(p)).y, p.y, 1e-7); CHECK(s.trim(c, {25, 1})); CHECK(!s.geo(c)); CHECK(s.geos.back().type == Geo::Arc);
+        CHECK(s.trim(w, {38, 19})); p = s.geo(w)->at(End); NEAR(std::hypot(k.at(k.nearest(p)).x - p.x, k.at(k.nearest(p)).y - p.y), 0, 1e-7); auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty());
+        auto h = s.snap({28, 9}, 3, SnapOnCurve, 0); CHECK(!h.empty() && h[0].ref.geo == s.geos[0].id);
+    }
+    {   // The solid uses the same curve as the sketch. A saved file keeps the end directions.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; auto line = [&](V2 a, V2 b) { return ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{a.x, a.y}, {b.x, b.y}}}})["ids"][0].get<int>(); };
+        int l = line({0, 0}, {10, 0}), c = ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{10, 0}, {15, 8}, {25, 4}, {30, 12}, {42, 5}}}})["ids"][0]; line({20, 30}, {20, -10}); line({0, 0}, {0, 30}); line({0, 30}, {20, 30});
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", {{"geo", l}, {"pos", 2}}}, {"b", {{"geo", c}, {"pos", 1}}}}); err(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", {{"geo", l}, {"pos", 0}}}, {"b", {{"geo", c}, {"pos", 0}}}});
+        ok(s, {{"cmd", "sketch.trim"}, {"geo", c}, {"point", {30, 12}}});
+        auto edge = [&](Session& q) { json p; const json z = sk(q, k); for (auto& g : z["geos"]) if (g["type"] == "spline") p = g["line"]; return p; };
+        json p = edge(s); V2 end{p.back()[0], p.back()[1]}; NEAR(end.x, 20, 1e-6); NEAR(p[1][1].get<double>() / (p[1][0].get<double>() - 10), 0, 0.3);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/sp.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/sp.vrcad"}}); CHECK(edge(z) == p); { std::ifstream f("/tmp/sp.vrcad"); CHECK(json::parse(f)["version"] == 2); }
+        const json zs = sk(s, k); for (auto& g : zs["geos"]) if (g["type"] == "line" && std::fabs(g["line"][1][1].get<double>() + 10) < 1e-6) ok(s, {{"cmd", "sketch.trim"}, {"geo", g["id"]}, {"point", {20, -9}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); noErrors(s); auto b = s.wait()->bodies.begin()->second.shape;
+        double worst = 0; int found = 0; for (int i = 1; i <= 30; ++i) { try { Vec3 m = edgeSig(b, i).mid; if (std::fabs(m.z) > 1e-6 || m.x < 10.5 || m.x > 19.5 || m.y > 25) continue; } catch (KernelError&) { break; }
+            auto q = s.edgePoints(s.wait()->bodies.begin()->first, i); ++found;
+            for (size_t j = 0; j + 2 < q.size(); j += 3) { double d = 1e9; for (size_t n = 0; n + 1 < p.size(); ++n) { V2 u{p[n][0], p[n][1]}, w{p[n + 1][0], p[n + 1][1]}; double dx = w.x - u.x, dy = w.y - u.y, t = std::clamp(((q[j] - u.x) * dx + (q[j + 1] - u.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0); d = std::min(d, std::hypot(u.x + t * dx - q[j], u.y + t * dy - q[j + 1])); } worst = std::max(worst, d); } }
+        CHECK(found == 1); NEAR(worst, 0, 0.05);
+    }
+}
+static void ellipses() {
+    auto value = [](const Geometry& g, V2 p) { V2 c = g.at(Center), a = g.at(Start), b = g.at(End); double x = a.x - c.x, y = a.y - c.y, u = b.x - c.x, w = b.y - c.y, k = ((p.x - c.x) * x + (p.y - c.y) * y) / (x * x + y * y), l = ((p.x - c.x) * u + (p.y - c.y) * w) / (u * u + w * w); return std::hypot(k, l) - 1; };
+    {   // Sizes, a point on the ellipse, and the first axis can be the short one.
+        Sketch s; int e = s.addEllipse({0, 0}, {10, 0}, 4); auto q = s.solve({}); CHECK(q.ok); NEAR(q.dof, 5, 0); CHECK(q.redundant.empty());
+        s.addConstraint(Con::Lock, {e, Center}); s.addConstraint(Con::Distance, {e, Center}, {e, Start}, {}, "6"); s.addConstraint(Con::Distance, {e, Center}, {e, End}, {}, "15"); s.addConstraint(Con::Horizontal, {e, Center}, {e, Start}); q = s.solve({}); CHECK(q.ok); NEAR(q.dof, 0, 0); NEAR(s.geo(e)->v[4], 15, 1e-6);
+        int l = s.addLine({30, 0}, {4, 9}); s.addConstraint(Con::PointOnObject, {l, End}, {e, Edge}); q = s.solve({}); CHECK(q.ok); NEAR(value(*s.geo(e), s.geo(l)->at(End)), 0, 1e-8); for (V2 p : s.geo(e)->polyline()) NEAR(value(*s.geo(e), p), 0, 1e-9);
+    }
+    {   // A tangent line, a tangent end, and equal ellipses.
+        Sketch s; int e = s.addEllipse({0, 0}, {10, 2}, 5), l = s.addLine({-20, 9}, {20, 7}); s.addConstraint(Con::Tangent, {l, Edge}, {e, Edge}); auto q = s.solve({}); CHECK(q.ok); double m = 1e9; auto g = *s.geo(l); for (int i = 0; i <= 20000; ++i) m = std::min(m, value(*s.geo(e), {g.v[0] + (g.v[2] - g.v[0]) * i / 20000, g.v[1] + (g.v[3] - g.v[1]) * i / 20000})); NEAR(m, 0, 1e-6);
+        V2 from{30, 20}; auto h = s.snap({5, 6}, 9, SnapTangent, 0, &from); CHECK(!h.empty()); if (h.empty()) return;
+        int t = s.addLine(from, h[0].p); s.addConstraint(Con::Tangent, {t, End}, {e, Edge}); q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); Ref r{t, Start}; q = s.solve({}, &r, {34, 16}); CHECK(q.ok); V2 a = s.geo(t)->at(Start), b = s.geo(t)->at(End); NEAR(a.x, 34, 1e-3);
+        NEAR(value(*s.geo(e), b), 0, 1e-7); CHECK(value(*s.geo(e), {b.x + (b.x - a.x) * 0.02, b.y + (b.y - a.y) * 0.02}) > 0 && value(*s.geo(e), {b.x - (b.x - a.x) * 0.02, b.y - (b.y - a.y) * 0.02}) > 0);
+        int f = s.addEllipse({50, 0}, {53, 0}, 9); s.addConstraint(Con::Equal, {f, Edge}, {e, Edge}); q = s.solve({}); CHECK(q.ok); auto size = [&](int i, int k) { V2 c = s.geo(i)->at(Center), p = s.geo(i)->at(k); return std::hypot(p.x - c.x, p.y - c.y); }; NEAR(size(f, Start), size(e, Start), 1e-6); NEAR(size(f, End), size(e, End), 1e-6);
+        auto y = s.mirror({f}, {kAxisX, Edge}); q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(size(y[0], End), size(f, End), 1e-6); CHECK(s.polar({f}, {0, 0}, 3, 360).size() == 2); CHECK(s.solve({}).ok);
+        Sketch c; int x = c.addEllipse({0, 0}, {10, 0}, 4), k = c.addArc({12, 0}, 5, 0, 2.5); c.addConstraint(Con::Tangent, {k, End}, {x, Edge}); CHECK(c.solve({}).ok); V2 p = c.geo(k)->at(End), z = c.geo(k)->at(Center); auto o = *c.geo(x); NEAR(value(o, p), 0, 1e-7);
+        double d = 1e-4, gx = (value(o, {p.x + d, p.y}) - value(o, {p.x - d, p.y})), gy = (value(o, {p.x, p.y + d}) - value(o, {p.x, p.y - d})); NEAR(cross({gx, gy}, {p.x - z.x, p.y - z.y}), 0, 1e-5);
+    }
+    {   // An ellipse cuts a line and a spline. The snap search finds it.
+        Sketch s; int e = s.addEllipse({0, 0}, {10, 0}, 4), l = s.addLine({-20, 0}, {20, 0}), k = s.addSpline({{-3, -20}, {0, 0}, {3, 20}});
+        CHECK(s.trim(l, {15, 0})); NEAR(s.geo(l)->v[2], 10, 1e-7); s.removeGeo(l); CHECK(s.trim(k, {0.1, 0.5})); CHECK(!s.trim(e, {0, 4})); auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(value(*s.geo(e), s.geo(k)->at(End)), 0, 1e-7);
+        auto h = s.snap({0.2, 4.1}, 1, SnapQuadrant | SnapPoint, 0); CHECK(!h.empty() && h[0].kind == SnapPoint && h[0].ref.pos == End); CHECK(!s.snap({7, 3}, 1, SnapOnCurve, 0).empty());
+    }
+    {   // A solid. The long axis can be the second one.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; int e = ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{1, 2}, {5, 2}, {1, 11}}}})["ids"][0]; auto st = sk(s, k); CHECK(st["geos"][0]["type"] == "ellipse" && st["geos"][0]["points"].size() == 3 && st["closed"] == true);
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", e}, {"pos", 2}}}, {"expr", "12"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); NEAR(vol(s), PI * 4 * 12 * 10, 2); noErrors(s);   // OpenCASCADE calculates this volume with an error of 0.06 %.
+        auto box = ok(s, {{"cmd", "measure"}}); NEAR(box["max"][2].get<double>() - box["min"][2].get<double>(), 24, 0.1);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/el.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/el.vrcad"}}); NEAR(vol(z), vol(s), 1e-9);
+    }
 }
 static void snapping() {
     Sketch s; int l = s.addLine({10, 10}, {30, 10}), c = s.addCircle({50, 10}, 8);
@@ -205,6 +303,59 @@ static void quick() {   // Two changes without a pause (issue 75)
     for (int i = 0; i < 24; ++i) { ok(s, {{"cmd", "var.set"}, {"name", "L"}, {"expr", "80"}}); s.wait(); ok(s, {{"cmd", "var.set"}, {"name", "L"}, {"expr", "100"}}); std::this_thread::sleep_for(std::chrono::milliseconds(i % 12)); ok(s, {{"cmd", "var.set"}, {"name", "L"}, {"expr", "100+0"}}); wrong += std::fabs(vol(s) - w) > 1e-3; }
     CHECK(wrong == 0);
 }
+static void selectSolid() {   // A feature without "body" must use the solid of its sketch.
+    auto box = [](Session& s, double x, double z, const char* op) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}, {"at", {x, 0, z}}, {"op", op}})["feature"]; };
+    auto circle = [](Session& s, json begin, double x, const char* r) { begin["cmd"] = "sketch.begin"; int k = ok(s, begin)["sketch"]; s.wait(); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, 0}}}, {"radius", r}}); return k; };
+    auto feature = [](Session& s, int id) { json r; const json z = s.state(); for (auto& f : z["features"]) if (f["id"] == id) r = f; return r; };
+    {   // The solid of the face, not the last solid
+        Session s; int a = box(s, 0, 0, "new"), b = box(s, 50, 0, "new"); int k = circle(s, {{"body", a}, {"face", faceAt(s, a, {0, 0, 1}, 10)}}, 0, "3");
+        int p = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "4"}})["feature"]; NEAR(vol(s, a), 4000 - PI * 36, 1e-3); NEAR(vol(s, b), 4000, 1e-6); noErrors(s); CHECK(feature(s, p)["body"] == a); CHECK(!feature(s, p).contains("auto_body"));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"reversed", true}}); CHECK(s.wait()->errors.count(p)); NEAR(vol(s, a), 4000, 1e-6);
+    }
+    {   // A move in the history does not change the solid of a feature.
+        Session s; int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}})["feature"];
+        int c = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "2"}, {"height", "50"}, {"at", {0, 0, -10}}, {"op", "cut"}})["feature"]; NEAR(vol(s, a), 1000 - 40 * PI, 1e-3); CHECK(feature(s, c)["body"] == a);
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "5"}, {"y", "5"}, {"z", "5"}, {"at", {50, 0, 0}}, {"op", "new"}})["feature"]; s.wait();
+        ok(s, {{"cmd", "feature.move"}, {"feature", b}, {"before", c}}); NEAR(vol(s, a), 1000 - 40 * PI, 1e-3); NEAR(vol(s, b), 125, 1e-6); noErrors(s);
+    }
+    {   // A base plane: the solid that the shape touches
+        Session s; int a = box(s, 0, 0, "new"), b = box(s, 50, 0, "new"), c = box(s, 0, 30, "new"); int k = circle(s, {{"plane", "XY"}, {"offset", "10"}}, 0, "3");
+        int p = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "4"}})["feature"]; NEAR(vol(s, a), 4000 - PI * 36, 1e-3); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"through", true}, {"symmetric", true}}); NEAR(vol(s, a), 4000 - PI * 90, 1e-3); NEAR(vol(s, c), 4000, 1e-6); noErrors(s);   // Now the shape touches two solids. The first selection stays.
+        int q = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"through", true}, {"symmetric", true}})["feature"]; (void)q; NEAR(vol(s, c), 4000 - PI * 90, 1e-3);   // There is no more material in the first solid.
+        int k2 = circle(s, {{"plane", "XY"}}, 6, "2"); int h = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k2}, {"through", true}, {"symmetric", true}})["feature"]; auto r = s.wait(); CHECK(r->errors.count(h) && r->errors.at(h).find("more than one") != std::string::npos);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"body", c}}); noErrors(s); NEAR(vol(s, c), 4000 - PI * 130, 1e-3);
+        int k3 = circle(s, {{"plane", "XY"}, {"offset", "10"}}, 50, "3"); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k3}, {"length", "5"}}); NEAR(vol(s, b), 4000 + PI * 45, 1e-3); noErrors(s);
+        int far = circle(s, {{"plane", "XY"}}, 200, "3"); int m = ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", far}, {"diameter", "4"}, {"through", true}})["feature"]; CHECK(s.wait()->errors.count(m));
+        ok(s, {{"cmd", "feature.delete"}, {"feature", m}}); ok(s, {{"cmd", "save"}, {"path", "/tmp/sel.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/sel.vrcad"}}); for (int i : {a, b, c}) NEAR(vol(z, i), vol(s, i), 1e-6); noErrors(z);
+    }
+}
+static void shapes() {   // More than one closed shape in a sketch
+    auto sketch = [](Session& s, std::vector<json> add, const char* offset = "0") { int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", offset}})["sketch"]; for (auto& a : add) { a["cmd"] = "sketch.add"; ok(s, a); } return k; };
+    auto rect = [](double a, double b, double c, double d) { return json{{"kind", "rect"}, {"points", {{a, b}, {c, d}}}}; };
+    auto circle = [](double x, double y, double r) { return json{{"kind", "circle"}, {"points", {{x, y}}}, {"radius", r}}; };
+    auto pad = [&](std::vector<json> add) { Session s; int k = sketch(s, add); CHECK(sk(s, k)["closed"] == true); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); double v = vol(s); noErrors(s); return v; };
+    NEAR(pad({rect(0, 0, 10, 10), rect(5, 5, 15, 15)}), 175, 1e-6);
+    NEAR(pad({rect(0, 0, 10, 10), circle(10, 5, 2)}), 100 + 2 * PI, 1e-3);
+    NEAR(pad({rect(0, 0, 10, 10), rect(5, 5, 15, 15), rect(12, 0, 14, 30)}), 175 + 60 - 20, 1e-6);           // The third shape touches the joined shape.
+    NEAR(pad({rect(0, 0, 30, 10), circle(10, 5, 3), circle(13, 5, 3)}), 300 - (18 * PI - (18 * std::acos(0.5) - 1.5 * std::sqrt(27))), 1e-2);   // Two holes that overlap
+    NEAR(pad({rect(0, 0, 10, 10), circle(5, 5, 5)}), 100 - 25 * PI, 1e-3);                                      // The hole only touches the border.
+    NEAR(pad({rect(0, 0, 10, 10), rect(10, 0, 20, 5)}), 150, 1e-6);                                             // A common edge
+    NEAR(pad({rect(0, 0, 10, 2), rect(0, 8, 10, 10), rect(0, 0, 2, 10), rect(8, 0, 10, 10)}), 64, 1e-6);        // Four bars make a frame with a hole.
+    auto loft = [&](std::vector<json> a, std::vector<json> b) { Session s; int k = sketch(s, a), q = sketch(s, b, "20"); int f = ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", q}})["feature"]; double v = vol(s); return s.wait()->errors.count(f) ? -1 : v; };
+    NEAR(loft({circle(0, 0, 10), circle(0, 0, 4)}, {circle(0, 0, 4), circle(0, 0, 10)}), 20 * PI * 84, 1);
+    NEAR(loft({circle(0, 0, 5), circle(30, 0, 3)}, {circle(31, 0, 3), circle(0, 0, 5)}), 20 * PI * 34, 1);
+    NEAR(loft({circle(0, 0, 10), circle(0, 0, 4)}, {circle(0, 0, 10)}), -1, 0); NEAR(loft({circle(0, 0, 5), circle(30, 0, 3)}, {circle(0, 0, 5)}), -1, 0);
+    for (double t : {1.0, 9.0, 9.9, 9.999, 10.0, 11.0, 25.0}) {   // A wall that is too thick
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"]; int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {faceAt(s, b, {0, 0, 1}, 20)}}, {"thickness", std::to_string(t)}})["feature"];
+        CHECK(s.wait()->errors.count(f) == (t < 10 ? 0 : 1)); NEAR(vol(s), t < 10 ? 8000 - (20 - 2 * t) * (20 - 2 * t) * (20 - t) : 8000, 1e-3);
+    }
+    {   // A round body
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "30"}})["feature"];
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"faces", {faceAt(s, b, {0, 0, 1}, 30)}}, {"thickness", "2"}})["feature"]; NEAR(vol(s), PI * (400 * 30 - 324 * 28), 1); noErrors(s);
+        for (const char* t : {"20", "25", "31"}) { ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"thickness", t}}); CHECK(s.wait()->errors.count(f)); NEAR(vol(s), PI * 12000, 1); }
+    }
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -322,6 +473,33 @@ static void cache() {   // state() keeps the data of sketches that did not chang
     CHECK(all["geos"] == g); CHECK(all["constraints"] == c); json head = sketchHead(a[k]); for (auto& [n, x] : head.items()) CHECK(all[n] == x); CHECK(all.size() == head.size() + 2);
     Geometry u = a[k].sketch->geos[0], w = u; CHECK(sameGeo(u, w)); w.v[0] += 1; CHECK(!sameGeo(u, w)); w = u; w.construction = true; CHECK(!sameGeo(u, w));
 }
+static void largeChanges() {   // Issue 68: a line keeps its direction when only the value of a dimension changes.
+    Session s; for (auto [n, e] : {std::pair{"w", "60"}, {"t", "6"}, {"h", "w*2/3"}}) ok(s, {{"cmd", "var.set"}, {"name", n}, {"expr", e}});
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; std::vector<int> l; const double P[7][2] = {{0, 0}, {60, 0}, {60, 6}, {6, 6}, {6, 40}, {0, 40}, {0, 0}};
+    for (int i = 0; i < 6; ++i) l.push_back(ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{P[i][0], P[i][1]}, {P[i + 1][0], P[i + 1][1]}}},
+        {"refs", {{{"geo", i ? l.back() : -1}, {"pos", i ? 2 : 1}, {"kind", 1}}, i == 5 ? json{{"geo", l[0]}, {"pos", 1}, {"kind", 1}} : json(nullptr)}}})["ids"][0]);
+    for (auto [i, e] : {std::pair{0, "w"}, {1, "t"}, {5, "h"}}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", l[i]}, {"pos", 0}}}, {"expr", e}});
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "equal"}, {"a", {{"geo", l[1]}, {"pos", 0}}}, {"b", {{"geo", l[4]}, {"pos", 0}}}}); CHECK(sk(s, k)["dof"] == 0);
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "40"}});
+    for (double w : {60., 30., 60., 45., 80., 200., 60., 20., 500., 12., 60.}) {
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(w)}}); NEAR(vol(s), 40 * (w * 6 + (w * 2 / 3 - 6) * 6), 1e-3); noErrors(s);
+        const json g = sk(s, k)["geos"]; NEAR(g[3]["points"][0]["p"][0], 6, 1e-6); for (auto& c : sk(s, k)["constraints"]) if (c["type"] == "distance") CHECK(c["expr"] == "w" || c["expr"] == "t" || c["expr"] == "h");
+    }
+    // The height becomes less than the thickness. Line 5 must turn, but the other lines keep their directions, and the L comes back.
+    ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "7"}}); NEAR(sk(s, k)["geos"][3]["points"][0]["p"][0], 6, 1e-6);
+    ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}}); NEAR(vol(s), 22560, 1e-3); noErrors(s);
+    // The size of a hand-drawn shape can be very different from the first dimension.
+    Sketch z; auto o = z.addRect({0, 0}, {100, 60}), i = z.addRect({10, 10}, {90, 50}); z.addConstraint(Con::Coincident, {o[0], Start}, {kAxisX, Start});
+    z.addConstraint(Con::Distance, {o[0], Edge}, {}, {}, "w"); z.addConstraint(Con::Distance, {o[1], Edge}, {}, {}, "h");
+    for (int q : {0, 3}) z.addConstraint(Con::Distance, {i[0], Start}, {o[q], Edge}, {}, "t");
+    for (int q : {1, 2}) z.addConstraint(Con::Distance, {i[1], End}, {o[q], Edge}, {}, "t");
+    for (auto [w, h, d] : {std::array{25., 25., 10.}, {300., 200., 3.}, {30., 30., 12.}, {100., 60., 25.}, {12., 12., 1.}}) {
+        CHECK(z.solve({{"w", w}, {"h", h}, {"t", d}}).ok); V2 a = z.geo(i[0])->at(Start), b = z.geo(i[1])->at(End); NEAR(a.x, d, 1e-6); NEAR(a.y, d, 1e-6); NEAR(b.x, w - d, 1e-6); NEAR(b.y, h - d, 1e-6);
+    }
+    // A signed distance that changes its sign must turn the line.
+    Sketch x; int c = x.addLine({0, 0}, {10, 0}); x.addConstraint(Con::Coincident, {c, Start}, {kAxisX, Start}); x.addConstraint(Con::Horizontal, {c, Edge}); x.addConstraint(Con::DistanceX, {c, Edge}, {}, {}, "a");
+    CHECK(x.solve({{"a", -30}}).ok); NEAR(x.geo(c)->v[2], -30, 1e-6);
+}
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
     for (int i = 0; i < 8; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 30, 0}, {i * 30 + 20, 10}}}})["ids"][0];
@@ -329,9 +507,55 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+// Replaces each value of a file with an incorrect value. The app must refuse the file, or open it and continue (issue 71).
+static void damaged() {
+    const std::string path = "/tmp/damaged.vrcad"; Session s;
+    int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"];
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"op", "add"}}); noErrors(s); s.state();
+    ok(s, {{"cmd", "save"}, {"path", path}}); json good; { std::ifstream f(path); good = json::parse(f); } const json flat = good.flatten(); const double v = vol(s);
+    std::vector<std::string> places{"/features/0/p", "/features/1/p", "/features/1/p/frame", "/features/1/p/now", "/features/2/p", "/features/1/sketch", "/features", "/vars"};
+    for (auto& [q, x] : flat.items()) places.push_back(q);
+    int opened = 0;
+    for (auto& q : places) for (auto& x : {json(nullptr), json("x"), json(-1), json::array(), json{{"o", {0, 0, 0}}}}) {
+        json j = good; json::json_pointer at(q); if (!j.contains(at)) continue; j[at] = x; { std::ofstream f(path); f << j.dump(); }
+        Session z; ok(z, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "1"}}); bool r = z.exec({{"cmd", "load"}, {"path", path}})["ok"]; opened += r;
+        z.wait(); json t = z.state(); ++checks; if (!r && t["variables"].size() != 1) { ++failed; std::printf("  FAIL %s: the open part changed\n", q.c_str()); }
+    }
+    for (auto* q : {"/features/0/p", "/features/1/p/frame"}) for (auto& x : {json(nullptr), json{{"o", {0, 0, 0}}}, json{{"o", {0, 0, 0}}, {"n", {0, 0, 0}}, {"x", {1, 0, 0}}}}) {
+        if (q[10] == '0' && x.is_object()) continue;
+        json j = good; j[json::json_pointer(q)] = x; { std::ofstream f(path); f << j.dump(); } err(s, {{"cmd", "load"}, {"path", path}}); NEAR(vol(s), v, 1e-9);
+    }
+    std::printf("  %zu places, %d files opened\n", places.size(), opened); std::remove(path.c_str());
+}
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"meshes", meshes}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
+        {"expressions", expressions},
+        {"solver", solver},
+        {"trimming", trimming},
+        {"snapping", snapping},
+        {"parts", parts},
+        {"solids", solids},
+        {"up to a face", upTo},
+        {"output", output},
+        {"following", following},
+        {"quick", quick},
+        {"handles", handles},
+        {"refs", refs},
+        {"editing", editing},
+        {"meshes", meshes},
+        {"groups", groups},
+        {"cache", cache},
+        {"splines", splines},
+        {"ellipses", ellipses},
+        {"select a solid", selectSolid},
+        {"shapes", shapes},
+        {"damaged", damaged},
+        {"large changes", largeChanges},
+        {"speed", speed},
+    };
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

@@ -45,6 +45,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **A sketch does not change after it is made.** A change makes a new `Sketch`. Thus the pointer tells if kept data is correct: the solver result, and the JSON of the sketch in `Session::state`. The app gets the same data for a sketch that did not change.
 - **Groups in the solver.** The time of the solver increases with the third power of the number of values. `Sketch::solve` divides the sketch into parts that have no common constraint. `solveGroup` solves small groups of these parts.
 - **No thread for a small sketch.** `planegcs` starts a thread for each calculation. On a processor with much work, the wait for this thread was 14 ms. `third_party/shims/small_qr.h` prevents this.
+- **Small steps after a turn.** A dimension has no side. Thus a large change of its value can put a line on the other side. After each calculation without a drag, `Sketch::solve` compares the direction of each line and the side of each corner with the start. If one turned, it goes back and changes the dimensions in smaller steps. The first value of each dimension comes from the geometry. If no path is without a turn, the direct result stays. A line can turn if its length goes through zero.
 - **No test for a closed shape during a drag.** This test is slower than the solver. The core does it after the drag.
 - **One plane for all faces of a sketch.** Each edge keeps its 2D curve on this plane. If not, OpenCASCADE calculates that curve again for each test.
 - **Loops over many triangles or edges are in C++**, not in GDScript.
@@ -78,6 +79,32 @@ Each snap hit gives a possible constraint. The core adds it, runs the solver, an
 
 A tangent line that ends on a curve uses the angle at the common point. The usual tangent constraint is not stable there, because its derivative is zero. FreeCAD uses the same method.
 
+## Closed shapes of a sketch
+
+`sketchFace` in `kernel.cpp` makes the flat faces for a solid.
+
+1. It connects the curves to closed lines. If more than two curves end at one point, the constraints between the ends tell which curves continue.
+2. A shape in a different shape is a hole. A shape in a hole is material again.
+3. Two shapes that overlap, or that have a common edge, become one shape. This is also correct for two holes.
+4. A fast test with straight pieces finds the shapes that are near each other. Only these need the slow boolean operation.
+
+A loft connects each shape and each hole with the nearest one in the second sketch. The two sketches must have the same number of them.
+
+OpenCASCADE can make an incorrect shell without an error if the wall is too thick. Thus the core measures the distance between the new inner faces and the outer faces.
+
+## Splines
+
+A spline goes through its points and has no jump in curvature. `core/src/spline.cpp` calculates the curve. The solid uses the same end directions and the same parameters, so it has the same shape.
+
+- **End direction:** without a tangent constraint, the points give the direction. With a tangent constraint, the direction is one more unknown for the solver. Thus the spline bends at its end, and its points can stay. The solver gets this unknown as a short line at the end of the spline.
+- **After you remove the constraint:** the end keeps its direction, so the shape does not jump. It turns with the curve when the points move.
+- **Trim:** the cut makes a new end point. The core keeps the direction at the cut and the parameter length of each part. Thus the part that stays has the same shape as before.
+- **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint.
+
+## Ellipses
+
+For the solver, an ellipse is three points: the center and one end of each axis. One constraint makes the axes perpendicular. We do not use the ellipse of planegcs, because its first axis must always be the long one. The user can thus make each axis long or short, and a circle is not a problem. `Equation` in `sketch.cpp` gives planegcs the constraints for a point on the ellipse and for a tangent.
+
 ## Protection from data loss
 
 - `main.gd` saves the document 2 seconds after the last calculation, and also when the headset stops the app. It saves with a temporary file and then renames it.
@@ -87,7 +114,7 @@ A tangent line that ends on a curve uses the angle at the common point. The usua
 ## Known limits
 
 - No test in a headset is complete.
-- A spline has no tangent constraint.
-- Trim cannot use a spline.
+- A spline can be tangent only at its ends.
+- Trim cannot remove a part of an ellipse. Offset does not use splines and ellipses.
 - If one change moves an item and also changes the numbers of faces and edges, the core can lose the item. The feature then shows an error.
 - A pad or a pocket can stop only at a flat face.

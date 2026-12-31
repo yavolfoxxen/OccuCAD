@@ -51,7 +51,7 @@ private:
     struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::string error; json now = json::object(); };
     std::vector<Step> steps_;
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
-    void apply(const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
+    void apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
 };
 // The data of one sketch for the display. Session::state fills it.
 struct SketchShown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; int dof = -1; std::vector<int> conflicts, redundant, free; };

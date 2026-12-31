@@ -11,6 +11,7 @@ const LIST := {
 	"arc_center": {"label": "Centre arc", "icon": [["a", 4,6,3.4, 180,360], ["d", 4,6], ["d", 0.6,6]]},
 	"circle": {"label": "Centre circle", "icon": [["c", 4,4,3.3], ["d", 4,4]]},
 	"circle3": {"label": "3-point circle", "icon": [["c", 4,4,3.3], ["d", 1.2,2.3], ["d", 6.8,2.3], ["d", 4,7.3]]},
+	"ellipse": {"label": "Ellipse", "icon": [["l", 0.6,4, 1,3, 2.2,2.1, 4,1.8, 5.8,2.1, 7,3, 7.4,4, 7,5, 5.8,5.9, 4,6.2, 2.2,5.9, 1,5, 0.6,4], ["d", 4,4], ["d", 7.4,4]]},
 	"rect": {"label": "Corner box", "icon": [["l", 1,1.5, 7,1.5, 7,6.5, 1,6.5, 1,1.5], ["d", 1,6.5], ["d", 7,1.5]]},
 	"rect_center": {"label": "Centre box", "icon": [["l", 1,1.5, 7,1.5, 7,6.5, 1,6.5, 1,1.5], ["d", 4,4]]},
 	"polygon": {"label": "Polygon", "icon": [["l", 4,0.7, 7,2.4, 7,5.7, 4,7.3, 1,5.7, 1,2.4, 4,0.7]]},
@@ -39,6 +40,7 @@ const LIST := {
 	"polar2d": {"label": "Round pattern", "icon": [["c", 4,1.5,0.9], ["c", 6.3,5.4,0.9], ["c", 1.7,5.4,0.9], ["d", 4,4]]},
 	"construction": {"label": "Guide line", "icon": [["l", 1,7, 2.4,5.6], ["l", 3.3,4.7, 4.7,3.3], ["l", 5.6,2.4, 7,1]]},
 	"delete": {"label": "Delete", "icon": [["l", 1.5,2, 6.5,2], ["l", 2.2,2, 2.7,7.2, 5.3,7.2, 5.8,2], ["l", 3.2,2, 3.2,1, 4.8,1, 4.8,2]]},
+	"connect_ends": {"label": "Connect ends", "icon": [["l", 0.8,6.6, 3,4], ["l", 5,4, 7.2,6.6], ["d", 3,4], ["d", 5,4], ["l", 4,0.8, 4,2.6], ["l", 3.2,1.9, 4,2.7, 4.8,1.9]]},
 	"finish_sketch": {"label": "Finish sketch", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]]},
 	# Part
 	"new_sketch": {"label": "New sketch", "icon": [["l", 1,2.5, 4.5,1, 7,3, 3.5,5, 1,2.5], ["l", 4,7.2, 4.4,5.8, 7.2,4.2]]},
@@ -73,9 +75,24 @@ const LIST := {
 	"fit_view": {"label": "Fit view", "icon": [["l", 1,3, 1,1, 3,1], ["l", 5,1, 7,1, 7,3], ["l", 7,5, 7,7, 5,7], ["l", 3,7, 1,7, 1,5], ["d", 4,4]]},
 	"section": {"label": "Section view", "icon": [["l", 1,2.6, 4,1, 4,4.2, 1,5.8, 1,2.6], ["l", 5.4,0.6, 5.4,7.6], ["l", 4,4.2, 4,7], ["l", 6.4,2, 7.4,2], ["l", 6.4,4, 7.4,4], ["l", 6.4,6, 7.4,6]]},
 	"magnifier": {"label": "Magnifier", "icon": [["c", 3.4,3.4,2.4], ["l", 5.2,5.2, 7.4,7.4], ["l", 2.2,3.4, 4.6,3.4], ["l", 3.4,2.2, 3.4,4.6]]},
+	"true_size": {"label": "True size", "icon": [["l", 0.8,2.6, 7.2,2.6, 7.2,5.4, 0.8,5.4, 0.8,2.6], ["l", 2.4,2.6, 2.4,4], ["l", 4,2.6, 4,4.4], ["l", 5.6,2.6, 5.6,4]]},
+	"real_room": {"label": "Real room", "icon": [["l", 0.8,3.8, 4,1, 7.2,3.8], ["l", 1.8,3, 1.8,7, 6.2,7, 6.2,3], ["l", 3.2,7, 3.2,4.6, 4.8,4.6, 4.8,7]]},
+	# Voice and the small cube start these views. They are not on a wheel.
+	"view_front": {"label": "Front view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_back": {"label": "Back view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_left": {"label": "Left view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_right": {"label": "Right view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_top": {"label": "Top view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_bottom": {"label": "Bottom view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
+	"view_corner": {"label": "Corner view", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
 	"undo": {"label": "Undo", "icon": [["a", 4,4.4,2.6, -150,90], ["l", 1.2,1.2, 1.7,3.3, 3.9,2.9]]},
 	"redo": {"label": "Redo", "icon": [["a", 4,4.4,2.6, 90,330], ["l", 6.8,1.2, 6.3,3.3, 4.1,2.9]]},
 	"select": {"label": "Select", "icon": [["l", 2,1, 2,6.4, 3.5,5.2, 4.6,7.4, 5.5,6.9, 4.5,4.8, 6.3,4.6, 2,1]]},
+	"distance_x": {"label": "Horizontal distance", "icon": [["d", 1.2,6], ["d", 6.8,2.6], ["l", 1.2,0.8, 1.2,4.4], ["l", 1.2,1.2, 6.8,1.2]]},
+	"distance_y": {"label": "Vertical distance", "icon": [["d", 2.6,1.2], ["d", 6,6.8], ["l", 3.8,1.2, 7.2,1.2], ["l", 6.8,1.2, 6.8,5.6]]},
+	"select_all": {"label": "Select all", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 2.4,2.4, 5.6,5.6], ["c", 4,4,1.6]]},
+	"edit_feature": {"label": "Edit sizes", "icon": [["l", 1,2, 7,2], ["l", 1,4, 4.4,4], ["l", 1,6, 3.4,6], ["l", 4.6,7, 5,5.6, 7,3.6, 7.8,4.4, 5.8,6.4, 4.6,7]]},
+	"hide_feature": {"label": "Hide feature", "icon": [["l", 0.7,4, 2.4,2.2, 5.6,2.2, 7.3,4, 5.6,5.8, 2.4,5.8, 0.7,4], ["l", 1.4,7, 6.6,1]]},
 	"again": {"label": "Repeat last tool", "icon": [["a", 4,4,2.8, -60,210], ["l", 5.4,3.6, 5.4,1.6, 7.4,1.6]]},
 	"make_variable": {"label": "Make variable", "icon": [["l", 0.8,2, 3.4,6.5], ["l", 3.4,2, 0.8,6.5], ["l", 6,2.4, 6,6], ["l", 4.2,4.2, 7.8,4.2]]},
 	"files": {"label": "Files", "icon": [["l", 1,2, 3,2, 3.8,3, 7,3, 7,6.8, 1,6.8, 1,2]]},
@@ -85,9 +102,9 @@ const LIST := {
 ## A wheel is an Array. An item is a command, or [label, icon command, sub-wheel]. The first item is at the top.
 const WHEEL_SKETCH := [
 	"line",
-	["Circle", "circle", ["circle", "circle3"]],
+	["Circle", "circle", ["circle", "ellipse", "circle3", "arc_center"]],
 	["Constrain", "perpendicular", ["dimension", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal",
-		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock"]]]],
+		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock", "distance_x", "distance_y", "select_all"]]]],
 	"dimension",
 	"finish_sketch",
 	["Change", "trim", ["trim", "corner", "offset", "mirror2d", "polar2d", "project", "construction", "delete"]],
@@ -102,7 +119,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "chamfer", "shell"]],
 	["Combine", "join", ["join", "subtract", "common"]],
 	["Copy", "polar3d", ["mirror3d", "polar3d", "linear3d"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "fit_view", "magnifier"]], "far_sketch", "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], "far_sketch", "edit_sketch", "delete", "help"]],
 ]
 
 static func label(id: String) -> String:
@@ -115,8 +132,8 @@ static func item_icon(it: Variant) -> Array:
 	return LIST[it if it is String else it[1]]["icon"]
 
 ## More words that a user can say. The labels of the commands are also in the list.
-const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "centre rectangle": "rect_center",
-	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident",
+const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "oval": "ellipse", "centre rectangle": "rect_center",
+	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident", "close the gaps": "connect_ends", "join ends": "connect_ends",
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
@@ -124,13 +141,14 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
-	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable"}
+	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
+	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:
 	var out := {}
 	for id: String in LIST:
-		if (id.ends_with("3d") and in_sketch) or (id.ends_with("2d") and not in_sketch):
+		if (id.ends_with("3d") and in_sketch) or (id.ends_with("2d") and not in_sketch) or (id.begins_with("view_") and in_sketch):
 			continue
 		out[(LIST[id]["label"] as String).to_lower().replace("3-", "three ")] = id
 	out.merge(SPOKEN, true)

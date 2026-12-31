@@ -6,8 +6,8 @@ const FIXED := ["undo", "redo", "lock_view", "auto_snap", "variables", "history"
 const MOST := 7   # Commands for the selection.
 var _key := ""
 
-func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary) -> void:
-	var key := "%s %s %s %s" % [prompt, bad, fits, flags]
+func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary, marks: Array = []) -> void:
+	var key := "%s %s %s %s %s" % [prompt, bad, fits, flags, marks]
 	if key == _key:
 		return
 	_key = key
@@ -20,7 +20,9 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	var wide := 570.0 / clampi(fits.size(), 6, MOST)
 	for i in mini(fits.size(), MOST):
 		items.append({"id": fits[i], "rect": Rect2(16 + i * wide, y, wide - 4, 84), "text": Actions.label(fits[i]), "icon": Actions.LIST[fits[i]]["icon"], "size": 17, "bg": Color("20734a")})
-	if fits.is_empty():
+	if fits.is_empty() and flags.has("alert"):
+		items.append({"id": "history", "rect": Rect2(16, y, 568, 84), "text": flags["alert"], "size": 24, "col": U.C_BAD, "bg": Color("4a3340")})
+	elif fits.is_empty():
 		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
 	for i in FIXED.size():
@@ -33,6 +35,8 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 			it["text"] = Actions.label(id)
 			it["icon"] = Actions.LIST[id]["icon"]
 		items.append(it)
+	for it in items:
+		it["mark"] = it.get("id", "") in marks
 	setup(Vector2(600, y + 98))
 
 func _wrap(t: String, w: float, fs: int) -> PackedStringArray:

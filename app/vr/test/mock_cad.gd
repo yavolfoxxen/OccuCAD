@@ -119,6 +119,10 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 						sk["cons"].append({"id": _id(), "type": "horizontal" if i % 2 == 0 else "vertical", "a": {"geo": ids[i], "pos": 0}})
 				"circle":
 					ids.append(_geo(sk, "circle", [p[0]], p[0].distance_to(p[1])))
+				"ellipse":
+					var x: Vector2 = p[1] - p[0]
+					var y := x.normalized().orthogonal() * -absf(x.normalized().cross(p[2] - p[0]))
+					ids.append(_geo(sk, "ellipse", [p[0], p[1], p[0] + y]))
 				"circle3", "arc3":
 					var z := U.circle3(p[0], p[1], p[2])
 					if z.is_empty():
@@ -162,7 +166,11 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 				g["p"][c["pos"] - 1] = U.v2(c["to"])
 			elif c["pos"] == 3:
 				g["p"][0] = U.v2(c["to"])
-		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.edit", "feature.suppress", "save", "load", "new", "export_stl", "export_step", "export_3mf":
+		"new", "load":   # A file of the mock core contains one variable with the name of the file.
+			doc = {"next": doc["next"], "active": 0, "sketches": {}, "features": [], "variables": [], "bodies": {}}
+			if k == "load":
+				doc["variables"].append({"name": str(c["path"]).get_file().get_basename(), "expr": "1", "value": 1.0})
+		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.suppress", "save", "export_stl", "export_step", "export_3mf":
 			return {"ok": true, "ids": []}
 		"feature.add":
 			var f := c.duplicate(true)
@@ -186,6 +194,13 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 					a.size.z = _eval(c.get("length", "10"))["value"]
 				doc["bodies"][doc["bodies"].size() + 1] = a
 			return {"ok": true, "feature": f["id"]}
+		"feature.edit":
+			for f: Dictionary in doc["features"]:
+				if f["id"] == c["feature"]:
+					f.merge(c, true)
+					f.erase("cmd")
+					f.erase("feature")
+					f.erase("live")
 		"feature.delete":
 			doc["features"] = doc["features"].filter(func(f: Dictionary) -> bool: return f["id"] != c["feature"])
 			doc["sketches"].erase(c["feature"])
@@ -224,6 +239,11 @@ func _line(g: Dictionary) -> PackedVector2Array:
 			if fposmod((g["mid"] - g["p"][0]).angle() - a0, TAU) > s:
 				s -= TAU
 			return U.arc_points(g["p"][0], g["r"], a0, s)
+		"ellipse":
+			var l := PackedVector2Array()
+			for i in 65:
+				l.append(g["p"][0] + (g["p"][1] - g["p"][0]) * cos(TAU * i / 64.0) + (g["p"][2] - g["p"][0]) * sin(TAU * i / 64.0))
+			return l
 		"spline":
 			return U.spline_points(PackedVector2Array(g["p"]))
 	return PackedVector2Array(g["p"])
@@ -232,7 +252,7 @@ func _points(g: Dictionary) -> Array:
 	match g["type"]:
 		"circle":
 			return [[3, g["p"][0]]]
-		"arc":
+		"arc", "ellipse":
 			return [[1, g["p"][1]], [2, g["p"][2]], [3, g["p"][0]]]
 		"point":
 			return [[1, g["p"][0]]]

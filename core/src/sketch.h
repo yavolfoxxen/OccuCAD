@@ -13,18 +13,25 @@ struct EdgeSig {
     Vec3 dir, at, rel; double radius = 0; // Direction or normal, center, and position in the box of the body (0 to 1)
 };
 struct V2 { double x = 0, y = 0; };
-enum class Geo : int { Point, Line, Circle, Arc, Spline };
+enum class Geo : int { Point, Line, Circle, Arc, Spline, Ellipse };
 // Position on a geometry. The numbers are the same as in FreeCAD.
 // Knot + i is point number i of a spline.
 enum Pos : int { Edge = 0, Start = 1, End = 2, Center = 3, Knot = 10 };
 constexpr int kAxisX = -1, kAxisY = -2;  // The start of kAxisX is the origin.
 
 struct Geometry {
+    // If you add a field that changes the curve, also add it to sameGeo() in session.cpp. The display keeps the data of curves that are the same.
     int id = 0;
     Geo type = Geo::Point;
     // Point: x y | Line: x1 y1 x2 y2 | Circle: cx cy r | Arc: cx cy r a0 a1 (radians, counterclockwise)
+    // Ellipse: cx cy ax ay b. a is the end of the first axis (Start). b is half of the second axis.
+    // The end of the second axis (End) is to the left of the first axis, or to the right if b is negative.
     double v[5] = {0, 0, 0, 0, 0};
-    std::vector<V2> pts;  // Spline only: the curve goes through these points.
+    // Spline only. The curve goes through pts. tan is the derivative at the start and at the end.
+    // Zero: the points give the direction. pace is the parameter length of each part divided by its chord. Empty: all 1.
+    std::vector<V2> pts;
+    V2 tan[2];
+    std::vector<double> pace;
     bool construction = false;
     int extBody = 0;      // Not 0: this geometry is a projected edge of a body and follows it.
     EdgeSig ext;
@@ -61,6 +68,7 @@ struct Sketch {
     int addArc3(V2 a, V2 mid, V2 b);      // Returns 0 if the points are on one line.
     int addCircle3(V2 a, V2 b, V2 c);     // Returns 0 if the points are on one line.
     std::vector<int> addRect(V2 a, V2 b); // Four lines with coincident, horizontal and vertical constraints.
+    int addEllipse(V2 center, V2 axisEnd, double b);
     int addSpline(const std::vector<V2>& pts);
     std::vector<int> addPolygon(V2 center, V2 corner, int sides);  // The last id is the construction circle.
     std::vector<int> addSlot(V2 a, V2 b, double r);
@@ -69,6 +77,7 @@ struct Sketch {
     std::vector<int> mirror(const std::vector<int>& ids, Ref axis); // Adds copies with symmetric constraints.
     std::vector<int> polar(const std::vector<int>& ids, V2 center, int count, double totalDeg);
     std::vector<int> offset(const std::vector<int>& ids, double d); // Copies closed or open chains at a distance. + is out.
+    bool trimSpline(const Geometry& o, V2 p);
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);
@@ -77,8 +86,11 @@ struct Sketch {
     const Geometry* geo(int id) const;
     Geometry* geo(int id);
     // Calculates the constraint values, then moves the geometry. It changes nothing if the solver fails.
+    // A dimension has no side. Thus, if a large change of a dimension turns a line over, solve() changes the dimensions in small steps.
     SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {});
-    SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target);   // The solver for one group. Use solve().
+    // The solver without the small steps. "fixed" replaces the results of the expressions (constraint id to value). Use solve().
+    SolveResult solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);
+    SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.
     // Finds a direction that the user possibly wants: horizontal, vertical, parallel or perpendicular.
     struct Guide { Con type = Con::Horizontal; int geo = 0; V2 p; bool found = false; };

@@ -141,8 +141,8 @@ func result(errors: Dictionary) -> void:
 func type_value() -> void:
 	var id := feature
 	var k := _field
-	ui.ask(ui.SIZES[k], str(ui._feature(id).get(k, U.num(value))), func(e: String) -> void:
-		ui.exec({"cmd": "feature.edit", "feature": id, k: e}))
+	ui.ask_live(ui.SIZES[k], str(ui._feature(id).get(k, U.num(value))), func(e: String) -> Dictionary:
+		return {"cmd": "feature.edit", "feature": id, k: e})
 
 ## Draws the arrow. Gives the text for the pointer, or "".
 func draw(r: U.Ribbons3, d: Vector3) -> String:
