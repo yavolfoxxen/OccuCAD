@@ -1799,6 +1799,49 @@ static void openPocket() {   // The open face of a shell is the bottom of a pock
         noErrors(s); NEAR(vol(s), before - (20.8 * 30.8 * 14.3 - PI * 7.1 * 7.1 * 3.9), 1e-3); int shells = 0; for (TopExp_Explorer e(s.wait()->bodies.at(b).shape, TopAbs_SHELL); e.More(); e.Next()) ++shells; CHECK(shells == 1);
     }
 }
+static void twoSizeChamfer() {   // A chamfer with two sizes, or with a size and an angle (#242)
+    auto box = [](Session& s, const char* z = "10") { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", z}, {"op", "new"}})["feature"].get<int>(); };   // -10..10, -10..10, 0..z
+    auto cut = [](Session& s, int b, const json& e, json c) { c["cmd"] = "feature.add"; c["type"] = "chamfer"; c["body"] = b; c["edges"] = e; return ok(s, c)["feature"].get<int>(); };
+    auto area = [](Session& s, int b, Vec3 n, double h) { noErrors(s); const int f = faceAt(s, b, n, h); CHECK(f); return f ? faceInfo(s.wait()->bodies.at(b).shape, f).area : 0; };
+    auto edit = [](Session& s, int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); };
+    auto fails = [](Session& s, int f, const char* text) { auto r = s.wait(); CHECK(r->errors.count(f) && r->errors.at(f).find(text) != std::string::npos); };
+    const double deg = PI / 180;
+    {   // One edge. The first size is on the top face.
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "2"}}); const int b = box(s), e = edgeAt(s, b, {10, 0, 10}); CHECK(e); const int f = cut(s, b, {e}, {{"radius", "a"}, {"radius2", "3"}});
+        NEAR(vol(s), 4000 - 60, 1e-6); NEAR(area(s, b, {0, 0, 1}, 10), 18 * 20, 1e-6); NEAR(area(s, b, {1, 0, 0}, 10), 7 * 20, 1e-6);
+        json h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}), g = ok(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}}); CHECK(h["field"] == "radius" && g["field"] == "radius2");
+        NEAR(h["direction"][0].get<double>(), -1, 1e-9); NEAR(h["value"].get<double>(), 2, 1e-9); NEAR(g["direction"][2].get<double>(), -1, 1e-9); NEAR(g["value"].get<double>(), 3, 1e-9); NEAR(h["origin"][0].get<double>(), 10, 1e-9);
+        edit(s, f, {{"flip", true}}); NEAR(area(s, b, {0, 0, 1}, 10), 17 * 20, 1e-6); NEAR(vol(s), 4000 - 60, 1e-6); h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); NEAR(h["direction"][2].get<double>(), -1, 1e-9);
+        ok(s, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "4"}}); NEAR(area(s, b, {1, 0, 0}, 10), 6 * 20, 1e-6); edit(s, b, {{"z", "14"}}); NEAR(area(s, b, {1, 0, 0}, 10), 10 * 20, 1e-6); NEAR(area(s, b, {0, 0, 1}, 14), 17 * 20, 1e-6);
+        ok(s, {{"cmd", "save"}, {"path", "chamfer.vrcad"}}); CHECK(json::parse(fileText("chamfer.vrcad"))["version"] == 7); { Session q; ok(q, {{"cmd", "load"}, {"path", "chamfer.vrcad"}}); NEAR(area(q, b, {0, 0, 1}, 14), 17 * 20, 1e-6); NEAR(vol(q), vol(s), 1e-6); }
+        // An angle replaces the second size. An empty text gives one size again.
+        edit(s, f, {{"flip", false}, {"angle", "30"}}); json k = s.state()["features"].back(); CHECK(!k.contains("radius2") && !k.contains("flip") && !k.contains("sides")); NEAR(area(s, b, {0, 0, 1}, 14), 16 * 20, 1e-6); NEAR(area(s, b, {1, 0, 0}, 10), (14 - 4 * std::tan(30 * deg)) * 20, 1e-6);
+        CHECK(!err(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}}).empty()); edit(s, f, {{"angle", "90"}}); fails(s, f, "The angle is too large"); edit(s, f, {{"angle", "0"}}); fails(s, f, "The angle must be");
+        edit(s, f, {{"radius2", "1"}}); CHECK(!s.state()["features"].back().contains("angle")); NEAR(vol(s), 5600 - 40, 1e-6); edit(s, f, {{"radius2", "0"}}); fails(s, f, "The distance must be"); edit(s, f, {{"radius2", "15"}}); s.wait(); CHECK(s.wait()->errors.count(f));
+        edit(s, f, {{"radius2", ""}}); NEAR(vol(s), 5600 - 160, 1e-6); ok(s, {{"cmd", "save"}, {"path", "chamfer.vrcad"}}); CHECK(json::parse(fileText("chamfer.vrcad"))["version"].get<int>() < 7); CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "nothing + 1"}}).empty());
+    }
+    {   // The four edges around the top: the same size on the top, also when the user adds the edges in a different order.
+        Session s; const int b = box(s); json e; for (Vec3 m : {Vec3{10, 0, 10}, {0, 10, 10}, {-10, 0, 10}, {0, -10, 10}}) e.push_back(edgeAt(s, b, m)); const int f = cut(s, b, e, {{"radius", "1"}, {"radius2", "3"}});
+        NEAR(area(s, b, {0, 0, 1}, 10), 18 * 18, 1e-6); for (Vec3 n : {Vec3{1, 0, 0}, {0, 1, 0}, {-1, 0, 0}, {0, -1, 0}}) NEAR(area(s, b, n, 10), 7 * 20, 1e-6);
+        ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); json l; for (Vec3 m : {Vec3{0, -10, 0}, {10, 0, 0}}) l.push_back(edgeAt(s, b, m)); ok(s, {{"cmd", "feature.show_before"}, {"feature", 0}});
+        edit(s, f, {{"edges", l}}); NEAR(area(s, b, {0, 0, -1}, 0), 19 * 19, 1e-6); NEAR(area(s, b, {0, 0, 1}, 10), 400, 1e-6);
+    }
+    {   // The end of a pin: the first size is on the flat face. A turn of the solid does not change this.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "8"}, {"height", "20"}})["feature"]; int e = 0; for (int i = 1; i <= 3; ++i) if (auto q = edgeSig(s.wait()->bodies.at(b).shape, i); q.length > 50 && std::fabs(q.mid.z - 20) < 1e-6) e = i;
+        CHECK(e); const int f = cut(s, b, {e}, {{"radius", "1"}, {"angle", "60"}}); NEAR(area(s, b, {0, 0, 1}, 20), PI * 49, 1e-6); const double v = vol(s), h = std::tan(60 * deg); NEAR(v, PI * 64 * (20 - h) + PI * h / 3 * (64 + 56 + 49), 1e-4);
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"rx", "180"}}); NEAR(vol(s), v, 1e-4); ok(s, {{"cmd", "feature.move"}, {"feature", f}, {"before", 0}}); NEAR(area(s, b, {0, 0, -1}, 0), PI * 49, 1e-6); NEAR(vol(s), v, 1e-4);
+    }
+    {   // An inner corner, where the chamfer adds material
+        Session s; const int b = box(s); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "20"}, {"z", "10"}, {"at", {-5, 0, 10}}, {"op", "add"}}); const double v = vol(s); const int e = edgeAt(s, b, {0, 0, 10}); CHECK(e);
+        const int f = cut(s, b, {e}, {{"radius", "2"}, {"radius2", "4"}}); NEAR(vol(s), v + 80, 1e-6); NEAR(area(s, b, {0, 0, 1}, 10), 8 * 20, 1e-6); json h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); NEAR(h["direction"][0].get<double>(), 1, 1e-9);
+        edit(s, f, {{"angle", "45"}}); NEAR(vol(s), v + 40, 1e-6);
+    }
+    {   // Edges that continue smoothly are one line. All of them get the same size on the top.
+        Session s; const int b = box(s); json v; for (Vec3 m : {Vec3{10, 10, 5}, {-10, 10, 5}, {-10, -10, 5}, {10, -10, 5}}) v.push_back(edgeAt(s, b, m)); ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", v}, {"radius", "4"}}); noErrors(s);
+        auto q = s.wait()->bodies.at(b).shape; json e; for (int i = 1; i <= 40; ++i) try { if (auto k = edgeSig(q, i); std::fabs(k.mid.z - 10) < 1e-6) e.push_back(i); } catch (KernelError&) { break; } CHECK(e.size() == 8);
+        cut(s, b, e, {{"radius", "1"}, {"radius2", "2"}}); NEAR(area(s, b, {0, 0, 1}, 10), 18 * 18 - (4 - PI) * 9, 1e-6);
+    }
+}
 static void largeRadius() {   // A fillet or a chamfer that is too large gives an error, not a solid that cuts itself.
     auto rims = [](Session& s, double r, double h, const char* type, const char* size) {
         int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", std::to_string(r)}, {"height", std::to_string(h)}})["feature"]; auto& x = s.wait()->bodies.at(b).shape; std::vector<int> e; for (int i = 1; i <= 3; ++i) if (edgeSig(x, i).length > 2 * PI * r - 1e-3) e.push_back(i);
@@ -2885,7 +2928,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"chamfer with two sizes", twoSizeChamfer}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},

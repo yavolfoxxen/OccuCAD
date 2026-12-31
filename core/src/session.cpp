@@ -147,7 +147,7 @@ const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "swe
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length", "length2", "gap", "gap2", "thin"}}, {"pocket", {"length", "length2", "gap", "gap2", "thin"}}, {"rib", {"thickness"}}, {"revolve", {"angle", "angle2"}}, {"groove", {"angle", "angle2"}}, {"box", {"x", "y", "z"}},
     {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth", "insert_diameter", "nut_width", "nut_depth", "nut_gap", "nut_angle", "nut_offset", "nut_slot"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
-    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"scale", {"factor", "x", "y", "z"}}, {"split", {"distance"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
+    {"fillet", {"radius"}}, {"chamfer", {"radius", "radius2", "angle"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"scale", {"factor", "x", "y", "z"}}, {"split", {"distance"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
 const std::map<std::string, std::string> kNames = {{"rib", "Rib"}, {"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"}, {"import", "Import"},
     {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"remove_faces", "Remove faces"}, {"move_faces", "Move faces"}, {"helix", "Helix"}, {"thread", "Thread"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"point_pattern", "Point pattern"}, {"transform", "Move"}, {"copy", "Copy"}, {"place", "Place"}, {"split", "Split"}, {"scale", "Scale"}, {"sketch", "Sketch"}};
@@ -267,9 +267,9 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 7 (after app 0.8.0): a part of an ellipse, a solid with a different scale, a pattern at the points of a sketch, or a plane between two faces, on a round face or across a line. Version 6 (app 0.8.0): a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 7 (after app 0.8.0): a part of an ellipse, a solid with a different scale, a pattern at the points of a sketch, a plane between two faces, on a round face or across a line, or a chamfer with two sizes or an angle. Version 6 (app 0.8.0): a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) { if (f.type == "scale" || f.type == "point_pattern" || f.p.contains("plane_sig2")) return 7; if (f.type == "sketch") for (auto* k : {"mid_sig", "round", "across_sig", "across_sketch"}) if (f.p.contains(k)) return 7; if (f.sketch) for (auto& g : f.sketch->geos) if (g.part()) return 7; }
+    for (auto& f : d.features) { if (f.type == "scale" || f.type == "point_pattern" || f.p.contains("plane_sig2") || (f.type == "chamfer" && (f.p.contains("radius2") || f.p.contains("angle")))) return 7; if (f.type == "sketch") for (auto* k : {"mid_sig", "round", "across_sig", "across_sketch"}) if (f.p.contains(k)) return 7; if (f.sketch) for (auto& g : f.sketch->geos) if (g.part()) return 7; }
     for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.isSection()) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto* k : {"home", "follows"}) if (f.p.contains(k)) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.reference) return 6;
@@ -544,7 +544,11 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (!findItems(s.bodies.at(b), e, false)) bad("An edge was not found. Delete this feature and select the edges again");
         json now = json::array(); for (auto& x : e) now.push_back(sig(x));
         double r = value(p, "radius", vars);
-        s.bodies[b] = f.type == "fillet" ? fillet(s.bodies.at(b), e, r) : chamfer(s.bodies.at(b), e, r);
+        if (f.type == "chamfer" && (p.contains("radius2") || p.contains("angle"))) {   // "sides" has the normal of the first face at each edge.
+            ChamferSize z; z.first = r; z.flip = flag(p, "flip"); if (p.contains("angle")) { z.angle = value(p, "angle", vars); if (z.angle == 0) bad("The angle must be from 1 to 179 degrees"); } else z.second = value(p, "radius2", vars);
+            std::vector<Vec3> sides; if (p.contains("now") && p["now"].contains("sides")) for (auto& q : p["now"]["sides"]) sides.push_back(movedDir({q.at(0), q.at(1), q.at(2)}, refMove(p, "sides", b, s.moves)));
+            s.bodies[b] = chamfer(s.bodies.at(b), e, z, sides); json l = json::array(); for (auto& q : sides) l.push_back({q.x, q.y, q.z}); s.now["sides"] = l;
+        } else s.bodies[b] = f.type == "fillet" ? fillet(s.bodies.at(b), e, r) : chamfer(s.bodies.at(b), e, r);
         s.now["edge_sigs"] = now;
         return;
     }
@@ -1376,7 +1380,8 @@ json Session::dispatch(const json& c) {
         auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& s) { return s.first == f->id; });
         if (f->suppressed || step == r->steps.end()) bad("This feature has no handle now");
         const bool second = num(c, "side") == 2; std::string field = f->type == "move_faces" ? f->p.contains("radius") ? "radius" : "distance" : f->type == "fillet" || f->type == "chamfer" ? "radius" : second ? "length2" : "length";
-        if (second && ((f->type != "pad" && f->type != "pocket") || flag(f->p, "symmetric") || flag(f->p, "through2") || f->p.contains("to_sig2"))) bad("This feature has no handle for a second direction");
+        if (second && f->type == "chamfer") { if (!f->p.contains("radius2")) bad("This feature has no handle for a second direction"); field = "radius2"; }
+        else if (second && ((f->type != "pad" && f->type != "pocket") || flag(f->p, "symmetric") || flag(f->p, "through2") || f->p.contains("to_sig2"))) bad("This feature has no handle for a second direction");
         if ((f->type == "pad" || f->type == "pocket") && (second || (f->p.contains("length") && !flag(f->p, "through") && !f->p.contains("to_sig")))) {
             auto a = r->planes.find(num(f->p, "sketch")); if (a == r->planes.end()) bad("This feature has no handle now");
             FaceInfo q = faceInfo(profileOf(f->p, *doc_.find(num(f->p, "sketch"))->sketch, a->second, v), 1); double k = !flag(f->p, "symmetric") && flag(f->p, "reversed") != (f->type == "pocket") ? -1 : 1;
@@ -1389,7 +1394,12 @@ json Session::dispatch(const json& c) {
             d = {n.X() * k, n.Y() * k, n.Z() * k};
         } else if ((f->type == "fillet" || f->type == "chamfer") && step != r->steps.begin()) {   // The edge is on the body before this feature.
             auto& b = std::prev(step)->second; auto s = b.find(num(f->p, "body")); int e = s == b.end() ? 0 : findEdge(s->second, sig(refs(f->p, "edge_sigs").at(0))); if (!e) bad("This feature has no handle now");
-            o = edgeSig(s->second, e).mid; d = edgeOut(s->second, e); x = value(f->p, "radius", v);
+            o = edgeSig(s->second, e).mid; d = edgeOut(s->second, e); x = value(f->p, field.c_str(), v);
+            if (f->p.contains("now") && f->p["now"].contains("sides")) {   // Each size has its arrow on its face.
+                const json& n = f->p["now"]["sides"].at(0); auto q = edgeFaces(s->second, e); if (q.size() != 2) bad("This feature has no handle now");
+                auto dot = [&](const EdgeFace& a) { return a.normal.x * n.at(0).get<double>() + a.normal.y * n.at(1).get<double>() + a.normal.z * n.at(2).get<double>(); };
+                const bool first = dot(q[0]) >= dot(q[1]); d = q[first == (second == flag(f->p, "flip")) ? 0 : 1].into;
+            }
         } else if (f->type == "move_faces" && step != r->steps.begin()) {   // The first face, where it is now
             const bool turn = f->p.contains("radius"); const int id = num(f->p, "body"); auto& b = std::prev(step)->second; auto s = b.find(id); const int n = s == b.end() ? 0 : findFace(s->second, sig(refs(f->p, "face_sigs").at(0))); if (!n) bad("This feature has no handle now");
             facePull(s->second, n, o, d); x = value(f->p, turn ? "radius" : "distance", v); const EdgeSig q = faceSig(s->second, n);
@@ -2307,7 +2317,12 @@ json Session::featureCmd(const std::string& op, const json& c) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (op != "edit" && it == r->bodies.end()) bad("The body does not exist");
             json e = json::array(); for (auto& q : itemSigs(op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape, ints(c, "edges"), false)) e.push_back(sig(q));
-            if (e.empty()) bad("Select one edge or more"); f.p["edge_sigs"] = e; f.p["body"] = b; if (f.p.contains("now")) f.p["now"].erase("edge_sigs");
+            if (e.empty()) bad("Select one edge or more"); f.p["edge_sigs"] = e; f.p["body"] = b; if (f.p.contains("now")) for (auto* k : {"edge_sigs", "sides"}) f.p["now"].erase(k);
+        }
+        if (f.type == "chamfer") {   // One size, two sizes, or a size and an angle. An empty text removes a value.
+            for (auto* k : {"radius2", "angle"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
+            if (f.p.contains("radius2") && f.p.contains("angle")) f.p.erase(c.contains("angle") ? "radius2" : "angle");
+            if (!f.p.contains("radius2") && !f.p.contains("angle")) { f.p.erase("flip"); if (f.p.contains("now")) f.p["now"].erase("sides"); } else if (!flag(f.p, "flip")) f.p.erase("flip");
         }
     };
     if (op == "add") {
