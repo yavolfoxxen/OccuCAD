@@ -413,3 +413,6 @@ func face_triangles(b: int, face: int) -> PackedVector3Array:
 
 func pick_face(_b: int, t: int) -> int:
 	return t / 2 + 1
+
+func calculating() -> float:
+	return 0.0

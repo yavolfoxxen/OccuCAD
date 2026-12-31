@@ -36,8 +36,10 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 2. `Session::submit` gives a copy to the worker thread.
 3. `Evaluator::run` goes through the features in order. It keeps the result of each feature.
 4. Each feature has a key: its data with all values calculated. If the key is the same as before, the evaluator uses the old result. After a different key, it can also reuse a solid, boolean or body operation when its inputs are the same. It calculates features with automatic body selection and patterns again.
-5. If a newer document arrives, the evaluator stops and starts with that one.
+5. If a newer document arrives, the evaluator stops and starts with that one. It also stops during a feature (`stop.h`).
 6. If a feature has an error, the evaluator keeps the bodies from before it and continues.
+
+**Stop of a slow feature.** `Stop` in `stop.h` has the rules for one feature: a newer document, 120 seconds, or 1500 MB more memory than before the feature. The evaluator puts it in `stopNow()` for its thread. `Progress` gives it to OpenCASCADE, which asks `UserBreak` many times during a boolean operation, a shell, "Remove faces" and a mesh. Give `Progress::range()` to each new call of this type. After a stop, a function of OpenCASCADE can return a result that looks correct. Thus the evaluator looks at `Stop::why()` after each feature and does not use such a result. OpenCASCADE does not ask during a fillet, a sweep or `UnifySameDomain`. There, the stop comes at the start of the next operation.
 
 The worker thread and the threads of OpenCASCADE have a low priority. Thus the frame rate has priority on the headset.
 

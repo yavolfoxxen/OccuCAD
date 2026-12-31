@@ -646,6 +646,25 @@ static void manyTools() {
     CHECK(std::fabs(volume(sum) - one * 10 * 10) < 1e-3); CHECK(BRepCheck_Analyzer(sum).IsValid());
     CHECK(std::fabs(volume(cut) - (one * 10 * 5 - (39 * 3 + 4) * 2 * 1)) < 1e-3);
 }
+static void stops() {   // A new command, a time limit and a memory limit stop a slow feature (#257)
+    auto fill = [](Session& s) {   // Long cylinders that all cross each other. Together they need many seconds.
+        ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}}); s.wait();
+        ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3"}, {"height", "100"}, {"at", {0, 0, 0}}, {"op", "new"}}); s.wait();
+        ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", 2}, {"axis", "X"}, {"count", "150"}, {"angle", "360"}});
+    };
+    auto now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+    {
+        Session s; fill(s); const double t0 = now(); while (s.calculating() > 0 && now() - t0 < 0.5) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(s.calculating() > 0.4); const double t = now(); ok(s, {{"cmd", "undo"}}); auto r = s.wait();
+        std::printf("  stop after %.2f s\n", now() - t); CHECK(now() - t < 3); CHECK(r->errors.empty()); CHECK(r->bodies.size() == 2); CHECK(s.calculating() == 0);
+    }
+    for (bool memory : {false, true}) {
+        Session s; if (memory) s.limits.megabytes = 40; else s.limits.seconds = 0.3;
+        fill(s); const double t = now(); auto r = s.wait(); CHECK(now() - t < 8); CHECK(r->bodies.size() == 2);   // The solids from before the feature stay.
+        CHECK(r->errors.count(3) && r->errors.at(3).find(memory ? "too much memory" : "too much time") != std::string::npos);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", 3}, {"count", "2"}}); r = s.wait(); if (!memory) CHECK(r->errors.empty());   // A simpler feature operates again.
+    }
+}
 // A face with a closed line of four internal edges. Without our patch, OpenCASCADE used all the memory (#249).
 static void internalLine() {
     const TopoDS_Edge common = BRepBuilderAPI_MakeEdge(gp_Pnt(10, 0, 0), gp_Pnt(10, 10, 0)); BRep_Builder b; TopoDS_Compound two; b.MakeCompound(two);
@@ -2871,7 +2890,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"new planes", newPlanes},
-        {"point pattern", pointPattern},
+        {"stop", stops},
         {"internal line", internalLine},
         {"helixes", helixes},
         {"pulls", pulls},

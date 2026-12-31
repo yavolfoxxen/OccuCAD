@@ -14,6 +14,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a hole through a solid that is not correct could use all the memory and stop the app. Now it is quick (#249).
 - A pattern of many copies that touch each other uses less than half of the memory.
 - Correction: rarely, a fillet stopped the app. Now it gives an error.
+- A new command, for example "Undo", stops a slow calculation of a solid. Before, the app waited for the end of the feature. The hand panel tells you when a calculation needs more than 1.5 seconds. A feature that needs more than 2 minutes or too much memory gives an error (#257, #258).
 - "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
 
 ## 0.8.0 (2026-12-31)

@@ -67,6 +67,7 @@ const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
 var files_dir := "user://parts"
+const SLOW := 1.5          # Seconds. After this time, the hand panel tells the user that the app calculates.
 var importing := 0          # The import feature that the core calculates now.
 var _import_type := ""
 var _fit_next := false      # Show the full part after the next calculation.
@@ -2491,6 +2492,8 @@ func _show_prompt(dt: float) -> void:
 		hint = "Hold B for the scan tools"
 	elif active != 0 and sketch.tool == "select" and _last["sketch"] != "" and not hint.begins_with("Red"):
 		hint += "%s Push the thumbstick in to repeat: %s." % ["" if hint == "" or hint.ends_with(".") else ".", Actions.label(_last["sketch"])]
+	if not scan.active and importing == 0 and cad.calculating() > SLOW:
+		hint = "The app calculates the solid. Undo stops it."
 	var s: Array[String] = scan.suggestions() if scan.active else sketch.suggestions() if active != 0 else part.suggestions()
 	if not scan.active and active == 0 and scan.colored() and scan.can("scan_mark") and part.tool == "select" and part.sel.is_empty():
 		s.insert(0, "scan_mark")
