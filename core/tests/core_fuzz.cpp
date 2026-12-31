@@ -2,6 +2,7 @@
 // Sends random commands to the core. It finds crashes, slow commands and incorrect undo steps.
 // Usage: core_fuzz <first seed> <number of seeds>
 #include "session.h"
+#include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
 #include <random>
@@ -53,6 +54,9 @@ int main(int n, char** a) {
                 if (a["ok"] == true) for (auto& q : a["areas"]) if (R(2)) v.push_back(q["at"]);
                 if (!v.empty()) c["areas"] = v;
             }
+            if (k == 29 && R(2)) c["op"] = "new";
+            if (k == 30 && R(2)) c = {{"cmd", "feature.add"}, {"type", "copy"}, {"body", pick(bo)}, {"dx", ex()}, {"dz", ex()}, {"ry", ex()}};
+            if (!bo.empty() && !R(6)) { json q = {{"cmd", "solid.set"}, {"body", pick(bo)}, {"color", R(2) ? "#ff0000" : ""}, {"hidden", !R(2)}}; if (R(2)) q["print_face"] = R(9); s.exec(q); s.wait(); if (!R(3)) s.exec({{"cmd", "export"}, {"path", "/tmp/fuzz" + std::to_string(getpid()) + (R(2) ? ".obj" : ".stl")}}); if (R(2)) s.exec({{"cmd", "export"}, {"path", "/tmp/fuzz" + std::to_string(getpid()) + ".dxf"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); }
             if (!R(8)) s.exec({{"cmd", "part_info"}, {"body", R(2) ? pick(bo) : 0}});
             if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});
             if (bo.size() && !R(4)) { json h = s.exec({{"cmd", "face.handle"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); if (h["ok"] == true && !R(3)) { json e = h["edit"]; e[h["field"].get<std::string>()] = std::to_string(h["value"].get<double>() + h["scale"].get<double>() * X() / 10); s.exec(e); s.wait(); } }
