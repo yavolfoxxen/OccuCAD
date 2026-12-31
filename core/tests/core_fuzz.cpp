@@ -17,7 +17,7 @@ int main(int n, char** a) {
             auto pick = [&](std::vector<int>& v) { return v.empty() ? 0 : v[R((int)v.size())]; };
             auto ref = [&] { int g = R(6) ? pick(ge) : -1 - R(2); return json{{"geo", g}, {"pos", R(4)}}; };
             auto ex = [&] { const char* e[] = {"5", "10", "w", "w/2+1", "3.5", "0", "-4", "90", "2"}; return std::string(e[R(9)]); };
-            json c; int k = act ? R(20) : 20 + R(16);
+            json c; int k = act ? R(20) : 20 + R(18);
             const char* kinds[] = {"point", "line", "line", "line", "rect", "rect_center", "circle", "circle3", "arc3", "arc_center", "spline", "polygon", "slot"};
             const char* cons[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock"};
             if (k < 7) { json p = json::array(), q = json::array(); int m = 2 + R(3); for (int j = 0; j < m; ++j) { double x = X(), y = X(); json h = s.exec({{"cmd", "sketch.snap"}, {"point", {x, y}}, {"radius", 4}, {"grid", 5}}); if (h["ok"] == true && !h["hits"].empty()) { p.push_back(h["hits"][0]["point"]); q.push_back(h["hits"][0]["ref"]); } else { p.push_back({x, y}); q.push_back(nullptr); } } c = {{"cmd", "sketch.add"}, {"kind", kinds[R(13)]}, {"points", p}, {"refs", q}, {"radius", ex()}, {"sides", R(9)}}; }
@@ -29,6 +29,7 @@ int main(int n, char** a) {
             else if (k == 15) c = {{"cmd", "sketch.offset"}, {"ids", ge}, {"distance", ex()}};
             else if (k == 16) c = {{"cmd", "sketch.delete"}, {"ids", {pick(ge)}}};
             else if (k == 17) c = {{"cmd", "sketch.unconstrain"}, {"constraint", pick(co)}};
+            else if (k == 18 && !bo.empty()) c = {{"cmd", "sketch.project"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}};
             else if (k < 20) c = {{"cmd", "sketch.close"}};
             else if (k < 23) { c = {{"cmd", "sketch.begin"}, {"plane", R(2) ? "XY" : "XZ"}}; if (!bo.empty() && R(2)) { c["body"] = pick(bo); c["face"] = 1 + R(8); } }
             else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft"}; c = {{"cmd", "feature.add"}, {"type", t[R(6)]}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; }
@@ -40,6 +41,8 @@ int main(int n, char** a) {
             else if (k == 32) c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(5 + R(30))}};
             else if (k == 33) c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"length", ex()}, {"radius", ex()}};
             else if (k == 34) c = {{"cmd", "sketch.open"}, {"sketch", pick(sk)}};
+            else if (k == 35) c = {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", pick(sk)}, {"diameter", ex()}, {"length", "8"}, {"through", !R(2)}};
+            else if (k == 36) c = {{"cmd", "feature.move"}, {"feature", R(2) ? pick(fe) : pick(sk)}, {"before", R(2) ? pick(fe) : 0}};
             else c = {{"cmd", "feature.delete"}, {"feature", pick(fe)}, {"with_dependents", true}};
             log.push_back(c); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, i, c.dump().c_str()); std::fflush(stdout); }
             std::string before = s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump();
