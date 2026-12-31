@@ -8,16 +8,23 @@ The newest version is first. No version has had a test in a headset.
 - Dimension: two points can have a direct, a horizontal or a vertical distance. The position of the pointer selects it.
 - Pad, Revolve, Sweep, Loft and all solids can add, cut or make a new solid. Move the thumbstick up or down. The table of the feature can change this later.
 - Voice: a box, a slot and a cylinder can have two sizes in one command, such as "box forty by twenty". Offset and Round corner use a spoken size. A message tells you if a tool cannot use it.
+- Select a face or an edge, and the hand panel shows the feature that made it. The panel can change its sizes, open its sketch, hide it or delete it.
+- The model shows a size or a variable while you type it. The thumbstick changes the value in steps. Cancel brings the old value back.
+- Look at a controller to see the function of each button. The help panel can hide these texts.
+
+## 0.3.1 (2026-12-31)
+
+- Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.
 - Correction: the app asks before Save replaces a different part. It proposes a name that is not in use, and knows the name of the part after a start.
 - Correction: if the last part does not open at the start, a panel tells the reason. The file is in the Files panel.
 - Correction: the hand panel shows "Same point" for two points and "Round corner" for two lines.
 - "Fit view" is now in the group "Data > View". It has the same direction as before.
+- The log on the headset also contains the time of each voice answer. It does not contain the spoken words.
 - Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
-- Select a face or an edge, and the hand panel shows the feature that made it. The panel can change its sizes, open its sketch, hide it or delete it.
-- The model shows a size or a variable while you type it. The thumbstick changes the value in steps. Cancel brings the old value back.
-- Look at a controller to see the function of each button. The help panel can hide these texts.
+- Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
+- The calculation of a sketch with many closed shapes is faster.
 
 ## 0.3.0 (2026-12-31)
 

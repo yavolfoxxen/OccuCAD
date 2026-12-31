@@ -6,6 +6,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -32,6 +33,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Geom_Plane.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
@@ -141,20 +143,23 @@ gp_Ax3 basePlane(const std::string& n) {
 TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
     return guard("The sketch profile", [&]() -> TopoDS_Shape {
         auto wires = connect(s, ax);
-        struct Loop { TopoDS_Wire w; TopoDS_Face f; double a; int depth = 0, parent = -1; };
+        // All faces have the same plane, and each edge keeps its 2D curve on that plane. If not, OpenCASCADE calculates that curve again for each test.
+        Handle(Geom_Plane) plane = new Geom_Plane(ax);
+        struct Loop { TopoDS_Wire w; TopoDS_Face f; double a; Bnd_Box box; int depth = 0, parent = -1; };
         std::vector<Loop> loops; int open = 0;
         for (int i = 1; i <= wires->Length(); ++i) {
             TopoDS_Wire w = TopoDS::Wire(wires->Value(i));
             TopoDS_Vertex a, b; TopExp::Vertices(w, a, b);
             if (a.IsNull() || !a.IsSame(b)) { ++open; continue; }
-            BRepBuilderAPI_MakeFace m(gp_Pln(ax), w, true);
+            BRepBuilderAPI_MakeFace m(plane, w, true);
             if (!m.IsDone()) { ++open; continue; }
-            loops.push_back({w, m.Face(), area(m.Face())});
+            for (TopExp_Explorer e(w, TopAbs_EDGE); e.More(); e.Next()) BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(e.Current()), m.Face());
+            Bnd_Box box; BRepBndLib::Add(w, box); loops.push_back({w, m.Face(), area(m.Face()), box});
         }
         if (loops.empty()) fail("The sketch has no closed shape");
         if (open) fail("The sketch has an open end");
         std::sort(loops.begin(), loops.end(), [](auto& a, auto& b) { return a.a > b.a; });
-        for (size_t i = 0; i < loops.size(); ++i) for (size_t j = 0; j < i; ++j) if (contains(loops[j].f, loops[i].w)) { loops[i].depth++; loops[i].parent = (int)j; }
+        for (size_t i = 0; i < loops.size(); ++i) for (size_t j = 0; j < i; ++j) if (!loops[j].box.IsOut(loops[i].box) && contains(loops[j].f, loops[i].w)) { loops[i].depth++; loops[i].parent = (int)j; }
         std::vector<TopoDS_Shape> faces;
         for (size_t i = 0; i < loops.size(); ++i) {
             if (loops[i].depth % 2) continue;
