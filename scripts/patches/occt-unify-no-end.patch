@@ -1,0 +1,15 @@
+diff --git a/src/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+index a43cbfb7..56e92c6e 100644
+--- a/src/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -3897,7 +3897,9 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+             for (; itl.More(); itl.Next())
+             {
+               TopoDS_Edge anEdge = TopoDS::Edge(itl.Value());
+-              if (anEdge.IsSame(EndEdges[ii]))
++              // Changed by the OccuCAD contributors on 2026-12-31: use each edge only one time.
++              // Before, this loop did not end for a closed line of internal edges, and it used all the memory.
++              if (anEdge.IsSame(EndEdges[ii]) || !InternalEdges.Contains(anEdge))
+                 continue;
+               found = Standard_True;
+               InternalEdges.RemoveKey(anEdge);
