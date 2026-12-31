@@ -77,6 +77,7 @@ var _slow_from: Variant = null # Position of the hand at the start of the slow m
 var _from: Variant = null      # First corner of the box, or first point of a distance
 var _helper: MeshInstance3D    # Box, plane, cylinder or ball
 var _fit := {}
+var _before := {}              # The scan before the load that operates now: {file, active, shown}
 var _slice: MeshInstance3D     # The points in `near`
 var _slice_for: Variant = null # Plane of `near`, or null
 var _saved := true
@@ -126,8 +127,10 @@ func open(path: String) -> bool:
 		_sure = true
 		ui.toast("The scan has changes. Save it, or open the file again to lose them.", true)
 		return false
+	var was := {"file": file, "active": active, "shown": shown}
 	if not _exec({"cmd": "load", "path": path}).get("ok", false):
 		return false
+	_before = was
 	_sure = false
 	file = path
 	shown = false
@@ -410,9 +413,11 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 	if not r.get("ok", false):
 		ui.toast(str(r.get("error", "")), true)
 		ui.tick(0.9, 0.12)
-		if cmd == "load" and state.get("points", 0) == 0:
-			file = ""
-			close()
+		if cmd == "load":   # The node keeps the points of the last scan.
+			file = _before["file"] if int(state.get("points", 0)) > 0 else ""
+			shown = _before["shown"] and file != ""
+			if file == "" or not _before["active"]:
+				close()
 		return
 	ui.tick(0.5, 0.05)
 	match cmd:

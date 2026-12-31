@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Correction: if a scan file does not open, the last scan keeps its name and its state. Before, the app showed the last scan with the name of the new file.
+
 ## 0.5.0 (2026-12-31)
 
 - Correction: an offset of smooth curves, for example a slot, follows each size change. Before, the shape could become incorrect, or the app could show a conflict.
