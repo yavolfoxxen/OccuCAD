@@ -77,9 +77,10 @@ private:
     std::string liveKey_;
     // Results for one version of a sketch. A sketch does not change after it is made, so its pointer tells the version.
     struct Solved { std::shared_ptr<const Sketch> sketch; SolveResult r; };
-    struct Shown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; std::shared_ptr<const json> out; };
+    struct Shown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; std::shared_ptr<const json> out; std::shared_ptr<const Sketch> tested; };
     std::map<int, Solved> solve_;
     std::map<int, Shown> shown_;
+    bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;
     // Worker thread

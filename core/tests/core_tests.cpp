@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include <random>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -229,6 +230,45 @@ static void editing() {
         int h = ok(z, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", q2}, {"diameter", "4"}, {"through", true}, {"head_diameter", "8"}, {"head_depth", "3"}})["feature"]; NEAR(vol(z), 16000 - 2 * PI * (4 * 7 + 16 * 3), 1e-3); ok(z, {{"cmd", "feature.edit"}, {"feature", h}, {"countersink", true}}); NEAR(vol(z), 16000 - 2 * PI * (4 * 7 + (16 + 8 + 4.0)), 1e-3); noErrors(z); }
     ok(b, {{"cmd", "group.begin"}}); ok(b, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "1"}}); ok(b, {{"cmd", "var.set"}, {"name", "b"}, {"expr", "2"}}); ok(b, {{"cmd", "group.end"}}); ok(b, {{"cmd", "undo"}}); CHECK(b.state()["variables"].empty()); CHECK(b.state()["features"].size() == 3);
 }
+static void groups() {   // The solver divides a sketch into groups. The result must be the same as for one group.
+    std::mt19937 r(7); auto n = [&](int k) { return (int)(r() % k); }; int solved = 0, conflicts = 0, worse = 0;
+    for (int t = 0; t < 300; ++t) {
+        Sketch s; std::vector<int> id;
+        for (int i = 0; i < 12; ++i) { V2 a{n(100) + 0.5, n(100) + 0.25}, b{a.x + 5 + n(20), a.y + n(30)};
+            switch (n(6)) { case 0: id.push_back(s.addPoint(a)); break; case 1: id.push_back(s.addCircle(a, 1 + n(9))); break; case 2: id.push_back(s.addArc(a, 2 + n(9), 0.3, 2)); break; case 3: for (int q : s.addRect(a, {b.x, b.y + 3})) id.push_back(q); break; default: id.push_back(s.addLine(a, b)); } }
+        auto line = [&] { for (;;) if (int q = id[n(id.size())]; s.geo(q)->type == Geo::Line) return q; };
+        id.push_back(s.addLine({1, 2}, {9, 5}));
+        for (int i = n(9); i > 0; --i) switch (n(7)) {
+            case 0: s.addConstraint(Con::Horizontal, {line(), Edge}); break; case 1: s.addConstraint(Con::Vertical, {line(), Edge}); break;
+            case 2: s.addConstraint(Con::Distance, {line(), Edge}, {}, {}, std::to_string(5 + n(20))); break; case 3: s.addConstraint(Con::Coincident, {line(), End}, {line(), Start}); break;
+            case 4: s.addConstraint(Con::Coincident, {line(), Start}, {-1, Start}); break; case 5: s.addConstraint(Con::Parallel, {line(), Edge}, {line(), Edge}); break; default: s.addConstraint(Con::Lock, {line(), Start}); }
+        Sketch a = s, b = s; Ref d{line(), End}; bool drag = n(2); V2 to{(double)n(99), (double)n(99)};
+        SolveResult x = a.solve({}, drag ? &d : nullptr, to), y = b.solveGroup({}, drag ? &d : nullptr, to);
+        for (auto* v : {&x, &y}) { std::sort(v->conflicting.begin(), v->conflicting.end()); std::sort(v->redundant.begin(), v->redundant.end()); }
+        worse += !x.ok && y.ok; if (!x.ok || !y.ok) { conflicts++; continue; }
+        solved++; CHECK(x.dof == y.dof); CHECK(x.redundant.size() == y.redundant.size()); CHECK(x.freeGeos == y.freeGeos);
+        for (size_t i = 0; i < a.geos.size(); ++i) CHECK(a.geos[i].id == b.geos[i].id);   // An open sketch has many correct solutions, thus the positions can be different.
+        for (size_t i = 0; i < a.cons.size(); ++i) CHECK(a.cons[i].id == b.cons[i].id && a.cons[i].value == b.cons[i].value);
+    }
+    std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
+}
+static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
+    double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
+    for (int i = 0; i < 3; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{p[i][0], p[i][1]}, {p[i + 1][0], p[i + 1][1]}}}})["ids"][0];
+    auto drag = [&](double x) { ok(s, {{"cmd", "sketch.drag"}, {"geo", last}, {"pos", 2}, {"to", {x, 5}}, {"live", true}}); };
+    auto end = [&] { return sk(s, k)["geos"][2]["points"][1]["p"][0].get<double>(); };
+    CHECK(sk(s, k)["closed"] == true);
+    drag(5); NEAR(end(), 5, 1e-6); drag(6); NEAR(end(), 6, 1e-6);
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["closed"] == true); NEAR(end(), 0, 1e-6);
+    ok(s, {{"cmd", "redo"}}); CHECK(sk(s, k)["closed"] == false); NEAR(end(), 6, 1e-6);
+    ok(s, {{"cmd", "undo"}}); sk(s, k); drag(7); sk(s, k); ok(s, {{"cmd", "sketch.close"}}); CHECK(sk(s, k)["closed"] == false);
+    ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "9"}});
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", last}, {"pos", 0}}}, {"expr", "w"}});
+    auto len = [&] { auto q = sk(s, k)["geos"][2]["points"]; return std::hypot(q[0]["p"][0].get<double>() - q[1]["p"][0].get<double>(), q[0]["p"][1].get<double>() - q[1]["p"][1].get<double>()); };
+    NEAR(len(), 9, 1e-6); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "11"}}); NEAR(len(), 11, 1e-6); ok(s, {{"cmd", "undo"}}); NEAR(len(), 9, 1e-6);
+    std::map<int, std::shared_ptr<const json>> a, b; s.state(&a); s.state(&b); CHECK(a.size() == 1 && a[k] == b[k]); CHECK(*a[k] == sk(s, k));
+}
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
     for (int i = 0; i < 8; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 30, 0}, {i * 30 + 20, 10}}}})["ids"][0];
@@ -237,7 +277,7 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 int main() {
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
