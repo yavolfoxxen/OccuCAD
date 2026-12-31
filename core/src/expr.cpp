@@ -14,6 +14,23 @@ struct Parser {
     void ws() { while (i < s.size() && std::isspace((unsigned char)s[i])) ++i; }
     bool eat(char c) { ws(); if (i < s.size() && s[i] == c) { ++i; return true; } return false; }
     bool fail(const std::string& m) { if (err.empty()) err = m; return false; }
+    // Apply a trailing unit to the current product value, if present.
+    // Consumes the unit only when it is known; unknown letters are left for the caller.
+    bool applyUnitIfPresent(double& v) {
+        size_t save = i;
+        ws();
+        size_t b = i;
+        while (i < s.size() && std::isalpha((unsigned char)s[i])) ++i;
+        std::string u = s.substr(b, i - b);
+        if (u.empty()) { i = save; return true; }
+        if (u == "mm" || u == "deg") return true;
+        if (u == "cm") { v *= 10; return true; }
+        if (u == "m") { v *= 1000; return true; }
+        if (u == "in") { v *= 25.4; return true; }
+        // Not a unit; restore position so the outer parser can report unexpected text.
+        i = save;
+        return true;
+    }
     bool sum(double& v) {
         if (!product(v)) return false;
         for (;;) {
@@ -26,6 +43,7 @@ struct Parser {
     bool product(double& v) {
         if (!unary(v)) return false;
         for (;;) {
+            if (!applyUnitIfPresent(v)) return false;
             double r;
             if (eat('*')) { if (!unary(r)) return false; v *= r; }
             else if (eat('/')) { if (!unary(r)) return false; if (r == 0) return fail("Division by zero"); v /= r; }
@@ -57,12 +75,6 @@ struct Parser {
             char* e = nullptr;
             v = std::strtod(n.c_str(), &e);
             if (*e) return fail("Incorrect number: " + n);
-            size_t save = i; ws(); b = i;
-            while (i < s.size() && std::isalpha((unsigned char)s[i])) ++i;
-            std::string u = s.substr(b, i - b);
-            if (u == "mm" || u == "deg" || u.empty()) { if (u.empty()) i = save; }
-            else if (u == "cm") v *= 10; else if (u == "m") v *= 1000; else if (u == "in") v *= 25.4;
-            else return fail("Unknown unit: " + u);
             return true;
         }
         if (std::isalpha((unsigned char)s[i]) || s[i] == '_') {
