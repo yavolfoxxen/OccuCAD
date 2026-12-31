@@ -15,7 +15,7 @@ var normal := Vector3.UP # In the model. The side in this direction is hidden.
 var _free := Vector3.UP  # Normal before the snap.
 var _last := Transform3D.IDENTITY
 var _model := Transform3D.IDENTITY
-var _solid: ShaderMaterial
+var _solids := {}        # Color -> material
 var _line: ShaderMaterial
 var _flat: ShaderMaterial
 var _mesh := ArrayMesh.new()
@@ -100,17 +100,20 @@ func update() -> void:
 			ui.part.use_materials(null, null, null)
 			_mesh.clear_surfaces()
 		return
-	if _solid == null:
-		_solid = Shaders.material("SOLID", false)
+	if _line == null:
 		_line = Shaders.material("LINE", false)
 		_flat = Shaders.material("FLAT", false, 3)
-		_solid.set_shader_parameter("color", ui.part.SOLID_COLOR)
 		_line.set_shader_parameter("color", ui.part.EDGE_COLOR)
+	for id: int in ui.part.bodies:
+		var c: Color = ui.part.color_of(id)
+		if not _solids.has(c):
+			_solids[c] = Shaders.material("SOLID", false)
+			_solids[c].set_shader_parameter("color", c)
 	_shown = true
 	var p := plane()
-	for m: ShaderMaterial in [_solid, _line, _flat]:
+	for m: ShaderMaterial in _solids.values() + [_line, _flat]:
 		m.set_shader_parameter("cut", p)
-	ui.part.use_materials(_solid, _line, _flat)
+	ui.part.use_materials(_solids, _line, _flat)
 	_draw()
 
 func _draw() -> void:

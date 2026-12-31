@@ -251,10 +251,10 @@ TopoDS_Shape meshSolid(const TriMesh& raw) {
         return !q.IsNull() && std::fabs(volume(q) - volume(r)) < 1e-4 * std::fabs(volume(r)) ? q : r;
     } catch (const Standard_Failure&) { fail("The app cannot make a solid from this mesh"); }
 }
-void writeMesh(const Named& bodies, const std::string& format, const std::string& path) {
+void writeMesh(const Named& bodies, const std::string& format, const std::string& path, const Colors& colors) {
     std::string o; char b[500];
     if (format == "glb") {   // Binary glTF 2.0. Its unit is the metre, and Y is up.
-        std::string bin, views, acc, meshes, nodes, list; int k = 0; size_t at = 0;
+        std::string bin, views, acc, meshes, nodes, list, materials; int k = 0; size_t at = 0;
         auto view = [&](const std::string& data, int target) { std::snprintf(b, sizeof b, "%s{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":%d}", at ? "," : "", at, data.size(), target); views += b; bin += data; at += data.size(); };
         for (auto& [name, s] : bodies) {
             Mesh m = tessellate(s, 0.02); std::string p((const char*)m.pos.data(), m.pos.size() * 4), q((const char*)m.nrm.data(), m.nrm.size() * 4), t; for (int i : m.tri) put(t, (uint32_t)i);
@@ -262,11 +262,14 @@ void writeMesh(const Named& bodies, const std::string& format, const std::string
             view(p, 34962); view(q, 34962); view(t, 34963); size_t n = m.pos.size() / 3; const char* c = k ? "," : "";
             std::snprintf(b, sizeof b, "%s{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\",\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]}", c, 3 * k, n, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]); acc += b;
             std::snprintf(b, sizeof b, ",{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\"},{\"bufferView\":%d,\"componentType\":5125,\"count\":%zu,\"type\":\"SCALAR\"}", 3 * k + 1, n, 3 * k + 2, m.tri.size()); acc += b;
-            std::snprintf(b, sizeof b, "%s{\"name\":\"%.60s\",\"primitives\":[{\"attributes\":{\"POSITION\":%d,\"NORMAL\":%d},\"indices\":%d,\"material\":0}]}", c, name.c_str(), 3 * k, 3 * k + 1, 3 * k + 2); meshes += b;
-            std::snprintf(b, sizeof b, ",{\"name\":\"%.60s\",\"mesh\":%d}", name.c_str(), k); nodes += b; list += (k ? "," : "") + std::to_string(k + 1); ++k;
+            std::snprintf(b, sizeof b, "\",\"primitives\":[{\"attributes\":{\"POSITION\":%d,\"NORMAL\":%d},\"indices\":%d,\"material\":%d}]}", 3 * k, 3 * k + 1, 3 * k + 2, k); meshes += c + ("{\"name\":\"" + escaped(name, true)) + b;
+            nodes += ",{\"name\":\"" + escaped(name, true) + "\",\"mesh\":" + std::to_string(k) + "}";
+            double rgb[3] = {0.7, 0.72, 0.75}; if ((size_t)k < colors.size() && !colors[(size_t)k].empty()) for (int i = 0; i < 3; ++i) rgb[i] = std::pow(std::stoi(colors[(size_t)k].substr(1 + 2 * (size_t)i, 2), nullptr, 16) / 255.0, 2.2);   // glTF uses linear colors.
+            std::snprintf(b, sizeof b, "%s{\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.4f,%.4f,%.4f,1],\"metallicFactor\":0.1,\"roughnessFactor\":0.6}}", c, rgb[0], rgb[1], rgb[2]); materials += b;
+            list += (k ? "," : "") + std::to_string(k + 1); ++k;
         }
         std::string j = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"OccuCAD\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"Part\",\"rotation\":[-0.70710678,0,0,0.70710678],\"scale\":[0.001,0.001,0.001],\"children\":[" + list + "]}" + nodes +
-            "],\"meshes\":[" + meshes + "],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.7,0.72,0.75,1],\"metallicFactor\":0.1,\"roughnessFactor\":0.6}}],\"accessors\":[" + acc + "],\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}";
+            "],\"meshes\":[" + meshes + "],\"materials\":[" + materials + "],\"accessors\":[" + acc + "],\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}";
         while (j.size() % 4) j += ' ';
         put(o, 0x46546C67u); put(o, 2u); put(o, (uint32_t)(28 + j.size() + bin.size())); put(o, (uint32_t)j.size()); put(o, 0x4E4F534Au); o += j; put(o, (uint32_t)bin.size()); put(o, 0x004E4942u); o += bin;
     } else {
@@ -277,7 +280,7 @@ void writeMesh(const Named& bodies, const std::string& format, const std::string
         int base = 0;
         for (size_t i = 0; i < all.size(); ++i) {
             auto& m = all[i];
-            if (!ply) { o += "o " + bodies[i].first + "\n"; for (auto& p : m.pos) { std::snprintf(b, sizeof b, "v %.9g %.9g %.9g\n", p.x, p.y, p.z); o += b; } }
+            if (!ply) { o += "o " + escaped(bodies[i].first, true) + "\n"; for (auto& p : m.pos) { std::snprintf(b, sizeof b, "v %.9g %.9g %.9g\n", p.x, p.y, p.z); o += b; } }
             for (size_t k = 0; k < m.tri.size(); k += 3) { if (ply) { put(o, (uint8_t)3); for (int j = 0; j < 3; ++j) put(o, (int32_t)(base + m.tri[k + j])); } else { std::snprintf(b, sizeof b, "f %d %d %d\n", base + m.tri[k] + 1, base + m.tri[k + 1] + 1, base + m.tri[k + 2] + 1); o += b; } }
             base += (int)m.pos.size();
         }
