@@ -2,8 +2,9 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.3.1 (2026-12-31)
 
+- Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.
 - Correction: the app asks before Save replaces a different part. It proposes a name that is not in use, and knows the name of the part after a start.
@@ -15,7 +16,10 @@ The newest version is first. No version has had a test in a headset.
 - History: the model shows the feature of the row below the pointer. The app shows the reason for an error.
 - The number pad can make a variable from an unknown name, or give a name to a value.
 - "Fit view" is now in the group "Data > View". It has the same direction as before.
+- The log on the headset also contains the time of each voice answer. It does not contain the spoken words.
 - Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
+- Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
+- The calculation of a sketch with many closed shapes is faster.
 
 ## 0.3.0 (2026-12-31)
 

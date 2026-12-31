@@ -46,6 +46,17 @@ A user can sign a changed APK with a different key and install it. Tell the user
 - [ ] The build uses `EIGEN_MPL2_ONLY`.
 - [ ] The app name does not contain "FreeCAD", "Open CASCADE", "Meta" or "Quest". This prevents confusion about who made the app.
 
+## File formats
+
+We write our own code for STL, OBJ, PLY, GLB, 3MF and DXF. STEP, IGES and BREP use OpenCASCADE. We found no license condition that prevents this. We did not do a patent search.
+
+| Format | What we found | Rule |
+|---|---|---|
+| 3MF | The [core specification](https://github.com/3MFConsortium/spec_core/blob/master/LICENSE) has the BSD-2-Clause license. The [Library of Congress](https://loc.gov/preservation/digital/formats/fdd/fdd000557.shtml) knows no patent problem. | Use the core specification only. Before you add an extension, examine it. |
+| GLB (glTF 2.0) | Khronos calls it royalty-free. But its [text](https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/Specification.adoc) gives no patent license to a person who is not an "Adopter". | Do not use the glTF logo. Before you add compression (Draco, Basis), examine it. |
+| DXF | Autodesk owns the format and publishes the description. The [Library of Congress](https://loc.gov/preservation/digital/formats/fdd/fdd000446.shtml) says that there are no license or patent problems, and that the description has a non-commercial license. | Do not copy text, tables or examples from the description into our code or documents. Do not add DWG without a check. |
+| STL, OBJ, PLY | We know no conditions. We did not do a search. | - |
+
 ## Text for the "About" panel
 
 > OccuCAD: © 2026 the OccuCAD contributors. The license is the GNU Lesser General Public License, version 2.1 or later.
@@ -56,4 +67,4 @@ A user can sign a changed APK with a different key and install it. Tell the user
 >
 > This app uses Godot Engine: © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.
 >
-> This app also uses Eigen, Boost, JSON for Modern C++, Delabella, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Open "Licenses" to read all license texts. Eigen source: https://gitlab.com/libeigen/eigen
+> This app also uses Eigen, Boost, JSON for Modern C++, Delabella, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Point clouds use laz-perf and nanoflann. Open "Licenses" to read all license texts. Eigen source: https://gitlab.com/libeigen/eigen
