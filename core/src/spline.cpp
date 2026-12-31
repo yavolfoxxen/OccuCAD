@@ -15,7 +15,7 @@ SplineCurve::SplineCurve(const Geometry& g) : t{0}, p(g.pts) {
     std::vector<double> h(n - 1); std::vector<V2> s(n - 1);
     for (size_t i = 0; i + 1 < n; ++i) {
         h[i] = len(p[i + 1] - p[i]) * (i < g.pace.size() ? g.pace[i] : 1);
-        if (!(h[i] > 1e-9)) return;
+        if (!(h[i] > 1e-3)) return;  // Ignore nearly coincident points to avoid crashes in OCCT
         s[i] = 1 / h[i] * (p[i + 1] - p[i]); t.push_back(t.back() + h[i]);
     }
     // An end without a direction uses the polynomial through the last 4 points. OpenCASCADE uses the same rule.

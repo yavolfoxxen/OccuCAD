@@ -785,7 +785,7 @@ namespace vrcad {
 int Sketch::addEllipse(V2 c, V2 a, double b) { return dist(c, a) < 1e-6 || std::fabs(b) < 1e-6 ? 0 : put(*this, Geo::Ellipse, {c.x, c.y, a.x, a.y, b}); }
 int Sketch::addSpline(const std::vector<V2>& pts) {
     std::vector<V2> q;
-    for (V2 p : pts) if (q.empty() || dist(q.back(), p) > 1e-6) q.push_back(p);
+    for (V2 p : pts) if (q.empty() || dist(q.back(), p) > 1e-3) q.push_back(p);
     if (q.size() < 2) return 0;
     int id = put(*this, Geo::Spline, {}); geos.back().pts = q; return id;
 }

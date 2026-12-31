@@ -99,7 +99,13 @@ Sketch sketchFrom(const json& j) {
         g.construction = o.at("c"); if (o.contains("p")) for (auto& q : o["p"]) g.pts.push_back(pt(q));
         for (int e : {0, 1}) if (const char* n = e ? "te" : "ts"; o.contains(n)) g.tan[e] = pt(o[n]);
         if (o.contains("w")) for (auto& q : o["w"]) { double w = q; if (!(w > 1e-6 && w < 1e6)) bad("The file is not correct"); g.pace.push_back(w); }
-        if (g.type == Geo::Spline && g.pts.size() < 2) bad("The file is not correct");
+        if (g.type == Geo::Spline) {
+            // Drop consecutive points closer than 0.001 mm so a damaged file cannot crash the core.
+            std::vector<V2> clean;
+            for (V2 p : g.pts) if (clean.empty() || std::hypot(p.x - clean.back().x, p.y - clean.back().y) > 1e-3) clean.push_back(p);
+            g.pts = std::move(clean);
+            if (g.pts.size() < 2) bad("The file is not correct");
+        }
         s.geos.push_back(g);
     }
     for (auto& o : j.at("cons")) {
