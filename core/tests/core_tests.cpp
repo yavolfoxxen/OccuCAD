@@ -195,6 +195,17 @@ static void following() {   // A feature must find its faces and edges again, or
         ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "44"}}); s.wait(); NEAR(sk(s, t)["origin"][2], 44, 1e-9); noErrors(s);
         ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "12"}}); s.wait(); NEAR(sk(s, t)["origin"][2], 12, 1e-9); noErrors(s); }
 }
+static void handles() {   // The arrow of a feature, and the feature of a face
+    Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
+    auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
+    int f = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"edges", {edgeAt(s, p, {20, 10, 10})}}, {"radius", "2"}})["feature"]; s.wait(); h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); NEAR(h["origin"][0], 20, 1e-9); NEAR(h["origin"][2], 10, 1e-9); NEAR(h["direction"][0], std::sqrt(0.5), 1e-6); NEAR(h["direction"][2], std::sqrt(0.5), 1e-6); NEAR(h["value"], 2, 1e-9); CHECK(h["field"] == "radius");
+    int q = ok(s, {{"cmd", "sketch.begin"}, {"body", p}, {"face", faceAt(s, p, {0, 0, 1}, 10)}})["sketch"]; s.wait(); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "3"}}); int c = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", q}, {"length", "4"}})["feature"]; noErrors(s); h = ok(s, {{"cmd", "feature.handle"}, {"feature", c}}); NEAR(h["direction"][2], -1, 1e-9); NEAR(h["origin"][2], 10, 1e-9);
+    int top = faceAt(s, p, {0, 0, 1}, 10), bot = faceAt(s, p, {0, 0, 1}, 6), found = 0; CHECK(ok(s, {{"cmd", "face_info"}, {"body", p}, {"face", top}})["feature"] == p); CHECK(ok(s, {{"cmd", "face_info"}, {"body", p}, {"face", bot}})["feature"] == c);
+    for (int i = 1; i <= 9; ++i) { json q2 = s.exec({{"cmd", "face_info"}, {"body", p}, {"face", i}}); if (q2["ok"] == true && q2["kind"] == "cylinder") { ++found; CHECK(q2["feature"] == (std::fabs(q2["radius"].get<double>() - 2) < 1e-6 ? f : c)); } } CHECK(found == 2);
+    CHECK(ok(s, {{"cmd", "edge_info"}, {"body", p}, {"edge", edgeAt(s, p, {0, 10, 10})}})["feature"] == p);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "11"}, {"live", true}}); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "12"}, {"live", true}}); s.wait(); noErrors(s); CHECK(faceAt(s, p, {0, 0, 1}, 12)); ok(s, {{"cmd", "undo"}}); s.wait(); CHECK(faceAt(s, p, {0, 0, 1}, 10));
+    err(s, {{"cmd", "feature.handle"}, {"feature", q}}); ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"through", true}}); s.wait(); err(s, {{"cmd", "feature.handle"}, {"feature", c}}); err(s, {{"cmd", "feature.handle"}, {"feature", 999}});
+}
 static void refs() {   // Snap results make constraints.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
     int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{50, 10}, {58, 10}}}})["ids"][0];
@@ -237,7 +248,8 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 int main() {
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
+    std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

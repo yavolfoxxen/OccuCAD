@@ -6,6 +6,9 @@
 #include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
 #include <BRep_Tool.hxx>
+#include <Geom2d_Curve.hxx>
+#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <TopTools_ListOfShape.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
@@ -108,4 +111,25 @@ EdgeSig edgeSig(const TopoDS_Shape& s, int i) { return make(s, i, false); }
 EdgeSig faceSig(const TopoDS_Shape& s, int i) { return make(s, i, true); }
 int findEdge(const TopoDS_Shape& s, const EdgeSig& e) { return find(s, e, false); }
 int findFace(const TopoDS_Shape& s, const EdgeSig& e) { return find(s, e, true); }
+bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i) {
+    try {
+        Body a(old, i.face), b(s, i.face); int n = i.face ? i.face : i.edge; if (n < 1 || n > b.count()) throw KernelError{"The item does not exist"};
+        if ((i.face ? a.faces : a.edges).Contains((i.face ? b.faces : b.edges)(n))) return true;
+        EdgeSig e = b.at(n); for (int k = 1; k <= a.count(); ++k) if (!a.skip(k) && sameGeometry(a.at(k), e)) return true;
+    } catch (const Standard_Failure&) {}
+    return false;
+}
+Vec3 edgeOut(const TopoDS_Shape& s, int edge) {
+    try {
+        Body b(s, false); if (edge < 1 || edge > b.count()) throw KernelError{"The edge does not exist"};
+        TopTools_IndexedDataMapOfShapeListOfShape m; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, m); TopoDS_Edge e = TopoDS::Edge(b.edges(edge)); gp_Vec sum;
+        for (auto& x : m.FindFromKey(e)) {   // The mean of the normals of the two faces
+            TopoDS_Face f = TopoDS::Face(x); double t0, t1; Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(e, f, t0, t1); if (c.IsNull()) continue;
+            gp_Pnt2d uv = c->Value((t0 + t1) / 2); gp_Pnt p; gp_Vec u, v; BRepAdaptor_Surface(f).D1(uv.X(), uv.Y(), p, u, v); gp_Vec n = u.Crossed(v); if (n.Magnitude() < 1e-12) continue;
+            sum += n.Normalized() * (f.Orientation() == TopAbs_REVERSED ? -1 : 1);
+        }
+        if (sum.Magnitude() > 1e-6) return v3(sum.Normalized().XYZ());
+    } catch (const Standard_Failure&) {}
+    return {0, 0, 1};
+}
 }

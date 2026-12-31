@@ -315,6 +315,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         }
         if (!cur.error.empty()) r.errors[f.id] = cur.error;
         else if (!cur.now.empty()) r.now[f.id] = cur.now;
+        r.steps.push_back({f.id, cur.bodies});
         ++n;
     }
     if (n < steps_.size() && (!newest || newest->load() == mine)) steps_.resize(n);
@@ -335,6 +336,19 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     meshes_ = keep;
     r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return r;
+}
+
+// Finds the feature that made a face or an edge.
+static int madeBy(const Result& r, int body, const Item& i) {
+    const TopoDS_Shape& s = r.bodies.at(body).shape;
+    for (size_t n = r.steps.size(); n-- > 0;) {
+        auto& [id, now] = r.steps[n]; auto a = now.find(body); if (a == now.end()) return 0;
+        if (n == 0) return id;
+        auto& before = r.steps[n - 1].second; auto b = before.find(body);
+        if (b != before.end() && (b->second.IsSame(a->second) || hadItem(b->second, s, i))) continue;
+        if (b == before.end() || !b->second.IsSame(a->second)) return id;
+    }
+    return 0;
 }
 
 // ---------------------------------------------------------------- Session
@@ -392,7 +406,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -412,6 +426,20 @@ json Session::exec(const json& c) {
 json Session::dispatch(const json& c) {
     std::string cmd = text(c, "cmd");
     if (cmd.rfind("sketch.", 0) == 0) return sketchCmd(cmd.substr(7), c);
+    if (cmd == "feature.handle") {   // The place, the direction and the value of the arrow that changes a feature
+        auto r = result(); const Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist"); auto v = vars(); Vec3 o, d; double x;
+        auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& s) { return s.first == f->id; });
+        if (f->suppressed || step == r->steps.end()) bad("This feature has no handle now");
+        if ((f->type == "pad" || f->type == "pocket") && f->p.contains("length") && !flag(f->p, "through") && !f->p.contains("to_sig")) {
+            auto a = r->planes.find(num(f->p, "sketch")); if (a == r->planes.end()) bad("This feature has no handle now");
+            FaceInfo q = faceInfo(sketchFace(*doc_.find(num(f->p, "sketch"))->sketch, a->second), 1); double k = !flag(f->p, "symmetric") && flag(f->p, "reversed") != (f->type == "pocket") ? -1 : 1;
+            gp_Dir n = a->second.Direction(); o = q.origin; d = {n.X() * k, n.Y() * k, n.Z() * k}; x = value(f->p, "length", v);
+        } else if ((f->type == "fillet" || f->type == "chamfer") && step != r->steps.begin()) {   // The edge is on the body before this feature.
+            auto& b = std::prev(step)->second; auto s = b.find(num(f->p, "body")); int e = s == b.end() ? 0 : findEdge(s->second, sig(refs(f->p, "edge_sigs").at(0))); if (!e) bad("This feature has no handle now");
+            o = edgeSig(s->second, e).mid; d = edgeOut(s->second, e); x = value(f->p, "radius", v);
+        } else bad("This feature has no handle");
+        return {{"origin", {o.x, o.y, o.z}}, {"direction", {d.x, d.y, d.z}}, {"value", x}, {"field", f->type == "fillet" || f->type == "chamfer" ? "radius" : "length"}};
+    }
     if (cmd.rfind("feature.", 0) == 0) return featureCmd(cmd.substr(8), c);
     if (cmd == "new") { doc_ = Document(); active_ = 0; solve_.clear(); return json::object(); }
     if (cmd == "eval") { double v; std::string e; if (!evalExpr(text(c, "expr"), vars(), v, e)) bad(e); return {{"value", v}}; }
@@ -458,11 +486,11 @@ json Session::dispatch(const json& c) {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         FaceInfo f = faceInfo(it->second.shape, num(c, "face"));
         json radius = itemInfo(it->second.shape, {num(c, "face"), 0}).radius;
-        return {{"radius", radius}, {"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
+        return {{"feature", madeBy(*r, it->first, {num(c, "face"), 0})}, {"radius", radius}, {"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
     }
     if (cmd == "edge_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
-        EdgeSig e = edgeSig(it->second.shape, num(c, "edge")); ItemInfo i = itemInfo(it->second.shape, {0, num(c, "edge")}); return {{"kind", i.kind}, {"radius", i.radius}, {"length", e.length}, {"middle", {e.mid.x, e.mid.y, e.mid.z}}};
+        EdgeSig e = edgeSig(it->second.shape, num(c, "edge")); ItemInfo i = itemInfo(it->second.shape, {0, num(c, "edge")}); return {{"feature", madeBy(*r, it->first, {0, num(c, "edge")})}, {"kind", i.kind}, {"radius", i.radius}, {"length", e.length}, {"middle", {e.mid.x, e.mid.y, e.mid.z}}};
     }
     if (cmd == "var.set") {
         std::string n = text(c, "name"), e = text(c, "expr"); if (!validName(n)) bad("Use letters, numbers and _ for the name");
