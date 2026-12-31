@@ -9,12 +9,13 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `5` if a mirror or a pattern has `sources`, a feature has `areas`, or a sketch has a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
 | `marker` | The last visible feature. This key is not in the file if all features are visible. An old app does not read it, and shows the full part. |
 | `scan` | The link to a scan: `file` (a name without a folder), `unit` and `origin` (three numbers). This key is not in the file if there is no link. An old app does not read it, and removes it when it saves the part. |
+| `solids` | The look of the solids. The key is the id of the body. Each item can have `name`, `color` (`"#rrggbb"`), `hidden` (`true`) and `print`: the print side, with the face in `sig` and the movement of the body in `t`. This key is not in the file if it is empty. An old app does not read it, and removes it when it saves the part. |
 
 ## Feature
 
@@ -36,6 +37,8 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `face_sigs` | The open faces of a shell, or the faces of a draft or a thread |
 | `neutral_sig` | The face that does not change in a draft |
 | `plane_sig`, `plane_body` | The flat face of a mirror, and its body |
+| `areas` | The selected areas of the sketch. Each item has `edges` and `at`. `edges` has the ids of the curves around the area: positive if the area is to the left of the curve, negative if it is to the right. `at` is a point in the area. |
+| `file` | The name of the file of an import, without the folder |
 | `sources` | The ids of the features that a mirror or a pattern copies, if there is more than one. With one feature, the file has `source` |
 | `axis_sig`, `axis_body`, `axis_is_face` | The edge or the round face (`axis_is_face` is `true`) of a pattern, and its body |
 | `face_sig`, `face_body` | The face of a sketch, and its body |

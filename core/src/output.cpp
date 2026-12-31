@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // 3MF export and measurements between two items.
+#include "formats.h"
 #include "kernel.h"
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -67,10 +68,13 @@ TriMesh weldedMesh(const TopoDS_Shape& s, double defl, bool quickFlat) {
     for (size_t i = 0; i + 2 < m.pos.size(); i += 3) r.pos.push_back({m.pos[i], m.pos[i + 1], m.pos[i + 2]});
     r.tri.assign(m.tri.begin(), m.tri.end()); return weld(r);
 }
-bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& v, const std::string& path, double defl) {
+bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& v, const std::string& path, double defl, const std::vector<std::string>& colors) {
     std::string x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">OccuCAD</metadata>\n<resources>\n", items; char b[160]; int id = 0;
+    std::string base; for (auto& c : colors) if (!c.empty()) base += "<base name=\"" + c + "\" displaycolor=\"" + c + "\"/>";   // One material for each solid with a color
+    const int first = (int)v.size() + 1; int used = 0; if (!base.empty()) x += "<basematerials id=\"" + std::to_string(first) + "\">" + base + "</basematerials>\n";
     for (auto& [name, s] : v) {
-        TriMesh m = weldedMesh(s, defl); std::snprintf(b, sizeof b, "<object id=\"%d\" type=\"model\" name=\"%.60s\"><mesh><vertices>\n", ++id, name.c_str()); x += b;
+        TriMesh m = weldedMesh(s, defl); const std::string color = (size_t)id < colors.size() && !colors[(size_t)id].empty() ? " pid=\"" + std::to_string(first) + "\" pindex=\"" + std::to_string(used++) + "\"" : "";
+        x += "<object id=\"" + std::to_string(++id) + "\" type=\"model\" name=\"" + escaped(name) + "\"" + color + "><mesh><vertices>\n";
         for (auto& p : m.pos) { std::snprintf(b, sizeof b, "<vertex x=\"%.9g\" y=\"%.9g\" z=\"%.9g\"/>\n", p.x, p.y, p.z); x += b; }
         x += "</vertices><triangles>\n";
         for (size_t i = 0; i + 2 < m.tri.size(); i += 3) { std::snprintf(b, sizeof b, "<triangle v1=\"%d\" v2=\"%d\" v3=\"%d\"/>\n", m.tri[i], m.tri[i + 1], m.tri[i + 2]); x += b; }
