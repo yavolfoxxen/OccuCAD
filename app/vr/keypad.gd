@@ -17,6 +17,8 @@ var _cancel: Callable
 var _first := 0                # First variable on the buttons.
 var _info := ""
 var _ok := true
+var _original := ""            # The value that opened the pad, in millimetres.
+var _shown := ""               # The same value, in the selected unit.
 
 func _init() -> void:
 	super()
@@ -27,7 +29,9 @@ func is_open() -> bool:
 
 func open(title_: String, value: String, done: Callable, cancel: Callable = Callable(), unit_: String = "mm", name_: bool = false) -> void:
 	title = title_
-	text = value
+	_original = value
+	_shown = value if name_ else U.pad_value(value, unit_)
+	text = _shown
 	_done = done
 	_cancel = cancel
 	unit = unit_
@@ -62,7 +66,9 @@ func key(id: String) -> void:
 			if text.strip_edges() == "" or not _ok:
 				return
 			visible = false
-			_done.call(text.strip_edges())
+			var t := text.strip_edges()
+			# If the user did not change the value, keep the stored text. A conversion would round it.
+			_done.call(_original.strip_edges() if t == _shown.strip_edges() else t if name_mode else U.pad_input(t, unit))
 			return
 		"cancel":
 			cancel()
@@ -144,6 +150,13 @@ func _validate() -> void:
 	_info = ""
 	if text.strip_edges() == "" or not check.is_valid():
 		return
-	var r: Dictionary = check.call(text, name_mode)
+	var t := text.strip_edges()
+	var same := t == _shown.strip_edges()
+	var r: Dictionary = check.call(_original.strip_edges() if same and not name_mode else t if name_mode else U.pad_input(t, unit), name_mode)
 	_ok = r.get("ok", false)
-	_info = ("" if name_mode else "= %s %s" % [U.num(r.get("value", 0.0)), unit]) if _ok else str(r.get("error", "This value is not correct."))
+	var v := float(r.get("value", 0.0))
+	var u := unit
+	if U.inches and unit == "mm":
+		u = "in"
+		v /= U.INCH
+	_info = ("" if name_mode else "= %s %s" % [U.num(v, 5 if u == "in" else 3), u]) if _ok else str(r.get("error", "This value is not correct."))

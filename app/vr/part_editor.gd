@@ -349,7 +349,10 @@ func _advance() -> void:
 		_finish()
 	elif spoken != "" and (w == "pull" or ASK.has(w)):
 		length = 1.0
-		data["length" if w == "pull" else w] = spoken
+		var size := spoken
+		if w == "pull" or ASK[w][2] == "mm":   # A spoken number without a unit uses the selected unit.
+			size = U.pad_input(spoken, "mm")
+		data["length" if w == "pull" else w] = size
 		spoken = ""
 		_advance()
 	elif w == "pull":
@@ -730,7 +733,7 @@ func facts() -> String:
 		var m := _between()
 		if m.is_empty():
 			return ""
-		var t := "Distance %s mm" % U.num(m["distance"], 2)
+		var t := "Distance %s" % U.length(m["distance"], 2)
 		if m.has("angle"):
 			t += ", parallel" if absf(m["angle"]) < 0.005 else ", angle %s\u00b0" % U.num(m["angle"], 2)
 		return t
@@ -742,17 +745,20 @@ func facts() -> String:
 		var out := ""
 		if r.get("ok", false):
 			var radius := float(r.get("radius", 0.0))
-			out = "Diameter %s mm, " % U.num(radius * 2.0, 2) if radius > 0.0 else ""
+			out = "Diameter %s, " % U.length(radius * 2.0, 2) if radius > 0.0 else ""
 			s["feature"] = int(r.get("feature", 0))
 			s["value"] = ["diameter", radius * 2.0] if radius > 0.0 else ["length", float(r["length"])] if s["kind"] == "edge" else ["area", float(r["area"])]
 			if s["kind"] == "edge":
-				out += "length %s mm" % U.num(r["length"], 2)
+				out += "length %s" % U.length(r["length"], 2)
 			else:
-				out += "area %s mm\u00b2" % U.num(r["area"], 1)
+				out += "area %s in\u00b2" % U.num(float(r["area"]) / (U.INCH * U.INCH), 3) if U.inches else "area %s mm\u00b2" % U.num(r["area"], 1)
 				var b: Dictionary = ui.cad.exec({"cmd": "measure", "body": s["body"]})
 				if b.get("ok", false):
 					var v := float(b["volume"])
-					out += ", volume of the solid %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
+					if U.inches:
+						out += ", volume of the solid %s in\u00b3" % U.num(v / (U.INCH * U.INCH * U.INCH), 3)
+					else:
+						out += ", volume of the solid %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
 			out = out.left(1).to_upper() + out.substr(1)
 		s["facts"] = out
 	return s["facts"]
@@ -980,7 +986,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var p1: Vector3 = v.transform * Vector3(m.x, m.y, length * n)
 		r.seg3(p0, p1, w * 1.2, Color.WHITE)
 		r.dot3(p1, w * 4.0, Color.WHITE)
-		info = ("Up to this face" if hover != null else "Point to a flat face") if _to_face else _option() if side == 2 else "%s mm   %s" % [U.num(absf(length)), _option()]
+		info = ("Up to this face" if hover != null else "Point to a flat face") if _to_face else _option() if side == 2 else "%s   %s" % [U.length(absf(length)), _option()]
 		at = p1
 	elif w_ == "at" and hover != null:
 		var p: Vector3 = hover["p"]
