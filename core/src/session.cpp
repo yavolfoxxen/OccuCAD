@@ -100,6 +100,12 @@ std::vector<EdgeSig> refSigs(const json& p, const char* k, int body, const Moves
 int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now, int body, const Moves& m, bool face = true) { std::vector<EdgeSig> e{movedSig(sig(refs(p, k)), refMove(p, k, body, m))}; if (!findItems(s, e, face)) return 0; now[k] = sig(e[0]); return e[0].index; }
 // The fields that contain the id of an earlier feature
 const char* const kUses[] = {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body", "edge_body", "corner_body", "plane_body", "axis_body"};
+// All features that this feature uses. One feature can be in the list two times.
+static std::vector<int> usesOf(const json& p) {
+    std::vector<int> out; for (auto* k : kUses) if (int i = num(p, k)) out.push_back(i);
+    if (p.contains("sources")) for (int i : ints(p, "sources")) out.push_back(i);
+    return out;
+}
 const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "helix", "hole", "box", "cylinder", "sphere", "cone", "torus", "import"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z"}},
@@ -209,10 +215,10 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 4: a hole for a screw. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 4: a hole for a screw, a moved solid, an axis or a plane from the model, or a pattern of more than one feature. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) {
-        if (f.p.contains("screw") || f.type == "transform" || f.p.contains("plane_sig") || f.p.contains("axis_sig")) return 4;
+        if (f.p.contains("screw") || f.type == "transform" || f.p.contains("plane_sig") || f.p.contains("axis_sig") || f.p.contains("sources")) return 4;
         if (f.p.contains("at")) for (auto& x : f.p["at"]) if (x.is_string()) return 4;
     }
     for (auto& f : d.features) {
@@ -413,14 +419,20 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         to.SetTranslation(gp_Vec(value(p, "dx", vars, "0") + (lo.x + hi.x) / 2, value(p, "dy", vars, "0") + (lo.y + hi.y) / 2, value(p, "dz", vars, "0") + (lo.z + hi.z) / 2));
         const gp_Trsf t = to * turn("rz", gp_Dir(0, 0, 1)) * turn("ry", gp_Dir(0, 1, 0)) * turn("rx", gp_Dir(1, 0, 0)) * from;
         s.bodies[b] = movedShape(s.bodies.at(b), t); s.moves[b] = t * moveOf(s.moves, b);
-        for (auto& [id, k] : s.tools) if (k.body == b) for (auto& q : k.shapes) q = movedShape(q, t);   // A later pattern copies the feature at its new place.
+        for (auto& [id, k] : s.tools) { if (k.body == b) for (auto& q : k.shapes) q = movedShape(q, t); for (auto& m : k.more) if (m.body == b) for (auto& q : m.shapes) q = movedShape(q, t); }   // A later pattern copies the feature at its new place.
         return;
     }
     if (f.type == "mirror" || f.type == "polar" || f.type == "linear" || f.type == "path_pattern") {
-        int src = num(p, "source"); Tool tool;
-        if (src) { auto it = s.tools.find(src); if (it == s.tools.end()) bad("Select a feature that adds or cuts material"); tool = it->second; }
-        else { int b = bodyOf("body"); tool = {{s.bodies.at(b)}, '+', b}; }
-        if (!s.bodies.count(tool.body)) bad("The body does not exist");
+        std::vector<Tool> tools; std::vector<int> src = p.contains("sources") ? ints(p, "sources") : std::vector<int>{};
+        if (int i = num(p, "source")) src.push_back(i);
+        // The order of the history: a hole cuts the copies of its boss.
+        for (auto& q : d.features) if (std::find(src.begin(), src.end(), q.id) != src.end()) {
+            auto it = s.tools.find(q.id); if (it == s.tools.end()) bad("Select a feature that adds or cuts material");
+            tools.push_back({it->second.shapes, it->second.op, it->second.body}); tools.insert(tools.end(), it->second.more.begin(), it->second.more.end());
+        }
+        if (src.empty()) { int b = bodyOf("body"); tools.push_back({{s.bodies.at(b)}, '+', b}); }
+        if (tools.empty()) bad("The source feature does not exist");
+        for (auto& k : tools) if (!s.bodies.count(k.body)) bad("The body does not exist");
         std::vector<gp_Trsf> ts;
         if (f.type == "mirror") {
             gp_Ax2 a = (num(p, "plane_sketch") ? plane("plane_sketch") : basePlane(text(p, "plane", "YZ"))).Ax2();
@@ -444,7 +456,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             if (cv < 2 || cv > 500) bad("The count must be from 2 to 500");
             int n = (int)std::lround(cv);
             if (f.type == "path_pattern") {
-                TopoDS_Compound from; BRep_Builder k; k.MakeCompound(from); for (auto& q : tool.shapes) k.Add(from, q);
+                TopoDS_Compound from; BRep_Builder k; k.MakeCompound(from); for (auto& m : tools) for (auto& q : m.shapes) k.Add(from, q);
                 double step = p.contains("step") ? value(p, "step", vars) : 0; if (p.contains("step") && !(step > 1e-6)) bad("The step must be more than zero");
                 gp_Ax3 a = plane("path"); ts = alongPath(sketchWire(sk("path"), a), a.Direction(), from, n, step, !flag(p, "keep_direction"), flag(p, "reversed"));
             }
@@ -452,10 +464,13 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             double da = total / (std::fabs(std::fabs(total) - 360) < 1e-9 ? n : n - 1) * kPi / 180;
             if (f.type != "path_pattern") for (int i = 1; i < n; ++i) { gp_Trsf t; if (f.type == "polar") t.SetRotation(line, da * i); else t.SetTranslation(gp_Vec(dir) * (step * i)); ts.push_back(t); }
         }
-        TopoDS_Compound c; BRep_Builder bb; bb.MakeCompound(c); Tool out{{}, tool.op, tool.body};
-        for (auto& t : ts) for (auto& q : tool.shapes) { TopoDS_Shape m = BRepBuilderAPI_Transform(q, t, true).Shape(); bb.Add(c, m); out.shapes.push_back(m); }
-        combine(c, tool.op, tool.body);
-        s.tools[f.id] = out;
+        std::vector<Tool> made;
+        for (auto& k : tools) {
+            TopoDS_Compound c; BRep_Builder bb; bb.MakeCompound(c); Tool out{{}, k.op, k.body};
+            for (auto& t : ts) for (auto& q : k.shapes) { TopoDS_Shape m = BRepBuilderAPI_Transform(q, t, true).Shape(); bb.Add(c, m); out.shapes.push_back(m); }
+            combine(c, k.op, k.body); made.push_back(out);
+        }
+        Tool all = made.front(); all.more.assign(made.begin() + 1, made.end()); s.tools[f.id] = all;
         return;
     }
     // Solid features
@@ -648,7 +663,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         }
         steps_.push_back(cur);
         if (!cur.error.empty()) {   // If the cause is an earlier feature, tell its name.
-            std::string e = cur.error; std::vector<int> uses; for (auto* k : kUses) if (int i = num(f.p, k)) uses.push_back(i); if (f.p.contains("now")) uses.push_back(num(f.p["now"], "body"));
+            std::string e = cur.error; std::vector<int> uses = usesOf(f.p); if (f.p.contains("now")) uses.push_back(num(f.p["now"], "body"));
             for (int i : uses) if (auto* q = d.find(i)) { if (q->suppressed) { e = f.name + " needs " + q->name + ", but " + q->name + " is hidden. Show " + q->name + " again, or undo"; break; } if (r.errors.count(i)) { e = f.name + " needs " + q->name + ", but " + q->name + " has an error. Correct " + q->name + " first"; break; } }
             r.errors[f.id] = e;
         }
@@ -1433,6 +1448,7 @@ void Session::checkFeature(const Feature& f) {
     auto before = [&](int id) -> const Feature* { for (size_t i = 0; i < pos; ++i) if (doc_.features[i].id == id) return &doc_.features[i]; return nullptr; };
     for (auto* k : {"sketch", "path", "sketch2"}) if (f.p.contains(k)) { auto* q = before(num(f.p, k)); if (!q || !q->sketch) bad("The sketch does not exist"); }
     if (num(f.p, "source") && !before(num(f.p, "source"))) bad("The source feature does not exist");
+    if (f.p.contains("sources")) for (int i : ints(f.p, "sources")) if (!before(i)) bad("The source feature does not exist");
     auto want = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) if (!f.p.contains(k)) bad(std::string("The value is missing: ") + k); };
     if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig")) want({"length"}); if (f.type == "pad" && flag(f.p, "through")) bad("A pad must have a length"); }
     if (f.type == "revolve" || f.type == "groove") want({"sketch"});
@@ -1451,6 +1467,10 @@ void Session::checkFeature(const Feature& f) {
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
         for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "edge_sig" && k != "neutral_face" && k != "neutral_sig" && k != "edge_body" && k != "corners" && k != "corner_body" && k != "points" && k != "start" && k != "now" && k != "auto_body" && k != "plane_face" && k != "plane_body" && k != "plane_sig" && k != "axis_face" && k != "axis_edge" && k != "axis_body" && k != "axis_sig" && k != "axis_is_face") f.p[k] = x;
+        if (c.contains("sources")) {   // One source uses the older form, which older apps can read.
+            std::vector<int> l = ints(c, "sources"); std::sort(l.begin(), l.end()); l.erase(std::unique(l.begin(), l.end()), l.end());
+            f.p.erase("sources"); f.p["source"] = l.size() == 1 ? l[0] : 0; if (l.size() > 1) f.p["sources"] = l;
+        } else if (c.contains("source")) f.p.erase("sources");
         if (f.type == "thread" && f.p.contains("length") && text(f.p, "length").empty()) f.p.erase("length");   // No length: the full face
         if (f.type == "helix" && c.contains("turns") != c.contains("height")) f.p.erase(c.contains("turns") ? "height" : "turns");
         if (f.type == "path_pattern" && f.p.contains("step") && text(f.p, "step").empty()) f.p.erase("step");   // No step: the copies divide the full path.
@@ -1529,7 +1549,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         // At the marker, the feature stays visible or hidden, as before.
         doc_.show(shown + (to < shown || (to == shown && seenNow)));
         std::set<int> seen;
-        for (auto& q : L) { for (auto* k : kUses) if (int i = num(q.p, k); i && !seen.count(i)) bad(q.name + " must be after the features that it uses");
+        for (auto& q : L) { for (int i : usesOf(q.p)) if (!seen.count(i)) bad(q.name + " must be after the features that it uses");
             if (q.sketch) for (auto& g : q.sketch->geos) if (g.extBody && !seen.count(g.extBody) && std::any_of(L.begin(), L.end(), [&](auto& k) { return k.id == g.extBody; })) bad(q.name + " uses an edge of " + doc_.find(g.extBody)->name + ". Thus it must be after it");
             seen.insert(q.id); }
         return json::object();
@@ -1537,7 +1557,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
     if (op == "suppress") { f->suppressed = flag(c, "on"); return json::object(); }
     if (op == "delete") {
         std::set<int> gone = {f->id}; std::string users;
-        for (auto& q : doc_.features) { bool u = false; for (auto* k : kUses) u |= num(q.p, k) && gone.count(num(q.p, k)); if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
+        for (auto& q : doc_.features) { bool u = false; for (int i : usesOf(q.p)) u |= gone.count(i) > 0; if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
         if (gone.size() > 1 && !flag(c, "with_dependents")) bad("These features use it: " + users);
         size_t shown = 0; for (size_t i = 0, n = doc_.visible(); i < n; ++i) shown += !gone.count(doc_.features[i].id);
         doc_.features.erase(std::remove_if(doc_.features.begin(), doc_.features.end(), [&](auto& q) { return gone.count(q.id) > 0; }), doc_.features.end());

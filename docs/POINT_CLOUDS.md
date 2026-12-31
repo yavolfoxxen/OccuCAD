@@ -56,10 +56,10 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `select.grow` | `point`, `distance`, `mode` | All points that touch a point |
 | `downsample` | `cell` | Keeps one point in each cube |
 | `smooth` | `radius` | Moves the points to a smooth surface |
-| `fit` | `shape` ("plane", "cylinder", "sphere"), `tolerance` | `point`, `direction`, `radius`, `length`, `rms`. It uses the selection, or all points. |
+| `fit` | `shape` ("plane", "cylinder", "sphere"), `tolerance`, `point` | `point`, `direction`, `radius`, `length`, `rms`. It uses the selection, or all points. With `point`, it finds the shape that contains this point of the surface. It uses only the points that touch, and ignores the selection. |
 | `compare` | `faces` (from `Mesh.get_faces()`), `range` (0: automatic), `threads` (maximum) | Colors each point by its distance to these triangles. `outside`, `inside` (less than 0), `outside_at`, `inside_at`, `usual` (median), `mean`, `range` |
-| `level` | | Turns the scan. The selected plane becomes Z = 0. |
-| `front` | | Turns the scan around Z. The selected plane then points to -Y. A horizontal plane gives an error. |
+| `level` | `point` | Turns the scan. The selected plane, or the plane at `point`, becomes Z = 0. |
+| `front` | `point` | Turns the scan around Z. The selected plane, or the plane at `point`, then points to -Y. A horizontal plane gives an error. |
 | `test.make` | `count` | An artificial scan for tests. It ends as `load`. |
 
 | `cmd` | Fields | Function |
@@ -82,7 +82,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `pick` | `from`, `direction`, `angle` | Gives the first point along a ray |
 | `bounds`, `classes` | `selected` (only for `bounds`) | Gives the box of the scan or of the selection, or the number of points in each class |
 
-`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `format`, `unit`, `unit_known`, `in_file`, `step`, `area`, `note`, `compared`, `range` and `origin`. The signal `changed` tells you to read it again.
+`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `clip_point`, `clip_normal`, `format`, `unit`, `unit_known`, `in_file`, `step`, `area`, `note`, `compared`, `range` and `origin`. The signal `changed` tells you to read it again.
 
 The properties `budget` (points on the display) and `point_scale` change the display. `set_brush(center, radius, color)` shows the sphere tool.
 

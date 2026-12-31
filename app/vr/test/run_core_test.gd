@@ -588,7 +588,7 @@ func run() -> void:
 	await solid("a box at the start of the path")
 	ui.part.sel.clear()
 	ui.action("path3d")
-	ui.part.source = int(cube["feature"])
+	ui.part.sources = [int(cube["feature"])] as Array[int]
 	ui.view.fit(Vector3(0, 60, 0), 200.0, ui.head)
 	ui.view.finish()
 	frames(2)
@@ -680,6 +680,7 @@ func run() -> void:
 	await typed_and_solid()
 	marks()
 	await sketch_on_scan()
+	await from_scan()
 	await cancel_pad()
 	await hole_on_face()
 	await many_edges()
@@ -1239,6 +1240,30 @@ func files() -> void:
 		if x.get_extension() == "dxf":
 			dxf = x
 	check(dxf != "", "export of the sketch")
+	# Issue 196: one file for each solid, or only the selected solid.
+	ui.exec({"cmd": "new"})
+	for i in 2:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "at": [i * 30, 0, 0], "op": "new"})
+	await solid("two solids for the export")
+	ui._file = "pair"
+	ui._show_table("exports")
+	press_item(ui.table, "which")
+	check(ui.table.find("which")["text"] == "One file for each", "without a selection, the next type is one file for each solid")
+	press_item(ui.table, "export:stl")
+	var have := DirAccess.get_files_at(ui.files_dir)
+	check(have.has("pair_Box_1.stl") and have.has("pair_Box_2.stl") and not have.has("pair.stl"), "two files: %s" % [have])
+	var second: int = ui.part.bodies.keys()[1]
+	ui.part.sel.assign([{"kind": "face", "body": second, "n": 1, "p": Vector3.ZERO}])
+	ui._which = 1
+	ui._show_table("exports")
+	check(ui.table.find("which")["text"] == "Selected solid", "the selected solid")
+	press_item(ui.table, "export:brep")
+	have = DirAccess.get_files_at(ui.files_dir)
+	check(have.has("pair_Box_2.brep") and not have.has("pair_Box_1.brep"), "one file: %s" % [have])
+	ui.part.sel.clear()
+	ui._which = 0
+	ui.table.visible = false
+	ui._file = ""
 	ui.exec({"cmd": "new"})
 	ui._import(dxf)
 	check(ui.active != 0 and ui.sketch.view.lines.size() == 4, "import of a DXF file makes a sketch: %d" % ui.sketch.view.lines.size())
@@ -1474,6 +1499,85 @@ func draft_and_thread() -> void:
 	await shot("helix")
 
 ## A typed length has priority over "Through all" (issue 108), and the user selects the solid of a feature (issue 125).
+## Issue 202: sketches and solids from the shapes of a scan. The shapes are known here, because run_scan_test.gd examines the search.
+func from_scan() -> void:
+	if not ui.scan.available():
+		print("  the scan library is not here: from_scan is not possible")
+		return
+	var file := OS.get_cache_dir().path_join("occucad_shapes_%d.xyz" % OS.get_process_id())
+	var files_was: String = ui.files_dir
+	ui.files_dir = file.get_base_dir()
+	ui.scan.file = ""
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	for i in 4000:
+		var a := i * 0.7
+		f.store_line("%.4f %.4f %.4f" % [30.0 + cos(a) * 4.0, 20.0 + sin(a) * 4.0, (i % 200) * 0.05])
+	f.close()
+	var start := func(fit: Dictionary) -> void:
+		ui.exec({"cmd": "new"})
+		if ui.scan.loaded():
+			ui.scan.resume()
+		else:
+			ui.open_scan(file)
+			while ui.scan.state.get("busy", false):
+				await process_frame
+				frames()
+		frames(2)
+		ui.scan._fit = fit
+	var hole := {"shape": "cylinder", "point": Vector3(30, 20, 5), "direction": Vector3(0.001, 0, 1).normalized(), "radius": 4.003, "length": 9.98, "rms": 0.03}
+	await start.call(hole)
+	check(ui.scan.can("scan_solid") and ui.scan.can("scan_sketch"), "a cylinder can become a solid or a sketch")
+	ui.action("scan_solid")
+	check(ui.keypad.visible and ui.keypad.text == "8", "the usual diameter: " + ui.keypad.text)
+	ui.keypad.key("ok")
+	check(ui.keypad.visible and ui.keypad.text == "10", "the usual length: " + ui.keypad.text)
+	ui.keypad.key("ok")
+	await solid("a cylinder from the scan")
+	check(not ui.scan.active and ui.active == 0 and absf(volume() - PI * 160.0) < 4.0, "the solid cylinder: %f" % volume())
+	var b: AABB = ui.part.bounds()
+	check(b.get_center().distance_to(Vector3(30, 20, 5)) < 0.1, "its position: %s" % b)
+	ui.action("undo")
+	check(st()["features"].is_empty(), "one undo step: %d" % st()["features"].size())
+	await start.call(hole)
+	ui.action("scan_sketch")
+	ui.keypad.key("ok")
+	frames(2)
+	check(ui.active != 0 and ui.scan.shown and int(ui.sketch.view.data.get("dof", -1)) == 0, "the sketch has a circle with all dimensions: %s" % [ui.sketch.view.data.get("constraints", [])])
+	ui.exec({"cmd": "sketch.close"})
+	# An inclined cylinder
+	var n := Vector3(0, 1, 1).normalized()
+	await start.call({"shape": "cylinder", "point": Vector3(30, 20, 5), "direction": n, "radius": 4.003, "length": 9.98, "rms": 0.03})
+	ui.action("scan_solid")
+	ui.keypad.key("ok")
+	ui.keypad.key("ok")
+	await solid("an inclined cylinder")
+	check(absf(volume() - PI * 160.0) < 4.0 and ui.part.bounds().get_center().distance_to(Vector3(30, 20, 5)) < 0.1, "its position: %s" % ui.part.bounds())
+	var ball := {"shape": "sphere", "point": Vector3(-10, 0, 7), "direction": Vector3.BACK, "radius": 5.01, "length": 0.0, "rms": 0.03}
+	await start.call(ball)
+	ui.action("scan_solid")
+	ui.keypad.key("ok")
+	await solid("a sphere from the scan")
+	check(absf(volume() - 523.6) < 12.0 and ui.part.bounds().get_center().distance_to(Vector3(-10, 0, 7)) < 0.1, "the solid sphere: %f, %s" % [volume(), ui.part.bounds()])
+	await start.call(ball)
+	ui.action("scan_sketch")
+	frames(2)
+	check(ui.active != 0 and int(ui.sketch.view.data.get("dof", -1)) == 0, "a sketch with the center of the sphere: %s" % [ui.sketch.view.data.get("constraints", [])])
+	ui.exec({"cmd": "sketch.close"})
+	# The cut plane
+	await start.call({})
+	check(not ui.scan.can("scan_sketch"), "a sketch needs a shape or the cut plane")
+	ui.scan._exec({"cmd": "clip", "on": true, "point": Vector3(0, 0, 4), "normal": Vector3(0, 0, 1)})
+	check(ui.scan.can("scan_sketch") and ui.scan.suggestions().has("scan_sketch"), "the cut plane gives a sketch")
+	ui.action("scan_sketch")
+	frames(2)
+	check(ui.active != 0 and is_equal_approx(ui.sketch.view.transform.origin.z, 4.0) and ui.scan.near.size() > 10, "the sketch on the cut plane: %s" % ui.sketch.view.transform)
+	ui.exec({"cmd": "sketch.close"})
+	ui.exec({"cmd": "new"})
+	ui.scan.shown = false
+	frames(2)
+	DirAccess.remove_absolute(file)
+	ui.files_dir = files_was
+
 func typed_and_solid() -> void:
 	ui.exec({"cmd": "new"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "20", "op": "new"})
@@ -1579,6 +1683,7 @@ func sketch_on_scan() -> void:
 		frames()
 	await wait.call()
 	ui.action("scan_plane")
+	ui.scan.next()
 	await wait.call()
 	ui.action("scan_sketch")
 	frames(2)
@@ -1884,7 +1989,7 @@ func pattern_axes() -> void:
 	ui._shown = hole
 	ui._show_table("feature")
 	press_item(ui.table, "copy:polar3d")
-	check(ui.part.tool == "polar3d" and ui.part.source == hole, "a round pattern of the hole")
+	check(ui.part.tool == "polar3d" and ui.part.sources == ([hole] as Array[int]), "a round pattern of the hole")
 	aim3(Vector3(30, 20, 10))
 	check(ui.part.hover != null and ui.part.hover["kind"] in ["edge", "face"], "the round edge is the axis: %s" % [ui.part.hover])
 	await shot("pattern_axis")
@@ -1917,6 +2022,39 @@ func pattern_axes() -> void:
 		ui.keypad.key("ok")
 	await solid("line pattern along an edge")
 	check(absf(volume() - 16000.0) < 1.0 and is_equal_approx(ui.part.bounds().size.x, 50.0), "a copy along the edge: %s" % ui.part.bounds())
+	# Issue 192: the user points to the faces of a boss and its hole, and copies both.
+	ui.exec({"cmd": "new"})
+	for c: Dictionary in [{"x": "60", "y": "60", "z": "5", "at": [0, 0, 0], "op": "new"}, {"x": "10", "y": "10", "z": "10", "at": [-20, 0, 0], "op": "add"}, {"x": "4", "y": "4", "z": "20", "at": [-20, 0, -5], "op": "cut"}]:
+		c.merge({"cmd": "feature.add", "type": "box"})
+		ui.exec(c)
+	await solid("a plate with a boss and a hole")
+	var three: Array = st()["features"].map(func(f: Dictionary) -> int: return int(f["id"]))
+	var plate_id: int = three[0]
+	var face_of := func(id: int) -> Dictionary: return {"kind": "face", "body": plate_id, "n": ui.part._faces_of(id)[0][1], "p": Vector3.ZERO}
+	ui.part.sel.assign([face_of.call(three[2])])
+	check(ui.part.suggestions().has("copy_feature") and ui.part.suggestions().size() <= 7, "the hand panel can copy the feature: %s" % [ui.part.suggestions()])
+	ui.action("linear3d")
+	check(ui.table.visible and ui._table_kind == "message" and ui.part.tool == "select", "the app asks what to copy")
+	press_item(ui.table, "answer:1")
+	check(ui.part.tool == "linear3d" and ui.part.sources.is_empty() and ui.part.data.get("body") == plate_id, "the full solid")
+	ui.action("select")
+	var was_volume := volume()
+	ui.part.sel.assign([face_of.call(three[2]), face_of.call(three[1])])
+	ui.action("copy_feature")
+	await shot("copy_feature")
+	press_item(ui.table, "answer:2")
+	check(ui.part.tool == "linear3d" and ui.part.sources.size() == 2 and ui.part.want() == "axis", "two features for one pattern: %s" % [ui.part.sources])
+	ui.part._take({"kind": "axis", "axis": "X"})
+	for v: String in ["3", "20"]:
+		ui.keypad.text = v
+		ui.keypad.key("ok")
+	await solid("two features, three times")
+	check(absf(volume() - was_volume - 2.0 * (500.0 - 160.0)) < 1.0, "each copy has its hole: %f" % (volume() - was_volume))
+	ui._shown = int(st()["features"][-1]["id"])
+	ui._show_table("feature")
+	await shot("pattern_table")
+	check(ui.table.items.any(func(i: Dictionary) -> bool: return str(i.get("text", "")) == "Box 2, Box 3"), "the table tells what the pattern copies")
+	ui.table.visible = false
 	# A main axis is still available, and the last element of the selection is the axis.
 	ui.action("polar3d")
 	aim3(Vector3(0, 0, ui.part._axis_length() * 0.7))

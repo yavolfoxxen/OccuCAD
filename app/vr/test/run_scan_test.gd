@@ -171,6 +171,7 @@ func under_sketch() -> void:
 	ui.action("scan_sketch")
 	check(ui.scan.active and ui._toast.contains("Fit plane"), "a sketch needs a plane: " + ui._toast)
 	ui.action("scan_plane")
+	ui.scan.next()
 	await finish()
 	check(ui.scan.suggestions().has("scan_sketch"), "the hand panel gives Sketch on plane")
 	ui.voice_command("sketch", "scan_sketch", "", "")
@@ -213,6 +214,7 @@ func under_sketch() -> void:
 	ui.exec({"cmd": "undo"})
 	ui.action("files")
 	press_item(ui.table, "clear")
+	press_item(ui.table, "answer:1")   # Do not save.
 	frames()
 	check(not ui.scan.node.visible, "a new part hides the scan")
 	await linked()
@@ -297,6 +299,7 @@ func linked() -> void:
 	await finish()
 	ui.action("scan_delete")
 	ui.action("scan_plane")
+	ui.scan.next()
 	await finish()
 	ui.action("scan_sketch")
 	frames(2)
