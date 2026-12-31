@@ -34,6 +34,7 @@ struct Geometry {
     std::vector<V2> pts;
     V2 tan[2];
     std::vector<double> pace;
+    bool ring = false;    // Spline only: the last point is the first point, and the curve is smooth there.
     bool construction = false;
     // Text only. A text is a guide line (the base line) with an outline. The outline uses the base line as its unit:
     // (0, 0) is the start, (1, 0) is the end, and +y is to the left. Each contour is closed. Its first piece is only a point.
@@ -95,6 +96,12 @@ struct Sketch {
     int addSpline(const std::vector<V2>& pts);
     std::vector<int> addPolygon(V2 center, V2 corner, int sides);  // The last id is the construction circle.
     std::vector<int> addSlot(V2 a, V2 b, double r);
+    std::vector<int> addArcSlot(V2 center, V2 from, V2 to, double r);   // Counterclockwise. Gives the outer arc, the end cap, the inner arc and the start cap. Returns {} if the size is not possible.
+    std::vector<int> addRect3(V2 a, V2 b, V2 side);   // The first side is from a to b. "side" gives the width.
+    // Adds or removes one point of a spline. The other points and their constraints stay. The copies change too. The text is the error, or empty.
+    std::string addKnot(int id, V2 p);
+    std::string removeKnot(int id, int pos);
+    bool turnRing(int id, int first);     // Point number "first" becomes the start of a closed spline. The curve does not change.
     // "wish" gets constraints that are good, but that can be redundant. The caller examines each one with addWishes().
     using Wish = std::vector<Constraint>;
     // Rounds the corner of two lines or arcs. If they have two common ends, "place" selects one. Returns the new arc. A point at the old corner keeps the constraints of the corner.

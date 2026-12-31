@@ -170,6 +170,7 @@ json sketchJson(const Sketch& s) {
         if (!k.pts.empty()) { o["p"] = json::array(); for (V2 q : k.pts) o["p"].push_back(jp(q)); }
         for (int e : {0, 1}) if (k.tan[e].x != 0 || k.tan[e].y != 0) o[e ? "te" : "ts"] = jp(k.tan[e]);
         if (!k.pace.empty()) o["w"] = k.pace;
+        if (k.ring) o["ring"] = true;
         if (!k.outline.empty()) { o["tx"] = k.text; o["o"] = outlineJson(k); }
         g.push_back(o);
     }
@@ -193,6 +194,7 @@ Sketch sketchFrom(const json& j) {
         for (auto& q : g.pts) { check(q.x); check(q.y); }
         for (auto& q : g.tan) { check(q.x); check(q.y); }
         if (o.contains("w")) for (auto& q : o["w"]) { double w = q; if (!(w > 1e-6 && w < 1e6)) bad("The file is not correct"); g.pace.push_back(w); }
+        g.ring = g.type == Geo::Spline && o.value("ring", false);
         if (o.contains("o")) { if (g.type != Geo::Line) bad("The file is not correct"); g.text = o.at("tx"); g.outline = outlineFrom(o["o"]); }
         if (g.type == Geo::Spline && g.pts.size() < 2) bad("The file is not correct");
         s.geos.push_back(g);
@@ -239,6 +241,7 @@ static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (f.type == "rib" || f.p.contains("thin")) return 6;
     for (auto& f : d.features) if (f.sketch && (f.p.contains("home") || f.p.contains("follows"))) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.reference) return 6;
+    for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.ring) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.type == Con::Shifted) return 5;
     for (auto& f : d.features) if (f.type == "copy" || (kPattern.count(f.type) && text(f.p, "op") == "new") || f.p.contains("sources") || f.p.contains("areas")) return 5;
     for (auto& f : d.features) {
@@ -970,10 +973,10 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     auto str = [&](const char* k) { return c.contains(k) && c[k].is_string() ? c[k].get<std::string>() : std::string(); };
     auto name = [&](const Document& d, int id) { const Feature* f = d.find(id); return f ? f->name : std::string(); };
     static const std::map<std::string, std::string> simple = {{"new", "New part"}, {"load", "Open"}, {"history.marker", "Move the marker"}, {"scan.set", "Scan"}, {"solid.show", "Show solids"}, {"import.reload", "Read again"},
-        {"sketch.delete", "Delete"}, {"sketch.construction", "Guide line"}, {"sketch.trim", "Trim"}, {"sketch.fillet", "Round corner"}, {"sketch.chamfer", "Cut corner"}, {"sketch.mirror", "Mirror"},
+        {"sketch.delete", "Delete"}, {"sketch.construction", "Guide line"}, {"sketch.trim", "Trim"}, {"sketch.add_point", "Add a point"}, {"sketch.remove_point", "Remove a point"}, {"sketch.fillet", "Round corner"}, {"sketch.chamfer", "Cut corner"}, {"sketch.mirror", "Mirror"},
         {"sketch.polar", "Round pattern"}, {"sketch.linear", "Line pattern"}, {"sketch.copy", "Copy"}, {"sketch.turn", "Turn"}, {"sketch.extend", "Extend"}, {"sketch.offset", "Offset"}, {"sketch.project", "Model edges"}, {"sketch.drag", "Move"}, {"sketch.unconstrain", "Delete constraint"}, {"sketch.text", "Text"}, {"sketch.release", "Independent copy"}};
     static const std::map<std::string, std::string> shapes = {{"line", "Line"}, {"rect", "Box"}, {"rect_center", "Box"}, {"circle", "Circle"}, {"circle3", "Circle"}, {"ellipse", "Ellipse"},
-        {"arc3", "Arc"}, {"arc_center", "Arc"}, {"arc_tangent", "Tangent arc"}, {"spline", "Spline"}, {"polygon", "Polygon"}, {"slot", "Slot"}, {"point", "Point"}, {"text", "Text"}};
+        {"arc3", "Arc"}, {"arc_center", "Arc"}, {"arc_tangent", "Tangent arc"}, {"spline", "Spline"}, {"polygon", "Polygon"}, {"slot", "Slot"}, {"arc_slot", "Curved slot"}, {"rect3", "Box"}, {"point", "Point"}, {"text", "Text"}};
     static const std::map<std::string, std::string> constraints = {{"coincident", "Same point"}, {"point_on", "Point on line"}, {"horizontal", "Horizontal"}, {"vertical", "Vertical"}, {"parallel", "Parallel"},
         {"perpendicular", "Perpendicular"}, {"tangent", "Tangent"}, {"equal", "Equal"}, {"symmetric", "Symmetric"}, {"lock", "Lock position"}};
     auto of = [](const std::map<std::string, std::string>& m, const std::string& k, const char* other) { auto it = m.find(k); return it == m.end() ? std::string(other) : it->second; };
@@ -1606,6 +1609,15 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             one(s.addTangentArc(from, P[1])); V2 b = s.geo(ids[0])->at(Start);
             bool fwd = std::hypot(b.x - P[0].x, b.y - P[0].y) < std::hypot(b.x - P[1].x, b.y - P[1].y);
             at[0] = {ids[0], fwd ? Start : End}; at[1] = {ids[0], fwd ? End : Start};
+        } else if (kind == "rect3") {
+            need(3); ids = s.addRect3(P[0], P[1], P[2]); if (ids.empty()) bad("The rectangle is too small"); at[0] = {ids[0], Start}; at[1] = {ids[0], End};
+            const V2 q = s.geo(ids[1])->at(End), e = s.geo(ids[3])->at(Start); auto same = [&](V2 k) { return std::hypot(k.x - P[2].x, k.y - P[2].y) < 1e-6; };
+            at[2] = same(q) ? Ref{ids[1], End} : same(e) ? Ref{ids[3], Start} : Ref{ids[2], Edge};
+        } else if (kind == "arc_slot") {
+            need(3); ids = s.addArcSlot(P[0], P[1], P[2], radius); if (ids.empty()) bad("This size is not possible. Use a smaller width, or a shorter slot"); at[0] = {ids[0], Center}; at[1] = {ids[3], Center}; at[2] = {ids[1], Center};
+        } else if (kind == "spline" && P.size() > 3 && std::hypot(P[0].x - P.back().x, P[0].y - P.back().y) < 1e-6) {   // Closed, and smooth at the first point
+            one(s.addSpline(P)); Geometry* g = s.geo(ids[0]); if (g->pts.size() < 4) bad("A closed spline needs 3 points"); g->ring = true; g->pts.back() = g->pts[0]; s.addConstraint(Con::Coincident, {ids[0], Start}, {ids[0], End});
+            if (g->pts.size() == P.size()) for (size_t i = 0; i + 1 < P.size(); ++i) at[i] = {ids[0], i ? Knot + (int)i : Start};
         } else if (kind == "spline") { need(2); one(s.addSpline(P)); if (s.geo(ids[0])->pts.size() == P.size()) for (size_t i = 0; i < P.size(); ++i) at[i] = {ids[0], i == 0 ? Start : i + 1 == P.size() ? End : Knot + (int)i}; }
         else if (kind == "polygon") { need(2); ids = s.addPolygon(P[0], P[1], num(c, "sides", 6)); if (ids.empty()) bad("Use 3 to 64 sides"); at[0] = {ids.back(), Center}; at[1] = {ids[0], Start}; }
         else if (kind == "slot") { need(2); ids = s.addSlot(P[0], P[1], radius); if (ids.empty()) bad("The slot is too small"); at[0] = {ids[3], Center}; at[1] = {ids[1], Center}; }
@@ -1616,6 +1628,10 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (!R[i].is_object() || !at[i].geo) continue;
             if (kind == "arc_tangent" && i == 0) continue;
             join(at[i], R[i], kind == "line" ? ids[0] : 0);
+        }
+        if (kind == "rect3") {
+            const Geometry g = *s.geo(ids[0]); const double x = std::fabs(g.v[2] - g.v[0]), y = std::fabs(g.v[3] - g.v[1]), tol = 1e-6 * (x + y);
+            if (y < tol) soft(Con::Horizontal, {ids[0], Edge}); else if (x < tol) soft(Con::Vertical, {ids[0], Edge});
         }
         if (kind == "line" && c.contains("guide") && c["guide"].is_object()) {
             std::string t = text(c["guide"], "type"); int o = num(c["guide"], "geo");
@@ -1639,6 +1655,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         auto d = readDxf(text(c, "path"), s); out["ids"] = d.ids; if (d.skipped) out["skipped"] = d.skipped;
     }
     else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
+    else if (op == "add_point") { if (const std::string e = s.addKnot(num(c, "geo"), pt(c.at("point"))); !e.empty()) bad(e); }
+    else if (op == "remove_point") { if (const std::string e = s.removeKnot(num(c, "geo"), num(c, "pos")); !e.empty()) bad(e); }
     else if (op == "trim") { if (!s.trim(num(c, "geo"), pt(c.at("point")), &wish)) bad("Trim cannot use this curve"); }
     else if (op == "fillet" || op == "chamfer") {
         const bool cut = op == "chamfer"; const char* size = cut ? "distance" : "radius";
@@ -1930,7 +1948,7 @@ bool sameGeo(const Geometry& a, const Geometry& b) {
     if (a.text != b.text || a.outline.size() != b.outline.size()) return false;
     auto same = [](const Geometry::Piece& x, const Geometry::Piece& y) { return x.curve == y.curve && x.p.x == y.p.x && x.p.y == y.p.y && x.c.x == y.c.x && x.c.y == y.c.y; };
     for (size_t i = 0; i < a.outline.size(); ++i) if (!std::equal(a.outline[i].begin(), a.outline[i].end(), b.outline[i].begin(), b.outline[i].end(), same)) return false;
-    return a.pace == b.pace;
+    return a.pace == b.pace && a.ring == b.ring;
 }
 json conState(const Constraint& k) { return {{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}, {"reference", k.reference}, {"name", k.name}}; }
 bool sameCon(const Constraint& a, const Constraint& b) {

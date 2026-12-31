@@ -1705,6 +1705,58 @@ static void lineInArea() {   // A free line in an area: it stopped the program i
     }
 }
 static json conOf(Session& s, int k, int id) { const json z = sk(s, k)["constraints"]; for (auto& c : z) if (c["id"] == id) return c; return {}; }
+static void moreShapes() {   // Issue 244
+    auto add = [](Session& s, json c) { c["cmd"] = "sketch.add"; return ok(s, c)["ids"]; };
+    auto pad = [](Session& s, int k) { ok(s, {{"cmd", "sketch.close"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}, {"op", "new"}})["feature"].get<int>(); };
+    auto begin = [](Session& s) { return ok(s, {{"cmd", "sketch.begin"}})["sketch"].get<int>(); };
+    auto drag = [](Session& s, int g, int pos, double x, double y) { return s.exec({{"cmd", "sketch.drag"}, {"geo", g}, {"pos", pos}, {"to", {x, y}}}); };
+    {   // A box at an angle
+        Session s; int k = begin(s); json r = add(s, {{"kind", "rect3"}, {"points", {{0, 0}, {30, 40}, {-8, 6}}}}); CHECK(r.size() == 4); CHECK(sk(s, k)["dof"] == 5);
+        CHECK(drag(s, r[0], 2, 50, 10)["ok"] == true); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r[0]}, {"pos", 0}}}, {"expr", "50"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r[1]}, {"pos", 0}}}, {"expr", "10"}});
+        int f = pad(s, k); noErrors(s); NEAR(vol(s, f), 5000, 1e-5);
+        Session q; k = begin(q); add(q, {{"kind", "rect3"}, {"points", {{0, 0}, {30, 0}, {12, -7}}}}); CHECK(sk(q, k)["dof"] == 4); f = pad(q, k); NEAR(vol(q, f), 2100, 1e-6);
+        ok(q, {{"cmd", "sketch.open"}, {"sketch", k}}); CHECK(err(q, {{"cmd", "sketch.add"}, {"kind", "rect3"}, {"points", {{0, 0}, {30, 0}, {12, 0}}}}) == "The rectangle is too small");
+        Session z; k = begin(z); int c = add(z, {{"kind", "point"}, {"points", {{-8, 6}}}})[0]; add(z, {{"kind", "rect3"}, {"points", {{0, 0}, {30, 40}, {-8, 6}}}, {"refs", {nullptr, nullptr, {{"geo", c}, {"pos", 1}, {"kind", 1}}}}}); CHECK(sk(z, k)["dof"] == 5); (void)c;
+    }
+    {   // A curved slot. Its area is the width times the length of the middle arc, and a circle.
+        for (double turn : {30.0, 90.0, 200.0, 300.0}) {
+            Session s; int k = begin(s); const double t = turn * PI / 180; json r = add(s, {{"kind", "arc_slot"}, {"points", {{5, 5}, {25, 5}, {5 + 20 * std::cos(t), 5 + 20 * std::sin(t)}}}, {"radius", "3"}});
+            CHECK(r.size() == 4); CHECK(sk(s, k)["dof"] == 6); CHECK(drag(s, r[1], 3, 5 + 22 * std::cos(t), 5 + 22 * std::sin(t))["ok"] == true); ok(s, {{"cmd", "undo"}});
+            ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", r[1]}, {"pos", 0}}}, {"expr", "4"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r[0]}, {"pos", 3}}}, {"b", {{"geo", r[3]}, {"pos", 3}}}, {"expr", "20"}}); CHECK(sk(s, k)["dof"] == 4);
+            int f = pad(s, k); noErrors(s); const json g = sk(s, k)["geos"]; double span = 0; for (auto& q : g) if (q["id"] == r[0]) { json a = q["points"]; auto at = [&](int i) { return std::atan2(a[i]["p"][1].get<double>() - a[2]["p"][1].get<double>(), a[i]["p"][0].get<double>() - a[2]["p"][0].get<double>()); }; span = std::fmod(at(1) - at(0) + 4 * PI, 2 * PI); }
+            NEAR(vol(s, f), 10 * (8 * 20 * span + 16 * PI), 1e-3);
+        }
+        Session s; begin(s); for (json r : {json("20"), json("0"), json("25")}) CHECK(err(s, {{"cmd", "sketch.add"}, {"kind", "arc_slot"}, {"points", {{0, 0}, {20, 0}, {0, 20}}}, {"radius", r}}) != "");
+        CHECK(err(s, {{"cmd", "sketch.add"}, {"kind", "arc_slot"}, {"points", {{0, 0}, {20, 0}, {20, -5}}}, {"radius", "3"}}) != "");
+    }
+    {   // A closed spline is smooth, and its shape does not depend on the first point
+        auto ringOf = [](int from) { json p = json::array(); for (int i = 0; i <= 8; ++i) { double a = PI / 4 * (from + i), r = (from + i) % 8 == 3 ? 14 : 20; p.push_back({r * std::cos(a), r * std::sin(a)}); } p.back() = p[0]; return p; };
+        double first = 0;
+        for (int from : {0, 3, 4}) {
+            Session s; int k = begin(s); int g = add(s, {{"kind", "spline"}, {"points", ringOf(from)}})[0]; CHECK(sk(s, k)["dof"] == 16); int f = pad(s, k); noErrors(s); const double v = exactVolume(s.wait()->bodies.at(f).shape); if (!first) first = v; NEAR(v, first, 0.01);
+            CHECK(v > 10000 && v < 12500); int faces = 0; for (TopExp_Explorer x(s.wait()->bodies.at(f).shape, TopAbs_FACE); x.More(); x.Next()) ++faces; CHECK(faces == 3);
+            ok(s, {{"cmd", "save"}, {"path", "/tmp/ring.vrcad"}}); json j; std::ifstream("/tmp/ring.vrcad") >> j; CHECK(j["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/ring.vrcad"}}); NEAR(exactVolume(t.wait()->bodies.at(f).shape), first, 0.01);
+            // A new point does not change the curve. All other points can go away, and three points stay.
+            ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.add_point"}, {"geo", g}, {"point", {19, 8}}}); CHECK(sk(s, k)["dof"] == 18); NEAR(exactVolume(s.wait()->bodies.at(f).shape), first, 0.01); CHECK(err(s, {{"cmd", "sketch.add_point"}, {"geo", g}, {"point", ringOf(0)[1]}}) == "There is a point at this position already");
+            { const json q = ringOf(from)[0]; CHECK(drag(s, g, 1, q[0].get<double>() * 1.1, q[1].get<double>() * 1.1 + 1)["ok"] == true); } noErrors(s); ok(s, {{"cmd", "undo"}});
+            for (int i = 0; i < 6; ++i) { ok(s, {{"cmd", "sketch.remove_point"}, {"geo", g}, {"pos", i % 3 == 0 ? 1 : i % 3 == 1 ? 12 : 2}}); noErrors(s); } CHECK(sk(s, k)["dof"] == 6); CHECK(err(s, {{"cmd", "sketch.remove_point"}, {"geo", g}, {"pos", 1}}) == "A closed spline needs 3 points");
+        }
+        // Trim removes a part of it. The first point can be in this part or not.
+        for (int from : {0, 2, 4, 6}) {
+            Session s; int k = begin(s); int g = add(s, {{"kind", "spline"}, {"points", ringOf(from)}})[0]; add(s, {{"kind", "line"}, {"points", {{0, -40}, {0, 40}}}}); ok(s, {{"cmd", "sketch.trim"}, {"geo", g}, {"point", {20, 1}}});
+            const json st = sk(s, k); CHECK(st["geos"].size() == 2); double lo = 0, hi = 0; for (auto& q : st["geos"]) if (q["id"] == g) for (auto& p : q["line"]) { lo = std::min(lo, p[0].get<double>()); hi = std::max(hi, p[0].get<double>()); } CHECK(lo < -19 && hi < 0.01);
+        }
+    }
+    {   // An open spline: a new point, constraints of the other points, and a mirror copy
+        Session s; int k = begin(s); int g = add(s, {{"kind", "spline"}, {"points", {{0, 10}, {10, 18}, {20, 10}, {30, 15}}}})[0], c = add(s, {{"kind", "point"}, {"points", {{20, 10}}}})[0];
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", g}, {"pos", 12}}}, {"b", {{"geo", c}, {"pos", 1}}}}); json m = ok(s, {{"cmd", "sketch.mirror"}, {"ids", {g}}, {"axis", {{"geo", -1}, {"pos", 0}}}})["ids"]; const int before = sk(s, k)["dof"];
+        ok(s, {{"cmd", "sketch.add_point"}, {"geo", g}, {"point", {5, 15}}}); CHECK(sk(s, k)["dof"] == before + 2);
+        for (const json z = sk(s, k)["geos"]; auto& q : z) if (q["type"] == "spline") CHECK(q["points"].size() == 5);
+        CHECK(drag(s, c, 1, 21, 7)["ok"] == true); double x = 0, y = 0; for (const json z = sk(s, k)["geos"]; auto& q : z) if (q["id"] == m[0]) { x = q["points"][3]["p"][0]; y = q["points"][3]["p"][1]; } NEAR(x, 21, 1e-3); NEAR(y, -7, 1e-3);
+        ok(s, {{"cmd", "sketch.remove_point"}, {"geo", m[0]}, {"pos", 11}}); CHECK(sk(s, k)["dof"] == before); ok(s, {{"cmd", "sketch.remove_point"}, {"geo", g}, {"pos", 1}}); ok(s, {{"cmd", "sketch.remove_point"}, {"geo", g}, {"pos", 2}});
+        NEAR(sk(s, k)["dof"].get<int>(), before - 4, 0); CHECK(err(s, {{"cmd", "sketch.remove_point"}, {"geo", g}, {"pos", 1}}) == "A spline needs 2 points"); CHECK(err(s, {{"cmd", "sketch.remove_point"}, {"geo", c}, {"pos", 1}}) == "Select a point of a spline");
+    }
+}
 static void walls() {   // Issue 233
     auto line = [](json p) { return json{{"kind", "line"}, {"points", p}}; };
     auto thin = [](Session& s, std::vector<json> l, const char* t, const char* side = "both") { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; for (auto c : l) { c["cmd"] = "sketch.add"; ok(s, c); } ok(s, {{"cmd", "sketch.close"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}, {"op", "new"}, {"thin", t}, {"thin_side", side}})["feature"].get<int>(); };
@@ -2347,7 +2399,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"free line in an area", lineInArea},
         {"reference dimensions", references},
         {"plane of a sketch", planeOfSketch},
-        {"walls and ribs", walls},
+        {"walls and ribs", walls}, {"more sketch shapes", moreShapes},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},
