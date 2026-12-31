@@ -138,7 +138,7 @@ func t_section() -> void:
 	press_item(ui.hand_panel, "section")
 	check(not ui.section.on, "stop the section")
 	frames()
-	check(ui.part.bodies.values()[0]["node"].material_override == ui.part._mat, "the normal material is back")
+	check(ui.part.bodies.values()[0]["node"].material_override == ui.part._mats[ui.part.SOLID_COLOR], "the normal material is back")
 	aim3(Vector3(0, -20, 10))
 	check(ui.part.hover != null, "the full solid is available again")
 	ui.action("section")
