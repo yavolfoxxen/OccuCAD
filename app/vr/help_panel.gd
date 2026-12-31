@@ -8,6 +8,7 @@ const CONTROLS := [
 	["Trigger", "Set a point. Select. Push a key."],
 	["A, hold", "Snap. Thumbstick left or right: next point."],
 	["", "Thumbstick up or down: point, tangent, line, grid."],
+	["", "In a pad or a pocket: stop at a flat face."],
 	["A, in the part", "Continue, after you select edges or faces."],
 	["B, push", "Go back one step."],
 	["B, hold", "Open the wheel. Move the hand. Release B."],

@@ -58,6 +58,7 @@ var spoken := ""             # Size from a voice command, such as "extrude ten".
 var head := 0                # Type of hole.
 var source := 0              # Feature to copy with a mirror or a pattern. 0: the full solid.
 var _pull_from: Variant = null
+var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var _hit := {}               # The solid below the pointer.
 var _over := ArrayMesh.new()
 var _face_mesh := ArrayMesh.new()
@@ -104,6 +105,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		d["edges"].mesh = ui.cad.body_edges(id)
 		d["tri"] = m.generate_triangle_mesh() if m != null and m.get_surface_count() > 0 else null
 		d.erase("faces")
+		d.erase("flat")
 		d.erase("lines")
 	for id: int in bodies.keys():
 		if not keep.has(id):
@@ -346,10 +348,11 @@ func _finish() -> void:
 	match t:
 		"pad", "pocket":
 			d["type"] = t
-			d["reversed"] = back_side
-			d["symmetric"] = one == 1
-			if t == "pocket" and one == 2:
-				d["through"] = true
+			if not d.has("to_face"):   # The core finds the direction to a face.
+				d["reversed"] = back_side
+				d["symmetric"] = one == 1
+				if t == "pocket" and one == 2:
+					d["through"] = true
 			if t == "pad":
 				d["op"] = "new" if bodies.is_empty() else "add"
 		"hole":
@@ -393,6 +396,8 @@ func prompt() -> String:
 		return "%d selected. The hand panel shows the commands that fit." % sel.size()
 	var h: String = HOW.get(want(), "Type the value.")
 	if want() == "pull":
+		if tool != "hole":
+			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."
 		h += "  Thumbstick: %s." % _option()
 	return "%s: %s" % [Actions.label(tool), h]
 
@@ -405,6 +410,10 @@ func update(main: Variant, can_point: bool) -> void:
 	var eye: Vector3 = inv * ui.eye()
 	var was := want()
 	_hit = {}
+	var before := _to_face
+	_to_face = can_point and main.low and want() == "pull" and tool in ["pad", "pocket"]
+	if before and not _to_face:
+		_pull_from = null   # The pull continues from the length of the last face.
 	hover = _find(o, d) if can_point else null
 	reach = 0.3 if hover == null else 0.6
 	if hover != null and _hit.has("t"):
@@ -413,10 +422,13 @@ func update(main: Variant, can_point: bool) -> void:
 		reach = (hover["p"] as Vector3).distance_to(o) * ui.view.mm()
 	if can_point:
 		if want() == "pull":
-			_pull(o, d, main)
+			if _to_face:
+				_pull_to_face(main)
+			else:
+				_pull(o, d, main)
 		elif main.trigger_down:
 			_click()
-		if tool != "select" and (main.low_down or main.click_down):
+		if tool != "select" and ((main.low_down and not _to_face) or main.click_down):
 			next()
 	if want() != was:   # The element below the pointer was for the last step.
 		hover = null
@@ -480,6 +492,60 @@ func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 		data["length"] = U.num(maxf(absf(length), 0.001))
 		_advance()
 
+## The length follows the face below the pointer. The trigger accepts the face.
+func _pull_to_face(main: Variant) -> void:
+	if hover != null:
+		length = hover["length"]
+	if not main.trigger_down:
+		return
+	if hover == null:
+		ui.toast("Point to a flat face that the shape can stop at.", true)
+		return
+	data["to_body"] = hover["body"]
+	data["to_face"] = hover["n"]
+	_advance()
+
+## Finds a flat face that the shape can stop at, and the length to it from the center of the sketch.
+func _find_end(o: Vector3, d: Vector3) -> Variant:
+	var hit := _find_body(o, d)
+	if hit.is_empty():
+		return null
+	var v: SketchView = sketches[int(data["sketch"])]
+	var c := v.bounds().get_center()
+	var n := v.transform.basis.z * (-1.0 if tool == "pocket" else 1.0)
+	var m: Vector3 = hit["normal"]
+	if absf(n.dot(m)) < 1e-3:   # The face is parallel to the pull direction.
+		return null
+	var l: float = ((hit["p"] as Vector3) - v.transform * Vector3(c.x, c.y, 0)).dot(m) / n.dot(m)
+	if absf(l) < 1e-3 or absf(l) > 5000.0:
+		return null
+	var h := _face_of(hit)
+	if h["n"] <= 0 or not _is_flat(h["body"], h["n"]):
+		return null
+	h["length"] = l
+	return h
+
+## Examines all triangles of a face. The result stays until the solid changes.
+func _is_flat(body: int, face: int) -> bool:
+	var b: Dictionary = bodies[body]
+	if not b.has("flat"):
+		b["flat"] = {}
+	if not b["flat"].has(face):
+		var f: PackedVector3Array = (b["tri"] as TriangleMesh).get_faces()
+		var first := Vector3.ZERO
+		var flat := true
+		for i in range(0, f.size(), 3):
+			if int(ui.cad.pick_face(body, i / 3)) != face:
+				continue
+			var m := (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).normalized()
+			if first == Vector3.ZERO:
+				first = m
+			elif m != Vector3.ZERO and m.dot(first) < 0.99999:
+				flat = false
+				break
+		b["flat"][face] = flat
+	return b["flat"][face]
+
 ## If the user looks along the pull direction, the length is not visible. Turn the model.
 func _turn_to_side() -> void:
 	var v: SketchView = sketches[int(data["sketch"])]
@@ -517,9 +583,11 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"body", "body2":
 			var h := _find_body(o, d)
 			return null if h.is_empty() else {"kind": "body", "body": h["body"]}
-		"pull", "":
+		"pull":
+			return _find_end(o, d) if _to_face else null
+		"":
 			pass
-	if w == "pull" or (w != "" and not w.ends_with("?")):
+	if w != "" and not w.ends_with("?"):
 		return null
 	var hit := _find_body(o, d)
 	if w != "face?" and not hit.is_empty():
@@ -597,7 +665,7 @@ func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 			continue
 		var t := (h["position"] as Vector3).distance_to(o)
 		if best.is_empty() or t < best["t"]:
-			best = {"body": id, "t": t, "p": h["position"], "tri": int(h["face_index"])}
+			best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["face_index"])}
 	_hit = best
 	return best
 
@@ -740,8 +808,9 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var v: SketchView = sketches[act]
 		var n := -1.0 if tool in ["pocket", "hole"] else 1.0
 		var c := U.C_BAD if tool in ["pocket", "hole"] else U.C_ACCENT
-		var lo := -length * 0.5 * n if side == 1 else 0.0
-		var hi := length * 0.5 * n if side == 1 else length * n
+		var two := side == 1 and not _to_face
+		var lo := -length * 0.5 * n if two else 0.0
+		var hi := length * 0.5 * n if two else length * n
 		var shapes: Array[PackedVector2Array] = []
 		if tool == "hole":
 			for q in v.hole_points():
@@ -765,7 +834,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var p1: Vector3 = v.transform * Vector3(m.x, m.y, length * n)
 		r.seg3(p0, p1, w * 1.2, Color.WHITE)
 		r.dot3(p1, w * 4.0, Color.WHITE)
-		info = _option() if side == 2 else "%s mm   %s" % [U.num(absf(length)), _option()]
+		info = ("Up to this face" if hover != null else "Point to a flat face") if _to_face else _option() if side == 2 else "%s mm   %s" % [U.num(absf(length)), _option()]
 		at = p1
 	elif w_ == "at" and hover != null:
 		var p: Vector3 = hover["p"]

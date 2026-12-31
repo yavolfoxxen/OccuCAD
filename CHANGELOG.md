@@ -4,7 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- Core: a pad or a pocket can stop at a flat face. The interface does not have this function.
+- A pad or a pocket can stop at a flat face. Hold A while you pull, and point to the face.
 - The history can change the distance of a sketch from its plane.
 - A solid does not prevent the selection of a base plane for a mirror or for a sketch at a distance.
 

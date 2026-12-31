@@ -158,6 +158,9 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 			f["name"] = "%s %d" % [str(c["type"]).capitalize(), f["id"]]
 			f["error"] = ""
 			f["suppressed"] = false
+			if f.has("to_face"):
+				f["to_face"] = true
+				f.erase("to_body")
 			doc["features"].append(f)
 			if c["type"] in ["pad", "box"]:
 				var a := AABB(Vector3(0, 0, 0), Vector3(20, 20, 20))
@@ -167,7 +170,7 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 						for p: Vector2 in _line(g):
 							a = AABB(Vector3(p.x, p.y, 0), Vector3.ZERO) if first else a.expand(Vector3(p.x, p.y, 0))
 							first = false
-					a.size.z = _eval(c["length"])["value"]
+					a.size.z = _eval(c.get("length", "10"))["value"]
 				doc["bodies"][doc["bodies"].size() + 1] = a
 			return {"ok": true, "feature": f["id"]}
 		"feature.delete":

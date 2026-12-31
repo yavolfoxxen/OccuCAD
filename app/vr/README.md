@@ -10,7 +10,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Control | Function |
 |---|---|
 | Trigger | Set a point. Select. Push a key on a panel. |
-| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, grid. |
+| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, grid. In a pad or a pocket: the shape stops at the flat face below the pointer. |
 | A, push | In the part: continue to the next step, for example after the selection of edges. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
 | B, hold | Open the wheel. Move the hand to an item. Release B. |
