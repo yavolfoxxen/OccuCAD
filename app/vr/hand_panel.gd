@@ -6,8 +6,8 @@ const FIXED := ["undo", "redo", "lock_view", "auto_snap", "variables", "history"
 const MOST := 7   # Commands for the selection.
 var _key := ""
 
-func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary) -> void:
-	var key := "%s %s %s %s" % [prompt, bad, fits, flags]
+func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary, marks: Array = []) -> void:
+	var key := "%s %s %s %s %s" % [prompt, bad, fits, flags, marks]
 	if key == _key:
 		return
 	_key = key
@@ -35,6 +35,8 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 			it["text"] = Actions.label(id)
 			it["icon"] = Actions.LIST[id]["icon"]
 		items.append(it)
+	for it in items:
+		it["mark"] = it.get("id", "") in marks
 	setup(Vector2(600, y + 98))
 
 func _wrap(t: String, w: float, fs: int) -> PackedStringArray:

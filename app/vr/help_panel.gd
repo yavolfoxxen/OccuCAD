@@ -4,6 +4,7 @@ extends "panel.gd"
 
 var left_handed := false
 var labels := true
+var in_lesson := false
 
 const CONTROLS := [
 	["Trigger", "Set a point. Select. Push a key."],
@@ -79,7 +80,8 @@ func show_page() -> void:
 				y += 40
 			items.append({"id": "swap", "rect": Rect2(20, y + 10, 420, 56), "text": "Draw with the right hand" if left_handed else "Draw with the left hand", "bg": U.C_KEY})
 			items.append({"id": "labels", "rect": Rect2(460, y + 10, 420, 56), "text": "Hide the button labels" if labels else "Show the button labels", "bg": U.C_KEY})
-			y += 76
+			items.append({"id": "lesson", "rect": Rect2(20, y + 76, 860, 56), "text": "Stop the lesson" if in_lesson else "Lesson: make your first part", "bg": Color("4a3340") if in_lesson else Color("20734a")})
+			y += 142
 		"voice":
 			for r: Array in VOICE:
 				items.append({"rect": Rect2(20, y, 210, 40), "text": r[0], "size": 24, "col": U.C_ACCENT, "align": 0})

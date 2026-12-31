@@ -11,7 +11,7 @@ func _initialize() -> void:
 		quit(1))
 
 func tests() -> Array[String]:
-	return ["again", "make_variable", "section", "magnifier", "files", "fits", "views", "history", "pad_variable"]
+	return ["again", "make_variable", "section", "magnifier", "files", "fits", "views", "history", "pad_variable", "lesson", "room"]
 
 ## A block of 60 x 40 x 20 mm.
 func block() -> void:
@@ -461,3 +461,156 @@ func t_pad_variable() -> void:
 		ui.ask("Length", t, func(_e: String) -> void: pass)
 		check(ui.keypad.unknown().is_empty(), "no unknown name in " + t)
 	ui.keypad.cancel()
+
+func at(n: int, k: String) -> void:
+	frames(2)
+	check(ui.lesson.step == n and ui.lesson.key == k, "lesson step %d %s, got %d %s: %s" % [n, k, ui.lesson.step, ui.lesson.key, ui.lesson._text])
+
+func t_lesson() -> void:
+	ui.files_dir = OS.get_user_data_dir().path_join("lesson_%d" % OS.get_process_id())
+	block()
+	var parts: int = cad.get_state()["features"].size()
+	ui.action("help")
+	await shot("lesson_help")
+	press_item(ui.help, "lesson")
+	check(ui.lesson.on and not ui.help.visible and cad.get_state()["features"].is_empty(), "the lesson starts with an empty part")
+	var copy: String = str(last("save").get("path", ""))
+	check(copy.ends_with("/before_lesson_1.vrcad"), "a part that is not saved goes to a file: " + copy)
+	write("before_lesson_1.vrcad")   # The mock core writes no files.
+	at(1, "B")
+	check(ui.wheel.is_marked("new_sketch") and not ui.wheel.is_marked(Actions.WHEEL_PART[1]), "the wheel shows the tool")
+	await shot("lesson_1")
+	ui.action("new_sketch")
+	at(2, "trigger")
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	ui.view.finish()
+	at(3, "B")
+	check(ui.wheel.is_marked(Actions.WHEEL_SKETCH[6]) and not ui.wheel.is_marked(Actions.WHEEL_SKETCH[5]), "the wheel shows the group of the tool")
+	ui.right.high = true
+	frames(20)
+	await shot("lesson_wheel")
+	ui.right.high = false
+	frames(2)
+	ui.wheel.close()
+	ui.sketch.action("rect")
+	at(3, "trigger")
+	click2(Vector2(-20, -20))
+	at(3, "stick")
+	await shot("lesson_3")
+	push("click")
+	at(3, "trigger")
+	check(ui.lesson._text.contains("width"), "type the width")
+	type("40")
+	at(3, "trigger")
+	check(ui.lesson._text.contains("height"), "type the height")
+	type("30")
+	at(4, "B")
+	push("low", ui.left)
+	at(3, "trigger" if ui.sketch.tool == "rect" else "B")
+	push("high", ui.left)
+	at(4, "B")
+	ui.action("finish_sketch")
+	at(5, "trigger")
+	check(ui.hand_panel.find("pad").get("mark", false), "the hand panel shows the tool")
+	await shot("lesson_5")
+	ui.part.sel.clear()
+	at(5, "trigger")
+	check(ui.lesson.tools.is_empty(), "the sketch is not selected")
+	ui.action("cylinder")
+	at(5, "B")
+	push("high")
+	ui.action("pad")
+	at(5, "trigger")
+	ui.part.cancel()
+	var id := int(cad.get_state()["features"][0]["id"])
+	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": id, "length": "10", "op": "new"})
+	at(6, "B")
+	ui.action("new_sketch")
+	at(6, "trigger")
+	ui.part.cancel()
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	at(7, "B")
+	ui.sketch.action("point")
+	at(7, "trigger")
+	click2(Vector2(0, 0))
+	at(8, "B")
+	ui.action("finish_sketch")
+	at(9, "trigger")
+	check(ui.hand_panel.find("hole").get("mark", false), "the hand panel shows the hole")
+	ui.action("hole")
+	at(9, "trigger")
+	check(ui.lesson._text.contains("diameter"), "type the diameter")
+	type("5")
+	at(9, "trigger")
+	id = ui.part.data["sketch"]
+	ui.part.cancel()
+	cad.exec({"cmd": "feature.add", "type": "hole", "sketch": id, "diameter": "5", "through": true})
+	at(10, "")
+	await shot("lesson_10")
+	press_item(ui.lesson, "back")
+	check(not ui.lesson.on and not ui.lesson.visible and ui._dirty, "the lesson is complete, and the part before it still has changes")
+	check(str(last("load").get("path", "")) == copy and not FileAccess.file_exists(copy), "the part before the lesson is open, and its copy is gone")
+	# Undo back to the start also stops the lesson.
+	cad.exec({"cmd": "new"})
+	block()
+	ui._file = "gear"
+	ui._dirty = false
+	cad.log_.clear()
+	ui._on_help("lesson")
+	check(ui.lesson.on and last("save").is_empty() and ui.part_name() == "", "a saved part needs no copy")
+	ui.lesson.renamed("gear", "wheel")
+	check(str(ui.lesson._before["path"]).ends_with("/wheel.vrcad"), "a new file name during the lesson")
+	push("low", ui.left)
+	check(not ui.lesson.on and ui.part_name() == "gear" and cad.get_state()["features"].size() == parts, "Undo brings the part back and stops the lesson")
+	# "Keep the plate" keeps the copy.
+	ui._dirty = true
+	ui._on_help("lesson")
+	write("before_lesson_1.vrcad")
+	ui.lesson.stop(false)
+	check(not ui.lesson.on and FileAccess.file_exists(copy) and ui._toast.contains("before_lesson_1"), "keep the plate: the copy stays")
+	# An empty part.
+	cad.exec({"cmd": "new"})
+	ui._on_help("lesson")
+	cad.log_.clear()
+	ui._open_help()
+	press_item(ui.help, "lesson")
+	check(not ui.lesson.on and last("load").is_empty(), "stop from the help panel: there is no part to open")
+	ui.main = ui.left
+	check(ui.lesson._key("B") == "Y" and ui.lesson._key("X") == "A", "names of the buttons for the left hand")
+	ui.main = ui.right
+	DirAccess.remove_absolute(copy)
+	for d: String in ["pictures", ""]:
+		DirAccess.remove_absolute(ui.files_dir.path_join(d))
+
+class FakeHeadset:
+	var modes := [XRInterface.XR_ENV_BLEND_MODE_OPAQUE]
+	var environment_blend_mode := XRInterface.XR_ENV_BLEND_MODE_OPAQUE
+	func get_supported_environment_blend_modes() -> Array:
+		return modes
+
+func t_room() -> void:
+	var x := FakeHeadset.new()
+	ui.room.xr = x
+	ui.action("real_room")
+	check(not ui.room.on and ui._toast_bad and not root.transparent_bg, "a headset without this function gives a message")
+	x.modes.append(XRInterface.XR_ENV_BLEND_MODE_ALPHA_BLEND)
+	block()
+	ui.voice_command("passthrough", "real_room", "", "")
+	var e: Environment = ui.get_node("Environment").environment
+	check(ui.room.on and x.environment_blend_mode == XRInterface.XR_ENV_BLEND_MODE_ALPHA_BLEND and root.transparent_bg and e.background_color.a == 0.0, "the real room is visible")
+	await shot("room")
+	ui.action("real_room")
+	check(not ui.room.on and x.environment_blend_mode == XRInterface.XR_ENV_BLEND_MODE_OPAQUE and not root.transparent_bg and e.background_color.a == 1.0, "the real room is hidden")
+	var c: Vector3 = ui.model.global_transform * ui.part.bounds().get_center()
+	ui.action("true_size")
+	ui.view.finish()
+	check(is_equal_approx(ui.view.zoom, 1.0) and c.distance_to(ui.model.global_transform * ui.part.bounds().get_center()) < 1e-5, "true size: the centre stays")
+	var a: Vector3 = ui.model.global_transform * Vector3(-30, 0, 0)
+	check(absf(a.distance_to(ui.model.global_transform * Vector3(30, 0, 0)) - 0.06) < 1e-5, "60 mm are 6 cm in the room")
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[10, 10], [90, 50]]})
+	frames(2)
+	c = ui.sketch.view.to_global(Vector3(50, 30, 0))
+	ui.action("true_size")
+	ui.view.finish()
+	check(is_equal_approx(ui.view.zoom, 1.0) and c.distance_to(ui.sketch.view.to_global(Vector3(50, 30, 0))) < 1e-5, "true size in a sketch")

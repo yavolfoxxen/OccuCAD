@@ -35,6 +35,10 @@ To see the function of each button at this time, look at a controller. The texts
 
 ## Your first part
 
+The app can guide you through this procedure. Push the menu button, then push "Lesson: make your first part". A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
+
+To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
+
 This procedure makes a plate with a hole.
 
 1. Hold B. Move the hand up to "New sketch". Release B.
@@ -84,7 +88,7 @@ Before the first point, move the thumbstick left or right to change between simi
 | Edges | Fillet, Chamfer, Shell |
 | Combine | Join, Subtract, Keep common |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern |
-| Data | Variables, History, Files, Sketch at distance, Edit sketch, Delete, Help. In "View": Section view, Fit view, Magnifier. |
+| Data | Variables, History, Files, Sketch at distance, Edit sketch, Delete, Help. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
@@ -117,6 +121,14 @@ The section does not change the part. The cut surface is orange, and you cannot 
 ## Look from the front, the top or a corner
 
 A small cube is above the hand panel. It turns with the model. Point to a side or a corner of the cube and pull the trigger. The model turns so that you see this side. You can also say "front view", "top view" or "corner view". The cube is not there while a sketch is open.
+
+## See the part on a real table
+
+1. Open the wheel. Select "Data", then "View", then "Real room". The room around you becomes visible.
+2. In the same group, select "True size".
+3. Hold the grip of the second hand and put the part on the table.
+
+If you change the size of the view, the part does not have its true size. Select "True size" again. To hide the room, select "Real room" again. The app does not get the pictures of the cameras.
 
 ## See small items
 

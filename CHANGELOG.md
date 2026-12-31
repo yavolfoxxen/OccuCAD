@@ -15,6 +15,8 @@ The newest version is first. No version has had a test in a headset.
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Correction: Trim does not give a script error when it removes a full line.
 - Select an item that is behind other items: move the thumbstick left or right in the part.
+- "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
+- Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
 
 ## 0.4.0 (2026-12-31)
 
