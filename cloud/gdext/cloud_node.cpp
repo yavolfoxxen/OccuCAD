@@ -102,6 +102,13 @@ Dictionary VrCloud::exec(const Dictionary& c) {
             occucloud::LoadOptions o;
             o.unit = String(c.get("unit", "auto")).utf8().get_data();
             o.max_points = size_t(std::max(1000.0, num("max_points", 5000000)));
+            if (c.has("origin")) {
+                const Array a = c["origin"];
+                if (a.size() != 3) return fail("The origin must have three numbers.");
+                o.origin = {double(a[0]), double(a[1]), double(a[2])};
+                if (!std::isfinite(o.origin.x + o.origin.y + o.origin.z)) return fail("The origin must have three numbers.");
+                o.has_origin = true;
+            }
             return start(cmd, [this, path, p, o](Cloud& k, Task& t) {
                 const occucloud::LoadInfo i = k.load(path, o, t);
                 path_ = p;
@@ -229,6 +236,9 @@ Dictionary VrCloud::get_state() const {
     d["spacing"] = cloud_.spacing(); d["color"] = cloud_.has_color; d["has_classes"] = !cloud_.cls.empty(); d["clip"] = clip_;
     d["format"] = text(cloud_.info.format); d["unit"] = text(cloud_.info.unit); d["unit_known"] = cloud_.info.unit_known;
     d["in_file"] = int64_t(cloud_.info.in_file); d["step"] = int64_t(cloud_.info.step); d["note"] = text(cloud_.info.note);
+    Array o;                  // An Array keeps 64-bit numbers. A Vector3 does not.
+    o.push_back(cloud_.origin.x); o.push_back(cloud_.origin.y); o.push_back(cloud_.origin.z);
+    d["origin"] = o;
     return d;
 }
 

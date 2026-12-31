@@ -581,7 +581,8 @@ LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
     // Coordinates near zero stay as they are. Large map coordinates need an origin, because 32-bit numbers are not accurate there.
     const D3 a = (s.first + lo) * k, b = (s.first + hi) * k;
     const bool near = std::max({std::fabs(a.x), std::fabs(a.y), std::fabs(a.z), std::fabs(b.x), std::fabs(b.y), std::fabs(b.z)}) < 20000;
-    for (V3& p : s.pos) p = ((near ? D3(p) + s.first : D3(p)) * k).f();
+    const D3 zero = o.has_origin ? o.origin : near ? D3() : s.first * k, move = s.first * k - zero;
+    for (V3& p : s.pos) p = (D3(p) * k + move).f();
     // Change the scan only now. If the load stops, the last scan stays.
     t.range(0.6f, 1.f);
     t.at(0.f);
@@ -594,7 +595,7 @@ LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
     pos.swap(next.pos); rgb.swap(next.rgb); cls.swap(next.cls); state.swap(next.state); blocks.swap(next.blocks); dirty.swap(next.dirty);
     has_color = next.has_color; alive_ = next.alive_; selected_ = next.selected_; spacing_ = next.spacing_;
     steps_.clear(); at_ = 0; depth_ = 0; open_ = {}; clip_ = false; tree_.reset();
-    origin = near ? D3() : s.first * k;
+    origin = zero;
     info = i;
     return i;
 }
