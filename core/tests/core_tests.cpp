@@ -294,9 +294,55 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void tangentArc() {   // A line chain continues with an arc that is tangent to the last part.
+    auto geo = [](const json& st, int id) { for (auto& g : st["geos"]) if (g["id"] == id) return g; return json(); };
+    auto pt = [&](const json& st, int id, int pos) { for (auto& q : json(geo(st, id)["points"])) if (q["pos"] == pos) return q["p"]; return json(); };
+    auto tangents = [](const json& st) { int n = 0; for (auto& c : st["constraints"]) if (c["type"] == "tangent") ++n; return n; };
+    auto arc = [](int from, int pos, json a, json b, json endRef = nullptr) { return json{{"cmd", "sketch.add"}, {"kind", "arc_tangent"}, {"points", {a, b}}, {"refs", json::array({json{{"geo", from}, {"pos", pos}}, endRef})}}; };
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 0}}}})["ids"][0];
+    // Counterclockwise arc to the left: centre (10, 10), radius 10. Its start is the end of the line.
+    int a1 = ok(s, arc(l, 2, {10, 0}, {20, 10}))["ids"][0];
+    json st = sk(s, k); NEAR(geo(st, a1)["radius"], 10, 1e-6); NEAR(pt(st, a1, 1)[0], 10, 1e-6); NEAR(pt(st, a1, 1)[1], 0, 1e-6); NEAR(pt(st, a1, 2)[0], 20, 1e-6); NEAR(pt(st, a1, 2)[1], 10, 1e-6);
+    CHECK(tangents(st) == 1 && st["redundant"].empty() && st["conflicts"].empty());
+    // Clockwise arc to the right. Its end is the start point of the arc.
+    int a2 = ok(s, arc(l, 2, {10, 0}, {20, -10}))["ids"][0];
+    st = sk(s, k); NEAR(geo(st, a2)["radius"], 10, 1e-6); NEAR(pt(st, a2, 2)[1], 0, 1e-6); NEAR(pt(st, a2, 1)[1], -10, 1e-6); CHECK(tangents(st) == 2 && st["redundant"].empty());
+    // From the start of the line, the arc continues the line backwards.
+    int a3 = ok(s, arc(l, 1, {0, 0}, {-5, 5}))["ids"][0];
+    st = sk(s, k); NEAR(geo(st, a3)["radius"], 5, 1e-6); NEAR(pt(st, a3, 2)[0], 0, 1e-6); NEAR(pt(st, a3, 1)[0], -5, 1e-6); CHECK(tangents(st) == 3);
+    // An arc can continue a tangent arc: from the end (20, 10) of a1, direction +Y, to (10, 20).
+    int a4 = ok(s, arc(a1, 2, {20, 10}, {10, 20}))["ids"][0];
+    st = sk(s, k); NEAR(geo(st, a4)["radius"], 10, 1e-6); NEAR(geo(st, a4)["points"][2]["p"][0], 10, 1e-6); NEAR(geo(st, a4)["points"][2]["p"][1], 10, 1e-6); CHECK(tangents(st) == 4 && st["conflicts"].empty());
+    // The end on the tangent line, no last part, and a circle as the last part are errors.
+    err(s, arc(l, 2, {10, 0}, {30, 0})); err(s, {{"cmd", "sketch.add"}, {"kind", "arc_tangent"}, {"points", {{10, 0}, {20, 10}}}});
+    int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{50, 50}}}, {"radius", 5}})["ids"][0]; err(s, arc(c, 3, {50, 50}, {60, 60}));
+    // The tangent stays when the line turns.
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", l}, {"pos", 1}, {"to", {-5, 5}}, {"live", true}});
+    st = sk(s, k); CHECK(st["conflicts"].empty());
+    json e = pt(st, l, 2), b = pt(st, l, 1), q = pt(st, a1, 1), ce = geo(st, a1)["points"][2]["p"];
+    NEAR(std::hypot(q[0].get<double>() - e[0].get<double>(), q[1].get<double>() - e[1].get<double>()), 0, 1e-6);
+    double lx = e[0].get<double>() - b[0].get<double>(), ly = e[1].get<double>() - b[1].get<double>(), rx = q[0].get<double>() - ce[0].get<double>(), ry = q[1].get<double>() - ce[1].get<double>();
+    NEAR((lx * rx + ly * ry) / std::hypot(lx, ly) / std::hypot(rx, ry), 0, 1e-6);   // The radius is perpendicular to the line.
+    ok(s, {{"cmd", "undo"}});
+    // Save and load keep the arc and its constraint.
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/tangent_arc.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/tangent_arc.vrcad"}}); CHECK(tangents(sk(z, k)) == 4); }
+
+    // A stadium: line, tangent arc, line, tangent arc back to the start. Area 20 * 10 + pi * 25.
+    Session t; int m = ok(t, {{"cmd", "sketch.begin"}})["sketch"];
+    int b1 = ok(t, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {20, 0}}}})["ids"][0];
+    int r1 = ok(t, arc(b1, 2, {20, 0}, {20, 10}))["ids"][0];
+    st = sk(t, m); int rp = pt(st, r1, 2)[1].get<double>() > 5 ? 2 : 1; CHECK(rp == 2);   // The far end of the arc is its end point.
+    int b2 = ok(t, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{20, 10}, {0, 10}}}, {"refs", json::array({json{{"geo", r1}, {"pos", rp}}, nullptr})}})["ids"][0];
+    int r2 = ok(t, arc(b2, 2, {0, 10}, {0, 0}, json{{"geo", b1}, {"pos", 1}}))["ids"][0];
+    st = sk(t, m); CHECK(tangents(st) == 2 && st["conflicts"].empty());
+    ok(t, {{"cmd", "sketch.close"}}); ok(t, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", m}, {"length", "1"}}); noErrors(t);
+    NEAR(vol(t), 200 + 25 * M_PI, 1e-3);
+    (void)r2;
+}
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}, {"tangent arc", tangentArc}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

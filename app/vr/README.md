@@ -15,7 +15,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
 | B, hold | Open the wheel. Move the hand to an item. Release B. |
 | Thumbstick, push in | Type the size of the shape. Complete a spline. In a sketch without a tool: start the last tool again. |
-| Thumbstick left or right | Change the type of tool, for example centre circle or 3-point circle. |
+| Thumbstick left or right | Change the type of tool, for example centre circle or 3-point circle. In a chain of lines: the next part is a tangent arc, or a line again. |
 | Grip, hold | Slow, accurate pointer (5 to 1) |
 | Second hand: grip | Move and turn the model. In a locked view, move only in the sketch plane. |
 | Two grips | Change the size of the model |

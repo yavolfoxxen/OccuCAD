@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.3.1 (2026-12-31)
 
+- Tangent arc: in a chain of lines, move the thumbstick left or right. The next part is an arc that is tangent to the last line or arc, and the core adds the tangent constraint. After the arc, the chain continues with a line.
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.
