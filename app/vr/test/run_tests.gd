@@ -550,6 +550,16 @@ func t_feature() -> void:
 	press_item(ui.table, "size:length")
 	type("25")
 	check(cad.log_[-1]["cmd"] == "group.end" and cad.doc["features"][-1]["length"] == "25" and ui._live.is_empty(), "OK keeps the new value")
+	press_item(ui.table, "size:length")   # A new variable while the preview is on.
+	stick(Vector2(0, 1))
+	ui.frame(0.2)
+	ui.frame(0.2)
+	ui._variable_for_pad("wall")
+	check(cad.doc["features"][-1]["length"] == "25" and ui._live.is_empty(), "the preview stops while the user makes a variable")
+	type("30")
+	check(ui.keypad.visible and ui.keypad.title == "Length" and not ui._live.is_empty(), "the size pad and its preview come back")
+	push("high")
+	check(cad.get_state()["variables"].any(func(v: Dictionary) -> bool: return v["name"] == "wall") and cad.doc["features"][-1]["length"] == "25", "cancel of the size keeps the new variable")
 	ui.table.visible = false
 	aim3(Vector3(0, 0, 20))
 	pull()

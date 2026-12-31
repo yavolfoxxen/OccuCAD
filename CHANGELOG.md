@@ -11,6 +11,11 @@ The newest version is first. No version has had a test in a headset.
 - Select a face or an edge, and the hand panel shows the feature that made it. The panel can change its sizes, open its sketch, hide it or delete it.
 - The model shows a size or a variable while you type it. The thumbstick changes the value in steps. Cancel brings the old value back.
 - Look at a controller to see the function of each button. The help panel can hide these texts.
+- Correction: after Undo or Redo of "Open" or "New part", the Files panel shows the name of the part that came back.
+- Standard views: a small cube above the hand panel, and words such as "front view".
+- Files: a picture and the date of each part. You can rename, copy and delete a part. The panel shows if there are changes that are not saved.
+- History: the model shows the feature of the row below the pointer. The app shows the reason for an error.
+- The number pad can make a variable from an unknown name, or give a name to a value.
 
 ## 0.3.1 (2026-12-31)
 
