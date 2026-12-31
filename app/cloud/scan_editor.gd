@@ -3,6 +3,7 @@
 # The scan is a child of the model, in millimetres. All slow work is in the VrCloud node (cloud/gdext).
 extends RefCounted
 
+const U := preload("res://vr/util.gd")
 const LIST := {
 	"scan_sphere": {"label": "Sphere tool", "icon": [["c", 4,4,3], ["d", 4,4], ["d", 1.6,2.2], ["d", 6.2,5.6]]},
 	"scan_box": {"label": "Box select", "icon": [["l", 1,1, 2.4,1], ["l", 5.6,1, 7,1, 7,2.4], ["l", 7,5.6, 7,7, 5.6,7], ["l", 2.4,7, 1,7, 1,5.6], ["l", 1,2.4, 1,1], ["d", 4,4], ["d", 3,5.2]]},
@@ -430,8 +431,8 @@ func action(id: String) -> void:
 				_fit_view()
 				ui.toast("Unit of the file: %s. Size: %s%s" % [u, _size(), _stay()])
 		"scan_variable":
-			var v := _text(_fit["radius"] * 2.0)
-			ui.ask("Name for the diameter %s" % v, "diameter_1", func(n: String) -> void:
+			var v := _text(_fit["radius"] * 2.0) + (" mm" if U.inches else "")
+			ui.ask("Name for the diameter %s" % (_length(_fit["radius"] * 2.0) if U.inches else v), "diameter_1", func(n: String) -> void:
 				var r: Dictionary = ui.exec({"cmd": "var.set", "name": n, "expr": v})
 				ui.toast("%s = %s" % [n, v] if r.get("ok", false) else str(r.get("error", "")), not r.get("ok", false)), "", Callable(), true)
 		"scan_save":
@@ -532,7 +533,7 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 			_show_fit(r)
 		"compare":
 			_diff = r
-			ui.toast("Usual difference: %s mm. Largest: %s mm outside, %s mm inside." % [_text(r["usual"]), _text(maxf(0.0, r["outside"])), _text(maxf(0.0, -float(r["inside"])))])
+			ui.toast("Usual difference: %s. Largest: %s outside, %s inside." % [_length(r["usual"]), _length(maxf(0.0, r["outside"])), _length(maxf(0.0, -float(r["inside"])))])
 
 func _show_fit(r: Dictionary) -> void:
 	_fit = r
@@ -739,15 +740,15 @@ func prompt() -> String:
 	if state.get("busy", false):
 		return "%s: %d %%. Push B to stop." % [BUSY.get(state["command"], "Wait"), int(float(state["progress"]) * 100.0)]
 	if not _fit.is_empty():
-		var e := "Usual error %s mm." % _text(_fit["rms"])
+		var e := "Usual error %s." % _length(_fit["rms"])
 		match _fit["shape"]:
 			"plane":
 				var n: Vector3 = _fit["direction"]
 				return "Plane. Angle to horizontal: %s\u00b0. %s" % [_text(rad_to_deg(acos(clampf(absf(n.z), 0.0, 1.0)))), e]
 			"cylinder":
-				return "Cylinder. Diameter %s mm, length %s mm. %s" % [_text(_fit["radius"] * 2.0), _text(_fit["length"]), e]
+				return "Cylinder. Diameter %s, length %s. %s" % [_length(_fit["radius"] * 2.0), _length(_fit["length"]), e]
 			_:
-				return "Sphere. Diameter %s mm. %s" % [_text(_fit["radius"] * 2.0), e]
+				return "Sphere. Diameter %s. %s" % [_length(_fit["radius"] * 2.0), e]
 	match tool:
 		"scan_box":
 			return "Hold the trigger at one corner. Move to the opposite corner. Release."
@@ -761,8 +762,8 @@ func prompt() -> String:
 	if n > 0:
 		return "%s of %s points selected. A: %s." % [_many(n), _many(state["alive"]), "add" if remove else "remove"]
 	if state.get("compared", false):
-		var k := _text(state["range"])
-		return "Green: on the part. Pink: %s mm outside. Blue: %s mm inside. Largest: %s and %s mm." % [k, k, _text(maxf(0.0, _diff.get("outside", 0.0))), _text(maxf(0.0, -float(_diff.get("inside", 0.0))))]
+		var k := _length(state["range"])
+		return "Green: on the part. Pink: %s outside. Blue: %s inside. Largest: %s and %s." % [k, k, _length(maxf(0.0, _diff.get("outside", 0.0))), _length(maxf(0.0, -float(_diff.get("inside", 0.0))))]
 	return "Hold the trigger and move the sphere through bad points. Or select Clean."
 
 func suggestions() -> Array[String]:
@@ -785,10 +786,15 @@ func _stay() -> String:
 
 func _size() -> String:
 	var s := bounds().size
+	if U.inches:
+		return "%s x %s x %s" % [_length(s.x), _length(s.y), _length(s.z)]
 	var k := 0.001 if s[s.max_axis_index()] > 5000.0 else 1.0
 	return "%s x %s x %s %s" % [_text(s.x * k), _text(s.y * k), _text(s.z * k), "m" if k < 1.0 else "mm"]
 
 ## Three important digits are sufficient for a scan.
+static func _length(v: float) -> String:
+	return _text(v / U.INCH) + " in" if U.inches else _text(v) + " mm"
+
 static func _text(v: float) -> String:
 	return String.num(v, 0 if absf(v) >= 1000.0 else 1 if absf(v) >= 100.0 else 2 if absf(v) >= 1.0 else 4)
 

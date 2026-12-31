@@ -98,6 +98,26 @@ ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i) {
     } catch (const Standard_Failure&) { throw KernelError{"The app cannot measure this item"}; }
     return r;
 }
+bool axisOf(const TopoDS_Shape& s, const Item& i, gp_Ax1& axis) {
+    TopoDS_Shape q = sub(s, i);
+    try {
+        if (i.face) {
+            BRepAdaptor_Surface a(TopoDS::Face(q));
+            switch (a.GetType()) {
+                case GeomAbs_Cylinder: axis = a.Cylinder().Axis(); return true;
+                case GeomAbs_Cone: axis = a.Cone().Axis(); return true;
+                case GeomAbs_Torus: axis = a.Torus().Axis(); return true;
+                case GeomAbs_SurfaceOfRevolution: axis = a.AxeOfRevolution(); return true;
+                default: return false;
+            }
+        }
+        BRepAdaptor_Curve c(TopoDS::Edge(q));
+        if (c.GetType() == GeomAbs_Line) axis = c.Line().Position();
+        else if (c.GetType() == GeomAbs_Circle) axis = c.Circle().Axis();
+        else return false;
+        return true;
+    } catch (const Standard_Failure&) { return false; }
+}
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib) {
     TopoDS_Shape x = sub(a, ia), y = sub(b, ib); Between r;
     try {

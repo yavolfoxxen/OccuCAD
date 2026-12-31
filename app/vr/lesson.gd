@@ -158,7 +158,7 @@ func _finish(n: int) -> Array:
 func _plate_sketch() -> Array:
 	var sk: Object = ui.sketch
 	if ui.keypad.blocks():
-		return [3, "Type the %s of the plate, for example 40. Push OK." % ("height" if ui.keypad.title == "Height" else "width"), "trigger", []]
+		return [3, "Type the %s of the plate, for example %s. Push OK." % ["height" if ui.keypad.title == "Height" else "width", "2" if U.inches else "40"], "trigger", []]
 	if sk.view.closed and sk.placed.is_empty():
 		return _finish(4)
 	if not sk.view.lines.is_empty():
