@@ -32,7 +32,10 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 1. Run `EXTRA_TK=";TKDESTEP" scripts/build_occt.sh arm64`.
 2. Run `scripts/build_core.sh arm64`.
 3. Optional: run the ARM tests on a PC with `qemu-aarch64-static ../build/core-arm64/core_tests`.
-4. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.
+4. Set `ANDROID_NDK`. Then run `app/voice/build.sh arm64` for the voice library.
+5. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.
+
+The APK script also downloads the speech model. Before each release, change the version in `app/project.godot` and in `app/export_presets.cfg` (`version/code` and `version/name`).
 
 All versions must have the same key. The project owner keeps the key. It is not in this repository.
 
