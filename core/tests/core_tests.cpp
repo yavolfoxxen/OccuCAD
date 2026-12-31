@@ -15,6 +15,7 @@
 #include <TopoDS_Compound.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <TopExp.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 #include <TopExp_Explorer.hxx>
 #include "spline.h"
 #include <BRepBndLib.hxx>
@@ -604,6 +605,56 @@ static void newPlanes() {   // The middle plane, the plane on a round face, and 
         CHECK(s.exec({{"cmd", "sketch.set_plane"}, {"sketch", p}, {"across_sketch", g}, {"across", 1}})["error"] == "This plane is from a feature after the sketch. Move the sketch behind that feature in the history first");
         ok(s, {{"cmd", "sketch.open"}, {"sketch", p}}); ok(s, {{"cmd", "sketch.delete"}, {"ids", {l}}}); ok(s, {{"cmd", "sketch.close"}}); CHECK(error(s, g) == "The line of the sketch plane is lost"); ok(s, {{"cmd", "sketch.set_plane"}, {"sketch", g}, {"plane", "XY"}}); CHECK(error(s, g).empty());
     }
+}
+// The outlines of a gear at Z = 0, as short lines. A turn of the full picture prevents points that have exactly the same height.
+using Lines = std::vector<std::array<V2, 2>>;
+static Lines outlineAt0(const TopoDS_Shape& s) {
+    Lines o; TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m); auto T = [](const gp_Pnt& p) { return V2{p.X() * std::cos(0.1234) - p.Y() * std::sin(0.1234), p.X() * std::sin(0.1234) + p.Y() * std::cos(0.1234)}; };
+    for (int i = 1; i <= m.Extent(); ++i) {
+        BRepAdaptor_Curve c(TopoDS::Edge(m(i))); const double a = c.FirstParameter(), b = c.LastParameter(); if (std::fabs(c.Value(a).Z()) + std::fabs(c.Value((a + b) / 2).Z()) + std::fabs(c.Value(b).Z()) > 1e-6) continue;
+        for (int k = 0; k < 16; ++k) o.push_back({T(c.Value(a + (b - a) * k / 16)), T(c.Value(a + (b - a) * (k + 1) / 16))});
+    }
+    return o;
+}
+// How far the points of a go into b, in mm. Negative: the distance between them.
+static double deepest(const Lines& a, const Lines& b) {
+    double w = -1e9;
+    for (auto& s : a) {
+        const V2 p = s[0]; bool in = false; double d = 1e9;
+        for (auto& [u, v] : b) {
+            if ((u.y > p.y) != (v.y > p.y) && p.x < (v.x - u.x) * (p.y - u.y) / (v.y - u.y) + u.x) in = !in;
+            const double x = v.x - u.x, y = v.y - u.y, l = x * x + y * y, t = l > 0 ? std::clamp(((p.x - u.x) * x + (p.y - u.y) * y) / l, 0.0, 1.0) : 0; d = std::min(d, std::hypot(u.x + t * x - p.x, u.y + t * y - p.y));
+        }
+        w = std::max(w, in ? d : -d);
+    }
+    return w;
+}
+static void gears() {   // Gears turn together without an overlap (#248)
+    struct Pair { int a, b; double pressure; bool internal; double backlash; };
+    for (auto [a, b, pressure, internal, backlash] : {Pair{20, 40, 20, false, 0}, {6, 30, 20, false, 0}, {12, 17, 20, false, 0.2}, {10, 60, 14.5, false, 0}, {9, 20, 25, false, 0}, {17, 40, 20, true, 0}, {12, 24, 20, true, 0.2}, {20, 28, 20, true, 0}}) {
+        const double m = 2, away = m * (internal ? b - a : a + b) / 2;
+        for (int i = 0; i < 2; ++i) {
+            GearShape x; x.module = m; x.teeth = a; x.pressure = pressure; x.height = 1; x.backlash = backlash; GearShape y = x; y.teeth = b; y.internal = internal; const double turn = 360.0 / a * (i + 0.3) / 2;
+            y.angle = internal ? 180.0 / b + turn * a / b : 180 + 180.0 / b - turn * a / b;
+            auto first = [&](double extra) { x.angle = turn + extra; return outlineAt0(makeGear(gp_Ax3(gp_Pnt(internal ? away : 0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), x)); };
+            const Lines B = outlineAt0(makeGear(gp_Ax3(gp_Pnt(internal ? 0 : away, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), y)), A = first(0); const double deep = std::max(deepest(A, B), deepest(B, A));
+            // Without backlash, the teeth touch. A gear with an undercut can lose the contact for a short time. If each tooth is 0.2 mm thinner, there are 0.2 mm on each side of a tooth.
+            if (backlash == 0) CHECK(deep < 1.5e-3 && deep > (std::min(a, b) < 12 ? -0.02 : -1.5e-3)); else NEAR(-deep, 0.2 * std::cos(pressure * PI / 180), 2e-3);
+            for (double e : {-0.5, 0.5}) if (backlash == 0) { const Lines C = first(e); CHECK(std::max(deepest(C, B), deepest(B, C)) > 0.02); }
+        }
+    }
+    for (int n : {6, 11, 18, 100}) for (double p : {14.5, 20.0, 30.0}) for (bool in : {false, true}) {
+        GearShape g; g.teeth = n; g.pressure = p; g.internal = in; TopoDS_Shape s; try { s = makeGear(gp_Ax3(), g); } catch (const KernelError& e) { CHECK(in && (n < 12 || p > 25) && e.text.rfind("The teeth of this internal gear are too narrow", 0) == 0); continue; }
+        CHECK(BRepCheck_Analyzer(s).IsValid()); const double v = volume(s) / 5, r = n / 2.0; if (in) CHECK(v > PI * (std::pow(r + 3.75, 2) - std::pow(r + 1.25, 2)) && v < PI * (std::pow(r + 3.75, 2) - std::pow(r - 0.6, 2))); else CHECK(v > PI * std::pow(r - 1.25, 2) && v < PI * std::pow(r + 1, 2));
+    }
+    Session s; ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "12"}}); json c = {{"cmd", "feature.add"}, {"type", "gear"}, {"module", "1.5"}, {"teeth", "n"}, {"height", "6"}, {"bore", "5"}};
+    int f = ok(s, c)["feature"]; noErrors(s); auto one = [&](const char* k) { return s.state()["features"].back()[k].get<double>(); }; NEAR(one("pitch_diameter"), 18, 1e-9); NEAR(one("tip_diameter"), 21, 1e-9); NEAR(one("root_diameter"), 14.25, 1e-9); const double v = vol(s);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"bore", ""}}); NEAR(vol(s) - v, 6 * PI * 6.25, 1e-6); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"backlash", "0.2"}}); CHECK(vol(s) < v + 6 * PI * 6.25 - 10);
+    ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "24"}}); noErrors(s); NEAR(one("pitch_diameter"), 36, 1e-9); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"internal", true}, {"rim", "4"}}); noErrors(s); NEAR(one("root_diameter"), 39.75, 1e-9);
+    ok(s, {{"cmd", "save"}, {"path", "gear.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "gear.vrcad"}}); noErrors(z); NEAR(vol(z), vol(s), 1e-6); std::ifstream in("gear.vrcad"); CHECK(json::parse(in)["version"] == 7); }
+    auto bad = [&](const char* k, const char* x) { json q = c; q[k] = x; json r = s.exec(q); return r["ok"].get<bool>() ? std::string("ok") : r["error"].get<std::string>(); };
+    CHECK(bad("teeth", "12.5") == "The number of teeth must be a whole number"); CHECK(bad("teeth", "4") == "The number of teeth must be from 6 to 400"); CHECK(bad("module", "0") == "The module must be 0.05 mm or more"); CHECK(bad("pressure", "50") == "The pressure angle must be from 10 to 35 degrees");
+    CHECK(bad("backlash", "2") == "The backlash must be from zero to one module"); CHECK(bad("bore", "40") == "The hole is too large for this gear"); CHECK(bad("height", "") == "The value is missing: height");
 }
 static void pointPattern() {   // One copy at each point of a sketch (#243)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
@@ -2913,6 +2964,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"direct edits", directEdits},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
+        {"gears", gears},
         {"new planes", newPlanes},
         {"point pattern", pointPattern},
         {"internal line", internalLine},

@@ -90,7 +90,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
-| Solid | Box, Cylinder, Sphere, Cone, Ring |
+| Solid | Box, Cylinder, Sphere, Cone, Ring. In "Ring": Ring, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Weight, Support faces, Examine fit |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
@@ -113,6 +113,11 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Chamfer with two sizes, or with a size and an angle:** push the purple key "Type" on the number pad before you type the size. The pad then asks for the second value. The arrows on the model show the size on each face. In the table, "Change the two faces" exchanges them.
 - **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "All edges" selects all edges of the solid.
 - **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
+- **Gear:** set the position. Then type the module, the number of teeth and the thickness. The module sets the size of the teeth. Two gears turn together only if they have the same module and the same pressure angle.
+  - The table shows the pitch diameter. The distance between the centers of two gears is half of the sum of their pitch diameters.
+  - "Gap between the teeth" starts with 0.1 mm for a 3D print. "Diameter of the middle hole" makes a hole for the shaft.
+  - "Teeth on the inside" makes a ring with internal teeth.
+  - "Add a gear that fits" asks for the number of teeth of a second gear, and puts it at the correct distance with its teeth in the correct direction. A change of a variable changes the two gears. If you type a new number in one gear, change the other gear too.
 - **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
 - **Subtract:** the first solid stays. The app removes the second solid from it.

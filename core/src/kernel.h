@@ -138,6 +138,11 @@ EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
+// Gears (gear.cpp). Sizes in mm and degrees. backlash: how much thinner each tooth is. rim: the width of the ring outside an internal gear, or 0 for the default.
+struct GearShape { double module = 1; int teeth = 20; double pressure = 20, height = 5, backlash = 0, bore = 0, rim = 0, angle = 0; bool internal = false; };
+struct GearSize { double pitch = 0, tip = 0, root = 0; };             // Diameters
+GearSize gearSize(const GearShape& g);
+TopoDS_Shape makeGear(const gp_Ax3& ax, const GearShape& g);          // The middle of a tooth is on the X axis, or on "angle".
 // Sketch planes (planes.cpp)
 gp_Ax3 roundFrame(const TopoDS_Shape& s, int face, const Vec3* at);   // Of a cylinder or a cone: a point of the axis, the axis, and the direction for the angle 0. The height is that of "at", or the middle.
 double angleOn(const gp_Ax3& frame, Vec3 at);                         // The angle of a point around this axis, in degrees

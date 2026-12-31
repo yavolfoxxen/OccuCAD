@@ -226,6 +226,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `sphere` | `radius`, `at` |
 | `cone` | `plane`, `radius`, `radius2`, `height`, `at`, `down` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
+| `gear` | `plane`, `at`, `down`, `module`, `teeth`, `height`, and optionally `pressure`, `backlash`, `angle`, `internal`, `bore`, `rim`. See "Gears". |
 | `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet` | `body`, `edges` (Array of edge numbers), `radius` |
@@ -253,6 +254,17 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 
 **The look and the print side of a solid.** The core only stores `material` and `density`. The weight in grams is `volume * density / 1000`. `solid.set` and `solid.show` do not change the shape. The core does not hide a solid: the interface reads `hidden` from the state. A hidden solid stays in all exports. The files 3MF, GLB and STEP contain the names and the colors. The file OBJ contains the names.
 `print_face` is the face that goes on the printer. The core keeps the face when a size changes or the solid moves. The files STL, 3MF and OBJ then have this face at Z = 0, and the face points down. The model does not move. If the export contains two solids or more, they are in a line with 5 mm between them. If the face is gone, `print_face` is 0 in the state, and these exports give an error.
+
+**Gears.** `gear` makes a solid with straight teeth. All values except `internal` are `expr` texts.
+
+- `module` (mm) and `teeth` (6 to 400) give the pitch diameter: `module` x `teeth`. Two gears turn together if they have the same `module` and `pressure`. The distance between their centers is half of the sum of the two pitch diameters. For an internal gear, it is half of the difference.
+- `pressure` (degrees, default 20, 10 to 35) is the pressure angle.
+- `backlash` (mm, default 0) makes each tooth thinner at the pitch circle. A printed gear needs some, for example 0.1 to 0.2 mm.
+- `internal` (true): the teeth are inside a ring. `rim` (mm) is the width of the ring outside the teeth. The default is 2.5 modules. The gear inside must have at least 8 teeth less than the ring.
+- `bore` (mm): the diameter of a hole in the middle of an external gear.
+- `angle` (degrees): the direction of the middle of a tooth, from the X axis.
+
+An empty text removes an optional value. In the state, `pitch_diameter`, `tip_diameter` and `root_diameter` (mm) show the result. If the first gear has a tooth at the angle 0, a second gear on the X axis fits with `angle` = 180 + 180 / `teeth`. An internal gear around the first one fits with 180 / `teeth`.
 
 **One copy at each point.** `point_pattern` uses the same points as `hole`: points, model points and the centers of circles, but not guide points. The first shape is at the point `base`, and each other point gets a copy. The copies do not turn. Without `base`, the core selects the first point and keeps its id. If a later change deletes this point, the feature shows "The point of the first shape is lost", and the copies do not move without a message. `feature.edit` with `base` corrects it. Two points at one position give one copy. The sketch must have 2 to 500 points.
 
