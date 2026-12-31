@@ -52,7 +52,7 @@ Dictionary VrCad::exec(const Dictionary& cmd) {
     json c = toJson(cmd), r = session_->exec(c);
     if (r["ok"].get<bool>()) {
         std::string n = c.value("cmd", "");
-        if (n != "eval" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n.rfind("group", 0) != 0) dirty_ = stale_ = true;
+        if (n != "eval" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n != "group.begin" && n != "group.end") dirty_ = stale_ = true;
     }
     return toVariant(r);
 }
