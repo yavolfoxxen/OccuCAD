@@ -1,6 +1,6 @@
 # Design
 
-This document tells how OccuCAD works, and why. `INTERFACE.md` has the commands.
+This document tells how OccuCAD works, and why. `INTERFACE.md` has the commands. `FILE_FORMAT.md` has the format of the saved files.
 
 ## Parts
 
@@ -53,11 +53,14 @@ A tangent line that ends on a curve uses the angle at the common point. The usua
 
 ## Protection from data loss
 
-- `main.gd` saves the document after each calculation. It saves with a temporary file and then renames it.
+- `main.gd` saves the document 2 seconds after the last calculation, and also when the headset stops the app. It saves with a temporary file and then renames it.
 - If a restored document stops the app, the app does not load it again. The file stays as `autosave.vrcad.stopped`.
+- If the app cannot read the document, the file stays as `autosave.vrcad.damaged`.
 
 ## Known limits
 
 - No test in a headset is complete.
 - A spline has no tangent constraint.
 - Trim cannot use a spline.
+- The core has functions that the interface does not have: cone, torus, a sketch plane at a distance, and patterns of one feature.
+- The history panel changes only the first size of a feature.

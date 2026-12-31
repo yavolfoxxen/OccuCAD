@@ -26,6 +26,8 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 2. Run `scripts/build_core.sh host`. It also runs the core tests.
 3. Run `godot --headless --path app -s tests/cad_node_test.gd`.
 4. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.
+5. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
+6. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
 
 ## Build for the headset
 
@@ -35,7 +37,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 4. Set `ANDROID_NDK`. Then run `app/voice/build.sh arm64` for the voice library.
 5. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.
 
-The APK script also downloads the speech model. Before each release, change the version in `app/project.godot` and in `app/export_presets.cfg` (`version/code` and `version/name`).
+The APK script also downloads the speech model. Before each release, change the version in `app/project.godot` and in `app/export_presets.cfg` (`version/code` and `version/name`). Also change it in `README.md`, `CHANGELOG.md` and `docs/USER_GUIDE.md`. The script `scripts/check_docs.py` examines this.
 
 All versions must have the same key. The project owner keeps the key. It is not in this repository.
 
@@ -49,3 +51,5 @@ If Maven Central refuses the downloads (error 429), copy `scripts/gradle/mirror.
 4. Open the app library in the headset. Select "Unknown sources", then OccuCAD.
 
 To get the messages of the app, run `adb logcat -s godot`.
+
+To get the parts from the headset, run `adb pull /sdcard/Android/data/io.github.occucad/files/parts`. Do this before you remove the app, because the headset then also removes the parts.

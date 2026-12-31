@@ -10,7 +10,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Control | Function |
 |---|---|
 | Trigger | Set a point. Select. Push a key on a panel. |
-| A, hold | Snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, grid. |
+| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, grid. |
+| A, push | In the part: continue to the next step, for example after the selection of edges. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
 | B, hold | Open the wheel. Move the hand to an item. Release B. |
 | Thumbstick, push in | Type the size of the shape. Complete a spline. |
@@ -36,8 +37,9 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
 - **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
-- **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
+- **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the first four variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
+- **Files.** The Files panel saves `.vrcad`, `.stl` and `.step` files in `files_dir`. `main.gd` sets this folder on the headset.
 - **Voice.** A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`.
 
 ## Files
@@ -72,5 +74,7 @@ The second command also saves pictures. The program gives exit code 1 if a check
 
 ## Limits
 
+- The history panel changes only the first size of a feature. For example, it changes X of a box, but not Y or Z.
+- The core can make a cone, a torus, a sketch plane at a distance, and patterns of one feature. The wheels do not have these tools.
 - No person has tested the interface in a headset. The distances, text sizes and filter values are estimates.
 - All icons and code in this folder are original work.
