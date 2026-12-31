@@ -70,6 +70,7 @@ func run() -> void:
 	await _close()
 	await _position()
 	await _area()
+	await _stopped()
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	print("scan_editor_test: %d checks, %d failures" % [count, fails])
@@ -411,6 +412,53 @@ func _area() -> void:
 	check(scan.link().get("file", "") == "field_clean.ply", "link: %s" % scan.link())
 	scan.action("scan_close")
 	check(not scan.active, "close the area")
+
+## The headset stops the app: a scan that is too large, and changes that the user did not save.
+func _stopped() -> void:
+	var path := dir.path_join("block.xyz")
+	var f := FileAccess.open(Scan.MARK, FileAccess.WRITE)
+	f.store_string(path)
+	f.close()
+	scan.saved = ""
+	scan.attach(path, {})
+	check(not scan.state.get("busy", false) and not scan.shown and ui._toast.contains("stopped the app"), "a scan that stopped the app does not open again: " + ui._toast)
+	check(scan.open(path), "the user can try again")
+	check(FileAccess.get_file_as_string(Scan.MARK) == path, "the mark exists during the load")
+	await finish()
+	check(not FileAccess.file_exists(Scan.MARK), "no mark after the load")
+	scan.keep_copy()
+	check(not scan.state.get("busy", false), "no copy without changes")
+	scan._exec({"cmd": "select.half", "point": scan.bounds().get_center(), "normal": Vector3.RIGHT})
+	scan.action("scan_delete")
+	var n: int = scan.state["alive"]
+	scan.keep_copy()
+	await finish()
+	var copy := dir.path_join("block_unsaved.ply")
+	check(FileAccess.file_exists(copy) and not scan._saved and scan.saved == "", "a copy of the changes")
+	scan.keep_copy()
+	check(not scan.state.get("busy", false), "one copy is sufficient")
+	# The next start: the user opens the original file, and then the copy.
+	scan._saved = true
+	scan._copy = ""
+	scan.open(path)
+	await finish()
+	check(ui._toast.contains("block_unsaved.ply"), "the app tells the user about the copy: " + ui._toast)
+	scan.open(copy)
+	await finish()
+	check(scan.state["alive"] == n and FileAccess.file_exists(copy), "the copy has the changes")
+	check(scan._free_name().get_file().begins_with("block_clean"), "name: " + scan._free_name())
+	# After a save, the copy is not necessary.
+	scan.open(path)
+	await finish()
+	scan.action("scan_invert")
+	scan._exec({"cmd": "select.half", "point": scan.bounds().get_center(), "normal": Vector3.RIGHT, "mode": "replace"})
+	scan.action("scan_delete")
+	scan.keep_copy()
+	await finish()
+	scan.action("scan_save")
+	await finish()
+	check(not FileAccess.file_exists(copy) and scan._saved, "the save removes the copy")
+	scan.action("scan_close")
 
 func _close() -> void:
 	scan.action("scan_close")

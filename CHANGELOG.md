@@ -4,6 +4,10 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: a damaged `.laz`, `.pcd` or `.abc` file gives an error. Before, some damaged files stopped the app.
+- Correction: if a scan stops the app, the app does not open this scan again automatically at the next start. You can open it from the Files panel.
+- When you take the headset off, the app writes the scan changes that you did not save to a file with `_unsaved` in its name.
+- "Smooth" is up to two times quicker.
 - "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.

@@ -285,7 +285,7 @@ void readPcd(In& in, Sink& s, LoadInfo& info) {
     size_t column[4] = {}, col = 0;
     for (size_t i = 0; i < f.size(); ++i) {
         const Type t = f[i].type;
-        if ((t.size != 1 && t.size != 2 && t.size != 4 && t.size != 8) || (t.kind == 'f' && t.size < 4) || (t.kind != 'f' && t.kind != 'i' && t.kind != 'u') || f[i].n > 100000) throw Error("The header of the PCD file is damaged.");
+        if ((t.size != 1 && t.size != 2 && t.size != 4 && t.size != 8) || (t.kind == 'f' && t.size < 4) || (t.kind != 'f' && t.kind != 'i' && t.kind != 'u') || f[i].n < 1 || f[i].n > 100000) throw Error("The header of the PCD file is damaged.");
         f[i].offset = size;
         size += size_t(t.size) * f[i].n;
         const char* names[4] = {"x", "y", "z", "rgb"};
@@ -590,7 +590,7 @@ LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
     size_t n = 0;                       // Remove the points without a position.
     for (size_t k = 0; k < s.pos.size(); ++k) {
         const V3 p = s.pos[k];
-        if (!std::isfinite(p.x + p.y + p.z)) continue;
+        if (!(std::fabs(p.x) < 1e12f && std::fabs(p.y) < 1e12f && std::fabs(p.z) < 1e12f)) continue;   // Also for numbers that are too large
         s.pos[n] = p;
         if (!s.rgb.empty()) s.rgb[n] = s.rgb[k];
         if (!s.cls.empty()) s.cls[n] = s.cls[k];
