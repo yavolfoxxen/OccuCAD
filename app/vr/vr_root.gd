@@ -23,6 +23,8 @@ const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
+const FrameTimes := preload("frame_times.gd")
+const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
@@ -84,6 +86,7 @@ var lesson := Lesson.new()
 var room := Room.new()
 var hand_panel := HandPanel.new()
 var hand_labels := HandLabels.new()
+var frame_times := FrameTimes.new()
 var scan := ScanEditor.new()     # The scan mode. It is active while a point cloud is open.
 var cube := ViewCube.new()
 var active := 0            # Sketch that is open, or 0.
@@ -120,6 +123,8 @@ var _talk := false         # The user holds the voice trigger.
 var _level := 0.0
 var _bar: MeshInstance3D
 var _placed := false
+var _warm: Node3D          # Refer to Shaders.warm()
+var _warm_n := 3           # Frames with these materials
 var _shown := 0            # Feature in the table of sizes.
 var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
@@ -156,6 +161,8 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 		if c.get_value("hand", "left", false):
 			_swap()
 		hand_labels.on = c.get_value("hand", "labels", true)
+		frame_times.on = c.get_value("hand", "frame_times", false)
+		help.times = frame_times.on
 		if first:
 			_open_help.call_deferred()
 
@@ -212,6 +219,11 @@ func _build() -> void:
 	hand_labels.ui = self
 	scan.ui = self
 	hand_labels.setup()
+	frame_times.ui = self
+	frame_times.setup()
+	_warm = Shaders.warm()
+	_warm.position = Vector3(0, 0, -0.5)
+	_cam.add_child(_warm)
 	_bar = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 0.008)
@@ -789,6 +801,11 @@ func _on_help(id: String) -> void:
 			help.labels = hand_labels.on
 			_save_settings()
 			help.show_page()
+		"times":
+			frame_times.on = not frame_times.on
+			help.times = frame_times.on
+			_save_settings()
+			help.show_page()
 		"units":
 			if keypad.visible:   # The open pad shows the last unit.
 				keypad.cancel()
@@ -819,6 +836,7 @@ func _save_settings() -> void:
 	var c := ConfigFile.new()
 	c.set_value("hand", "left", main == left)
 	c.set_value("hand", "labels", hand_labels.on)
+	c.set_value("hand", "frame_times", frame_times.on)
 	c.set_value("units", "inches", U.inches)
 	c.save(SETTINGS)
 
@@ -1971,7 +1989,12 @@ func _process(dt: float) -> void:
 			_place_panel(help, 0.6, 0.0, -0.08)
 		if table.visible:
 			_place_panel(table, 0.58, 0.0, -0.1)
+	if _placed and _warm_n > 0:
+		_warm_n -= 1
+		_warm.visible = _warm_n > 0
+	var t := Time.get_ticks_usec()
 	frame(dt)
+	frame_times.update(dt, (Time.get_ticks_usec() - t) / 1000.0)
 
 func _read_controllers(dt: float) -> void:
 	head = _cam.global_transform
@@ -2199,7 +2222,9 @@ func _show_prompt(dt: float) -> void:
 		"no_undo": not (scan.can_undo if scan.active else state.get("can_undo", false)), "no_redo": not (scan.can_redo if scan.active else state.get("can_redo", false))}
 	if int(state.get("marker", 0)) != 0 and active == 0 and not scan.active:
 		flags["note"] = "Later features are hidden. Open the history to show them."
-	var wrong: int = state.get("features", []).filter(func(f: Dictionary) -> bool: return str(f.get("error", "")) != "").size()
+	var wrong := 0
+	for f: Dictionary in state.get("features", []):
+		wrong += int(f.get("error", "") != "")
 	if scan.active:   # These commands are for the part.
 		for id: String in ["auto_snap", "solid_snap", "history", "magnifier"]:
 			flags["no_" + id] = true

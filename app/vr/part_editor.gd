@@ -93,6 +93,11 @@ var _size := 5.0             # Diameter of the hole, for the preview.
 var _screw := {}             # Sizes of the selected screw, or {}.
 var _spots := {}             # The last flat face below the pointer, and its centres, for a position.
 var _axes := {}              # [solid, "edge" or "face", number] -> true if a pattern can use it as an axis. Empty after a change.
+var _edges := MeshInstance3D.new()   # The edges of all solids that the user can see.
+var _last := 0                       # Result of last_feature() for the state `_last_of`.
+var _last_of := {}
+var _edges_of: Array = []            # The numbers of these solids.
+var _ghost_of: Array = []            # The solid of `_ghost` and its mesh.
 var _ghost := MeshInstance3D.new()   # The lines of the solid at its new position.
 var _flat := {}              # The last flat face below the pointer, with the points that a hole can use.
 var marked := 0              # Feature that the pointer shows in the history, or 0.
@@ -135,9 +140,11 @@ func setup() -> void:
 	_ghost.material_override.albedo_color = U.C_ACCENT
 	_ghost.visible = false
 	ui.model.add_child(_ghost)
+	ui.model.add_child(_edges)
 	_edge_mat = StandardMaterial3D.new()
 	_edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_edge_mat.albedo_color = EDGE_COLOR
+	_edges.material_override = _edge_mat
 
 # --- Model display ---
 
@@ -151,11 +158,8 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 			cancel()   # The point, the face or the edge that the user selected is possibly different.
 		if not bodies.has(id):
 			var n := MeshInstance3D.new()
-			var e := MeshInstance3D.new()
-			e.material_override = _other[1] if _other[1] != null else _edge_mat
-			n.add_child(e)
 			ui.model.add_child(n)
-			bodies[id] = {"node": n, "edges": e}
+			bodies[id] = {"node": n}
 			_paint(id)
 		elif changed is Array and not changed.has(id):
 			continue
@@ -163,7 +167,6 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		var m: ArrayMesh = ui.cad.body_mesh(id)
 		d["mesh"] = m
 		d["node"].mesh = m
-		d["edges"].mesh = ui.cad.body_edges(id)
 		d["full"] = m != null and m.get_surface_count() > 0
 		d["solid"] = d["full"] and not is_hidden(id)   # The core finds the triangle below the pointer (pick_ray).
 		d.erase("flat")
@@ -190,6 +193,15 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		picks.clear()
 	_deep = {}
 	handle.refresh()
+	_edges_of = [0]   # Always make the edges again.
+	_join_edges()
+
+## One mesh has the edges of all solids that the user can see. Thus they need one draw call, not one for each solid.
+func _join_edges() -> void:
+	var all := bodies.keys().filter(func(id: int) -> bool: return bodies[id]["solid"])
+	if all != _edges_of:
+		_edges_of = all
+		_edges.mesh = ui.cad.bodies_edges(PackedInt32Array(all))
 
 ## True if the command in work uses a point, a face or an edge of this solid.
 func _points_to(id: int) -> bool:
@@ -212,7 +224,11 @@ func color_of(id: int) -> Color:
 	return Color.from_string(str(look(id).get("color", "")), SOLID_COLOR)
 
 func hidden_solids() -> int:
-	return bodies.keys().filter(is_hidden).size()
+	var n := 0
+	var all: Dictionary = ui.state.get("solids", {})
+	for k: String in all:   # Only solids with a name, a color or "hidden" are in this list.
+		n += int(all[k].get("hidden", false) and bodies.has(int(k)))
+	return n
 
 func _paint(id: int) -> void:
 	var c := color_of(id)
@@ -239,19 +255,20 @@ func use_materials(solid: Variant, edge: Material, face: Material) -> void:
 	_face_node.material_override = face if face != null else _face_mat
 	for id: int in bodies:
 		_paint(id)
-		bodies[id]["edges"].material_override = edge if edge != null else _edge_mat
+	_edges.material_override = edge if edge != null else _edge_mat
 
 func is_solid(n: Node) -> bool:
 	return bodies.values().any(func(b: Dictionary) -> bool: return b["node"] == n)
 
 func is_edges(n: Node) -> bool:
-	return bodies.values().any(func(b: Dictionary) -> bool: return b["edges"] == n)
+	return n == _edges
 
 func load_state(st: Dictionary) -> void:
 	handle.refresh()
 	for id: int in bodies:
 		_paint(id)
 		bodies[id]["solid"] = bodies[id].get("full", false) and not is_hidden(id)
+	_join_edges()
 	if not bodies.is_empty():   # The user cannot see an element of a hidden solid.
 		sel = sel.filter(func(s: Dictionary) -> bool: return not is_hidden(int(s.get("body", 0))))
 		if data.has("from") and is_hidden(int(data["body"])):
@@ -295,8 +312,10 @@ func load_state(st: Dictionary) -> void:
 
 ## active: the open sketch, 0 for the part, or -1 to hide the full part.
 func show_mode(active: int) -> void:
+	var looks: Dictionary = ui.state.get("solids", {})
 	for id: int in bodies:
-		bodies[id]["node"].visible = active != -1 and not is_hidden(id)
+		bodies[id]["node"].visible = active != -1 and (looks.is_empty() or not is_hidden(id))
+	_edges.visible = active != -1
 	for id: int in sketches:
 		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
 	var clear: bool = active != 0 or ui.scan.colored()   # The points in the solid must be visible.
@@ -631,12 +650,16 @@ func is_free() -> bool:
 
 ## The last feature that the model shows, or 0.
 func last_feature() -> int:
+	if is_same(ui.state, _last_of):   # Many functions ask for it in each frame. The core gives the same state until a change.
+		return _last
 	var out := 0
 	for f: Dictionary in ui.state.get("features", []):
 		if not f.get("suppressed", false):
 			out = int(f["id"])
 		if int(f["id"]) == int(ui.state.get("marker", 0)):
 			break
+	_last_of = ui.state
+	_last = out
 	return out
 
 ## The feature for "Edit sizes": the feature of the selection. Without a selection, the last feature.
@@ -1992,13 +2015,16 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	var w := 0.0011 if ui.magnifier.on else 0.0022   # The magnifier makes the lines wider.
 	var w_ := want()
 	var act: int = int(data.get("sketch", 0))
+	var again := false
 	for id: int in sketches:
 		var v: SketchView = sketches[id]
 		if not v.visible:
 			continue
 		var on: bool = id == act or id == _selected_sketch() or (hover != null and hover["kind"] == "sketch" and hover["id"] == id and not hover.has("open"))
 		var lw := eye.distance_to(v.transform.origin) * w
-		if absf(lw / maxf(v.get_meta("w", 0.0), 1e-9) - 1.0) > 0.15:
+		var old: float = v.get_meta("w", 0.0)
+		if ui.view.other_width(old, lw) and (old == 0.0 or not again):   # New lines for one sketch in each frame.
+			again = true
 			v.set_meta("w", lw)
 			v.rebuild(lw, [], true)
 			v.show_grid(Vector2.ZERO, 1.0, lw, false)
@@ -2111,7 +2137,10 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			info = (info + "\n" if info != "" else "") + "%s, %s, %s" % [U.length(by.x), U.length(by.y), U.length(by.z)]
 	_ghost.visible = w_ == "to" and hover != null and bodies.has(int(data["body"]))
 	if _ghost.visible:
-		_ghost.mesh = bodies[int(data["body"])]["edges"].mesh
+		var of := [int(data["body"]), bodies[int(data["body"])]["mesh"]]
+		if of != _ghost_of:
+			_ghost_of = of
+			_ghost.mesh = ui.cad.body_edges(of[0])
 		_ghost.position = hover["p"] - data["from"]
 	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
 		if s["kind"] == "edge":
