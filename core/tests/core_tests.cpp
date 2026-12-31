@@ -19,6 +19,71 @@ static int faceAt(Session& s, int body, Vec3 n, double h) {
     for (int i = 1; i < 200; ++i) { try { FaceInfo f = faceInfo(b.shape, i); if (f.planar && std::fabs(f.normal.x * n.x + f.normal.y * n.y + f.normal.z * n.z - 1) < 1e-6 && std::fabs(f.origin.x * n.x + f.origin.y * n.y + f.origin.z * n.z - h) < 1e-6) return i; } catch (KernelError&) { break; } }
     return 0;
 }
+
+static void screwHoles() {   // #13: hole diameters from a table of screw sizes.
+    auto plate = [](Session& s) {
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}})["feature"];
+        int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "10"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 0}}}});
+        ok(s, {{"cmd", "sketch.close"}});
+        return std::pair<int, int>{b, k};
+    };
+    auto cut = [](double d, double depth) { return PI * d * d / 4 * depth; };
+    // Table lookup.
+    {
+        Session s;
+        auto t = ok(s, {{"cmd", "screw_sizes"}});
+        CHECK(t["sizes"].is_array() && t["sizes"].size() == 8);
+        bool m3 = false;
+        for (auto& q : t["sizes"]) if (q["size"] == "M3") {
+            m3 = true;
+            NEAR(q["fine"], 3.2, 1e-9); NEAR(q["normal"], 3.4, 1e-9); NEAR(q["coarse"], 3.6, 1e-9); NEAR(q["tap"], 2.5, 1e-9);
+            NEAR(q["counterbore"], 6.5, 1e-9); NEAR(q["counterbore_depth"], 3.4, 1e-9);
+            NEAR(q["countersink"], 6.5, 1e-9); NEAR(q["countersink_depth"], 1.55, 1e-9);
+        }
+        CHECK(m3);
+    }
+    // Clearance normal, fine, coarse, and thread.
+    {
+        Session s; auto [b, k] = plate(s);
+        int h = ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"screw", "M3"}, {"through", true}})["feature"];
+        noErrors(s); NEAR(vol(s, b), 16000 - cut(3.4, 10), 0.05);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"clearance", "fine"}}); noErrors(s); NEAR(vol(s, b), 16000 - cut(3.2, 10), 0.05);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"clearance", "coarse"}}); noErrors(s); NEAR(vol(s, b), 16000 - cut(3.6, 10), 0.05);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"fit", "thread"}}); noErrors(s); NEAR(vol(s, b), 16000 - cut(2.5, 10), 0.05);
+        // Parametric change of the screw size.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"screw", "M6"}, {"fit", "clearance"}, {"clearance", "normal"}}); noErrors(s); NEAR(vol(s, b), 16000 - cut(6.6, 10), 0.08);
+        ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s, b), 16000 - cut(2.5, 10), 0.05);
+        ok(s, {{"cmd", "redo"}}); noErrors(s); NEAR(vol(s, b), 16000 - cut(6.6, 10), 0.08);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/screw_hole.vrcad"}});
+        { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/screw_hole.vrcad"}}); noErrors(z); NEAR(vol(z, b), 16000 - cut(6.6, 10), 0.08); }
+    }
+    // Counterbore and countersink from the table.
+    {
+        Session s; auto [b, k] = plate(s);
+        ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"screw", "m3"}, {"head", "counterbore"}, {"through", true}});
+        noErrors(s);
+        double extra = cut(6.5, 3.4) - cut(3.4, 3.4);
+        NEAR(vol(s, b), 16000 - cut(3.4, 10) - extra, 0.08);
+    }
+    {
+        Session s; auto [b, k] = plate(s);
+        ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"screw", "M3"}, {"head", "countersink"}, {"through", true}});
+        noErrors(s);
+        double R = 6.5 / 2, r = 3.4 / 2, hh = 1.55;
+        double cone = PI * hh / 3 * (R * R + R * r + r * r);
+        double extra = cone - PI * r * r * hh;
+        NEAR(vol(s, b), 16000 - cut(3.4, 10) - extra, 0.08);
+    }
+    // Unknown size is an error, and the part does not change.
+    {
+        Session s; auto [b, k] = plate(s);
+        std::string e = err(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"screw", "M7"}, {"through", true}});
+        CHECK(e.find("Unknown screw size") != std::string::npos);
+        noErrors(s); NEAR(vol(s, b), 16000, 1e-6);
+        err(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"screw", "M3"}, {"fit", "clearance"}, {"clearance", "wide"}, {"through", true}});
+    }
+}
 static void expressions() {
     std::map<std::string, double> v{{"w", 10}}, o; double x; std::string e;
     CHECK(evalExpr("w/2 + 3 mm", v, x, e)); NEAR(x, 8, 1e-12);
@@ -296,7 +361,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"screw holes", screwHoles}, {"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

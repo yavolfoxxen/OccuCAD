@@ -82,6 +82,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
+| `screw_sizes` | | Read only. `sizes`: the screw table. Each item has `size`, `fine`, `normal`, `coarse`, `tap`, `counterbore`, `counterbore_depth`, `countersink` and `countersink_depth`, in millimetres. |
 | `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
 
@@ -146,7 +147,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 |---|---|
 | `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see below). |
 | `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed` |
-| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. One hole at each point or circle center of the sketch. The core ignores construction circles. |
+| `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. One hole at each point or circle center of the sketch. The core ignores construction circles. As an alternative to `diameter`: `screw` (M2, M2.5, M3, M4, M5, M6, M8 or M10), `fit` (`clearance` or `thread`), `clearance` (`fine`, `normal` or `coarse`), and `head` (`none`, `counterbore` or `countersink`). The diameters then come from the screw table, and they change when the screw size changes. A thread hole is the tap drill of the metric coarse thread. |
 | `sweep` | `sketch`, `path` (a second sketch) |
 | `loft` | `sketch`, `sketch2` |
 | `box` | `plane`, `x`, `y`, `z`, `at` |
@@ -209,3 +210,11 @@ Voice: `app/voice/voice_input.tscn`, root script with:
 `app/voice/README.md` has the other functions, for example `set_variables` and `set_commands`.
 
 If the voice module needs a native library, supply the arm64 `.so` files, the `.gdextension` file, the source code and the license.
+
+### Sources of the screw table
+
+- Clearance holes, fine, medium and coarse: ISO 273, as tabulated at https://rapidmanufacturing.com.au/tools/metric-tap-drill-chart
+- Tap drill of an ISO metric coarse thread: major diameter minus the pitch, same page. The hole is the tap drill. It is not a modelled thread.
+- Counterbore diameter: DIN 974-1:2008-02, Tabelle 1, Reihe 1, for ISO 4762 socket head cap screws.
+- Counterbore depth: DIN 974-1 recommends the maximum head height plus the allowance of Tabelle 2. The ISO 4762 maximum head height equals the nominal diameter (https://www.roymech.co.uk/Useful_Tables/Screws/cap_screws.htm). The allowance is 0.4 mm for 1.4 < d <= 6, and 0.6 mm for 6 < d <= 20.
+- Countersink diameter and depth: ISO 15065:2005, Table 1, for countersunk heads in accordance with ISO 7721, which includes ISO 10642. The diameter is Dc max, and the depth is t.
