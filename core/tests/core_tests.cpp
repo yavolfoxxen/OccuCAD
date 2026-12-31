@@ -892,6 +892,18 @@ static void faceDxf() {   // The file of a face, read again as a sketch, gives t
     }
     CHECK(tested >= 6); CHECK(!s.exec({{"cmd", "export"}, {"path", "/tmp/face.dxf"}, {"body", 9}, {"face", 1}})["ok"].get<bool>());
 }
+static void touchingMesh() {   // Two boxes that touch only along one edge, and a ring that touches itself. Each file format must read them again.
+    for (const char* f : {"stl", "3mf", "obj", "ply"}) for (bool ring : {false, true}) {
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}})["feature"]; auto more = [&](double x, double y, const char* w) { ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"at", {x, y, 0}}, {"x", w}, {"y", "10"}, {"z", "10"}, {"op", "add"}, {"body", a}}); };
+        if (ring) { more(-10, 0, "10"); more(-20, 0, "10"); more(-20, 10, "10"); more(-20, 20, "40"); more(10, 10, "10"); } else more(10, 10, "10");
+        noErrors(s); const double v = vol(s, a); CHECK(about(v, ring ? 9000 : 2000)); const std::string file = std::string("/tmp/touch.") + f;
+        ok(s, {{"cmd", "export"}, {"path", file}}); Session q; ok(q, {{"cmd", "import"}, {"path", file}}); noErrors(q); CHECK(about(vol(q), v)); for (auto& [id, b] : q.wait()->bodies) CHECK(BRepCheck_Analyzer(b.shape).IsValid());
+    }
+    // A box from a different program: a point on the edge between the top and the front, and a triangle without an area.
+    std::ofstream("/tmp/thin.obj") << "v 0 0 0\nv 10 0 0\nv 10 10 0\nv 0 10 0\nv 0 0 10\nv 10 0 10\nv 10 10 10\nv 0 10 10\nv 4 0 10\n"
+        "f 1 3 2\nf 1 4 3\nf 5 9 8\nf 9 6 7\nf 9 7 8\nf 1 2 6\nf 1 6 5\nf 5 6 9\nf 2 3 7\nf 2 7 6\nf 3 4 8\nf 3 8 7\nf 4 1 5\nf 4 5 8\n";
+    Session q; ok(q, {{"cmd", "import"}, {"path", "/tmp/thin.obj"}}); noErrors(q); CHECK(about(vol(q), 1000)); CHECK(ok(q, {{"cmd", "part_info"}})["solids"] == 1); for (auto& [id, b] : q.wait()->bodies) CHECK(BRepCheck_Analyzer(b.shape).IsValid());
+}
 static void solidLooks() {
     Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "5"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "h"}})["feature"];
     const int b = ok(s, {{"cmd", "feature.add"}, {"type", "copy"}, {"body", a}, {"dx", "50"}, {"ry", "90"}})["feature"]; noErrors(s); CHECK(s.wait()->bodies.size() == 2 && about(vol(s, b), 1000));
@@ -2071,7 +2083,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"solid looks", solidLooks},
+        {"solid looks", solidLooks}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
