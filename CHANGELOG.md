@@ -31,7 +31,7 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: Text. A pad makes solid letters, and a pocket engraves them. You can type or say the words, set the height, and change the words later. It is on the wheel in "Curve".
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
-- "Sketch on plane" makes a sketch on a flat area of a scan. The sketch shows the points of the scan near it, and lines snap to them. The scan can stay visible together with the part.
+- "Sketch on plane" makes a sketch on a flat area of a scan. The sketch shows the points of the scan near it, and lines snap to them. The scan can stay visible together with the part, and the part file keeps the name of the scan.
 - Scans: open a point cloud from the Files panel, clean it, measure it and save it. You can rename and delete scan files in the panel. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
 - Thread: select a cylinder or a round hole. The app proposes the standard pitch. It is on the wheel in "Edges".
 - Helix: makes a spring from a closed sketch. It is on the wheel in "Add".

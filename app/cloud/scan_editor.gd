@@ -63,6 +63,7 @@ var reach := 0.12
 var node: Node3D               # VrCloud
 var state := {}
 var file := ""
+var saved := ""                # The file that contains exactly these points, or "" if there are changes.
 var can_undo := false
 var shown := false             # The scan stays visible with the part.
 var near := PackedVector2Array()   # Points near the plane of the open sketch, on that plane. The sequence follows x.
@@ -80,6 +81,8 @@ var _fit := {}
 var _slice: MeshInstance3D     # The points in `near`
 var _slice_for: Variant = null # Plane of `near`, or null
 var _saved := true
+var _save_to := ""             # File of the save that operates now
+var _quiet := false            # The part opens its scan. The scan mode does not start.
 var _sure := false             # The user pushed "Close scan" one time.
 
 static func available() -> bool:
@@ -129,7 +132,9 @@ func open(path: String) -> bool:
 	if not _exec({"cmd": "load", "path": path}).get("ok", false):
 		return false
 	_sure = false
+	_quiet = false
 	file = path
+	saved = ""
 	shown = false
 	resume()
 	return true
@@ -140,6 +145,41 @@ func resume() -> void:
 	node.visible = true
 	_forget()
 	_reset()
+
+## Opens the scan of a part, without the scan mode. from has the fields of link().
+func attach(path: String, from: Dictionary) -> void:
+	setup()
+	if node == null:
+		return
+	if saved != "" and saved == path and loaded():
+		shown = true
+		return
+	if not _saved and loaded():
+		ui.toast("The app did not open the scan of this part, because the open scan has changes. Save them first.", true)
+		return
+	if not FileAccess.file_exists(path):
+		shown = false
+		ui.toast("The scan of this part is not in the folder: %s." % path.get_file(), true)
+		return
+	var cmd := {"cmd": "load", "path": path}
+	for k: String in ["unit", "origin"]:
+		if from.has(k):
+			cmd[k] = from[k]
+	if _exec(cmd).get("ok", false):
+		file = path
+		saved = ""
+		shown = true
+		_quiet = true
+		_forget()
+
+## The data that brings the scan back to the same position: {file, unit, origin}. It is empty if the points are not in a file.
+func link() -> Dictionary:
+	if saved == "" or not loaded():
+		return {}
+	var out := {"file": saved.get_file(), "unit": str(state.get("unit", "mm"))}
+	if state.has("origin"):   # 64-bit numbers. Do not use a Vector3.
+		out["origin"] = state["origin"]
+	return out
 
 ## True if there are points that the user can show again.
 func loaded() -> bool:
@@ -222,10 +262,14 @@ func _sketch() -> void:
 	var changes := not _saved
 	close()
 	shown = true
-	if ui.exec({"cmd": "sketch.begin", "points": points}).get("ok", false):
+	ui.exec({"cmd": "group.begin"})
+	ui.link_scan()
+	var r: Dictionary = ui.exec({"cmd": "sketch.begin", "points": points})
+	ui.exec({"cmd": "group.end"})
+	if r.get("ok", false):
 		show_with(ui.sketch.view)
 		ui.fit()
-		ui.toast("The points of the scan near the sketch are visible." + (" The scan has changes: save it later." if changes else ""))
+		ui.toast("The points of the scan near the sketch are visible." + (" The scan has changes. Save it, so that the part can open it again." if changes else ""))
 
 func close() -> void:
 	if state.get("busy", false):
@@ -277,6 +321,7 @@ func _exec(cmd: Dictionary) -> Dictionary:
 	_read()
 	if r.get("ok", false) and cmd["cmd"] in ["delete", "keep", "downsample", "smooth", "level", "transform", "unit", "undo", "redo"]:
 		_saved = false
+		saved = ""
 	return r
 
 func _read() -> void:
@@ -367,7 +412,8 @@ func action(id: String) -> void:
 				var r: Dictionary = ui.exec({"cmd": "var.set", "name": n, "expr": v})
 				ui.toast("%s = %s" % [n, v] if r.get("ok", false) else str(r.get("error", "")), not r.get("ok", false)), "", Callable(), true)
 		"scan_save":
-			_exec({"cmd": "save", "path": ProjectSettings.globalize_path(_free_name())})
+			_save_to = ProjectSettings.globalize_path(_free_name())
+			_exec({"cmd": "save", "path": _save_to})
 		"scan_close":
 			if not _saved and not _sure:
 				_sure = true
@@ -389,10 +435,12 @@ func _free_name() -> String:
 
 ## The user renamed or deleted a file. An open scan stays open. If its file is not there, the scan has changes to save.
 func file_moved(from: String, to: String) -> void:
-	if not active or file != from:
+	if saved == from:
+		saved = to
+	if file != from or not loaded():
 		return
 	if to == "":
-		_saved = false
+		_saved = saved != ""
 	else:
 		file = to
 
@@ -410,6 +458,7 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 	if not r.get("ok", false):
 		ui.toast(str(r.get("error", "")), true)
 		ui.tick(0.9, 0.12)
+		_quiet = false
 		if cmd == "load" and state.get("points", 0) == 0:
 			file = ""
 			close()
@@ -418,6 +467,11 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 	match cmd:
 		"load":
 			_saved = true
+			saved = file
+			if _quiet:
+				_quiet = false
+				ui.toast("The scan of the part is visible: %s." % file.get_file())
+				return
 			_fit_view()
 			var t := "%s points. Size: %s." % [_many(r["count"]), _size()]
 			if r.get("step", 1) > 1:
@@ -427,6 +481,8 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 			ui.toast(t)
 		"save":
 			_saved = true
+			saved = _save_to
+			ui.scan_saved()
 			ui.toast("The scan is saved: %s points." % _many(r["count"]))
 		"mark.clean", "mark.small_groups", "mark.outliers", "mark.plane":
 			ui.toast("Red points: %s. Examine them. Then select Delete points." % _many(r["count"]) if r["count"] > 0 else "There are no such points.")

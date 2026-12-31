@@ -513,6 +513,21 @@ func open_scan(path: String) -> void:
 	table.visible = false
 	_scan_changed()
 
+## The scan that belongs to the part: {file, unit, origin}, or empty.
+func _linked() -> Dictionary:
+	return state.get("scan", {})
+
+## The part file keeps the name of the visible scan.
+func link_scan() -> void:
+	var l: Dictionary = scan.link()
+	if state.has("scan") and not l.is_empty() and l != _linked():
+		exec(l.merged({"cmd": "scan.set"}))
+
+## The user saved the scan in a new file.
+func scan_saved() -> void:
+	if scan.shown or not _linked().is_empty():
+		link_scan()
+
 ## The scan mode starts or stops. It also stops if the file has an error.
 func _scan_changed() -> void:
 	_scan_on = scan.active
@@ -616,6 +631,7 @@ func _toggle_lock() -> void:
 func _on_state(st: Dictionary) -> void:
 	if st == state:
 		return
+	var scan_was := _linked()
 	state = st
 	var was := active
 	active = int(st.get("active_sketch", 0))
@@ -640,6 +656,12 @@ func _on_state(st: Dictionary) -> void:
 			_info.visible = false
 			for id: int in part.sketches:
 				part.sketches[id].set_meta("w", 0.0)
+	if _linked() != scan_was:   # A different part, a new scan, or undo.
+		if _linked().is_empty():
+			scan.shown = false
+		elif not scan.active:
+			scan.attach(_path(_linked()["file"]), _linked())
+			view.least = 0.0002
 	if table.visible:
 		_show_table(_table_kind, false)
 	if voice != null and voice.has_method("set_variables"):
@@ -752,9 +774,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 			var all: Array = state.get("features", [])
 			var mark := int(state.get("marker", 0))
 			var later := false
-			if scan.loaded() and not scan.active:
-				rows.append([{"text": "Scan: " + scan.file.get_file(), "w": 0.54}, {"id": "scan_edit", "text": "Edit", "w": 0.2, "off": active != 0},
-					{"id": "scan_show", "text": "Hide" if scan.shown else "Show", "w": 0.26, "align": 1}])
+			var linked := str(_linked().get("file", ""))
+			if not scan.active and (scan.loaded() or linked != ""):
+				rows.append([{"text": "Scan: " + (scan.file.get_file() if scan.loaded() else linked), "w": 0.46}, {"id": "scan_edit", "text": "Edit", "w": 0.15, "off": active != 0 or not scan.loaded()},
+					{"id": "scan_show", "text": "Hide" if scan.shown else "Show", "w": 0.16, "align": 1, "off": not scan.loaded()},
+					{"id": "scan_drop", "text": "Remove", "w": 0.23, "align": 1, "bg": Color("4a3340"), "off": linked == ""}])
 			for f: Dictionary in all:
 				var i := str(int(f["id"]))
 				var sizes := _feature_sizes(f)
@@ -1001,6 +1025,8 @@ func _ask_scan_name(from: String, start: String) -> void:
 			toast("The app cannot rename the file.", true)
 			return
 		scan.file_moved(_path(from), _path(to))
+		if _linked().get("file", "") == from:
+			exec(_linked().merged({"cmd": "scan.set", "file": to}, true))
 		toast("The new name is %s." % to)
 		_show_table("files", false), "", Callable(), true)
 
@@ -1038,6 +1064,7 @@ func _signature() -> int:
 		a.append(d)
 	for v: Dictionary in state.get("variables", []):
 		a.append([v["name"], str(v["expr"])])
+	a.append(_linked())
 	var all: Dictionary = state.get("sketches", {})
 	for k: Variant in all:
 		var sk: Dictionary = all[k]
@@ -1274,7 +1301,10 @@ func _on_table(id: String) -> void:
 			scan.shown = not scan.shown
 			if scan.shown:
 				view.least = 0.0002
+				link_scan()
 			_show_table("history", false)
+		"scan_drop":
+			exec({"cmd": "scan.set", "file": ""})
 		"scan_edit":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -1293,7 +1323,7 @@ func _on_table(id: String) -> void:
 			var from := _switch_start()
 			if exec({"cmd": "load", "path": _path(a + ".vrcad")}).get("ok", false):
 				_switch_end(from, a)
-				scan.shown = false
+				scan.shown = not _linked().is_empty()
 				table.visible = false
 				fit()
 		"stl", "step", "3mf":

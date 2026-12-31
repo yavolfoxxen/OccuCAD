@@ -187,6 +187,8 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 				doc["variables"].append({"name": str(c["path"]).get_file().get_basename(), "expr": "1", "value": 1.0})
 		"sketch.trim", "sketch.offset", "sketch.project", "feature.move", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.suppress", "save", "export_stl", "export_step", "export_3mf":
 			return {"ok": true, "ids": []}
+		"scan.set":
+			doc["scan"] = {} if c["file"] == "" else {"file": c["file"], "unit": c.get("unit", ""), "origin": c.get("origin", [0.0, 0.0, 0.0])}
 		"history.marker":
 			doc["marker"] = c["feature"]
 		"feature.add":
@@ -292,7 +294,7 @@ func get_state() -> Dictionary:
 				geos[-1].merge({"text": q["text"], "outline": q["outline"]})
 		s[str(i)] = {"origin": sk["origin"], "xdir": sk["xdir"], "normal": sk["normal"], "dof": 3, "closed": geos.size() > 0, "conflicts": [], "redundant": [], "geos": geos, "constraints": sk["cons"].duplicate(true)}
 	return {"can_undo": not undo_.is_empty(), "can_redo": not redo_.is_empty(), "active_sketch": doc["active"], "variables": doc["variables"].duplicate(true),
-		"marker": doc.get("marker", 0), "features": doc["features"].duplicate(true), "bodies": doc["bodies"].keys(), "sketches": s}
+		"marker": doc.get("marker", 0), "scan": doc.get("scan", {}).duplicate(true), "features": doc["features"].duplicate(true), "bodies": doc["bodies"].keys(), "sketches": s}
 
 func _snap(c: Dictionary) -> Array:
 	var out := []
