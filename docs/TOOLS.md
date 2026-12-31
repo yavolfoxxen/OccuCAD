@@ -20,7 +20,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. | Line | "line" |
+| Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. In a chain, move the thumbstick left or right to make the next part a tangent arc. Set the end of the arc. The chain then continues with a line. | Line | "line" |
 | Centre circle | Draws a circle from its centre. | Set the centre. Set the radius, or push the thumbstick in to type the diameter. | Circle > Centre circle | "centre circle", "circle" |
 | Ellipse | Draws an ellipse from its centre. | Set the centre. Set the end of the first axis. Set the size of the second axis. Push the thumbstick in after this to type the two radii. | Circle > Ellipse | "ellipse", "oval" |
 | 3-point circle | Draws a circle through three points. | Set three points. | Circle > 3-point circle | "three point circle" |
@@ -164,10 +164,11 @@ To stop a tool, push B or say "cancel".
 | Function | What it does | How to start it | Say |
 |---|---|---|---|
 | Pad or Pocket up to a face | Stops the shape at a flat face. The shape follows the face when the part changes. | While you pull a pad or a pocket, hold A and point to the face. Pull the trigger. | |
-| Undo | Removes the last step. | X on the second hand, or the hand panel | "undo" |
+| Undo | Removes the last step. The text tells what the step changed, for example "Undo: Fillet 2". | X on the second hand, or the hand panel | "undo" |
 | Redo | Does the removed step again. | Y on the second hand, or the hand panel | "redo" |
 | Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
 | Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
+| Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel (on or off) | "solid snap" |
 | Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
 | Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer" |
 | Continue | Goes to the next step of a tool in the part. In a sketch, it completes a spline or opens the number pad for a size. | A in the part. Push the thumbstick in, in the part or in a sketch. | "okay", "accept", "next" |
@@ -180,7 +181,7 @@ To stop a tool, push B or say "cancel".
 | Lock the direction | Keeps the next line, or a point that you pull, horizontal or vertical. | Move the thumbstick of the second hand left or right in a sketch with a locked view | |
 | Size after a shape | Shows the size of a new line, circle, ellipse, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
-| Move a point | Changes the shape of a sketch. | Pull a point or a circle with the trigger | |
+| Move elements | Moves a point, a line or all selected elements of a sketch. A point connects to the point or line where you release it. The edge of a circle or an arc changes the radius. | Without a tool, pull the element with the trigger | |
 | Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
