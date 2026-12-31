@@ -404,6 +404,10 @@ func selected_solids() -> Array[int]:
 			out.append(int(s["body"]))
 	return out
 
+## True if the selected face is the print side of its solid.
+func is_print_side() -> bool:
+	return can("print_side") and int(look(int(sel[0]["body"])).get("print_face", 0)) == int(sel[0]["n"])
+
 func _solid_action(t: String) -> void:
 	var l := selected_solids()
 	if t == "show_solids":
@@ -414,7 +418,7 @@ func _solid_action(t: String) -> void:
 			ui.toast("Select the flat face that goes on the printer first.", true)
 			return
 		var body := int(sel[0]["body"])
-		var off := int(look(body).get("print_face", 0)) == int(sel[0]["n"])
+		var off := is_print_side()
 		if ui.exec({"cmd": "solid.set", "body": body, "print_face": 0 if off else int(sel[0]["n"])}).get("ok", false):
 			ui.toast("The print side of %s is removed." % solid_name(body) if off else "Print side: STL, 3MF and OBJ files have this face at the bottom. The model does not move.")
 	elif l.is_empty():
@@ -979,6 +983,8 @@ func prompt() -> String:
 	var h: String = HOW.get(want(), "Type the value.")
 	if want() == "face?":
 		h = FACES.get(tool, h)
+	elif tool == "copy_solid" and want() == "from":
+		h = "Select a point of the solid to copy, for example a corner."
 	elif tool == "edit_body":
 		h = "Select the solid that the feature changes."
 	if want() == "pull":

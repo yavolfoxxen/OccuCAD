@@ -165,6 +165,12 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 - If a restored document stops the app, the app does not load it again. The file stays as `autosave.vrcad.stopped`.
 - If the app cannot read the document, the file stays as `autosave.vrcad.damaged`.
 
+## Files without a cable
+
+- The app writes to `Download/OccuCAD` with a normal path. Android 11 and later permit this for the files that the app makes, without a permission.
+- To read a file of a different app, the app uses the file selector of Android. The permission "All files access" also permits this, but it opens all files of the headset to the app. Thus the app does not use it.
+- Developers of other apps report that a Quest gives the answer of the selector late or not at all. The folder of the parts and the USB cable stay as the safe method.
+
 ## Known limits
 
 - No test in a headset is complete.

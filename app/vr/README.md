@@ -63,6 +63,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **View cube.** `view_cube.gd` has the functions `hit`, `point` and `press`, the same as a panel. `turn_for()` calculates the direction of the model.
 - **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` asks the core one time for each face, and keeps the result until the solid changes.
 - **Look of a solid.** `look()` in `part_editor.gd` reads `solids` from the state: name, color, `hidden` and `print_face`. `_paint()` gives each color its own material. `bodies[id]["solid"]` is false for a hidden solid, so all functions of the pointer ignore it. `full` is true if the solid has a mesh.
+- **Files without a cable.** `transfer.gd` copies files to and from the folder Download in a different thread. Android 11 or later lets the app write its own files there without a permission. To read a file of a different app, `pick()` opens the file selector of Android through Godot, and the answer is a `content://` address. On a Quest, the answer can be late or not there, so `resumed()` starts a time limit. In the tests, `folder` is a normal folder and `show_selector` is a false selector.
 - **Text.** `letters.gd` gets the contours from the font of Godot and gives the core lines and quadratic curves. A text is a line (the base line) with `outline` in the state. The height of the letters is a `distance` on the base line: `(height)*ratio`. `formula()` in `sketch_view.gd` separates the height from the ratio, and does the same for the angle between two lines.
 - **Empty places on a wheel.** `""` in a wheel is an empty place, and the nearest item uses it. Thus a new item does not change the directions of the other items.
 - **Variable from the number pad.** `unknown()` in `keypad.gd` finds names that do not exist. `keep()` and `open_again()` let a second question use the same pad.
@@ -90,6 +91,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `view_cube.gd` | Small cube for the standard views |
 | `picture.gd` | Picture of a part for the Files panel |
 | `shaders.gd` | Shader code for the section view and the magnifier |
+| `transfer.gd` | Files from and to the folder Download |
 | `util.gd` | Geometry and line drawing |
 
 To add a tool: add it to `LIST` and to a wheel in `actions.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_editor.gd`.
