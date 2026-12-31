@@ -2,6 +2,11 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
+- "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
+
 ## 0.7.0 (2026-12-31)
 
 - Correction: a damaged `.laz`, `.pcd` or `.abc` file gives an error. Before, some damaged files stopped the app.
@@ -15,8 +20,6 @@ The newest version is first. No version has had a test in a headset.
 - A constraint that is not possible in a large sketch shows its error earlier. In a sketch with 200 curves, the time went from 10 seconds to 1 second on a PC.
 - "Select shapes": a pad, a cut or a revolve can use only some closed shapes of a sketch. Thus one sketch can make parts with different heights. The tool is on the hand panel, for a selected sketch, during the pull, and for a finished feature.
 - A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
-- "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
-- "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
 - "Show the frame times" in the help panel shows how smooth the picture is: frames per second, late frames, and the time of the interface and the graphics. Use it to tell us what is slow in the headset (#225).
 - The picture needs less work. A sketch with 60 dimensions needs 8 draw calls, not 128. A part with 40 solids needs 51, not 90. The hand panel needs less than half of the time.
 - The picture does not stop at the first use of the section view or the magnifier, and it stops less when you change the size of a large sketch.
