@@ -838,7 +838,7 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
 }
 // If the size is too large, OpenCASCADE can give a solid that cuts itself, without an error. The full search for this is slow.
 // Thus do it only if the box of a new face touches the box of a face that is not its neighbor.
-static TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const char* text) {
+TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const char* text) {
     if (!BRepCheck_Analyzer(r).IsValid() || volume(r) <= 0) fail(text);
     TopTools_IndexedMapOfShape old, faces; TopExp::MapShapes(before, TopAbs_FACE, old); TopExp::MapShapes(r, TopAbs_FACE, faces);
     const int n = faces.Extent(); std::vector<Bnd_Box> box(n + 1), exact(n + 1); std::vector<TopTools_IndexedMapOfShape> corner(n + 1);

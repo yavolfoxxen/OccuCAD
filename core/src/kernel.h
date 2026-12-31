@@ -63,6 +63,13 @@ TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double le
 // Tilts faces. The section at the neutral plane stays. "neutral" is the number of a flat face, or 0 for the bottom of the solid.
 // A positive angle makes the solid narrower away from the neutral plane.
 TopoDS_Shape draft(const TopoDS_Shape& s, const std::vector<int>& faces, int neutral, double degrees);
+// Removes faces and closes the solid with the adjacent faces, for example a hole, a round edge or a text.
+TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces);
+// Moves each face by "distance" out of the solid (or into it, if negative). The adjacent faces become longer or shorter.
+TopoDS_Shape moveFaces(const TopoDS_Shape& s, const std::vector<int>& faces, double distance);
+TopoDS_Shape roundFaces(const TopoDS_Shape& s, const std::vector<int>& faces, double radius);   // The new radius of cylinders, round holes and balls
+Vec3 faceOut(const TopoDS_Shape& s, int face);   // The direction out of the solid at the middle of a face
+TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const char* text);   // Gives the error "text" if the solid is not correct or cuts itself.
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);
 TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z);
 TopoDS_Shape makeCylinder(const gp_Ax3& p, double r, double h);
