@@ -283,7 +283,7 @@ func _guide(from: Vector2, p: Vector2, step: float) -> Array[Dictionary]:
 	if not _last_ids.is_empty() and view.types.get(int(_last_ids[0])) == "line":
 		near.append(int(_last_ids[0]))
 	for g: int in view.lines:
-		if near.size() < 6 and view.types[g] == "line" and not near.has(g) and U.poly_nearest(view.lines[g], p).distance_to(p) < _radius() * 6.0:
+		if near.size() < 6 and view.types[g] == "line" and not near.has(g) and view.distance(g, p, _radius() * 6.0) < INF:
 			near.append(g)
 	if near.is_empty():
 		return out
@@ -301,7 +301,7 @@ func _guide(from: Vector2, p: Vector2, step: float) -> Array[Dictionary]:
 func _tangents(from: Vector2, p: Vector2, r: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for g: int in view.lines:
-		if not view.types[g] in ["circle", "arc"] or U.poly_nearest(view.lines[g], p).distance_to(p) > r:
+		if not view.types[g] in ["circle", "arc"] or view.distance(g, p, r) == INF:
 			continue
 		var c: Variant = view.point_of({"geo": g, "pos": 3})
 		var k := view.radius_of(g)
@@ -348,7 +348,7 @@ func _find_hover(p: Vector2) -> void:
 	for g: int in view.lines:
 		if view.lines[g].size() < 2:
 			continue
-		var d := U.poly_nearest(view.lines[g], p).distance_to(p)
+		var d := view.distance(g, p, best)
 		if d < best:
 			best = d
 			hover = {"geo": g, "pos": 0}
