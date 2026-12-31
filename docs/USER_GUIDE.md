@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.3.1 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.4.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -69,7 +69,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Box | Corner box, Centre box, Polygon, Slot |
 | Curve | 3-point arc, Spline, Centre arc, Point |
 | Dimension | Length, distance, diameter, radius or angle |
-| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position. |
+| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
 | Finish sketch | Closes the sketch |
 
@@ -90,6 +90,7 @@ Before the first point, move the thumbstick left or right to change between simi
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
+- **Add, cut or new solid:** Pad, Revolve, Sweep, Loft and all solids have this selection when there is a solid. Move the thumbstick up or down before you accept the shape. Red shows a cut. If you put a box, a cylinder or a cone that cuts on a top face, it goes down into the solid. The row "Operation" in the table of the feature changes this later.
 - **Hole:** move the thumbstick up or down for plain, counterbore or countersink.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
@@ -167,6 +168,9 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - To move a point, pull it with the trigger.
 - To change a dimension, select it. Then select it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
+- To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
+- To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
+- To select a full chain of lines, pull the trigger two times fast on one of them.
 
 ## Values and variables
 
@@ -207,6 +211,7 @@ The headset asks for permission to use the microphone the first time. If voice d
 | The letter pad is open | A name: "wall thickness" |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
+| No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. |
 | No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
 | No pad is open | "again" to start the last tool again |
 | The pad for the size of a new shape is open | A size: "size twenty". Also all commands. |

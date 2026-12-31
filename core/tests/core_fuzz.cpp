@@ -18,9 +18,9 @@ int main(int n, char** a) {
             auto ref = [&] { int g = R(6) ? pick(ge) : -1 - R(2); return json{{"geo", g}, {"pos", R(4)}}; };
             auto ex = [&] { const char* e[] = {"5", "10", "w", "w/2+1", "3.5", "0", "-4", "90", "2"}; return std::string(e[R(9)]); };
             json c; int k = act ? R(20) : 20 + R(18);
-            const char* kinds[] = {"point", "line", "line", "line", "rect", "rect_center", "circle", "circle3", "arc3", "arc_center", "spline", "polygon", "slot"};
+            const char* kinds[] = {"point", "line", "line", "line", "rect", "rect_center", "circle", "circle3", "arc3", "arc_center", "spline", "polygon", "slot", "ellipse"};
             const char* cons[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock"};
-            if (k < 7) { json p = json::array(), q = json::array(); int m = 2 + R(3); for (int j = 0; j < m; ++j) { double x = X(), y = X(); json h = s.exec({{"cmd", "sketch.snap"}, {"point", {x, y}}, {"radius", 4}, {"grid", 5}}); if (h["ok"] == true && !h["hits"].empty()) { p.push_back(h["hits"][0]["point"]); q.push_back(h["hits"][0]["ref"]); } else { p.push_back({x, y}); q.push_back(nullptr); } } c = {{"cmd", "sketch.add"}, {"kind", kinds[R(13)]}, {"points", p}, {"refs", q}, {"radius", ex()}, {"sides", R(9)}}; }
+            if (k < 7) { json p = json::array(), q = json::array(); int m = 2 + R(3); for (int j = 0; j < m; ++j) { double x = X(), y = X(); json h = s.exec({{"cmd", "sketch.snap"}, {"point", {x, y}}, {"radius", 4}, {"grid", 5}}); if (h["ok"] == true && !h["hits"].empty()) { p.push_back(h["hits"][0]["point"]); q.push_back(h["hits"][0]["ref"]); } else { p.push_back({x, y}); q.push_back(nullptr); } } c = {{"cmd", "sketch.add"}, {"kind", kinds[R(14)]}, {"points", p}, {"refs", q}, {"radius", ex()}, {"sides", R(9)}}; }
             else if (k < 11) c = {{"cmd", "sketch.constrain"}, {"type", cons[R(16)]}, {"a", ref()}, {"b", R(3) ? ref() : json(nullptr)}, {"c", ref()}, {"expr", ex()}};
             else if (k == 11) c = {{"cmd", "sketch.trim"}, {"geo", pick(ge)}, {"point", {X(), X()}}};
             else if (k == 12) c = {{"cmd", "sketch.fillet"}, {"a", pick(ge)}, {"b", pick(ge)}, {"radius", ex()}};

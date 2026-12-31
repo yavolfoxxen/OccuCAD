@@ -328,6 +328,8 @@ func t_fits() -> void:
 		if g["type"] == "line":
 			of["P"].append({"geo": g["id"], "pos": 1})
 	for t: String in ui.sketch.FITS:
+		if t in ["distance_x", "distance_y"]:   # "Dimension" gives these.
+			continue
 		for f: String in ui.sketch.FITS[t]:
 			if f.contains("S"):   # The mock test has no spline.
 				continue

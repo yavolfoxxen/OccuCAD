@@ -222,6 +222,53 @@ private:
     bool compound_ = false;
 };
 }
+const std::vector<SizeRule>& sizeRules() {
+    static const std::vector<SizeRule> v = {
+        {{"rect", "rect_center", "box"}, {{"width", ""}, {"length", ""}}, {"height", "depth", "width"}},
+        {{"slot"}, {{"length", ""}}, {"width"}},
+        {{"cylinder"}, {{"radius", ""}, {"diameter", " / 2"}}, {"height", "length"}},
+        {{"sphere"}, {{"radius", ""}, {"diameter", " / 2"}}, {}},
+        {{"circle", "hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {}}};
+    return v;
+}
+namespace {
+// Reads the sizes after a tool name. `expr2` stays empty if the user said one size.
+bool readSizes(const std::string& id, const Words& w, const std::vector<std::string>& vars, Command& c) {
+    const auto value = [&](size_t b, size_t e, std::string& out) {
+        std::string s;
+        for (size_t i = b; i < e; ++i) s += (i > b ? " " : "") + w[i];
+        return wordsToExpr(s, vars, out);
+    };
+    if (value(0, w.size(), c.expr)) return true;
+    const SizeRule* rule = nullptr;
+    for (const auto& r : sizeRules()) if (std::find(r.ids.begin(), r.ids.end(), id) != r.ids.end()) rule = &r;
+    if (!rule) return false;
+    const auto first = [&](size_t b, size_t e) {  // "radius ten"
+        for (const auto& f : rule->first) {
+            if (b >= e || w[b] != f.word || !value(b + 1, e, c.expr)) continue;
+            const std::string change = f.change;
+            const bool sum = c.expr.find(" + ") != std::string::npos || c.expr.find(" - ") != std::string::npos;
+            if (!change.empty()) c.expr = (sum ? "(" + c.expr + ")" : c.expr) + change;
+            return true;
+        }
+        return false;
+    };
+    const auto second = [&](size_t b, size_t e) {  // "height thirty"
+        for (const auto& s : rule->second) if (b < e && w[b] == s && value(b + 1, e, c.expr2)) return true;
+        return false;
+    };
+    if (first(0, w.size())) return true;
+    for (size_t i = 1; i + 1 < w.size(); ++i) {
+        const size_t next = w[i] == "by" || w[i] == "and" ? i + 1 : i;
+        if (w[i] == "by" && !rule->second.empty() && value(0, i, c.expr) && value(next, w.size(), c.expr2)) return true;
+        if (first(0, i) && second(next, w.size())) return true;
+        if (second(0, i) && first(next, w.size())) return true;
+    }
+    c.expr.clear();
+    c.expr2.clear();
+    return false;
+}
+}
 const std::vector<std::string> kVerbs = {"draw", "add", "make", "use", "select", "start"};
 bool wordsToExpr(const std::string& words, const std::vector<std::string>& v, std::string& expr) { return Parser(words, v).run(expr); }
 std::string wordsToName(const std::string& words) {
@@ -256,12 +303,11 @@ bool wordsToCommand(const std::string& words, const std::vector<std::string>& va
         if (p.size() <= best || from + p.size() > w.size() || !std::equal(p.begin(), p.end(), w.begin() + long(from))) continue;
         size_t at = from + p.size();
         if (at < w.size() && w[at] == "tool") ++at;
-        std::string rest, expr;
-        for (size_t i = at; i < w.size(); ++i) rest += (i > at ? " " : "") + w[i];
-        if (!rest.empty() && isAction(k.second)) continue;
-        if (!rest.empty() && !wordsToExpr(rest, vars, expr)) continue;
+        Command found{k.second, "", "", ""};
+        const Words rest(w.begin() + long(at), w.end());
+        if (!rest.empty() && (isAction(k.second) || !readSizes(k.second, rest, vars, found))) continue;
         best = p.size();
-        c = {k.second, "", expr};
+        c = found;
     }
     if (best) return true;
     size_t b = 0;
@@ -278,7 +324,7 @@ bool wordsToCommand(const std::string& words, const std::vector<std::string>& va
         std::string expr, id = wordsToName(name);
         for (const auto& v : vars) for (const auto& f : spokenForms(v)) if (f == name) id = v;
         if (id.empty() || !wordsToExpr(rest, vars, expr)) return false;
-        c = {"var.set", id, expr};
+        c = {"var.set", id, expr, ""};
         return true;
     }
     return false;

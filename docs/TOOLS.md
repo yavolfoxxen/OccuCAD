@@ -41,13 +41,16 @@ To stop a tool, push B or say "cancel".
 | Vertical | Makes a line vertical, or puts one point above the other. | Select a line or two points. | Constrain > Vertical | "vertical" |
 | Parallel | Gives two lines the same direction. | Select two lines. | Constrain > Parallel | "parallel" |
 | Perpendicular | Puts two lines at 90 degrees. | Select two lines. | Constrain > Perpendicular | "perpendicular" |
-| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle, two circles, or two end points. | Constrain > Tangent | "tangent" |
+| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle, two circles, or two end points. For a spline, select its end point. | Constrain > Tangent | "tangent" |
 | Equal | Makes two lines or two circles the same size. | Select two lines or two circles. | Constrain > Equal | "equal", "same length" |
 | Same point | Connects two points. | Select two points. | Constrain > More > Same point | "same point", "join points" |
-| Point on line | Keeps a point on a line or a circle. | Select a point and a line or a circle. | Constrain > More > Point on line | "point on line" |
+| Point on line | Keeps a point on a line, a circle or a spline. | Select a point, and a line, a circle or a spline. | Constrain > More > Point on line | "point on line" |
 | Middle | Keeps a point at the middle of a line. | Select a point and a line. | Constrain > More > Middle | "middle" |
 | Symmetric | Keeps two points at equal distances from a line or a point. | Select two points. Then select the mirror line or the centre point. | Constrain > More > Symmetric | "symmetric", "symmetry" |
 | Lock position | Stops the movement of a point. | Select a point. | Constrain > More > Lock position | "lock position" |
+| Horizontal distance | Sets the horizontal distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Horizontal distance | "horizontal distance" |
+| Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |
+| Select all | Selects all elements of the sketch. | Automatic | Constrain > More > Select all | "select all" |
 
 ### Change
 
@@ -168,6 +171,9 @@ To stop a tool, push B or say "cancel".
 | Standard views | Turns the model to show the front, back, left, right, top, bottom or a corner. | Point to a side or a corner of the small cube above the hand panel. Pull the trigger. | "front view", "back view", "left view", "right view", "top view", "bottom view", "corner view" |
 | Variable from the number pad | Makes a variable while you type a size. | Type a name that does not exist, and push "Make". As an alternative, type a number and push "Name this value". | |
 | Set a variable | Makes or changes a variable. The app shows a spoken value, and you accept it. | Hand panel: "Variables" | "set width to forty" |
+| Select many elements | Selects all elements in a box. | Without a tool, pull the trigger on an empty area of the sketch and move the hand | |
+| Select a chain | Selects a line and all lines that touch it, and so on. | Without a tool, pull the trigger two times fast on a line of the sketch | |
+| Add, cut or new solid | Changes the operation of Pad, Revolve, Sweep, Loft and the solids. | Move the thumbstick up or down before you accept the shape. Later, use the row "Operation" in the table of the feature. | |
 | Pull arrow | Changes the size of a finished pad, pocket, fillet or chamfer. The solid changes while you pull. | Select a face of the feature. Pull the arrow, or push the thumbstick in to type the size. | |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
 | Automatic save | Saves the part, and opens it again at the next start. | Automatic | |
