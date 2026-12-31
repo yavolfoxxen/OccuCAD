@@ -32,6 +32,8 @@ struct Document {
     int nextId = 1;
     int marker = 0;               // The last visible feature. 0: all features are visible.
     json scan = json::object();   // The link to a scan: file, unit, origin. The core only keeps it.
+    // The display data of the solids. The key is the id of the solid. Each item can have name, color, hidden, and print (the face that goes on the printer).
+    json solids = json::object();
     size_t visible() const;       // The number of visible features
     void show(size_t n);          // Puts the marker after n features
     void insert(const Feature& f);   // Puts a new feature at the marker
@@ -138,6 +140,7 @@ private:
     void writeLoop();
     void writeLater(const std::string& path);
     void writeEnd();                       // Waits until all files are complete.
+    std::map<int, int> printFace_;         // The number of the print face on each solid in the newest result. 0: the face is gone.
     void absorb();                         // Puts the moved sketches of the result into the document.
     void loop();
     void submit();

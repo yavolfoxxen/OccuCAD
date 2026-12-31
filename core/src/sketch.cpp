@@ -565,6 +565,7 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
             const auto start = geos;
             SolveResult r = solveValues(vars, pulls, fixed, &s);
             if (r.ok) return r;
+            if (tQuick && !s.loop) { geos = start; return r; }   // A live pull must be quick. The hand moves on, and the sketch stays here.
             geos = start;   // The full examination finds the constraints for the message.
         }
     }
@@ -878,9 +879,10 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     }
     if (!res.conflicting.empty()) { res.error = "Constraints are in conflict"; return res; }
     auto st = GCS::SolveStatus::Failed;
+    // In a live pull, only the first method is quick. In a random test, the others also found nothing in this case.
     for (auto alg : {GCS::DogLeg, GCS::LevenbergMarquardt, GCS::BFGS}) {
         st = sys.solve(alg);
-        if (st == GCS::SolveStatus::Success || st == GCS::SolveStatus::Converged) break;
+        if (st == GCS::SolveStatus::Success || st == GCS::SolveStatus::Converged || tQuick) break;
     }
     // With drag, the solver cannot always reach the target. The geometry stays correct.
     if (st != GCS::SolveStatus::Success && st != GCS::SolveStatus::Converged) { res.error = "The solver found no solution"; return res; }
