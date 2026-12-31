@@ -14,6 +14,9 @@ The newest version is first. No version has had a test in a headset.
 - "Select shapes": a pad, a cut or a revolve can use only some closed shapes of a sketch. Thus one sketch can make parts with different heights. The tool is on the hand panel, for a selected sketch, during the pull, and for a finished feature.
 - A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
 - New app icon: an octopus in a gear, with 4 soft arms and 4 mechanical arms.
+- Voice: spoken inches can have more forms, for example "an inch and a half", "five sixty fourths" and "two feet three and a half inches". In "box two by three inches", the unit is now for the two sizes. Before, the first size had no unit.
+- Voice: a sound after the name of a tool without a size, such as "move solid", cannot become a number. A short word that is not clear starts the wrong tool less frequently.
+- Voice: more words for tools, for example "magnify", "fit a sphere", "keep these points" and "smooth points". Say "pointer tool" for "Select", because "pointer" sounded like "point".
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 - Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
