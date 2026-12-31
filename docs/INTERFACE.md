@@ -120,7 +120,7 @@ Kinds for `sketch.add` and the points that they use:
 | `circle3` | three points on the circle |
 | `arc3` | start, point on the arc, end |
 | `arc_center` | center, start, end (counterclockwise) |
-| `spline` | two points or more |
+| `spline` | two points or more. A point that is less than 0.001 mm from the point before it is ignored |
 | `ellipse` | center, end of the first axis, end of the second axis. Only the distance of the third point from the first axis is important. As an alternative to the third point, `radius` gives half of the second axis. |
 | `polygon` | center, corner. `sides` gives the number of sides. |
 | `slot` | center 1, center 2. `radius` gives half of the width. |
