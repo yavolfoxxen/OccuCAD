@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Voice: a command can make a variable with all words in its name. The app recognizes more of the short tool names.
 - A shell, a fillet and a sketch find their faces and edges again after a change of the model. If the item is gone, the feature shows an error.
 - A sketch on a flat face follows that face.
 - After a line, a circle, an arc or a box, a number pad at the side shows the size. You can type or say the size, or ignore the pad.
