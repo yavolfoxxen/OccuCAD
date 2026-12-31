@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include <TopExp_Explorer.hxx>
 #include <random>
 #include <cmath>
 #include <cstdio>
@@ -270,6 +271,54 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+static void loftHoles() {   // #70: a loft must make the holes and all closed shapes, or show an error.
+    auto solids = [](Session& s) { int n = 0; for (auto& [i, b] : s.wait()->bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) ++n; return n; };
+    auto two = [](Session& s, auto a, auto b) {
+        int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; a(s);
+        int k2 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "20"}})["sketch"]; b(s);
+        return std::pair{k, k2};
+    };
+    auto circle = [](Session& s, double x, double y, double r) { ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}}}, {"radius", std::to_string(r)}}); };
+    auto rect = [](Session& s, double x0, double y0, double x1, double y1) { ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{x0, y0}, {x1, y1}}}}); };
+    {   // Circles with the radii 10 and 4 in each sketch.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, 0, 0, 10); circle(s, 0, 0, 4); }, [&](Session& s) { circle(s, 0, 0, 10); circle(s, 0, 0, 4); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), PI * (100 - 16) * 20, 1e-3); noErrors(s);
+    }
+    {   // Two separate circles in each sketch.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, -20, 0, 5); circle(s, 20, 0, 5); }, [&](Session& s) { circle(s, -20, 0, 5); circle(s, 20, 0, 5); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), 2 * PI * 25 * 20, 1e-3); CHECK(solids(s) == 2); noErrors(s);
+    }
+    {   // A square with a hole. The hole becomes smaller.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { rect(s, -10, -10, 10, 10); circle(s, 0, 0, 4); }, [&](Session& s) { rect(s, -5, -5, 5, 5); circle(s, 0, 0, 2); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), 20.0 / 3 * (400 + 100 + 200) - PI * 20 / 3 * (16 + 4 + 8), 1e-3); noErrors(s);
+    }
+    {   // Two holes, and an island in a hole.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { rect(s, -15, -15, 15, 15); circle(s, -7, 0, 3); circle(s, 7, 0, 3); }, [&](Session& s) { rect(s, -15, -15, 15, 15); circle(s, -7, 0, 3); circle(s, 7, 0, 3); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), 18000 - 2 * PI * 9 * 20, 1e-3); noErrors(s);
+    }
+    {   Session s; auto [k, k2] = two(s, [&](Session& s) { rect(s, -15, -15, 15, 15); circle(s, 0, 0, 8); circle(s, 0, 0, 3); }, [&](Session& s) { rect(s, -15, -15, 15, 15); circle(s, 0, 0, 8); circle(s, 0, 0, 3); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), 18000 - PI * 64 * 20 + PI * 9 * 20, 1e-3); CHECK(solids(s) == 2); noErrors(s);
+    }
+    {   // One loft between two circles stays as before.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, 0, 0, 10); }, [&](Session& s) { circle(s, 0, 0, 5); });
+        ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}});
+        NEAR(vol(s), PI * 20 / 3 * (100 + 50 + 25), 1e-3); noErrors(s);
+    }
+    {   // Different numbers of holes or shapes give an error.
+        Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, 0, 0, 10); circle(s, 0, 0, 4); }, [&](Session& s) { circle(s, 0, 0, 10); });
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}})["feature"];
+        CHECK(s.wait()->errors.count(f) && s.wait()->errors.at(f) == "The two sketches must have the same number of holes");
+    }
+    {   Session s; auto [k, k2] = two(s, [&](Session& s) { circle(s, -20, 0, 5); circle(s, 20, 0, 5); }, [&](Session& s) { circle(s, -20, 0, 5); });
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "loft"}, {"sketch", k}, {"sketch2", k2}})["feature"];
+        CHECK(s.wait()->errors.count(f) && s.wait()->errors.at(f) == "The two sketches must have the same number of closed shapes");
+    }
+}
 static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
     double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
@@ -296,7 +345,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"loft holes", loftHoles}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
