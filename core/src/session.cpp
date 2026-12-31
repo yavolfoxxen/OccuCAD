@@ -632,12 +632,14 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                         moves.push_back({g.id, projectEdge(b->second, e, planes[f.id]), edgeSig(b->second, e)});
                     }
                     { Sketch q = t; for (auto& m : moves) change |= q.updateExternal(m.id, m.now, m.sig); }
-                    if (change) { SolveResult q = t.solve(vars, nullptr, {}, nullptr, &moves); if (q.ok) { solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
+                    if (change) { SolveResult q = t.solve(vars, nullptr, {}, nullptr, &moves); if (q.ok) { for (auto& m : moves) t.updateExternal(m.id, m.now, m.sig);   // The solver has a small error. Without this, the next calculation finds a movement again.
+                        solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
                 } catch (const KernelError&) { stepErr = "A projected edge is lost"; }
             }
             { auto& k = keys_[f.id]; if (k.first != solved[f.id]) k = {solved[f.id], sketchKey(*solved[f.id])}; key += k.second; }   // The pointer of a sketch is its version.
             if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
         }
+        if (!stepErr.empty()) key += "!" + stepErr;   // A step from the cache must have the same error.
         std::map<int, std::string> sketchDeps;
         for (auto* field : {"sketch", "sketch2", "path", "plane_sketch"})
             if (int id = num(f.p, field)) sketchDeps[id] = sketchKeys[id];
@@ -1274,10 +1276,14 @@ const Session::SolidEdges& Session::solidEdges() {
     }
     return e;
 }
+const std::vector<Area>& Session::areasNow(const std::shared_ptr<const Sketch>& s) {   // The interface asks for the areas, then makes a feature from them. Thus calculate them one time.
+    if (areas_.first != s) { areas_.second = sketchAreas(*s, basePlane("XY")); areas_.first = s; }
+    return areas_.second;
+}
 json Session::sketchCmd(const std::string& op, const json& c) {
     if (op == "areas") {   // The areas between the curves, with triangles for the display and for the pointer
         auto* f = doc_.find(num(c, "sketch") ? num(c, "sketch") : active_); if (!f || !f->sketch) bad("The sketch does not exist");
-        const gp_Ax3 a = basePlane("XY"); auto all = sketchAreas(*f->sketch, a); std::vector<int> on; json o = json::array(); bool lost = false;
+        const gp_Ax3 a = basePlane("XY"); const auto& all = areasNow(f->sketch); std::vector<int> on; json o = json::array(); bool lost = false;
         if (int id = num(c, "feature")) { auto* q = doc_.find(id); if (!q) bad("The feature does not exist"); if (q->p.contains("areas") && num(q->p, "sketch") == f->id) { auto v = areasOf(q->p); lost = !findAreas(all, *f->sketch, a, v, on); } }
         for (size_t i = 0; i < all.size(); ++i) {
             Mesh m = tessellate(all[i].face, displayAccuracy(diagonal(all[i].face))); json t = json::array(); for (int k : m.tri) { t.push_back(m.pos[3 * (size_t)k]); t.push_back(m.pos[3 * (size_t)k + 1]); }
@@ -1614,7 +1620,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (c.contains("areas") && !(c["areas"].is_array() && c["areas"].empty())) {   // Each area is a point in it.
             if (!kAreas.count(f.type)) bad("This feature cannot use one area of a sketch");
             auto* k = doc_.find(num(f.p, "sketch")); if (!k || !k->sketch) bad("The sketch does not exist"); if (!c["areas"].is_array()) bad("Select an area of the sketch");
-            const gp_Ax3 a = basePlane("XY"); auto all = sketchAreas(*k->sketch, a); std::set<int> hit;
+            const gp_Ax3 a = basePlane("XY"); const auto& all = areasNow(k->sketch); std::set<int> hit;
             for (auto& q : c["areas"]) { int i = q.is_array() && q.size() == 2 && q[0].is_number() && q[1].is_number() ? areaAt(all, a, {q[0], q[1]}) : -1; if (i < 0) bad("There is no closed area at this point"); hit.insert(i); }
             std::vector<AreaRef> v; for (int i : hit) v.push_back(all[(size_t)i].ref); f.p["areas"] = areasJson(v);
         }

@@ -98,6 +98,8 @@ public:
     MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
     struct Undo { Document doc; int active; std::string liveKey; std::string name; };   // name: what the step changed
+    std::pair<std::shared_ptr<const Sketch>, std::vector<Area>> areas_;   // The last sketch and its areas
+    const std::vector<Area>& areasNow(const std::shared_ptr<const Sketch>& s);
     Document doc_;
     int active_ = 0;                       // The open sketch.
     int view_ = 0;                         // The result shows the solids before this feature. 0: the full model.
