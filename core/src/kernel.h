@@ -60,6 +60,7 @@ TopoDS_Shape makeCone(const gp_Ax3& p, double r1, double r2, double h);
 TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
 double diagonal(const TopoDS_Shape& s);
 double volume(const TopoDS_Shape& s);                              // Quick. With splines, the error can be 0.3 %.
+bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after);  // True if a cut clearly made the solid smaller. Quick: it measures only the faces that changed.
 double exactVolume(const TopoDS_Shape& s);                         // For a measurement. The error is below 0.01 %.
 void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);      // Quick. The box can be larger than the solid.
 void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that the user sees
