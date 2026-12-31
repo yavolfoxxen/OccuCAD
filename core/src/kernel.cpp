@@ -817,6 +817,7 @@ static void positive(std::initializer_list<double> v) { for (double x : v) if (!
 TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& ax, double d, double depth, double hd, double hh, bool cone) {
     if (at.empty()) fail("The sketch has no points for the holes");
     if (d <= 0 || depth <= 0) fail("The size must be more than zero");
+    if (hd > d && hh <= 0 && cone) hh = (hd - d) / 2;   // A countersink of 90 degrees
     if (hd > 0 && (hd <= d || hh <= 0)) fail("The head must be larger than the hole");
     return guard("Hole", [&]() -> TopoDS_Shape {
         std::vector<TopoDS_Shape> v;
@@ -841,6 +842,25 @@ void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi) {
     Bnd_Box b; BRepBndLib::Add(s, b);
     if (b.IsVoid()) { lo = hi = {}; return; }
     b.Get(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
+}
+void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi) {
+    // The exact box of a face is slow. Thus calculate it only for a face that can go out of the box of the other parts.
+    Bnd_Box all; std::vector<std::pair<TopoDS_Shape, Bnd_Box>> v;
+    auto far = [](const Bnd_Box& b) { double x0, y0, z0, x1, y1, z1; b.Get(x0, y0, z0, x1, y1, z1); return std::hypot(x1 - x0, y1 - y0, z1 - z0); };
+    TopTools_IndexedMapOfShape corners, faces; TopExp::MapShapes(s, TopAbs_VERTEX, corners); TopExp::MapShapes(s, TopAbs_FACE, faces);
+    for (int i = 1; i <= corners.Extent(); ++i) all.Add(BRep_Tool::Pnt(TopoDS::Vertex(corners(i))));
+    for (int i = 1; i <= faces.Extent(); ++i) { Bnd_Box b; BRepBndLib::Add(faces(i), b, false); if (!b.IsVoid()) v.push_back({faces(i), b}); }
+    if (v.empty()) return bounds(s, lo, hi);
+    std::sort(v.begin(), v.end(), [&](auto& a, auto& b) { return far(a.second) > far(b.second); });
+    for (auto& [f, b] : v) {
+        if (!all.IsVoid()) {
+            double a[6], k[6]; all.Get(a[0], a[1], a[2], a[3], a[4], a[5]); b.Get(k[0], k[1], k[2], k[3], k[4], k[5]); bool in = true;
+            for (int i = 0; i < 3; ++i) in = in && k[i] >= a[i] - 1e-6 && k[i + 3] <= a[i + 3] + 1e-6;
+            if (in) continue;
+        }
+        BRepBndLib::AddOptimal(f, all, false, false);
+    }
+    all.SetGap(0); all.Get(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
 }
 double diagonal(const TopoDS_Shape& s) { Vec3 a, b; bounds(s, a, b); return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z); }
 double volume(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); }
