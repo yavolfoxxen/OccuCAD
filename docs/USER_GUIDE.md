@@ -198,7 +198,7 @@ The pointer goes to near points automatically. To stop this, push "Auto snap" on
 
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
-3. Move the thumbstick up or down to change the type: all, point, tangent, line or grid.
+3. Move the thumbstick up or down to change the type: all, point, tangent, line, scan or grid.
 4. Pull the trigger to set the point.
 
 A snap also makes the correct constraint. Thus the shape stays correct when a size changes.
@@ -317,6 +317,16 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 6. To measure, select the points of a hole or a pin, and push "Fit cylinder". "Make variable" gives the diameter to your part.
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
+
+To draw on a scan:
+
+1. Select points on a flat area of the scan, and push "Fit plane".
+2. Push "Sketch on plane". The app opens a sketch and shows only the points of the scan near the sketch.
+3. Draw the lines. The pointer goes to the points of the scan. To snap only to them, hold A and move the thumbstick up or down until you see "Scan point".
+4. Complete the sketch. The full scan is visible together with the part.
+5. To hide the scan, open the history and push "Hide" in the row of the scan. "Edit" opens the scan tools again.
+
+The part file does not contain the scan. After you open the part again, open the scan from the Files panel. If you turn the scan or change its size, the sketches do not move with it.
 
 If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
 

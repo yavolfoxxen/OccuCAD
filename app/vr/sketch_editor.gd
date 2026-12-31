@@ -18,9 +18,10 @@ const HORIZONTAL := 512     # These two kinds are only in the interface.
 const VERTICAL := 1024
 const PARALLEL := 2048
 const SQUARE := 4096        # Perpendicular to the line that the guide shows.
+const SCAN := 8192          # A point of the scan
 const KIND_NAME := {2048: "Parallel", 4096: "Perpendicular", 1: "Point", 2: "Middle", 4: "Centre", 8: "Quarter point", 16: "Intersection", 32: "Tangent", 64: "Perpendicular",
-	128: "On the line", 256: "Grid", 512: "Horizontal", 1024: "Vertical"}
-const GROUPS := {"All": 8191, "Point": EXACT, "Tangent": TANGENT, "Line": PERP | ON | HORIZONTAL | VERTICAL | PARALLEL | SQUARE, "Grid": GRID}
+	128: "On the line", 256: "Grid", 512: "Horizontal", 1024: "Vertical", 8192: "Scan point"}
+const GROUPS := {"All": 16383, "Point": EXACT, "Tangent": TANGENT, "Line": PERP | ON | HORIZONTAL | VERTICAL | PARALLEL | SQUARE, "Scan": SCAN, "Grid": GRID}
 
 ## Number of points and the instruction for each point.
 const DRAW := {
@@ -329,6 +330,9 @@ func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 		if ref is Dictionary and int(ref.get("geo", 0)) == 0:
 			ref = null
 		(grid if k == GRID else curve if k == ON else exact).append({"p": q, "ref": ref, "kind": k})
+	var s: Variant = ui.scan.snap(p, r)
+	if s != null and (a == null or (s as Vector2).distance_to(a) > 1e-6):
+		grid.push_front({"p": s, "ref": null, "kind": SCAN})
 	if a == null:
 		return exact + curve + grid
 	var from: Vector2 = a

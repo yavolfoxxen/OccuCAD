@@ -227,6 +227,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Measure > Set as bottom | "set as bottom", "bottom" |
 | Set true size | Changes the size of the scan. Select two points and type their true distance. | Measure > Set true size | "set true size", "true size" |
 | Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Measure > Change unit | "change unit", "unit" |
+| Sketch on plane | Makes a sketch on the plane that "Fit plane" found. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
 | Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
 | Ground points | Selects the points that a survey marks as ground. | Select > Ground points | "ground points" |
 | Save scan | Saves the scan in a new file with `_clean` in its name. The original file does not change. | Scan > Save scan | "save scan", "save" |

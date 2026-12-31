@@ -675,6 +675,7 @@ func run() -> void:
 	await draft_and_thread()
 	await typed_and_solid()
 	marks()
+	await sketch_on_scan()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -1267,3 +1268,55 @@ func marks() -> void:
 	v.rebuild(0.3, [])
 	tag = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0]
 	check(tag["p"].y > 0.0 and v._labels[0].position.y > 0.0, "the dimension goes to the other side: %s" % tag["p"])
+
+## A sketch on an inclined plane of a scan (issue 129). It needs the point cloud library.
+func sketch_on_scan() -> void:
+	if not ui.scan.available():
+		print("No point cloud library: the test of a sketch on a scan does not run.")
+		return
+	ui.exec({"cmd": "new"})
+	var path := OS.get_cache_dir().path_join("occucad_scan_core_%d.xyz" % OS.get_process_id())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	var t := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(30.0)), Vector3(50, 20, 40))
+	for i in 10000:   # The top of a round post, and its side.
+		var a := TAU * fposmod(i * 0.618034, 1.0)
+		var p := t * (Vector3(cos(a), sin(a), 0) * 20.0 * sqrt(i / 10000.0) if i % 4 else Vector3(cos(a) * 20.0, sin(a) * 20.0, -30.0 * i / 10000.0))
+		f.store_line("%.4f %.4f %.4f" % [p.x, p.y, p.z])
+	f.close()
+	ui.open_scan(path)
+	var wait := func() -> void:
+		var start := Time.get_ticks_msec()
+		frames()
+		while ui.scan.state.get("busy", false) and Time.get_ticks_msec() - start < 20000:
+			await process_frame
+			frames()
+		frames()
+	await wait.call()
+	ui.action("scan_plane")
+	await wait.call()
+	ui.action("scan_sketch")
+	frames(2)
+	ui.view.finish()
+	frames(2)
+	DirAccess.remove_absolute(path)
+	check(ui.active != 0, "a sketch on the scan: " + ui._toast)
+	var pl: Transform3D = ui.sketch.view.transform
+	check(absf(pl.basis.z.dot(t.basis.z)) > 0.9999 and absf((pl.origin - t.origin).dot(t.basis.z)) < 0.02, "the sketch is on the inclined plane: %s" % pl)
+	var box: Rect2 = ui.scan.near_box()
+	check(absf(box.size.x - 40.0) < 1.0 and absf(box.size.y - 40.0) < 1.0, "the points show the circle: %s" % box)
+	await shot("scan_sketch_core")
+	var c := box.get_center()
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[c.x, c.y], [c.x + 20.0, c.y]]})
+	ui.sync()
+	frames(2)
+	await shot("scan_sketch_circle")
+	ui.action("finish_sketch")
+	ui.exec({"cmd": "feature.add", "type": "pad", "sketch": int(st()["features"][-1]["id"]), "length": "30", "reversed": pl.basis.z.dot(t.basis.z) > 0.0, "op": "new"})
+	await solid("a post on the scan")
+	ui.fit()
+	ui.view.finish()
+	frames(2)
+	check(ui.scan.node.visible and absf(volume() - PI * 400.0 * 30.0) < 400.0, "the solid and the scan are visible: %f" % volume())
+	await shot("scan_and_solid")
+	ui.scan.shown = false
+	frames()

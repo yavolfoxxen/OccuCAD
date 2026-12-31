@@ -519,7 +519,8 @@ func _scan_changed() -> void:
 	if voice != null:
 		voice.set_commands(_phrases())
 	if not scan.active:
-		view.least = view.SMALLEST
+		if not scan.shown:
+			view.least = view.SMALLEST
 		fit()
 
 func _phrases() -> Dictionary:
@@ -576,13 +577,15 @@ func _repeats() -> bool:
 func fit() -> void:
 	if active != 0:
 		var r: Rect2 = sketch.view.bounds()
+		if sketch.view.lines.is_empty():   # A new sketch on a scan
+			r = scan.near_box()
 		view.face_plane(r.get_center(), maxf(r.size.x, r.size.y) * 1.25, head)
 	else:
 		var b := _bounds()
 		view.fit(b.get_center(), b.get_longest_axis_size(), head)
 
 func _bounds() -> AABB:
-	return scan.bounds() if scan.active else part.bounds()
+	return scan.bounds() if scan.active or (scan.shown and part.bodies.is_empty()) else part.bounds()
 
 ## The centre of the part or of the sketch stays in its position.
 func _true_size() -> void:
@@ -749,6 +752,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 			var all: Array = state.get("features", [])
 			var mark := int(state.get("marker", 0))
 			var later := false
+			if scan.loaded() and not scan.active:
+				rows.append([{"text": "Scan: " + scan.file.get_file(), "w": 0.54}, {"id": "scan_edit", "text": "Edit", "w": 0.2, "off": active != 0},
+					{"id": "scan_show", "text": "Hide" if scan.shown else "Show", "w": 0.26, "align": 1}])
 			for f: Dictionary in all:
 				var i := str(int(f["id"]))
 				var sizes := _feature_sizes(f)
@@ -1264,6 +1270,21 @@ func _on_table(id: String) -> void:
 		"answer":
 			table.visible = false
 			(_message["buttons"][int(a)][1] as Callable).call()
+		"scan_show":
+			scan.shown = not scan.shown
+			if scan.shown:
+				view.least = 0.0002
+			_show_table("history", false)
+		"scan_edit":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			else:
+				part.cancel()
+				section.stop()
+				table.visible = false
+				view.least = 0.0002
+				scan.resume()
+				_scan_changed()
 		"scan":
 			open_scan(ProjectSettings.globalize_path(files_dir.path_join(a)))
 		"open", "clear" when not _leave_scan():
@@ -1272,6 +1293,7 @@ func _on_table(id: String) -> void:
 			var from := _switch_start()
 			if exec({"cmd": "load", "path": _path(a + ".vrcad")}).get("ok", false):
 				_switch_end(from, a)
+				scan.shown = false
 				table.visible = false
 				fit()
 		"stl", "step", "3mf":
@@ -1280,6 +1302,7 @@ func _on_table(id: String) -> void:
 			var from := _switch_start()
 			if exec({"cmd": "new"}).get("ok", false):
 				_switch_end(from, "")
+				scan.shown = false
 				table.visible = false
 				toast("New part. Use Undo to go back.")
 
@@ -1479,6 +1502,7 @@ func frame(dt: float) -> void:
 	if scan.active != _scan_on:
 		_scan_changed()
 	part.show_mode(-1 if scan.active else active)
+	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
 	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:

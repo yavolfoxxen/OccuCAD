@@ -84,4 +84,5 @@ The properties `budget` (points on the display) and `point_scale` change the dis
 - The display shows 500 000 points at the same time. This number is an estimate. [Issue 37](https://github.com/yavolfoxxen/OccuCAD/issues/37) measures it.
 - "Clean" is for scans of objects. In an aerial lidar file it can also select trees. Examine the red points before you delete them.
 - The list of undo steps uses a maximum of 200 MB. Then the module removes the oldest steps.
-- The `.vrcad` file does not contain the scan.
+- The `.vrcad` file does not contain the scan, or its name. [Issue 129](https://github.com/yavolfoxxen/OccuCAD/issues/129) adds the name.
+- A sketch shows a maximum of 6000 points of the scan. "Sketch on plane" makes a plane exactly parallel to a main plane if the angle is less than 0.5 degrees.
