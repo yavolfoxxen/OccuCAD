@@ -21,6 +21,7 @@ add_subdirectory(mesh)   # The tools for points, edges and faces of a mesh
 add_library(vrcad_core STATIC   # One file on each line. This prevents git conflicts.
     core/src/cage.cpp
     core/src/direct.cpp
+    core/src/gear.cpp
     core/src/expr.cpp
     core/src/sketch.cpp
     core/src/spline.cpp

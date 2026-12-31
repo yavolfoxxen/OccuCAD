@@ -88,7 +88,7 @@ func show_feature(id: int, face_: Array = []) -> void:
 	_zero = _at if own else _at - _dir * value * _k
 	_cut = f.get("type", "") == "pocket"
 	_expr = str(f.get(_field, "0" if side == 2 else U.num(value))) if own else str(r["expr"])
-	_name = ui.SIZES.get(_field, "Size") if _edit["cmd"] == "feature.edit" else "Dimension"
+	_name = ui._size_name(ui._feature(int(_edit["feature"])), _field) if _edit["cmd"] == "feature.edit" else "Dimension"
 	if _edit["cmd"] == "var.set":
 		_name = _edit["name"]
 		for v: Dictionary in ui.state.get("variables", []):

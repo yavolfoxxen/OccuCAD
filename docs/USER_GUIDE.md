@@ -90,7 +90,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
-| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Sculpture |
+| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
@@ -110,8 +110,14 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
+- **Chamfer with two sizes, or with a size and an angle:** push the purple key "Type" on the number pad before you type the size. The pad then asks for the second value. The arrows on the model show the size on each face. In the table, "Change the two faces" exchanges them.
 - **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "All edges" selects all edges of the solid.
 - **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
+- **Gear:** set the position. Then type the module, the number of teeth and the thickness. The module sets the size of the teeth. Two gears turn together only if they have the same module and the same pressure angle.
+  - The table shows the pitch diameter. The distance between the centers of two gears is half of the sum of their pitch diameters.
+  - "Gap between the teeth" starts with 0.1 mm for a 3D print. "Diameter of the middle hole" makes a hole for the shaft.
+  - "Teeth on the inside" makes a ring with internal teeth.
+  - "Add a gear that fits" asks for the number of teeth of a second gear, and puts it at the correct distance with its teeth in the correct direction. A change of a variable changes the two gears. If you type a new number in one gear, change the other gear too.
 - **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
 - **Subtract:** the first solid stays. The app removes the second solid from it.
@@ -555,6 +561,33 @@ The solids and the sculptures stay separate in the part. Thus you can change a s
 
 STEP, IGES and BREP files cannot contain clay. If you need such a file, or if you want to use the tools of the part on the shape, select "Make solid from clay". The new solid has flat faces and fewer details.
 
+## Meshes
+
+A mesh is a shape from points, edges and flat faces. You can hold each of them and move it, add new ones and remove them. Use it for shapes that have no simple sizes, or to change an imported object. A mesh is in the history, together with the other features. [The list of tools](TOOLS.md#tools-for-a-mesh) has all mesh tools.
+
+To start:
+
+1. Select "Mesh" on the wheel in "Solid", then "More".
+2. Select a simple shape, for example "Box", and type its size. To change a solid, select one of its faces first, and then select "Change" the solid "into a mesh". To edit a finished mesh, select "Edit" and its name.
+
+To change the shape:
+
+1. Move the thumbstick left or right to select points, edges or faces.
+2. Point to an element and pull the trigger. It becomes orange. Pull the trigger on more elements to add them. To select a group, start in an empty area, hold the trigger and move the pointer through the elements. Push B to select nothing.
+3. Hold the trigger on an element and move your hand. The element follows. Hold the grip for slow, exact movements. Hold A for full steps.
+4. While you hold the trigger, move the thumbstick left or right to permit only X, only Y, only Z, or straight out. Push the thumbstick in to type the distance.
+5. For new geometry, select a tool on the wheel. "Extrude" pulls new sides out of a face. "Loop cut" adds an edge around the shape. Move your hand to change the result, and pull the trigger to accept it.
+6. Push X for undo and Y for redo.
+7. Select "Finish mesh".
+
+For a round shape, start with a box and select "Smooth surface". The app then calculates a round surface from the points. A small number of points is sufficient. "Sharp edge" keeps an edge sharp. "Soft movement" also moves the points near the selection.
+
+A mesh must be closed, or it is not a solid. Open edges are red. "Show open edges" selects them. "Close holes" closes all holes, and "Fill" closes one hole.
+
+After "Finish mesh", all tools of the part operate on the mesh: "Subtract", "Hole", "Fillet" and the exports. If you changed a solid into a mesh, its first features stay in the history. Hide the mesh in the history, and the first solid comes back.
+
+To edit clay as a mesh, select "Make solid from clay" first. Then change this solid into a mesh.
+
 ## If something is wrong
 
 | Problem | What to do |
@@ -564,6 +597,8 @@ STEP, IGES and BREP files cannot contain clay. If you need such a file, or if yo
 | A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
+| A mesh has an error in the history | Edit the mesh. The hand panel shows the problem. Usually, "Close holes" or "Outside" corrects it. |
+| "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
 | The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
 | A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |

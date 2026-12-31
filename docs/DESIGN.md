@@ -19,6 +19,8 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 
 The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its own node. [Sculptures](SCULPTING.md) describes it.
 
+The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and faces. It does not use Godot or OpenCASCADE. The core uses it for the feature `mesh`, and the node `VrMesh` uses it for the display. [Mesh editing](MESH_EDITING.md) describes it.
+
 ## Decisions
 
 | Decision | Reason |
@@ -45,6 +47,18 @@ The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its
 | The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
 | Manifold for the combination, not OpenCASCADE | OpenCASCADE is much too slow for 100 000 faces. Manifold always gives a closed surface. |
 | Manifold is only in the library of the sculptures | Its license is Apache-2.0. OpenCASCADE has the LGPL 2.1 only. See [LICENSE_RULES.md](research/LICENSE_RULES.md). |
+
+## Meshes
+
+| Decision | Reason |
+|---|---|
+| A mesh is a feature of the part, not a separate object | It has a position in the history and the same undo steps. It can join, cut and intersect the other solids, and STEP files contain it. |
+| Faces can have more than four corners | Tools such as "Inset" and "Loop cut" need the faces that the user sees, not triangles. |
+| The core makes an exact solid from the mesh | Round holes and fillets of the other features stay exact. The time increases with the number of triangles, so the limit is 20 000. |
+| Each change sends the full mesh to the core | The meshes are small, and an undo step then needs no special code. |
+| An open mesh stays in the part, with an error | The user must be able to remove a face and close the hole later. |
+| "Change into a mesh" replaces the solid with a feature | The first solid stays in the history. The user can go back to it. |
+| Our own code for the tools | The code of Blender has the license GPL, so we cannot copy it into this app. We used only the known ideas and published methods (Catmull-Clark, edge collapse). |
 
 ## Calculation of the solids
 
@@ -176,6 +190,14 @@ The core examines each result. An error is better than an incorrect solid.
 A thread cuts a groove from the solid. The groove is less wide than the pitch, because its turns must not touch. At an open end, the groove continues past the end, so it also cuts a chamfer correctly. The core tests points beside the cylinder to find an open end.
 
 The core does not add a distance between a bolt and its nut. The user makes the cylinder smaller or the hole larger.
+
+## Gears
+
+`core/src/gear.cpp` has our own calculation. The idea and the default values of FreeCAD helped, but its code uses a straight line below the base circle. For a gear with less than 17 teeth, the tip of the other gear then goes into this line.
+
+Our external gear has the shape that the standard rack (ISO 53) cuts. The corner of the rack makes the curve at the root of the tooth, and also the undercut of a small gear. The side of the tooth is an involute through 9 points. In our test, two gears turn with an overlap of less than 0.001 mm, also with 6 teeth.
+
+The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, they touch the root of the gear inside. FreeCAD uses the same value.
 
 ## Colors in STEP files
 
