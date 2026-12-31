@@ -244,16 +244,42 @@ void buildNumber(Grammar& g, const std::vector<std::string>& v) { g.finish(expre
 void buildName(Grammar& g) { g.finish(newName(g)); }
 void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vector<std::pair<std::string, std::string>>& commands) {
     std::vector<P> all, plain, tool;
+    std::vector<std::vector<P>> sized(sizeRules().size());
     for (const auto& c : commands) {
         if (c.first == "ok" || c.first == "okay") plain.push_back(g.phrase("o k"));  // The model hears two letters.
         // An action, such as "undo" or "view.lock", has no value and no verb.
-        (isAction(c.second) ? plain : tool).push_back(g.phrase(c.first));
+        auto* list = isAction(c.second) ? &plain : &tool;
+        for (size_t i = 0; i < sized.size(); ++i) {
+            const auto& ids = sizeRules()[i].ids;
+            if (std::find(ids.begin(), ids.end(), c.second) != ids.end()) list = &sized[i];
+        }
+        list->push_back(g.phrase(c.first));
     }
     // The model frequently adds a short sound after a single word: "sweep" becomes "sweeper". noise() permits this.
     if (!plain.empty()) all.push_back(g.seq({g.alt(plain), g.opt(g.noise())}));
-    if (!tool.empty())
-        all.push_back(g.seq({g.opt(g.seq({g.any(kVerbs), g.opt(g.any({"a", "an", "the"}))})), g.alt(tool), g.opt(g.word("tool")),
-                             g.opt(g.alt({expression(g, v), g.noise()}))}));
+    const auto addTools = [&](const std::vector<P>& names, const std::vector<P>& sizes) {
+        std::vector<P> after = sizes;
+        after.push_back(expression(g, v));
+        after.push_back(g.noise());
+        all.push_back(g.seq({g.opt(g.seq({g.any(kVerbs), g.opt(g.any({"a", "an", "the"}))})), g.alt(names), g.opt(g.word("tool")),
+                             g.opt(g.alt(after))}));
+    };
+    if (!tool.empty()) addTools(tool, {});
+    for (size_t i = 0; i < sized.size(); ++i) {
+        if (sized[i].empty()) continue;
+        std::vector<std::string> first;
+        for (const auto& f : sizeRules()[i].first) first.push_back(f.word);
+        const auto& second = sizeRules()[i].second;
+        const auto size = [&](const std::vector<std::string>& words) { return g.seq({g.any(words), expression(g, v)}); };
+        std::vector<P> sizes = {size(first)};
+        if (!second.empty()) {
+            const auto joint = [&] { return g.opt(g.any({"by", "and"})); };
+            sizes.push_back(g.seq({expression(g, v), g.word("by"), expression(g, v)}));
+            sizes.push_back(g.seq({size(first), joint(), size(second)}));
+            sizes.push_back(g.seq({size(second), joint(), size(first)}));
+        }
+        addTools(sized[i], sizes);
+    }
     const P target = v.empty() ? newName(g) : g.alt({variable(g, v), newName(g)});
     all.push_back(g.seq({g.opt(g.any({"set", "make", "new variable", "variable"})), target,
                          g.any({"equals", "equal to", "to", "is"}), expression(g, v)}));

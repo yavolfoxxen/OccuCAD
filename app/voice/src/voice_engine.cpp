@@ -72,6 +72,7 @@ Dictionary OccuVoiceEngine::take_result() {
     d["command"] = str(a.u.command.id);
     d["name"] = str(a.u.command.name);
     d["expr"] = str(a.u.command.expr);
+    d["expr2"] = str(a.u.command.expr2);
     d["ms"] = a.ms;
     return d;
 }
