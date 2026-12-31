@@ -904,6 +904,15 @@ static void touchingMesh() {   // Two boxes that touch only along one edge, and 
         "f 1 3 2\nf 1 4 3\nf 5 9 8\nf 9 6 7\nf 9 7 8\nf 1 2 6\nf 1 6 5\nf 5 6 9\nf 2 3 7\nf 2 7 6\nf 3 4 8\nf 3 8 7\nf 4 1 5\nf 4 5 8\n";
     Session q; ok(q, {{"cmd", "import"}, {"path", "/tmp/thin.obj"}}); noErrors(q); CHECK(about(vol(q), 1000)); CHECK(ok(q, {{"cmd", "part_info"}})["solids"] == 1); for (auto& [id, b] : q.wait()->bodies) CHECK(BRepCheck_Analyzer(b.shape).IsValid());
 }
+static void thinShell() {   // The quick volume of this shell is 9% too small. "Measure" must give the correct one.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {78.1, 0}, {0, 8.9626}}}}); ok(s, {{"cmd", "sketch.close"}});
+    const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; const double full = M_PI * 78.1 * 8.9626 * 5; noErrors(s); CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - full) < 1);
+    int top = 0; auto r = s.wait(); TopTools_IndexedMapOfShape m; TopExp::MapShapes(r->bodies.at(f).shape, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto q = faceInfo(r->bodies.at(f).shape, i); q.planar && q.normal.z > 0.9) top = i;
+    ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", f}, {"faces", {top}}, {"thickness", "1"}}); noErrors(s);
+    double length = 0; const int n = 20000; for (int i = 0; i < n; ++i) { const double a = 2 * M_PI * i / n; length += std::hypot(78.1 * std::sin(a), 8.9626 * std::cos(a)) * 2 * M_PI / n; }
+    const double want = full - 4 * (full / 5 - length + M_PI);   // The area inside a wall of 1 mm is A - L + pi.
+    CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - want) < 0.005 * want);
+}
 static void solidLooks() {
     Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "5"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "h"}})["feature"];
     const int b = ok(s, {{"cmd", "feature.add"}, {"type", "copy"}, {"body", a}, {"dx", "50"}, {"ry", "90"}})["feature"]; noErrors(s); CHECK(s.wait()->bodies.size() == 2 && about(vol(s, b), 1000));
@@ -2083,7 +2092,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"solid looks", solidLooks}, {"touching mesh", touchingMesh},
+        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
