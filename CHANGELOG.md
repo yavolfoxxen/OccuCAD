@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: a sweep shows an error if its path turns too tightly for the shape. Before, the solid cut itself without an error.
 - Correction: a sketch keeps its shape after a large change of a dimension or a variable. Before, a line could go to the other side.
 - Tangent: the end of a spline can continue smoothly from a line, an arc or a different spline.
 - Trim can cut a spline. The part that stays keeps its shape. A spline can also cut other curves.
