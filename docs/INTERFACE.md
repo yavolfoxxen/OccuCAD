@@ -84,6 +84,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
+| `part_info` | `body` (optional) | `solids` (the number of separate solids) and, if there is a solid, `min` and `max` of the full part in mm. Use it before an export. |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
 | `face_features` | `body` | `features`: for each face of the body, the feature that made it, or 0. The first number is for face 1. Use this for many faces. It is much faster than `face_info` for each face. |
@@ -113,6 +114,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
 | `sketch.unconstrain` | `constraint` | |
 | `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
+| `sketch.areas` | `sketch` (optional), `feature` (optional) | `areas` and `lost`. See "Selected areas of a sketch". |
 | `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
 
 Kinds for `sketch.add` and the points that they use:
@@ -199,6 +201,18 @@ All sizes are `expr` texts. `at` is `[x, y, z]` as numbers. With `down` (true), 
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
+
+**Selected areas of a sketch.** The curves of a sketch divide the plane into areas. Two circles that overlap give three areas, and a line across a box gives two. `sketch.areas` gives an Array `areas`. Each item has:
+
+- `at`: a point `[x, y]` in the area
+- `size`: the area in mm²
+- `curves`: the ids of the curves around the area
+- `triangles`: `[x1, y1, x2, y2, ...]`, three points for each triangle, for the display and the pointer
+- `selected`: true if the feature in `feature` uses this area.
+
+`lost` is true if the feature uses an area that is not there now. The command also operates with a sketch that has open ends.
+
+`pad`, `pocket`, `revolve`, `groove`, `helix` and `sweep` accept `areas`: an Array with one point `[x, y]` for each area. Use `at`. `feature.add` and `feature.edit` find the area at each point, and the core then keeps the area, not the point. An empty Array selects all shapes. A new `sketch` also removes the selection. Areas with a common line become one shape. In the state, `area_count` is the number of selected areas. If an area is gone after a change of the sketch, the feature shows an error.
 
 **Files of other programs.**
 

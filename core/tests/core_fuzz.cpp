@@ -46,6 +46,13 @@ int main(int n, char** a) {
             else if (k == 35) c = {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", pick(sk)}, {"diameter", ex()}, {"length", "8"}, {"through", !R(2)}};
             else if (k == 36) c = {{"cmd", "feature.move"}, {"feature", R(2) ? pick(fe) : pick(sk)}, {"before", R(2) ? pick(fe) : 0}};
             else c = {{"cmd", "feature.delete"}, {"feature", pick(fe)}, {"with_dependents", true}};
+            if ((k >= 23 && k < 27) || (k == 33 && R(2))) if (R(2)) {   // Some areas of the sketch
+                int sketch = 0; if (k < 27) sketch = c.value("sketch", 0); else for (auto& f : st["features"]) if (f["id"] == c["feature"]) sketch = f.value("sketch", 0);
+                json a = s.exec({{"cmd", "sketch.areas"}, {"sketch", sketch}, {"feature", k < 27 ? 0 : c["feature"].get<int>()}}), v = json::array();
+                if (a["ok"] == true) for (auto& q : a["areas"]) if (R(2)) v.push_back(q["at"]);
+                if (!v.empty()) c["areas"] = v;
+            }
+            if (!R(8)) s.exec({{"cmd", "part_info"}, {"body", R(2) ? pick(bo) : 0}});
             if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});
             if (bo.size() && !R(4)) { json h = s.exec({{"cmd", "face.handle"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); if (h["ok"] == true && !R(3)) { json e = h["edit"]; e[h["field"].get<std::string>()] = std::to_string(h["value"].get<double>() + h["scale"].get<double>() * X() / 10); s.exec(e); s.wait(); } }
             if (fe.size() && !R(4)) { s.exec({{"cmd", "feature.handle"}, {"feature", pick(fe)}}); s.exec({{"cmd", R(2) ? "face_info" : "edge_info"}, {"body", pick(bo)}, {"face", 1 + R(9)}, {"edge", 1 + R(9)}}); }

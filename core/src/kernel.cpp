@@ -85,6 +85,13 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_HSequenceOfShape.hxx>
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <BOPAlgo_BuilderFace.hxx>
+#include <BOPTools_AlgoTools.hxx>
+#include <BOPTools_AlgoTools3D.hxx>
+#include <IntTools_Context.hxx>
+#include <BRepAlgoAPI_BuilderAlgo.hxx>
+#include <set>
+#include <map>
 #include <TopTools_IndexedMapOfOrientedShape.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -113,7 +120,8 @@ TopoDS_Shape needSolid(const TopoDS_Shape& s, const char* what) {
     if (s.IsNull() || !hasSolid(s) || std::fabs(volume(s)) < 1e-9) fail(std::string(what) + " gave no solid");
     return s;
 }
-Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
+// "single" gets each curve with its id, and the function then does not connect them.
+Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax, std::vector<std::pair<int, TopoDS_Shape>>* single = nullptr) {
     auto P = [&](V2 p) { return gp_Pnt(ax.Location().XYZ() + ax.XDirection().XYZ() * p.x + ax.YDirection().XYZ() * p.y); };
     Handle(TopTools_HSequenceOfShape) wires = new TopTools_HSequenceOfShape;
     // The two ends of each open curve. pair is the end that continues the line there.
@@ -135,7 +143,7 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
                 w.Add(m.Edge());
             }
             if (!w.IsDone()) fail("The text is too small");
-            wires->Append(w.Wire()); any = true;
+            any = true; if (single) single->push_back({g.id, w.Wire()}); else wires->Append(w.Wire());
         }
         if (g.construction || g.type == Geo::Point) continue;
         auto check = [](V2 p) { if (!(std::fabs(p.x) <= 2e6 && std::fabs(p.y) <= 2e6)) fail("The sketch is too large"); };   // The center of an arc can be far away.
@@ -165,7 +173,8 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
             m = g.type == Geo::Circle ? BRepBuilderAPI_MakeEdge(c) : BRepBuilderAPI_MakeEdge(c, g.v[3], g.v[4]);
         }
         if (!m.IsDone()) fail("A sketch curve is not correct");
-        any = true; V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
+        any = true; if (single) { single->push_back({g.id, m.Edge()}); continue; }
+        V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
         if (g.type == Geo::Circle || g.type == Geo::Ellipse || std::hypot(p.x - q.x, p.y - q.y) < 1e-5) { wires->Append(BRepBuilderAPI_MakeWire(m.Edge()).Wire()); continue; }
         open.push_back(m.Edge()); ids.push_back(g.id); ends.push_back({p}); ends.push_back({q});
     }
@@ -422,6 +431,68 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
         }
         return compound(faces);
     });
+}
+std::vector<Area> sketchAreas(const Sketch& s, const gp_Ax3& ax) {
+    return guard("The sketch profile", [&] {
+        std::vector<std::pair<int, TopoDS_Shape>> curves; connect(s, ax, &curves); std::vector<Area> out;
+        // Divide the curves at each point where they meet. "of" tells which curves gave each part, and if the part has the opposite direction.
+        BRepAlgoAPI_BuilderAlgo cut; TopTools_ListOfShape args; std::vector<std::pair<int, TopoDS_Edge>> all; TopTools_MapOfShape seen; BRep_Builder b;
+        for (auto& [id, c] : curves) for (TopExp_Explorer e(c, TopAbs_EDGE); e.More(); e.Next()) {
+            if (!seen.Add(e.Current())) continue;
+            for (TopExp_Explorer v(e.Current(), TopAbs_VERTEX); v.More(); v.Next()) b.UpdateVertex(TopoDS::Vertex(v.Current()), 5e-5);   // Ends that are nearer than 1e-4 are one point, as in connect().
+            args.Append(e.Current()); all.push_back({id, TopoDS::Edge(e.Current())});
+        }
+        TopTools_IndexedMapOfShape parts; std::map<int, std::set<int>> of; Handle(IntTools_Context) ctx = new IntTools_Context;
+        auto part = [&](int id, const TopoDS_Edge& from, const TopoDS_Shape& to) { of[parts.Add(to.Oriented(TopAbs_FORWARD))].insert(BOPTools_AlgoTools::IsSplitToReverse(TopoDS::Edge(to.Oriented(TopAbs_FORWARD)), TopoDS::Edge(from.Oriented(TopAbs_FORWARD)), ctx) ? -id : id); };
+        if (all.size() == 1) parts.Add(all[0].second.Oriented(TopAbs_FORWARD)), of[1] = {all[0].first};
+        else {
+            cut.SetArguments(args); cut.SetNonDestructive(true); cut.SetFuzzyValue(1e-6); cut.Build(); if (cut.HasErrors()) fail("The sketch curves are not correct");
+            for (auto& [id, e] : all) { auto& m = cut.Modified(e); if (!m.IsEmpty()) for (auto& q : m) part(id, e, q); else if (!cut.IsDeleted(e)) part(id, e, e); }
+        }
+        TopoDS_Face base = BRepBuilderAPI_MakeFace(new Geom_Plane(ax), 1e-7); TopTools_ListOfShape two;
+        for (int i = 1; i <= parts.Extent(); ++i) { BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(parts(i)), base); two.Append(parts(i)); two.Append(parts(i).Oriented(TopAbs_REVERSED)); }
+        BOPAlgo_BuilderFace build; build.SetFace(base); build.SetShapes(two); build.Perform(); if (build.HasErrors()) fail("The sketch curves are not correct");
+        for (auto& f : build.Areas()) {
+            Area a; a.face = f; a.size = area(f); if (a.size < 1e-8) continue;
+            for (TopExp_Explorer e(BRepTools::OuterWire(TopoDS::Face(f)), TopAbs_EDGE); e.More(); e.Next()) if (int i = parts.FindIndex(e.Current().Oriented(TopAbs_FORWARD))) for (int id : of[i]) a.ref.edges.insert(e.Current().Orientation() == TopAbs_REVERSED ? -id : id);
+            gp_Pnt p; gp_Pnt2d q; if (BOPTools_AlgoTools3D::PointInFace(TopoDS::Face(f), p, q, ctx)) continue;
+            gp_Vec d(ax.Location(), p); a.ref.at = {d.Dot(gp_Vec(ax.XDirection())), d.Dot(gp_Vec(ax.YDirection()))}; out.push_back(a);
+        }
+        return out;
+    });
+}
+int areaAt(const std::vector<Area>& all, const gp_Ax3& ax, V2 p) {
+    gp_Pnt q(ax.Location().XYZ() + ax.XDirection().XYZ() * p.x + ax.YDirection().XYZ() * p.y);
+    for (size_t i = 0; i < all.size(); ++i) if (BRepClass_FaceClassifier(TopoDS::Face(all[i].face), q, 1e-6).State() == TopAbs_IN) return (int)i;
+    return -1;
+}
+bool findAreas(const std::vector<Area>& all, const Sketch& s, const gp_Ax3& ax, std::vector<AreaRef>& refs, std::vector<int>& found) {
+    found.assign(refs.size(), -1); std::vector<bool> used(all.size());
+    for (size_t k = 0; k < refs.size(); ++k) {
+        auto& r = refs[k]; const int in = areaAt(all, ax, r.at); double best = 0; int& hit = found[k];
+        // The same curves on the same sides: this is the area. If there is more than one, the nearest one is correct.
+        for (size_t i = 0; i < all.size(); ++i) if (!used[i] && all[i].ref.edges == r.edges) {
+            const double d = (int)i == in ? 0 : std::hypot(all[i].ref.at.x - r.at.x, all[i].ref.at.y - r.at.y);
+            if (hit < 0 || d < best) { hit = (int)i; best = d; }
+        }
+        // The user possibly added or removed a curve at the border, for example a round corner. All old curves that exist must be at the border now.
+        if (hit < 0 && in >= 0 && !used[(size_t)in]) {
+            auto& now = all[(size_t)in].ref.edges; int same = 0, gone = 0;
+            for (int e : r.edges) if (now.count(e)) ++same; else if (s.geo(std::abs(e))) ++gone;
+            if (!gone && 2 * same >= (int)std::max(now.size(), r.edges.size())) hit = in;
+        }
+        if (hit < 0) return false;
+        used[(size_t)hit] = true;
+    }
+    for (size_t k = 0; k < refs.size(); ++k) refs[k] = all[(size_t)found[k]].ref;
+    return true;
+}
+TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax, std::vector<AreaRef>& refs) {
+    auto all = sketchAreas(s, ax); std::vector<int> found;
+    if (refs.empty() || !findAreas(all, s, ax, refs, found)) fail("A selected area of the sketch is not there now. Select the areas again");
+    std::vector<TopoDS_Shape> f; for (int i : found) f.push_back(all[(size_t)i].face);
+    if (f.size() == 1) return f[0];
+    return guard("The sketch profile", [&] { ShapeUpgrade_UnifySameDomain u(compound(f), true, true, false); u.Build(); return u.Shape(); });   // Areas with a common line become one shape.
 }
 TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& ax) {
     return guard("The path", [&]() -> TopoDS_Shape {

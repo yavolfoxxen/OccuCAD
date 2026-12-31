@@ -130,6 +130,8 @@ A loft connects each shape and each hole with the nearest one in the second sket
 
 OpenCASCADE can make an incorrect shell without an error if the wall is too thick. Thus the core measures the distance between the new inner faces and the outer faces.
 
+A feature can also use only some areas of the sketch. `sketchAreas` divides all curves where they meet (`BRepAlgoAPI_BuilderAlgo`), and then makes the smallest areas (`BOPAlgo_BuilderFace`). The core identifies an area by the curves of its outer border and the side of each curve. The size of the sketch does not change them. If two areas have the same curves, the core uses the nearest one. If the user adds or removes a curve, for example a round corner, the core uses the area at the last position, but only if all old curves that exist are at its border. If not, the feature gets an error. A different area without a message would be worse than an error.
+
 ## Splines
 
 A spline goes through its points and has no jump in curvature. `core/src/spline.cpp` calculates the curve. The solid uses the same end directions and the same parameters, so it has the same shape.
