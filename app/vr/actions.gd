@@ -5,6 +5,7 @@ extends RefCounted
 ## Icon parts on a field of 0 to 8, with y down: ["l", x,y, x,y, ...] line, ["c", x,y,r] circle,
 ## ["a", x,y,r, start degrees, end degrees] arc, ["d", x,y] point.
 const ScanEditor := preload("res://cloud/scan_editor.gd")
+const Hints := preload("hints.gd")
 const LIST := {
 	# Sketch: draw
 	"line": {"label": "Line", "icon": [["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]]},
@@ -178,15 +179,41 @@ const WHEEL_PART := [
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
 
+## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
+static var more: Array[Dictionary] = []
+
 ## The tools of the scan mode are in their own file.
 static func _entry(id: String) -> Dictionary:
-	return LIST[id] if LIST.has(id) else ScanEditor.LIST.get(id, {})
+	if LIST.has(id):
+		return LIST[id]
+	for l: Dictionary in more:
+		if l.has(id):
+			return l[id]
+	return ScanEditor.LIST.get(id, {})
 
 static func label(id: String) -> String:
 	return _entry(id).get("label", id)
 
 static func icon(id: String) -> Array:
 	return _entry(id).get("icon", [])
+
+## One short sentence that tells what the tool does.
+static func hint(id: String) -> String:
+	return _entry(id).get("hint", Hints.TEXT.get(id, ""))
+
+## The names of the tools in a group of the wheel.
+static func inside(group: Array) -> String:
+	return ", ".join(group[2].filter(func(it: Variant) -> bool: return it is Array or it != "").map(item_label))
+
+## All tools of a wheel or a group, without the empty places.
+static func leaves(items: Array) -> Array:
+	var out: Array = []
+	for it: Variant in items:
+		if it is Array:
+			out.append_array(leaves(it[2]))
+		elif it != "":
+			out.append(it)
+	return out
 
 static func item_label(it: Variant) -> String:
 	return label(it) if it is String else it[0]

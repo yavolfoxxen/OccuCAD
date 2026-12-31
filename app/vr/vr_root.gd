@@ -14,6 +14,8 @@ const Wheel := preload("wheel.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
+const Advice := preload("advice.gd")
+const MyTools := preload("my_tools.gd")
 const Section := preload("section.gd")
 const Magnifier := preload("magnifier.gd")
 const Picture := preload("picture.gd")
@@ -61,8 +63,8 @@ const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 ## These commands do not change the part.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
-## These commands also operate in the scan mode.
-const IN_SCAN := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help"]
+## These commands also operate in each added mode, for example the scan mode.
+const IN_MODES := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help"]
 const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
@@ -144,7 +146,9 @@ var _warm_n := 3           # Frames with these materials
 var _shown := 0            # Feature in the table of sizes.
 var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
-var _scan_on := false      # The scan mode was active in the last frame.
+var modes: Array = [scan]  # The added modes. docs/INTERFACE.md has the functions that a mode needs. add_mode() adds one.
+var mine := MyTools.new()
+var _mode_before: Variant = null   # The added mode of the last frame
 var _with_unit := RegEx.create_from_string("[0-9.] *(mm|cm|m|in)\\b")   # A variable with a unit is a length.
 var _live := {}            # The number pad shows its value in the model before OK.
 var _last := {"part": "", "sketch": ""}   # Last tool, for "again".
@@ -174,6 +178,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	U.inches = bool(c.get_value("units", "inches", false))
 	help.inches = U.inches
 	if not simulated:
+		mine.read(c, func(mode: String, id: String) -> bool: return id in Actions.leaves(_wheel_of(mode)))
 		if c.get_value("hand", "left", false):
 			_swap()
 		hand_labels.on = c.get_value("hand", "labels", true)
@@ -209,6 +214,8 @@ func _build() -> void:
 	wheel.build()
 	wheel.enabled = can
 	wheel.chosen.connect(action)
+	wheel.favorite.connect(_favorite)
+	wheel.need = need
 	for p: Node3D in [keypad, table, help, hand_panel, lesson]:
 		add_child(p)
 	keypad.setup(Vector2(640, 600))
@@ -220,7 +227,7 @@ func _build() -> void:
 	table.pressed.connect(_on_table)
 	table.picture = _picture_of
 	add_child(_picture)
-	hand_panel.pressed.connect(action)
+	hand_panel.pressed.connect(_on_hand_panel)
 	hand_panel.set_priority(40)
 	help.pressed.connect(_on_help)
 	lesson.ui = self
@@ -328,9 +335,9 @@ func sync() -> void:
 	_on_state(cad.get_state())
 
 func toast(t: String, bad: bool = false) -> void:
-	_toast = t
+	_toast = Advice.of(t) if bad else t
 	_toast_bad = bad
-	_toast_t = 4.0 if bad else 2.0
+	_toast_t = clampf(_toast.length() * 0.06, 4.0, 9.0) if bad else 2.0   # The user must have the time to read it.
 
 func tick(power: float, time: float = 0.02) -> void:
 	if not simulated:
@@ -441,8 +448,59 @@ func show_info(at: Variant, info: String, snap: String) -> void:
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if main == right else HORIZONTAL_ALIGNMENT_LEFT
 	_info.global_transform = Transform3D(b.scaled(Vector3.ONE * d / 0.6), (at as Vector3) + (b.y * 0.022 + b.x * 0.016 * side) * d / 0.6)
 
+## Adds a mode, for example a tool set for a different type of data. docs/INTERFACE.md has the rule.
+func add_mode(m: Object) -> void:
+	modes.append(m)
+	Actions.more.append(m.LIST)
+	mine.start(m.NAME, Actions.leaves(m.WHEEL).slice(0, MyTools.MOST - 1) + [m.END], m.END)
+
+## The added mode that is open, or null.
+func added_mode() -> Object:
+	for m: Object in modes:
+		if m.active:
+			return m
+	return null
+
+## The object that gets the tools now: an added mode, the sketch or the part.
+func editor() -> Object:
+	var m := added_mode()
+	return m if m != null else sketch if active != 0 else part
+
+func mode_name() -> String:
+	var m := added_mode()
+	return m.NAME if m != null else "sketch" if active != 0 else "part"
+
+func _wheel_of(mode: String) -> Array:
+	for m: Object in modes:
+		if m.NAME == mode:
+			return m.WHEEL
+	return Actions.WHEEL_SKETCH if mode == "sketch" else Actions.WHEEL_PART if mode == "part" else []
+
 func can(id: String) -> bool:
-	return scan.can(id) if scan.active or id == "scan_mark" else sketch.can(id) if active != 0 else part.can(id)
+	return scan.can(id) if id == "scan_mark" else editor().can(id)
+
+func _on_hand_panel(id: String) -> void:
+	if id in mine.tools(mode_name()) and not can(id):
+		toast(need(id), true)
+	else:
+		action(id)
+
+## The reason why a tool is dim.
+func need(id: String) -> String:
+	return Actions.Hints.need(id, part.bodies.size(), part.sketches.size())
+
+## Adds a tool to the favorites on the hand panel, or removes it.
+func _favorite(id: String) -> void:
+	var m := mode_name()
+	if not id in Actions.leaves(_wheel_of(m)):
+		return
+	tick(0.5)
+	if not mine.toggle(m, id):
+		toast("%d favorites are the maximum. Remove one first: point to it and push the thumbstick in." % MyTools.MOST, true)
+		return
+	wheel.favorites = mine._of(m)["favorites"]
+	toast("%s is a favorite on the hand panel." % Actions.label(id) if mine.is_favorite(m, id) else "%s is not a favorite now." % Actions.label(id))
+	_save_settings()
 
 func action(id: String) -> void:
 	tick(0.5)
@@ -452,8 +510,11 @@ func action(id: String) -> void:
 	# A new command stops the number pad, because its value is for the last command.
 	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
-	if scan.active and not id in IN_SCAN and not ViewCube.SIDES.has(id):
-		_scan_action(id)
+	var mode := mode_name()
+	if can(id) and id in Actions.leaves(_wheel_of(mode)):
+		mine.used(mode, id)
+	if added_mode() != null and not id in IN_MODES and not ViewCube.SIDES.has(id):
+		_mode_action(added_mode(), id)
 		return
 	match id:
 		"undo", "redo":
@@ -497,7 +558,7 @@ func action(id: String) -> void:
 			if active != 0:
 				toast("Complete the sketch first.", true)
 			elif weight.solids().size() < 2:
-				toast("Two visible solids are necessary.", true)
+				toast("Two visible solids are necessary. Make a second solid, or select \"Show all solids\".", true)
 			else:
 				var l := part.selected_solids()
 				part.cancel()
@@ -514,7 +575,7 @@ func action(id: String) -> void:
 		"again":
 			var t: String = _last["sketch" if active != 0 else "part"]
 			if t == "":
-				toast("There is no tool to repeat.", true)
+				toast("There is no tool to repeat. Start a tool on the wheel first.", true)
 			else:
 				action(t)
 				toast(Actions.label(t))
@@ -530,9 +591,9 @@ func action(id: String) -> void:
 			if active == 0:
 				toast("This command is for a sketch. Open a sketch first.", true)
 			elif part.bodies.is_empty():
-				toast("There is no solid.", true)
+				toast(need("sketch_cut"), true)
 			elif not section.in_sketch and not section.in_front():
-				toast("No material is in front of the sketch.", true)
+				toast("No material is in front of the sketch. Turn the model to look from the other side.", true)
 			else:
 				section.toggle_sketch()
 				toast("The material in front of the sketch is hidden." if section.in_sketch else "The full solid is visible.")
@@ -555,7 +616,7 @@ func action(id: String) -> void:
 			_true_size()
 		"real_room":
 			if not room.show_real(not room.on):
-				toast("This headset cannot show the real room.", true)
+				toast("This headset cannot show the real room. All other tools operate.", true)
 			else:
 				toast("The real room is visible. Start the tool again to hide it." if room.on else "The real room is hidden.")
 		"finish_sketch":
@@ -585,21 +646,21 @@ func action(id: String) -> void:
 			else:
 				toast("This command is for a sketch. Open a sketch first." if active == 0 else "Complete the sketch first.", true)
 
-## Undo and redo change the scan, not the part.
-func _scan_action(id: String) -> void:
+## In an added mode, Undo and Redo change the data of the mode, not the part.
+func _mode_action(m: Object, id: String) -> void:
 	if id == "undo" or id == "redo":
-		if scan.undo() if id == "undo" else scan.redo():
+		if m.undo() if id == "undo" else m.redo():
 			toast("%s: complete." % Actions.label(id))
-	elif ScanEditor.LIST.has(id):
-		scan.action(id)
+	elif m.LIST.has(id):
+		m.action(id)
 	else:
-		toast("This command is not for a scan. Select \"Close scan\" first.", true)
+		toast("This command does not operate here. Select \"%s\" first." % Actions.label(m.END), true)
 
-## A part replaces the scan. Gives false if the scan has changes: then the user must push the button again.
-func _leave_scan() -> bool:
-	if scan.active:
-		scan.action("scan_close")
-	return not scan.active
+## A part replaces the data of an added mode. Gives false if it has changes: then the user must push the button again.
+func _leave_mode() -> bool:
+	if added_mode() != null:
+		added_mode().action(added_mode().END)
+	return added_mode() == null
 
 ## Opens a point cloud. The part stays open, but it is not visible.
 func open_scan(path: String) -> void:
@@ -618,7 +679,7 @@ func open_scan(path: String) -> void:
 	part._no_arrows()
 	section.stop()
 	table.visible = false
-	_scan_changed()
+	_mode_changed()
 
 ## The scan that belongs to the part: {file, unit, origin}, or empty.
 func _linked() -> Dictionary:
@@ -635,23 +696,23 @@ func scan_saved() -> void:
 	if scan.shown or not _linked().is_empty():
 		link_scan()
 
-## The scan mode starts or stops. It also stops if the file has an error.
-func _scan_changed() -> void:
-	_scan_on = scan.active
+## An added mode starts or stops. The scan mode also stops if the file has an error.
+func _mode_changed() -> void:
+	_mode_before = added_mode()
 	if voice != null:
 		voice.set_commands(_phrases())
-	if not scan.active:
+	if added_mode() == null:
 		if not scan.shown:
 			view.least = view.SMALLEST
 		fit()
 
 func _phrases() -> Dictionary:
 	var out := Actions.phrases(active != 0)
-	if scan.active:   # The words of the scan have priority. Commands for the part are not necessary.
+	if added_mode() != null:   # The words of the mode have priority. Commands for the part are not necessary.
 		for k: String in out.keys():
-			if not out[k] in IN_SCAN and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
+			if not out[k] in IN_MODES and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
 				out.erase(k)
-		out.merge(ScanEditor.phrases(), true)
+		out.merge(added_mode().phrases(), true)
 	elif scan.colored() and active == 0:
 		var words := ScanEditor.phrases()
 		for k: String in words:
@@ -698,8 +759,8 @@ func _ask_new_name(name_: String, value: String, cancel: Callable = Callable(), 
 
 ## The pointer on the model or on the sketch plane, in the world. Gives null if the pointer is not there.
 func _focus() -> Variant:
-	if scan.active:
-		return main.aim.origin - main.aim.basis.z.normalized() * scan.reach
+	if added_mode() != null:
+		return main.aim.origin - main.aim.basis.z.normalized() * added_mode().reach
 	if active != 0:
 		var p: Variant = sketch._pointer(main)
 		return sketch.view.to_global(Vector3(p.x, p.y, 0)) if p != null else null
@@ -707,7 +768,7 @@ func _focus() -> Variant:
 
 ## True if the user pushes the button that starts the last tool again.
 func _repeats() -> bool:
-	if scan.active or main.trigger_held or section.moving or _last["sketch" if active != 0 else "part"] == "":
+	if added_mode() != null or main.trigger_held or section.moving or _last["sketch" if active != 0 else "part"] == "":
 		return false
 	return main.click_down and sketch.tool == "select" if active != 0 else main.low_down and part.tool == "select"
 
@@ -722,7 +783,9 @@ func fit() -> void:
 		view.fit(b.get_center(), b.get_longest_axis_size(), head)
 
 func _bounds() -> AABB:
-	return scan.bounds() if scan.active or (scan.shown and part.bodies.is_empty()) else part.bounds()
+	if added_mode() != null:
+		return added_mode().bounds()
+	return scan.bounds() if (scan.shown and part.bodies.is_empty()) else part.bounds()
 
 ## The centre of the part or of the sketch stays in its position.
 func _true_size() -> void:
@@ -833,6 +896,10 @@ func _open_help() -> void:
 	help.left_handed = main == left
 	help.labels = hand_labels.on
 	help.in_lesson = lesson.on
+	help.wheel = _wheel_of(mode_name())
+	help.mode = mode_name().capitalize()
+	help.favorites = mine._of(mode_name())["favorites"]
+	help.group = 0
 	help.go("controls")
 	_place_panel(help, 0.6, 0.0, -0.08)
 	_save_settings()
@@ -841,7 +908,7 @@ func _on_help(id: String) -> void:
 	match id:
 		"close":
 			help.visible = false
-		"about", "controls", "voice", "licenses", "previous", "next":
+		"about", "controls", "tools", "voice", "licenses", "previous", "next":
 			help.go(id)
 		"lesson":
 			help.visible = false
@@ -851,7 +918,7 @@ func _on_help(id: String) -> void:
 			table.visible = false
 			if keypad.visible:
 				keypad.cancel()
-			if not _leave_scan():
+			if not _leave_mode():
 				return
 			lesson.start()
 			if lesson.on:
@@ -886,6 +953,21 @@ func _on_help(id: String) -> void:
 		_:
 			if id.begins_with("file:"):
 				help.go(id.substr(5))
+			elif id.begins_with("group:"):
+				help.group = int(id.substr(6))
+				help.part = 0
+				help.show_page()
+			elif id.begins_with("star:"):
+				_favorite(id.substr(5))
+				help.favorites = mine._of(mode_name())["favorites"]
+				help.show_page()
+			elif id.begins_with("tool:"):
+				var t := id.substr(5)
+				if can(t):
+					help.visible = false
+					action(t)
+				else:
+					toast(need(t), true)
 
 func _swap() -> void:
 	main = left if main == right else right
@@ -901,6 +983,7 @@ func _save_settings() -> void:
 	c.set_value("hand", "labels", hand_labels.on)
 	c.set_value("hand", "frame_times", frame_times.on)
 	c.set_value("units", "inches", U.inches)
+	mine.save(c)
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
@@ -967,7 +1050,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				return
 			title = str(f.get("name", ""))
 			if str(f.get("error", "")) != "":
-				for l: String in hand_panel._wrap(str(f["error"]), 730.0, 28):
+				for l: String in hand_panel._wrap(Advice.of(str(f["error"])), 730.0, 28):
 					rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
 			if f.get("type") == "import" and str(f.get("file", "")) != "":
 				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
@@ -2160,10 +2243,10 @@ func _on_table(id: String) -> void:
 				table.visible = false
 				view.least = 0.0002
 				scan.resume()
-				_scan_changed()
+				_mode_changed()
 		"scan":
 			open_scan(ProjectSettings.globalize_path(files_dir.path_join(a)))
-		"open", "clear" when not _leave_scan():
+		"open", "clear" when not _leave_mode():
 			pass
 		"open":
 			_ask_changes(func() -> void: _open_part(a))
@@ -2233,7 +2316,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			return
 	match id:
 		"":
-			toast("No command agrees with \"%s\"." % text, true)
+			toast("No command agrees with \"%s\". \"Help\", then \"Tools\" shows the names." % text, true)
 			return
 		"var.set":   # The module can hear a wrong value. Thus the user must accept it.
 			offer("Set %s? Say \"okay\", or push OK." % name_, expr, func(e: String) -> void:
@@ -2250,7 +2333,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 		"unlock_view", "lock_view":
 			if view.locked != (id == "lock_view"):
 				_toggle_lock()
-		_ when scan.active:
+		_ when added_mode() != null:
 			_toast_t = 0.0
 			action(id)
 			if expr != "" and keypad.blocks():   # The tool asks for its size immediately.
@@ -2381,19 +2464,21 @@ func frame(dt: float) -> void:
 	# The user pushed a button of the panel, such as "All edges" or "Pad", and continues without a movement of the hand.
 	if over == hand_panel and active == 0 and not keypad.blocks() and (main.low_down and part.want().ends_with("?") or main.click_down and part.want() == "pull"):
 		part.next()
+	if over == hand_panel and main.click_down and hand_panel.pointed() != "" and not keypad.blocks() and not (active == 0 and part.want() == "pull"):
+		_favorite(hand_panel.pointed())
 	if free and _repeats():
 		action("again")   # The editors must not use the same push of the button.
-	elif scan.active:
-		scan.update(main, free, dt)
+	elif added_mode() != null:
+		added_mode().update(main, free, dt)
 		if free and main.click_down:
-			scan.next()
+			added_mode().next()
 	elif active != 0:
 		sketch.update(main, free, dt)
 	else:
 		part.update(main, free)
-	if scan.active != _scan_on:
-		_scan_changed()
-	part.show_mode(-1 if scan.active else active)
+	if added_mode() != _mode_before:
+		_mode_changed()
+	part.show_mode(-1 if added_mode() != null else active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
 	supports.update()
@@ -2411,6 +2496,8 @@ func _wheel(dt: float) -> void:
 	if wheel.visible:
 		if wheel.move(p, main.stick, dt):
 			tick(0.35)
+		if main.click_down:
+			wheel.mark_favorite()
 		if (not wheel.sticky and main.high_up) or (wheel.sticky and (main.trigger_down or main.high_up)):
 			if main.trigger_down:
 				_capture = true
@@ -2436,12 +2523,10 @@ func _open_wheel(at: Vector3, sticky: bool) -> void:
 		return
 	keypad.close()
 	tick(0.4)
-	if scan.active:
-		wheel.open(ScanEditor.WHEEL_SCAN, "Scan", at, eye(), sticky)
-	elif active != 0:
-		wheel.open(Actions.WHEEL_SKETCH, "Sketch", at, eye(), sticky)
-	else:
-		wheel.open(Actions.WHEEL_PART, "Part", at, eye(), sticky)
+	var mode := mode_name()
+	wheel.fits = editor().suggestions()
+	wheel.favorites = mine._of(mode)["favorites"]
+	wheel.open(_wheel_of(mode), mode.capitalize(), at, eye(), sticky)
 
 func _back(p: Vector3) -> void:
 	tick(0.3)
@@ -2453,7 +2538,7 @@ func _back(p: Vector3) -> void:
 		help.visible = false
 	elif table.visible:
 		_on_table("close")
-	elif not (scan.back() if scan.active else sketch.back() if active != 0 else part.back()):
+	elif not editor().back():
 		_open_wheel(p, true)
 
 func _pose_hand_panel() -> void:
@@ -2461,13 +2546,13 @@ func _pose_hand_panel() -> void:
 	var g := off.grip.origin
 	var at := g + Vector3.UP * 0.13 + (eye() - g).normalized() * 0.02
 	hand_panel.global_transform = Transform3D(U.facing(at, eye()).scaled(Vector3.ONE * 0.95), at)
-	cube.visible = hand_panel.visible and active == 0 and (scan.active or not part.bodies.is_empty())
+	cube.visible = hand_panel.visible and active == 0 and (added_mode() != null or not part.bodies.is_empty())
 	if cube.visible:
 		cube.pose(at + hand_panel.global_basis.y.normalized() * 0.135, view.turn)
 
 ## The feature that the table shows, or the feature of the row below the pointer. The model shows it in a different color.
 func _marked(over: Node3D) -> int:
-	if not table.visible or active != 0 or scan.active:
+	if not table.visible or active != 0 or added_mode() != null:
 		return 0
 	if _table_kind == "feature":
 		return _shown
@@ -2487,8 +2572,8 @@ func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> voi
 		var h: Variant = U.ray_plane(o, d, sketch.view.global_position, sketch.view.global_basis.z)
 		if h != null and (h as Vector3).distance_to(o) < 3.0:
 			e = h
-	elif over == null and scan.active:
-		e = o + d * scan.reach
+	elif over == null and added_mode() != null:
+		e = o + d * added_mode().reach
 	elif over == null and active == 0:
 		e = o + d * clampf(part.reach, 0.05, 2.0)
 	var l := maxf(0.02, o.distance_to(e))
@@ -2496,7 +2581,7 @@ func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> voi
 	_dot.global_position = e
 
 func _show_prompt(dt: float) -> void:
-	var t := _toast if _toast_t > 0.0 else "The app reads the file. This can take some time." if importing != 0 else (scan.prompt() if scan.active else sketch.prompt() if active != 0 else part.prompt())
+	var t: String = _toast if _toast_t > 0.0 else "The app reads the file. This can take some time." if importing != 0 else editor().prompt()
 	var bad := _toast_t > 0.0 and _toast_bad
 	if _prompt.text != t:
 		_prompt.text = t
@@ -2515,25 +2600,26 @@ func _show_prompt(dt: float) -> void:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
-	if scan.active:
-		hint = "Hold B for the scan tools"
+	var extra := added_mode()
+	if extra != null:
+		hint = "Hold B for the %s tools" % extra.NAME
 	elif active != 0 and sketch.tool == "select" and _last["sketch"] != "" and not hint.begins_with("Red"):
 		hint += "%s Push the thumbstick in to repeat: %s." % ["" if hint == "" or hint.ends_with(".") else ".", Actions.label(_last["sketch"])]
-	if not scan.active and importing == 0 and cad.calculating() > SLOW:
+	if extra == null and importing == 0 and cad.calculating() > SLOW:
 		hint = "The app calculates the solid. Undo stops it."
-	var s: Array[String] = scan.suggestions() if scan.active else sketch.suggestions() if active != 0 else part.suggestions()
-	if not scan.active and active == 0 and scan.colored() and scan.can("scan_mark") and part.tool == "select" and part.sel.is_empty():
+	var s: Array[String] = editor().suggestions()
+	if extra == null and active == 0 and scan.colored() and scan.can("scan_mark") and part.tool == "select" and part.sel.is_empty():
 		s.insert(0, "scan_mark")
 	if active == 0 and part.want().ends_with("?"):
 		hint = "Push A to continue"
-	var fact: String = part.facts() if active == 0 and not scan.active else ""
-	if weight.on and active == 0 and not scan.active and part.tool == "select" and part.sel.is_empty():
+	var fact: String = part.facts() if active == 0 and extra == null else ""
+	if weight.on and active == 0 and extra == null and part.tool == "select" and part.sel.is_empty():
 		fact = weight.hint()
-	if supports.on and active == 0 and not scan.active and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):
+	if supports.on and active == 0 and extra == null and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):
 		fact = supports.text() if fact == "" else "%s. %s" % [fact, supports.text()]
 	var row := _feature(part.marked) if part.marked != 0 else {}
 	if str(row.get("error", "")) != "" and _toast_t <= 0.0:
-		t = "%s: %s" % [row.get("name", ""), row["error"]]
+		t = "%s: %s" % [row.get("name", ""), Advice.of(row["error"])]
 		bad = true
 	elif fact != "":
 		var made: int = part.selected_feature()
@@ -2544,21 +2630,25 @@ func _show_prompt(dt: float) -> void:
 		t = "The app reads the file. This can take some time."
 		bad = false
 	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "solid_snap": sketch.solid_snap, "magnifier": magnifier.on,
-		"no_undo": not (scan.can_undo if scan.active else state.get("can_undo", false)), "no_redo": not (scan.can_redo if scan.active else state.get("can_redo", false))}
-	if int(state.get("marker", 0)) != 0 and active == 0 and not scan.active:
+		"no_undo": not (extra.can_undo if extra != null else state.get("can_undo", false)), "no_redo": not (extra.can_redo if extra != null else state.get("can_redo", false))}
+	if int(state.get("marker", 0)) != 0 and active == 0 and extra == null:
 		flags["note"] = "Later features are hidden. Open the history to show them."
 	var wrong := 0
 	for f: Dictionary in state.get("features", []):
 		wrong += int(f.get("error", "") != "")
-	if scan.active:   # These commands are for the part.
+	if extra != null:   # These commands are for the part.
 		for id: String in ["auto_snap", "solid_snap", "history", "magnifier"]:
 			flags["no_" + id] = true
 	elif wrong > 0 and active == 0 and part.tool == "select":
 		flags["alert"] = "1 feature has an error. Open the history." if wrong == 1 else "%d features have an error. Open the history." % wrong
-	if part.is_free() and active == 0 and not scan.active:
+	if part.is_free() and active == 0 and extra == null:
 		if flags.has("alert") or flags.has("note"):   # These messages are more important than the first steps.
 			s.clear()
 		if _toast_t <= 0.0 and _last["part"] != "" and importing == 0:
 			t += " Push A to repeat: %s." % Actions.label(_last["part"])
 	lesson.update()
-	hand_panel.show_state(t, bad, s, flags, lesson.tools)
+	var at_ := hand_panel.pointed()   # The user points to a tool of the panel.
+	if at_ != "" and not bad and Actions.hint(at_) != "":
+		t = "%s: %s" % [Actions.label(at_) if Actions.label(at_) != at_ else HandPanel.TOGGLES.get(at_, at_), Actions.hint(at_) if can(at_) or not at_ in mine.tools(mode_name()) else need(at_)]
+	var mode := mode_name()
+	hand_panel.show_state(t, bad, s, flags, lesson.tools, mine.tools(mode).map(func(id: String) -> Dictionary: return {"id": id, "dim": not can(id), "favorite": mine.is_favorite(mode, id)}))

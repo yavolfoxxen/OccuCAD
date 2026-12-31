@@ -147,7 +147,7 @@ func open_sketch() -> void:
 	frames(2)
 
 func tests() -> Array[String]:
-	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "text", "keypad", "optional", "steady", "many", "feature", "behind", "view", "part", "tables", "voice", "robust"]
+	return ["wheel", "find_tools", "lines", "snap", "shapes", "constraints", "select", "text", "keypad", "optional", "steady", "many", "feature", "behind", "view", "part", "tables", "voice", "robust"]
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -199,6 +199,127 @@ func t_wheel() -> void:
 	frames(2)
 	check(ui.sketch.tool == "rect", "thumbstick and trigger select an item")
 	check(geos().is_empty(), "the trigger of the wheel does not draw")
+
+## Hints, favorites, the last used tools, the list of all tools and the rule for modes.
+func t_find_tools() -> void:
+	const MyTools := preload("../my_tools.gd")
+	const MockMode := preload("mock_mode.gd")
+	const Scan := preload("res://cloud/scan_editor.gd")
+	for w: Array in [Actions.WHEEL_SKETCH, Actions.WHEEL_PART, Scan.WHEEL]:
+		for id: String in Actions.leaves(w):
+			var h := Actions.hint(id)
+			check(h.length() > 8 and h.length() <= 75 and h.ends_with("."), "short hint for %s: \"%s\"" % [id, h])
+	for id: String in Actions.LIST:
+		check(Actions.hint(id) != "" or id.begins_with("view_"), "hint for " + id)
+	for m: String in MyTools.START:
+		for id: String in MyTools.START[m]:
+			check(id in Actions.leaves(ui._wheel_of(m)), "%s is a tool of %s" % [id, m])
+	check(ui.hand_panel.items.any(func(it: Dictionary) -> bool: return it.get("id", "") == "pad" and it.get("dim", false)), "Pad is on the panel and dim")
+	press_item(ui.hand_panel, "pad")
+	check(ui.part.tool == "select" and ui._toast.contains("Make a sketch first"), "a dim tool tells the reason: " + ui._toast)
+	ui._toast_t = 0.0
+	# The hint on the wheel, and the reason why a tool is dim.
+	open_sketch()
+	aim2(Vector2(0, 0))
+	ui.right.grip.origin = Vector3(0.05, 1.15, -0.45)
+	push("high")
+	push("high")
+	var g: Vector3 = ui.right.grip.origin
+	check(ui.wheel.visible and not ui.wheel.tip.visible, "no hint before the user points to a tool")
+	ui.right.grip.origin = g + ui.wheel.global_basis.x * 0.028 - ui.wheel.global_basis.y * 0.028   # Dimension
+	frames(2)
+	check(ui.wheel.tip.visible and ui.wheel.tip.items[0]["text"].begins_with("Sets a length"), "hint of Dimension")
+	ui.right.grip.origin = g - ui.wheel.global_basis.x * 0.028 - ui.wheel.global_basis.y * 0.028   # Change
+	frames(2)
+	check(ui.wheel.tip.items[0]["text"].begins_with("Trim, Corner"), "the group tells its tools: " + ui.wheel.tip.items[0]["text"])
+	await shot("wheel_group")
+	ui.right.grip.origin = g - ui.wheel.global_basis.x * 0.05 - ui.wheel.global_basis.y * 0.05
+	frames(2)
+	g = ui.right.grip.origin
+	ui.right.grip.origin = g - ui.wheel.global_basis.y * 0.04   # Copy: dim, because no curve is selected
+	frames(2)
+	check(ui.wheel.sector == 4 and ui.wheel.tip.items[0]["text"].contains("Select a curve"), "a dim tool tells the reason: %d %s" % [ui.wheel.sector, ui.wheel.tip.items[0]["text"]])
+	await shot("wheel_dim")
+	pull()
+	check(ui.wheel.visible, "the wheel stays open after a dim tool")
+	# A favorite from the wheel.
+	ui.right.grip.origin = g + ui.wheel.global_basis.x * 0.03 + ui.wheel.global_basis.y * -0.03   # Mirror
+	frames(2)
+	var id: String = ui.wheel.tool_of(ui.wheel.tree[ui.wheel.sector])
+	push("click")
+	check(ui.mine.is_favorite("sketch", id) and id in ui.mine.tools("sketch") and ui.wheel.visible, "a favorite: " + id)
+	check(ui.mine.tools("sketch").size() == 7, "the row has 7 tools")
+	ui.wheel.close()
+	# The row on the hand panel starts a tool in one step.
+	check(ui.sketch.tool == "select", "the wheel did not start a tool")
+	press_item(ui.hand_panel, "circle")
+	check(ui.sketch.tool == "circle", "one step starts a tool")
+	await shot("panel_tools")
+	var before: Array = ui.mine.tools("sketch").duplicate()
+	for t: String in ["line", "rect", "dimension", "circle"]:
+		ui.action(t)
+	check(ui.mine.tools("sketch") == before, "a tool keeps its place")
+	ui.action("spline")
+	var after: Array = ui.mine.tools("sketch")
+	check("spline" in after and "finish_sketch" in after and id in after and "circle" in after, "a new tool replaces the oldest one: %s" % [after])
+	check(range(7).filter(func(i: int) -> bool: return after[i] != before[i]).size() == 1, "only one place changes")
+	ui.action("select")
+	# The thumbstick on the hand panel removes the favorite again.
+	var it: Dictionary = ui.hand_panel.find(id)
+	var c: Vector2 = (it["rect"] as Rect2).get_center() - ui.hand_panel.size_px * 0.5
+	aim(ui.hand_panel.to_global(Vector3(c.x, -c.y, 0) / ui.hand_panel.PPM))
+	check(ui.hand_panel.items[1]["text"].begins_with(Actions.label(id)) or ui.hand_panel.items[1]["text"].contains(":"), "the panel shows the hint: " + ui.hand_panel.items[1]["text"])
+	push("click")
+	check(not ui.mine.is_favorite("sketch", id), "the thumbstick removes a favorite")
+	ui.action("finish_sketch")
+	frames(2)
+	# The list of all tools.
+	ui.action("help")
+	press_item(ui.help, "tools")
+	for i in ui.help._groups().size():
+		press_item(ui.help, "group:%d" % i)
+	await shot("help_tools")
+	press_item(ui.help, "group:3")
+	press_item(ui.help, "star:cone")
+	check(ui.mine.is_favorite("part", "cone") and ui.help.visible, "a favorite from the list")
+	press_item(ui.help, "tool:sphere")
+	check(ui.part.tool == "sphere" and not ui.help.visible, "the list starts a tool")
+	ui.part.cancel()
+	# Save and read again. A tool that does not exist in this version goes away.
+	var f := ConfigFile.new()
+	ui.mine.save(f)
+	f.set_value("my_tools", "sketch", [["line", "old_tool", 5, "line", "circle"], ["circle", "old_tool"]])
+	var m2 := MyTools.new()
+	m2.read(f, func(mode: String, t: String) -> bool: return t in Actions.leaves(ui._wheel_of(mode)))
+	check(m2.tools("sketch") == ["line", "circle"] and m2.is_favorite("sketch", "circle") and not m2.is_favorite("sketch", "line"), "the settings: %s" % [m2.tools("sketch")])
+	check(m2.is_favorite("part", "cone"), "the favorite stays after a start of the app")
+	for t: String in Actions.leaves(Actions.WHEEL_PART).slice(0, 12):
+		if not m2.is_favorite("part", t):
+			m2.toggle("part", t)
+	check(m2.tools("part").size() == 7 and not m2.toggle("part", "loft"), "7 favorites or less")
+	m2.used("part", "loft")
+	check(not "loft" in m2.tools("part"), "favorites do not go away")
+	# An error tells what to do next, and it fits on the hand panel.
+	const Advice := preload("../advice.gd")
+	for e: String in Advice.NEXT.keys() + Advice.INSTEAD.keys():
+		check(Advice.of(e) != e and ui.hand_panel._wrap(Advice.of(e), 548.0, 25).size() <= 3, "the advice is short: " + Advice.of(e))
+	check(Advice.of("The sketch has an open end.").contains("Connect ends") and Advice.of("Unknown unit: km").begins_with("Unknown unit: km. Use mm") and Advice.of("Other") == "Other", "the advice")
+	# An added mode gets everything while it is active.
+	var mode := MockMode.new()
+	ui.add_mode(mode)
+	check(ui.mode_name() == "part", "the new mode is not active")
+	mode.active = true
+	frames(2)
+	check(ui.mode_name() == "clay" and Actions.label("clay_add") == "Add clay" and Actions.hint("clay_add") == "Adds material.", "the names of the added mode")
+	check(ui.hand_panel.items[1]["text"] == "Clay.", "the text of the added mode: " + ui.hand_panel.items[1]["text"])
+	press_item(ui.hand_panel, "clay_smooth")
+	push("low", ui.left)
+	ui.action("pad")
+	check(mode.log_ == ["clay_smooth", "undo"] and ui._toast.contains("Close clay"), "the added mode gets the tools and Undo: %s %s" % [mode.log_, ui._toast])
+	flick([[2, 4]])
+	check(not mode.active and ui.mode_name() == "part", "the bottom of the wheel ends the mode")
+	frames(2)
+	Actions.more.clear()
 
 func _walk(w: Array) -> void:
 	for i: Variant in w:

@@ -38,6 +38,8 @@ const LIST := {
 	"scan_save": {"label": "Save scan", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"scan_close": {"label": "Close scan", "icon": [["l", 1,1, 1,7, 4.4,7], ["l", 1,1, 4.4,1], ["l", 3,4, 7,4], ["l", 5.6,2.6, 7,4, 5.6,5.4]]},
 }
+const NAME := "scan"
+const END := "scan_close"      # The tool that ends this mode
 const WHEEL_SCAN := [
 	"scan_sphere",
 	["Clean", "scan_clean", ["scan_clean", "scan_groups", "scan_outliers", "scan_table", "scan_thin", "scan_smooth"]],
@@ -48,6 +50,7 @@ const WHEEL_SCAN := [
 	"scan_delete",
 	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground", "scan_mark"]],
 ]
+const WHEEL := WHEEL_SCAN
 ## More words that a user can say in the scan mode.
 const SPOKEN := {"sphere": "scan_sphere", "select with sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
 	"keep selection": "scan_keep", "keep these": "scan_keep", "keep these points": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "front side": "scan_front", "make this the front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
