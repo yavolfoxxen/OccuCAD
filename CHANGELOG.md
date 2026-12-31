@@ -10,6 +10,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: if the last part does not open at the start, a panel tells the reason. The file is in the Files panel.
 - Correction: the hand panel shows "Same point" for two points and "Round corner" for two lines.
 - "Fit view" is now in the group "Data > View". It has the same direction as before.
+- Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
 
 ## 0.3.0 (2026-12-31)
 

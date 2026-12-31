@@ -115,6 +115,17 @@ The section does not change the part. The cut surface is orange, and you cannot 
 
 Push "Magnifier" on the hand panel. A round field around the pointer shows the area three times larger. The rest of the view does not change. Dimension texts are not in the field. In a sketch, also hold the grip of the first hand to move the pointer slowly.
 
+## Change a finished feature
+
+1. Stop the tool with B.
+2. Select a face of a pad, a pocket, a fillet or a chamfer. An arrow shows the size.
+3. Point to the arrow. Hold the trigger and pull. The solid changes while you pull.
+4. Release the trigger.
+
+The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
+
+To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
+
 ## Size after a shape
 
 After a line, a circle, an arc or a box, a number pad opens at the side. It shows the size of the shape.
