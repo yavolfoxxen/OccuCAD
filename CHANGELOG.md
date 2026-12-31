@@ -12,6 +12,10 @@ The newest version is first. No version has had a test in a headset.
 - Export of a flat face as DXF, with its outline and its holes. A sketch is not necessary.
 - The import list shows your saved parts. A saved part comes in as one feature. "Read again" reads the file of an import again.
 - An older app cannot open a part that has a copied solid or copies that are a new solid.
+- "Select shapes": a pad, a cut or a revolve can use only some closed shapes of a sketch. Thus one sketch can make parts with different heights. The tool is on the hand panel, for a selected sketch, during the pull, and for a finished feature.
+- A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
+- "Compare with part" shows the largest difference outside and inside at its position. "Largest difference" moves the view there. After "Close scan", the colors stay with the part, and the app calculates them again after each change of the solid.
+- "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
 - A pull in a very large sketch does not stop the app for some seconds if the point cannot go there.
