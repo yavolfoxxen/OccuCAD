@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+def M = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def fix = { rh -> rh.all { r -> if (r instanceof MavenArtifactRepository && r.url.toString() ==~ /https:\/\/repo(1)?\.maven\.(apache\.)?org\/maven2\/?/) r.url = uri(M) } }
+beforeSettings { s -> fix(s.buildscript.repositories); fix(s.pluginManagement.repositories) }
+settingsEvaluated { s -> s.pluginManagement.repositories { maven { url M } ; google(); gradlePluginPortal() }; fix(s.pluginManagement.repositories); fix(s.dependencyResolutionManagement.repositories) }
+allprojects { p -> fix(p.buildscript.repositories); fix(p.repositories) }

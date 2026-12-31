@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 #include "sketch.h"
 #include "expr.h"
 #include "GCS.h"

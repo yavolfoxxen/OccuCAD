@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # Builds the core library and puts it in app/bin.
 # Usage: scripts/build_core.sh host|arm64
 set -euo pipefail

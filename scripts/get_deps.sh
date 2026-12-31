@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # Gets all tools and libraries into the folder next to the repository.
 # Usage: scripts/get_deps.sh    (Linux x86_64, about 8 GB)
 set -euo pipefail

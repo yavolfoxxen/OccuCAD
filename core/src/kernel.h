@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 // Solid modeling functions. This file hides OpenCASCADE from the document code.
 #pragma once
 #include "sketch.h"

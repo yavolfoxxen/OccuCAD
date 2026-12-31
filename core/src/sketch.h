@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 // A 2D sketch: geometry, constraints, the solver call and the snap search.
 #pragma once
 #include <map>

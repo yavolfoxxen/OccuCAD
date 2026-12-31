@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 #include "vrcad_node.h"
 #include <gdextension_interface.h>
 #include <godot_cpp/core/class_db.hpp>

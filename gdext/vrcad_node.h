@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 // The Godot node "VrCad". See docs/INTERFACE.md.
 #pragma once
 #include "session.h"

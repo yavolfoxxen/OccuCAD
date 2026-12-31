@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRep_Builder.hxx>
