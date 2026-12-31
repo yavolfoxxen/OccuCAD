@@ -5,7 +5,7 @@ extends SceneTree
 
 const DIR := "user://part_test"
 ## Bugs that have an open issue. They do not stop the test. Remove the number here when the bug is corrected.
-const KNOWN: Array[int] = [135]
+const KNOWN: Array[int] = []
 
 var cad: Node
 var fails := 0
@@ -31,7 +31,7 @@ func run() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(DIR)
 	for t: String in ["bracket", "flange", "shaft", "enclosure", "pipe", "two_solids", "plate_with_holes", "undo_all", "files", "variables",
-			"incorrect_input", "large_change", "overlap", "same_shape", "ellipse", "loft_hole", "thick_shell", "history_order", "quick_changes", "damaged_file"]:
+			"incorrect_input", "large_change", "overlap", "same_shape", "ellipse", "text", "other_files", "loft_hole", "thick_shell", "history_order", "quick_changes", "damaged_file"]:
 		if cad != null:
 			cad.free()
 		cad = ClassDB.instantiate("VrCad")
@@ -462,6 +462,37 @@ func t_ellipse() -> void:
 	near(volume(), 64000.0 - PI * 3000.0, "plate with a larger elliptical hole")
 	check(not variable("a", "0").ok, "an ellipse without a size gives an error")
 	near(volume(), 64000.0 - PI * 3000.0, "the plate stays after the error")
+
+
+func t_text() -> void:
+	var b := feature("box", {"x": "60", "y": "60", "z": "10"})
+	var s := sketch({"body": b, "face": face(b, Vector3.BACK)})
+	var letter := [[[0, 0], [1, 0], [1, 1], [0, 1]], [[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]]]
+	var g: int = shape("text", [[0, 0], [10, 0]], {"text": "O", "outline": letter})[0]
+	constrain("distance", [g, 0], [], "20")
+	ok("sketch.close")
+	feature("pocket", {"sketch": s, "length": "1"})
+	near(volume(), 36000.0 - 300.0, "engraving")
+
+
+## The two solids of the part must come back from each file, also with a different scale.
+func t_other_files() -> void:
+	feature("box", {"x": "30", "y": "20", "z": "10"})
+	feature("cylinder", {"radius": "4", "height": "40", "op": "cut"})
+	feature("cylinder", {"radius": "5", "height": "8", "at": [40, 0, 0], "op": "new"})
+	wait()
+	for f: String in ["step", "iges", "brep", "3mf", "stl", "obj", "ply"]:
+		ok("export", {"path": path("part." + f)})
+	var v := 6000.0 + PI * (200.0 - 160.0)
+	for f: String in ["step", "iges", "brep", "3mf", "stl", "obj", "ply"]:
+		ok("new")
+		var i: int = ok("import", {"path": path("part." + f)}).get("feature", 0)
+		var mesh := f in ["3mf", "stl", "obj", "ply"]   # Triangles are not exact on a round face.
+		near(volume(), v, "import of " + f, 0, 2.0 if mesh else 0.01)
+		DirAccess.remove_absolute(path("part." + f))   # The document must keep the solid.
+		ok("feature.edit", {"feature": i, "scale": "2"})
+		near(volume(), v * 8.0, "import of %s, two times larger" % f, 0, 16.0 if mesh else 0.1)
+		no_errors("import of " + f)
 
 
 func t_loft_hole() -> void:

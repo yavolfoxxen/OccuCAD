@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.4.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.5.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -290,12 +290,44 @@ The list shows a picture and the date of each part. The newest part is first. Se
 |---|---|
 | More | Renames, copies or deletes the file. A scan has no copy function. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file |
-| Make STL | Makes a file for a 3D printer. It contains all solids. |
-| Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
-| Make STEP | Makes a file for other CAD programs. It contains all solids. |
+| Import | Shows the files of other programs. Select a file to add it to the part. |
+| Export | Makes a file for a different program. The file contains all solids. |
 | New part | Removes the current part. Undo brings it back, with its name. |
 
 If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
+
+### Export
+
+| Type | Use |
+|---|---|
+| STEP | Exact solids, for other CAD programs |
+| STL | Triangles, for a 3D printer |
+| 3MF | Triangles with a unit, for a 3D printer |
+| IGES | Exact solids, for old CAD programs |
+| BREP | Exact solids, for FreeCAD |
+| OBJ | Triangles, for 3D programs |
+| PLY | Triangles, for scan programs |
+| GLB | Triangles, for viewers and web pages |
+| DXF | The lines of one sketch, for a laser cutter. Open or select the sketch first. |
+
+The list shows seven types. Move the thumbstick down to see the others. If a sketch is open, the list shows only DXF.
+
+### Import
+
+The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.stl`, `.obj`, `.ply` and `.dxf` files.
+
+1. Copy the file to the folder of the parts on the headset. The end of this section tells you how.
+2. Open the Files panel. Select "Import". Then select the file.
+3. Wait until the app tells you that the import is complete. A large file can take some time.
+4. STL, OBJ and PLY files have no unit. The app shows the size and asks for the unit: millimetre, inch or metre.
+
+The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). You can also use the solid with other tools, for example Fillet or Subtract.
+
+- A file with triangles must have a closed surface and a maximum of 20,000 triangles.
+- A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch.
+- A PLY file that has only points is a scan. Open it from the first list of the Files panel.
+- If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
+- The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
 
 The app also saves the current part automatically and opens it at the next start.
 

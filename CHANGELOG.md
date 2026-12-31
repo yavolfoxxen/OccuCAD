@@ -2,13 +2,17 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.5.0 (2026-12-31)
 
+- Correction: an offset of smooth curves, for example a slot, follows each size change. Before, the shape could become incorrect, or the app could show a conflict.
+- Correction: after a trim, a horizontal line keeps its height dimension, and a vertical line keeps its side dimension.
 - Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
 - Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
 - A sketch with many constraints moves more smoothly: the view keeps the marks that did not change.
 - A constraint in a very large sketch could stop the app for many seconds. Now the limit is approximately 0.5 seconds on a PC.
 - A sketch drag draws only the curves that change.
+- The app shows a changed solid with many flat faces sooner. A plate with 100 holes needs half of the time.
+- Undo and redo in a sketch are faster.
 - A drag in a sketch with many connected curves is 3 times faster (100 equal circles).
 - Correction: a size in a sketch that has a point on a spline does not make the app stop responding.
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
@@ -40,6 +44,10 @@ The newest version is first. No version has had a test in a headset.
 - If a shape touches more than one solid, the table of the feature has the row "Solid that it changes". Push it and select the solid.
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
 - Core: a sketch plane can have an angle, or go through three points.
+- Import: the Files panel adds STEP, IGES, BREP, 3MF, STL, OBJ, PLY and DXF files to the part. You can change the scale, the direction and the position later. For a file without a unit, the app asks for the unit.
+- Export: the Files panel makes STEP, STL, 3MF, IGES, BREP, OBJ, PLY, GLB and DXF files.
+- The table of a box, a cylinder, a sphere, a cone, a torus or an import can change its position.
+- The app asks before an export replaces a file that it did not make since the start.
 - Pull a face: select a flat or round face and pull its arrow. The app changes the size, the dimension or the variable that controls the face.
 - Correction: a cut with a box, a cylinder or a cone on a top face becomes deeper when its height changes.
 - Correction: the selection in a sketch stays after a command from the wheel or the hand panel.

@@ -722,6 +722,37 @@ static void editing() {
         int h = ok(z, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", q2}, {"diameter", "4"}, {"through", true}, {"head_diameter", "8"}, {"head_depth", "3"}})["feature"]; NEAR(vol(z), 16000 - 2 * PI * (4 * 7 + 16 * 3), 1e-3); ok(z, {{"cmd", "feature.edit"}, {"feature", h}, {"countersink", true}}); NEAR(vol(z), 16000 - 2 * PI * (4 * 7 + (16 + 8 + 4.0)), 1e-3); noErrors(z); }
     ok(b, {{"cmd", "group.begin"}}); ok(b, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "1"}}); ok(b, {{"cmd", "var.set"}, {"name", "b"}, {"expr", "2"}}); ok(b, {{"cmd", "group.end"}}); ok(b, {{"cmd", "undo"}}); CHECK(b.state()["variables"].empty()); CHECK(b.state()["features"].size() == 3);
 }
+static void flatFaces() {   // Flat faces get their triangles from the quick method. The surface must stay closed, also where edges and faces touch.
+    std::mt19937 r(5); auto n = [&](int k) { return (int)(r() % k); }; int solids = 0, bad = 0, closed = 0; const int slow = slowMeshCount();
+    auto num = [&](int from, int step, int k) { return std::to_string(from + step * n(k)); };
+    for (int t = 0; t < 40; ++t) {
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "20"}})["feature"];
+        for (int i = 0; i < 6; ++i) {
+            json at = {n(9) * 5 - 5, n(7) * 5 - 5, n(5) * 5 - 5}; const char* op = n(2) ? "cut" : "fuse";
+            if (n(2)) s.exec({{"cmd", "feature.add"}, {"type", "box"}, {"x", num(5, 5, 4)}, {"y", num(5, 5, 4)}, {"z", num(5, 5, 4)}, {"at", at}, {"body", b}, {"op", op}});
+            else s.exec({{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", num(2, 1, 6)}, {"height", num(5, 5, 5)}, {"at", at}, {"body", b}, {"op", op}});
+            if (i == 3 && n(2)) s.exec({{"cmd", "feature.add"}, {"type", "fillet"}, {"edges", {1 + n(8)}}, {"radius", "1"}, {"body", b}});
+        }
+        for (auto& [id, body] : s.wait()->bodies) {
+            int open[2]; double v[2];   // 0: the quick method. 1: only OpenCASCADE.
+            for (int way = 0; way < 2; ++way) {
+                TriMesh m = weldedMesh(body.shape, 0.05, way == 0); std::map<std::pair<int, int>, int> e; v[way] = 0; open[way] = 0;
+                for (size_t i = 0; i < m.tri.size(); i += 3) { const Vec3 &p = m.pos[m.tri[i]], &q = m.pos[m.tri[i + 1]], &w = m.pos[m.tri[i + 2]]; v[way] += (p.x * (q.y * w.z - q.z * w.y) + p.y * (q.z * w.x - q.x * w.z) + p.z * (q.x * w.y - q.y * w.x)) / 6; for (int k = 0; k < 3; ++k) e[{m.tri[i + k], m.tri[i + (k + 1) % 3]}]++; }
+                for (auto& [k, c] : e) if (c != 1 || !e.count({k.second, k.first})) ++open[way];
+            }
+            const double want = volume(body.shape); ++solids; closed += open[0] == 0;
+            const Mesh& d = *body.mesh; int wrong = 0;   // The normals of the display must agree with the sequence of the corners.
+            for (size_t i = 0; i + 2 < d.tri.size(); i += 3) {
+                auto P = [&](int k) { const float* q = &d.pos[3 * d.tri[i + k]]; return gp_XYZ(q[0], q[1], q[2]); }; const gp_XYZ g = (P(1) - P(0)).Crossed(P(2) - P(0));
+                for (int k = 0; k < 3 && g.Modulus() > 1e-9; ++k) { const float* q = &d.nrm[3 * d.tri[i + k]]; wrong += g.Dot(gp_XYZ(q[0], q[1], q[2])) < 0; }
+            }
+            if (wrong) { ++bad; std::printf("  solid %d of part %d: %d normals point into the solid\n", id, t, wrong); }
+            if (open[0] > open[1] || std::fabs(v[0] - want) > std::max(std::fabs(v[1] - want) * 1.01, std::fabs(want) * 1e-4)) { ++bad; std::printf("  solid %d of part %d: %d open edges (slow method %d), volume %.2f (slow method %.2f), correct %.2f\n", id, t, open[0], open[1], v[0], v[1], want); }
+        }
+    }
+    std::printf("  %d solids, %d closed, %d times the slow method\n", solids, closed, slowMeshCount() - slow - solids);
+    CHECK(bad == 0); CHECK(solids >= 40); CHECK(closed > solids * 3 / 4); CHECK(slowMeshCount() - slow - solids < solids / 4);
+}
 static void meshes() {   // The triangles of each solid must make a closed surface with the correct volume.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {60, 40}}}});
     for (int i = 0; i < 24; ++i) ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{6 + 9.5 * (i % 6), 6 + 9 * (i / 6)}, {8.5 + 9.5 * (i % 6) + 0.2 * (i % 3), 6 + 9 * (i / 6)}}}});
@@ -1165,6 +1196,17 @@ static void sameResult() {   // Issue 142: the solver must end, and the same ske
     s.addConstraint(Con::PointOnObject, {h[0], Start}, {k, Edge}); s.addConstraint(Con::PointOnObject, {h[1], End}, {k, Edge}); int l = s.addLine({-31.17478896501677, -6.6790904933093467}, {7.7981746363669586, -4.6360948636887533});
     s.addConstraint(Con::Tangent, {l, End}, {k, End}); s.addConstraint(Con::PointOnObject, {l, Start}, {h[5], Edge}); s.addConstraint(Con::Radius, {h[5], Edge}, {}, {}, "34.141001"); s.solve({}); CHECK(true);
 }
+static void offsetSizes() {   // An offset of smooth curves follows each size, and Trim keeps the height of a horizontal line.
+    Session s; setVar(s, "a", "30"); setVar(s, "r", "8"); setVar(s, "t", "3"); int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{0, 0}, {30, 0}}}, {"radius", "8"}})["ids"];
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(l[0])}, {"expr", "a"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(l[1])}, {"expr", "r"}}); ok(s, {{"cmd", "sketch.offset"}, {"ids", l}, {"distance", "-t"}});
+    CHECK(sk(s, k)["dof"] == 3); CHECK(sk(s, k)["redundant"].empty()); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+    for (auto [a, r, t] : {std::array{86., 15., 4.}, {39., 14.5, 3.7}, {9., 24., 1.2}, {54., 24., 1.2}, {26., 8., 1.}, {52., 7.9, 3.2}, {52., 30., 25.}}) {
+        for (auto [n, v] : {std::pair{"t", t}, {"a", a}, {"r", r}}) { if (n[0] == 't') setVar(s, "t", "0.5"); if (n[0] != 't') setVar(s, n, std::to_string(v).c_str()); } setVar(s, "t", std::to_string(t).c_str());
+        noErrors(s); const double q = r - t; NEAR(vol(s), 2 * a * r + PI * r * r - 2 * a * q - PI * q * q, 1e-3);
+    }
+    Session z; k = ok(z, {{"cmd", "sketch.begin"}})["sketch"]; int h = ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-30, 5}, {30, 5}}}})["ids"][0]; ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, -20}, {0, 20}}}});
+    ok(z, {{"cmd", "sketch.constrain"}, {"type", "distance_y"}, {"a", item(-1, 1)}, {"b", item(h, 1)}, {"expr", "7"}}); const int dof = sk(z, k)["dof"]; ok(z, {{"cmd", "sketch.trim"}, {"geo", h}, {"point", {-20, 7}}}); CHECK(sk(z, k)["dof"] == dof - 1); NEAR(pointOf(z, k, h, 1)[1], 7, 1e-9); NEAR(pointOf(z, k, h, 1)[0], 0, 1e-9);
+}
 static void ownPad() {   // Issue 109: a sketch on a face follows only the pad that made the face.
     auto z = [](Session& s, int k) { s.wait(); return sk(s, k)["origin"][2].get<double>(); };
     auto pad = [](Session& s, double x, const char* op) { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, 0}}}, {"radius", "5"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "h"}, {"op", op}})["feature"].get<int>(); };
@@ -1244,6 +1286,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"editing", editing},
         {"meshes", meshes},
         {"groups", groups},
+        {"flat faces", flatFaces},
         {"closed", closedTest},
         {"quick drag", quickDrag},
         {"cache", cache},
@@ -1266,6 +1309,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},
+        {"offset sizes", offsetSizes},
         {"own pad", ownPad},
         {"later edges", laterEdges},
         {"exact sizes", exactSizes},

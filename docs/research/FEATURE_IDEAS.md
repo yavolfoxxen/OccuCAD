@@ -47,7 +47,7 @@ Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFAC
 | 23 | Pattern along a path | GK | Issue [#24](https://github.com/yavolfoxxen/OccuCAD/issues/24) | M |
 | 24 | Draft angle for faces | GK: FreeCAD | Issue [#25](https://github.com/yavolfoxxen/OccuCAD/issues/25) | S |
 | 25 | Helix and thread | [SolveSpace](https://solvespace.com/ref.pl) | Issue [#26](https://github.com/yavolfoxxen/OccuCAD/issues/26) | M |
-| 26 | STEP import | GK | Issue [#27](https://github.com/yavolfoxxen/OccuCAD/issues/27) | M |
+| 26 | STEP import | GK | In 0.5.0, also IGES, BREP, STL, 3MF, OBJ, PLY and DXF ([#27](https://github.com/yavolfoxxen/OccuCAD/issues/27)) | M |
 | 27 | Text and engraving | GK | Issue [#28](https://github.com/yavolfoxxen/OccuCAD/issues/28) | M |
 | 28 | Datum plane at an angle, or through three points | GK: FreeCAD | Issue [#23](https://github.com/yavolfoxxen/OccuCAD/issues/23) | M |
 | 29 | Pull a face by hand, and see sizes nearest to the hand position | [VR-CAD paper](https://arxiv.org/pdf/2402.09406) (no test results) | Issue [#29](https://github.com/yavolfoxxen/OccuCAD/issues/29) | L |

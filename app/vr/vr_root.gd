@@ -27,16 +27,22 @@ const ScanEditor := preload("res://cloud/scan_editor.gd")
 ## Sizes and options of a feature that the user can change in the history.
 const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
-	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns"}
+	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
+	"scale": "Scale", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
 const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
 	"helix": ["left", "reversed"], "thread": ["left", "reversed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
-const FILE_TYPES := ["vrcad", "stl", "step", "3mf"]
+## The files that the app makes, and their use.
+const EXPORTS := {"step": "Exact solids, for other CAD programs", "stl": "Triangles, for a 3D printer", "3mf": "Triangles with a unit, for a 3D printer", "iges": "Exact solids, for old CAD programs",
+	"brep": "Exact solids, for FreeCAD", "obj": "Triangles, for 3D programs", "ply": "Triangles, for scan programs", "glb": "Triangles, for viewers and web pages", "dxf": "Lines of one sketch, for a laser cutter"}
+const FILE_TYPES := ["vrcad", "step", "stl", "3mf", "iges", "brep", "obj", "ply", "glb", "dxf"]
+const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "obj", "ply", "dxf"]
+const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 ## These commands do not change the part.
-const NO_CHANGE := ["eval", "group.begin", "group.end", "save", "load", "new", "export_stl", "export_step", "export_3mf", "edge_info", "face_info", "measure", "measure_between",
+const NO_CHANGE := ["eval", "group.begin", "group.end", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
 ## These commands also operate in the scan mode.
 const IN_SCAN := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help"]
@@ -44,8 +50,13 @@ const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
 var files_dir := "user://parts"
+var importing := 0          # The import feature that the core calculates now.
+var _import_type := ""
+var _fit_next := false      # Show the full part after the next calculation.
+var _exported := {}         # Files that this session made. The app can replace them without a question.
 ## The start scene keeps the name of the part for the next start.
 signal part_saved
+signal save_needed   # The next step can stop the app. The start scene saves the part immediately.
 ## The tests set this to true and write the hands and the head directly.
 var simulated := false
 
@@ -636,6 +647,8 @@ func _on_state(st: Dictionary) -> void:
 	var was := active
 	active = int(st.get("active_sketch", 0))
 	part.load_state(st)
+	if importing != 0 and _feature(importing).is_empty():   # The user removed the import.
+		importing = 0
 	if active != 0 and part.sketches.has(active):
 		sketch.view = part.sketches[active]
 		view.plane = sketch.view.transform
@@ -676,6 +689,12 @@ func _on_model(r: Dictionary) -> void:
 	part.load_bodies(r.get("bodies", []), r.get("changed"))
 	var e: Dictionary = r.get("errors", {})
 	part.handle.result(e)
+	if _fit_next:
+		_fit_next = false
+		fit()
+	if importing != 0 and (e.has(importing) or part.bodies.has(importing)):
+		_import_end(str(e.get(importing, "")))
+		return
 	for k: Variant in e:
 		if part.handle.held:   # The arrow becomes red.
 			break
@@ -782,7 +801,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for f: Dictionary in all:
 				var i := str(int(f["id"]))
 				var sizes := _feature_sizes(f)
-				var text := ", ".join(sizes.map(func(s: String) -> String: return _size_text(f, s)))
+				var text := "" if f.get("type") == "import" else ", ".join(sizes.map(func(s: String) -> String: return _size_text(f, s)))
 				var sk: bool = f.get("type") == "sketch"
 				var err := str(f.get("error", "")) != ""
 				var hide: bool = f.get("suppressed", false)
@@ -813,7 +832,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
 			for s: String in _feature_sizes(f):
 				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
-			if PartEditor.SHAPES.has(f.get("type")):
+			if f.has("at") or f.get("type") == "import":
+				for i in 3:
+					rows.append([{"text": "Position %s" % "XYZ"[i], "w": 0.5}, {"id": "place:%d" % i, "text": U.num(float(f.get("at", [0, 0, 0])[i])), "w": 0.5}])
+			if PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import":
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
 				rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": str(_feature(int(f.get("body", 0))).get("name", "Select")), "w": 0.5}])
@@ -845,8 +867,22 @@ func _show_table(kind: String, place: bool = true) -> void:
 					continue
 				rows.append([{"picture": f["path"], "w": 0.09}, {"id": "open:" + f["name"], "text": f["name"], "w": 0.5},
 					{"text": _date(f["time"]), "w": 0.26, "col": U.C_DIM}, {"id": "file:" + f["name"], "text": "More", "w": 0.15, "align": 1}])
-			foot = [{"id": "save", "text": "Save", "w": 0.14, "bg": Color("20734a"), "align": 1}, {"id": "stl", "text": "Make STL", "w": 0.21, "align": 1},
-				{"id": "step", "text": "Make STEP", "w": 0.23, "align": 1}, {"id": "3mf", "text": "Make 3MF", "w": 0.22, "align": 1}, {"id": "clear", "text": "New part", "w": 0.2, "align": 1}]
+			foot = [{"id": "save", "text": "Save", "w": 0.25, "bg": Color("20734a"), "align": 1}, {"id": "imports", "text": "Import", "w": 0.25, "align": 1},
+				{"id": "exports", "text": "Export", "w": 0.25, "align": 1}, {"id": "clear", "text": "New part", "w": 0.25, "align": 1}]
+		"imports":
+			title = "Import a file"
+			for f in _import_files():
+				rows.append([{"text": str(f["type"]).to_upper(), "w": 0.11, "col": U.C_DIM}, {"id": "import:" + f["name"], "text": f["name"], "w": 0.61}, {"text": _date(f["time"]), "w": 0.28, "col": U.C_DIM}])
+			if rows.is_empty():
+				for l: String in hand_panel._wrap("There is no file to import. Copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY or DXF file to the folder of the parts on the headset.", 730.0, 28):
+					rows.append([{"text": l, "w": 1.0}])
+			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
+		"exports":
+			title = "Export the part" if active == 0 else "Export the sketch"
+			for t: String in (["dxf"] if active != 0 else EXPORTS.keys()):   # In a sketch, the user wants the sketch.
+				var off: bool = t == "dxf" and _export_sketch() == 0
+				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": EXPORTS[t] if not off else "Lines of a sketch. Select a sketch first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
+			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 		"file":
 			title = _shown_file
 			rows = [[{"id": "open:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "frename", "text": "Rename", "w": 1.0}],
@@ -939,11 +975,76 @@ func _files() -> Array[Dictionary]:
 		var p := files_dir.path_join(f)
 		if f.get_extension() == "vrcad":
 			out.append({"name": f.get_basename(), "path": p, "type": "vrcad", "time": FileAccess.get_modified_time(p)})
-		elif f.get_extension().to_lower() in scan.extensions:
+		elif f.get_extension().to_lower() in scan.extensions and not _is_mesh(p):
 			out.append({"name": f, "path": p, "type": "scan", "time": FileAccess.get_modified_time(p)})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["name"].naturalnocasecmp_to(b["name"]) < 0 if a["time"] == b["time"] else a["time"] > b["time"])
 	return out
+
+## A PLY file can contain points (a scan) or triangles (a solid). The start of the file tells it.
+static func _is_mesh(path: String) -> bool:
+	if path.get_extension().to_lower() != "ply":
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	var head_ := f.get_buffer(4096).get_string_from_ascii() if f != null else ""
+	var i := head_.find("element face ")
+	return i >= 0 and head_.substr(i + 13).to_int() > 0
+
+## The files that the core can import: {name, type, time}. The newest file is first.
+func _import_files() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	DirAccess.make_dir_recursive_absolute(files_dir)
+	for f in DirAccess.get_files_at(files_dir):
+		var t := f.get_extension().to_lower()
+		if t in IMPORTS and (t != "ply" or _is_mesh(files_dir.path_join(f))):
+			out.append({"name": f, "type": t, "time": FileAccess.get_modified_time(files_dir.path_join(f))})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["name"].naturalnocasecmp_to(b["name"]) < 0 if a["time"] == b["time"] else a["time"] > b["time"])
+	return out
+
+## The core reads the file later. A file with incorrect data can stop the app, so the start scene saves the part first.
+func _import(f: String) -> void:
+	var t := f.get_extension().to_lower()
+	if importing != 0:
+		toast("The app still reads the last file.", true)
+		return
+	if active != 0 and t != "dxf":
+		toast("Complete the sketch first.", true)
+		return
+	part.cancel()
+	save_needed.emit()
+	var was_open := active != 0
+	var r := exec({"cmd": "import", "path": _path(f)})
+	if not r.get("ok", false):
+		return
+	table.visible = false
+	if t == "dxf":
+		fit()
+		toast("The curves of %s are in the sketch." % f if was_open else "%s is a new sketch." % f)
+		return
+	_import_type = t
+	importing = int(r["feature"])
+
+## The core has the solid of the file, or an error.
+func _import_end(error: String) -> void:
+	var id := importing
+	importing = 0
+	if error != "":
+		_toast_t = 0.0
+		message("The import did not work", error, [["Remove the import", func() -> void: exec({"cmd": "feature.delete", "feature": id}), Color("20734a")], ["Keep it", func() -> void: table.visible = false]])
+		tick(0.9, 0.12)
+		return
+	fit()
+	toast("The import is complete.")
+	if _import_type in MESHES:
+		var m: Dictionary = cad.exec({"cmd": "measure", "body": id})
+		var size := (U.v3(m["max"]) - U.v3(m["min"])) if m.get("ok", false) else Vector3.ZERO
+		var set_ := func(k: String) -> void:
+			table.visible = false
+			if exec({"cmd": "feature.edit", "feature": id, "scale": k}).get("ok", false):
+				_fit_next = true
+		message("Select the unit of the file", "This type of file has no unit. With millimetres, the size is %s x %s x %s mm. You can change the scale later in the history." % [U.num(size.x), U.num(size.y), U.num(size.z)],
+			[["Millimetre", func() -> void: table.visible = false, Color("20734a")], ["Inch", set_.bind("25.4")], ["Metre", set_.bind("1000")]])
 
 static func _date(time: int) -> String:
 	return Time.get_datetime_string_from_unix_time(time + int(Time.get_time_zone_from_system()["bias"]) * 60, true).left(16)
@@ -1141,20 +1242,28 @@ func _save_as(n: String) -> void:
 	else:
 		save.call()
 
+## The sketch for a DXF file: the open sketch or the selected one. 0: there is no such sketch.
+func _export_sketch() -> int:
+	return active if active != 0 else part._selected_sketch()
+
 ## all_: the user knows that the marker hides some features.
 func _export(type: String, all_ := false) -> void:
 	var n := _file if _file != "" else _free_name("part")
 	var write := func() -> void:
-		if exec({"cmd": "export_" + type, "path": _path(n + "." + type)}).get("ok", false):
+		var cmd := {"cmd": "export", "path": _path(n + "." + type)}
+		if type == "dxf":
+			cmd["sketch"] = _export_sketch()
+		if exec(cmd).get("ok", false):
+			_exported["%s.%s" % [n, type]] = true
 			toast("The file is ready: %s.%s" % [n, type])
 			_show_table("files", false)
-	if int(state.get("marker", 0)) != 0 and not all_:
+	if int(state.get("marker", 0)) != 0 and not all_ and type != "dxf":
 		message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
 			[["Export all", func() -> void:
 				_move_marker("mark_end")
 				_export(type, true), Color("20734a")],
 			["Export this part", func() -> void: _export(type, true)], ["Cancel", func() -> void: _show_table("files", false)]])
-	elif _in_use(n, [type]) and not _sure:
+	elif _in_use(n, [type]) and not _exported.has("%s.%s" % [n, type]):   # The file can be from a different program.
 		_ask_replace("%s.%s" % [n, type], write, func() -> void: _show_table("files", false))
 	else:
 		write.call()
@@ -1168,17 +1277,17 @@ func _path(f: String) -> String:
 
 static func _feature_sizes(f: Dictionary) -> Array:
 	return SIZES.keys().filter(func(k: String) -> bool:
-		if k == "length" and f.get("to_face", false):
+		if k == "length" and f.get("to_face", false) or f.get("type") == "import" and k in ["scale", "rx", "ry", "rz"]:
 			return true
 		return f.has(k) and str(f[k]) != "" and not (k == "length" and f.get("through", false)))
 
 ## A pad or a pocket that stops at a face has no length.
 static func _size_text(f: Dictionary, k: String) -> String:
-	return "Up to a face" if k == "length" and f.get("to_face", false) else str(f[k])
+	return "Up to a face" if k == "length" and f.get("to_face", false) else str(f.get(k, "1" if k == "scale" else "0"))
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
-	return f.get("type") in ["pocket", "groove", "hole"] or (PartEditor.SHAPES.has(f.get("type")) and f.get("op", "new") != "new")
+	return f.get("type") in ["pocket", "groove", "hole"] or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import") and f.get("op", "new") != "new")
 
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):
@@ -1208,7 +1317,14 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask_live(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, "\u00b0" if a == "angle" else "" if a in ["count", "turns"] else "mm")
+			ask_live(SIZES[a], str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] else "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, "\u00b0" if a in ["angle", "rx", "ry", "rz"] else "" if a in ["count", "turns", "scale"] else "mm")
+		"place":
+			var pid := _shown
+			var i := int(a)
+			var at: Array = _feature(pid).get("at", [0, 0, 0]).duplicate()
+			ask_live("Position %s" % "XYZ"[i], U.num(float(at[i])), func(e: String) -> Dictionary:
+				at[i] = float(cad.exec({"cmd": "eval", "expr": e}).get("value", 0.0))
+				return {"cmd": "feature.edit", "feature": pid, "at": at.duplicate()})
 		"op":   # Each push gives the next operation.
 			var ops := PartEditor.OPS
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
@@ -1326,8 +1442,12 @@ func _on_table(id: String) -> void:
 				scan.shown = not _linked().is_empty()
 				table.visible = false
 				fit()
-		"stl", "step", "3mf":
-			_export(k)
+		"imports", "exports":
+			_show_table(k)
+		"import":
+			_import(a)
+		"export":
+			_export(a)
 		"clear":
 			var from := _switch_start()
 			if exec({"cmd": "new"}).get("ok", false):
@@ -1631,7 +1751,7 @@ func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> voi
 	_dot.global_position = e
 
 func _show_prompt(dt: float) -> void:
-	var t := _toast if _toast_t > 0.0 else (scan.prompt() if scan.active else sketch.prompt() if active != 0 else part.prompt())
+	var t := _toast if _toast_t > 0.0 else "The app reads the file. This can take some time." if importing != 0 else (scan.prompt() if scan.active else sketch.prompt() if active != 0 else part.prompt())
 	var bad := _toast_t > 0.0 and _toast_bad
 	if _prompt.text != t:
 		_prompt.text = t
@@ -1644,7 +1764,7 @@ func _show_prompt(dt: float) -> void:
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
 	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
-	_prompt.visible = not keypad.blocks() and (_toast_t > 0.0 or not hand_panel.visible)
+	_prompt.visible = not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not hand_panel.visible)
 	var hint := "Hold B for the tools"
 	if active != 0:
 		var n := int(sketch.view.data.get("dof", -1))
@@ -1669,6 +1789,9 @@ func _show_prompt(dt: float) -> void:
 		if made != 0:
 			fact = "%s. %s" % [_feature(made).get("name", ""), fact]
 		t = fact if _toast_t <= 0.0 else t
+	if importing != 0 and _toast_t <= 0.0:
+		t = "The app reads the file. This can take some time."
+		bad = false
 	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "magnifier": magnifier.on,
 		"no_undo": not (scan.can_undo if scan.active else state.get("can_undo", false)), "no_redo": not (scan.can_redo if scan.active else state.get("can_redo", false))}
 	if int(state.get("marker", 0)) != 0 and active == 0 and not scan.active:

@@ -46,6 +46,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Scan mode.** `scan` in `vr_root.gd` is `res://cloud/scan_editor.gd`. While `scan.active` is true, it gets the wheel, undo, redo, the spoken words and the hand panel. `IN_SCAN` has the commands of the app that also operate. If the library is not in the app, `scan.extensions` is empty and the Files panel shows no scans.
 - **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
 - **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
+- **Import.** `_import()` in `vr_root.gd` sends `save_needed`, and the start scene saves the part. `importing` contains the id of the import until the worker is ready. The start scene does not save in that time, because the file can stop the app. `_is_mesh()` reads the start of a PLY file: a file without triangles is a scan.
 - **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A box, a cylinder or a cone that cuts from a top face gets the core field `down`. It then goes from its position in the direction of -Z, and a new height changes the depth.
 - **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.

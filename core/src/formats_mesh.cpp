@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Mesh files: STL, OBJ, PLY, 3MF and GLB. This is our own code from the public descriptions of the formats.
+// Mesh files: STL, OBJ, PLY, 3MF and GLB. This is our own code from the public descriptions of the formats, but not the reading of the Huffman codes (see inflate).
 #include "formats.h"
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -99,6 +99,7 @@ TriMesh readPly(const std::string& d) {
 }
 
 // Decompression of "deflate" data (RFC 1951)
+// The reading of the Huffman codes is a changed version of puff.c 2.3, Copyright (C) 2002-2013 Mark Adler (zlib license, see app/licenses/zlib-puff.txt).
 std::string inflate(const std::string& d, size_t at, size_t size, size_t want) {
     if (want > kMaxData || size > d.size() || at > d.size() - size) damaged();
     std::string o; o.reserve(want); size_t bit = 0; const size_t bits = size * 8;
