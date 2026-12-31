@@ -55,6 +55,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **The test for a closed shape runs only when it is necessary.** If a curve has a free end, the sketch is open, and the core does not make a face. If the curves and their joins did not change (a new dimension, for example), the core keeps the last result.
 - **One plane for all faces of a sketch.** Each edge keeps its 2D curve on this plane. If not, OpenCASCADE calculates that curve again for each test.
 - **Loops over many triangles or edges are in C++**, not in GDScript.
+- **The sketch view keeps the marks of a constraint that did not change.** `load_sketch` compares each curve and each point with the last data. A dimension also changes if it must go to the other side of the sketch. `run_random_test.gd` compares the kept marks with the marks of a new view.
 - **The sketch view keeps the triangles of a curve that did not change.** The line width is part of this test. Thus `sketch_editor.gd` gives the same width until the correct width is 15 % different.
 - **The key of a sketch for the worker thread.** The worker makes the key text of a sketch one time for each sketch pointer.
 - **The worker thread prepares the pointer search.** It makes a tree of boxes around the triangles of each solid (`core/src/pick.cpp`). `pick_ray` uses this tree. Before, the main thread made a `TriangleMesh` for each new solid, and the picture stopped for that time.
