@@ -91,6 +91,8 @@ If the core does not find an item, the feature shows an error. After each calcul
 
 A `transform` or a `place` can turn a solid, and then no item has its old direction. So the core also keeps the movement of each solid in `now`. Before the search, it moves the old data by the difference between the old and the new movement. The search for the feature that made a face goes in the opposite direction: it moves the solid back.
 
+A sketch can also get a different plane (`sketch.set_plane`). Then the solid that a pad, a revolve or a helix makes from it moves. The core keeps the first plane (`home`), and records the difference as a movement of this solid. Thus the later features find their faces and edges with the same method. This does not operate for a feature that adds to a different solid. There, a later feature shows an error if its edge is gone.
+
 - **Solid on a solid (`place`):** each pair of faces or axes uses a part of the free movement: first the direction, then the position. The result is always the same for the same pairs, and no numeric solver is necessary. The core keeps the faces of the moved solid at their new position, because `now` has the movement after the feature.
 - **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane. If a `transform` moved the solid before the sketch, the sketch goes with the solid.
 - **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.

@@ -683,6 +683,7 @@ func run() -> void:
 	await sketch_areas()
 	await sketch_corners()
 	await reference_sizes()
+	await plane_of_sketch()
 	await snap_to_solid()
 	await lesson()
 	await marker()
@@ -983,6 +984,95 @@ func sketch_corners() -> void:
 	sk._select(sk.view.lines.keys())
 	check(not sk.suggestions().has("corner"), "a round corner is not a corner")
 	check(Actions.phrases(true)["fillet"] == "corner" and Actions.phrases(false)["fillet"] == "fillet", "\"Fillet\" operates in a sketch too")
+
+## A different plane for a finished sketch, and a copy of a sketch (issue 232)
+func plane_of_sketch() -> void:
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [30, 20]]})
+	cad.exec({"cmd": "sketch.close"})
+	var first := int(cad.exec({"cmd": "feature.add", "type": "pad", "sketch": 1, "length": "10"})["feature"])
+	ui.sync()
+	await solid("pad for a new plane")
+	check("change_plane" in Actions.phrases(false).values() and Actions.phrases(false).get("move sketch") == "change_plane", "the user can say the tool names")
+	ui.part.sel.clear()
+	# Copy the sketch on the top of the pad. The thumbstick selects the type of copy.
+	ui.action("copy_sketch")
+	frames(1)
+	check(ui.part.want() == "sketch_any" and ui.part.sketches[1].visible, "the used sketch is visible for the selection")
+	ui.part._take({"kind": "sketch", "id": 1})
+	check(ui.part.want() == "plane" and "Independent" in ui.part.prompt(), "the second step is the plane: " + ui.part.prompt())
+	ui.part.op = "follow"
+	await shot("copy_sketch")
+	var top := 0
+	for n in range(1, 7):
+		if cad.exec({"cmd": "face_info", "body": first, "face": n}).get("normal", [0, 0, 0])[2] > 0.9:
+			top = n
+	ui.part._take({"kind": "face", "body": first, "n": top})
+	var copy := int(st()["features"][-1]["id"])
+	check(ui.part.tool == "select" and int(ui._feature(copy).get("follows", 0)) == 1 and ui.active == 0, "the copy follows the first sketch: %s" % [ui._feature(copy)])
+	check(ui.table.visible and ui._shown == copy, "the table shows the new sketch")
+	await shot("copy_table")
+	ui.part.open_sketch(copy)
+	check(ui.active == 1 and "follows" in ui._toast, "the app opens the first sketch: " + ui._toast)
+	ui.exec({"cmd": "sketch.close"})
+	ui._shown = copy
+	ui._show_table("feature")
+	press_item(ui.table, "release")
+	check(int(ui._feature(copy).get("follows", 0)) == 0, "the copy is independent now")
+	press_item(ui.table, "plane_turn")
+	press_item(ui.table, "plane_over")
+	check(int(ui._feature(copy).get("turn", 0)) == 90 and ui._feature(copy).get("over", false), "the sketch turned and turned over: %s" % [ui._feature(copy)])
+	press_item(ui.table, "size:offset")
+	check(ui.keypad.visible, "the pad opens for the distance")
+	ui.keypad.text = "7"
+	ui.keypad.key("ok")
+	frames(2)
+	await solid("the copy at a distance")
+	check(str(ui._feature(copy).get("offset", "")) == "7", "the distance: %s" % [ui._feature(copy)])
+	# Change the plane of the first sketch. The pad follows it.
+	var full := volume()
+	ui.table.visible = false
+	ui.part.select_sketch(1)
+	check("change_plane" in ui.part.suggestions(), "the hand panel has the tool: %s" % [ui.part.suggestions()])
+	ui.action("change_plane")
+	check(ui.part.want() == "plane" and int(st()["show_before"]) == 1, "the model shows the part before the sketch")
+	await solid_any()
+	check(ui.part.bodies.is_empty(), "the pad is not visible")
+	push("high")
+	check(ui.part.tool == "select" and int(st()["show_before"]) == 0, "B stops the tool")
+	ui.part.select_sketch(1)
+	ui.action("change_plane")
+	ui.part._take({"kind": "plane", "plane": "XZ"})
+	check(ui.part.tool == "select" and int(st()["show_before"]) == 0 and ui._feature(1).get("plane") == "XZ", "the sketch has a new plane: " + ui._toast)
+	await solid("the pad on the new plane")
+	check(absf(volume() - full) < 1.0 and absf((ui.part.bodies[first]["node"] as MeshInstance3D).get_aabb().size.y - 10.0) < 0.1, "the pad moved: %s" % (ui.part.bodies[first]["node"] as MeshInstance3D).get_aabb())
+	await shot("plane_table")
+	# The face of a sketch is lost. The panel offers the tool, and the tool uses this sketch.
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "5", "y": "5", "z": "5", "op": "new", "at": [60, 0, 0]})
+	ui.sync()
+	await solid("a second solid")
+	var box_ := int(st()["features"][-1]["id"])
+	var lost := int(cad.exec({"cmd": "sketch.begin", "body": box_, "face": 1})["sketch"])
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[0, 0], [1, 0]]})
+	cad.exec({"cmd": "sketch.close"})
+	cad.exec({"cmd": "feature.suppress", "feature": box_, "on": true})
+	await solid_any()
+	ui.sync()
+	ui.part.cancel()
+	ui.part.sel.clear()
+	ui.table.visible = false
+	check(ui.part._lost_sketch() == lost and ui.part.suggestions()[0] == "change_plane", "the panel offers a new plane: %s %s" % [ui._feature(lost).get("error", ""), ui.part.suggestions()])
+	ui.action("change_plane")
+	check(ui.part.want() == "plane" and int(ui.part.data["feature"]) == lost, "the tool uses the lost sketch")
+	ui.part._take({"kind": "plane", "plane": "XY"})
+	await solid_any()
+	ui.sync()
+	check(str(ui._feature(lost).get("error", "")) == "" and ui.part._lost_sketch() == 0, "the sketch is correct again: %s" % [ui._feature(lost)])
+	ui._show_table("history")
+	await shot("history_planes")
+	ui.table.visible = false
+	errors.clear()
 
 ## A dimension that only shows its value (issue 229).
 func reference_sizes() -> void:
