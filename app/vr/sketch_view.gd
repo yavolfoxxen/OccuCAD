@@ -19,6 +19,8 @@ var tags: Array[Dictionary] = []     # Constraint marks: {id, type, p, text}
 var data := {}
 var closed := false
 
+var _drawn := {}         # Geometry id -> [line, width, color, dashed], vertices and colors of the last picture.
+var _at := {}            # Geometry id and position -> point
 var _curves := ArrayMesh.new()
 var _over := ArrayMesh.new()
 var _grid := ArrayMesh.new()
@@ -65,6 +67,7 @@ func load_sketch(sk: Dictionary) -> void:
 	guides.clear()
 	fixed.clear()
 	points.clear()
+	_at.clear()
 	closed = sk.get("closed", false)
 	transform = frame(sk)
 	for g: Dictionary in sk.get("geos", []):
@@ -83,7 +86,9 @@ func load_sketch(sk: Dictionary) -> void:
 		if g.get("construction", false):
 			guides[id] = true
 		for q: Dictionary in g.get("points", []):
-			points.append({"geo": id, "pos": int(q["pos"]), "p": U.v2(q["p"])})
+			var p := U.v2(q["p"])
+			points.append({"geo": id, "pos": int(q["pos"]), "p": p})
+			_at[Vector2i(id, int(q["pos"]))] = p
 
 ## Transform from the sketch plane to the model, in millimetres.
 static func frame(sk: Dictionary) -> Transform3D:
@@ -119,10 +124,7 @@ func point_of(ref: Dictionary) -> Variant:
 	var s := int(ref.get("pos", 0))
 	if g < 0 and s > 0:
 		return Vector2.ZERO
-	for p in points:
-		if p["geo"] == g and (p["pos"] == s or (s == 0 and types[g] == "point")):
-			return p["p"]
-	return null
+	return _at.get(Vector2i(g, 1 if s == 0 and types.get(g) == "point" else s))   # The position 1 is the start.
 
 func middle_of(ref: Dictionary) -> Vector2:
 	var p: Variant = point_of(ref)
@@ -170,11 +172,21 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_tags: bool = 
 	for s: Dictionary in selected:
 		if s.has("geo"):
 			sel["%d:%d" % [s["geo"], s["pos"]]] = true
+	var now := {}
 	for id: int in lines:
 		var s := sel.has("%d:0" % id)
 		var base := Color(0.55, 0.62, 0.72, 0.8) if dimmed else U.C_FULL if fixed.has(id) else U.C_FREE
 		var c := U.C_ACCENT if s else (Color(base.r, base.g, base.b, 0.6) if guides.has(id) else base)
-		r.path(lines[id], w * (1.7 if s else 1.0), c, 0.0, guides.has(id))
+		var look := [lines[id], w * (1.7 if s else 1.0), c, guides.has(id)]
+		var old: Array = _drawn.get(id, [])
+		if old.is_empty() or old[0] != look:   # During a drag, most curves stay the same.
+			var one := U.Ribbons.new()
+			one.path(look[0], look[1], c, 0.0, look[3])
+			old = [look, one.v, one.c]
+		now[id] = old
+		r.v.append_array(old[1])
+		r.c.append_array(old[2])
+	_drawn = now
 	if not dimmed:
 		for p in points:
 			var s := sel.has("%d:%d" % [p["geo"], p["pos"]])
