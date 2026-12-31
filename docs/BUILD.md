@@ -7,7 +7,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 1. Install the system packages:
    `apt-get install build-essential clang cmake ninja-build python3 openjdk-21-jdk libboost-dev unzip curl git`
 2. Make an empty work folder. Clone the repository into the subfolder `occucad`.
-3. Run `occucad/scripts/get_deps.sh`. It gets all tools and libraries.
+3. Run `occucad/scripts/get_deps.sh`. It gets all tools and libraries. If you do not build for the headset, run `occucad/scripts/get_deps.sh host`. This skips the Android parts.
 
 | Part | Version |
 |---|---|
@@ -24,11 +24,24 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 
 1. Run `EXTRA_TK=";TKDESTEP" scripts/build_occt.sh host`. This step takes 15 to 30 minutes with 4 processors.
 2. Run `scripts/build_core.sh host`. It also runs the core tests.
-3. Run `godot --headless --path app -s tests/cad_node_test.gd`.
-4. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.
-5. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. Compare the times before and after a change on the same PC.
-6. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
-7. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
+3. Run `godot --headless --path app --import` one time after you get the source. Without this step, Godot does not find the core library, and the tests do not work.
+4. Run `godot --headless --path app -s tests/cad_node_test.gd`. Then run `tests/part_test.gd` in the same way. It makes complete parts and compares their volumes with calculated values.
+5. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.
+6. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. Compare the times before and after a change on the same PC.
+7. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
+8. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
+
+## Automatic tests on GitHub
+
+GitHub does these tests for each pull request and for each push to `main`. The file is `.github/workflows/test.yml`.
+
+1. It runs `scripts/check_docs.py`.
+2. It builds OpenCASCADE, the core and the voice library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh`, is slow.
+3. It runs the core tests, 20 random tests, the text tests of the voice library and all Godot tests.
+
+It does not build the APK, and it cannot do a test in the headset.
+
+`tests/part_test.gd` has a list of bugs with an open issue (`KNOWN`). These bugs do not stop the test. When you correct one of them, remove its number from the list. The test then prevents the same bug in the future.
 
 ## Build for the headset
 
