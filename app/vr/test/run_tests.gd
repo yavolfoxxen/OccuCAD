@@ -225,7 +225,8 @@ func t_find_tools() -> void:
 	push("high")
 	push("high")
 	var g: Vector3 = ui.right.grip.origin
-	check(ui.wheel.visible and not ui.wheel.tip.visible, "no hint before the user points to a tool")
+	check(ui.wheel.visible and ui.wheel.tip.items[0]["text"] == "Move the hand to a tool.", "the wheel tells how to select a tool")
+	check(ui.wheel.tip.items[1]["text"] == "Pull the trigger to select." and Array(ui.hand_labels.main_lines()).is_empty(), "no label behind the wheel: %s %s" % [ui.wheel.tip.items[1]["text"], ui.hand_labels.main_lines()])
 	ui.right.grip.origin = g + ui.wheel.global_basis.x * 0.028 - ui.wheel.global_basis.y * 0.028   # Dimension
 	frames(2)
 	check(ui.wheel.tip.visible and ui.wheel.tip.items[0]["text"].begins_with("Sets a length"), "hint of Dimension")
@@ -1314,14 +1315,22 @@ func t_robust() -> void:
 ## The rules for text in docs/INTERFACE.md: 16 points or more, and a contrast of 4.5 or more.
 func text_sizes() -> void:
 	var P: GDScript = load("res://vr/hand_panel.gd")
+	var widest: Array = []   # Five of the widest names of each mode are in "My tools", with two usual tools. Seven of the widest names can have 15 points.
+	for w: Array in [Actions.WHEEL_SKETCH, Actions.WHEEL_PART, ui.scan.WHEEL, ui.clay.WHEEL, ui.mesh.WHEEL]:
+		var ids := Actions.leaves(w)
+		for id: String in ids:
+			for l: String in ui.wheel.name_lines(Actions.label(id)):
+				check(ui.wheel._width(l, 20) <= 148.0, "%s is not too wide for the wheel" % Actions.label(id))
+		ids.sort_custom(func(a: String, b: String) -> bool: return ui.wheel._width(Actions.label(a), 16) > ui.wheel._width(Actions.label(b), 16))
+		widest.append((ids.slice(0, 5) + ids.slice(-2)).map(func(t: String) -> Dictionary: return {"id": t, "dim": false, "favorite": false}))
 	for tools: Array in [["perpendicular", "make_variable", "horizontal", "dimension", "same_point", "symmetric", "invert_selection"],
 			["sketch_at_distance", "taper", "move_faces", "remove_faces", "support_faces", "print_face", "material"],
-			["box"], []]:
+			["box"], [], []]:
 		var p: Node3D = P.new()
 		root.add_child(p)
 		var fits: Array[String] = []
 		fits.assign(tools.filter(func(t: String) -> bool: return Actions.LIST.has(t)))
-		p.show_state("Text", false, fits, {})
+		p.show_state("Text", false, fits, {}, [], widest.pop_back())
 		var end := 0.0
 		var top := -1.0
 		for it: Dictionary in p.items:
@@ -1337,7 +1346,7 @@ func text_sizes() -> void:
 			end = r.end.x
 		p.queue_free()
 	for c: Array in [[U.C_TEXT, U.C_PANEL], [U.C_TEXT, U.C_KEY], [U.C_TEXT, U.C_ON], [U.C_TEXT, Color("20734a")], [U.C_TEXT, Color("4a3340")], [U.C_TEXT, Color("6b4a10")],
-			[U.C_DIM, U.C_PANEL], [U.C_DIM, U.C_KEY], [U.C_BAD, U.C_PANEL], [U.C_BAD, U.C_KEY], [Color("10151d"), U.C_ACCENT]]:
+			[U.C_DIM, U.C_PANEL], [U.C_DIM, U.C_KEY], [U.C_BAD, U.C_PANEL], [U.C_BAD, U.C_KEY], [Color("10151d"), U.C_ACCENT], [U.C_TEXT, Color("5a4a1c")], [U.C_TEXT, Color("26313f")]]:
 		var a: float = c[0].srgb_to_linear().get_luminance() + 0.05
 		var b: float = c[1].srgb_to_linear().get_luminance() + 0.05
 		check(maxf(a, b) / minf(a, b) >= 4.5, "contrast of %s on %s: %.1f" % [c[0].to_html(false), c[1].to_html(false), maxf(a, b) / minf(a, b)])

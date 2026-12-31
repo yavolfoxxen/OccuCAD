@@ -24,6 +24,7 @@ var favorites: Array = []
 var need: Callable             # func(id: String) -> String. The reason why a tool is dim.
 var tip := Tip.new()
 var sticky := false            # The wheel stays open. The trigger selects.
+var select := ""               # How the user selects a tool, for example "Release B to select."
 var _start := Vector3.ZERO     # Hand position at the centre of the wheel.
 var _dwell := 0.0
 var _parents: Array = []
@@ -96,9 +97,13 @@ func _can(it: Variant) -> bool:
 func refresh() -> void:
 	super()
 	if sector < 0 or sector >= tree.size():
-		tip.visible = false
-		return
-	var it: Variant = tree[sector]
+		tip.show_text("Move the hand to a tool.", false, select)
+	else:
+		_show_hint(tree[sector])
+	if tip.visible:
+		tip.position = Vector3(0, -(size_px.y + tip.size_px.y) * 0.5 / PPM - 0.004, 0.001)
+
+func _show_hint(it: Variant) -> void:
 	var id := tool_of(it)
 	if id == "":
 		tip.show_text(Actions.inside(it), false, "Move farther to open this group.")
@@ -107,8 +112,6 @@ func refresh() -> void:
 		tip.show_text(Actions.hint(id), false, "Move farther for: %s. %s" % [Actions.inside(it), small] if it is Array else small)
 	else:
 		tip.show_text(need.call(id) if need.is_valid() else "", true, Actions.hint(id))
-	if tip.visible:
-		tip.position = Vector3(0, -(size_px.y + tip.size_px.y) * 0.5 / PPM - 0.004, 0.001)
 
 ## The user pushes the thumbstick in at a tool.
 func mark_favorite() -> void:
@@ -190,6 +193,10 @@ func release(hand: Vector3) -> void:
 	close()
 	chosen.emit(it)
 
+## A long name has two lines. Thus it is not too small.
+func name_lines(t: String) -> PackedStringArray:
+	return PackedStringArray([t]) if _width(t, 23) <= 156.0 else split_name(t, 20)
+
 func _paint(c: Control) -> void:
 	var o := size_px * 0.5
 	var n := tree.size()
@@ -215,7 +222,12 @@ func _paint(c: Control) -> void:
 			col.a = 0.35
 		var m := o + Vector2.from_angle(a) * (R_IN + R_OUT) * 0.52
 		Actions.draw_icon(c, m - Vector2(0, 16), 50, Actions.item_icon(it), col)
-		put(c, Rect2(m + Vector2(-76, 14), Vector2(152, 30)), Actions.item_label(it), 23, col, 1)
+		var lines := name_lines(Actions.item_label(it))
+		if lines.size() == 1:
+			put(c, Rect2(m + Vector2(-76, 14), Vector2(152, 30)), lines[0], 23, col, 1)
+		else:
+			for k in 2:
+				put(c, Rect2(m + Vector2(-76, 11 + k * 21), Vector2(152, 22)), lines[k], 20, col, 1)
 		if tool_of(it) in favorites:
 			c.draw_circle(m + Vector2(34, -40), 7.0, C_FAVORITE)
 		if it is Array:

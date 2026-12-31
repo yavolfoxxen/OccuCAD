@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.
+- The names on the wheel and in "My tools" are larger. A long name has two lines.
 - The wheel shows a short hint for each tool, and the names of the tools in a group. A dim tool tells you what to do first. Tools that fit the selection are green.
 - "Help" has a list of all tools, with a hint and the way on the wheel.
 - Approximately 90 errors now also tell you what to do next.

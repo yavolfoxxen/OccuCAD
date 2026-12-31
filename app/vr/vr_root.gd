@@ -2818,6 +2818,7 @@ func _open_wheel(at: Vector3, sticky: bool) -> void:
 	var mode := mode_name()
 	wheel.fits = editor().suggestions()
 	wheel.favorites = mine._of(mode)["favorites"]
+	wheel.select = "Pull the trigger to select." if sticky else "Release %s to select." % ("B" if main == right else "Y")
 	wheel.open(_wheel_of(mode), mode.capitalize(), at, eye(), sticky)
 
 func _back(p: Vector3) -> void:
