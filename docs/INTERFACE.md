@@ -119,6 +119,7 @@ Kinds for `sketch.add` and the points that they use:
 | `arc3` | start, point on the arc, end |
 | `arc_center` | center, start, end (counterclockwise) |
 | `spline` | two points or more |
+| `ellipse` | center, end of the first axis, end of the second axis. Only the distance of the third point from the first axis is important. As an alternative to the third point, `radius` gives half of the second axis. |
 | `polygon` | center, corner. `sides` gives the number of sides. |
 | `slot` | center 1, center 2. `radius` gives half of the width. |
 
@@ -127,6 +128,8 @@ Send the `ref` of the used snap hit in `refs`. The core then adds the correct co
 Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`.
 
 A spline accepts `tangent` only at its start or end (positions 1 and 2). The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
+
+An ellipse has three points: 1 is the end of the first axis, 2 is the end of the second axis, 3 is the center. To give it a size, use `distance` between 3 and 1, or 3 and 2. Each axis can be the long one. An ellipse accepts `point_on`, `tangent` (a line, or the end of a curve) and `equal` (two ellipses). `sketch.trim` can remove a full ellipse, but not a part of it.
 
 Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quadrant, 16 intersection, 32 tangent, 64 perpendicular, 128 on curve, 256 grid.
 
@@ -182,7 +185,7 @@ If you do not give `body`, the core uses the last body.
       "dof": int,                            # 0 = fully constrained
       "closed": bool,                        # The sketch can make a solid.
       "conflicts": [int], "redundant": [int],
-      "geos": [{"id", "type": "point|line|circle|arc|spline", "construction", "free",   # free: the geometry can move
+      "geos": [{"id", "type": "point|line|circle|arc|spline|ellipse", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc
                 "line": [[x,y], ...],        # polyline for display
                 "points": [{"pos": int, "p": [x,y]}]}],

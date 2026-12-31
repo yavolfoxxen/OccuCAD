@@ -14,7 +14,7 @@ namespace vrcad {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 [[noreturn]] void bad(const std::string& t) { throw KernelError{t}; }
-const char* kGeo[] = {"point", "line", "circle", "arc", "spline"};
+const char* kGeo[] = {"point", "line", "circle", "arc", "spline", "ellipse"};
 const char* kCon[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal",
     "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock"};
 Con conFrom(const std::string& s) { for (int i = 0; i < 16; ++i) if (s == kCon[i]) return (Con)i; bad("Unknown constraint: " + s); }
@@ -79,7 +79,7 @@ json sketchJson(const Sketch& s) {
 Sketch sketchFrom(const json& j) {
     Sketch s; s.nextId = j.at("next");
     for (auto& o : j.at("geos")) {
-        Geometry g; g.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 4) bad("The file is not correct"); g.type = (Geo)t;
+        Geometry g; g.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 5) bad("The file is not correct"); g.type = (Geo)t;
         for (int i = 0; i < 5; ++i) g.v[i] = o.at("v").at(i);
         if (o.contains("xb")) { g.extBody = o["xb"]; g.ext = sig(o.at("xe")); }
         g.construction = o.at("c"); if (o.contains("p")) for (auto& q : o["p"]) g.pts.push_back(pt(q));
@@ -116,10 +116,10 @@ std::string renameIn(const std::string& s, const std::string& a, const std::stri
 }
 Feature* Document::find(int id) { for (auto& f : features) if (f.id == id) return &f; return nullptr; }
 const Feature* Document::find(int id) const { for (auto& f : features) if (f.id == id) return &f; return nullptr; }
-// Version 2: a spline with end directions or with a point on it. An old app cannot calculate it.
+// Version 2: an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (f.sketch) {
-        for (auto& g : f.sketch->geos) if (!g.pace.empty() || g.tan[0].x != 0 || g.tan[0].y != 0 || g.tan[1].x != 0 || g.tan[1].y != 0) return 2;
+        for (auto& g : f.sketch->geos) if (g.type == Geo::Ellipse || !g.pace.empty() || g.tan[0].x != 0 || g.tan[0].y != 0 || g.tan[1].x != 0 || g.tan[1].y != 0) return 2;
         for (auto& k : f.sketch->cons) if (k.type == Con::PointOnObject) if (auto* g = f.sketch->geo(k.b.geo); g && g->type == Geo::Spline) return 2;
     }
     return 1;
@@ -557,6 +557,10 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         } else if (kind == "arc_center") {
             need(3); one(s.addArc(P[0], std::hypot(P[1].x - P[0].x, P[1].y - P[0].y), std::atan2(P[1].y - P[0].y, P[1].x - P[0].x), std::atan2(P[2].y - P[0].y, P[2].x - P[0].x)));
             at[0] = {ids[0], Center}; at[1] = {ids[0], Start}; at[2] = {ids[0], End};
+        } else if (kind == "ellipse") {   // The third point is an end of the second axis, or it gives only the size.
+            need(2); double dx = P[1].x - P[0].x, dy = P[1].y - P[0].y, n = std::hypot(dx, dy), b = radius, along = 0;
+            if (P.size() > 2 && n > 0) { double x = P[2].x - P[0].x, y = P[2].y - P[0].y; b = (dx * y - dy * x) / n; along = (dx * x + dy * y) / n; }
+            one(s.addEllipse(P[0], P[1], b)); at[0] = {ids[0], Center}; at[1] = {ids[0], Start}; if (P.size() > 2 && std::fabs(along) < 1e-6) at[2] = {ids[0], End};
         } else if (kind == "spline") { need(2); one(s.addSpline(P)); if (s.geo(ids[0])->pts.size() == P.size()) for (size_t i = 0; i < P.size(); ++i) at[i] = {ids[0], i == 0 ? Start : i + 1 == P.size() ? End : Knot + (int)i}; }
         else if (kind == "polygon") { need(2); ids = s.addPolygon(P[0], P[1], num(c, "sides", 6)); if (ids.empty()) bad("Use 3 to 64 sides"); at[0] = {ids.back(), Center}; at[1] = {ids[0], Start}; }
         else if (kind == "slot") { need(2); ids = s.addSlot(P[0], P[1], radius); if (ids.empty()) bad("The slot is too small"); at[0] = {ids[3], Center}; at[1] = {ids[1], Center}; }
@@ -714,7 +718,7 @@ json Session::state() {
             json l = json::array(), p = json::array(); for (V2 k : g.polyline()) l.push_back(jp(k));
             auto add = [&](int pos) { p.push_back({{"pos", pos}, {"p", jp(g.at(pos))}}); };
             if (g.type == Geo::Point) add(Start); else if (g.type == Geo::Line) { add(Start); add(End); } else if (g.type == Geo::Circle) add(Center);
-            else if (g.type == Geo::Arc) { add(Start); add(End); add(Center); }
+            else if (g.type == Geo::Arc || g.type == Geo::Ellipse) { add(Start); add(End); add(Center); }
             else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
             json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", std::count(q.freeGeos.begin(), q.freeGeos.end(), g.id) > 0}, {"line", l}, {"points", p}};
             if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];

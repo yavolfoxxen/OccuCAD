@@ -121,6 +121,34 @@ static void splines() {
         CHECK(found == 1); NEAR(worst, 0, 0.05);
     }
 }
+static void ellipses() {
+    auto value = [](const Geometry& g, V2 p) { V2 c = g.at(Center), a = g.at(Start), b = g.at(End); double x = a.x - c.x, y = a.y - c.y, u = b.x - c.x, w = b.y - c.y, k = ((p.x - c.x) * x + (p.y - c.y) * y) / (x * x + y * y), l = ((p.x - c.x) * u + (p.y - c.y) * w) / (u * u + w * w); return std::hypot(k, l) - 1; };
+    {   // Sizes, a point on the ellipse, and the first axis can be the short one.
+        Sketch s; int e = s.addEllipse({0, 0}, {10, 0}, 4); auto q = s.solve({}); CHECK(q.ok); NEAR(q.dof, 5, 0); CHECK(q.redundant.empty());
+        s.addConstraint(Con::Lock, {e, Center}); s.addConstraint(Con::Distance, {e, Center}, {e, Start}, {}, "6"); s.addConstraint(Con::Distance, {e, Center}, {e, End}, {}, "15"); s.addConstraint(Con::Horizontal, {e, Center}, {e, Start}); q = s.solve({}); CHECK(q.ok); NEAR(q.dof, 0, 0); NEAR(s.geo(e)->v[4], 15, 1e-6);
+        int l = s.addLine({30, 0}, {4, 9}); s.addConstraint(Con::PointOnObject, {l, End}, {e, Edge}); q = s.solve({}); CHECK(q.ok); NEAR(value(*s.geo(e), s.geo(l)->at(End)), 0, 1e-8); for (V2 p : s.geo(e)->polyline()) NEAR(value(*s.geo(e), p), 0, 1e-9);
+    }
+    {   // A tangent line, a tangent end, and equal ellipses.
+        Sketch s; int e = s.addEllipse({0, 0}, {10, 2}, 5), l = s.addLine({-20, 9}, {20, 7}); s.addConstraint(Con::Tangent, {l, Edge}, {e, Edge}); auto q = s.solve({}); CHECK(q.ok); double m = 1e9; auto g = *s.geo(l); for (int i = 0; i <= 20000; ++i) m = std::min(m, value(*s.geo(e), {g.v[0] + (g.v[2] - g.v[0]) * i / 20000, g.v[1] + (g.v[3] - g.v[1]) * i / 20000})); NEAR(m, 0, 1e-6);
+        V2 from{30, 20}; auto h = s.snap({5, 6}, 9, SnapTangent, 0, &from); CHECK(!h.empty()); if (h.empty()) return;
+        int t = s.addLine(from, h[0].p); s.addConstraint(Con::Tangent, {t, End}, {e, Edge}); q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); Ref r{t, Start}; q = s.solve({}, &r, {34, 16}); CHECK(q.ok); V2 a = s.geo(t)->at(Start), b = s.geo(t)->at(End); NEAR(a.x, 34, 1e-3);
+        NEAR(value(*s.geo(e), b), 0, 1e-7); CHECK(value(*s.geo(e), {b.x + (b.x - a.x) * 0.02, b.y + (b.y - a.y) * 0.02}) > 0 && value(*s.geo(e), {b.x - (b.x - a.x) * 0.02, b.y - (b.y - a.y) * 0.02}) > 0);
+        int f = s.addEllipse({50, 0}, {53, 0}, 9); s.addConstraint(Con::Equal, {f, Edge}, {e, Edge}); q = s.solve({}); CHECK(q.ok); auto size = [&](int i, int k) { V2 c = s.geo(i)->at(Center), p = s.geo(i)->at(k); return std::hypot(p.x - c.x, p.y - c.y); }; NEAR(size(f, Start), size(e, Start), 1e-6); NEAR(size(f, End), size(e, End), 1e-6);
+        auto y = s.mirror({f}, {kAxisX, Edge}); q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(size(y[0], End), size(f, End), 1e-6); CHECK(s.polar({f}, {0, 0}, 3, 360).size() == 2); CHECK(s.solve({}).ok);
+        Sketch c; int x = c.addEllipse({0, 0}, {10, 0}, 4), k = c.addArc({12, 0}, 5, 0, 2.5); c.addConstraint(Con::Tangent, {k, End}, {x, Edge}); CHECK(c.solve({}).ok); V2 p = c.geo(k)->at(End), z = c.geo(k)->at(Center); auto o = *c.geo(x); NEAR(value(o, p), 0, 1e-7);
+        double d = 1e-4, gx = (value(o, {p.x + d, p.y}) - value(o, {p.x - d, p.y})), gy = (value(o, {p.x, p.y + d}) - value(o, {p.x, p.y - d})); NEAR(cross({gx, gy}, {p.x - z.x, p.y - z.y}), 0, 1e-5);
+    }
+    {   // An ellipse cuts a line and a spline. The snap search finds it.
+        Sketch s; int e = s.addEllipse({0, 0}, {10, 0}, 4), l = s.addLine({-20, 0}, {20, 0}), k = s.addSpline({{-3, -20}, {0, 0}, {3, 20}});
+        CHECK(s.trim(l, {15, 0})); NEAR(s.geo(l)->v[2], 10, 1e-7); s.removeGeo(l); CHECK(s.trim(k, {0.1, 0.5})); CHECK(!s.trim(e, {0, 4})); auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(value(*s.geo(e), s.geo(k)->at(End)), 0, 1e-7);
+        auto h = s.snap({0.2, 4.1}, 1, SnapQuadrant | SnapPoint, 0); CHECK(!h.empty() && h[0].kind == SnapPoint && h[0].ref.pos == End); CHECK(!s.snap({7, 3}, 1, SnapOnCurve, 0).empty());
+    }
+    {   // A solid. The long axis can be the second one.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; int e = ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{1, 2}, {5, 2}, {1, 11}}}})["ids"][0]; auto st = sk(s, k); CHECK(st["geos"][0]["type"] == "ellipse" && st["geos"][0]["points"].size() == 3 && st["closed"] == true);
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", e}, {"pos", 2}}}, {"expr", "12"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); NEAR(vol(s), PI * 4 * 12 * 10, 1e-2); noErrors(s);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/el.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/el.vrcad"}}); NEAR(vol(z), vol(s), 1e-9);
+    }
+}
 static void snapping() {
     Sketch s; int l = s.addLine({10, 10}, {30, 10}), c = s.addCircle({50, 10}, 8);
     auto h = s.snap({10.4, 10.3}, 2, 511, 1); CHECK(h.size() && h[0].kind == SnapPoint && h[0].ref.geo == l && h[0].ref.pos == Start);
@@ -273,7 +301,7 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 int main() {
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <set>
 namespace vrcad {
@@ -86,9 +87,58 @@ private:
     // u_ stays the same here. The curve does not move along the normal when u changes a little, so the derivative is correct.
     double value(const std::vector<double>& v) const { SplineCurve c(make(v)); if (!c.ok()) return 0; V2 q = c.at(u_); return (v[0] - q.x) * n_.x + (v[1] - q.y) * n_.y; }
 };
+// An equation for the solver that calculates its derivatives with small steps.
+class Equation : public GCS::Constraint {
+public:
+    using F = std::function<double(const double*)>;
+    Equation(const std::vector<GCS::Point>& p, F f) : f_(std::move(f)) { for (auto& q : p) { pvec.push_back(q.x); pvec.push_back(q.y); } origpvec = pvec; rescale(); }
+    void errorgrad(double* err, double* grad, double* param) override {
+        std::vector<double> v; for (double* p : pvec) v.push_back(*p);
+        if (err) *err = f_(v.data());
+        if (!grad) return;
+        *grad = 0;
+        for (size_t i = 0; i < v.size(); ++i) if (pvec[i] == param) {
+            const double x = v[i], h = 1e-5 * std::max(1.0, std::fabs(x)); v[i] = x + h; double b = f_(v.data()); v[i] = x - h; *grad += (b - f_(v.data())) / (2 * h); v[i] = x;
+        }
+    }
+private:
+    F f_;
+};
+// The shape of an ellipse from three points: the center and one end of each axis.
+struct Oval {
+    V2 c, a, b;
+    explicit Oval(const double* v) : c{v[0], v[1]}, a{v[2] - v[0], v[3] - v[1]}, b{v[4] - v[0], v[5] - v[1]} {}
+    explicit Oval(const Geometry& g) : c(g.at(Center)), a{g.v[2] - c.x, g.v[3] - c.y} { V2 e = g.at(End); b = {e.x - c.x, e.y - c.y}; }
+    V2 at(double t) const { double k = std::cos(t), s = std::sin(t); return {c.x + k * a.x + s * b.x, c.y + k * a.y + s * b.y}; }
+    V2 d1(double t) const { double k = std::cos(t), s = std::sin(t); return {k * b.x - s * a.x, k * b.y - s * a.y}; }
+    V2 local(V2 p) const {   // In this system the ellipse is a circle with radius 1.
+        double x = p.x - c.x, y = p.y - c.y; return {(x * a.x + y * a.y) / std::max(1e-18, a.x * a.x + a.y * a.y), (x * b.x + y * b.y) / std::max(1e-18, b.x * b.x + b.y * b.y)};
+    }
+    V2 normal(V2 p) const {  // Not a unit vector. It goes out.
+        V2 q = local(p); double A = std::max(1e-18, a.x * a.x + a.y * a.y), B = std::max(1e-18, b.x * b.x + b.y * b.y), r = std::max(1e-12, std::hypot(q.x, q.y));
+        return {(q.x * a.x / A + q.y * b.x / B) / r, (q.x * a.y / A + q.y * b.y / B) / r};
+    }
+    double gap(V2 p) const { V2 q = local(p), n = normal(p); return (std::hypot(q.x, q.y) - 1) / std::max(1e-12, std::hypot(n.x, n.y)); }   // Near the ellipse, this is the distance.
+    double nearest(V2 p) const {
+        auto f = [&](double t) { V2 q = at(t), d = d1(t); return (q.x - p.x) * d.x + (q.y - p.y) * d.y; };
+        double best = 0, low = 1e300;
+        for (int i = 0; i < 48; ++i) {
+            double s = 2 * kPi * i / 48, e = 2 * kPi * (i + 1) / 48, d = dist(at(s), p); if (d < low) { low = d; best = s; }
+            if (f(s) > 0 || f(e) < 0) continue;
+            for (int k = 0; k < 50; ++k) { double m = (s + e) / 2; (f(m) > 0 ? e : s) = m; }
+            if (d = dist(at(s), p); d <= low) { low = d; best = s; }
+        }
+        return best;
+    }
+};
 }
 V2 Geometry::at(int pos) const {
     switch (type) {
+        case Geo::Ellipse: {
+            if (pos == Start) return {v[2], v[3]};
+            double x = v[2] - v[0], y = v[3] - v[1], n = std::hypot(x, y); if (pos != End || n < 1e-12) return {v[0], v[1]};
+            return {v[0] - y / n * v[4], v[1] + x / n * v[4]};
+        }
         case Geo::Line: return pos == End ? V2{v[2], v[3]} : pos == Center ? V2{(v[0] + v[2]) / 2, (v[1] + v[3]) / 2} : V2{v[0], v[1]};
         case Geo::Arc:
             if (pos == Start) return {v[0] + v[2] * std::cos(v[3]), v[1] + v[2] * std::sin(v[3])};
@@ -105,6 +155,7 @@ V2 Geometry::at(int pos) const {
 std::vector<V2> Geometry::polyline(int n) const {
     if (type == Geo::Point) return {at(Start)};
     if (type == Geo::Line) return {at(Start), at(End)};
+    if (type == Geo::Ellipse) { Oval o(*this); std::vector<V2> r; for (int i = 0; i <= n; ++i) r.push_back(i == n ? at(Start) : o.at(2 * kPi * i / n)); return r; }
     if (type == Geo::Spline) {
         SplineCurve c(*this);
         if (!c.ok() || (pts.size() == 2 && !hasDir(tan[0]) && !hasDir(tan[1]))) return pts;
@@ -195,6 +246,9 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
                 double *sx = freeP(p.x), *sy = freeP(p.y), *ex = freeP(q.x), *ey = freeP(q.y);
                 s.a.start = GCS::Point(sx, sy); s.a.end = GCS::Point(ex, ey); break;
             }
+            case Geo::Ellipse:   // The center and one end of each axis. The axes are perpendicular.
+                for (int e : {Center, Start, End}) { V2 q = g.at(e); double* x = freeP(q.x); s.k.push_back(GCS::Point(x, freeP(q.y))); }
+                sys.addConstraintPerpendicular(s.k[0], s.k[1], s.k[0], s.k[2]); break;
             case Geo::Spline: for (V2 q : g.pts) { double* x = freeP(q.x); s.k.push_back(GCS::Point(x, freeP(q.y))); } break;
         }
         slot[g.id] = s;
@@ -240,6 +294,7 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
             case Geo::Line: return r.pos == Start ? &s.l.p1 : r.pos == End ? &s.l.p2 : nullptr;
             case Geo::Circle: return r.pos == Center ? &s.c.center : nullptr;
             case Geo::Arc: return r.pos == Start ? &s.a.start : r.pos == End ? &s.a.end : r.pos == Center ? &s.a.center : nullptr;
+            case Geo::Ellipse: return r.pos == Center ? &s.k[0] : r.pos == Start ? &s.k[1] : r.pos == End ? &s.k[2] : nullptr;
             case Geo::Spline: {
                 if (s.k.empty() || r.pos == Edge || r.pos == Center) return nullptr;
                 size_t i = r.pos >= Knot ? r.pos - Knot : r.pos == End ? s.k.size() - 1 : 0;
@@ -259,6 +314,11 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
         if (const Geometry* g = geo(r.geo); g && g->type == Geo::Spline) { int e = splineEnd(*g, r.pos); return e < 0 ? nullptr : &slot[r.geo].e[e]; }
         return circ(r);
     };
+    auto oval = [&](Ref r) -> std::vector<GCS::Point>* { auto it = slot.find(r.geo); return it != slot.end() && it->second.type == Geo::Ellipse && r.pos == Edge ? &it->second.k : nullptr; };
+    auto equation = [&](std::vector<GCS::Point> p, const std::vector<GCS::Point>& e, int tag, Equation::F f) {
+        p.insert(p.end(), e.begin(), e.end()); auto* c = new Equation(p, std::move(f)); c->setTag(tag); sys.addConstraint(c);
+    };
+    auto onOval = [&](GCS::Point* p, std::vector<GCS::Point>* e, int tag) { equation({*p}, *e, tag, [](const double* v) { return Oval(v + 2).gap({v[0], v[1]}); }); };
     auto leftOf = [](GCS::Point& p, GCS::Line& l) {
         return (*l.p2.x - *l.p1.x) * (*p.y - *l.p1.y) - (*l.p2.y - *l.p1.y) * (*p.x - *l.p1.x) >= 0;
     };
@@ -287,7 +347,8 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
                 else if (const Geometry* g = geo(k.b.geo); pa && g && g->type == Geo::Spline && k.b.pos == Edge && k.a.geo != k.b.geo) {
                     Slot& s = slot[k.b.geo]; GCS::Point* out[2]; for (int e : {0, 1}) out[e] = s.turns[e] ? &s.e[e].p2 : nullptr;
                     auto* c = new PointOnSpline(*pa, s.k, *g, out); c->setTag(tag); sys.addConstraint(c);
-                } else ok = false; break;
+                } else if (auto* o = oval(k.b); pa && o && k.a.geo != k.b.geo) onOval(pa, o, tag);
+                else ok = false; break;
             case Con::Horizontal:
                 if (la) sys.addConstraintHorizontal(*la, tag); else if (pa && pb) sys.addConstraintHorizontal(*pa, *pb, tag); else ok = false; break;
             case Con::Vertical:
@@ -311,12 +372,31 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
                     *d = std::fabs(e) > kPi / 2 ? kPi : 0;
                     if (lb) sys.addConstraintPointOnLine(*pa, *lb, tag); else sys.addConstraintPointOnCircle(*pa, *cb, tag);
                     sys.addConstraintAngleViaPoint(*curve(k.a), *w, *pa, d, tag);
+                } else if (auto* o = oval(k.b); pa && o && k.a.pos != Edge && curve(k.a)) {
+                    // The end point of curve a touches an ellipse. The normal of the ellipse is perpendicular to the curve there.
+                    onOval(pa, o, tag);
+                    auto unit = [](V2 n) { double l = std::max(1e-12, std::hypot(n.x, n.y)); return V2{n.x / l, n.y / l}; };
+                    if (GCS::Circle* c = circ(k.a)) equation({*pa, c->center}, *o, tag, [unit](const double* v) { V2 n = unit(Oval(v + 4).normal({v[0], v[1]})), d = unit({v[2] - v[0], v[3] - v[1]}); return n.x * d.y - n.y * d.x; });
+                    else { auto* l = static_cast<GCS::Line*>(curve(k.a)); equation({*pa, l->p1, l->p2}, *o, tag, [unit](const double* v) { V2 n = unit(Oval(v + 6).normal({v[0], v[1]})), d = unit({v[4] - v[2], v[5] - v[3]}); return n.x * d.x + n.y * d.y; }); }
+                } else if (auto *o = oval(k.a) ? oval(k.a) : oval(k.b); o && (la || lb)) {
+                    // The distance from the center to a tangent line depends on the direction of the line.
+                    GCS::Line* l = la ? la : lb; double side = leftOf((*o)[0], *l) ? 1 : -1;
+                    equation({l->p1, l->p2}, *o, tag, [side](const double* v) {
+                        Oval e(v + 4); double x = v[2] - v[0], y = v[3] - v[1], n = std::max(1e-12, std::hypot(x, y)); V2 m{-y / n, x / n};
+                        return side * ((e.c.x - v[0]) * m.x + (e.c.y - v[1]) * m.y) - std::hypot(e.a.x * m.x + e.a.y * m.y, e.b.x * m.x + e.b.y * m.y);
+                    });
                 } else if (la && cb) sys.addConstraintTangent(*la, *cb, leftOf(cb->center, *la), tag);
                 else if (lb && ca) sys.addConstraintTangent(*lb, *ca, leftOf(ca->center, *lb), tag);
                 else if (ca && cb) sys.addConstraintTangent(*ca, *cb, tag);
                 else ok = false; break;
             case Con::Equal:
-                if (la && lb) sys.addConstraintEqualLength(*la, *lb, tag); else if (ca && cb) sys.addConstraintEqual(ca->rad, cb->rad, tag); else ok = false; break;
+                if (la && lb) sys.addConstraintEqualLength(*la, *lb, tag); else if (ca && cb) sys.addConstraintEqual(ca->rad, cb->rad, tag);
+                else {   // Two ellipses. With position End, only the second axis is equal.
+                    auto *o = oval({k.a.geo, Edge}), *q = oval({k.b.geo, Edge});
+                    if (!(ok = o && q && o != q && k.a.pos == k.b.pos && (k.a.pos == Edge || k.a.pos == End))) break;
+                    for (int i : {1, 2}) if (i == 2 || k.a.pos == Edge) { GCS::Line u, w; u.p1 = (*o)[0]; u.p2 = (*o)[i]; w.p1 = (*q)[0]; w.p2 = (*q)[i]; sys.addConstraintEqualLength(u, w, tag); }
+                }
+                break;
             case Con::Symmetric:
                 if (pa && pb && k.c.pos == Edge && line(k.c)) sys.addConstraintP2PSymmetric(*pa, *pb, *line(k.c), tag);
                 else if (pa && pb && pc) sys.addConstraintP2PSymmetric(*pa, *pb, *pc, tag);
@@ -369,6 +449,7 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
                 case Geo::Line: return P(t.l.p1) || P(t.l.p2);
                 case Geo::Circle: return P(t.c.center) || o.count(t.c.rad);
                 case Geo::Arc: return P(t.a.center) || o.count(t.a.rad) || P(t.a.start) || P(t.a.end);
+                case Geo::Ellipse: return P(t.k[0]) || P(t.k[1]) || P(t.k[2]);
                 case Geo::Spline: for (auto& q : t.k) if (P(q)) return true; return (t.turns[0] && P(t.e[0].p2)) || (t.turns[1] && P(t.e[1].p2));
             }
             return false;
@@ -388,7 +469,8 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     for (auto& [id, s] : slot) {
         if (s.type == Geo::Line && id > 0 && std::hypot(*s.l.p1.x - *s.l.p2.x, *s.l.p1.y - *s.l.p2.y) < 1e-6) { res.error = "A line has no length"; return res; }
         if (auto* c = id > 0 ? circ({id, Edge}) : nullptr; c && *c->rad < 1e-6) { res.error = "A circle has no radius"; return res; }
-        for (size_t i = 1; i < s.k.size(); ++i) if (std::hypot(*s.k[i].x - *s.k[i - 1].x, *s.k[i].y - *s.k[i - 1].y) < 1e-6) { res.error = "A spline has two points at the same position"; return res; }
+        if (s.type == Geo::Ellipse) { for (int i : {1, 2}) if (std::hypot(*s.k[i].x - *s.k[0].x, *s.k[i].y - *s.k[0].y) < 1e-6) { res.error = "An ellipse has no size"; return res; } }
+        else for (size_t i = 1; i < s.k.size(); ++i) if (std::hypot(*s.k[i].x - *s.k[i - 1].x, *s.k[i].y - *s.k[i - 1].y) < 1e-6) { res.error = "A spline has two points at the same position"; return res; }
     }
     for (auto& g : geos) {
         Slot& s = slot[g.id];
@@ -397,6 +479,10 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
             case Geo::Line: g.v[0] = *s.l.p1.x; g.v[1] = *s.l.p1.y; g.v[2] = *s.l.p2.x; g.v[3] = *s.l.p2.y; break;
             case Geo::Circle: g.v[0] = *s.c.center.x; g.v[1] = *s.c.center.y; g.v[2] = *s.c.rad; break;
             case Geo::Arc: g.v[0] = *s.a.center.x; g.v[1] = *s.a.center.y; g.v[2] = *s.a.rad; g.v[3] = *s.a.startAngle; g.v[4] = *s.a.endAngle; break;
+            case Geo::Ellipse: {
+                g.v[0] = *s.k[0].x; g.v[1] = *s.k[0].y; g.v[2] = *s.k[1].x; g.v[3] = *s.k[1].y;
+                double x = g.v[2] - g.v[0], y = g.v[3] - g.v[1], p = *s.k[2].x - g.v[0], q = *s.k[2].y - g.v[1]; g.v[4] = (x * q - y * p) / std::hypot(x, y); break;
+            }
             case Geo::Spline: {
                 std::vector<V2> q; for (auto& p : s.k) q.push_back({*p.x, *p.y});
                 movePoints(g, q);
@@ -432,21 +518,30 @@ void lineCircle(const Geometry& l, const Geometry& c, std::vector<V2>& out) {
         if (t >= -1e-9 && t <= 1 + 1e-9 && onArc(c, p)) out.push_back(p);
     }
 }
-// Finds the common points of a spline and a different curve.
-void splineCross(const Geometry& s, const Geometry& o, std::vector<V2>& out) {
-    SplineCurve c(s); if (!c.ok()) return;
+// A spline or an ellipse with a parameter from 0 to end
+struct Path {
+    std::function<V2(double)> at, d1; double end = 0; std::vector<double> steps; bool loop = false;
+    explicit Path(const Geometry& g) {
+        if (g.type == Geo::Ellipse) { Oval o(g); at = [o](double t) { return o.at(t); }; d1 = [o](double t) { return o.d1(t); }; end = 2 * kPi; loop = true; for (int i = 0; i <= 96; ++i) steps.push_back(end * i / 96); }
+        else if (SplineCurve c(g); c.ok()) { end = c.end(); steps = c.steps(16); at = [c](double t) { return c.at(t); }; d1 = [c](double t) { return c.d1(t); }; }
+    }
+    double limit(double t) const { return loop ? t : std::clamp(t, 0.0, end); }
+};
+// Finds the common points of a spline or an ellipse and a different curve.
+void pathCross(const Geometry& s, const Geometry& o, std::vector<V2>& out) {
+    Path c(s); if (!c.at) return;
     auto add = [&](V2 p) { for (V2 q : out) if (dist(p, q) < 1e-6) return; out.push_back(p); };
-    const auto u = c.steps(16);
-    if (o.type == Geo::Spline) {
-        SplineCurve d(o); if (!d.ok()) return;
-        const auto w = d.steps(16); std::vector<V2> P, Q; for (double x : u) P.push_back(c.at(x)); for (double x : w) Q.push_back(d.at(x));
+    const auto& u = c.steps;
+    if (o.type == Geo::Spline || o.type == Geo::Ellipse) {
+        Path d(o); if (!d.at) return;
+        const auto& w = d.steps; std::vector<V2> P, Q; for (double x : u) P.push_back(c.at(x)); for (double x : w) Q.push_back(d.at(x));
         for (size_t i = 0; i + 1 < P.size(); ++i) for (size_t j = 0; j + 1 < Q.size(); ++j) {
             V2 a = P[i], b = P[i + 1], e = Q[j], f = Q[j + 1]; double r = 0.1 * (dist(a, b) + dist(e, f));
             if (std::min(a.x, b.x) > std::max(e.x, f.x) + r || std::max(a.x, b.x) < std::min(e.x, f.x) - r || std::min(a.y, b.y) > std::max(e.y, f.y) + r || std::max(a.y, b.y) < std::min(e.y, f.y) - r) continue;
             double x = (u[i] + u[i + 1]) / 2, y = (w[j] + w[j + 1]) / 2;   // Newton steps from the middle of the two parts.
             for (int k = 0; k < 20; ++k) {
                 V2 p = c.at(x), q = d.at(y), m = c.d1(x), n = d.d1(y); double D = m.y * n.x - m.x * n.y; if (std::fabs(D) < 1e-12) break;
-                double rx = q.x - p.x, ry = q.y - p.y; x = std::clamp(x + (ry * n.x - rx * n.y) / D, 0.0, c.end()); y = std::clamp(y + (m.x * ry - m.y * rx) / D, 0.0, d.end());
+                double rx = q.x - p.x, ry = q.y - p.y; x = c.limit(x + (ry * n.x - rx * n.y) / D); y = d.limit(y + (m.x * ry - m.y * rx) / D);
             }
             if (dist(c.at(x), d.at(y)) < 1e-7) add(c.at(x));
         }
@@ -470,8 +565,8 @@ void splineCross(const Geometry& s, const Geometry& o, std::vector<V2>& out) {
 }
 void intersect(const Geometry& a, const Geometry& b, std::vector<V2>& out) {
     if (a.type == Geo::Point || b.type == Geo::Point) return;
-    if (a.type == Geo::Spline) return splineCross(a, b, out);
-    if (b.type == Geo::Spline) return splineCross(b, a, out);
+    if (a.type == Geo::Spline || a.type == Geo::Ellipse) return pathCross(a, b, out);
+    if (b.type == Geo::Spline || b.type == Geo::Ellipse) return pathCross(b, a, out);
     if (a.type == Geo::Line && b.type == Geo::Line) {
         double ax = a.v[2] - a.v[0], ay = a.v[3] - a.v[1], bx = b.v[2] - b.v[0], by = b.v[3] - b.v[1], d = ax * by - ay * bx;
         if (std::fabs(d) < 1e-12) return;
@@ -501,10 +596,11 @@ std::vector<SnapHit> Sketch::snap(V2 p, double radius, int mask, double grid, co
     for (auto& g : geos) {
         if (g.type == Geo::Point) add(SnapPoint, g.at(Start), {g.id, Start});
         if (g.type == Geo::Line || g.type == Geo::Arc) { add(SnapPoint, g.at(Start), {g.id, Start}); add(SnapPoint, g.at(End), {g.id, End}); }
+        if (g.type == Geo::Ellipse) for (int e : {Start, End}) add(SnapPoint, g.at(e), {g.id, e});
         if (g.type == Geo::Spline) for (size_t i = 0; i < g.pts.size(); ++i) add(SnapPoint, g.pts[i], {g.id, i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i});
     }
     for (auto& g : geos) {
-        if (g.type == Geo::Circle || g.type == Geo::Arc) add(SnapCenter, g.at(Center), {g.id, Center});
+        if (g.type == Geo::Circle || g.type == Geo::Arc || g.type == Geo::Ellipse) add(SnapCenter, g.at(Center), {g.id, Center});
         if (g.type == Geo::Line) add(SnapMid, g.at(Center), {g.id, Edge});
         if (g.type == Geo::Arc) { double m = g.v[3] + norm2pi(g.v[4] - g.v[3]) / 2; add(SnapMid, {g.v[0] + g.v[2] * std::cos(m), g.v[1] + g.v[2] * std::sin(m)}, {g.id, Edge}); }
     }
@@ -514,6 +610,7 @@ std::vector<SnapHit> Sketch::snap(V2 p, double radius, int mask, double grid, co
         if (g.type == Geo::Point) continue;
         V2 q;
         if (g.type == Geo::Spline) { SplineCurve c(g); if (!c.ok()) continue; q = c.at(c.nearest(p)); }
+        else if (g.type == Geo::Ellipse) { Oval o(g); q = o.at(o.nearest(p)); }
         else if (g.type == Geo::Line) {
             double dx = g.v[2] - g.v[0], dy = g.v[3] - g.v[1], t = ((p.x - g.v[0]) * dx + (p.y - g.v[1]) * dy) / (dx * dx + dy * dy);
             t = std::clamp(t, 0.0, 1.0); q = {g.v[0] + t * dx, g.v[1] + t * dy};
@@ -529,11 +626,17 @@ std::vector<SnapHit> Sketch::snap(V2 p, double radius, int mask, double grid, co
         for (V2 q : x) add(SnapIntersection, q, {close[i].first->id, Edge}, close[j].first->id);
     }
     for (auto& [g, q] : close) {
-        if (g->type == Geo::Line || g->type == Geo::Spline) continue;
+        if (g->type == Geo::Ellipse) for (int i = 0; i < 4; ++i) add(SnapQuadrant, Oval(*g).at(i * kPi / 2), {g->id, Edge});
+        if (g->type != Geo::Circle && g->type != Geo::Arc) continue;
         for (int i = 0; i < 4; ++i) { V2 k{g->v[0] + g->v[2] * std::cos(i * kPi / 2), g->v[1] + g->v[2] * std::sin(i * kPi / 2)}; if (onArc(*g, k)) add(SnapQuadrant, k, {g->id, Edge}); }
     }
     if (anchor) for (auto& [g, q] : close) {
         if (g->type == Geo::Spline) continue;
+        if (g->type == Geo::Ellipse) {
+            Oval o(*g); V2 l = o.local(*anchor); double d = std::hypot(l.x, l.y), b = std::atan2(l.y, l.x);
+            if (d > 1 + 1e-9) for (double s : {-1.0, 1.0}) add(SnapTangent, o.at(b + s * std::acos(1 / d)), {g->id, Edge});
+            continue;
+        }
         if (g->type == Geo::Line) {
             double dx = g->v[2] - g->v[0], dy = g->v[3] - g->v[1], t = ((anchor->x - g->v[0]) * dx + (anchor->y - g->v[1]) * dy) / (dx * dx + dy * dy);
             V2 f{g->v[0] + t * dx, g->v[1] + t * dy};
@@ -557,6 +660,7 @@ std::vector<SnapHit> Sketch::snap(V2 p, double radius, int mask, double grid, co
 }
 
 namespace vrcad {
+int Sketch::addEllipse(V2 c, V2 a, double b) { return dist(c, a) < 1e-6 || std::fabs(b) < 1e-6 ? 0 : put(*this, Geo::Ellipse, {c.x, c.y, a.x, a.y, b}); }
 int Sketch::addSpline(const std::vector<V2>& pts) {
     std::vector<V2> q;
     for (V2 p : pts) if (q.empty() || dist(q.back(), p) > 1e-6) q.push_back(p);
@@ -668,7 +772,7 @@ bool Sketch::trimSpline(const Geometry& o, V2 p) {
     *geo(o.id) = keep[0].g; if (keep.size() > 1) geos.push_back(keep[1].g);
     auto touch = [&](int gid, int pos, int other) {   // A cut at a point of the spline can have its constraint already.
         for (auto& k : cons) if (k.type == Con::Coincident && ((k.a.geo == gid && k.a.pos == pos && k.b.geo == other) || (k.b.geo == gid && k.b.pos == pos && k.a.geo == other))) return;
-        for (int e : {Start, End}) if (const Geometry* g = geo(other); g->type != Geo::Circle && dist(geo(gid)->at(pos), g->at(e)) < 1e-6) { addConstraint(Con::Coincident, {gid, pos}, {other, e}); return; }
+        for (int e : {Start, End}) if (const Geometry* g = geo(other); g->type != Geo::Circle && g->type != Geo::Ellipse && dist(geo(gid)->at(pos), g->at(e)) < 1e-6) { addConstraint(Con::Coincident, {gid, pos}, {other, e}); return; }
         addConstraint(Con::PointOnObject, {gid, pos}, {other, Edge});
     };
     if (lo) touch(o.id, End, l.second);
@@ -680,6 +784,10 @@ bool Sketch::trim(int id, V2 p) {
     if (!g || g->type == Geo::Point) return false;
     const Geometry o = *g;
     if (o.type == Geo::Spline) return trimSpline(o, p);
+    if (o.type == Geo::Ellipse) {   // An arc of an ellipse is not available.
+        std::vector<V2> x; for (auto& k : geos) if (k.id != id && !k.construction) intersect(o, k, x);
+        return x.size() < 2 && removeGeo(id);
+    }
     // Parameter: 0 to 1 on a line, angle from the start on a circle or an arc.
     double full = o.type == Geo::Line ? 1 : o.type == Geo::Circle ? 2 * kPi : norm2pi(o.v[4] - o.v[3]);
     double base = o.type == Geo::Arc ? o.v[3] : 0;
@@ -771,6 +879,10 @@ std::vector<int> Sketch::mirror(const std::vector<int>& ids, Ref axis) {
             case Geo::Point: { V2 q = m(g->at(Start)); n.v[0] = q.x; n.v[1] = q.y; sym(Start, Start); break; }
             case Geo::Line: { V2 q = m(g->at(Start)), r = m(g->at(End)); n.v[0] = q.x; n.v[1] = q.y; n.v[2] = r.x; n.v[3] = r.y; sym(Start, Start); sym(End, End); break; }
             case Geo::Circle: { V2 q = m(g->at(Center)); n.v[0] = q.x; n.v[1] = q.y; sym(Center, Center); addConstraint(Con::Equal, {id, Edge}, {n.id, Edge}); break; }
+            case Geo::Ellipse: {
+                V2 q = m(g->at(Center)), r = m(g->at(Start)); n.v[0] = q.x; n.v[1] = q.y; n.v[2] = r.x; n.v[3] = r.y; n.v[4] = -g->v[4];
+                sym(Center, Center); sym(Start, Start); addConstraint(Con::Equal, {id, End}, {n.id, End}); break;
+            }
             case Geo::Arc: {
                 V2 q = m(g->at(Center)); n.v[0] = q.x; n.v[1] = q.y;
                 n.v[3] = norm2pi(ad - g->v[4]); n.v[4] = n.v[3] + norm2pi(g->v[4] - g->v[3]);
@@ -795,6 +907,7 @@ std::vector<int> Sketch::polar(const std::vector<int>& ids, V2 c, int count, dou
             Geometry n = *g; n.id = nextId++;
             V2 q = r({g->v[0], g->v[1]}); n.v[0] = q.x; n.v[1] = q.y;
             if (n.type == Geo::Line) { V2 e = r(g->at(End)); n.v[2] = e.x; n.v[3] = e.y; addConstraint(Con::Equal, {id, Edge}, {n.id, Edge}); }
+            if (n.type == Geo::Ellipse) { V2 e = r(g->at(Start)); n.v[2] = e.x; n.v[3] = e.y; addConstraint(Con::Equal, {id, Edge}, {n.id, Edge}); }
             if (n.type == Geo::Circle) addConstraint(Con::Equal, {id, Edge}, {n.id, Edge});
             if (n.type == Geo::Arc) { double sw = norm2pi(g->v[4] - g->v[3]); n.v[3] = norm2pi(g->v[3] + t); n.v[4] = n.v[3] + sw; addConstraint(Con::Equal, {id, Edge}, {n.id, Edge}); }
             for (V2& p : n.pts) p = r(p);
@@ -824,7 +937,7 @@ std::vector<int> Sketch::offset(const std::vector<int>& ids, double d) {
     // Puts the curves in the order of a chain. Then moves each curve and connects the moved curves again.
     struct Item { Geometry g; bool rev; };
     std::vector<Geometry> todo;
-    for (int id : ids) if (auto* g = geo(id); g && g->type != Geo::Point && g->type != Geo::Spline) todo.push_back(*g);
+    for (int id : ids) if (auto* g = geo(id); g && g->type != Geo::Point && g->type != Geo::Spline && g->type != Geo::Ellipse) todo.push_back(*g);
     std::vector<int> out;
     if (std::fabs(d) < 1e-9) return out;
     for (size_t i = 0; i < todo.size();) {

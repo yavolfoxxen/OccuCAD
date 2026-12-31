@@ -8,7 +8,7 @@ namespace vrcad {
 struct Vec3 { double x = 0, y = 0, z = 0; };
 struct EdgeSig { int index = 0, count = 0; Vec3 mid; double length = 0; };  // Finds an edge again after a change.
 struct V2 { double x = 0, y = 0; };
-enum class Geo : int { Point, Line, Circle, Arc, Spline };
+enum class Geo : int { Point, Line, Circle, Arc, Spline, Ellipse };
 // Position on a geometry. The numbers are the same as in FreeCAD.
 // Knot + i is point number i of a spline.
 enum Pos : int { Edge = 0, Start = 1, End = 2, Center = 3, Knot = 10 };
@@ -18,6 +18,8 @@ struct Geometry {
     int id = 0;
     Geo type = Geo::Point;
     // Point: x y | Line: x1 y1 x2 y2 | Circle: cx cy r | Arc: cx cy r a0 a1 (radians, counterclockwise)
+    // Ellipse: cx cy ax ay b. a is the end of the first axis (Start). b is half of the second axis.
+    // The end of the second axis (End) is to the left of the first axis, or to the right if b is negative.
     double v[5] = {0, 0, 0, 0, 0};
     // Spline only. The curve goes through pts. tan is the derivative at the start and at the end.
     // Zero: the points give the direction. pace is the parameter length of each part divided by its chord. Empty: all 1.
@@ -60,6 +62,7 @@ struct Sketch {
     int addArc3(V2 a, V2 mid, V2 b);      // Returns 0 if the points are on one line.
     int addCircle3(V2 a, V2 b, V2 c);     // Returns 0 if the points are on one line.
     std::vector<int> addRect(V2 a, V2 b); // Four lines with coincident, horizontal and vertical constraints.
+    int addEllipse(V2 center, V2 axisEnd, double b);
     int addSpline(const std::vector<V2>& pts);
     std::vector<int> addPolygon(V2 center, V2 corner, int sides);  // The last id is the construction circle.
     std::vector<int> addSlot(V2 a, V2 b, double r);

@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `2` if a spline has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `2` if there is an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -62,6 +62,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | 2 | circle | center x, center y, radius |
 | 3 | arc | center x, center y, radius, start angle, end angle. Angles are in radians, counterclockwise. |
 | 4 | spline | Not used. See `p`. |
+| 5 | ellipse | center x, center y, end of the first axis x, y, half of the second axis. A negative value puts the end of the second axis to the right of the first axis. |
 
 ### Constraint
 

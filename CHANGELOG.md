@@ -6,6 +6,7 @@ The newest version is first. No version has had a test in a headset.
 
 - Tangent: the end of a spline can continue smoothly from a line, an arc or a different spline.
 - Trim can cut a spline. The part that stays keeps its shape. A spline can also cut other curves.
+- Core: ellipse in a sketch. The interface does not have it yet.
 - Snap finds points on a spline, and its intersections with other curves.
 - Measure: select two faces or edges to see the distance and the angle. One element shows its length, area or diameter, and the volume of the solid.
 - The Files panel can make a 3MF file. This file contains the unit.
