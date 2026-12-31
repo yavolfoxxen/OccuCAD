@@ -81,6 +81,29 @@ const std::map<std::string, std::vector<const char*>> kExprs = {
 const std::map<std::string, std::string> kNames = {{"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"},
     {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"sketch", "Sketch"}};
+// The outline of a text: contours of pieces. A piece is [x, y] for a line, or [control x, control y, x, y] for a curve.
+json outlineJson(const Geometry& g) {
+    json o = json::array();
+    for (auto& k : g.outline) { json l = json::array(); for (auto& q : k) l.push_back(q.curve ? json{q.c.x, q.c.y, q.p.x, q.p.y} : json{q.p.x, q.p.y}); o.push_back(l); }
+    return o;
+}
+std::vector<std::vector<Geometry::Piece>> outlineFrom(const json& j) {
+    std::vector<std::vector<Geometry::Piece>> o; size_t n = 0;
+    if (!j.is_array() || j.empty()) bad("The text has no letters");
+    for (auto& l : j) {
+        if (!l.is_array() || l.size() < 2) bad("The outline of the text is not correct");
+        if ((n += l.size()) > 20000) bad("The text is too long");
+        std::vector<Geometry::Piece> k;
+        for (auto& q : l) {
+            if (!q.is_array() || (q.size() != 2 && q.size() != 4)) bad("The outline of the text is not correct");
+            for (auto& x : q) if (!x.is_number() || !(std::fabs(x.get<double>()) < 1e6)) bad("The outline of the text is not correct");
+            Geometry::Piece e; e.curve = q.size() == 4; if (e.curve) e.c = {q[0], q[1]}; e.p = {q[q.size() - 2], q[q.size() - 1]}; k.push_back(e);
+        }
+        if (k[0].curve || (k.size() == 2 && !k[1].curve)) bad("The outline of the text is not correct");
+        o.push_back(k);
+    }
+    return o;
+}
 json sketchJson(const Sketch& s) {
     json g = json::array(), c = json::array();
     for (auto& k : s.geos) {
@@ -89,6 +112,7 @@ json sketchJson(const Sketch& s) {
         if (!k.pts.empty()) { o["p"] = json::array(); for (V2 q : k.pts) o["p"].push_back(jp(q)); }
         for (int e : {0, 1}) if (k.tan[e].x != 0 || k.tan[e].y != 0) o[e ? "te" : "ts"] = jp(k.tan[e]);
         if (!k.pace.empty()) o["w"] = k.pace;
+        if (!k.outline.empty()) { o["tx"] = k.text; o["o"] = outlineJson(k); }
         g.push_back(o);
     }
     for (auto& k : s.cons) c.push_back({{"id", k.id}, {"t", (int)k.type}, {"r", {k.a.geo, k.a.pos, k.b.geo, k.b.pos, k.c.geo, k.c.pos}}, {"e", k.expr}, {"v", k.value}});
@@ -103,6 +127,7 @@ Sketch sketchFrom(const json& j) {
         g.construction = o.at("c"); if (o.contains("p")) for (auto& q : o["p"]) g.pts.push_back(pt(q));
         for (int e : {0, 1}) if (const char* n = e ? "te" : "ts"; o.contains(n)) g.tan[e] = pt(o[n]);
         if (o.contains("w")) for (auto& q : o["w"]) { double w = q; if (!(w > 1e-6 && w < 1e6)) bad("The file is not correct"); g.pace.push_back(w); }
+        if (o.contains("o")) { if (g.type != Geo::Line) bad("The file is not correct"); g.text = o.at("tx"); g.outline = outlineFrom(o["o"]); }
         if (g.type == Geo::Spline && g.pts.size() < 2) bad("The file is not correct");
         s.geos.push_back(g);
     }
@@ -137,11 +162,11 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 3: a pattern along a path, an inclined sketch plane, or a copied corner. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 3: a pattern along a path, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) {
         if (f.type == "path_pattern") return 3;
-        if (f.sketch) { if (f.p.contains("angle") || f.p.contains("points") || f.p.contains("corners")) return 3; for (auto& g : f.sketch->geos) if (g.isCorner()) return 3; }
+        if (f.sketch) { if (f.p.contains("angle") || f.p.contains("points") || f.p.contains("corners")) return 3; for (auto& g : f.sketch->geos) if (g.isCorner() || !g.outline.empty()) return 3; }
     }
     for (auto& f : d.features) if (flag(f.p, "auto_body")) return 2;
     for (auto& f : d.features) if (f.sketch) {
@@ -779,6 +804,9 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             need(2); double dx = P[1].x - P[0].x, dy = P[1].y - P[0].y, n = std::hypot(dx, dy), b = radius, along = 0;
             if (P.size() > 2 && n > 0) { double x = P[2].x - P[0].x, y = P[2].y - P[0].y; b = (dx * y - dy * x) / n; along = (dx * x + dy * y) / n; }
             one(s.addEllipse(P[0], P[1], b)); at[0] = {ids[0], Center}; at[1] = {ids[0], Start}; if (P.size() > 2 && std::fabs(along) < 1e-6) at[2] = {ids[0], End};
+        } else if (kind == "text") {   // The points are the start and the end of the base line.
+            need(2); auto o = outlineFrom(c.value("outline", json::array())); one(s.addLine(P[0], P[1])); at[0] = {ids[0], Start}; at[1] = {ids[0], End};
+            Geometry* g = s.geo(ids[0]); g->construction = true; g->text = text(c, "text"); g->outline = std::move(o);
         } else if (kind == "spline") { need(2); one(s.addSpline(P)); if (s.geo(ids[0])->pts.size() == P.size()) for (size_t i = 0; i < P.size(); ++i) at[i] = {ids[0], i == 0 ? Start : i + 1 == P.size() ? End : Knot + (int)i}; }
         else if (kind == "polygon") { need(2); ids = s.addPolygon(P[0], P[1], num(c, "sides", 6)); if (ids.empty()) bad("Use 3 to 64 sides"); at[0] = {ids.back(), Center}; at[1] = {ids[0], Start}; }
         else if (kind == "slot") { need(2); ids = s.addSlot(P[0], P[1], radius); if (ids.empty()) bad("The slot is too small"); at[0] = {ids[3], Center}; at[1] = {ids[1], Center}; }
@@ -810,7 +838,11 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         }
         out["ids"] = ids;
     } else if (op == "delete") { bool any = false; for (int i : ints(c, "ids")) any |= s.removeGeo(i); if (!any) bad("Select a curve"); }
-    else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i)) g->construction = flag(c, "on"); }
+    else if (op == "text") {
+        Geometry* g = s.geo(num(c, "geo")); if (!g || g->outline.empty()) bad("Select a text");
+        g->outline = outlineFrom(c.value("outline", json::array())); g->text = text(c, "text");
+    }
+    else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
     else if (op == "trim") { if (!s.trim(num(c, "geo"), pt(c.at("point")))) bad("Trim cannot use this curve"); }
     else if (op == "fillet") { int id = s.addFillet(num(c, "a"), num(c, "b"), value(c, "radius", v)); if (!id) bad("Select two lines with one common corner. Use a smaller radius"); out["ids"] = {id}; }
     else if (op == "mirror") { auto r = s.mirror(ints(c, "ids"), ref(c, "axis")); if (r.empty()) bad("Select curves and a mirror line"); out["ids"] = r; }
@@ -973,6 +1005,18 @@ json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
             else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
             json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", std::count(q.freeGeos.begin(), q.freeGeos.end(), g.id) > 0}, {"line", l}, {"points", p}};
             if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
+            if (!g.outline.empty()) {   // For display: one polyline for each contour
+                json all = json::array();
+                for (auto& k : g.outline) {
+                    json one = json::array(); one.push_back(jp(g.onText(k[0].p)));
+                    for (size_t i = 1; i < k.size(); ++i) {
+                        const V2 a = k[i - 1].p, b = k[i].p, m = k[i].c; const int n = k[i].curve ? 5 : 1;
+                        for (int e = 1; e <= n; ++e) { double t = double(e) / n, u = 1 - t; one.push_back(jp(g.onText(k[i].curve ? V2{u * u * a.x + 2 * u * t * m.x + t * t * b.x, u * u * a.y + 2 * u * t * m.y + t * t * b.y} : b))); }
+                    }
+                    one.push_back(one[0]); all.push_back(one);
+                }
+                o["text"] = g.text; o["outline"] = all;
+            }
             gs.push_back(o);
         }
         for (auto& k : f.sketch->cons) cs.push_back({{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}});

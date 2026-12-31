@@ -607,6 +607,39 @@ static void largeChanges() {   // Issue 68: a line keeps its direction when only
     Sketch x; int c = x.addLine({0, 0}, {10, 0}); x.addConstraint(Con::Coincident, {c, Start}, {kAxisX, Start}); x.addConstraint(Con::Horizontal, {c, Edge}); x.addConstraint(Con::DistanceX, {c, Edge}, {}, {}, "a");
     CHECK(x.solve({{"a", -30}}).ok); NEAR(x.geo(c)->v[2], -30, 1e-6);
 }
+static void texts() {   // A text is a base line with closed outlines. (0, 0) is the start of the line, and (1, 0) is its end.
+    json box = {{0, 0}, {1, 0}, {1, 0.5}, {0, 0.5}}, hole = {{0.25, 0.125}, {0.75, 0.125}, {0.75, 0.375}, {0.25, 0.375}}, out = {box, hole};
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    auto add = [&](json o, double x = 0) { return json{{"cmd", "sketch.add"}, {"kind", "text"}, {"text", "D"}, {"outline", o}, {"points", {{x, 0}, {x + 20, 0}}}}; };
+    int g = ok(s, add(out))["ids"][0]; json t = sk(s, k)["geos"][0];
+    CHECK(t["text"] == "D" && t["outline"].size() == 2 && t["outline"][0].size() >= 5); CHECK(sk(s, k)["closed"] == true);
+    int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "3"}})["feature"]; (void)f; NEAR(vol(s), (200 - 50) * 3, 1e-6); noErrors(s);
+    // A length on the base line sets the size of the text.
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", g}, {"pos", 0}}}, {"expr", "40"}}); NEAR(vol(s), 600 * 3, 1e-5);
+    json hits = ok(s, {{"cmd", "sketch.snap"}, {"point", {40, 0.5}}, {"radius", 2}})["hits"]; CHECK(!hits.empty());
+    // A quadratic curve: the area between a chord and the curve is 2/3 of the area of the triangle 2 x control height / 2.
+    json arch = json::array({json::array({{0, 0}, {1, 0}, {0.5, 1, 0, 0}})});
+    ok(s, {{"cmd", "sketch.text"}, {"geo", g}, {"text", "arch"}, {"outline", arch}}); CHECK(sk(s, k)["geos"][0]["text"] == "arch"); NEAR(vol(s), 40 * 40 / 3.0 * 3, 1e-4);
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["geos"][0]["text"] == "D"); NEAR(vol(s), 1800, 1e-5);
+    // The file keeps the text.
+    std::string file = (std::filesystem::temp_directory_path() / "vrcad_text.vrcad").string(); ok(s, {{"cmd", "save"}, {"path", file}});
+    { Session q; ok(q, {{"cmd", "load"}, {"path", file}}); CHECK(sk(q, k)["geos"][0]["text"] == "D"); NEAR(vol(q), 1800, 1e-5); }
+    std::filesystem::remove(file);
+    // A mirrored copy is a mirror image: a triangle with its corner above the start keeps the corner on the same side of the mirror line.
+    Session m; k = ok(m, {{"cmd", "sketch.begin"}})["sketch"]; json tri = json::array({json::array({{0, 0}, {1, 0}, {0, 0.5}})});
+    g = ok(m, add(tri, 5))["ids"][0]; ok(m, {{"cmd", "sketch.mirror"}, {"ids", {g}}, {"axis", {{"geo", -2}, {"pos", 0}}}});
+    json c = sk(m, k)["geos"]; CHECK(c.size() == 2); double hi = 0, x = 0; for (auto& q : c[1]["outline"][0]) if (q[1].get<double>() > hi) { hi = q[1]; x = q[0]; } NEAR(hi, 10, 1e-6); NEAR(x, -5, 1e-6);
+    ok(m, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(m), 200, 1e-6);
+    // Trim removes the full text. A fillet and an offset do not use it.
+    ok(m, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(m, {{"cmd", "sketch.trim"}, {"geo", g}, {"point", {10, 0}}}); CHECK(sk(m, k)["geos"].size() == 1);
+    // Engraving: a pocket with a text on a face.
+    Session e; k = ok(e, {{"cmd", "sketch.begin"}})["sketch"]; ok(e, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{-10, -10}, {40, 40}}}}); int b = ok(e, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; vol(e);
+    int face = faceAt(e, b, {0, 0, 1}, 5); k = ok(e, {{"cmd", "sketch.begin"}, {"body", b}, {"face", face}})["sketch"]; ok(e, add(out)); ok(e, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "1"}}); NEAR(vol(e), 2500 * 5 - 150, 1e-5); noErrors(e);
+    // Incorrect data.
+    err(e, {{"cmd", "sketch.open"}, {"sketch", 999}}); ok(e, {{"cmd", "sketch.open"}, {"sketch", k}}); size_t n = sk(e, k)["geos"].size();
+    for (json o : {json(), json::array(), json::array({json::array()}), json::array({json::array({{0, 0}})}), json::array({json::array({{0, 0}, {1, 0}})}), json::array({json::array({{0, 0}, {1, 0, 2}, {1, 1}})}), json::array({json::array({{0, 0}, {1e99, 0}, {1, 1}})}), json("x")}) err(e, add(o));
+    err(e, {{"cmd", "sketch.text"}, {"geo", 999}, {"text", "x"}, {"outline", out}}); CHECK(sk(e, k)["geos"].size() == n);
+}
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
     for (int i = 0; i < 8; ++i) last = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 30, 0}, {i * 30 + 20, 10}}}})["ids"][0];
@@ -659,7 +692,7 @@ int main() {
         {"groups", groups},
         {"cache", cache},
         {"splines", splines},
-        {"ellipses", ellipses},
+        {"ellipses", ellipses}, {"texts", texts},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},

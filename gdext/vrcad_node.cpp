@@ -65,6 +65,11 @@ static Dictionary sketchVariant(const json& s, const json* old, const Dictionary
             auto& g = x[n]; if (n < was.size() && was[n] == g) { geos.push_back(kept[(int64_t)n]); continue; }
             Dictionary o;
             for (auto& [n, y] : g.items()) {
+                if (n == "outline") {   // The letters of a text
+                    Array all;
+                    for (auto& k : y) { PackedVector2Array l; for (auto& q : k) l.push_back(Vector2(q[0].get<real_t>(), q[1].get<real_t>())); all.push_back(l); }
+                    o["outline"] = all; continue;
+                }
                 if (n != "line") { o[String::utf8(n.c_str())] = toVariant(y); continue; }
                 PackedVector2Array l; l.resize((int64_t)y.size()); Vector2* p = l.ptrw();
                 for (size_t i = 0; i < y.size(); ++i) p[i] = Vector2(y[i][0].get<real_t>(), y[i][1].get<real_t>());
