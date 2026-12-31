@@ -270,6 +270,23 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+static void tangentHole() {   // A hole that touches, or nearly touches, the outer line must stay a hole.
+    auto circle = [](Session& s, double x, double y, double r) { ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}}}, {"radius", std::to_string(r)}}); };
+    // The seam vertices of the two circles are at x = 10 and x = 10 - gap. If they are nearer than 1e-4, the curves were joined.
+    for (double gap : {0.0, 1e-7, 1e-5, 1e-4, 1e-3}) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        circle(s, 0, 0, 10); circle(s, 5 - gap, 0, 5);
+        int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}})["feature"];
+        if (gap == 0) { CHECK(s.wait()->errors.count(p)); continue; }   // An exact touch gives an error, not a wrong solid.
+        NEAR(vol(s), PI * (100 - 25), 1e-3); noErrors(s);
+    }
+    {   // Two circles that touch from the outside stay two solids.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        circle(s, 0, 0, 10); circle(s, 15, 0, 5);
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+        NEAR(vol(s), PI * 125, 1e-3); noErrors(s);
+    }
+}
 static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
     double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
@@ -296,7 +313,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"tangent hole", tangentHole}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
