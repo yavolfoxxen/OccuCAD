@@ -85,10 +85,12 @@ The core keeps the data of each selected face and edge (`EdgeSig`): number, type
 
 If the core does not find an item, the feature shows an error. After each calculation, the core keeps the new data (`now`). Thus it compares each change only with the state immediately before it.
 
-- **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane.
+A `transform` can turn a solid, and then no item has its old direction. So the core also keeps the movement of each solid in `now`. Before the search, it moves the old data by the difference between the old and the new movement. The search for the feature that made a face goes in the opposite direction: it moves the solid back.
+
+- **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane. If a `transform` moved the solid before the sketch, the sketch goes with the solid.
 - **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.
 - **Corner:** the core keeps two edges that end at the corner, and finds them again. Thus a corner needs no search of its own. If two edges have two common ends, the core uses the end that is nearest to the last position. The seam of a cylinder is not a corner, because the user does not see it.
-- **Fillet, chamfer, shell, projected edges, and a pad up to a face** use the search.
+- **Fillet, chamfer, shell, projected edges, a pad up to a face, and the axis or the plane of a pattern** use the search.
 - A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
 
 ## Automatic constraints
