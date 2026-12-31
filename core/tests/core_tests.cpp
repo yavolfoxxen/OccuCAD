@@ -294,9 +294,49 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void dragConnect() {   // Pull a line or a group, and connect a pulled point on release.
+    auto geo = [](const json& st, int id) { for (auto& g : st["geos"]) if (g["id"] == id) return g; return json(); };
+    auto pt = [&](const json& st, int id, int pos) { for (auto& q : json(geo(st, id)["points"])) if (q["pos"] == pos) return q["p"]; return json(); };
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    // Pull a single line by its edge (with from/to, and with to only).
+    int l1 = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 0}}}})["ids"][0];
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", l1}, {"pos", 0}, {"from", {5, 0}}, {"to", {8, 6}}});
+    auto st = sk(s, k); NEAR(pt(st, l1, 1)[0], 3, 1e-6); NEAR(pt(st, l1, 1)[1], 6, 1e-6); NEAR(pt(st, l1, 2)[0], 13, 1e-6); NEAR(pt(st, l1, 2)[1], 6, 1e-6);
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", l1}, {"pos", 0}, {"to", {10, 10}}});
+    st = sk(s, k); NEAR(pt(st, l1, 1)[0], 5, 1e-6); NEAR(pt(st, l1, 1)[1], 10, 1e-6); NEAR(pt(st, l1, 2)[0], 15, 1e-6); NEAR(pt(st, l1, 2)[1], 10, 1e-6);
+    // Pull a group (a full rectangle of 4 constrained lines) together.
+    auto rids = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{20, 0}, {40, 10}}}})["ids"];
+    ok(s, {{"cmd", "sketch.drag"}, {"ids", rids}, {"delta", {5, -3}}});
+    st = sk(s, k); NEAR(pt(st, rids[0], 1)[0], 25, 1e-6); NEAR(pt(st, rids[0], 1)[1], -3, 1e-6); NEAR(pt(st, rids[1], 2)[0], 45, 1e-6); NEAR(pt(st, rids[1], 2)[1], 7, 1e-6);
+    // Pull a point of one line onto the end of another line with snap exclude + ref, inside one group (one undo step).
+    int l2 = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 20}, {4, 12}}}})["ids"][0];
+    auto h = ok(s, {{"cmd", "sketch.snap"}, {"point", {4.8, 10.2}}, {"radius", 3}, {"mask", 1}, {"grid", 0}, {"exclude", json::array({json{{"geo", l2}, {"pos", 2}}})}})["hits"];
+    CHECK(!h.empty() && h[0]["ref"]["geo"] == l1 && h[0]["ref"]["pos"] == 1);
+    ok(s, {{"cmd", "group.begin"}, {"name", "Move"}});
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", l2}, {"pos", 2}, {"to", {4.8, 10.2}}, {"live", true}});
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", l2}, {"pos", 2}, {"to", h[0]["point"]}, {"ref", h[0]["ref"]}});
+    ok(s, {{"cmd", "group.end"}});
+    st = sk(s, k); NEAR(pt(st, l2, 2)[0], 5, 1e-6); NEAR(pt(st, l2, 2)[1], 10, 1e-6);
+    int coinc = 0; for (auto& c : st["constraints"]) if (c["type"] == "coincident" && ((c["a"]["geo"] == l2 && c["b"]["geo"] == l1) || (c["a"]["geo"] == l1 && c["b"]["geo"] == l2))) ++coinc;
+    CHECK(coinc == 1 && st["conflicts"].empty() && st["redundant"].empty());
+    // One undo removes both the movement and the coincident constraint.
+    ok(s, {{"cmd", "undo"}});
+    st = sk(s, k); NEAR(pt(st, l2, 2)[0], 4, 1e-6); NEAR(pt(st, l2, 2)[1], 12, 1e-6);
+    coinc = 0; for (auto& c : st["constraints"]) if (c["type"] == "coincident" && ((c["a"]["geo"] == l2 && c["b"]["geo"] == l1) || (c["a"]["geo"] == l1 && c["b"]["geo"] == l2))) ++coinc;
+    CHECK(coinc == 0);
+    // Pull a point onto a line edge adds PointOnObject.
+    int p1 = ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{10, 14}}}})["ids"][0];
+    auto he = ok(s, {{"cmd", "sketch.snap"}, {"point", {10, 10.3}}, {"radius", 3}, {"mask", 128}, {"grid", 0}, {"exclude", json::array({p1})}})["hits"];
+    CHECK(!he.empty() && he[0]["ref"]["geo"] == l1 && he[0]["ref"]["pos"] == 0);
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", p1}, {"pos", 1}, {"to", he[0]["point"]}, {"ref", he[0]["ref"]}});
+    st = sk(s, k); NEAR(pt(st, p1, 1)[1], 10, 1e-6);
+    bool onLine = false; for (auto& c : st["constraints"]) if (c["type"] == "point_on" && c["a"]["geo"] == p1 && c["b"]["geo"] == l1) onLine = true;
+    CHECK(onLine && st["conflicts"].empty());
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}, {"drag connect", dragConnect}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
