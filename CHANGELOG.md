@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
+
 ## 0.4.0 (2026-12-31)
 ## Not released
 

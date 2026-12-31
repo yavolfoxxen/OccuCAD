@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Tests of the scan mode with simulated hands and the real VrCloud library. Build the library first: cloud/build.sh host
+# Run: godot --headless --path app -s res://cloud/test/scan_editor_test.gd
+# With pictures: xvfb-run godot --path app -s res://cloud/test/scan_editor_test.gd -- --shots <folder>
+extends "res://vr/test/run_tests.gd"
+
+const Scan := preload("../scan_editor.gd")
+
+var scan: RefCounted
+var dir := ""
+
+## One frame of the scan mode, in the same sequence as in vr_root.gd.
+func scan_frames(n: int = 1) -> void:
+	for i in n:
+		ui.right.update(DT)
+		ui.view.update(ui.right, ui.left, DT)
+		scan.update(ui.right, true, DT)
+
+## Puts the hand so that the centre of the sphere tool is at a point of the scan.
+func hand(p: Vector3, held: bool = false) -> void:
+	var at: Vector3 = scan.node.to_global(p)
+	var b := Basis.looking_at(Vector3(0, -0.3, -1).normalized())
+	ui.right.aim = Transform3D(b, at + b.z * scan.reach)
+	ui.right.trigger = 1.0 if held else 0.0
+	scan_frames()
+
+func finish() -> void:
+	var t := Time.get_ticks_msec()
+	while scan.state.get("busy", false) and Time.get_ticks_msec() - t < 30000:
+		await process_frame
+	check(not scan.state.get("busy", false), "the command is complete")
+	for i in 3:
+		await process_frame
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() == 2 and args[0] == "--shots":
+		shots = args[1]
+	create_timer(60.0).timeout.connect(func() -> void:
+		print("FAIL: the test did not complete in 60 seconds")
+		quit(1))
+	check(Scan.available(), "the class VrCloud exists")
+	if not Scan.available():
+		quit(1)
+		return
+	await make()
+	if shots != "":
+		root.size = Vector2i(1280, 960)
+		cam = Camera3D.new()
+		cam.fov = 45
+		cam.near = 0.03
+		root.add_child(cam)
+		cam.make_current()
+	dir = OS.get_cache_dir().path_join("occucad_scan_test")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	ui.files_dir = dir
+	scan = Scan.new()
+	scan.ui = ui
+	scan.setup()
+	check(scan.extensions.has("laz") and scan.extensions.has("ply"), "extensions")
+	_table_of_tools()
+	_scan_file()
+	await _open()
+	await _select()
+	await _shapes()
+	await _clean()
+	await _sizes()
+	await _close()
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	print("scan_editor_test: %d checks, %d failures" % [count, fails])
+	quit(1 if fails > 0 else 0)
+
+func _table_of_tools() -> void:
+	var seen := {}
+	for e: Variant in Scan.WHEEL_SCAN:
+		if e is String:
+			seen[e] = true
+		else:
+			check(e[2].size() <= 8, "a wheel has 8 items or less")
+			for id: String in e[2]:
+				seen[id] = true
+	for id: String in Scan.LIST:
+		check(seen.has(id), "the wheel has " + id)
+		check(id.begins_with("scan_"), "name of " + id)
+	for id: String in seen:
+		check(Scan.LIST.has(id), "the list has " + id)
+	for id: String in Scan.phrases().values():
+		check(Scan.LIST.has(id), "spoken name of " + id)
+
+## A cylinder (radius 15, height 40) on a table, and a small group of bad points in the air.
+func _scan_file() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var f := FileAccess.open(dir.path_join("part.xyz"), FileAccess.WRITE)
+	for i in 40000:
+		var a := rng.randf() * TAU
+		f.store_line("%.4f %.4f %.4f 150 170 190" % [cos(a) * 15.0, sin(a) * 15.0, rng.randf() * 40.0])
+	for i in 40000:
+		f.store_line("%.4f %.4f %.4f 120 110 100" % [rng.randf_range(-50, 50), rng.randf_range(-50, 50), rng.randf_range(-0.05, 0.05)])
+	for i in 60:
+		f.store_line("%.4f %.4f %.4f 200 200 200" % [40 + rng.randf(), 40 + rng.randf(), 50 + rng.randf()])
+	f.close()
+
+func _open() -> void:
+	scan.open(dir.path_join("missing.xyz"))
+	await finish()
+	check(not scan.active, "a missing file does not start the scan mode")
+	check(scan.open(dir.path_join("part.xyz")) and scan.active, "open")
+	check(scan.prompt().contains("%"), "the text shows the progress")
+	check(scan.suggestions().is_empty() and not scan.can("scan_delete"), "no tools during the load")
+	await finish()
+	check(scan.state["alive"] == 80060, "points: %d" % scan.state["alive"])
+	check(absf(scan.bounds().size.x - 100.0) < 0.1, "size in mm")
+	ui.view.update(ui.right, ui.left, 1.0)
+	check(ui.view.zoom > 1.0, "the view shows the full scan")
+	check(scan.suggestions().has("scan_clean") and not scan.suggestions().has("scan_delete"), "suggestions without a selection")
+	check(not scan.can_undo, "no undo after the load")
+	await shot("scan_open")
+
+func _select() -> void:
+	# One trigger pull along a path is one step.
+	hand(Vector3(0, -15, 10))
+	hand(Vector3(0, -15, 10), true)
+	hand(Vector3(0, -15, 20), true)
+	hand(Vector3(0, -15, 30), true)
+	hand(Vector3(0, -15, 30))
+	var n: int = scan.state["selected"]
+	check(n > 500, "the sphere selects points: %d" % n)
+	check(scan.suggestions().has("scan_delete"), "suggestions with a selection")
+	await shot("scan_select")
+	push("low")
+	scan.remove = false
+	ui.right.low = true
+	scan_frames()
+	ui.right.low = false
+	scan_frames()
+	check(scan.remove, "A changes to remove")
+	hand(Vector3(0, -15, 30))
+	hand(Vector3(0, -15, 30), true)
+	hand(Vector3(0, -15, 30))
+	check(scan.state["selected"] < n, "the sphere removes points from the selection")
+	scan.remove = false
+	check(scan.undo() and scan.state["selected"] == n, "undo of one pull")
+	check(scan.undo() and scan.state["selected"] == 0 and not scan.can_undo, "undo of the first pull")
+	check(scan.redo() and scan.state["selected"] == n, "redo")
+	scan.action("scan_delete")
+	check(scan.state["alive"] == 80060 - n, "delete")
+	check(scan.undo() and scan.state["alive"] == 80060, "undo of delete")
+	scan.action("scan_clear")
+	# The grip makes the hand slow.
+	hand(Vector3(0, 0, 100))
+	ui.right.squeeze = 1.0
+	scan_frames()
+	var from: Vector3 = scan.node.to_local(ui.right.aim.origin)
+	hand(Vector3(0, 0, 150))
+	var hand_move: float = (scan.node.to_local(ui.right.aim.origin) - from).length()
+	var a: Vector3 = scan._last
+	ui.right.trigger = 1.0
+	scan_frames()
+	check(absf(scan._last.z - 110.0) < 1.0, "slow movement: %s after %.0f mm" % [scan._last, hand_move])
+	ui.right.trigger = 0.0
+	ui.right.squeeze = 0.0
+	scan_frames(2)
+	# Size and distance of the sphere
+	var r: float = scan.radius
+	ui.right.stick = Vector2(0, 1)
+	scan_frames(20)
+	check(scan.radius > r * 1.2, "the thumbstick changes the size")
+	ui.right.stick = Vector2(1, 0)
+	var d: float = scan.reach
+	scan_frames(20)
+	ui.right.stick = Vector2.ZERO
+	scan_frames()
+	check(scan.reach > d, "the thumbstick changes the distance")
+	scan.next()
+	type("5")
+	var mm: float = 1.0 / scan.node.global_basis.x.length()
+	check(absf(scan.radius * mm - 5.0) < 0.01, "a typed radius: %.3f" % (scan.radius * mm))
+
+func _shapes() -> void:
+	# Box around the bad points in the air
+	scan.action("scan_box")
+	hand(Vector3(38, 38, 48))
+	hand(Vector3(38, 38, 48), true)
+	hand(Vector3(43, 43, 53), true)
+	await shot("scan_box")
+	hand(Vector3(43, 43, 53))
+	check(scan.state["selected"] == 60, "box: %d" % scan.state["selected"])
+	check(scan.tool == "scan_sphere", "after the box, the sphere tool is active")
+	scan.action("scan_clear")
+	# Touching points
+	scan.action("scan_grow")
+	aim_scan(Vector3(40.5, 40.5, 50.5))
+	await finish()
+	check(scan.state["selected"] == 60, "touching points: %d" % scan.state["selected"])
+	check(scan.back() and scan.tool == "scan_sphere", "B stops the tool")
+	check(not scan.back(), "B opens the wheel when no tool is active")
+	# Cut plane
+	scan.action("scan_cut")
+	hand(Vector3(0, 0, 20))
+	check(scan.node.get_state()["clip"], "the cut plane operates")
+	await shot("scan_cut")
+	ui.right.trigger = 1.0
+	scan_frames()
+	ui.right.trigger = 0.0
+	scan_frames()
+	check(scan.tool == "scan_sphere" and scan.state["clip"], "the cut plane stays")
+	scan.action("scan_cut")
+	check(not scan.state["clip"], "the second selection stops the cut plane")
+
+## Pulls the trigger with the pointer on a point of the scan.
+func aim_scan(p: Vector3) -> void:
+	var at: Vector3 = scan.node.to_global(p)
+	var o := Vector3(0.18, 1.15, -0.05)
+	ui.right.aim = Transform3D(Basis.looking_at(at - o, Vector3.UP), o)
+	scan_frames()
+	ui.right.trigger = 1.0
+	scan_frames()
+	ui.right.trigger = 0.0
+	scan_frames()
+
+func _clean() -> void:
+	scan.action("scan_clear")
+	scan.action("scan_table")
+	await finish()
+	check(absi(scan.state["selected"] - 40000) < 800, "table: %d" % scan.state["selected"])
+	await shot("scan_table")
+	scan.action("scan_delete")
+	scan.action("scan_groups")
+	await finish()
+	check(scan.state["selected"] == 60, "small group: %d" % scan.state["selected"])
+	scan.action("scan_delete")
+	scan.action("scan_cylinder")
+	await finish()
+	check(scan._fit.get("shape", "") == "cylinder" and absf(scan._fit.get("radius", 0.0) - 15.0) < 0.02, "cylinder: " + str(scan._fit))
+	check(scan.prompt().contains("Diameter 30"), "text: " + scan.prompt())
+	check(scan.suggestions().has("scan_variable"), "a diameter can become a variable")
+	await shot("scan_cylinder")
+	scan.action("scan_variable")
+	type("bolt_d")
+	check(last("var.set").get("name", "") == "bolt_d" and float(last("var.set").get("expr", "0")) > 29.9, "variable: " + str(last("var.set")))
+	scan.action("scan_thin")
+	type("2")
+	await finish()
+	check(scan.state["alive"] < 3000 and scan.state["alive"] > 500, "fewer points: %d" % scan.state["alive"])
+	scan.undo()
+	scan.action("scan_smooth")
+	type("3")
+	check(scan.back(), "B stops slow work")
+	await finish()
+
+func _sizes() -> void:
+	var z: float = scan.bounds().size.z
+	scan.action("scan_unit")
+	check(scan.state["unit"] == "cm" and absf(scan.bounds().size.z - z * 10.0) < 0.1, "unit: " + str(scan.state["unit"]))
+	check(scan.undo(), "undo of the unit")
+	check(absf(scan.bounds().size.z - z) < 0.01, "size after undo")
+	check(scan.state["unit"] == "mm", "unit after undo: " + str(scan.state["unit"]))
+	scan._distance(Vector3(0, 0, 0))
+	scan._distance(Vector3(0, 0, 20))
+	type("40")
+	check(absf(scan.bounds().size.z - z * 2.0) < 0.05, "true size: %f" % scan.bounds().size.z)
+	scan.undo()
+
+func _close() -> void:
+	scan.action("scan_close")
+	check(scan.active, "a scan with changes stays open the first time")
+	scan.action("scan_save")
+	await finish()
+	check(FileAccess.file_exists(dir.path_join("part_clean.ply")) and FileAccess.file_exists(dir.path_join("part.xyz")), "the original file stays")
+	scan.action("scan_close")
+	check(not scan.active and not scan.node.visible, "close")
+	check(scan.open(dir.path_join("part_clean.ply")), "open the clean file")
+	await finish()
+	check(scan._free_name().ends_with("part_clean_2.ply"), "the next name is free: " + scan._free_name())
+	scan.action("scan_close")
+	check(not scan.active, "a scan without changes closes immediately")
