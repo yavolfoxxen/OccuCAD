@@ -727,6 +727,7 @@ func run() -> void:
 	await weights()
 	await scale_solid()
 	await examine_fit()
+	await gears()
 	await cut_lines()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -2606,6 +2607,46 @@ func many_edges() -> void:
 	push("low")
 	await solid("chamfer of 8 edges")
 	check(ui.part.tool == "select" and volume() > 15750.0, "8 chamfers: %f" % volume())
+	# Issue 242: a chamfer with two sizes, or with a size and an angle
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "10", "at": [0, 0, 0], "op": "new"})
+	await solid("plate for a chamfer with two sizes")
+	side_view()
+	aim3(Vector3(0, -20, 10))
+	pull()
+	ui.action("chamfer")
+	check(ui.keypad.visible and ui.keypad._extra[0] == "Type: one size", "the pad shows the type of the chamfer: %s" % [ui.keypad._extra])
+	ui.keypad.key("extra")
+	check(ui.keypad.visible and ui.keypad._extra[0] == "Type: two sizes" and ui.keypad.title.begins_with("First size"), "the key changes the type: %s" % ui.keypad.title)
+	type("1")
+	check(ui.keypad.visible and ui.keypad.title.begins_with("Second size"), "the pad asks for the second size: %s" % ui.keypad.title)
+	type("4")
+	await solid("chamfer with two sizes")
+	frames(2)
+	check(absf(volume() - 15920.0) < 0.01, "a chamfer of 1 and 4 mm: %f" % volume())
+	check(ui._table_kind == "feature" and ui.table.visible, "the table of the chamfer opens")
+	var cut_: int = int(st()["features"][-1]["id"])
+	check(ui.part.handle.valid and ui.part.handle2.valid and absf(ui.part.handle._dir.y) > 0.99 and ui.part.handle2._dir.z < -0.99, "one arrow on each face: %s, %s" % [ui.part.handle._dir, ui.part.handle2._dir])
+	check(ui.part.handle._name == "Size" and ui.part.handle2._name == "Second size", "the names of the arrows: %s, %s" % [ui.part.handle._name, ui.part.handle2._name])
+	await shot("chamfer_two_sizes")
+	press_item(ui.table, "option:flip")
+	await solid("the other face has the first size")
+	frames(2)
+	check(st()["features"][-1].get("flip", false) and ui.part.handle._dir.z < -0.99 and absf(volume() - 15920.0) < 0.01, "one button changes the two faces")
+	press_item(ui.table, "chamfer_type")
+	await solid("chamfer with an angle")
+	frames(2)
+	check(str(st()["features"][-1].get("angle", "")) == "45" and absf(volume() - 15980.0) < 0.01 and not ui.part.handle2.valid, "a size and an angle: %f" % volume())
+	press_item(ui.table, "chamfer_type")
+	await solid("chamfer with one size")
+	check(not st()["features"][-1].has("angle") and not st()["features"][-1].has("flip") and absf(volume() - 15980.0) < 0.01, "one size again")
+	ui.exec({"cmd": "feature.delete", "feature": cut_})
+	await solid("no chamfer")
+	aim3(Vector3(0, -20, 10))
+	pull()
+	ui.voice_command("chamfer two by three", "chamfer", "", "2", "3")
+	await solid("a spoken chamfer")
+	check(absf(volume() - 15880.0) < 0.01 and str(st()["features"][-1].get("radius2", "")).begins_with("3"), "a spoken chamfer with two sizes: %f" % volume())
 	# A smooth chain around round corners
 	ui.exec({"cmd": "new"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "10", "at": [0, 0, 0], "op": "new"})
@@ -3733,8 +3774,61 @@ func examine_fit() -> void:
 	ui.fits.gap = "0"
 
 func fit_done() -> void:
-	for i in 600:
+	var end := Time.get_ticks_msec() + 30000   # The check needs time, not frames.
+	while Time.get_ticks_msec() < end:
 		await frames(1)
 		if not ui.fits.running():
 			return
 	check(false, "the check does not end")
+
+## Gears, and a second gear that fits (#248)
+func gears() -> void:
+	var part: RefCounted = ui.part
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	await frames(2)
+	side_view()
+	ui.action("gear")
+	part._take({"kind": "at", "body": 0, "top": false, "p": Vector3(10, 5, 0)})
+	for v: String in ["2", "15", "6"]:
+		check(ui.keypad.visible, "the pad asks for the values")
+		ui.keypad.text = v
+		ui.keypad.key("ok")
+	await solid("a gear")
+	var f: Dictionary = st()["features"][-1]
+	check(f["type"] == "gear" and absf(float(f["pitch_diameter"]) - 30.0) < 1e-6 and f["backlash"] == "0.1", "the gear: %s" % [f])
+	check(ui.table.visible and ui._table_kind == "feature", "the table shows the pitch diameter")
+	await shot("gear")
+	for inside: bool in [false, true]:
+		if inside:
+			ui.exec({"cmd": "new"})
+			await frames(2)
+			ui.exec({"cmd": "feature.add", "type": "gear", "module": "2", "teeth": "40", "height": "6", "op": "new", "at": [3, 0, 0], "backlash": "0.1", "angle": "7"})
+			await solid("a gear")
+			ui._shown = int(st()["features"][-1]["id"])
+			press_table("option:internal")
+			await solid("a gear with internal teeth")
+			check(st()["features"][-1]["internal"] == true, "the teeth are inside")
+		else:
+			ui._shown = int(f["id"])
+			press_table("size:angle")
+			ui.keypad.text = "10"
+			ui.keypad.key("ok")
+			await solid("the gear turns")
+		press_table("second_gear")
+		ui.keypad.text = "17"
+		ui.keypad.key("ok")
+		await solid("two gears")
+		check(part.bodies.size() == 2, "there are two gears")
+		ui.fits.gap = "0.2"
+		ui.action("fit_check")
+		await fit_done()
+		var l: Array = ui.fits.pairs()
+		check(l.size() == 1 and l[0]["kind"] == "gap" and float(l[0]["gap"]) > 0.02, "the teeth are near, and do not overlap: %s" % [l])
+		await shot("gears_inside" if inside else "gears")
+		ui.fits.end()
+		ui.fits.gap = "0"
+		ui.table.visible = false
+	part.sel.assign([{"kind": "face", "body": part.bodies.keys()[1], "n": 1, "p": Vector3.ZERO}])
+	check(part.facts().contains("pitch diameter of the gear 34"), "the hand panel has the pitch diameter: %s" % part.facts())
+	part.sel.clear()

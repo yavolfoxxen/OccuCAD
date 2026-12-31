@@ -210,17 +210,25 @@ std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const
     } catch (const Standard_Failure&) {}
     return r;
 }
-Vec3 edgeOut(const TopoDS_Shape& s, int edge) {
+std::vector<EdgeFace> edgeFaces(const TopoDS_Shape& s, int edge) {
+    std::vector<EdgeFace> out;
     try {
         Body b(s, false); if (edge < 1 || edge > b.count()) throw KernelError{"The edge does not exist"};
-        TopTools_IndexedDataMapOfShapeListOfShape m; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, m); TopoDS_Edge e = TopoDS::Edge(b.edges(edge)); gp_Vec sum;
-        for (auto& x : m.FindFromKey(e)) {   // The mean of the normals of the two faces
+        TopTools_IndexedDataMapOfShapeListOfShape m; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, m); TopoDS_Edge e = TopoDS::Edge(b.edges(edge));
+        for (auto& x : m.FindFromKey(e)) {
+            if (std::any_of(out.begin(), out.end(), [&](auto& o) { return o.face.IsSame(x); })) continue;
             TopoDS_Face f = TopoDS::Face(x); double t0, t1; Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(e, f, t0, t1); if (c.IsNull()) continue;
-            gp_Pnt2d uv = c->Value((t0 + t1) / 2); gp_Pnt p; gp_Vec u, v; BRepAdaptor_Surface(f).D1(uv.X(), uv.Y(), p, u, v); gp_Vec n = u.Crossed(v); if (n.Magnitude() < 1e-12) continue;
-            sum += n.Normalized() * (f.Orientation() == TopAbs_REVERSED ? -1 : 1);
+            gp_Pnt2d uv; gp_Vec2d w; c->D1((t0 + t1) / 2, uv, w); gp_Pnt p; gp_Vec u, v; BRepAdaptor_Surface(f).D1(uv.X(), uv.Y(), p, u, v); gp_Vec n = u.Crossed(v); if (n.Magnitude() < 1e-12) continue;
+            n.Normalize(); if (f.Orientation() == TopAbs_REVERSED) n.Reverse();
+            // The face is on the left of its edges, if you look against the normal.
+            gp_Vec along = u * w.X() + v * w.Y(); for (TopExp_Explorer q(f, TopAbs_EDGE); q.More(); q.Next()) if (q.Current().IsSame(e)) { if (q.Current().Orientation() == TopAbs_REVERSED) along.Reverse(); break; }
+            gp_Vec into = n.Crossed(along); if (into.Magnitude() > 1e-12) into.Normalize(); out.push_back({f, v3(n.XYZ()), v3(into.XYZ())});
         }
-        if (sum.Magnitude() > 1e-6) return v3(sum.Normalized().XYZ());
     } catch (const Standard_Failure&) {}
-    return {0, 0, 1};
+    return out;
+}
+Vec3 edgeOut(const TopoDS_Shape& s, int edge) {   // The mean of the normals of the two faces
+    gp_Vec sum; for (auto& f : edgeFaces(s, edge)) sum += gp_Vec(f.normal.x, f.normal.y, f.normal.z);
+    return sum.Magnitude() > 1e-6 ? v3(sum.Normalized().XYZ()) : Vec3{0, 0, 1};
 }
 }

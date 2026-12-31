@@ -13,7 +13,7 @@ const STEPS := {
 	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
 	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketch", "sketch2"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
-	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "far_sketch": ["plane", "offset"],
+	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "gear": ["at", "module", "teeth", "height"], "far_sketch": ["plane", "offset"],
 	"angle_sketch": ["plane", "hinge", "tilt"], "points_sketch": ["corner1", "corner2", "corner3"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
 	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
@@ -53,10 +53,12 @@ const HOW := {
 const FACES := {"shell": "Select the faces to open. Then push A.", "draft": "Select the faces to tilt. Then push A.",
 	"thread": "Select a cylinder or a round hole. Then push A.", "remove_faces": "Select all faces of a hole, a round edge or a text. Then push A.",
 	"move_faces": "Select flat faces, or round faces for a new radius. Then push A."}
+const CHAMFERS := ["One size", "Two sizes", "Size and angle"]
 ## Coarse ISO threads: outer diameter and pitch in mm.
 const THREADS := [[2.0, 0.4], [2.5, 0.45], [3.0, 0.5], [4.0, 0.7], [5.0, 0.8], [6.0, 1.0], [8.0, 1.25], [10.0, 1.5], [12.0, 1.75], [14.0, 2.0], [16.0, 2.0],
 	[18.0, 2.5], [20.0, 2.5], [22.0, 2.5], [24.0, 3.0], [27.0, 3.0], [30.0, 3.5]]
 const ASK := {
+	"module": ["Module: size of the teeth", "1", "mm"], "teeth": ["Number of teeth", "20", ""],
 	"factor": ["Scale factor. 1.5 is 150 %", "2", ""],
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
 	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"], "tilt": ["Angle of the plane", "45", "\u00b0"],
@@ -75,7 +77,7 @@ const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
 const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": "Keep the back"}
 const WALL_SIDES := {"both": "Thickness on the two sides", "one": "Thickness on one side", "other": "Thickness on the other side"}
-const SHAPES := ["pad", "wall", "revolve", "sweep", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus"]
+const SHAPES := ["pad", "wall", "revolve", "sweep", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus", "gear"]
 const HEADS := ["Plain", "Counterbore", "Countersink", "Nut at the end"]
 const NUT := 3               # Only for a screw.
 const SCREW_HEADS := ["none", "counterbore", "countersink"]   # The same types in the core.
@@ -122,6 +124,7 @@ var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
 
 var spoken2 := ""            # Second spoken size.
+var chamfer_type := 0        # A number of CHAMFERS
 var op := "new"              # Add, cut or new solid.
 var head := 0                # Type of hole.
 var wall_side := "both"      # The side of the line for the thickness of a wall
@@ -1293,21 +1296,41 @@ func _advance() -> void:
 		head = 0
 		_pull_from = null
 		_turn_to_side()
+	elif w == "radius" and tool == "chamfer":
+		chamfer_type = 0
+		_ask_chamfer(U.start_value("2", "mm"))
 	elif ASK.has(w):
 		var a: Array = ASK[w]
 		var v: String = a[1]
 		if w == "radius":
-			v = "2" if tool in ["fillet", "chamfer"] else "10"
+			v = "2" if tool == "fillet" else "10"
 		if tool == "draft":
 			v = "3"
+		elif tool == "gear" and w == "height":
+			v = "8"
 		elif tool == "thread":
 			v = U.num(_pitch(data["body"], data["faces"][0]), 3)
-		var t: String = "Size of the chamfer" if tool == "chamfer" else "Radius of the tube" if tool == "torus" and w == "radius2" else a[0]
+		var t: String = "Radius of the tube" if tool == "torus" and w == "radius2" else "Thickness of the gear" if tool == "gear" and w == "height" else a[0]
 		ui.ask(t, v if tool == "thread" else U.start_value(v, a[2]), func(e: String) -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
 		if w == "diameter":
 			ui.keypad.add_extra("Screw size", ui._show_table.bind("screws"))
+
+## The purple key changes the type of the chamfer. For two types, the pad then asks for the second value.
+func _ask_chamfer(v: String) -> void:
+	ui.ask("Size of the chamfer" if chamfer_type == 0 else "First size of the chamfer", v, func(e: String) -> void:
+		data["radius"] = e
+		if chamfer_type == 0:
+			_advance()
+			return
+		var turn := chamfer_type == 2
+		ui.ask("Angle from the first face" if turn else "Second size of the chamfer", "30" if turn else e, func(q: String) -> void:
+			data["angle" if turn else "radius2"] = q
+			_advance(), "\u00b0" if turn else "mm", cancel), "mm", cancel)
+	ui.keypad.add_extra("Type: %s" % CHAMFERS[chamfer_type].to_lower(), func() -> void:
+		chamfer_type = (chamfer_type + 1) % CHAMFERS.size()
+		_ask_chamfer(ui.keypad.text))
 
 static func _hexagon(at: Vector2, radius: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -1444,13 +1467,15 @@ func _finish() -> void:
 		"sweep_cut":
 			d["type"] = "sweep"
 			d["op"] = "cut"
-		"box", "cylinder", "sphere", "cone", "torus":
+		"box", "cylinder", "sphere", "cone", "torus", "gear":
 			d["type"] = t
 			d["op"] = op_
 			if op_ != "new" and bodies.has(on):   # The solid below the pointer.
 				d["body"] = on
-			if op_ == "cut" and top and t in ["box", "cylinder", "cone"]:   # On a top face, the cut goes down into the solid.
+			if op_ == "cut" and top and t in ["box", "cylinder", "cone", "gear"]:   # On a top face, the cut goes down into the solid.
 				d["down"] = true   # A new height then changes the depth, also with a variable.
+			if t == "gear":
+				d["backlash"] = "0.1"   # Printed gears need a small gap. The table shows it.
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
@@ -1479,6 +1504,10 @@ func _finish() -> void:
 			d["type"] = t
 			var radius := _one_radius(d["body"], d["faces"])
 			d["radius" if radius > 0.0 else "distance"] = typed if typed != "" else U.expr(radius)
+		"chamfer":   # "Chamfer two by three"
+			d["type"] = t
+			if typed != "":
+				d["radius2"] = typed
 		_:
 			d["type"] = t
 	var r: Dictionary = ui.exec(d)
@@ -1488,7 +1517,7 @@ func _finish() -> void:
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t in ["move_solid", "copy_solid", "rib", "scale"]:   # Here the user types exact distances and turns the solid.
+		if t in ["move_solid", "copy_solid", "rib", "scale", "gear"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
@@ -1726,7 +1755,7 @@ func _select_handle() -> void:
 		id = int(sel[0].get("feature", 0)) if sel.size() == 1 else 0
 		face = [sel[0]["body"], sel[0]["n"]] if id != 0 and sel[0]["kind"] == "face" else []
 	handle.show_feature(id, face)
-	handle2.show_feature(id if id != 0 and handle.own and ui._feature(id).get("type", "") in ["pad", "pocket"] else 0)
+	handle2.show_feature(id if id != 0 and handle.own and (ui._feature(id).get("type", "") in ["pad", "pocket"] or ui._feature(id).get("type", "") == "chamfer" and ui._feature(id).has("radius2")) else 0)
 
 func _click() -> void:
 	if tool == "select":
@@ -2305,6 +2334,9 @@ func facts() -> String:
 					var g: float = ui.weight.grams(int(s["body"]))
 					if g > 0.0:
 						out += ", weight of the solid %s (%s)" % [ui.weight.text(g), ui.weight.name_of(look(int(s["body"])))]
+					var f: Dictionary = ui._feature(int(s["feature"]))
+					if f.has("pitch_diameter"):
+						out += ", pitch diameter of the gear %s" % U.length(float(f["pitch_diameter"]))
 					if U.inches:
 						out += ", volume of the solid %s in\u00b3" % U.num(v / (U.INCH * U.INCH * U.INCH), 3)
 					else:

@@ -126,6 +126,7 @@ To stop a tool, push B or say "cancel".
 | Cylinder | Makes a solid cylinder. | Set the position. Type the radius and the height. | Solid > Cylinder | "cylinder", "make a cylinder" |
 | Sphere | Makes a solid sphere. | Set the position. Type the radius. | Solid > Sphere | "sphere", "make a sphere" |
 | Cone | Makes a solid cone. | Set the position. Type the radius, the radius at the top and the height. | Solid > Cone | "cone", "make a cone" |
+| Gear | Makes a gear with straight teeth. The teeth can also be inside a ring. | Set the position. Type the module, the number of teeth and the thickness. The table then shows the pitch diameter. It also changes the gap between the teeth, the pressure angle and the middle hole. "Add a gear that fits" makes a second gear at the correct distance. | Solid > More > Gear | "gear", "make a gear", "gear wheel", "cog" |
 | Ring | Makes a solid ring. | Set the position. Type the radius and the radius of the tube. | Solid > More > Ring | "ring", "torus", "make a ring" |
 | Sculpture | Makes an organic shape from digital clay. The [tools for a sculpture](#tools-for-a-sculpture) are then on the wheel. | If the part has a solid, select a ball of clay or a copy of the solid. To change a finished sculpture, push "Edit" in its row in the history. | Solid > More > Sculpture | "sculpture", "clay", "sculpt", "new sculpture", "make a sculpture" |
 
@@ -134,7 +135,7 @@ To stop a tool, push B or say "cancel".
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
 | Fillet | Makes edges round. | Select the edges, or a face for all its edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
-| Chamfer | Cuts edges at an angle. | Select the edges, or a face for all its edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
+| Chamfer | Cuts edges at an angle. It has one size, two sizes, or a size and an angle. | Select the edges, or a face for all its edges. Push A. The purple key changes the type. Type the size, or say "chamfer two by three". In the table of the chamfer, "Change the two faces" exchanges the sizes. | Edges > Chamfer | "chamfer", "bevel" |
 | Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Faces > Shell | "shell", "hollow" |
 | Move faces | Moves flat faces, or gives round faces a new radius. It also operates on an imported solid. | Select the faces. Push A. Pull the arrow, or push the thumbstick in to type the size. | Edges > Faces > Move faces | "move faces", "move face", "push pull", "change radius" |
 | Remove faces | Removes a hole, a round edge or a text, and closes the solid. It also operates on an imported solid. | Select all faces of the hole, the edge or the text. Push A. | Edges > Faces > Remove faces | "remove faces", "delete faces", "remove hole", "remove fillet", "fill hole" |

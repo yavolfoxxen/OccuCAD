@@ -1065,6 +1065,38 @@ TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, doubl
         return needClean(s, needSolid(f.Shape(), "Chamfer"), "The distance is too large for this solid. Use a smaller distance");
     });
 }
+TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, const ChamferSize& z, std::vector<Vec3>& sides) {
+    if (z.first <= 0 || (z.angle == 0 && z.second <= 0)) fail("The distance must be more than zero");
+    if (z.angle && (z.angle < 1 || z.angle > 179)) fail("The angle must be from 1 to 179 degrees");
+    return guard("Chamfer", [&] {
+        constexpr const char* kTwo = "A chamfer with two sizes needs an edge between two faces";
+        std::vector<std::vector<EdgeFace>> all; for (auto& k : e) { all.push_back(edgeFaces(s, k.index)); if (all.back().size() != 2) fail(kTwo); }
+        if (sides.size() != e.size()) {   // First the face that most of the edges share, then a flat face, then the direction. Thus the edges around one face get the same size on it.
+            sides.clear();
+            for (auto& k : all) {
+                auto uses = [&](const EdgeFace& f) { int n = 0; for (auto& q : all) for (auto& x : q) n += x.face.IsSame(f.face); return n; };
+                auto flat = [](const EdgeFace& f) { return BRepAdaptor_Surface(TopoDS::Face(f.face)).GetType() == GeomAbs_Plane; };
+                const int a = uses(k[0]), b = uses(k[1]); bool first = a > b;
+                if (a == b) { const Vec3 &m = k[0].normal, &n = k[1].normal; const double d[3] = {m.z - n.z, m.y - n.y, m.x - n.x}; if (flat(k[0]) != flat(k[1])) first = flat(k[0]); else for (double x : d) if (std::fabs(x) > 1e-6) { first = x > 0; break; } }
+                sides.push_back(k[first ? 0 : 1].normal);
+            }
+        }
+        BRepFilletAPI_MakeChamfer f(s); TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+        for (size_t i = 0; i < e.size(); ++i) {
+            auto dot = [&](const EdgeFace& q) { return q.normal.x * sides[i].x + q.normal.y * sides[i].y + q.normal.z * sides[i].z; };
+            const size_t j = dot(all[i][0]) >= dot(all[i][1]) ? 0 : 1; sides[i] = all[i][j].normal; const EdgeFace &on = all[i][z.flip ? 1 - j : j], &other = all[i][z.flip ? j : 1 - j];
+            const TopoDS_Edge edge = TopoDS::Edge(m(e[i].index)); if (f.Contour(edge)) continue;   // It continues smoothly from an edge before it.
+            if (!z.angle) { f.Add(z.first, z.second, edge, TopoDS::Face(on.face)); continue; }
+            // The cut must reach the other face. The limit is the angle between the two normals.
+            const double limit = gp_Vec(on.normal.x, on.normal.y, on.normal.z).Angle(gp_Vec(other.normal.x, other.normal.y, other.normal.z)) * 180 / 3.14159265358979323846;
+            if (z.angle > limit - 0.5) fail("The angle is too large for this edge. Use a smaller angle");
+            f.AddDA(z.first, z.angle * 3.14159265358979323846 / 180, edge, TopoDS::Face(on.face));
+        }
+        f.Build();
+        if (!f.IsDone()) fail("Chamfer did not work. Use smaller sizes");
+        return needClean(s, needSolid(f.Shape(), "Chamfer"), "The sizes are too large for this solid. Use smaller sizes");
+    });
+}
 TopoDS_Shape draft(const TopoDS_Shape& solid, const std::vector<int>& faces, int neutral, double degrees) {
     if (std::fabs(degrees) < 0.01 || std::fabs(degrees) > 60) fail("The angle must be from 0.01 to 60 degrees");
     return guard("Draft", [&] {
