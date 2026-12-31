@@ -4,6 +4,8 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: an offset of smooth curves, for example a slot, follows each size change. Before, the shape could become incorrect, or the app could show a conflict.
+- Correction: after a trim, a horizontal line keeps its height dimension, and a vertical line keeps its side dimension.
 - Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
 - Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
 - A sketch with many constraints moves more smoothly: the view keeps the marks that did not change.

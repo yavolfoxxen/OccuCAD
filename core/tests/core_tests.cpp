@@ -1165,6 +1165,17 @@ static void sameResult() {   // Issue 142: the solver must end, and the same ske
     s.addConstraint(Con::PointOnObject, {h[0], Start}, {k, Edge}); s.addConstraint(Con::PointOnObject, {h[1], End}, {k, Edge}); int l = s.addLine({-31.17478896501677, -6.6790904933093467}, {7.7981746363669586, -4.6360948636887533});
     s.addConstraint(Con::Tangent, {l, End}, {k, End}); s.addConstraint(Con::PointOnObject, {l, Start}, {h[5], Edge}); s.addConstraint(Con::Radius, {h[5], Edge}, {}, {}, "34.141001"); s.solve({}); CHECK(true);
 }
+static void offsetSizes() {   // An offset of smooth curves follows each size, and Trim keeps the height of a horizontal line.
+    Session s; setVar(s, "a", "30"); setVar(s, "r", "8"); setVar(s, "t", "3"); int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{0, 0}, {30, 0}}}, {"radius", "8"}})["ids"];
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", item(l[0])}, {"expr", "a"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(l[1])}, {"expr", "r"}}); ok(s, {{"cmd", "sketch.offset"}, {"ids", l}, {"distance", "-t"}});
+    CHECK(sk(s, k)["dof"] == 3); CHECK(sk(s, k)["redundant"].empty()); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}});
+    for (auto [a, r, t] : {std::array{86., 15., 4.}, {39., 14.5, 3.7}, {9., 24., 1.2}, {54., 24., 1.2}, {26., 8., 1.}, {52., 7.9, 3.2}, {52., 30., 25.}}) {
+        for (auto [n, v] : {std::pair{"t", t}, {"a", a}, {"r", r}}) { if (n[0] == 't') setVar(s, "t", "0.5"); if (n[0] != 't') setVar(s, n, std::to_string(v).c_str()); } setVar(s, "t", std::to_string(t).c_str());
+        noErrors(s); const double q = r - t; NEAR(vol(s), 2 * a * r + PI * r * r - 2 * a * q - PI * q * q, 1e-3);
+    }
+    Session z; k = ok(z, {{"cmd", "sketch.begin"}})["sketch"]; int h = ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-30, 5}, {30, 5}}}})["ids"][0]; ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, -20}, {0, 20}}}});
+    ok(z, {{"cmd", "sketch.constrain"}, {"type", "distance_y"}, {"a", item(-1, 1)}, {"b", item(h, 1)}, {"expr", "7"}}); const int dof = sk(z, k)["dof"]; ok(z, {{"cmd", "sketch.trim"}, {"geo", h}, {"point", {-20, 7}}}); CHECK(sk(z, k)["dof"] == dof - 1); NEAR(pointOf(z, k, h, 1)[1], 7, 1e-9); NEAR(pointOf(z, k, h, 1)[0], 0, 1e-9);
+}
 static void ownPad() {   // Issue 109: a sketch on a face follows only the pad that made the face.
     auto z = [](Session& s, int k) { s.wait(); return sk(s, k)["origin"][2].get<double>(); };
     auto pad = [](Session& s, double x, const char* op) { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, 0}}}, {"radius", "5"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "h"}, {"op", op}})["feature"].get<int>(); };
@@ -1266,6 +1277,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},
+        {"offset sizes", offsetSizes},
         {"own pad", ownPad},
         {"later edges", laterEdges},
         {"exact sizes", exactSizes},
