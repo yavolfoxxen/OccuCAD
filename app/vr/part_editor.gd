@@ -20,7 +20,7 @@ const STEPS := {
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"],
 	"new_sketch": ["plane"],
-	"edit_edges": ["edge?"], "edit_faces": ["face?"],
+	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 }
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
 const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces"}
@@ -365,11 +365,10 @@ func _selected_sketch() -> int:
 
 ## True while the user changes the edges or the faces of a finished feature.
 func changing() -> bool:
-	return tool in ["edit_edges", "edit_faces"]
+	return tool in ["edit_edges", "edit_faces", "edit_body"]
 
 ## Shows the solid before the feature, with its edges or faces selected. The user adds or removes some, and pushes A.
-func change_elements(id: int) -> void:
-	var t: String = EDITS.get(ui._feature(id).get("type"), "")
+func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"), "")) -> void:
 	if t == "":
 		return
 	cancel()
@@ -380,7 +379,9 @@ func change_elements(id: int) -> void:
 	handle.clear()
 	tool = t
 	step = 0
-	data = {"feature": id, "body": int(r["body"])}
+	data = {"feature": id, "body": int(r.get("body", 0))}
+	if t == "edit_body":
+		return
 	for n: Variant in r.get("edges" if t == "edit_edges" else "faces", []):
 		picks.append({"kind": "edge" if t == "edit_edges" else "face", "body": data["body"], "n": int(n), "p": Vector3.ZERO})
 	if int(r.get("lost", 0)) > 0:
@@ -435,6 +436,8 @@ func next() -> void:
 			_advance()
 		"pull":
 			ui.ask("Length", U.num(absf(length)), func(e: String) -> void:
+				if side == 2:   # The typed length has priority over "Through all".
+					side = 0
 				data["length"] = e
 				_advance())
 
@@ -453,6 +456,12 @@ func _take(h: Dictionary) -> void:
 			data[want()] = h["id"]
 		"line":
 			data["axis"] = {"geo": h["geo"], "pos": 0}
+		"body" when tool == "edit_body":
+			# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
+			if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "body": h["body"]}).get("ok", false):
+				ui.toast("The feature changes the selected solid.")
+				ui.tick(0.6)
+			return
 		"body", "body2":
 			if want() == "body2" and h["body"] == data["body"]:
 				ui.toast("Select a different solid.", true)
@@ -621,6 +630,8 @@ func prompt() -> String:
 	var h: String = HOW.get(want(), "Type the value.")
 	if want() == "face?":
 		h = FACES.get(tool, h)
+	elif tool == "edit_body":
+		h = "Select the solid that the feature changes."
 	if want() == "pull":
 		if tool != "hole":
 			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."

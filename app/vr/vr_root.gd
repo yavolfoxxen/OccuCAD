@@ -464,7 +464,7 @@ func action(id: String) -> void:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces"]:
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body"]:
 					_last["part"] = id
 				part.action(id)
 			else:
@@ -776,6 +776,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
 			if PartEditor.SHAPES.has(f.get("type")):
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
+			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
+				rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": str(_feature(int(f.get("body", 0))).get("name", "Select")), "w": 0.5}])
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
 				if f.get("to_face", false) and o != "through":   # The face gives the direction.
 					continue
@@ -1132,6 +1134,10 @@ static func _feature_sizes(f: Dictionary) -> Array:
 static func _size_text(f: Dictionary, k: String) -> String:
 	return "Up to a face" if k == "length" and f.get("to_face", false) else str(f[k])
 
+## True for a feature that adds to a solid or cuts it.
+static func _uses_solid(f: Dictionary) -> bool:
+	return f.get("type") in ["pocket", "groove", "hole"] or (PartEditor.SHAPES.has(f.get("type")) and f.get("op", "new") != "new")
+
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):
 		if int(f["id"]) == id:
@@ -1190,6 +1196,9 @@ func _on_table(id: String) -> void:
 			_show_table("feature", false)
 		"history":
 			_show_table("history", false)
+		"solid":
+			table.visible = false
+			part.change_elements(_shown, "edit_body")
 		"elements":
 			table.visible = false
 			part.change_elements(_shown)
