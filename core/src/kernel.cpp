@@ -1008,7 +1008,13 @@ double exactVolume(const TopoDS_Shape& s) {
             else { BRepGProp_Vinert g; g.SetLocation(at); if (whole) g.Perform(q); else g.Perform(q, d); sum += g.Mass(); }
         }
     } catch (const Standard_Failure&) { return v; }
-    return any && std::fabs(sum - v) < 0.02 * std::fabs(v) ? sum : v;
+    if (!any || std::fabs(sum - v) < 1e-3 * std::fabs(v)) return any ? sum : v;
+    try {   // The two results are different, and each of them can be incorrect. Then the triangles tell which one is correct.
+        const Mesh m = tessellate(BRepBuilderAPI_Copy(s, true, false).Shape(), std::max(1e-3, diagonal(s) * 1e-4)); double w = 0;
+        auto p = [&](int i) { return gp_Vec(m.pos[3 * (size_t)i] - at.X(), m.pos[3 * (size_t)i + 1] - at.Y(), m.pos[3 * (size_t)i + 2] - at.Z()); };
+        for (size_t i = 0; i + 2 < m.tri.size(); i += 3) w += p(m.tri[i]).Dot(p(m.tri[i + 1]).Crossed(p(m.tri[i + 2]))) / 6;
+        return std::fabs(sum - w) < std::fabs(v - w) ? sum : v;
+    } catch (const KernelError&) { return v; } catch (const Standard_Failure&) { return v; }
 }
 namespace {
 // The edges of each wire of a flat face, in sequence. The first wire is the outer one. False: the face is not flat, or a wire is not usual.
@@ -1067,6 +1073,15 @@ std::vector<uint32_t> flatTriangles(const std::vector<std::vector<std::array<dou
     double want = area(rings[0]), got = 0; for (size_t i = 1; i < rings.size(); ++i) want -= area(rings[i]);
     for (size_t k = 0; k < t.size(); k += 3) got += std::fabs((p[t[k + 1]][0] - p[t[k]][0]) * (p[t[k + 2]][1] - p[t[k]][1]) - (p[t[k + 2]][0] - p[t[k]][0]) * (p[t[k + 1]][1] - p[t[k]][1])) / 2;
     if (!(want > 0) || std::fabs(got - want) > 1e-6 * area(rings[0])) return {};
+    // Each line of the border must have one triangle, and each line inside must have two. If not, a point on a straight line has no triangle, and the solid is open there.
+    std::vector<std::pair<uint32_t, uint32_t>> out, in;
+    auto turn = [&](size_t k) { return (p[t[k + 1]][0] - p[t[k]][0]) * (p[t[k + 2]][1] - p[t[k]][1]) - (p[t[k + 2]][0] - p[t[k]][0]) * (p[t[k + 1]][1] - p[t[k]][1]) > 0; };
+    for (size_t k = 0; k < t.size(); k += 3) for (size_t e = 0; e < 3; ++e) { const uint32_t u = t[k + e], v = t[k + (e + 1) % 3]; if (turn(k)) out.push_back({u, v}); else out.push_back({v, u}); }
+    std::sort(out.begin(), out.end()); if (std::adjacent_find(out.begin(), out.end()) != out.end()) return {};
+    for (auto [u, v] : out) if (!std::binary_search(out.begin(), out.end(), std::pair{v, u})) in.push_back({std::min(u, v), std::max(u, v)});
+    std::vector<std::pair<uint32_t, uint32_t>> border; uint32_t first = 0;
+    for (auto& r : rings) { const uint32_t n = (uint32_t)r.size(); for (uint32_t i = 0; i < n; ++i) { const uint32_t u = first + i, v = first + (i + 1) % n; border.push_back({std::min(u, v), std::max(u, v)}); } first += n; }
+    std::sort(in.begin(), in.end()); std::sort(border.begin(), border.end()); if (in != border) return {};
     return t;
 }
 }
