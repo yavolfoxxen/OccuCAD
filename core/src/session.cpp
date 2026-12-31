@@ -578,8 +578,21 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     Feature* f = doc_.find(active_); if (!f || !f->sketch) bad("Open a sketch first");
     if (op == "snap") {
         V2 anchor; bool has = c.contains("anchor") && c["anchor"].is_array(); if (has) anchor = pt(c["anchor"]);
+        std::set<int> exGeo; std::set<std::pair<int, int>> exPt;
+        if (c.contains("exclude") && c["exclude"].is_array()) for (auto& e : c["exclude"]) {
+            if (e.is_number()) exGeo.insert(e.get<int>());
+            else if (e.is_object()) { int g = num(e, "geo"), p = num(e, "pos"); if (p > 0) exPt.insert({g, p}); else if (g > 0) exGeo.insert(g); }
+        }
+        // Also exclude points already coincident with an excluded point, so a dragged corner does not snap to itself.
+        bool grew = !exPt.empty();
+        while (grew) { grew = false; for (auto& k : f->sketch->cons) if ((k.type == Con::Coincident || k.type == Con::Tangent) && k.a.pos > 0 && k.b.pos > 0) {
+            std::pair<int, int> a{k.a.geo, k.a.pos}, b{k.b.geo, k.b.pos};
+            if (exPt.count(a) && !exPt.count(b)) { exPt.insert(b); grew = true; }
+            if (exPt.count(b) && !exPt.count(a)) { exPt.insert(a); grew = true; }
+        }}
         json h = json::array();
         for (auto& x : f->sketch->snap(pt(c.at("point")), c.value("radius", 2.0), num(c, "mask", 511), c.value("grid", 0.0), has ? &anchor : nullptr)) {
+            if (exGeo.count(x.ref.geo) || (x.geo2 && exGeo.count(x.geo2)) || exPt.count({x.ref.geo, x.ref.pos})) continue;
             json r = jr(x.ref); r["kind"] = x.kind; if (x.geo2) r["geo2"] = x.geo2;
             h.push_back({{"kind", x.kind}, {"point", jp(x.p)}, {"ref", r}});
         }
@@ -686,8 +699,29 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         it->expr = text(c, "expr"); if (it->expr.empty()) bad("Give a value for the dimension");
     } else if (op == "unconstrain") { if (!s.removeConstraint(num(c, "constraint"))) bad("The constraint does not exist"); }
     else if (op == "drag") {
-        Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
-        SolveResult q = s.solve(v, &r, pt(c.at("to"))); if (!q.ok) bad(q.error);
+        SolveResult q;
+        Ref r{num(c, "geo"), num(c, "pos")};
+        std::vector<int> ids = ints(c, "ids");
+        if (!ids.empty() || (r.geo > 0 && r.pos == Edge && c.contains("from"))) {
+            if (ids.empty()) ids.push_back(r.geo);
+            bool any = false; for (int id : ids) any |= s.geo(id) != nullptr;
+            if (!any) bad("Select a curve");
+            V2 d = c.contains("delta") ? pt(c.at("delta")) : V2{pt(c.at("to")).x - pt(c.at("from")).x, pt(c.at("to")).y - pt(c.at("from")).y};
+            q = s.drag(v, ids, d); if (!q.ok) bad(q.error);
+        } else {
+            if (!s.geo(r.geo)) bad("Select a curve");
+            q = s.solve(v, &r, pt(c.at("to"))); if (!q.ok) bad(q.error);
+            if (r.pos > 0 && c.contains("ref") && c["ref"].is_object()) {
+                Ref tr{num(c["ref"], "geo"), num(c["ref"], "pos")}; int k = num(c["ref"], "kind"), g2 = num(c["ref"], "geo2");
+                if (tr.geo && tr.geo != r.geo && (tr.geo < 0 || s.geo(tr.geo))) {
+                    const Geometry* target = tr.geo > 0 ? s.geo(tr.geo) : nullptr;
+                    if (tr.pos != Edge) soft(Con::Coincident, r, tr);
+                    else if (k == SnapMid && target && target->type == Geo::Line) soft(Con::Symmetric, {tr.geo, Start}, {tr.geo, End}, r);
+                    else { soft(Con::PointOnObject, r, tr); if (g2 && g2 != r.geo) soft(Con::PointOnObject, r, {g2, Edge}); }
+                    if (now) q = *now;
+                }
+            }
+        }
         f->sketch = std::make_shared<Sketch>(s); solve_[active_] = {f->sketch, q}; return out;
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.solve(v); if (!r.ok) bad(r.error);

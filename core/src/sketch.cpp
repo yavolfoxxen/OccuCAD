@@ -146,7 +146,25 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     for (auto& k : cons) { size_t n = group[root(index(k))]; k.value = parts[n].cons[c[n]++].value; }
     return all;
 }
-SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target) {
+SolveResult Sketch::drag(const std::map<std::string, double>& vars, const std::vector<int>& ids, V2 delta) {
+    std::vector<Geometry> saved = geos;
+    std::set<int> pick(ids.begin(), ids.end());
+    std::vector<std::pair<Ref, V2>> targets;
+    for (auto& g : geos) if (pick.count(g.id)) {
+        switch (g.type) {
+            case Geo::Point: g.v[0] += delta.x; g.v[1] += delta.y; targets.push_back({{g.id, Start}, {g.v[0], g.v[1]}}); break;
+            case Geo::Line: g.v[0] += delta.x; g.v[1] += delta.y; g.v[2] += delta.x; g.v[3] += delta.y;
+                targets.push_back({{g.id, Start}, {g.v[0], g.v[1]}}); targets.push_back({{g.id, End}, {g.v[2], g.v[3]}}); break;
+            case Geo::Circle: case Geo::Arc: g.v[0] += delta.x; g.v[1] += delta.y; targets.push_back({{g.id, Center}, {g.v[0], g.v[1]}}); break;
+            case Geo::Spline: for (size_t i = 0; i < g.pts.size(); ++i) { g.pts[i].x += delta.x; g.pts[i].y += delta.y;
+                targets.push_back({{g.id, i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i}, g.pts[i]}); } break;
+        }
+    }
+    SolveResult r = solveGroup(vars, nullptr, {}, &targets);
+    if (!r.ok) geos = std::move(saved);
+    return r;
+}
+SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::vector<std::pair<Ref, V2>>* drags) {
     SolveResult res;
     std::deque<double> pool;  // A deque keeps the addresses of its items.
     std::vector<double*> unknown;
@@ -292,10 +310,20 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
         if (GCS::Point* p = point(*drag)) {
             sys.addConstraintCoordinateX(*p, fixedP(target.x), GCS::DefaultTemporaryConstraint);
             sys.addConstraintCoordinateY(*p, fixedP(target.y), GCS::DefaultTemporaryConstraint);
+        } else if (GCS::Line* l = line(*drag); l && drag->pos == Edge) {
+            double dx = target.x - (*l->p1.x + *l->p2.x) / 2, dy = target.y - (*l->p1.y + *l->p2.y) / 2;
+            sys.addConstraintCoordinateX(l->p1, fixedP(*l->p1.x + dx), GCS::DefaultTemporaryConstraint);
+            sys.addConstraintCoordinateY(l->p1, fixedP(*l->p1.y + dy), GCS::DefaultTemporaryConstraint);
+            sys.addConstraintCoordinateX(l->p2, fixedP(*l->p2.x + dx), GCS::DefaultTemporaryConstraint);
+            sys.addConstraintCoordinateY(l->p2, fixedP(*l->p2.y + dy), GCS::DefaultTemporaryConstraint);
         } else if (GCS::Circle* c = circ(*drag); c && drag->pos == Edge) {
             GCS::Point t(fixedP(target.x), fixedP(target.y));
             sys.addConstraintPointOnCircle(t, *c, GCS::DefaultTemporaryConstraint);
         }
+    }
+    if (drags) for (auto& [r, t] : *drags) if (GCS::Point* p = point(r)) {
+        sys.addConstraintCoordinateX(*p, fixedP(t.x), GCS::DefaultTemporaryConstraint);
+        sys.addConstraintCoordinateY(*p, fixedP(t.y), GCS::DefaultTemporaryConstraint);
     }
     if (unknown.empty()) { res.ok = true; res.dof = 0; return res; }
     sys.declareUnknowns(unknown);
