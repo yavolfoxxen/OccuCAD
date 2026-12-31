@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# A small replacement for the CAD core, for tests of the interface only. It does not solve constraints.
+extends Node
+
+signal state_changed(state: Dictionary)
+signal model_changed(result: Dictionary)
+
+const U := preload("../util.gd")
+var doc := {"next": 1, "active": 0, "sketches": {}, "features": [], "variables": [], "bodies": {}}
+var undo_: Array = []
+var redo_: Array = []
+var log_: Array[Dictionary] = []      # Commands, except snap and eval.
+var group := false
+var before: Variant = null
+
+func exec(c: Dictionary) -> Dictionary:
+	var k: String = c["cmd"]
+	if k == "sketch.snap":
+		return {"ok": true, "hits": _snap(c)}
+	if k == "eval":
+		return _eval(c["expr"])
+	log_.append(c.duplicate(true))
+	match k:
+		"group.begin":
+			group = true
+			before = doc.duplicate(true)
+			return {"ok": true}
+		"group.end":
+			group = false
+			if before != null and hash(before) != hash(doc):
+				undo_.append(before)
+				redo_.clear()
+			before = null
+			state_changed.emit(get_state())
+			return {"ok": true}
+		"undo", "redo":
+			var a := undo_ if k == "undo" else redo_
+			var b := redo_ if k == "undo" else undo_
+			if a.is_empty():
+				return {"ok": false, "error": "There is nothing to %s." % k}
+			b.append(doc)
+			doc = a.pop_back()
+			_changed()
+			return {"ok": true}
+	var old := doc.duplicate(true)
+	var r := _do(k, c)
+	if r.get("ok", false):
+		if not group:
+			undo_.append(old)
+			redo_.clear()
+		_changed()
+	else:
+		doc = old
+	return r
+
+func _changed() -> void:
+	state_changed.emit(get_state())
+	model_changed.emit({"bodies": doc["bodies"].keys(), "errors": {}, "ms": 0.0})
+
+func _id() -> int:
+	doc["next"] += 1
+	return doc["next"]
+
+func _eval(e: String) -> Dictionary:
+	e = e.replace("mm", "")
+	var n := PackedStringArray()
+	var v := []
+	for q: Dictionary in doc["variables"]:
+		n.append(q["name"])
+		v.append(q["value"])
+	var x := Expression.new()
+	if x.parse(e, n) != OK:
+		return {"ok": false, "error": "The expression is not complete."}
+	var r: Variant = x.execute(v, null, false)
+	return {"ok": false, "error": "The value is not known."} if x.has_execute_failed() or not (r is float or r is int) else {"ok": true, "value": float(r)}
+
+func _do(k: String, c: Dictionary) -> Dictionary:
+	var sk: Dictionary = doc["sketches"].get(doc["active"], {})
+	match k:
+		"sketch.begin":
+			var i := _id()
+			var f: Array = {"XY": [[1, 0, 0], [0, 0, 1]], "XZ": [[1, 0, 0], [0, -1, 0]], "YZ": [[0, 1, 0], [1, 0, 0]]}.get(c.get("plane", "XY"))
+			doc["sketches"][i] = {"origin": [0, 0, 20 if c.has("face") else 0], "xdir": f[0], "normal": f[1], "geos": {}, "cons": []}
+			doc["features"].append({"id": i, "type": "sketch", "name": "Sketch %d" % i, "suppressed": false, "error": ""})
+			doc["active"] = i
+			return {"ok": true, "sketch": i}
+		"sketch.open":
+			doc["active"] = c["sketch"]
+		"sketch.close":
+			doc["active"] = 0
+		"sketch.add":
+			var p: Array = c["points"].map(func(q: Variant) -> Vector2: return U.v2(q))
+			var ids := []
+			match c["kind"]:
+				"line", "spline", "point":
+					ids.append(_geo(sk, c["kind"], p))
+				"rect", "rect_center":
+					var a: Vector2 = p[0] if c["kind"] == "rect" else p[0] * 2.0 - p[1]
+					var q := [a, Vector2(p[1].x, a.y), p[1], Vector2(a.x, p[1].y)]
+					for i in 4:
+						ids.append(_geo(sk, "line", [q[i], q[(i + 1) % 4]]))
+						sk["cons"].append({"id": _id(), "type": "horizontal" if i % 2 == 0 else "vertical", "a": {"geo": ids[i], "pos": 0}})
+				"circle":
+					ids.append(_geo(sk, "circle", [p[0]], p[0].distance_to(p[1])))
+				"circle3", "arc3":
+					var z := U.circle3(p[0], p[1], p[2])
+					if z.is_empty():
+						return {"ok": false, "error": "The three points are on one line."}
+					ids.append(_geo(sk, "circle" if c["kind"] == "circle3" else "arc", [z["c"], p[0], p[2]], z["r"], p[1]))
+				"arc_center":
+					var r: float = p[0].distance_to(p[1])
+					var a: float = (p[1] - p[0]).angle()
+					ids.append(_geo(sk, "arc", [p[0], p[1], p[0] + (p[2] - p[0]).normalized() * r], r, p[0] + Vector2.from_angle(a + fposmod((p[2] - p[0]).angle() - a, TAU) / 2) * r))
+				"polygon":
+					for i in int(c["sides"]):
+						ids.append(_geo(sk, "line", [p[0] + (p[1] - p[0]).rotated(TAU * i / c["sides"]), p[0] + (p[1] - p[0]).rotated(TAU * (i + 1) / c["sides"])]))
+				_:
+					ids.append(_geo(sk, "line", [p[0], p[1]]))
+			return {"ok": true, "ids": ids}
+		"sketch.delete":
+			for i: int in c["ids"]:
+				sk["geos"].erase(i)
+			sk["cons"] = sk["cons"].filter(func(q: Dictionary) -> bool:
+				return ["a", "b", "c"].all(func(f: String) -> bool: return not q.has(f) or q[f]["geo"] < 0 or sk["geos"].has(q[f]["geo"])))
+		"sketch.construction":
+			for i: int in c["ids"]:
+				sk["geos"][i]["construction"] = c["on"]
+		"sketch.constrain":
+			var q := c.duplicate(true)
+			q.erase("cmd")
+			q["id"] = _id()
+			q["value"] = _eval(c.get("expr", "0")).get("value", 0.0)
+			sk["cons"].append(q)
+			return {"ok": true, "constraint": q["id"]}
+		"sketch.set_value":
+			for q: Dictionary in sk["cons"]:
+				if q["id"] == c["constraint"]:
+					q["expr"] = c["expr"]
+					q["value"] = _eval(c["expr"])["value"]
+		"sketch.unconstrain":
+			sk["cons"] = sk["cons"].filter(func(q: Dictionary) -> bool: return q["id"] != c["constraint"])
+		"sketch.drag":
+			var g: Dictionary = sk["geos"][c["geo"]]
+			if c["pos"] in [1, 2]:
+				g["p"][c["pos"] - 1] = U.v2(c["to"])
+			elif c["pos"] == 3:
+				g["p"][0] = U.v2(c["to"])
+		"sketch.trim", "sketch.mirror", "sketch.polar", "sketch.fillet", "feature.rename", "feature.edit", "feature.suppress", "save", "load", "new", "export_stl", "export_step":
+			return {"ok": true, "ids": []}
+		"feature.add":
+			var f := c.duplicate(true)
+			f.erase("cmd")
+			f["id"] = _id()
+			f["name"] = "%s %d" % [str(c["type"]).capitalize(), f["id"]]
+			f["error"] = ""
+			f["suppressed"] = false
+			doc["features"].append(f)
+			if c["type"] in ["pad", "box"]:
+				var a := AABB(Vector3(0, 0, 0), Vector3(20, 20, 20))
+				if c.has("sketch"):
+					var first := true
+					for g: Dictionary in doc["sketches"][c["sketch"]]["geos"].values():
+						for p: Vector2 in _line(g):
+							a = AABB(Vector3(p.x, p.y, 0), Vector3.ZERO) if first else a.expand(Vector3(p.x, p.y, 0))
+							first = false
+					a.size.z = _eval(c["length"])["value"]
+				doc["bodies"][doc["bodies"].size() + 1] = a
+			return {"ok": true, "feature": f["id"]}
+		"feature.delete":
+			doc["features"] = doc["features"].filter(func(f: Dictionary) -> bool: return f["id"] != c["feature"])
+			doc["sketches"].erase(c["feature"])
+		"var.set":
+			var r := _eval(c["expr"])
+			if not r["ok"]:
+				return r
+			for q: Dictionary in doc["variables"]:
+				if q["name"] == c["name"]:
+					q["expr"] = c["expr"]
+					q["value"] = r["value"]
+					return r
+			doc["variables"].append({"name": c["name"], "expr": c["expr"], "value": r["value"]})
+		"var.rename":
+			for q: Dictionary in doc["variables"]:
+				if q["name"] == c["name"]:
+					q["name"] = c["new_name"]
+		"var.delete":
+			doc["variables"] = doc["variables"].filter(func(q: Dictionary) -> bool: return q["name"] != c["name"])
+		_:
+			return {"ok": false, "error": "The command %s is not known." % k}
+	return {"ok": true}
+
+func _geo(sk: Dictionary, t: String, p: Array, r: float = 0.0, mid: Vector2 = Vector2.ZERO) -> int:
+	var i := _id()
+	sk["geos"][i] = {"type": t, "p": p, "r": r, "mid": mid, "construction": false}
+	return i
+
+func _line(g: Dictionary) -> PackedVector2Array:
+	match g["type"]:
+		"circle":
+			return U.arc_points(g["p"][0], g["r"], 0, TAU)
+		"arc":
+			var a0: float = (g["p"][1] - g["p"][0]).angle()
+			var s := fposmod((g["p"][2] - g["p"][0]).angle() - a0, TAU)
+			if fposmod((g["mid"] - g["p"][0]).angle() - a0, TAU) > s:
+				s -= TAU
+			return U.arc_points(g["p"][0], g["r"], a0, s)
+		"spline":
+			return U.spline_points(PackedVector2Array(g["p"]))
+	return PackedVector2Array(g["p"])
+
+func _points(g: Dictionary) -> Array:
+	match g["type"]:
+		"circle":
+			return [[3, g["p"][0]]]
+		"arc":
+			return [[1, g["p"][1]], [2, g["p"][2]], [3, g["p"][0]]]
+		"point":
+			return [[1, g["p"][0]]]
+	return [[1, g["p"][0]], [2, g["p"][-1]]]
+
+func get_state() -> Dictionary:
+	var s := {}
+	for i: int in doc["sketches"]:
+		var sk: Dictionary = doc["sketches"][i]
+		var geos := []
+		for g: int in sk["geos"]:
+			var q: Dictionary = sk["geos"][g]
+			geos.append({"id": g, "type": q["type"], "construction": q["construction"], "line": Array(_line(q)).map(func(p: Vector2) -> Array: return [p.x, p.y]),
+				"points": _points(q).map(func(p: Array) -> Dictionary: return {"pos": p[0], "p": [p[1].x, p[1].y]})})
+		s[str(i)] = {"origin": sk["origin"], "xdir": sk["xdir"], "normal": sk["normal"], "dof": 3, "closed": geos.size() > 0, "conflicts": [], "redundant": [], "geos": geos, "constraints": sk["cons"].duplicate(true)}
+	return {"can_undo": not undo_.is_empty(), "can_redo": not redo_.is_empty(), "active_sketch": doc["active"], "variables": doc["variables"].duplicate(true),
+		"features": doc["features"].duplicate(true), "bodies": doc["bodies"].keys(), "sketches": s}
+
+func _snap(c: Dictionary) -> Array:
+	var out := []
+	var p := U.v2(c["point"])
+	var add := func(k: int, q: Vector2, g: int, pos: int) -> void:
+		if q.distance_to(p) <= c["radius"] and not out.any(func(h: Dictionary) -> bool: return U.v2(h["point"]).distance_to(q) < 1e-6):
+			out.append({"kind": k, "point": [q.x, q.y], "ref": {"geo": g, "pos": pos, "kind": k}})
+	add.call(1, Vector2.ZERO, -1, 1)
+	var geos: Dictionary = doc["sketches"][doc["active"]]["geos"]
+	for i: int in geos:
+		for q: Array in _points(geos[i]):
+			add.call(4 if q[0] == 3 else 1, q[1], i, q[0])
+	for i: int in geos:
+		if geos[i]["type"] == "line":
+			add.call(2, (geos[i]["p"][0] + geos[i]["p"][1]) * 0.5, i, 0)
+	for i: int in geos:
+		if geos[i]["type"] != "point":
+			add.call(128, U.poly_nearest(_line(geos[i]), p), i, 0)
+	add.call(256, p.snapped(Vector2.ONE * c["grid"]), 0, 0)
+	return out
+
+func body_mesh(b: int) -> ArrayMesh:
+	var a: AABB = doc["bodies"][b]
+	var m := BoxMesh.new()
+	m.size = a.size
+	var s := SurfaceTool.new()
+	s.append_from(m, 0, Transform3D(Basis.IDENTITY, a.get_center()))
+	return s.commit()
+
+func body_edges(b: int) -> ArrayMesh:
+	var v := PackedVector3Array()
+	for e in range(1, 13):
+		v.append_array(edge_points(b, e))
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, a)
+	return m
+
+func edge_points(b: int, e: int) -> PackedVector3Array:
+	var a: AABB = doc["bodies"][b]
+	var ax := (e - 1) / 4
+	var k := (e - 1) % 4
+	var p := Vector3.ZERO
+	p[(ax + 1) % 3] = k & 1
+	p[(ax + 2) % 3] = k >> 1
+	var q := p
+	q[ax] = 1
+	return PackedVector3Array([a.position + p * a.size, a.position + q * a.size])
+
+func pick_edge(b: int, p: Vector3, r: float) -> int:
+	for e in range(1, 13):
+		var l := edge_points(b, e)
+		if Geometry3D.get_closest_point_to_segment(p, l[0], l[1]).distance_to(p) < r:
+			return e
+	return 0
+
+func pick_face(_b: int, t: int) -> int:
+	return t / 2 + 1

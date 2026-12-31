@@ -1,0 +1,327 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Shows one sketch: curves, points, constraint icons, dimensions, grid and the temporary preview.
+extends Node3D
+
+const U := preload("util.gd")
+const Actions := preload("actions.gd")
+const CELL := 64
+const COLS := 8
+const INNER := "180 - ("
+const DIMS := ["distance", "distance_x", "distance_y", "radius", "diameter", "angle"]
+
+var lines := {}          # Geometry id -> PackedVector2Array
+var types := {}          # Geometry id -> type
+var guides := {}         # Geometry id -> true for construction geometry
+var points: Array[Dictionary] = []   # {geo, pos, p}
+var tags: Array[Dictionary] = []     # Constraint marks: {id, type, p, text}
+var data := {}
+var closed := false
+
+var _curves := ArrayMesh.new()
+var _over := ArrayMesh.new()
+var _grid := ArrayMesh.new()
+var _icons := ArrayMesh.new()
+var _grid_key := ""
+var _labels: Array[Label3D] = []
+static var _atlas: SubViewport
+
+func _init() -> void:
+	for a: Array in [[_grid, -3, false], [_curves, 1, true], [_icons, 2, true], [_over, 5, true]]:
+		var m := MeshInstance3D.new()
+		m.mesh = a[0]
+		m.material_override = U.flat_material(a[2], a[1])
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		if a[0] == _icons:
+			m.name = "Icons"
+
+func _ready() -> void:
+	if _atlas == null or not is_instance_valid(_atlas):
+		_atlas = SubViewport.new()
+		_atlas.size = Vector2i(CELL * COLS, CELL * 2)
+		_atlas.transparent_bg = true
+		_atlas.disable_3d = true
+		_atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var c := Control.new()
+		c.size = _atlas.size
+		c.draw.connect(func() -> void:
+			for i in ICONS.size():
+				Actions.draw_icon(c, Vector2(i % COLS + 0.5, floori(float(i) / COLS) + 0.5) * CELL, CELL * 0.8, Actions.LIST[ICONS[i]]["icon"], Color.WHITE))
+		_atlas.add_child(c)
+		get_tree().root.add_child.call_deferred(_atlas)
+	(get_node("Icons") as MeshInstance3D).material_override.albedo_texture = _atlas.get_texture()
+
+const ICONS := ["horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "point_on", "lock"]
+
+func load_sketch(sk: Dictionary) -> void:
+	data = sk
+	lines.clear()
+	types.clear()
+	guides.clear()
+	points.clear()
+	closed = sk.get("closed", false)
+	transform = frame(sk)
+	for g: Dictionary in sk.get("geos", []):
+		var id := int(g["id"])
+		var l := PackedVector2Array()
+		for q: Variant in g.get("line", []):
+			l.append(U.v2(q))
+		lines[id] = l
+		types[id] = g["type"]
+		if g.get("construction", false):
+			guides[id] = true
+		for q: Dictionary in g.get("points", []):
+			points.append({"geo": id, "pos": int(q["pos"]), "p": U.v2(q["p"])})
+
+## Transform from the sketch plane to the model, in millimetres.
+static func frame(sk: Dictionary) -> Transform3D:
+	var x := U.v3(sk.get("xdir", [1, 0, 0])).normalized()
+	var n := U.v3(sk.get("normal", [0, 0, 1])).normalized()
+	return Transform3D(Basis(x, n.cross(x), n), U.v3(sk.get("origin", [0, 0, 0])))
+
+func bounds() -> Rect2:
+	var r := Rect2()
+	var first := true
+	for id: int in lines:
+		for p: Vector2 in lines[id]:
+			r = Rect2(p, Vector2.ZERO) if first else r.expand(p)
+			first = false
+	return r
+
+func point_of(ref: Dictionary) -> Variant:
+	var g := int(ref.get("geo", 0))
+	var s := int(ref.get("pos", 0))
+	if g < 0 and s > 0:
+		return Vector2.ZERO
+	for p in points:
+		if p["geo"] == g and (p["pos"] == s or (s == 0 and types[g] == "point")):
+			return p["p"]
+	return null
+
+func middle_of(ref: Dictionary) -> Vector2:
+	var p: Variant = point_of(ref)
+	if p != null:
+		return p
+	var l: PackedVector2Array = lines.get(int(ref.get("geo", 0)), PackedVector2Array())
+	if l.is_empty():
+		return Vector2.ZERO
+	return (l[0] + l[1]) * 0.5 if l.size() == 2 else l[l.size() / 2]
+
+func radius_of(geo: int) -> float:
+	var c: Variant = point_of({"geo": geo, "pos": 3})
+	var l: PackedVector2Array = lines.get(geo, PackedVector2Array())
+	return (l[0] - c).length() if c != null and not l.is_empty() else 0.0
+
+## True if the point is inside a closed profile.
+func inside(p: Vector2) -> bool:
+	var n := 0
+	for id: int in lines:
+		if guides.has(id):
+			continue
+		var l: PackedVector2Array = lines[id]
+		for i in range(1, l.size()):
+			var a := l[i - 1]
+			var b := l[i]
+			if (a.y > p.y) != (b.y > p.y) and p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x:
+				n += 1
+	return n % 2 == 1
+
+## w is the line width in millimetres on the plane.
+func rebuild(w: float, selected: Array, dimmed: bool = false, show_tags: bool = true) -> void:
+	var r := U.Ribbons.new()
+	var base := U.C_FULL if int(data.get("dof", 1)) == 0 else U.C_FREE
+	if dimmed:
+		base = Color(0.55, 0.62, 0.72, 0.8)
+	var sel := {}
+	for s: Dictionary in selected:
+		if s.has("geo"):
+			sel["%d:%d" % [s["geo"], s["pos"]]] = true
+	for id: int in lines:
+		var s := sel.has("%d:0" % id)
+		var c := U.C_ACCENT if s else (Color(base.r, base.g, base.b, 0.6) if guides.has(id) else base)
+		r.path(lines[id], w * (1.7 if s else 1.0), c, 0.0, guides.has(id))
+	if not dimmed:
+		for p in points:
+			var s := sel.has("%d:%d" % [p["geo"], p["pos"]])
+			r.dot(p["p"], w * (2.6 if s else 1.7), U.C_ACCENT if s else Color.WHITE)
+	_tags(r, w, selected, show_tags and not dimmed)
+	r.commit(_curves)
+
+func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
+	tags.clear()
+	var used := 0
+	var icons := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var col := PackedColorArray()
+	var stack := {}
+	var bad := {}
+	for i: Variant in data.get("conflicts", []):
+		bad[int(i)] = true
+	for i: Variant in data.get("redundant", []):
+		bad[int(i)] = true
+	var picked := {}
+	for s: Dictionary in selected:
+		if s.has("constraint"):
+			picked[int(s["constraint"])] = true
+	for k: Dictionary in (data.get("constraints", []) if on else []):
+		var id := int(k["id"])
+		var t: String = k["type"]
+		var refs: Array[Dictionary] = []
+		for f: String in ["a", "b", "c"]:
+			if k.get(f) is Dictionary and int(k[f].get("geo", 0)) != 0:
+				refs.append(k[f])
+		if refs.is_empty():
+			continue
+		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else Color("c9d6e6"))
+		if t in DIMS:
+			var at := _dimension(r, t, refs, w, c)
+			var val := float(k.get("value", 0.0))
+			var e := str(k.get("expr", ""))
+			if t == "angle" and e.begins_with(INNER):   # See SketchEditor.angle_command.
+				val = 180.0 - val
+				e = e.trim_prefix(INNER).left(-1)
+			var txt := U.num(val)
+			if t == "angle":
+				txt += "\u00b0"
+			elif t == "radius":
+				txt = "R " + txt
+			elif t == "diameter":
+				txt = "Dia " + txt
+			if e != "" and not e.is_valid_float():
+				txt += "  (%s)" % e
+			_label(used, at, txt, w, c)
+			used += 1
+			tags.append({"id": id, "type": t, "p": at, "text": txt})
+			continue
+		var n := ICONS.find(t)
+		if n < 0:
+			continue
+		for f in refs.slice(0, 1 if t in ["tangent", "symmetric", "point_on"] else 2):
+			var p := middle_of(f)
+			var key := "%d:%d" % [int(p.x / (w * 10)), int(p.y / (w * 10))]
+			stack[key] = stack.get(key, 0) + 1
+			p += Vector2(-3.0 + 15.0 * float(stack[key]), 12.0) * w
+			var h := w * 7.5
+			var u0 := Vector2(n % COLS, floori(float(n) / COLS)) / Vector2(COLS, 2)
+			var d := Vector2(1.0 / COLS, 0.5)
+			for q: Vector2 in [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				icons.append(Vector3(p.x + q.x * h, p.y + q.y * h, 0))
+				uv.append(u0 + Vector2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5) * d)
+				col.append(c)
+			tags.append({"id": id, "type": t, "p": p, "text": Actions.label(t)})
+	for i in range(used, _labels.size()):
+		_labels[i].visible = false
+	_icons.clear_surfaces()
+	if not icons.is_empty():
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = icons
+		a[Mesh.ARRAY_TEX_UV] = uv
+		a[Mesh.ARRAY_COLOR] = col
+		_icons.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+
+func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: Color) -> Vector2:
+	var g := int(refs[0]["geo"])
+	var thin := w * 0.55
+	if t == "radius" or t == "diameter":
+		var o: Variant = point_of({"geo": g, "pos": 3})
+		if o == null:
+			return Vector2.ZERO
+		var d := Vector2.from_angle(PI / 4)
+		var l: PackedVector2Array = lines[g]
+		if types[g] == "arc":
+			d = (l[l.size() / 2] - o).normalized()
+		var e: Vector2 = o + d * radius_of(g)
+		r.seg(o if t == "radius" else o * 2.0 - e, e + d * w * 9, thin, c)
+		return e + d * w * 24
+	if t == "angle":
+		var l1: PackedVector2Array = lines.get(g, PackedVector2Array())
+		if refs.size() < 2 or l1.size() < 2:
+			return middle_of(refs[0]) + Vector2(0, w * 16)
+		var l2: PackedVector2Array = lines.get(int(refs[1]["geo"]), PackedVector2Array([Vector2.ZERO, Vector2.RIGHT]))
+		var x: Variant = Geometry2D.line_intersects_line(l1[0], l1[1] - l1[0], l2[0], l2[1] - l2[0])
+		if x == null:
+			return middle_of(refs[0])
+		var d1 := (((l1[0] + l1[1]) * 0.5) - x as Vector2).normalized()
+		var d2 := (((l2[0] + l2[1]) * 0.5) - x as Vector2).normalized()
+		r.path(U.arc_points(x, w * 20, d1.angle(), d1.angle_to(d2)), thin, c)
+		var m := d1 + d2
+		return x + (m.normalized() if m.length() > 0.01 else d1.orthogonal()) * w * 34
+	var a: Vector2
+	var b: Vector2
+	if refs.size() == 1:
+		var l: PackedVector2Array = lines.get(g, PackedVector2Array())
+		if l.size() < 2:
+			return middle_of(refs[0])
+		a = l[0]
+		b = l[l.size() - 1]
+	else:
+		var pa: Variant = point_of(refs[0])
+		var pb: Variant = point_of(refs[1])
+		if pa == null and pb == null:
+			return middle_of(refs[0])
+		if pa == null or pb == null:   # A point and a line.
+			var p: Vector2 = pa if pa != null else pb
+			var l: PackedVector2Array = lines.get(int(refs[1 if pa != null else 0]["geo"]), PackedVector2Array())
+			if l.size() < 2:
+				return p
+			a = p
+			b = l[0] + (p - l[0]).project((l[1] - l[0]).normalized())
+		else:
+			a = pa
+			b = pb
+	if t == "distance_x":
+		b.y = a.y
+	elif t == "distance_y":
+		b.x = a.x
+	var s := (b - a).normalized().orthogonal()
+	# Put the dimension on the outer side of the sketch.
+	var mid := (a + b) * 0.5
+	if (mid - bounds().get_center()).dot(s) < 0.0:
+		s = -s
+	var o := s * w * 16
+	r.seg(a + s * w * 3, a + o * 1.15, thin, c)
+	r.seg(b + s * w * 3, b + o * 1.15, thin, c)
+	r.seg(a + o, b + o, thin, c)
+	return mid + o + s * w * 9
+
+func _label(i: int, p: Vector2, t: String, w: float, c: Color) -> void:
+	while _labels.size() <= i:
+		var l := Label3D.new()
+		l.no_depth_test = true
+		l.render_priority = 3
+		l.outline_render_priority = 2
+		l.font_size = 40
+		l.outline_size = 14
+		l.double_sided = true
+		add_child(l)
+		_labels.append(l)
+	var l := _labels[i]
+	l.visible = true
+	l.text = t
+	l.modulate = c
+	l.pixel_size = w * 0.3
+	l.position = Vector3(p.x, p.y, 0)
+
+func overlay(r: U.Ribbons) -> void:
+	r.commit(_over)
+
+func show_grid(centre: Vector2, step: float, w: float, on: bool) -> void:
+	var c := (centre / (step * 5.0)).round() * step * 5.0
+	var key := "%s %s %s" % [c, step, on]
+	if key == _grid_key:
+		return
+	_grid_key = key
+	var r := U.Ribbons.new()
+	if on:
+		var h := step * 25.0
+		for i in range(-25, 26):
+			var major := i % 5 == 0
+			var col := Color(0.6, 0.7, 0.85, 0.22 if major else 0.09)
+			r.seg(c + Vector2(i * step, -h), c + Vector2(i * step, h), w * 0.5, col)
+			r.seg(c + Vector2(-h, i * step), c + Vector2(h, i * step), w * 0.5, col)
+		if absf(c.y) <= h:
+			r.seg(Vector2(c.x - h, 0), Vector2(c.x + h, 0), w * 0.8, Color(0.95, 0.35, 0.35, 0.7))
+		if absf(c.x) <= h:
+			r.seg(Vector2(0, c.y - h), Vector2(0, c.y + h), w * 0.8, Color(0.4, 0.85, 0.4, 0.7))
+	r.commit(_grid)

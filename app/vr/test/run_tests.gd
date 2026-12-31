@@ -1,0 +1,592 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Tests of the VR interface without a headset. The tests move simulated hands.
+# Run: godot --headless --path app -s res://vr/test/run_tests.gd
+# With pictures: xvfb-run godot --path app -s res://vr/test/run_tests.gd -- --shots <folder>
+extends SceneTree
+
+const Mock := preload("mock_cad.gd")
+const U := preload("../util.gd")
+const Wheel := preload("../wheel.gd")
+const Actions := preload("../actions.gd")
+const DT := 1.0 / 72.0
+
+var ui: Node3D
+var cad: Node
+var fails := 0
+var count := 0
+var shots := ""
+var cam: Camera3D
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, what: String) -> void:
+	count += 1
+	if not ok:
+		fails += 1
+		print("FAIL: ", what)
+
+func frames(n: int = 1) -> void:
+	for i in n:
+		ui.frame(DT)
+
+## Points the right hand at a place in the world.
+func aim(at: Vector3) -> void:
+	var o := Vector3(0.18, 1.15, -0.05)
+	ui.right.aim = Transform3D(Basis.looking_at(at - o, Vector3.UP), o)
+	ui.right.grip.origin = o
+	frames()
+
+func aim2(p: Vector2) -> void:
+	aim(ui.sketch.view.to_global(Vector3(p.x, p.y, 0)))
+
+func aim3(p: Vector3) -> void:
+	aim(ui.model.global_transform * p)
+
+func pull() -> void:
+	ui.right.trigger = 1.0
+	frames()
+	ui.right.trigger = 0.0
+	frames()
+
+func click2(p: Vector2) -> void:
+	aim2(p)
+	pull()
+
+func push(button: String, hand: Variant = null) -> void:
+	var h: Variant = ui.right if hand == null else hand
+	h.set(button, true)
+	frames()
+	h.set(button, false)
+	frames()
+
+func stick(v: Vector2) -> void:
+	ui.right.stick = v
+	frames()
+	ui.right.stick = Vector2.ZERO
+	frames()
+
+func type(t: String) -> void:
+	check(ui.keypad.visible, "number pad is open for " + t)
+	ui.keypad.enter(t, true)
+	ui.keypad.key("ok")
+	frames()
+
+func press_item(p: Node3D, id: String) -> void:
+	var it: Dictionary = p.find(id)
+	check(not it.is_empty(), "panel has " + id)
+	if it.is_empty():
+		return
+	var c: Vector2 = (it["rect"] as Rect2).get_center() - p.size_px * 0.5
+	aim(p.global_transform * Vector3(c.x, -c.y, 0) / 1.0 if false else p.to_global(Vector3(c.x, -c.y, 0) / p.PPM))
+	pull()
+
+## Opens the wheel, moves the hand in steps and releases B.
+func flick(path: Array) -> void:
+	ui.right.high = true
+	frames()
+	var g: Vector3 = ui.right.grip.origin
+	var b := U.facing(g, ui.eye())
+	for i in path.size():
+		var n: int = path[i][1]
+		var a: float = TAU * path[i][0] / n
+		var far: float = 0.07 if i + 1 < path.size() else 0.04
+		for k in 4:
+			ui.right.grip.origin = g + (b.x * sin(a) + b.y * cos(a)) * far * (k + 1) / 4.0
+			frames()
+		g = ui.right.grip.origin
+		b = ui.wheel.global_basis
+	ui.right.high = false
+	frames(2)
+
+func geos() -> Array:
+	return cad.get_state()["sketches"][str(ui.active)]["geos"]
+
+func cons(t: String) -> Array:
+	return cad.get_state()["sketches"][str(ui.active)]["constraints"].filter(func(k: Dictionary) -> bool: return k["type"] == t)
+
+func last(cmd: String) -> Dictionary:
+	for i in range(cad.log_.size() - 1, -1, -1):
+		if cad.log_[i]["cmd"] == cmd:
+			return cad.log_[i]
+	return {}
+
+func shot(name: String) -> void:
+	if shots == "":
+		return
+	cam.global_transform = ui.head
+	for i in 4:
+		await process_frame
+	root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
+
+func make() -> void:
+	if ui != null:
+		ui.queue_free()
+		cad.queue_free()
+		await process_frame
+	cad = Mock.new()
+	root.add_child(cad)
+	ui = load("res://vr/vr_root.tscn").instantiate()
+	ui.simulated = true
+	root.add_child(ui)
+	ui.set_process(false)
+	ui.head = Transform3D(Basis.looking_at(Vector3(0, -0.28, -0.65)), Vector3(0, 1.5, 0))
+	ui.left.grip.origin = Vector3(-0.3, 1.02, -0.42)
+	ui.setup(cad)
+	ui.view.pos = Vector3(0, 1.1, -0.65)
+	ui.view.apply()
+	frames(2)
+
+func open_sketch() -> void:
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	ui.view.finish()
+	frames(2)
+
+func run() -> void:
+	var a := OS.get_cmdline_user_args()
+	if a.size() == 2 and a[0] == "--shots":
+		shots = a[1]
+		root.size = Vector2i(1280, 960)
+		cam = Camera3D.new()
+		cam.fov = 78
+		cam.near = 0.03
+		root.add_child(cam)
+	for t: String in ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "view", "part", "tables", "voice", "robust"]:
+		await make()
+		if cam != null:
+			cam.make_current()
+		await call("t_" + t)
+	print("%d checks, %d failures" % [count, fails])
+	quit(1 if fails > 0 else 0)
+
+func t_wheel() -> void:
+	check(Wheel.sector_of(Vector2(0, 1), 8) == 0 and Wheel.sector_of(Vector2(1, 0), 8) == 2 and Wheel.sector_of(Vector2(-1, 0), 8) == 6, "wheel directions")
+	for w: Array in [Actions.WHEEL_SKETCH, Actions.WHEEL_PART]:
+		_walk(w)
+	open_sketch()
+	flick([[1, 8], [1, 2]])
+	check(ui.sketch.tool == "circle3", "flick to the 3-point circle, got " + ui.sketch.tool)
+	flick([[3, 8]])
+	check(ui.sketch.tool == "dimension", "flick to dimension")
+	push("high")
+	check(ui.sketch.tool == "select" and not ui.wheel.visible, "B goes back to select")
+	push("high")
+	check(ui.wheel.visible and ui.wheel.sticky, "B opens a wheel that stays")
+	push("high")
+	check(not ui.wheel.visible, "B closes the wheel")
+	aim2(Vector2(0, 0))
+	ui.right.grip.origin = Vector3(0.05, 1.15, -0.45)
+	ui.right.high = true
+	frames(20)
+	check(ui.wheel.visible, "hold B opens the wheel")
+	ui.right.grip.origin += ui.wheel.global_basis.x * -0.04
+	frames(2)
+	await shot("wheel_sketch")
+	ui.right.high = false
+	frames(2)
+	check(ui.wheel.visible and ui.wheel.title == "Box", "release on a group opens it, title " + ui.wheel.title)
+	ui.right.stick = Vector2(0, 1)
+	frames(2)
+	pull()
+	ui.right.stick = Vector2.ZERO
+	frames(2)
+	check(ui.sketch.tool == "rect", "thumbstick and trigger select an item")
+	check(geos().is_empty(), "the trigger of the wheel does not draw")
+
+func _walk(w: Array) -> void:
+	for i: Variant in w:
+		if i is Array:
+			check(Actions.LIST.has(i[1]), "icon of " + i[0])
+			_walk(i[2])
+		else:
+			check(Actions.LIST.has(i), "command " + i)
+
+func t_lines() -> void:
+	open_sketch()
+	check(ui.sketch.tool == "line", "a new sketch starts with the line tool")
+	click2(Vector2(0, 0))
+	click2(Vector2(40, 0.3))
+	check(geos().size() == 1 and cons("horizontal").size() == 1, "a level line gets a horizontal constraint")
+	click2(Vector2(40, 30))
+	check(cons("vertical").size() == 1, "an upright line gets a vertical constraint")
+	aim2(Vector2(20, 45))
+	await shot("line")
+	click2(Vector2(0, 0))
+	check(geos().size() == 3 and ui.sketch.placed.is_empty(), "the chain stops at its start")
+	var r: Array = last("sketch.add")["refs"]
+	check(r[0] != null and r[0]["pos"] == 2 and r[1] != null, "a chain sends the snap references")
+	push("low", ui.left)
+	check(geos().size() == 2, "one undo removes one line and its constraint, got %d" % geos().size())
+	push("high", ui.left)
+	check(geos().size() == 3, "redo")
+	click2(Vector2(-30, -20))
+	aim2(Vector2(-60, -20))
+	push("click")
+	type("25")
+	check(absf(U.v2(last("sketch.add")["points"][1]).x + 55.0) < 0.1, "typed length, got %s" % [last("sketch.add")["points"]])
+	check(cons("distance").size() == 1 and cons("distance")[0]["expr"] == "25", "typed length makes a dimension")
+
+func t_snap() -> void:
+	open_sketch()
+	ui.sketch.action("circle")
+	click2(Vector2(50, 0))
+	click2(Vector2(70, 0))
+	ui.sketch.action("line")
+	click2(Vector2(0, 0))
+	ui.right.low = true
+	aim2(Vector2(50, 20.5))
+	stick(Vector2(0, -1))
+	var n := 0
+	while ui.sketch.group != "Tangent" and n < 6:
+		stick(Vector2(0, -1))
+		n += 1
+	check(ui.sketch.group == "Tangent" and ui.sketch.hits.size() == 2, "two tangent points, got %d in %s" % [ui.sketch.hits.size(), ui.sketch.group])
+	var p1: Vector2 = ui.sketch.cursor["p"]
+	await shot("snap_tangent")
+	stick(Vector2(1, 0))
+	var p2: Vector2 = ui.sketch.cursor["p"]
+	check(p1.distance_to(p2) > 5.0, "thumbstick goes to the next tangent point")
+	check(absf((p2 - Vector2(50, 0)).dot(p2)) < 0.01, "the line is tangent")
+	aim2(Vector2(50, 21.5))
+	check(ui.sketch.cursor["p"].distance_to(p2) < 1e-3, "a small movement keeps the snap")
+	pull()
+	ui.right.low = false
+	frames()
+	check(int(last("sketch.add")["refs"][1]["kind"]) == 32, "the line sends the tangent reference")
+	ui.sketch.auto_snap = false
+	push("high")
+	aim2(Vector2(50.4, 0.4))
+	check(ui.sketch.cursor["kind"] == 0, "automatic snap is off")
+	ui.right.low = true
+	frames()
+	check(ui.sketch.cursor["kind"] == 4, "A gives snap when automatic snap is off")
+
+func t_shapes() -> void:
+	open_sketch()
+	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 1], ["point", 1, 1]]:
+		var n := geos().size()
+		ui.sketch.action(s[0])
+		var p := [Vector2(-40, -30), Vector2(10, -20), Vector2(-20, 25)]
+		for i: int in s[1]:
+			aim2(p[i])
+			if s[0] in ["arc3", "slot"] and i == 2:
+				await shot(s[0])
+			pull()
+		check(geos().size() == n + s[2], "%s makes %d elements, got %d" % [s[0], s[2], geos().size() - n])
+	ui.sketch.action("spline")
+	for p: Vector2 in [Vector2(-50, 40), Vector2(-20, 55), Vector2(10, 35), Vector2(45, 50)]:
+		click2(p)
+	push("click")
+	check(last("sketch.add")["kind"] == "spline" and last("sketch.add")["points"].size() == 4, "spline with 4 points")
+	ui.sketch.action("rect")
+	click2(Vector2(20, 0))
+	aim2(Vector2(50, 20))
+	push("click")
+	type("32")
+	type("18")
+	var q: Array = last("sketch.add")["points"]
+	check(absf(q[1][0] - q[0][0] - 32) < 1e-4 and absf(q[1][1] - q[0][1] - 18) < 1e-4, "typed box size")
+	check(cons("distance").size() == 2, "typed box size makes two dimensions")
+	ui.sketch.action("circle")
+	stick(Vector2(1, 0))
+	check(ui.sketch.tool == "circle3", "thumbstick changes the type of circle")
+	await shot("shapes")
+
+func t_constraints() -> void:
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[-40, 0], [20, 5]]})
+	cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[-40, 0], [-30, 40]]})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[30, 30], [42, 30]]})
+	ui.sketch.action("select")
+	click2(Vector2(-5, 2.9))
+	click2(Vector2(-35, 20))
+	check(ui.sketch.selection.size() == 2, "two lines selected")
+	var s: Array = ui.sketch.suggestions()
+	check(s.has("perpendicular") and s.has("equal") and s.has("dimension") and not s.has("horizontal"), "suggestions for two lines: %s" % [s])
+	frames(2)
+	await shot("selection")
+	press_item(ui.hand_panel, "perpendicular")
+	check(cons("perpendicular").size() == 1 and ui.sketch.selection.is_empty(), "the hand panel adds a constraint")
+	ui.sketch.action("dimension")
+	click2(Vector2(42, 30))
+	click2(Vector2(60, -40))
+	check(ui.keypad.visible and ui.keypad.title == "Diameter" and absf(float(ui.keypad.text) - 24.0) < 0.01, "dimension of a circle, value " + ui.keypad.text)
+	type("30")
+	check(cons("diameter").size() == 1, "diameter")
+	click2(Vector2(-5, 2.9))
+	click2(Vector2(-35, 20))
+	check(ui.keypad.title == "Angle", "two lines give an angle")
+	var want: float = rad_to_deg(absf(Vector2(60, 5).angle_to(Vector2(10, 40))))
+	check(absf(float(ui.keypad.text) - want) < 0.1, "angle value %s, correct %f" % [ui.keypad.text, want])
+	type("60")
+	check(cons("angle").size() == 1, "angle")
+	ui.sketch.action("tangent")
+	click2(Vector2(42, 30))
+	click2(Vector2(-5, 2.9))
+	check(cons("tangent").size() == 1 and int(cons("tangent")[0]["a"]["geo"]) != int(cons("diameter")[0]["a"]["geo"]), "tangent puts the line first")
+	ui.sketch.action("select")
+	frames(2)
+	await shot("dimensions")
+	var tag: Dictionary = ui.sketch.view.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "diameter")[0]
+	click2(tag["p"])
+	click2(tag["p"])
+	type("44")
+	check(cons("diameter")[0]["expr"] == "44", "change a dimension")
+	# An exterior angle: the lines go in opposite directions at the intersection.
+	cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[60, 0], [0, -60]]})
+	var g: Array = geos()
+	var r: Dictionary = ui.sketch.angle_command({"geo": g[0]["id"], "pos": 0}, {"geo": g[1]["id"], "pos": 0})
+	check(not r["inner"] and r["value"] > 0, "angle with the same directions")
+
+func t_select() -> void:
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[-40, 0], [20, 5]]})
+	ui.sketch.action("select")
+	var u: int = cad.undo_.size()
+	aim2(Vector2(20, 5))
+	ui.right.trigger = 1.0
+	frames()
+	for i in 6:
+		aim2(Vector2(20 + i * 3, 5 + i * 4))
+	ui.right.trigger = 0.0
+	frames(2)
+	check(U.v2(geos()[0]["line"][1]).distance_to(Vector2(35, 25)) < 0.5, "a point moves with the hand")
+	check(cad.undo_.size() == u + 1, "a full movement is one undo step")
+	click2(Vector2(-2, 12.6))
+	check(ui.sketch.selection.size() == 1, "select a line")
+	push("high")
+	check(ui.sketch.selection.is_empty(), "B clears the selection")
+	click2(Vector2(-2, 12.6))
+	ui.action("construction")
+	check(geos()[0]["construction"], "guide line")
+	ui.action("delete")
+	check(geos().is_empty(), "delete")
+
+func t_keypad() -> void:
+	open_sketch()
+	cad.exec({"cmd": "var.set", "name": "width", "expr": "40"})
+	cad.exec({"cmd": "var.set", "name": "wall", "expr": "2.5"})
+	var got := [""]
+	ui.ask("Length", "12", func(e: String) -> void: got[0] = e)
+	frames(2)
+	press_item(ui.keypad, "k:width")
+	press_item(ui.keypad, "k:/")
+	press_item(ui.keypad, "k:2")
+	check(ui.keypad.text == "width/2", "keys: " + ui.keypad.text)
+	await shot("keypad")
+	press_item(ui.keypad, "k:+")
+	check(ui.keypad.find("ok").get("off", false), "OK is off for an incomplete value")
+	press_item(ui.keypad, "erase")
+	press_item(ui.keypad, "ok")
+	check(got[0] == "width/2" and not ui.keypad.visible, "OK sends the value")
+	check(geos().is_empty(), "the number pad does not draw below it")
+	ui.ask("Name", "", func(e: String) -> void: got[0] = e, "", Callable(), true)
+	frames(2)
+	press_item(ui.keypad, "k:h")
+	press_item(ui.keypad, "k:7")
+	await shot("letters")
+	press_item(ui.keypad, "ok")
+	check(got[0] == "h7", "name")
+
+func t_view() -> void:
+	open_sketch()
+	check(ui.view.locked, "a sketch locks the view")
+	var n: Vector3 = ui.sketch.view.global_basis.z.normalized()
+	check(n.dot((ui.eye() - ui.sketch.view.global_position).normalized()) > 0.9, "the plane faces the user")
+	var q: Quaternion = ui.view.turn
+	var d0: float = (ui.sketch.view.global_position - ui.eye()).dot(n)
+	ui.left.squeeze = 1.0
+	frames(2)
+	for i in 10:
+		ui.left.grip = Transform3D(Basis(Vector3.UP, i * 0.05), Vector3(-0.3 + i * 0.02, 1.0, -0.4 + i * 0.02))
+		frames()
+	check(absf(ui.view.turn.dot(q)) > 0.99999, "a locked view does not turn")
+	check(absf((ui.sketch.view.global_position - ui.eye()).dot(n) - d0) < 1e-4, "a locked view keeps its distance")
+	push("click", ui.left)
+	check(not ui.view.locked, "thumbstick push unlocks the view")
+	for i in 10:
+		ui.left.grip = Transform3D(Basis(Vector3.UP, 0.5 - i * 0.05), Vector3(-0.1, 1.0, -0.2))
+		frames()
+	check(absf(ui.view.turn.dot(q)) < 0.99, "a free view turns")
+	var z: float = ui.view.zoom
+	ui.right.squeeze = 1.0
+	ui.right.grip.origin = Vector3(0.1, 1.0, -0.2)
+	frames(2)
+	ui.right.grip.origin = Vector3(0.3, 1.0, -0.2)
+	frames()
+	check(absf(ui.view.zoom / z - 2.0) < 0.01, "two hands change the size, got %f" % (ui.view.zoom / z))
+	ui.left.squeeze = 0.0
+	ui.right.squeeze = 0.0
+	frames()
+	ui.view.locked = true
+	ui.fit()
+	ui.view.finish()
+	aim2(Vector2(10, 10))
+	ui.sketch.auto_snap = false
+	ui.right.squeeze = 1.0
+	frames()
+	aim2(Vector2(20, 10))
+	check(absf(ui.sketch.cursor["p"].x - 12.0) < 0.2, "the grip makes the pointer slow, x = %f" % ui.sketch.cursor["p"].x)
+
+func t_part() -> void:
+	ui.action("new_sketch")
+	frames()
+	aim3(Vector3(20, 0, 20))
+	await shot("planes")
+	pull()
+	check(ui.active != 0 and last("sketch.begin").get("plane") == "XZ", "new sketch on XZ: %s" % [last("sketch.begin")])
+	push("low", ui.left)
+	check(ui.active == 0, "undo closes the new sketch")
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-30, -20], [30, 20]]})
+	ui.action("finish_sketch")
+	ui.view.zoom = 3.0
+	ui.view.pos = Vector3(0, 0.88, -0.6)
+	ui.view.turn = Quaternion(Vector3.UP, 0.5) * ui.view.UPRIGHT
+	ui.view.apply()
+	frames(2)
+	check(ui.active == 0 and ui.part.suggestions().has("pad"), "the finished sketch is selected")
+	ui.action("pad")
+	check(ui.part.want() == "pull", "pad uses the selected sketch")
+	ui.view.finish()
+	aim3(Vector3(0, 0, 10))
+	aim3(Vector3(0, 0, 25))
+	await shot("pad_preview")
+	check(ui.part.length > 20 and ui.part.length < 30, "pull gives the length, got %f" % ui.part.length)
+	push("click")
+	type("20")
+	check(last("feature.add").get("length") == "20" and last("feature.add").get("op") == "new", "pad command")
+	check(ui.part.bodies.size() == 1, "the solid is visible")
+	aim3(Vector3(0, 0, 20))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "face", "a ray finds a face: %s %s" % [ui.part.hover, ui.part.tool])
+	aim3(Vector3(0, -19.9, 20))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "edge", "a ray finds an edge: %s" % [ui.part.hover])
+	pull()
+	await shot("edge")
+	check(ui.part.suggestions().has("fillet"), "an edge suggests a fillet")
+	ui.action("fillet")
+	type("3")
+	check(last("feature.add").get("type") == "fillet" and last("feature.add").get("edges").size() == 1, "fillet command")
+	aim3(Vector3(0, 0, 20))
+	pull()
+	ui.action("new_sketch")
+	frames()
+	check(last("sketch.begin").has("face") and ui.active != 0, "new sketch on the selected face")
+	ui.view.finish()
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[0, 0], [8, 0]]})
+	ui.action("finish_sketch")
+	ui.action("pocket")
+	ui.view.finish()
+	stick(Vector2(-1, 0))
+	ui.frame(3.0)
+	await shot("pocket")
+	pull()
+	check(last("feature.add").get("type") == "pocket" and last("feature.add").get("through", false), "pocket through all: %s" % [last("feature.add")])
+	ui.action("polar3d")
+	frames()
+	aim3(Vector3(0, 0, 45))
+	pull()
+	type("6")
+	type("360")
+	check(last("feature.add").get("type") == "polar" and last("feature.add").get("axis") == "Z", "round pattern: %s" % [last("feature.add")])
+	ui.action("box")
+	aim3(Vector3(60, 0, 0))
+	pull()
+	type("10")
+	push("high")
+	check(ui.part.tool == "select" and not ui.keypad.visible, "B in the number pad stops the command")
+	ui.action("join")
+	check(ui.part.tool == "join", "join starts")
+
+func t_tables() -> void:
+	ui.action("variables")
+	frames(2)
+	press_item(ui.table, "new")
+	type("width")
+	type("40")
+	check(cad.doc["variables"].size() == 1 and cad.doc["variables"][0]["name"] == "width", "new variable")
+	press_item(ui.table, "value:width")
+	type("55")
+	press_item(ui.table, "name:width")
+	type("breadth")
+	check(cad.doc["variables"][0]["name"] == "breadth" and cad.doc["variables"][0]["value"] == 55.0, "change and rename a variable")
+	for i in 9:
+		cad.exec({"cmd": "var.set", "name": "v%d" % i, "expr": "breadth/%d" % (i + 2)})
+	frames(2)
+	await shot("variables")
+	aim(ui.table.global_position)
+	stick(Vector2(0, -1))
+	check(ui.table.top == 1, "the thumbstick moves the list")
+	press_item(ui.table, "close")
+	check(not ui.table.visible, "close")
+	open_sketch()
+	cad.exec({"cmd": "sketch.close"})
+	ui.action("history")
+	frames(2)
+	await shot("history")
+	var id: int = cad.doc["features"][0]["id"]
+	press_item(ui.table, "edit:%d" % id)
+	check(ui.active == id and not ui.table.visible, "open a sketch from the history")
+	ui.action("help")
+	frames(2)
+	await shot("help")
+	press_item(ui.help, "swap")
+	check(ui.main == ui.left, "change the drawing hand")
+
+func t_voice() -> void:
+	open_sketch()
+	for w: String in ["line", "circle", "three point circle", "three point arc", "tangent", "box", "spline", "finish sketch"]:
+		check(Actions.LIST.has(Actions.phrases(true).get(w, "")), "sketch word " + w)
+	for w: String in ["extrude", "pocket", "revolve", "sweep", "mirror", "round pattern", "fillet", "new sketch"]:
+		check(ui.PartEditor.STEPS.has(Actions.phrases(false).get(w, "")), "part word " + w)
+	ui._on_voice("command", "circle twenty", {"id": "circle", "name": "", "expr": "20"})
+	check(ui.sketch.tool == "circle", "a word starts a tool")
+	click2(Vector2(10, 10))
+	check(cons("diameter").size() == 1 and geos().size() == 1, "the spoken size makes the circle")
+	ui._on_voice("command", "line", {"id": "line", "name": "", "expr": ""})
+	ui._on_voice("command", "line", {"id": "line", "name": "", "expr": ""})
+	check(ui.sketch.tool == "line", "line, line")
+	ui._on_voice("command", "set width to forty", {"id": "var.set", "name": "width", "expr": "40"})
+	check(cad.doc["variables"].size() == 1, "spoken variable")
+	ui._on_voice("command", "finish", {"id": "finish_sketch", "name": "", "expr": ""})
+	ui._on_voice("command", "extrude ten", {"id": "pad", "name": "", "expr": "10 mm"})
+	check(last("feature.add").get("length") == "10 mm", "extrude ten")
+	ui._on_voice("command", "hello", {"id": "", "name": "", "expr": ""})
+	check(ui._toast_bad, "an unknown word gives a message")
+
+## Random input. The interface must not stop, and each error is visible in the output.
+func t_robust() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	open_sketch()
+	var ids := Actions.LIST.keys()
+	for i in 4000:
+		match rng.randi() % 9:
+			0, 1, 2:
+				aim(Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.8, 1.5), -0.65))
+			3, 4:
+				pull()
+			5:
+				if rng.randf() < 0.5:
+					ui.action(ids[rng.randi() % ids.size()])
+			6:
+				push(["low", "high", "click"][rng.randi() % 3], ui.right if rng.randf() < 0.6 else ui.left)
+			7:
+				stick(Vector2.from_angle(rng.randf() * TAU))
+			8:
+				if ui.keypad.visible:
+					ui.keypad.enter("%d" % rng.randi_range(1, 50), true)
+					ui.keypad.key("ok")
+				elif ui.table.visible and rng.randf() < 0.5:
+					ui.table.visible = false
+	check(true, "random input")
+	# Time of one frame with a large sketch.
+	await make()
+	open_sketch()
+	for i in 40:
+		cad.exec({"cmd": "sketch.add", "kind": "rect" if i % 2 else "circle", "points": [[i * 5 - 100, -40], [i * 5 - 96, -30 + i]]})
+	aim2(Vector2(3, 3))
+	var t := Time.get_ticks_usec()
+	for i in 200:
+		aim2(Vector2(i * 0.3, 3))
+	print("One frame with %d elements: %.2f ms on this computer" % [geos().size(), (Time.get_ticks_usec() - t) / 200000.0])

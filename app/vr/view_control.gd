@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Moves the model. The room does not move, so the user stays comfortable.
+extends RefCounted
+
+const U := preload("util.gd")
+const UPRIGHT := Quaternion(-0.70710678, 0, 0, 0.70710678)   # The Z axis of the core points up.
+
+var root: Node3D                 # ModelRoot
+var pos := Vector3(0, 1.0, -0.6)
+var turn := UPRIGHT
+var zoom := 2.0                  # 1.0 is the true size.
+var locked := false
+var plane := Transform3D.IDENTITY   # Sketch plane in the model, in millimetres.
+var in_sketch := false
+
+var _a := [Vector3.ZERO, Quaternion.IDENTITY, 1.0]
+var _b := [Vector3.ZERO, Quaternion.IDENTITY, 1.0]
+var _t := 1.0
+var _grab := 0                   # Number of hands that hold the model.
+var _last_off := Transform3D.IDENTITY
+var _last_main := Transform3D.IDENTITY
+
+func mm() -> float:
+	return zoom * 0.001
+
+func apply() -> void:
+	root.transform = Transform3D(Basis(turn).scaled(Vector3.ONE * mm()), pos)
+
+func go(p: Vector3, q: Quaternion, z: float) -> void:
+	_a = [pos, turn, zoom]
+	_b = [p, q.normalized(), z]
+	_t = 0.0
+
+func moving() -> bool:
+	return _t < 1.0
+
+## Turns the model around a point in the world, with a short movement.
+func turn_about(c: Vector3, q: Quaternion) -> void:
+	finish()
+	go(c + q * (pos - c), q * turn, zoom)
+
+func finish() -> void:
+	if _t < 1.0:
+		_t = 1.0
+		pos = _b[0]
+		turn = _b[1]
+		zoom = _b[2]
+		apply()
+
+## Turns the sketch plane to the user, centres it on a point and sets the size.
+func face_plane(centre: Vector2, extent: float, head: Transform3D) -> void:
+	var fwd := -head.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
+	var at := head.origin + fwd * 0.65 + Vector3.DOWN * 0.12
+	# The top goes away from the user by 12 degrees. The elbows can stay down.
+	var z := (-fwd).rotated(fwd.cross(Vector3.UP).normalized(), deg_to_rad(-12.0)).normalized()
+	var x := Vector3.UP.cross(z).normalized()
+	var want := Basis(x, z.cross(x), z)
+	var q := (want * plane.basis.inverse()).get_rotation_quaternion()
+	var s := clampf(0.42 / maxf(extent, 1.0) * 1000.0, 0.02, 40.0) if extent > 0.0 else zoom
+	go(at - q * (plane * Vector3(centre.x, centre.y, 0.0)) * s * 0.001, q, s)
+
+func fit(centre: Vector3, extent: float, head: Transform3D) -> void:
+	var fwd := -head.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
+	var s := clampf(0.35 / maxf(extent, 1.0) * 1000.0, 0.02, 40.0)
+	go(head.origin + fwd * 0.65 + Vector3.DOWN * 0.3 - turn * centre * s * 0.001, turn, s)
+
+func update(main: Variant, off: Variant, dt: float) -> bool:
+	if _t < 1.0:
+		_t = minf(1.0, _t + dt / 0.35)
+		var k := _t * _t * (3.0 - 2.0 * _t)
+		pos = (_a[0] as Vector3).lerp(_b[0], k)
+		turn = (_a[1] as Quaternion).slerp(_b[1], k)
+		zoom = exp(lerpf(log(_a[2]), log(_b[2]), k))
+		apply()
+	var hands := 0
+	if off.squeeze_held:
+		hands = 2 if main.squeeze_held else 1
+	if hands > 0 and hands == _grab:
+		finish()
+		if hands == 1:
+			_move_one(off.grip)
+		else:
+			_move_two(off.grip.origin, main.grip.origin)
+		apply()
+	elif hands == 0 and off.stick.length() > 0.25:
+		finish()
+		var c := _pivot()
+		if absf(off.stick.y) > absf(off.stick.x):
+			_scale(exp(off.stick.y * dt * 1.4), c)
+		elif not locked:
+			_turn(Quaternion(Vector3.UP, off.stick.x * dt * 1.6), c)
+		apply()
+	_grab = hands
+	_last_off = off.grip
+	_last_main = main.grip
+	return hands == 2
+
+func _normal() -> Vector3:
+	return (turn * plane.basis.z).normalized()
+
+func _move_one(g: Transform3D) -> void:
+	var d := g.origin - _last_off.origin
+	if locked:
+		if in_sketch:
+			d -= _normal() * d.dot(_normal())
+		pos += d
+		return
+	var q := (g.basis.orthonormalized() * _last_off.basis.orthonormalized().inverse()).get_rotation_quaternion()
+	pos = g.origin + q * (pos - _last_off.origin)
+	turn = (q * turn).normalized()
+
+func _move_two(a: Vector3, b: Vector3) -> void:
+	var a0 := _last_off.origin
+	var b0 := _last_main.origin
+	var m := (a + b) * 0.5
+	var m0 := (a0 + b0) * 0.5
+	var d := m - m0
+	if a0.distance_to(b0) < 0.03 or a.distance_to(b) < 0.03:
+		return
+	if locked and in_sketch:
+		d -= _normal() * d.dot(_normal())
+	pos += d
+	_scale(a.distance_to(b) / a0.distance_to(b0), m)
+	if not locked:
+		_turn(Quaternion((b0 - a0).normalized(), (b - a).normalized()), m)
+
+func _scale(k: float, c: Vector3) -> void:
+	var z := clampf(zoom * k, 0.02, 40.0)
+	k = z / zoom
+	zoom = z
+	if locked and in_sketch:   # Keep the distance to the plane.
+		var o := pos + turn * plane.origin * mm() / k
+		c -= _normal() * (c - o).dot(_normal())
+	pos = c + (pos - c) * k
+
+func _turn(q: Quaternion, c: Vector3) -> void:
+	pos = c + q * (pos - c)
+	turn = (q * turn).normalized()
+
+func _pivot() -> Vector3:
+	return pos + turn * plane.origin * mm() if in_sketch else pos
