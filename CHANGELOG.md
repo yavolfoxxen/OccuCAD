@@ -4,6 +4,8 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- New in the core: "Remove faces" removes a hole, a round edge or a text, and closes the solid. "Move faces" moves flat faces, or gives a round face a new radius. The two also operate on imported solids (#234). The interface for them comes later.
+- Correction: some fillets on a solid with inclined sides stopped the app. Now they give an error.
 - Correction: a damaged `.laz`, `.pcd` or `.abc` file gives an error. Before, some damaged files stopped the app.
 - Correction: if a scan stops the app, the app does not open this scan again automatically at the next start. You can open it from the Files panel.
 - When you take the headset off, the app writes the scan changes that you did not save to a file with `_unsaved` in its name.
