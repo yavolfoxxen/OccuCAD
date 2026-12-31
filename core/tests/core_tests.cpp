@@ -797,6 +797,40 @@ static void closedTest() {   // state() must give the same value of "closed" as 
     }
     std::printf("  %d closed, %d open\n", closed, open); CHECK(closed > 20 && open > 100);
 }
+static void quickDrag() {   // A live drag in a large group uses the sparse method. The result must be the same as with the dense method.
+    std::mt19937 r(11); auto n = [&](int k) { return (int)(r() % k); }; int moved = 0, refused = 0; double worst = 0;
+    for (int t = 0; t < 6; ++t) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; std::vector<int> c;
+        for (int i = 0; i < 36; ++i) {
+            double x = 20.0 * (i % 6) + n(5), y = 20.0 * (i / 6) + n(5);
+            c.push_back(ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}, {x + 4, y}}}})["ids"][0]);
+            if (i) ok(s, {{"cmd", "sketch.constrain"}, {"type", "equal"}, {"a", {{"geo", c[0]}, {"pos", 0}}}, {"b", {{"geo", c[i]}, {"pos", 0}}}});
+        }
+        for (int i = 0; i < 25; ++i) {   // Random constraints between the centers. The session refuses some of them.
+            int a = c[n(36)], b = c[n(36)]; if (a == b) continue; const char* type[] = {"horizontal", "vertical", "distance", "distance_x"};
+            json q = {{"cmd", "sketch.constrain"}, {"type", type[n(4)]}, {"a", {{"geo", a}, {"pos", 3}}}, {"b", {{"geo", b}, {"pos", 3}}}};
+            if (std::string(q["type"]).starts_with("distance")) q["expr"] = std::to_string(15 + n(60));
+            s.exec(q);
+        }
+        ok(s, {{"cmd", "group.begin"}, {"name", "Move"}});
+        for (int i = 0; i < 25; ++i) {
+            std::map<int, SketchShown> m; s.state(&m); Sketch dense = *m[k].sketch; const Sketch before = dense;
+            Ref ref{c[n(36)], n(4) ? 3 : 0}; V2 to{20.0 * n(6) + n(9), 20.0 * n(6) + n(9)};
+            if (ref.pos == 0) { ref.pos = Edge; }
+            const SolveResult want = dense.solve({}, &ref, to);
+            const json got = s.exec({{"cmd", "sketch.drag"}, {"live", true}, {"geo", ref.geo}, {"pos", ref.pos}, {"to", {to.x, to.y}}});
+            CHECK(got.value("ok", false) == want.ok); if (!want.ok) { ++refused; continue; }
+            s.state(&m); const Sketch& quick = *m[k].sketch; CHECK(quick.geos.size() == dense.geos.size()); bool change = false;
+            for (size_t g = 0; g < dense.geos.size() && g < quick.geos.size(); ++g) for (int e = 0; e < 5; ++e) {
+                worst = std::max(worst, std::fabs(dense.geos[g].v[e] - quick.geos[g].v[e])); change |= std::fabs(dense.geos[g].v[e] - before.geos[g].v[e]) > 1e-3;
+            }
+            moved += change;
+        }
+        ok(s, {{"cmd", "group.end"}});
+    }
+    std::printf("  %d drags moved the sketch, %d refused, largest difference %.2e\n", moved, refused, worst);
+    CHECK(worst < 1e-6); CHECK(moved > 60);
+}
 static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
     double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
@@ -1077,6 +1111,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"meshes", meshes},
         {"groups", groups},
         {"closed", closedTest},
+        {"quick drag", quickDrag},
         {"cache", cache},
         {"splines", splines},
         {"ellipses", ellipses}, {"texts", texts},
