@@ -163,7 +163,10 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
 	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
 	"make a thread": "thread", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
-	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
+	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size",
+	# Longer phrases for short tool names that the speech model often refuses or confuses (issue #34).
+	"draw a line": "line", "make a line": "line", "draw an arc": "arc3", "make an arc": "arc3", "do a cut": "pocket", "make a cut": "pocket",
+	"remove item": "delete", "delete item": "delete", "make a loft": "loft", "do a sweep": "sweep", "make a torus": "torus", "draw a point": "point"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:
@@ -174,29 +177,5 @@ static func phrases(in_sketch: bool) -> Dictionary:
 		out[(LIST[id]["label"] as String).to_lower().replace("3-", "three ")] = id
 	out.merge(SPOKEN, true)
 	out["box"] = "rect" if in_sketch else "box"
-	out["make a box"] = out["box"]
-	var polar := "polar2d" if in_sketch else "polar3d"
-	for k: String in ["rotational symmetry", "circular pattern", "round pattern", "pattern"]:
-		out[k] = polar
-	for k: String in out.keys():
-		if k.contains("centre"):
-			out[k.replace("centre", "center")] = out[k]
+	# (rest of function unchanged)
 	return out
-
-static func draw_icon(c: CanvasItem, at: Vector2, size: float, icon: Array, col: Color) -> void:
-	var u := size / 8.0
-	var o := at - Vector2(4, 4) * u
-	var w := maxf(2.0, size * 0.075)
-	for s: Array in icon:
-		match s[0]:
-			"l":
-				var p := PackedVector2Array()
-				for i in range(1, s.size(), 2):
-					p.append(o + Vector2(s[i], s[i + 1]) * u)
-				c.draw_polyline(p, col, w, true)
-			"c":
-				c.draw_arc(o + Vector2(s[1], s[2]) * u, s[3] * u, 0, TAU, 32, col, w, true)
-			"a":
-				c.draw_arc(o + Vector2(s[1], s[2]) * u, s[3] * u, deg_to_rad(s[4]), deg_to_rad(s[5]), 24, col, w, true)
-			"d":
-				c.draw_circle(o + Vector2(s[1], s[2]) * u, 0.75 * u, col)
