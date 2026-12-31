@@ -294,9 +294,84 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+
+static void namedDimensions() {   // A dimension with a name is a variable. Other sizes can use the name.
+    Session s;
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    auto ids = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {40, 20}}}})["ids"];
+    int dw = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", ids[0]}, {"pos", 0}}}, {"expr", "40"}})["constraint"];
+    int dh = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", ids[1]}, {"pos", 0}}}, {"expr", "20"}})["constraint"];
+    ok(s, {{"cmd", "sketch.name_dimension"}, {"constraint", dw}, {"name", "width"}});
+    CHECK(sk(s, k)["constraints"].dump().find("\"name\":\"width\"") != std::string::npos);
+    json lv = s.state()["variables"]; bool listed = false;
+    for (auto& v : lv) listed |= v["name"] == "width" && v.value("dimension", false) && std::fabs(v["value"].get<double>() - 40) < 1e-9;
+    CHECK(listed);
+    // The named dimension drives the geometry.
+    ok(s, {{"cmd", "var.set"}, {"name", "width"}, {"expr", "60"}});
+    auto len = [&](int i) { auto q = sk(s, k)["geos"][i]["line"]; return std::hypot(q[0][0].get<double>() - q[1][0].get<double>(), q[0][1].get<double>() - q[1][1].get<double>()); };
+    NEAR(len(0), 60, 1e-6);
+    // Another dimension uses the name.
+    ok(s, {{"cmd", "sketch.set_value"}, {"constraint", dh}, {"expr", "width/2"}});
+    NEAR(len(1), 30, 1e-6);
+    ok(s, {{"cmd", "sketch.close"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "width/4"}});
+    NEAR(vol(s), 60 * 30 * 15, 1e-3);
+    ok(s, {{"cmd", "var.set"}, {"name", "width"}, {"expr", "80"}}); NEAR(vol(s), 80 * 40 * 20, 1e-3);
+    // Rename.
+    ok(s, {{"cmd", "var.rename"}, {"name", "width"}, {"new_name", "w"}});
+    CHECK(s.state()["features"].dump().find("w/4") != std::string::npos);
+    NEAR(vol(s), 80 * 40 * 20, 1e-3);
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}});
+    ok(s, {{"cmd", "sketch.name_dimension"}, {"constraint", dw}, {"name", "wide"}});
+    ok(s, {{"cmd", "sketch.close"}});
+    CHECK(s.state()["features"].dump().find("wide/4") != std::string::npos);
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}});
+    err(s, {{"cmd", "sketch.name_dimension"}, {"constraint", dh}, {"name", "wide"}});
+    err(s, {{"cmd", "sketch.name_dimension"}, {"constraint", dh}, {"name", "1bad"}});
+    err(s, {{"cmd", "var.set"}, {"name", "wide"}, {"expr", "wide + 1"}});   // A loop.
+    NEAR(vol(s), 80 * 40 * 20, 1e-3);
+    // Delete with dependents gives an error.
+    err(s, {{"cmd", "var.delete"}, {"name", "wide"}});
+    err(s, {{"cmd", "sketch.unconstrain"}, {"constraint", dw}});
+    err(s, {{"cmd", "sketch.delete"}, {"ids", {ids[0]}}});
+    ok(s, {{"cmd", "sketch.close"}});
+    err(s, {{"cmd", "feature.delete"}, {"feature", k}});
+    NEAR(vol(s), 80 * 40 * 20, 1e-3);
+    // Undo and redo of the name.
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}});
+    ok(s, {{"cmd", "sketch.name_dimension"}, {"constraint", dw}, {"name", "width2"}});
+    ok(s, {{"cmd", "sketch.close"}});
+    CHECK(s.state()["features"].dump().find("width2/4") != std::string::npos);
+    auto named = [&](Session& q, const char* n) { json vs = q.state()["variables"]; for (auto& v : vs) if (v["name"] == n && v.value("dimension", false)) return true; return false; };
+    CHECK(named(s, "width2"));
+    ok(s, {{"cmd", "undo"}});   // The close.
+    ok(s, {{"cmd", "undo"}});   // The new name.
+    CHECK(named(s, "wide")); CHECK(!named(s, "width2"));
+    CHECK(s.state()["features"].dump().find("wide/4") != std::string::npos);
+    NEAR(vol(s), 80 * 40 * 20, 1e-3);
+    ok(s, {{"cmd", "redo"}}); ok(s, {{"cmd", "redo"}});
+    CHECK(named(s, "width2"));
+    NEAR(vol(s), 80 * 40 * 20, 1e-3);
+    ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}});
+    CHECK(named(s, "wide"));
+    // Save and load.
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/named.vrcad"}});
+    Session b; ok(b, {{"cmd", "load"}, {"path", "/tmp/named.vrcad"}}); NEAR(vol(b), 80 * 40 * 20, 1e-3);
+    CHECK(named(b, "wide"));
+    ok(b, {{"cmd", "var.set"}, {"name", "wide"}, {"expr", "20"}}); NEAR(vol(b), 20 * 10 * 5, 1e-3);
+    ok(b, {{"cmd", "sketch.open"}, {"sketch", k}});
+    err(b, {{"cmd", "var.delete"}, {"name", "wide"}});   // The height uses the name.
+    ok(b, {{"cmd", "sketch.set_value"}, {"constraint", dh}, {"expr", "10"}});
+    ok(b, {{"cmd", "sketch.close"}});
+    ok(b, {{"cmd", "feature.edit"}, {"feature", 2}, {"length", "5"}});
+    ok(b, {{"cmd", "sketch.open"}, {"sketch", k}});
+    ok(b, {{"cmd", "var.delete"}, {"name", "wide"}});   // The name goes away. The dimension stays.
+    CHECK(!named(b, "wide"));
+    CHECK(sk(b, k)["constraints"].dump().find("\"id\":13") != std::string::npos);
+}
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}, {"named dimensions", namedDimensions}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

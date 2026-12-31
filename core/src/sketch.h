@@ -41,6 +41,7 @@ struct Constraint {
     Con type = Con::Coincident;
     Ref a, b, c;          // c is the mirror line or the center point of Symmetric.
     std::string expr;     // Value of a dimension. It can use variables.
+    std::string name;     // Name of the dimension. Other sizes can use it as a variable. Empty if it has no name.
     double value = 0;     // Last result of expr.
 };
 struct SolveResult { bool ok = false; int dof = -1; std::vector<int> freeGeos; std::vector<int> conflicting, redundant; std::string error; };

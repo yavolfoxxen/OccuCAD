@@ -180,6 +180,8 @@ To make a variable, push "Variables" on the hand panel, then "New variable". The
 
 When you change a variable, all sizes that use it change.
 
+You can give a name to a dimension of a sketch. Select the dimension. Then push "Change" and "Name dimension" on the wheel, and type the name. The dimension is then a variable with this name. Other sizes can use the name, for example a pad length `width / 4`. The dimension is in the table "Variables". If you change its value there, the dimension changes. If you change the name, the sizes that use it use the new name. If you delete it there, only the name goes away. The dimension stays. If a size uses the name, you cannot delete the name, the dimension, its curves or its sketch. The app shows an error.
+
 ## Voice
 
 1. Hold the trigger of the second hand.

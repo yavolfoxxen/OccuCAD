@@ -60,6 +60,7 @@ To stop a tool, push B or say "cancel".
 | Round pattern | Makes copies around a point (rotational symmetry). | Select the curves first. Start the tool. Select the centre point. Type the number of copies. | Change > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
 | Model edges | Copies an edge of the solid into the sketch. The copy follows the solid. | Point to an edge. Pull the trigger. | Change > Model edges | "model edges", "project", "use edge" |
 | Guide line | Changes lines to guide lines, or back. A guide line does not become part of the solid. | Select the lines first. Start the tool. | Change > Guide line | "guide line" |
+| Name dimension | Gives a name to a dimension. Other sizes can use the name as a variable. | Select the dimension first. Start the tool. Type the name. An empty name removes the name. | Change > Name dimension | "name dimension" |
 | Delete | Removes the selected curves or constraints. | Select them first. Start the tool. | Change > Delete | "delete", "delete selection" |
 | Finish sketch | Closes the sketch and goes back to the part. | Start the tool. | Finish sketch | "finish sketch", "done", "finish", "close sketch" |
 

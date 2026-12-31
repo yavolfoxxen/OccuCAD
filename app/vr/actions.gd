@@ -78,6 +78,7 @@ const LIST := {
 	"select": {"label": "Select", "icon": [["l", 2,1, 2,6.4, 3.5,5.2, 4.6,7.4, 5.5,6.9, 4.5,4.8, 6.3,4.6, 2,1]]},
 	"again": {"label": "Repeat last tool", "icon": [["a", 4,4,2.8, -60,210], ["l", 5.4,3.6, 5.4,1.6, 7.4,1.6]]},
 	"make_variable": {"label": "Make variable", "icon": [["l", 0.8,2, 3.4,6.5], ["l", 3.4,2, 0.8,6.5], ["l", 6,2.4, 6,6], ["l", 4.2,4.2, 7.8,4.2]]},
+	"name_dimension": {"label": "Name dimension", "icon": [["l", 0.8,1.5, 0.8,4.5], ["l", 0.8,3, 4,3], ["l", 4,1.5, 4,4.5], ["l", 5.2,6.5, 7.4,6.5]]},
 	"files": {"label": "Files", "icon": [["l", 1,2, 3,2, 3.8,3, 7,3, 7,6.8, 1,6.8, 1,2]]},
 	"help": {"label": "Help", "icon": [["c", 4,4,3.3], ["a", 4,3.2,1.2, 180,400], ["l", 4.6,4.2, 4,5], ["d", 4,6]]},
 }
@@ -90,7 +91,7 @@ const WHEEL_SKETCH := [
 		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock"]]]],
 	"dimension",
 	"finish_sketch",
-	["Change", "trim", ["trim", "corner", "offset", "mirror2d", "polar2d", "project", "construction", "delete"]],
+	["Change", "trim", ["trim", "corner", "offset", "mirror2d", "polar2d", "project", "construction", "name_dimension", "delete"]],
 	["Box", "rect", ["rect", "rect_center", "polygon", "slot"]],
 	["Curve", "arc3", ["arc3", "spline", "arc_center", "point"]],
 ]

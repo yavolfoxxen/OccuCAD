@@ -44,6 +44,7 @@ The newest version is first. No version has had a test in a headset.
 - New tools: Cone, Ring and Sketch at distance.
 - The number pad has buttons for all variables.
 - The help panel has a page for voice.
+- Dimensions: a dimension of a sketch can have a name. Other sizes can use the name as a variable.
 
 ## 0.2.0 (2026-12-31)
 

@@ -312,6 +312,8 @@ func action(id: String) -> void:
 			toast("The magnifier is on. Point to the model." if magnifier.on else "The magnifier is off.")
 		"make_variable":
 			_make_variable()
+		"name_dimension":
+			_name_dimension()
 		"fit_view":
 			fit()
 		"finish_sketch":
@@ -350,6 +352,31 @@ func _ask_new_name(name_: String, value: String) -> void:
 			toast("The name %s is in use. Type a different name." % n, true)
 		elif exec({"cmd": "var.set", "name": n, "expr": value}).get("ok", false):
 			toast("%s = %s" % [n, value]), "", Callable(), true)
+
+## Gives a name to the selected dimension. Other sizes can then use the name as a variable.
+func _name_dimension() -> void:
+	if active == 0:
+		toast("Open a sketch first.", true)
+		return
+	var cid := -1
+	for s: Dictionary in sketch.selection:
+		if s.has("constraint"):
+			cid = int(s["constraint"])
+	var con: Dictionary = {}
+	for k: Dictionary in sketch.view.data.get("constraints", []):
+		if int(k["id"]) == cid:
+			con = k
+	if con.is_empty() or str(con.get("expr", "")) == "":
+		toast("Select a dimension first.", true)
+		return
+	var old := str(con.get("name", ""))
+	ask("Name of the dimension. Other sizes can use the name.", old, func(n: String) -> void:
+		n = n.strip_edges().replace(" ", "_")
+		if exec({"cmd": "sketch.name_dimension", "constraint": cid, "name": n}).get("ok", false):
+			if n == "":
+				toast("The dimension has no name now.")
+			else:
+				toast("The dimension is %s. Other sizes can use %s." % [n, n]), "", Callable(), true)
 
 ## The pointer on the model or on the sketch plane, in the world. Gives null if the pointer is not there.
 func _focus() -> Variant:

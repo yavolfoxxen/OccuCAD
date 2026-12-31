@@ -85,7 +85,11 @@ json sketchJson(const Sketch& s) {
         if (!k.pts.empty()) { o["p"] = json::array(); for (V2 q : k.pts) o["p"].push_back(jp(q)); }
         g.push_back(o);
     }
-    for (auto& k : s.cons) c.push_back({{"id", k.id}, {"t", (int)k.type}, {"r", {k.a.geo, k.a.pos, k.b.geo, k.b.pos, k.c.geo, k.c.pos}}, {"e", k.expr}, {"v", k.value}});
+    for (auto& k : s.cons) {
+        c.push_back({{"id", k.id}, {"t", (int)k.type}, {"r", {k.a.geo, k.a.pos, k.b.geo, k.b.pos, k.c.geo, k.c.pos}}, {"e", k.expr}, {"v", k.value}});
+        if (!k.name.empty()) c.back()["n"] = k.name;
+    }
+
     return {{"geos", g}, {"cons", c}, {"next", s.nextId}};
 }
 Sketch sketchFrom(const json& j) {
@@ -100,7 +104,7 @@ Sketch sketchFrom(const json& j) {
     }
     for (auto& o : j.at("cons")) {
         Constraint c; c.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 15) bad("The file is not correct"); c.type = (Con)t; auto& r = o.at("r");
-        c.a = {r.at(0), r.at(1)}; c.b = {r.at(2), r.at(3)}; c.c = {r.at(4), r.at(5)}; c.expr = o.at("e"); c.value = o.at("v"); s.cons.push_back(c);
+        c.a = {r.at(0), r.at(1)}; c.b = {r.at(2), r.at(3)}; c.c = {r.at(4), r.at(5)}; c.expr = o.at("e"); c.value = o.at("v"); if (o.contains("n")) c.name = o.at("n").get<std::string>(); s.cons.push_back(c);
     }
     return s;
 }
@@ -280,7 +284,9 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
 Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, uint64_t mine) {
     auto t0 = std::chrono::steady_clock::now();
     Result r; r.serial = mine;
-    std::map<std::string, double> vars; std::string err; evalVariables(d.vars, vars, err);
+    std::vector<Variable> all = d.vars;   // A dimension with a name is a variable.
+    for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (!k.name.empty()) all.push_back({k.name, k.expr});
+    std::map<std::string, double> vars; std::string err; evalVariables(all, vars, err);
     std::map<int, std::shared_ptr<const Sketch>> solved;
     std::map<int, gp_Ax3> planes;
     bool same = true; size_t n = 0; Step cur;
@@ -395,7 +401,27 @@ void Session::absorb() {
 void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = doc_; ++newest_; } cv_.notify_one(); }
 std::shared_ptr<const Result> Session::result() { std::lock_guard<std::mutex> l(m_); return result_; }
 std::shared_ptr<const Result> Session::wait() { std::unique_lock<std::mutex> l(m_); done_.wait(l, [&] { return !job_ && result_->serial == newest_; }); return result_; }
-std::map<std::string, double> Session::vars() { std::map<std::string, double> v; std::string e; if (!evalVariables(doc_.vars, v, e)) bad(e); return v; }
+// The variables of the part, and the named dimensions, which other sizes can use by name.
+std::vector<Variable> Session::allVars() const {
+    std::vector<Variable> vs = doc_.vars;
+    for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) if (!k.name.empty()) vs.push_back({k.name, k.expr});
+    return vs;
+}
+std::map<std::string, double> Session::vars() { std::map<std::string, double> v; std::string e; if (!evalVariables(allVars(), v, e)) bad(e); return v; }
+// A named dimension that a command removed. If a size still uses its name, the command does not happen.
+void Session::checkLostNames(const Document& before) {
+    std::set<std::string> now;
+    for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) if (!k.name.empty()) now.insert(k.name);
+    auto uses = [&](const std::string& e, const std::string& n) { return renameIn(e, n, "?") != e; };
+    for (auto& f : before.features) if (f.sketch) for (auto& k : f.sketch->cons) {
+        if (k.name.empty() || now.count(k.name)) continue;
+        for (auto& v : doc_.vars) if (uses(v.expr, k.name)) bad("The variable " + v.name + " uses the dimension " + k.name);
+        for (auto& g : doc_.features) {
+            if (auto it = kExprs.find(g.type); it != kExprs.end()) for (auto* q : it->second) if (uses(text(g.p, q), k.name)) bad(g.name + " uses the dimension " + k.name);
+            if (g.sketch) for (auto& q : g.sketch->cons) if (uses(q.expr, k.name)) bad(g.name + " uses the dimension " + k.name);
+        }
+    }
+}
 void Session::resolveSketches() {   // A changed variable can move the geometry of all sketches.
     auto v = vars();
     for (auto& f : doc_.features) if (f.sketch) {
@@ -433,6 +459,7 @@ json Session::exec(const json& c) {
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
+        checkLostNames(*before);
         // One movement of the hand is one undo step.
         std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") : "";
         if (group_ ? !groupUsed_ : (key.empty() || key != liveKey_)) { undo_.push_back({std::move(*before), active, key}); if (undo_.size() > 200) undo_.erase(undo_.begin()); }
@@ -519,13 +546,20 @@ json Session::dispatch(const json& c) {
     if (cmd == "var.set") {
         std::string n = text(c, "name"), e = text(c, "expr"); if (!validName(n)) bad("Use letters, numbers and _ for the name");
         auto it = std::find_if(doc_.vars.begin(), doc_.vars.end(), [&](auto& v) { return v.name == n; });
-        if (it == doc_.vars.end()) doc_.vars.push_back({n, e}); else it->expr = e;
+        bool dim = false;
+        for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.name == n) {
+            Sketch s = *f.sketch; for (auto& q : s.cons) if (q.name == n) q.expr = e;
+            f.sketch = std::make_shared<Sketch>(s); dim = true;
+        }
+        if (!dim) { if (it == doc_.vars.end()) doc_.vars.push_back({n, e}); else it->expr = e; }
         resolveSketches(); return {{"value", vars().at(n)}};
     }
     if (cmd == "var.rename") {
         std::string a = text(c, "name"), b = text(c, "new_name"); if (!validName(b)) bad("Use letters, numbers and _ for the name");
         bool found = false; for (auto& v : doc_.vars) { if (v.name == b && a != b) bad("This name is in use"); found |= v.name == a; }
+        for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) { if (k.name == b && a != b) bad("This name is in use"); found |= k.name == a; }
         if (!found) bad("Unknown variable: " + a);
+        for (auto& f : doc_.features) if (f.sketch) { Sketch s = *f.sketch; bool ch = false; for (auto& k : s.cons) if (k.name == a) { k.name = b; ch = true; } if (ch) f.sketch = std::make_shared<Sketch>(s); }
         for (auto& v : doc_.vars) { if (v.name == a) v.name = b; v.expr = renameIn(v.expr, a, b); }
         for (auto& f : doc_.features) {
             if (auto it = kExprs.find(f.type); it != kExprs.end()) for (auto* k : it->second) if (f.p.contains(k)) f.p[k] = renameIn(text(f.p, k), a, b);
@@ -535,8 +569,14 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "var.delete") {
         std::string n = text(c, "name"); auto it = std::find_if(doc_.vars.begin(), doc_.vars.end(), [&](auto& v) { return v.name == n; });
-        if (it == doc_.vars.end()) bad("Unknown variable: " + n);
-        doc_.vars.erase(it); auto uses = [&](const std::string& e) { return renameIn(e, n, "?") != e; };
+        bool dim = false;
+        for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) dim |= k.name == n;
+        if (it == doc_.vars.end() && !dim) bad("Unknown variable: " + n);
+        if (it != doc_.vars.end()) doc_.vars.erase(it);
+        auto uses = [&](const std::string& e) { return renameIn(e, n, "?") != e; };
+        if (dim) {   // Deleting the name of a dimension removes the name. The dimension stays.
+            for (auto& f : doc_.features) if (f.sketch) { Sketch s = *f.sketch; bool ch = false; for (auto& k : s.cons) if (k.name == n) { k.name.clear(); ch = true; } if (ch) f.sketch = std::make_shared<Sketch>(s); }
+        }
         for (auto& v : doc_.vars) if (uses(v.expr)) bad("The variable " + v.name + " uses this variable");
         for (auto& f : doc_.features) {
             if (auto k = kExprs.find(f.type); k != kExprs.end()) for (auto* q : k->second) if (uses(text(f.p, q))) bad(f.name + " uses this variable");
@@ -680,6 +720,37 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (r.redundant.size() > oldRedundant) bad("The sketch already has this constraint");
         now = r;
         out["constraint"] = id;
+    } else if (op == "name_dimension") {
+        int id = num(c, "constraint"); std::string n = text(c, "name");
+        auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
+        if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
+        if (!n.empty() && !validName(n)) bad("Use letters, numbers and _ for the name");
+        if (!n.empty()) {
+            for (auto& v : doc_.vars) if (v.name == n) bad("This name is in use");
+            for (auto& g : doc_.features) if (g.sketch) for (auto& k : g.sketch->cons) if (k.name == n && !(g.id == f->id && k.id == id)) bad("This name is in use");
+        }
+        std::string old = it->name;
+        it->name = n;
+        if (!old.empty() && old != n) {   // The new name replaces the old name where a size uses it.
+            for (auto& v : doc_.vars) v.expr = renameIn(v.expr, old, n.empty() ? old : n);
+            if (n.empty()) {
+                auto uses = [&](const std::string& e) { return renameIn(e, old, "?") != e; };
+                for (auto& v : doc_.vars) if (uses(v.expr)) bad("The variable " + v.name + " uses the dimension " + old);
+            } else {
+                for (auto& g : doc_.features) {
+                    if (auto ke = kExprs.find(g.type); ke != kExprs.end()) for (auto* q : ke->second) if (g.p.contains(q)) g.p[q] = renameIn(text(g.p, q), old, n);
+                    if (g.sketch && g.id != f->id) { Sketch o = *g.sketch; for (auto& k : o.cons) k.expr = renameIn(k.expr, old, n); g.sketch = std::make_shared<Sketch>(o); }
+                }
+                for (auto& k : s.cons) k.expr = renameIn(k.expr, old, n);
+            }
+        }
+        if (n.empty() && !old.empty()) {
+            auto uses = [&](const std::string& e) { return renameIn(e, old, "?") != e; };
+            for (auto& g : doc_.features) {
+                if (auto ke = kExprs.find(g.type); ke != kExprs.end()) for (auto* q : ke->second) if (uses(text(g.p, q))) bad(g.name + " uses the dimension " + old);
+                if (g.sketch) for (auto& k : (g.id == f->id ? s.cons : g.sketch->cons)) if (uses(k.expr)) bad(g.name + " uses the dimension " + old);
+            }
+        }
     } else if (op == "set_value") {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
@@ -690,6 +761,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         SolveResult q = s.solve(v, &r, pt(c.at("to"))); if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); solve_[active_] = {f->sketch, q}; return out;
     } else bad("Unknown command: sketch." + op);
+    f->sketch = std::make_shared<Sketch>(s);   // The variables include the names of the dimensions of this sketch.
+    v = vars();   // The command can change a name that a dimension uses.
     SolveResult r = now ? *now : s.solve(v); if (!r.ok) bad(r.error);
     f->sketch = std::make_shared<Sketch>(s); solve_[active_] = {f->sketch, r};
     return out;
@@ -774,8 +847,9 @@ json Session::featureCmd(const std::string& op, const json& c) {
 json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
     absorb();
     auto r = result(); json vs = json::array(), fs = json::array(), ss = json::object(), bs = json::array();
-    std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e);
+    std::map<std::string, double> v; std::string e; auto all = allVars(); evalVariables(all, v, e);
     for (auto& x : doc_.vars) vs.push_back({{"name", x.name}, {"expr", x.expr}, {"value", v.count(x.name) ? v[x.name] : 0.0}});
+    for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) if (!k.name.empty()) vs.push_back({{"name", k.name}, {"expr", k.expr}, {"value", v.count(k.name) ? v[k.name] : 0.0}, {"dimension", true}, {"feature", f.id}, {"constraint", k.id}});
     for (auto& [id, b] : r->bodies) bs.push_back(id);
     std::map<int, gp_Ax3> planes; std::map<int, Shown> kept;
     auto same = [](const gp_Ax3& a, const gp_Ax3& b) { return a.Location().XYZ().IsEqual(b.Location().XYZ(), 0) && a.Direction().XYZ().IsEqual(b.Direction().XYZ(), 0) && a.XDirection().XYZ().IsEqual(b.XDirection().XYZ(), 0); };
@@ -806,7 +880,10 @@ json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
             if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
             gs.push_back(o);
         }
-        for (auto& k : f.sketch->cons) cs.push_back({{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}});
+        for (auto& k : f.sketch->cons) {
+            cs.push_back({{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}});
+            if (!k.name.empty()) cs.back()["name"] = k.name;
+        }
         w.plane = a;
         w.out = std::make_shared<const json>(json{{"closed", w.closed}, {"origin", jv(a.Location().XYZ())}, {"xdir", jv(a.XDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())},
             {"dof", q.dof}, {"conflicts", q.conflicting}, {"redundant", q.redundant}, {"geos", std::move(gs)}, {"constraints", std::move(cs)}});

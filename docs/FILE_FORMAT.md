@@ -83,6 +83,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `r` | Six numbers: geometry and position of `a`, `b` and `c`. [INTERFACE.md](INTERFACE.md#the-vrcad-node) has the positions. |
 | `e` | The expression of a dimension, or an empty text |
 | `v` | The last value |
+| `n` | Only for a dimension with a name: the name. Other sizes can use the name as a variable. |
 
 | `t` | Type | `t` | Type |
 |---|---|---|---|

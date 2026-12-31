@@ -104,6 +104,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr` | |
+| `sketch.name_dimension` | `constraint`, `name` | Gives a name to a dimension. Other sizes can use the name as a variable. An empty `name` removes the name. The name changes with `var.rename`, and `var.set` changes the expression of the dimension. `var.delete` removes the name and keeps the dimension. If a size uses the name, a command that removes the name gives an error. |
 | `sketch.unconstrain` | `constraint` | |
 | `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
 | `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
@@ -173,7 +174,7 @@ If you do not give `body`, the core uses the last body.
 {
   "can_undo": bool, "can_redo": bool,
   "active_sketch": int,                      # 0 if no sketch is open
-  "variables": [{"name", "expr", "value"}],
+  "variables": [{"name", "expr", "value"}],   # A named dimension is also here, with "dimension": true, "feature" and "constraint".
   "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],
                                              # A fillet or a chamfer has "edge_count", not "edges".
                                              # A shell has "face_count", not "faces".
@@ -188,7 +189,7 @@ If you do not give `body`, the core uses the last body.
                 "radius",               # only for a circle or an arc
                 "line": PackedVector2Array,   # polyline for display
                 "points": [{"pos": int, "p": [x,y]}]}],
-      "constraints": [{"id", "type", "a", "b", "c", "expr", "value"}]
+      "constraints": [{"id", "type", "a", "b", "c", "expr", "value"}]   # A named dimension also has "name".
   }}
 }
 ```

@@ -102,6 +102,8 @@ private:
     void resolveSketches();
     void checkFeature(const Feature& f);
     std::map<std::string, double> vars();
+    std::vector<Variable> allVars() const;
+    void checkLostNames(const Document& before);
 };
 json documentToJson(const Document& d);
 Document documentFromJson(const json& j);
