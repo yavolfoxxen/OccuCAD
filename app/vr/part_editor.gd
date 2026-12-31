@@ -34,7 +34,6 @@ const ASK := {
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
 const SIDES := ["One side", "Two sides", "Through all"]
-const MAX_OUTER := 1600      # Do not examine more line points than this in one frame.
 const HEADS := ["Plain", "Counterbore", "Countersink"]
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
 const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
@@ -104,9 +103,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		d["node"].mesh = m
 		d["edges"].mesh = ui.cad.body_edges(id)
 		d["tri"] = m.generate_triangle_mesh() if m != null and m.get_surface_count() > 0 else null
-		d.erase("faces")
 		d.erase("flat")
-		d.erase("lines")
 	for id: int in bodies.keys():
 		if not keep.has(id):
 			bodies[id]["node"].queue_free()
@@ -128,7 +125,8 @@ func load_state(st: Dictionary) -> void:
 			var v := SketchView.new()
 			ui.model.add_child(v)
 			sketches[id] = v
-		if hash(sketches[id].data) != hash(all[k]):
+		# The core gives the same Dictionary again if the sketch did not change. Then no comparison is necessary.
+		if not is_same(sketches[id].data, all[k]) and sketches[id].data != all[k]:
 			sketches[id].load_sketch(all[k])
 			sketches[id].set_meta("w", 0.0)
 	for id: int in sketches.keys():
@@ -539,12 +537,10 @@ func _is_flat(body: int, face: int) -> bool:
 	if not b.has("flat"):
 		b["flat"] = {}
 	if not b["flat"].has(face):
-		var f: PackedVector3Array = (b["tri"] as TriangleMesh).get_faces()
+		var f: PackedVector3Array = ui.cad.face_triangles(body, face)
 		var first := Vector3.ZERO
 		var flat := true
 		for i in range(0, f.size(), 3):
-			if int(ui.cad.pick_face(body, i / 3)) != face:
-				continue
 			var m := (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).normalized()
 			if first == Vector3.ZERO:
 				first = m
@@ -626,20 +622,10 @@ func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
 		var box: AABB = (b["mesh"] as ArrayMesh).get_aabb()
 		if box.grow(box.get_center().distance_to(o) * best).intersects_ray(o, d) == null:
 			continue
-		if not b.has("lines"):
-			var m: Mesh = b["edges"].mesh
-			b["lines"] = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if m != null and m.get_surface_count() > 0 else PackedVector3Array()
-		var l: PackedVector3Array = b["lines"]
-		if l.size() > MAX_OUTER:
-			continue
-		for i in range(0, l.size() - 1, 2):
-			var c := Geometry3D.get_closest_points_between_segments(o, o + d * 1.0e4, l[i], l[i + 1])
-			var k := c[0].distance_to(c[1]) / maxf(c[1].distance_to(o), 1.0)
-			if k < best:
-				var e := int(ui.cad.pick_edge(id, c[1], 0.05 + c[1].distance_to(o) * 0.002))
-				if e > 0:
-					best = k
-					out = {"kind": "edge", "body": id, "n": e, "p": c[1]}
+		var h: Dictionary = ui.cad.pick_edge_ray(id, o, d, best)
+		if h["edge"] > 0:
+			best = h["angle"]
+			out = {"kind": "edge", "body": id, "n": h["edge"], "p": h["point"]}
 	return out
 
 ## Edge of a solid below the pointer, for the sketch editor.
@@ -751,7 +737,7 @@ func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool) -> Variant:
 		var q := Vector2(l.x, l.y)
 		var on := area and v.closed and v.inside(q)
 		for g: int in (v.lines if not on else {}):
-			if v.lines[g].size() > 1 and U.poly_nearest(v.lines[g], q).distance_to(q) < t * 0.02:
+			if v.lines[g].size() > 1 and v.distance(g, q, t * 0.02) < INF:
 				on = true
 				break
 		for g: Dictionary in (v.points if not on else []):
@@ -774,7 +760,7 @@ func _find_line(o: Vector3, d: Vector3) -> Variant:
 	var out: Variant = null
 	for g: int in v.lines:
 		if v.types[g] == "line":
-			var e := U.poly_nearest(v.lines[g], q).distance_to(q)
+			var e := v.distance(g, q, best)
 			if e < best:
 				best = e
 				out = {"kind": "line", "geo": g}
@@ -953,18 +939,10 @@ func _highlight() -> void:
 	for h: Array in list:
 		if not bodies.has(h[0]) or bodies[h[0]]["mesh"] == null:
 			continue
-		var b: Dictionary = bodies[h[0]]
-		if not b.has("points"):
-			b["points"] = (b["tri"] as TriangleMesh).get_faces()
-		if not b.has("faces"):
-			b["points"] = (b["tri"] as TriangleMesh).get_faces()
-			var f := PackedInt32Array()
-			for i in (b["points"] as PackedVector3Array).size() / 3:
-				f.append(int(ui.cad.pick_face(h[0], i)))
-			b["faces"] = f
-		for i in (b["faces"] as PackedInt32Array).size():
-			if h[1] == 0 or b["faces"][i] == h[1]:
-				for k in 3:
-					r.v.append(b["points"][i * 3 + k])
-					r.c.append(h[2])
+		var p: PackedVector3Array = ui.cad.face_triangles(h[0], h[1])
+		var c := PackedColorArray()
+		c.resize(p.size())
+		c.fill(h[2])
+		r.v.append_array(p)
+		r.c.append_array(c)
 	r.commit(_face_mesh)

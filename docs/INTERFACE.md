@@ -45,11 +45,13 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | Member | Function |
 |---|---|
 | `exec(cmd: Dictionary) -> Dictionary` | Does one command. The result always has `ok: bool`. If `ok` is false, `error: String` has a text for the user. |
-| `get_state() -> Dictionary` | Gives the document. See "State". |
+| `get_state() -> Dictionary` | Gives the document. See "State". The function gives the same Dictionary again if nothing changed. Do not change it. |
 | `body_mesh(body: int) -> ArrayMesh` | Surface 0 has triangles with normals. |
 | `body_edges(body: int) -> ArrayMesh` | Surface 0 has lines (`PRIMITIVE_LINES`). |
 | `pick_face(body: int, triangle: int) -> int` | Changes a triangle number to a face number. Gives 0 if there is no face. |
 | `pick_edge(body: int, point: Vector3, radius: float) -> int` | Gives the nearest edge number, or 0. |
+| `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
+| `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
 | signal `state_changed(state: Dictionary)` | The document changed. The core sends it one time in each frame, at most. |
 | signal `model_changed(result: Dictionary)` | New solids are ready. `result` has `bodies: Array[int]`, `errors: Dictionary` (feature id to text), `ms: float` and `changed: Array[int]` (bodies with a new mesh). |
@@ -184,7 +186,7 @@ If you do not give `body`, the core uses the last body.
       "conflicts": [int], "redundant": [int],
       "geos": [{"id", "type": "point|line|circle|arc|spline", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc
-                "line": [[x,y], ...],        # polyline for display
+                "line": PackedVector2Array,   # polyline for display
                 "points": [{"pos": int, "p": [x,y]}]}],
       "constraints": [{"id", "type", "a", "b", "c", "expr", "value"}]
   }}

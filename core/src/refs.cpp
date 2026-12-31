@@ -101,7 +101,6 @@ int find(const Body& b, const EdgeSig& e) {
     return byNumber ? e.index : geo ? geo : place;
 }
 }
-}
 EdgeSig edgeSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, false)[0]; }
 EdgeSig faceSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, true)[0]; }
 bool findItems(const TopoDS_Shape& s, std::vector<EdgeSig>& e, bool face) {

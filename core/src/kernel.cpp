@@ -371,11 +371,9 @@ Mesh tessellate(const TopoDS_Shape& s, double defl) {
         return m;
     });
 }
-FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
-    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+static FaceInfo infoOf(const TopoDS_Face& f) {
     return guard("Face", [&] {
-        TopoDS_Face f = TopoDS::Face(m(i)); FaceInfo r; BRepAdaptor_Surface a(f);
+        FaceInfo r; BRepAdaptor_Surface a(f);
         GProp_GProps g; BRepGProp::SurfaceProperties(f, g); r.area = g.Mass(); r.origin = v3(g.CentreOfMass().XYZ());
         switch (a.GetType()) { case GeomAbs_Plane: r.kind = "plane"; break; case GeomAbs_Cylinder: r.kind = "cylinder"; break; case GeomAbs_Sphere: r.kind = "sphere"; break; case GeomAbs_Cone: r.kind = "cone"; break; default: r.kind = "surface"; }
         if (a.GetType() == GeomAbs_Plane) {
@@ -388,6 +386,11 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
         }
         return r;
     });
+}
+FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+    return infoOf(TopoDS::Face(m(i)));
 }
 Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);

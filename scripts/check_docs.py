@@ -40,7 +40,7 @@ def need(names, doc, what):
 core = read("core/src/session.cpp")
 main = block(core, "json Session::dispatch(", "json Session::sketchCmd(")
 sketch = block(core, "json Session::sketchCmd(", "void Session::checkFeature(")
-feature = block(core, "json Session::featureCmd(", "json Session::state()")
+feature = block(core, "json Session::featureCmd(", "json Session::state(")
 commands = re.findall(r'cmd == "([\w.]+)"', block(core, "json Session::exec(", "json Session::dispatch(") + main)
 commands += ["sketch." + c for c in re.findall(r'\bop == "(\w+)"', sketch)]
 commands += ["feature." + c for c in re.findall(r'\bop == "(\w+)"', feature)]
