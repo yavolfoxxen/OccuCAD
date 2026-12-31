@@ -1620,6 +1620,12 @@ static void moveSolid() {   // Issue 52
     k = ok(q, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(q, b, {0, 0, 1}, 5)}})["sketch"]; noErrors(q); NEAR(sk(q, k)["origin"][0], 13, 1e-6); ok(q, {{"cmd", "sketch.close"}});
     ok(q, {{"cmd", "feature.edit"}, {"feature", t}, {"dx", "-8"}, {"dz", "7"}}); noErrors(q); NEAR(sk(q, k)["origin"][0], 2, 1e-6); NEAR(sk(q, k)["origin"][2], 12, 1e-6);
     ok(q, {{"cmd", "feature.edit"}, {"feature", b}, {"length", "6"}}); noErrors(q); NEAR(sk(q, k)["origin"][2], 13, 1e-6);
+    // A change of a different solid does not calculate the moved solid incorrectly.
+    Session c; int one = ok(c, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}})["feature"], two = ok(c, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "10"}, {"at", {50, 0, 0}}, {"op", "new"}})["feature"]; noErrors(c);
+    int mv = ok(c, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", two}, {"rz", "90"}})["feature"]; noErrors(c); ok(c, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", two}, {"edges", {edgeAt(c, two, {45, 10, 5})}}, {"radius", "2"}}); noErrors(c); c.state();
+    const double part = vol(c, two); auto corners = [&] { CHECK(!edgeAt(c, two, {45, 10, 5})); CHECK(edgeAt(c, two, {55, 10, 5})); NEAR(vol(c, two), part, 1e-6); };
+    for (auto* l : {"12", "14"}) { ok(c, {{"cmd", "feature.edit"}, {"feature", one}, {"x", l}}); noErrors(c); c.state(); corners(); }
+    ok(c, {{"cmd", "feature.edit"}, {"feature", mv}, {"rz", "180"}}); noErrors(c); CHECK(!edgeAt(c, two, {40, -5, 5})); CHECK(edgeAt(c, two, {60, 5, 5})); NEAR(vol(c, two), part, 1e-6);
 }
 static void patternRefs() {   // Issue 53
     Session s; setVar(s, "c", "30"); auto m = [&](int b) { return ok(s, {{"cmd", "measure"}, {"body", b}}); };
