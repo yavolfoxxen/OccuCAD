@@ -10,6 +10,9 @@ The newest version is first. No version has had a test in a headset.
 - Export asks first if a feature has an error, and it can show this feature. The table shows the size of the part and the number of separate solids.
 - Export can make one file for the selected solid, or one file for each solid. The file names contain the names of the solids.
 - Correction: "Make variable" in the scan mode uses a new name for each measurement. Before, the second diameter could change the first variable, and thus the part.
+- "Set as front" turns a scan, so that a surface is parallel to a main plane. "Set as zero" puts a hole, a pin or the selection at X = 0 and Y = 0.
+- "Fit to scan" in a sketch finds a line, a circle or an arc in the points of the scan, and proposes a round size.
+- The wheel for scans: the tools that move a scan are now in the group "Scan". "Compare with part" and "Color range" are in the group "Measure".
 - A new solid snaps to corners, to the middle of an edge, and to the centre of a face or of a round edge. The table shows its position X, Y and Z, and accepts variables.
 - "Move solid" moves and turns a full solid: select a point and its new position, or type the values. It is a step in the history. An older app cannot open a part with this step.
 - Round pattern and Line pattern accept an edge or a round face as the axis. Mirror accepts a flat face. The copies follow the edge or the face when a size changes.

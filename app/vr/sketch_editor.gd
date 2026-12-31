@@ -59,6 +59,7 @@ const HOW := {
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger.",
+	"fit_scan": "Point to the points of the scan. Thumbstick left or right: line, circle or arc.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
 }
 
@@ -105,6 +106,10 @@ var _first: Variant = null      # Start of the current chain of lines.
 var _last_key := ""
 var _last_ids: Array = []
 var _last_tool := ""
+var _shape := "line"             # The tool "Fit to scan" finds this shape: line, circle or arc.
+var _found := {}                # The shape in the points of the scan below the pointer. See find_shape() in scan_editor.gd.
+var _found_at := Vector2.INF
+var _found_t := 0.0
 var _text := {}                 # Words and shape for the tool "Text". See letters.gd.
 
 func begin(sketch_id: int) -> void:
@@ -122,6 +127,8 @@ func set_tool(t: String) -> void:
 	tool = t
 	placed.clear()
 	_first = null
+	_found = {}
+	_found_at = Vector2.INF
 	_dirty = true
 	drop()
 
@@ -248,7 +255,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or _drag or tool in ["trim", "project"]:
+	if (not auto_snap and not held) or _drag or tool in ["trim", "project", "fit_scan"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -473,6 +480,8 @@ func suggestions() -> Array[String]:
 	if selection.is_empty():
 		if tool == "select" and not view.gaps().is_empty():
 			out.append("connect_ends")
+		if tool == "select" and ui.scan.below():
+			out.append("fit_scan")
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -495,6 +504,8 @@ func can(t: String) -> bool:
 		return not ui.part.bodies.is_empty()
 	if t in ["construction", "polar2d", "mirror2d", "offset"]:
 		return not _geos().is_empty()
+	if t == "fit_scan":
+		return ui.scan.below()
 	if t == "edit_text":
 		return _text_selected() != 0
 	if t == "delete":
@@ -815,7 +826,8 @@ func _line(r: Dictionary) -> PackedVector2Array:
 		return PackedVector2Array([Vector2.ZERO, Vector2.RIGHT if int(r["geo"]) == -1 else Vector2.DOWN])
 	return view.lines[int(r["geo"])]
 
-func _ask_dimension(r: Array, optional: bool = false) -> void:
+## start is the value in the number pad. Without it, the pad shows the present size.
+func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0) -> void:
 	var cmd := {"cmd": "sketch.constrain", "type": "distance", "a": r[0]}
 	var value := 0.0
 	var title := "Distance"
@@ -856,6 +868,8 @@ func _ask_dimension(r: Array, optional: bool = false) -> void:
 	var done := func(e: String) -> void:
 		cmd["expr"] = SketchView.INNER + e + ")" if inner else e
 		ui.exec(cmd)
+	if start > 0.0:
+		value = start
 	if optional:
 		ui.offer(title, U.expr(value), done, unit)
 	else:
@@ -990,6 +1004,9 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		if main.trigger_down or main.click_down:
 			_ask_distance(_dim_kind(p), _dim)
 		return
+	if tool == "fit_scan":
+		_fit_scan(main, p)
+		return
 	if not main.trigger_down:
 		return
 	if tool == "project":
@@ -1033,6 +1050,54 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			ui.tick(0.4)
 		elif tool != "dimension" or selection.size() == 2:   # One line can also start a pair.
 			_apply(tool, o)
+
+## Shows the shape in the points of the scan below the pointer. The trigger adds it to the sketch.
+func _fit_scan(main: Variant, p: Vector2) -> void:
+	if main.step.x != 0:
+		var l := ["line", "circle", "arc"]
+		_shape = l[posmod(l.find(_shape) + main.step.x, 3)]
+		_found_at = Vector2.INF
+		_found_t = 0.0
+		ui.toast(_shape.capitalize())
+		ui.tick(0.3)
+	# This calculation needs some milliseconds. Do it only after a movement, and not in each frame.
+	if main.trigger_down or (_clock > _found_t and p.distance_to(_found_at) > _w * 2.0):
+		_found_t = _clock + 0.1
+		_found_at = p
+		_found = ui.scan.find_shape(p, _shape, _radius() * 2.0)
+	if not main.trigger_down:
+		return
+	if _found.is_empty():
+		ui.toast("There is no %s here. Point to the points of the scan." % _shape if ui.scan.below() else "There are no points of a scan near this sketch.", true)
+		return
+	var f := _found
+	var cmd := {"cmd": "sketch.add", "kind": {"line": "line", "circle": "circle", "arc": "arc_center"}[_shape]}
+	var at: Array = [f["a"], f["b"]]
+	if _shape == "circle":
+		at = [f["center"], (f["center"] as Vector2) + Vector2(f["radius"], 0)]
+	elif _shape == "arc":
+		at.push_front(f["center"])
+	cmd["points"] = at.map(func(q: Vector2) -> Array: return U.arr(q))
+	ui.exec({"cmd": "group.begin", "name": Actions.label(tool)}, true)
+	var r: Dictionary = ui.exec(cmd)
+	var ids: Array = r.get("ids", [])
+	if not ids.is_empty() and f.has("level"):
+		ui.sync()
+		if not _has_constraint(f["level"], int(ids[0])):
+			ui.exec({"cmd": "sketch.constrain", "type": f["level"], "a": {"geo": int(ids[0]), "pos": 0}}, true)
+	ui.exec({"cmd": "group.end"}, true)
+	if ids.is_empty():
+		return
+	ui.tick(0.5)
+	_last_ids = ids
+	_last_tool = tool
+	_found = {}
+	ui.sync()
+	# The ends of a line or an arc are less accurate than its position.
+	var g := {"geo": int(ids[0]), "pos": 0}
+	var v: float = _length(g) if _shape == "line" else f["radius"] * (2.0 if _shape == "circle" else 1.0)
+	var error: float = maxf(2.0 * f["rms"], v * 0.003) + (float(ui.scan.state.get("spacing", 0.0)) if _shape == "line" else 0.0)
+	_ask_dimension([g], true, ui.scan.usual(v, error))
 
 func _end_press() -> void:
 	if _drag:
@@ -1400,6 +1465,17 @@ func _draw_overlay(at: Variant) -> void:
 				var z := inv * q
 				l.append(Vector2(z.x, z.y))
 			r.path(l, _w * 2.0, U.C_ACCENT)
+	elif at != null and tool == "fit_scan":
+		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
+		if not _found.is_empty():
+			if _shape == "line":
+				r.seg(_found["a"], _found["b"], _w * 1.4, U.C_ACCENT)
+				info = U.length((_found["a"] as Vector2).distance_to(_found["b"]), 2)
+			else:
+				r.path(U.arc_points(_found["center"], _found["radius"], _found["start"] if _shape == "arc" else 0.0, _found["span"] if _shape == "arc" else TAU), _w * 1.4, U.C_ACCENT)
+				r.dot(_found["center"], _w * 1.5, U.C_ACCENT)
+				info = ("Dia %s" if _shape == "circle" else "R %s") % U.length(_found["radius"] * (2.0 if _shape == "circle" else 1.0), 2)
+			info += "   error %s" % U.length(_found["rms"], 3)
 	elif at != null and not _dim.is_empty():
 		var k := _dim_kind(at)
 		var refs: Array[Dictionary] = []

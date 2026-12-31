@@ -34,7 +34,7 @@ file(GLOB LAZ_SRC "${DEPS}/laz-perf/cpp/lazperf/*.cpp" "${DEPS}/laz-perf/cpp/laz
 add_library(lazperf_static STATIC ${LAZ_SRC})
 target_include_directories(lazperf_static SYSTEM PUBLIC "${DEPS}/laz-perf/cpp")
 
-add_library(cloud_core STATIC src/cloud.cpp src/filters.cpp src/fit.cpp src/compare.cpp src/io.cpp src/las.cpp src/alembic.cpp)
+add_library(cloud_core STATIC src/cloud.cpp src/filters.cpp src/fit.cpp src/flat.cpp src/compare.cpp src/io.cpp src/las.cpp src/alembic.cpp)
 target_include_directories(cloud_core SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/nlohmann")
 target_link_libraries(cloud_core PUBLIC lazperf_static Alembic Threads::Threads)
 target_compile_options(cloud_core PRIVATE -Wall -Wextra)

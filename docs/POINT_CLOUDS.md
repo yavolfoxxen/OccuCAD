@@ -57,6 +57,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `fit` | `shape` ("plane", "cylinder", "sphere"), `tolerance` | `point`, `direction`, `radius`, `length`, `rms`. It uses the selection, or all points. |
 | `compare` | `faces` (from `Mesh.get_faces()`) | Colors each point by its distance to these triangles. `outside`, `inside` (less than 0), `outside_at`, `inside_at`, `usual` (median), `mean`, `range` |
 | `level` | | Turns the scan. The selected plane becomes Z = 0. |
+| `front` | | Turns the scan around Z. The selected plane then points to -Y. A horizontal plane gives an error. |
 | `test.make` | `count` | An artificial scan for tests. It ends as `load`. |
 
 | `cmd` | Fields | Function |
@@ -75,8 +76,9 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `unit` | `unit` | Changes the unit of the file, and thus the size |
 | `clip` | `on`, `point`, `normal` | Hides one side of a plane. The tools do not change hidden points. The plane moves, turns and changes its size with the scan, also with Undo and Redo. |
 | `slice` | `point`, `normal`, `thickness`, `max_points` | Gives the points near a plane |
+| `fit.flat` | `points` (2D), `at`, `shape` ("line", "circle", "arc"), `reach` | Finds a shape near `at` in the points of `slice`. It gives `a`, `b` (the ends), `center`, `radius`, `start`, `span` (radians, counterclockwise), `rms` and `used`. |
 | `pick` | `from`, `direction`, `angle` | Gives the first point along a ray |
-| `bounds`, `classes` | | Gives the box of the scan, or the number of points in each class |
+| `bounds`, `classes` | `selected` (only for `bounds`) | Gives the box of the scan or of the selection, or the number of points in each class |
 
 `get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `format`, `unit`, `unit_known`, `in_file`, `step`, `note`, `compared`, `range` and `origin`. The signal `changed` tells you to read it again.
 
@@ -86,6 +88,7 @@ The properties `budget` (points on the display) and `point_scale` change the dis
 
 ## Known limits
 
+- "Fit to scan" can fail if the radius of a circle or an arc is less than approximately 5 times the distance between points. If an arc continues in a straight line, the ends of the arc can be some degrees too long. The radius is more accurate.
 - The display shows 500 000 points at the same time. This number is an estimate. [Issue 37](https://github.com/yavolfoxxen/OccuCAD/issues/37) measures it.
 - "Clean" is for scans of objects. In an aerial lidar file it can also select trees. Examine the red points before you delete them.
 - A point that is very far from the scan does not stop the scan tools. "Clean" selects it. "Fewer points" keeps it.
