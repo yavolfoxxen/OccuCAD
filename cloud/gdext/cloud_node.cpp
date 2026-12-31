@@ -25,6 +25,11 @@ String text(const std::string& s) { return String::utf8(s.c_str(), int64_t(s.siz
 Dictionary fail(const String& e) { Dictionary d; d["ok"] = false; d["error"] = e; return d; }
 Dictionary good() { Dictionary d; d["ok"] = true; return d; }
 Dictionary found(size_t n) { Dictionary d = good(); d["count"] = int64_t(n); return d; }
+Dictionary loaded(const occucloud::LoadInfo& i, const Cloud& k) {
+    Dictionary d = found(k.size());
+    d["format"] = text(i.format); d["unit"] = text(i.unit); d["unit_known"] = i.unit_known; d["in_file"] = int64_t(i.in_file); d["step"] = int64_t(i.step); d["note"] = text(i.note); d["area"] = i.area;
+    return d;
+}
 Affine affine(const Transform3D& t) {
     Affine a;
     for (int i = 0; i < 3; ++i) a.m[i] = {t.basis.rows[i].x, t.basis.rows[i].y, t.basis.rows[i].z};
@@ -110,10 +115,20 @@ Dictionary VrCloud::exec(const Dictionary& c) {
                 o.has_origin = true;
             }
             return start(cmd, [this, path, p, o](Cloud& k, Task& t) {
-                const occucloud::LoadInfo i = k.load(path, o, t);
+                const Dictionary d = loaded(k.load(path, o, t), k);
                 path_ = p;
-                Dictionary d = found(k.size());
-                d["format"] = text(i.format); d["unit"] = text(i.unit); d["unit_known"] = i.unit_known; d["in_file"] = int64_t(i.in_file); d["step"] = int64_t(i.step); d["note"] = text(i.note);
+                return d;
+            });
+        }
+        if (cmd == "load.area") {      // The result comes as the result of "load".
+            const String p = c.get("path", path_);
+            if (p.is_empty() || cloud_.info.format.empty()) return fail("Open a file first.");
+            const std::string path = p.utf8().get_data();
+            const AABB b = AABB(c.get("box", AABB())).abs();
+            const size_t most = size_t(std::max(1000.0, num("max_points", 5000000)));
+            return start("load", [this, path, p, b, most](Cloud& k, Task& t) {
+                const Dictionary d = loaded(k.loadArea(path, d3(b.position), d3(b.get_end()), most, t), k);
+                path_ = p;
                 return d;
             });
         }
@@ -265,7 +280,7 @@ Dictionary VrCloud::get_state() const {
     d["can_undo"] = cloud_.canUndo(); d["can_redo"] = cloud_.canRedo();
     d["spacing"] = cloud_.spacing(); d["color"] = cloud_.has_color; d["has_classes"] = !cloud_.cls.empty(); d["clip"] = cloud_.clipped();
     d["format"] = text(cloud_.info.format); d["unit"] = text(cloud_.info.unit); d["unit_known"] = cloud_.info.unit_known;
-    d["in_file"] = int64_t(cloud_.info.in_file); d["step"] = int64_t(cloud_.info.step); d["note"] = text(cloud_.info.note);
+    d["in_file"] = int64_t(cloud_.info.in_file); d["step"] = int64_t(cloud_.info.step); d["area"] = cloud_.info.area; d["note"] = text(cloud_.info.note);
     d["compared"] = cloud_.compared(); d["range"] = cloud_.compareRange();
     Array o;                  // An Array keeps 64-bit numbers. A Vector3 does not.
     o.push_back(cloud_.origin.x); o.push_back(cloud_.origin.y); o.push_back(cloud_.origin.z);
