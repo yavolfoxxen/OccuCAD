@@ -878,9 +878,12 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         for (auto& [id, t] : slot) if (id > 0 && (sys.isEmptyDiagnoseMatrix() || isFree(t))) res.freeGeos.push_back(id);
     }
     if (!res.conflicting.empty()) { res.error = "Constraints are in conflict"; return res; }
-    auto st = GCS::SolveStatus::Failed;
+    auto st = GCS::SolveStatus::Failed; int steps = 100;
+    // If a large group has a solution, the solver finds it in a few steps. If it has none, 100 steps of 700 values are some seconds.
+    { const double n = (double)unknown.size(); steps = (int)std::clamp(1e9 / (n * n * n), 20.0, 100.0); }
     // In a live pull, only the first method is quick. In a random test, the others also found nothing in this case.
     for (auto alg : {GCS::DogLeg, GCS::LevenbergMarquardt, GCS::BFGS}) {
+        sys.maxIter = alg == GCS::BFGS ? 100 : steps;   // One step of BFGS is quick.
         st = sys.solve(alg);
         if (st == GCS::SolveStatus::Success || st == GCS::SolveStatus::Converged || tQuick) break;
     }
