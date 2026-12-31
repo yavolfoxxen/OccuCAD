@@ -30,6 +30,12 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Snap.** The core gives the snap points. This folder adds horizontal, vertical and all tangent points of the circle below the pointer. When the user selects a snap with the thumbstick, a small movement of the hand does not change it. Each used snap makes a constraint.
 - **Wheel.** An item always has the same direction, so the hand learns it. A fast flick is sufficient. Move farther to open a sub-wheel.
 - **Hand panel.** It shows the next step and only the commands that fit the selection.
+- **Guides.** While the user draws a line, the interface shows horizontal, vertical, parallel and perpendicular guides. It also highlights the reference line.
+- **Colors.** Blue sketch lines can move. Green sketch lines cannot move. Red constraints are in conflict.
+- **Model edges.** The tool "Model edges" copies an edge of the solid into the sketch as a guide line.
+- **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
+- **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
+- **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
 - **Voice.** A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`.

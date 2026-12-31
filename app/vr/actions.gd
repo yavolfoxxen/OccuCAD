@@ -33,6 +33,8 @@ const LIST := {
 	# Sketch: change
 	"trim": {"label": "Trim", "icon": [["l", 1,1, 5.4,6], ["l", 7,1, 2.6,6], ["c", 1.9,6.7,1], ["c", 6.1,6.7,1]]},
 	"corner": {"label": "Round corner", "icon": [["l", 1,1, 1,4], ["a", 4,4,3, 90,180], ["l", 4,7, 7,7]]},
+	"offset": {"label": "Offset", "icon": [["l", 1,7, 1,1, 7,1], ["l", 3.4,7, 3.4,3.4, 7,3.4]]},
+	"project": {"label": "Model edges", "icon": [["l", 1,2.4, 4,0.8, 7,2.4, 4,4, 1,2.4], ["l", 1,6, 4,4.6, 7,6, 4,7.4, 1,6]]},
 	"mirror2d": {"label": "Mirror", "icon": [["l", 4,0.8, 4,7.2], ["l", 3,2, 0.8,6, 3,6, 3,2], ["l", 5,2, 7.2,6, 5,6, 5,2]]},
 	"polar2d": {"label": "Round pattern", "icon": [["c", 4,1.5,0.9], ["c", 6.3,5.4,0.9], ["c", 1.7,5.4,0.9], ["d", 4,4]]},
 	"construction": {"label": "Guide line", "icon": [["l", 1,7, 2.4,5.6], ["l", 3.3,4.7, 4.7,3.3], ["l", 5.6,2.4, 7,1]]},
@@ -43,6 +45,7 @@ const LIST := {
 	"edit_sketch": {"label": "Edit sketch", "icon": [["l", 1,7, 1.6,5, 5.6,1, 7,2.4, 3,6.4, 1,7]]},
 	"pad": {"label": "Pad", "icon": [["l", 1,5.5, 4,7, 7,5.5, 4,4, 1,5.5], ["l", 4,4.8, 4,0.8], ["l", 2.7,2.1, 4,0.8, 5.3,2.1]]},
 	"pocket": {"label": "Pocket", "icon": [["l", 1,2.5, 1,7, 7,7, 7,2.5], ["l", 1,2.5, 2.6,2.5, 2.6,5.4, 5.4,5.4, 5.4,2.5, 7,2.5], ["l", 4,0.6, 4,3.8], ["l", 3.1,2.9, 4,3.8, 4.9,2.9]]},
+	"hole": {"label": "Hole", "icon": [["l", 1,2, 2.4,2, 2.4,3.4, 3.2,3.4, 3.2,7], ["l", 7,2, 5.6,2, 5.6,3.4, 4.8,3.4, 4.8,7], ["l", 4,0.6, 4,1.6], ["l", 4,2.6, 4,3.6], ["l", 4,4.6, 4,5.6]]},
 	"revolve": {"label": "Revolve", "icon": [["l", 4,0.6, 4,7.4], ["a", 4,4,3, 30,330], ["l", 6.6,6.9, 6.6,5.5, 5.2,5.4]]},
 	"groove": {"label": "Revolve cut", "icon": [["l", 4,0.6, 4,7.4], ["a", 4,4,3, 30,330], ["l", 5.4,2.6, 7.2,2.6]]},
 	"sweep": {"label": "Sweep", "icon": [["c", 1.9,6,1.2], ["l", 1.9,6, 2.4,3.6, 4,2.4, 7.2,2]]},
@@ -80,14 +83,14 @@ const WHEEL_SKETCH := [
 		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock"]]]],
 	"dimension",
 	"finish_sketch",
-	["Change", "trim", ["trim", "corner", "mirror2d", "polar2d", "construction", "delete"]],
+	["Change", "trim", ["trim", "corner", "offset", "mirror2d", "polar2d", "project", "construction", "delete"]],
 	["Box", "rect", ["rect", "rect_center", "polygon", "slot"]],
 	["Curve", "arc3", ["arc3", "spline", "arc_center", "point"]],
 ]
 const WHEEL_PART := [
 	"new_sketch",
 	["Add", "pad", ["pad", "revolve", "sweep", "loft"]],
-	["Cut", "pocket", ["pocket", "groove", "sweep_cut"]],
+	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere"]],
 	["Edges", "fillet", ["fillet", "chamfer", "shell"]],
 	["Combine", "join", ["join", "subtract", "common"]],
@@ -108,7 +111,7 @@ static func item_icon(it: Variant) -> Array:
 const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "centre rectangle": "rect_center",
 	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident",
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
-	"round edge": "fillet", "bevel": "chamfer", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
+	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
 	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "unlock view": "unlock_view", "snap": "auto_snap",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "pointer": "select"}

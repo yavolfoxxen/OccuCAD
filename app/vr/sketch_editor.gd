@@ -13,9 +13,11 @@ const ON := 128
 const GRID := 256
 const HORIZONTAL := 512     # These two kinds are only in the interface.
 const VERTICAL := 1024
-const KIND_NAME := {1: "Point", 2: "Middle", 4: "Centre", 8: "Quarter point", 16: "Intersection", 32: "Tangent", 64: "Perpendicular",
+const PARALLEL := 2048
+const SQUARE := 4096        # Perpendicular to the line that the guide shows.
+const KIND_NAME := {2048: "Parallel", 4096: "Perpendicular", 1: "Point", 2: "Middle", 4: "Centre", 8: "Quarter point", 16: "Intersection", 32: "Tangent", 64: "Perpendicular",
 	128: "On the line", 256: "Grid", 512: "Horizontal", 1024: "Vertical"}
-const GROUPS := {"All": 2047, "Point": EXACT, "Tangent": TANGENT, "Line": PERP | ON | HORIZONTAL | VERTICAL, "Grid": GRID}
+const GROUPS := {"All": 8191, "Point": EXACT, "Tangent": TANGENT, "Line": PERP | ON | HORIZONTAL | VERTICAL | PARALLEL | SQUARE, "Grid": GRID}
 
 ## Number of points and the instruction for each point.
 const DRAW := {
@@ -48,6 +50,7 @@ const HOW := {
 	"tangent": "Select a line and a circle, two circles, or two end points.", "equal": "Select two lines or two circles.",
 	"coincident": "Select two points.", "point_on": "Select a point and a line.", "midpoint": "Select a point and a line.",
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
+	"project": "Point to an edge of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
 }
@@ -77,6 +80,7 @@ var _precise_from := Vector2.ZERO
 var _press: Variant = null
 var _press_at := Vector2.ZERO
 var _drag := false
+var _edge: Variant = null       # Edge of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
 var _last_key := ""
 var _last_ids: Array = []
@@ -188,7 +192,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or _drag or tool == "trim":
+	if (not auto_snap and not held) or _drag or tool in ["trim", "project"]:
 		hits.clear()
 		return
 	var all := _find_hits(p, step, held)
@@ -268,7 +272,31 @@ func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	for h in level:
 		if (h["p"] as Vector2).distance_to(from) < 1e-6:
 			h["p"] = Vector2(p.x, from.y) if h["kind"] == HORIZONTAL else Vector2(from.x, p.y)
+	if level.is_empty() and tool == "line" and exact.is_empty():
+		level = _guide(from, p, step)
 	return exact + level + curve + grid
+
+## Parallel and perpendicular guides. The last line and the lines near the pointer are the references.
+func _guide(from: Vector2, p: Vector2, step: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var near: Array = []
+	if not _last_ids.is_empty() and view.types.get(int(_last_ids[0])) == "line":
+		near.append(int(_last_ids[0]))
+	for g: int in view.lines:
+		if near.size() < 6 and view.types[g] == "line" and not near.has(g) and U.poly_nearest(view.lines[g], p).distance_to(p) < _radius() * 6.0:
+			near.append(g)
+	if near.is_empty():
+		return out
+	var g: Dictionary = ui.cad.exec({"cmd": "sketch.guide", "from": U.arr(from), "to": U.arr(p), "tolerance": 3, "near": near})
+	var k: int = {"parallel": PARALLEL, "perpendicular": SQUARE}.get(g.get("type", ""), 0)
+	if k != 0:
+		var v := U.v2(g["point"]) - from
+		var l := maxf(step, snappedf(v.length(), step))
+		var q := from + v.normalized() * l
+		g["point"] = U.arr(q)
+		g.erase("ok")
+		out.append({"p": q, "ref": null, "kind": k, "guide": g})
+	return out
 
 func _tangents(from: Vector2, p: Vector2, r: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -291,6 +319,7 @@ func _tangents(from: Vector2, p: Vector2, r: float) -> Array[Dictionary]:
 
 func _find_hover(p: Vector2) -> void:
 	hover = null
+	_edge = ui.part.edge_at(ui.main) if tool == "project" else null
 	if DRAW.has(tool):
 		return
 	var r := _radius()
@@ -303,6 +332,8 @@ func _find_hover(p: Vector2) -> void:
 	if hover == null and p.length() < r and tool != "select":
 		hover = {"geo": -1, "pos": 1}
 	if hover != null:
+		return
+	if tool == "project":
 		return
 	if tool == "select":
 		best = r * 1.3
@@ -369,12 +400,16 @@ func suggestions() -> Array[String]:
 		if out.size() < 5:
 			out.append("construction")
 		if out.size() < 5:
+			out.append("offset")
+		if out.size() < 5:
 			out.append("mirror2d")
 	out.append("delete")
 	return out
 
 func can(t: String) -> bool:
-	if t == "construction" or t == "polar2d" or t == "mirror2d":
+	if t == "project":
+		return not ui.part.bodies.is_empty()
+	if t in ["construction", "polar2d", "mirror2d", "offset"]:
 		return not _geos().is_empty()
 	if t == "delete":
 		return not selection.is_empty()
@@ -406,6 +441,15 @@ func action(t: String) -> void:
 			var g := _geos()
 			if not g.is_empty():
 				ui.exec({"cmd": "sketch.construction", "ids": g, "on": not view.guides.has(g[0])})
+		"offset":
+			var g := _geos()
+			if g.is_empty():
+				ui.toast("First, select the elements to copy.", true)
+			else:
+				ui.ask("Distance. A negative value goes in.", "3", func(e: String) -> void:
+					if ui.exec({"cmd": "sketch.offset", "ids": g, "distance": e}).get("ok", false):
+						selection.clear()
+						_dirty = true)
 		"mirror2d", "polar2d":
 			if _geos().is_empty():
 				ui.toast("First, select the elements to copy.", true)
@@ -590,7 +634,11 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		return
 	if not main.trigger_down:
 		return
-	if tool == "trim":
+	if tool == "project":
+		if _edge != null:
+			ui.tick(0.5)
+			ui.exec({"cmd": "sketch.project", "body": _edge["body"], "edges": [_edge["n"]]})
+	elif tool == "trim":
 		if hover != null and int(hover["geo"]) > 0:
 			ui.exec({"cmd": "sketch.trim", "geo": hover["geo"], "point": U.arr(p)})
 	elif tool == "mirror2d":
@@ -710,6 +758,9 @@ func _place(c: Dictionary) -> void:
 	elif tool == "spline" and placed.size() > 2 and c["ref"] != null and c["ref"] == placed[0]["ref"]:
 		_commit()
 
+func _has_constraint(t: String, geo: int) -> bool:
+	return view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] == t and int(k["a"]["geo"]) == geo)
+
 func _commit() -> void:
 	var pts := placed.duplicate()
 	var cmd := {"cmd": "sketch.add", "kind": tool}
@@ -727,6 +778,8 @@ func _commit() -> void:
 	cmd["points"] = pts.map(func(q: Dictionary) -> Array: return U.arr(q["p"]))
 	cmd["refs"] = pts.map(func(q: Dictionary) -> Variant: return q["ref"])
 	var end: Dictionary = placed[-1]
+	if tool == "line" and end.has("guide"):
+		cmd["guide"] = end["guide"]
 	ui.exec({"cmd": "group.begin", "name": Actions.label(tool)}, true)
 	var r: Dictionary = ui.exec(cmd)
 	var ok: bool = r.get("ok", false)
@@ -734,7 +787,10 @@ func _commit() -> void:
 		_last_ids = r.get("ids", [])
 		_last_tool = tool
 		if tool == "line" and end["kind"] in [HORIZONTAL, VERTICAL] and not _last_ids.is_empty():
-			ui.exec({"cmd": "sketch.constrain", "type": "horizontal" if end["kind"] == HORIZONTAL else "vertical", "a": {"geo": int(_last_ids[0]), "pos": 0}}, true)
+			var t := "horizontal" if end["kind"] == HORIZONTAL else "vertical"
+			ui.sync()
+			if not _has_constraint(t, int(_last_ids[0])):   # The core can add it too.
+				ui.exec({"cmd": "sketch.constrain", "type": t, "a": {"geo": int(_last_ids[0]), "pos": 0}}, true)
 	ui.exec({"cmd": "group.end"}, true)
 	if not ok:
 		placed.pop_back()
@@ -858,6 +914,14 @@ func _draw_overlay(at: Variant) -> void:
 					pts.append(c)
 					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
 		_draw_snaps(r, at)
+	elif at != null and tool == "project":
+		if _edge != null:
+			var l := PackedVector2Array()
+			var inv := view.transform.affine_inverse()
+			for q: Vector3 in ui.cad.edge_points(_edge["body"], _edge["n"]):
+				var z := inv * q
+				l.append(Vector2(z.x, z.y))
+			r.path(l, _w * 2.0, U.C_ACCENT)
 	elif at != null:
 		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
 		if hover != null:
@@ -889,7 +953,9 @@ func _draw_snaps(r: U.Ribbons, _at: Vector2) -> void:
 	if ui.main.low:   # Show each possible snap.
 		for h in hits:
 			r.ring(h["p"], _w * 2.6, _w * 0.7, Color(U.C_SNAP, 0.6))
-	if k in [HORIZONTAL, VERTICAL] and anchor() != null:
+	if c != null and cursor.has("guide") and view.lines.has(int(cursor["guide"].get("geo", 0))):
+		r.path(view.lines[int(cursor["guide"]["geo"])], _w * 1.6, Color(U.C_SNAP, 0.55))
+	if k in [HORIZONTAL, VERTICAL, PARALLEL, SQUARE] and anchor() != null:
 		var a: Vector2 = anchor()
 		var d := (c - a).normalized()
 		r.path(PackedVector2Array([a - d * _w * 40, c + d * _w * 60]), _w * 0.6, U.C_SNAP, 0, true)

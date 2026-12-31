@@ -8,7 +8,7 @@ const SketchView := preload("sketch_view.gd")
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
-	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"],
+	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"], "hole": ["points", "diameter", "pull"],
 	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
 	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketch", "sketch2"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
@@ -19,6 +19,7 @@ const STEPS := {
 }
 const HOW := {
 	"sketch": "Select a closed sketch.", "sketch2": "Select the second sketch.", "path": "Select the sketch of the path.",
+	"points": "Select a sketch with points or circles. Each one becomes a hole.",
 	"pull": "Pull to the length. Pull the trigger to accept. Push the thumbstick in to type a value.",
 	"line": "Select the axis: a line of the sketch, or the red or green axis.",
 	"at": "Set the position.", "edge?": "Select the edges. Then push A.", "face?": "Select the faces to open. Then push A.",
@@ -27,11 +28,12 @@ const HOW := {
 }
 const ASK := {
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
-	"radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
+	"diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
 const SIDES := ["One side", "Two sides", "Through all"]
 const MAX_OUTER := 1600      # Do not examine more line points than this in one frame.
+const HEADS := ["Plain", "Counterbore", "Countersink"]
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
 const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
 const AXIS_COL := {"X": Color("f25a5a"), "Y": Color("66d966"), "Z": Color("5a8cff")}
@@ -47,9 +49,11 @@ var picks: Array[Dictionary] = []
 var hover: Variant = null
 var length := 10.0
 var side := 0
+var _size := 5.0             # Diameter of the hole, for the preview.
 var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
 
+var head := 0                # Type of hole.
 var _pull_from: Variant = null
 var _hit := {}               # The solid below the pointer.
 var _over := ArrayMesh.new()
@@ -132,7 +136,7 @@ func load_state(st: Dictionary) -> void:
 
 func show_mode(active: int) -> void:
 	for id: int in sketches:
-		sketches[id].visible = id == active or (active == 0 and (not _used.has(id) or want().begins_with("sketch") or want() == "path" or _selected_sketch() == id))
+		sketches[id].visible = id == active or (active == 0 and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id))
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if active != 0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 	_mat.albedo_color.a = 0.35 if active != 0 else 1.0
 	if active != 0:
@@ -185,8 +189,9 @@ func action(t: String) -> void:
 	side = 0
 	picks.clear()
 	# Use the selection for the first steps.
+	head = 0
 	var first := want()
-	if first == "sketch" and _selected_sketch() != 0:
+	if first in ["sketch", "points"] and _selected_sketch() != 0:
 		_take({"kind": "sketch", "id": _selected_sketch()})
 	elif first == "edge?" or first == "face?":
 		for s in sel:
@@ -203,7 +208,7 @@ func action(t: String) -> void:
 
 func can(t: String) -> bool:
 	match t:
-		"pad", "pocket", "revolve", "groove":
+		"pad", "pocket", "revolve", "groove", "hole":
 			return not sketches.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
@@ -221,7 +226,7 @@ func suggestions() -> Array[String]:
 		return out
 	match sel[0]["kind"]:
 		"sketch":
-			out.append_array(["pad", "pocket", "revolve", "sweep", "edit_sketch", "delete"])
+			out.append_array(["pad", "pocket", "hole", "revolve", "edit_sketch", "delete"] if (sketches[sel[0]["id"]] as SketchView).closed else ["hole", "edit_sketch", "delete"])
 		"face":
 			out.append_array(["new_sketch", "shell"])
 		"edge":
@@ -267,6 +272,11 @@ func next() -> void:
 
 func _take(h: Dictionary) -> void:
 	match want():
+		"points":
+			if (sketches[h["id"]] as SketchView).hole_points().is_empty():
+				ui.toast("This sketch has no points and no circles.", true)
+				return
+			data["sketch"] = h["id"]
 		"sketch", "sketch2", "path":
 			data[want()] = h["id"]
 		"line":
@@ -300,7 +310,11 @@ func _advance() -> void:
 		spoken = ""
 		_advance()
 	elif w == "pull":
+		if data.has("diameter"):
+			_size = float(ui.cad.exec({"cmd": "eval", "expr": data["diameter"]}).get("value", 5.0))
 		length = 10.0
+		side = 2 if tool == "hole" else 0
+		head = 0
 		_pull_from = null
 		_turn_to_side()
 	elif ASK.has(w):
@@ -333,6 +347,16 @@ func _finish() -> void:
 				d["through"] = true
 			if t == "pad":
 				d["op"] = "new" if bodies.is_empty() else "add"
+		"hole":
+			d["type"] = t
+			if one == 2:
+				d["through"] = true
+				d.erase("length")
+			if head > 0:   # The head sizes follow the diameter.
+				d["head_diameter"] = "(%s) * %s" % [d["diameter"], "1.8" if head == 1 else "2"]
+			if head == 1:
+				d["head_depth"] = "(%s)" % d["diameter"]
+			d["countersink"] = head == 2
 		"revolve", "sweep", "loft":
 			d["type"] = t
 			d["op"] = "new" if bodies.is_empty() else "add"
@@ -354,6 +378,9 @@ func _finish() -> void:
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
 
+func _option() -> String:
+	return SIDES[side] if tool != "hole" else "%s, %s" % ["Through all" if side == 2 else "Depth", HEADS[head]]
+
 func prompt() -> String:
 	if tool == "select":
 		if sel.is_empty():
@@ -361,7 +388,7 @@ func prompt() -> String:
 		return "%d selected. The hand panel shows the commands that fit." % sel.size()
 	var h: String = HOW.get(want(), "Type the value.")
 	if want() == "pull":
-		h += "  Thumbstick: %s." % SIDES[side]
+		h += "  Thumbstick: %s." % _option()
 	return "%s: %s" % [Actions.label(tool), h]
 
 # --- Each frame ---
@@ -421,9 +448,15 @@ func _flip(list: Array[Dictionary], h: Dictionary) -> void:
 func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 	var v: SketchView = sketches[int(data["sketch"])]
 	var c := v.bounds().get_center()
-	var n := v.transform.basis.z * (-1.0 if tool == "pocket" else 1.0)
+	var n := v.transform.basis.z * (-1.0 if tool in ["pocket", "hole"] else 1.0)
 	var t := U.ray_axis(o, d, v.transform * Vector3(c.x, c.y, 0), n)
 	var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
+	if main.step.x != 0:
+		side = 2 - side if tool == "hole" else posmod(side + main.step.x, 3 if tool == "pocket" else 2)
+		ui.tick(0.3)
+	if main.step.y != 0 and tool == "hole":
+		head = posmod(head - main.step.y, HEADS.size())
+		ui.tick(0.3)
 	if _pull_from == null:   # The length starts at 10 mm and follows the movement of the ray.
 		if ui.view.moving():
 			return
@@ -432,9 +465,6 @@ func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 	length = clampf(snappedf(t - _pull_from, s), -5000.0, 5000.0)
 	if length != was:
 		ui.tick(0.08)
-	if main.step.x != 0:
-		side = posmod(side + main.step.x, 3 if tool == "pocket" else 2)
-		ui.tick(0.3)
 	if main.trigger_down:
 		if absf(length) < 1e-6 and side != 2:
 			ui.toast("The length must be more than 0.", true)
@@ -454,7 +484,7 @@ func _turn_to_side() -> void:
 func _find(o: Vector3, d: Vector3) -> Variant:
 	var w := want()
 	match w:
-		"sketch", "sketch2", "path":
+		"sketch", "sketch2", "path", "points":
 			return _find_sketch(o, d, INF, w != "path")
 		"line":
 			return _find_line(o, d)
@@ -526,6 +556,27 @@ func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
 					out = {"kind": "edge", "body": id, "n": e, "p": c[1]}
 	return out
 
+## Edge of a solid below the pointer, for the sketch editor.
+func edge_at(main: Variant) -> Variant:
+	var inv: Transform3D = ui.model.global_transform.affine_inverse()
+	var o: Vector3 = inv * main.aim.origin
+	var d: Vector3 = (inv.basis * -main.aim.basis.z).normalized()
+	var hit := _find_body(o, d)
+	if hit.is_empty():
+		return _find_outer_edge(o, d)
+	var e := int(ui.cad.pick_edge(hit["body"], hit["p"], (hit["p"] as Vector3).distance_to(o) * 0.025))
+	return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]} if e > 0 else null
+
+## Sizes of the selected element.
+func facts() -> String:
+	if tool != "select" or sel.size() != 1 or sel[0]["kind"] == "sketch":
+		return ""
+	var s := sel[0]
+	if not s.has("facts"):
+		var r: Dictionary = ui.cad.exec({"cmd": s["kind"] + "_info", "body": s["body"], s["kind"]: s["n"]})
+		s["facts"] = "" if not r.get("ok", false) else "Length %s mm" % U.num(r["length"], 2) if s["kind"] == "edge" else "Area %s mm\u00b2" % U.num(r["area"], 1)
+	return s["facts"]
+
 func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 	var best := {}
 	for id: int in bodies:
@@ -560,6 +611,10 @@ func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool) -> Variant:
 		var on := area and v.closed and v.inside(q)
 		for g: int in (v.lines if not on else {}):
 			if v.lines[g].size() > 1 and U.poly_nearest(v.lines[g], q).distance_to(q) < t * 0.02:
+				on = true
+				break
+		for g: Dictionary in (v.points if not on else []):
+			if v.types[g["geo"]] == "point" and (g["p"] as Vector2).distance_to(q) < t * 0.03:
 				on = true
 				break
 		if on:
@@ -673,15 +728,23 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			r.path3(_lift(v, v.lines[hover["geo"]], 0.0), w * 3.0, Color.WHITE)
 	elif w_ == "pull":
 		var v: SketchView = sketches[act]
-		var n := -1.0 if tool == "pocket" else 1.0
-		var c := U.C_BAD if tool == "pocket" else U.C_ACCENT
+		var n := -1.0 if tool in ["pocket", "hole"] else 1.0
+		var c := U.C_BAD if tool in ["pocket", "hole"] else U.C_ACCENT
 		var lo := -length * 0.5 * n if side == 1 else 0.0
 		var hi := length * 0.5 * n if side == 1 else length * n
-		for g: int in v.lines:
-			if v.guides.has(g):
-				continue
-			var a := _lift(v, v.lines[g], lo)
-			var b := _lift(v, v.lines[g], hi)
+		var shapes: Array[PackedVector2Array] = []
+		if tool == "hole":
+			for q in v.hole_points():
+				shapes.append(U.arc_points(q, _size * 0.5, 0, TAU))
+				if head > 0:
+					shapes.append(U.arc_points(q, _size * (0.9 if head == 1 else 1.0), 0, TAU))
+		else:
+			for g: int in v.lines:
+				if not v.guides.has(g) and v.lines[g].size() > 1:
+					shapes.append(v.lines[g])
+		for l in shapes:
+			var a := _lift(v, l, lo)
+			var b := _lift(v, l, hi)
 			r.path3(b, w, c)
 			r.path3(a, w, c)
 			for i in range(1, a.size()):
@@ -692,7 +755,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var p1: Vector3 = v.transform * Vector3(m.x, m.y, length * n)
 		r.seg3(p0, p1, w * 1.2, Color.WHITE)
 		r.dot3(p1, w * 4.0, Color.WHITE)
-		info = "%s mm   %s" % [U.num(absf(length)), SIDES[side]]
+		info = _option() if side == 2 else "%s mm   %s" % [U.num(absf(length)), _option()]
 		at = p1
 	elif w_ == "at" and hover != null:
 		var p: Vector3 = hover["p"]

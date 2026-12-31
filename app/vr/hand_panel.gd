@@ -19,7 +19,7 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	for i in mini(fits.size(), 6):
 		items.append({"id": fits[i], "rect": Rect2(16 + i * 95, y, 91, 84), "text": Actions.label(fits[i]), "icon": Actions.LIST[fits[i]]["icon"], "size": 17, "bg": Color("20734a")})
 	if fits.is_empty():
-		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 22, "col": U.C_DIM})
+		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
 	for i in FIXED.size():
 		var id: String = FIXED[i]

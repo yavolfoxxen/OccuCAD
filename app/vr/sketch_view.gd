@@ -11,6 +11,7 @@ const DIMS := ["distance", "distance_x", "distance_y", "radius", "diameter", "an
 
 var lines := {}          # Geometry id -> PackedVector2Array
 var types := {}          # Geometry id -> type
+var fixed := {}          # Geometry id -> true for geometry that cannot move
 var guides := {}         # Geometry id -> true for construction geometry
 var points: Array[Dictionary] = []   # {geo, pos, p}
 var tags: Array[Dictionary] = []     # Constraint marks: {id, type, p, text}
@@ -58,6 +59,7 @@ func load_sketch(sk: Dictionary) -> void:
 	lines.clear()
 	types.clear()
 	guides.clear()
+	fixed.clear()
 	points.clear()
 	closed = sk.get("closed", false)
 	transform = frame(sk)
@@ -68,6 +70,8 @@ func load_sketch(sk: Dictionary) -> void:
 			l.append(U.v2(q))
 		lines[id] = l
 		types[id] = g["type"]
+		if not g.get("free", int(sk.get("dof", 1)) != 0):
+			fixed[id] = true
 		if g.get("construction", false):
 			guides[id] = true
 		for q: Dictionary in g.get("points", []):
@@ -85,6 +89,10 @@ func bounds() -> Rect2:
 	for id: int in lines:
 		for p: Vector2 in lines[id]:
 			r = Rect2(p, Vector2.ZERO) if first else r.expand(p)
+			first = false
+	for p in points:   # A sketch for holes can contain only points.
+		if types[p["geo"]] == "point":
+			r = Rect2(p["p"], Vector2.ZERO) if first else r.expand(p["p"])
 			first = false
 	return r
 
@@ -112,6 +120,14 @@ func radius_of(geo: int) -> float:
 	var l: PackedVector2Array = lines.get(geo, PackedVector2Array())
 	return (l[0] - c).length() if c != null and not l.is_empty() else 0.0
 
+## Positions of the holes: each point and each centre of a circle.
+func hole_points() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in points:
+		if types[p["geo"]] == "point" or (types[p["geo"]] == "circle" and not guides.has(p["geo"])):
+			out.append(p["p"])
+	return out
+
 ## True if the point is inside a closed profile.
 func inside(p: Vector2) -> bool:
 	var n := 0
@@ -129,21 +145,23 @@ func inside(p: Vector2) -> bool:
 ## w is the line width in millimetres on the plane.
 func rebuild(w: float, selected: Array, dimmed: bool = false, show_tags: bool = true) -> void:
 	var r := U.Ribbons.new()
-	var base := U.C_FULL if int(data.get("dof", 1)) == 0 else U.C_FREE
-	if dimmed:
-		base = Color(0.55, 0.62, 0.72, 0.8)
 	var sel := {}
 	for s: Dictionary in selected:
 		if s.has("geo"):
 			sel["%d:%d" % [s["geo"], s["pos"]]] = true
 	for id: int in lines:
 		var s := sel.has("%d:0" % id)
+		var base := Color(0.55, 0.62, 0.72, 0.8) if dimmed else U.C_FULL if fixed.has(id) else U.C_FREE
 		var c := U.C_ACCENT if s else (Color(base.r, base.g, base.b, 0.6) if guides.has(id) else base)
 		r.path(lines[id], w * (1.7 if s else 1.0), c, 0.0, guides.has(id))
 	if not dimmed:
 		for p in points:
 			var s := sel.has("%d:%d" % [p["geo"], p["pos"]])
 			r.dot(p["p"], w * (2.6 if s else 1.7), U.C_ACCENT if s else Color.WHITE)
+	else:
+		for p in points:
+			if types[p["geo"]] == "point":
+				r.dot(p["p"], w * 2.0, Color.WHITE)
 	_tags(r, w, selected, show_tags and not dimmed)
 	r.commit(_curves)
 
