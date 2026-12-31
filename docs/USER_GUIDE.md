@@ -37,7 +37,7 @@ To see the function of each button at this time, look at a controller. The texts
 
 The app can guide you through this procedure. Push the menu button, then push "Lesson: make your first part". A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
 
-To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
+To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. This includes a part that has only a scan. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
 
 This procedure makes a plate with a hole.
 
