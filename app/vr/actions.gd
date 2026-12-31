@@ -11,6 +11,7 @@ const LIST := {
 	"arc_center": {"label": "Centre arc", "icon": [["a", 4,6,3.4, 180,360], ["d", 4,6], ["d", 0.6,6]]},
 	"circle": {"label": "Centre circle", "icon": [["c", 4,4,3.3], ["d", 4,4]]},
 	"circle3": {"label": "3-point circle", "icon": [["c", 4,4,3.3], ["d", 1.2,2.3], ["d", 6.8,2.3], ["d", 4,7.3]]},
+	"ellipse": {"label": "Ellipse", "icon": [["l", 0.6,4, 1,3, 2.2,2.1, 4,1.8, 5.8,2.1, 7,3, 7.4,4, 7,5, 5.8,5.9, 4,6.2, 2.2,5.9, 1,5, 0.6,4], ["d", 4,4], ["d", 7.4,4]]},
 	"rect": {"label": "Corner box", "icon": [["l", 1,1.5, 7,1.5, 7,6.5, 1,6.5, 1,1.5], ["d", 1,6.5], ["d", 7,1.5]]},
 	"rect_center": {"label": "Centre box", "icon": [["l", 1,1.5, 7,1.5, 7,6.5, 1,6.5, 1,1.5], ["d", 4,4]]},
 	"polygon": {"label": "Polygon", "icon": [["l", 4,0.7, 7,2.4, 7,5.7, 4,7.3, 1,5.7, 1,2.4, 4,0.7]]},
@@ -89,7 +90,7 @@ const LIST := {
 ## A wheel is an Array. An item is a command, or [label, icon command, sub-wheel]. The first item is at the top.
 const WHEEL_SKETCH := [
 	"line",
-	["Circle", "circle", ["circle", "circle3"]],
+	["Circle", "circle", ["circle", "ellipse", "circle3", "arc_center"]],
 	["Constrain", "perpendicular", ["dimension", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal",
 		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock", "distance_x", "distance_y", "select_all"]]]],
 	"dimension",
@@ -119,7 +120,7 @@ static func item_icon(it: Variant) -> Array:
 	return LIST[it if it is String else it[1]]["icon"]
 
 ## More words that a user can say. The labels of the commands are also in the list.
-const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "centre rectangle": "rect_center",
+const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "oval": "ellipse", "centre rectangle": "rect_center",
 	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident", "close the gaps": "connect_ends", "join ends": "connect_ends",
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",

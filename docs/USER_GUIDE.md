@@ -61,7 +61,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Item | Tools |
 |---|---|
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
-| Circle | Centre circle, 3-point circle |
+| Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
 | Curve | 3-point arc, Spline, Centre arc, Point |
 | Dimension | Length, distance, diameter, radius or angle |
@@ -129,7 +129,7 @@ To type the size, push the thumbstick in. The table of a feature in the history 
 
 ## Size after a shape
 
-After a line, a circle, an arc or a box, a number pad opens at the side. It shows the size of the shape.
+After a line, a circle, an ellipse, an arc or a box, a number pad opens at the side. It shows the size of the shape.
 
 - To set the size, type it and push OK. As an alternative, hold the trigger of the second hand and say "size twenty".
 - To ignore the pad, continue to draw. The pad closes.

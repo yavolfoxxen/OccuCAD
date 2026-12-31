@@ -10,6 +10,7 @@ The newest version is first. No version has had a test in a headset.
 - Voice: a box, a slot and a cylinder can have two sizes in one command, such as "box forty by twenty". Offset and Round corner use a spoken size. A message tells you if a tool cannot use it.
 - Correction: Pad, Pocket, Revolve, Sweep and Loft accept only a closed sketch for the shape. A message tells the reason. The path of a sweep can be open.
 - Sketch: a red ring shows each open end. "Connect ends" on the hand panel connects the ends that are almost at the same position. A message gives the number of open ends when you complete the sketch.
+- Sketch: Ellipse. It is on the wheel in "Circle", and you can say "ellipse" or "oval". You can type its two radii. The 3-point circle keeps its direction on the wheel.
 - Correction: Trim does not give a script error when it removes a full line.
 
 ## 0.3.1 (2026-12-31)

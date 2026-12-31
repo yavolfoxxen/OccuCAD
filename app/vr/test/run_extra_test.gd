@@ -259,10 +259,12 @@ func t_fits() -> void:
 		cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[-40, y], [0, y + 5]]})
 	for x: int in [20, 50]:
 		cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[x, 0], [x + 8, 0]]})
+	for y: int in [-30, -60]:
+		cad.exec({"cmd": "sketch.add", "kind": "ellipse", "points": [[-30, y], [-10, y], [-30, y + 10]]})
 	frames(2)
-	var of := {"L": [], "C": [], "P": []}
+	var of := {"L": [], "C": [], "P": [], "E": []}
 	for g: Dictionary in geos():
-		of["L" if g["type"] == "line" else "C"].append({"geo": g["id"], "pos": 0})
+		of["L" if g["type"] == "line" else "E" if g["type"] == "ellipse" else "C"].append({"geo": g["id"], "pos": 0})
 		if g["type"] == "line":
 			of["P"].append({"geo": g["id"], "pos": 1})
 	for t: String in ui.sketch.FITS:
@@ -271,7 +273,7 @@ func t_fits() -> void:
 		for f: String in ui.sketch.FITS[t]:
 			if f.contains("S"):   # The mock test has no spline.
 				continue
-			var n := {"L": 0, "C": 0, "P": 0}
+			var n := {"L": 0, "C": 0, "P": 0, "E": 0}
 			ui.sketch.selection.clear()
 			for c in f:
 				ui.sketch.selection.append(of[c][n[c]])

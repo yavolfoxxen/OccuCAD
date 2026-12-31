@@ -171,7 +171,7 @@ func t_wheel() -> void:
 	for w: Array in [Actions.WHEEL_SKETCH, Actions.WHEEL_PART]:
 		_walk(w)
 	open_sketch()
-	flick([[1, 8], [1, 2]])
+	flick([[1, 8], [2, 4]])
 	check(ui.sketch.tool == "circle3", "flick to the 3-point circle, got " + ui.sketch.tool)
 	flick([[3, 8]])
 	check(ui.sketch.tool == "dimension", "flick to dimension")
@@ -270,13 +270,13 @@ func t_snap() -> void:
 
 func t_shapes() -> void:
 	open_sketch()
-	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 1], ["point", 1, 1]]:
+	for s: Array in [["rect", 2, 4], ["rect_center", 2, 4], ["circle3", 3, 1], ["ellipse", 3, 1], ["arc3", 3, 1], ["arc_center", 3, 1], ["polygon", 2, 6], ["slot", 3, 1], ["point", 1, 1]]:
 		var n := geos().size()
 		ui.sketch.action(s[0])
 		var p := [Vector2(-40, -30), Vector2(10, -20), Vector2(-20, 25)]
 		for i: int in s[1]:
 			aim2(p[i])
-			if s[0] in ["arc3", "slot"] and i == 2:
+			if s[0] in ["arc3", "slot", "ellipse"] and i == 2:
 				await shot(s[0])
 			pull()
 		check(geos().size() == n + s[2], "%s makes %d elements, got %d" % [s[0], s[2], geos().size() - n])
@@ -297,6 +297,22 @@ func t_shapes() -> void:
 	ui.sketch.action("circle")
 	stick(Vector2(1, 0))
 	check(ui.sketch.tool == "circle3", "thumbstick changes the type of circle")
+	stick(Vector2(1, 0))
+	check(ui.sketch.tool == "ellipse", "thumbstick changes to the ellipse")
+	for p: Vector2 in [Vector2(-50, -60), Vector2(-20, -60), Vector2(-45, -45)]:
+		click2(p)
+	check(ui.keypad.visible, "the pad at the side shows the first radius")
+	type("25")
+	check(last("sketch.constrain")["type"] == "distance" and last("sketch.constrain")["a"]["pos"] == 3 and last("sketch.constrain")["b"]["pos"] == 1, "the first radius: %s" % last("sketch.constrain"))
+	type("12")
+	check(last("sketch.constrain")["b"]["pos"] == 2 and last("sketch.constrain")["expr"] == "12", "the second radius: %s" % last("sketch.constrain"))
+	var el: int = geos()[-1]["id"]
+	var ends: int = ui.sketch.view.open_ends().size()
+	check(not ui.sketch.view.open_ends().any(func(e: Dictionary) -> bool: return e["geo"] == el), "an ellipse has no open ends: %d" % ends)
+	ui.sketch.set_tool("select")
+	ui.sketch.selection.assign([{"geo": el, "pos": 0}])
+	check("dimension" in ui.sketch.suggestions(), "the hand panel shows Dimension for an ellipse")
+	ui.sketch.selection.clear()
 	await shot("shapes")
 
 func t_constraints() -> void:
