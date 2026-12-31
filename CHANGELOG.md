@@ -17,6 +17,7 @@ The newest version is first. No version has had a test in a headset.
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
 - Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
+- Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
 
 ## 0.4.0 (2026-12-31)
 
