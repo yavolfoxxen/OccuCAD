@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- New in the core: "Point pattern" makes one copy of a feature at each point of a sketch (`point_pattern`, #243). The interface for it comes later. An older app cannot open a part that has it.
 - Correction: a hole through a solid that is not correct could use all the memory and stop the app. Now it is quick (#249).
 - A pattern of many copies that touch each other uses less than half of the memory.
 - Correction: rarely, a fillet stopped the app. Now it gives an error.

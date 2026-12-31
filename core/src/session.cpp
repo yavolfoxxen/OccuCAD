@@ -109,7 +109,9 @@ TopoDS_Shape profileOf(const json& p, const Sketch& s, const gp_Ax3& a, const st
     if (!p.contains("areas")) return sketchFace(s, a);
     auto v = areasOf(p); TopoDS_Shape f = sketchFace(s, a, v); if (now) (*now)["areas"] = areasJson(v); return f;
 }
-const std::set<std::string> kPattern = {"mirror", "polar", "linear", "path_pattern"};
+// The points that a hole or a pattern uses: points, model points and the centers of circles, but not guide points.
+static bool givesPoint(const Geometry& g) { return (g.type == Geo::Point && (!g.construction || g.extBody)) || (g.type == Geo::Circle && !g.construction); }
+const std::set<std::string> kPattern = {"mirror", "polar", "linear", "path_pattern", "point_pattern"};
 const std::set<std::string> kAreas = {"pad", "pocket", "revolve", "groove", "helix", "sweep"};
 // The fields that contain the id of an earlier feature
 const char* const kUses[] = {
@@ -143,7 +145,7 @@ const std::map<std::string, std::vector<const char*>> kExprs = {
     {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"split", {"distance"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
 const std::map<std::string, std::string> kNames = {{"rib", "Rib"}, {"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"}, {"import", "Import"},
-    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"remove_faces", "Remove faces"}, {"move_faces", "Move faces"}, {"helix", "Helix"}, {"thread", "Thread"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"transform", "Move"}, {"copy", "Copy"}, {"place", "Place"}, {"split", "Split"}, {"sketch", "Sketch"}};
+    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"remove_faces", "Remove faces"}, {"move_faces", "Move faces"}, {"helix", "Helix"}, {"thread", "Thread"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"point_pattern", "Point pattern"}, {"transform", "Move"}, {"copy", "Copy"}, {"place", "Place"}, {"split", "Split"}, {"sketch", "Sketch"}};
 // Calls f for each expression of a feature. The three numbers of "at" can also be expressions.
 template<class P, class F> void eachExpr(const std::string& type, P& p, F f) {
     if (auto it = kExprs.find(type); it != kExprs.end()) for (auto* k : it->second) if (p.contains(k)) f(p[k], std::string(k));
@@ -265,7 +267,7 @@ static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.isSection()) return 6;
     for (auto& f : d.features) if (f.sketch && (f.p.contains("home") || f.p.contains("follows"))) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.reference) return 6;
-    for (auto& f : d.features) if (f.type == "remove_faces" || f.type == "move_faces" || f.type == "place" || f.type == "split" || text(f.p, "fit") == "insert") return 6;
+    for (auto& f : d.features) if (f.type == "point_pattern" || f.type == "remove_faces" || f.type == "move_faces" || f.type == "place" || f.type == "split" || text(f.p, "fit") == "insert") return 6;
     for (auto& f : d.features) if (f.type == "rib" || f.p.contains("thin")) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.ring) return 6;
     for (auto& f : d.features) for (auto* k : {"length2", "through2", "to_sig2", "gap", "gap2", "angle2", "nut"}) if (f.p.contains(k)) return 6;
@@ -578,7 +580,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         moveBody(b, t);
         return;
     }
-    if (f.type == "mirror" || f.type == "polar" || f.type == "linear" || f.type == "path_pattern") {
+    if (kPattern.count(f.type)) {
         std::vector<Tool> tools; std::vector<int> src = p.contains("sources") ? ints(p, "sources") : std::vector<int>{};
         if (int i = num(p, "source")) src.push_back(i);
         for (int i : src) if (!s.tools.count(i)) bad("Select a feature that adds or cuts material");
@@ -597,6 +599,14 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
                 const FaceInfo q = faceInfo(s.bodies.at(b), i); if (!q.planar) bad("Select a flat face"); a = gp_Ax2(gp_Pnt(q.origin.x, q.origin.y, q.origin.z), gp_Dir(q.normal.x, q.normal.y, q.normal.z));
             }
             gp_Trsf t; t.SetMirror(a); ts.push_back(t);
+        } else if (f.type == "point_pattern") {   // One copy at each point. The first shape is at the point "base".
+            const Sketch& k = sk("sketch"); const gp_Ax3& a = plane("sketch"); auto* from = k.geo(num(p, "base")); if (!from || !givesPoint(*from)) bad("The point of the first shape is lost");
+            std::vector<V2> at{from->at(Center)};
+            for (auto& g : k.geos) if (givesPoint(g)) {
+                const V2 q = g.at(Center); if (std::any_of(at.begin(), at.end(), [&](V2 o) { return std::hypot(o.x - q.x, o.y - q.y) < 1e-6; })) continue;   // For example a point at the center of a circle
+                at.push_back(q); gp_Trsf t; t.SetTranslation(gp_Vec(a.XDirection()) * (q.x - at[0].x) + gp_Vec(a.YDirection()) * (q.y - at[0].y)); ts.push_back(t);
+            }
+            if (ts.empty()) bad("The sketch must have two points or more"); if (ts.size() >= 500) bad("The sketch must have 500 points or less");
         } else {
             std::string ax = text(p, "axis", f.type == "polar" ? "Z" : "X");
             gp_Ax1 line(gp_Pnt(0, 0, 0), ax == "Y" ? gp_Dir(0, 1, 0) : ax == "Z" ? gp_Dir(0, 0, 1) : gp_Dir(1, 0, 0));
@@ -695,7 +705,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         }
     } else if (f.type == "hole") {   // One hole at each point of the sketch. Circles give their center.
         const Sketch& k = sk("sketch"); std::vector<V2> at;
-        for (auto& g : k.geos) if ((g.type == Geo::Point && (!g.construction || g.extBody)) || (g.type == Geo::Circle && !g.construction)) at.push_back(g.at(Center));
+        for (auto& g : k.geos) if (givesPoint(g)) at.push_back(g.at(Center));
         const gp_Ax3& a = plane("sketch"); const bool through = flag(p, "through"); const double L = through ? across(a.Location()) : p.contains("length") ? value(p, "length", vars) : insertDepth(p);
         HoleSize h = p.contains("screw") ? screwHole(p) : HoleSize{value(p, "diameter", vars), p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, p.contains("head_depth") ? value(p, "head_depth", vars) : 0, flag(p, "countersink")};
         if (p.contains("insert_diameter")) h.d = value(p, "insert_diameter", vars);
@@ -1236,7 +1246,7 @@ json Session::faceHandle(int body, int face) {
     auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& s) { return s.first == id; }); static const std::map<int, TopoDS_Shape> none;
     const auto& before = step == r->steps.begin() ? none : std::prev(step)->second; const Moves moves = step == r->steps.begin() ? Moves() : r->moves[size_t(step - r->steps.begin()) - 1];
     if (step != r->steps.end()) body = partAt(*r, size_t(step - r->steps.begin()), body);
-    if (const int here = findFace(step->second.at(body), now); here && kExprs.count(f->type) && f->type != "mirror" && f->type != "polar" && f->type != "linear" && f->type != "path_pattern" && f->type != "thread" && f->type != "helix") {
+    if (const int here = findFace(step->second.at(body), now); here && kExprs.count(f->type) && f->type != "mirror" && f->type != "polar" && f->type != "linear" && f->type != "path_pattern" && f->type != "point_pattern" && f->type != "thread" && f->type != "helix") {
         const EdgeSig old = faceSig(step->second.at(body), here);
         for (const char* k : kExprs.at(f->type)) if (f->p.contains(k) && std::string(k) != "angle" && std::string(k) != "angle2" && std::string(k) != "nut_angle" && !(std::string(k) == "length" && flag(f->p, "through"))) try {
             const double x = value(f->p, k, v), d = std::max(0.01, std::fabs(x) * 1e-3); Feature g = *f; char b[40]; std::snprintf(b, sizeof b, "%.12g", x + d); g.p[k] = b;
@@ -1965,6 +1975,11 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "polar") want({"count"});
     if (f.type == "linear") want({"count", "step"});
     if (f.type == "path_pattern") want({"path", "count"});
+    if (f.type == "point_pattern") {
+        want({"sketch"}); const Sketch& k = *before(num(f.p, "sketch"))->sketch;
+        if (!num(f.p, "base")) bad("The sketch must have two points or more");
+        if (auto* g = k.geo(num(f.p, "base")); !g || !givesPoint(*g)) bad("Select a point or a circle of the sketch");
+    }
     if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole" && f.type != "helix") for (auto* k : it->second) want({k});
 }
 // The fields that a command cannot write directly. One name on each line prevents git conflicts.
@@ -2029,6 +2044,10 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (f.type == "thread" && f.p.contains("length") && text(f.p, "length").empty()) f.p.erase("length");   // No length: the full face
         if (f.type == "helix" && c.contains("turns") != c.contains("height")) f.p.erase(c.contains("turns") ? "height" : "turns");
         if (f.type == "path_pattern" && f.p.contains("step") && text(f.p, "step").empty()) f.p.erase("step");   // No step: the copies divide the full path.
+        if (f.type == "point_pattern") {   // Without "base", the first shape is at the first point. The core keeps the id, so a new point does not change this.
+            if (c.contains("sketch") && !c.contains("base")) f.p.erase("base"); auto* q = doc_.find(num(f.p, "sketch"));
+            if (!num(f.p, "base") && q && q->sketch) for (auto& g : q->sketch->geos) if (givesPoint(g)) { f.p["base"] = g.id; break; }
+        }
         if (f.type == "hole" && c.contains("screw")) {   // The screw gives the sizes, or the sizes replace the screw.
             if (text(c, "screw").empty()) for (auto* k : {"screw", "fit", "head", "insert", "insert_diameter"}) f.p.erase(k);
             else for (auto* k : {"diameter", "head_diameter", "head_depth", "countersink"}) f.p.erase(k);

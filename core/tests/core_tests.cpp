@@ -544,6 +544,37 @@ static void drafts() {   // Tilted faces
         ok(z, {{"cmd", "feature.add"}, {"type", "draft"}, {"body", c}, {"faces", {side}}, {"angle", "5"}}); noErrors(z); NEAR(vol(z), PI * 10 * (100 + (10 - t) * (10 - t) + 10 * (10 - t)) / 3, 1e-2);
     }
 }
+static void pointPattern() {   // One copy at each point of a sketch (#243)
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    auto inside = [](Session& s, double x, double y, double z) { auto r = s.wait(); for (auto& [i, b] : r->bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) { BRepClass3d_SolidClassifier c(e.Current(), gp_Pnt(x, y, z), 1e-6); if (c.State() == TopAbs_IN) return true; } return false; };
+    Session s; int p = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "100"}, {"y", "60"}, {"z", "5"}, {"at", {50, 30, 0}}})["feature"];
+    int boss = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "10"}, {"at", {10, 10, 5}}, {"op", "add"}, {"body", p}})["feature"];
+    int pin = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "1"}, {"height", "15"}, {"at", {10, 10, 0}}, {"op", "cut"}, {"body", p}})["feature"];
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; json ids = json::array();
+    auto point = [&](double x, double y) { json q = ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{x, y}}}})["ids"]; ids.push_back(q[0]); };
+    point(30, 40); point(10, 10); ids.push_back(ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{70, 20}}}, {"radius", "3"}})["ids"][0]);
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{90, 50}}}, {"construction", true}}); ok(s, {{"cmd", "sketch.close"}});
+    const double one = PI * 16 * 10 - PI * 15;   // A boss with a hole through the boss and the plate
+    json c = {{"cmd", "feature.add"}, {"type", "point_pattern"}, {"sources", {boss, pin}}, {"sketch", k}};
+    json b = c; b["base"] = 999; CHECK(s.exec(b)["error"] == "Select a point or a circle of the sketch"); b = c; b.erase("sketch"); CHECK(!s.exec(b)["ok"].get<bool>());
+    b = c; b["base"] = ids[1]; int f = ok(s, b)["feature"]; noErrors(s); NEAR(vol(s), 30000 + 3 * one, 1e-2); CHECK(s.state()["features"].back()["name"] == "Point pattern 1");
+    for (auto [x, y] : {std::pair{10., 10.}, {30., 40.}, {70., 20.}}) CHECK(inside(s, x + 3, y, 12) && !inside(s, x, y, 3) && !inside(s, x, y, 12)); CHECK(!inside(s, 90, 50, 8));   // A guide point gives no copy
+    // More points give more copies. The base stays. A point at the center of the circle does not count two times.
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); point(50, 50); point(70, 20); ok(s, {{"cmd", "sketch.close"}}); noErrors(s); NEAR(vol(s), 30000 + 4 * one, 1e-2);
+    ok(s, {{"cmd", "save"}, {"path", "points.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "points.vrcad"}}); noErrors(z); NEAR(vol(z), 30000 + 4 * one, 1e-2); std::ifstream in("points.vrcad"); CHECK(json::parse(in)["version"] == 6); }
+    CHECK(!s.exec({{"cmd", "feature.delete"}, {"feature", k}})["ok"].get<bool>());   // The pattern uses the sketch.
+    // A new solid
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"op", "new"}}); noErrors(s); CHECK(s.wait()->bodies.size() == 2); NEAR(vol(s), 3 * PI * 15 * 10, 1e-2); ok(s, {{"cmd", "undo"}});
+    // Without the base, there is an error, and not a different position. A different base corrects it.
+    ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.delete"}, {"ids", {ids[1]}}}); ok(s, {{"cmd", "sketch.close"}}); CHECK(error(s, f) == "The point of the first shape is lost");
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"base", ids[0]}}); noErrors(s); CHECK(inside(s, 13, 10, 12) && inside(s, 33, 20, 12) && inside(s, 53, -10, 12) && !inside(s, 33, 40, 12));
+    {   // On an inclined plane, and one point only. The default base is the first point.
+        Session t; int q = ok(t, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "2"}, {"y", "2"}, {"z", "2"}, {"at", {0, 0, 0}}})["feature"]; int m = ok(t, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"];
+        ok(t, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 0}}}}); ok(t, {{"cmd", "sketch.close"}}); int g = ok(t, {{"cmd", "feature.add"}, {"type", "point_pattern"}, {"source", q}, {"sketch", m}})["feature"]; CHECK(error(t, g) == "The sketch must have two points or more");
+        ok(t, {{"cmd", "sketch.open"}, {"sketch", m}}); ok(t, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 20}}}}); ok(t, {{"cmd", "sketch.close"}}); noErrors(t); NEAR(vol(t), 16, 1e-6); CHECK(inside(t, 0, 0, 21));
+        ok(t, {{"cmd", "feature.edit"}, {"feature", g}, {"source", 0}}); noErrors(t); NEAR(vol(t), 16, 1e-6);   // The full solid
+    }
+}
 // Many tools that touch each other: the core joins them in groups (#249).
 static void manyTools() {
     TopoDS_Compound row, holes; BRep_Builder b; b.MakeCompound(row); b.MakeCompound(holes);
@@ -2664,6 +2695,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"drafts", drafts},
         {"direct edits", directEdits},
         {"many tools", manyTools},
+        {"point pattern", pointPattern},
         {"internal line", internalLine},
         {"helixes", helixes},
         {"pulls", pulls},
