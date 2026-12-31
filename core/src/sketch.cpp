@@ -432,7 +432,82 @@ SolveResult Sketch::solveOnce(const std::map<std::string, double>& vars, const R
     for (auto& k : cons) { size_t n = group[root(index(k))]; k.value = parts[n].cons[c[n]++].value; }
     return all;
 }
+// The examination of a group needs a time in proportion to the third power of the number of its values. In a usual sketch, most
+// constraints only tell that two values are equal: connected points, horizontal and vertical lines, equal circles. If two such
+// values are equal at the start, they become one unknown, and the constraint is not necessary. This does not change the rank.
+struct Sketch::Shared {
+    std::vector<size_t> up;                  // One item for each value. The item of the first value of a set points to itself.
+    std::map<int, size_t> first;             // The first value of each geometry, in the sequence of solveGroup()
+    std::set<std::pair<int, int>> done;      // Constraint and direction (0: x or radius, 1: y) that are not necessary now
+    bool loop = false;                       // A constraint has no effect. Then the full examination must tell which one.
+    size_t root(size_t i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
+    explicit Shared(const Sketch& s) {
+        std::vector<double> v;
+        auto two = [&](V2 p) { v.push_back(p.x); v.push_back(p.y); };
+        for (auto& g : s.geos) {
+            first[g.id] = v.size();
+            switch (g.type) {
+                case Geo::Point: v.insert(v.end(), g.v, g.v + 2); break;
+                case Geo::Line: v.insert(v.end(), g.v, g.v + 4); break;
+                case Geo::Circle: v.insert(v.end(), g.v, g.v + 3); break;
+                case Geo::Arc: v.insert(v.end(), g.v, g.v + 5); two(g.at(Start)); two(g.at(End)); break;
+                case Geo::Ellipse: for (int e : {Center, Start, End}) two(g.at(e)); break;
+                case Geo::Spline: for (V2 q : g.pts) two(q); break;
+            }
+        }
+        up.resize(v.size()); std::iota(up.begin(), up.end(), size_t(0));
+        constexpr size_t kNone = size_t(-1);
+        auto point = [&](Ref r) -> size_t {   // The x value of a point
+            const Geometry* g = r.geo > 0 ? s.geo(r.geo) : nullptr; if (!g) return kNone;
+            const size_t a = first[r.geo];
+            switch (g->type) {
+                case Geo::Point: return a;
+                case Geo::Line: return r.pos == Start ? a : r.pos == End ? a + 2 : kNone;
+                case Geo::Circle: return r.pos == Center ? a : kNone;
+                case Geo::Arc: return r.pos == Center ? a : r.pos == Start ? a + 5 : r.pos == End ? a + 7 : kNone;
+                case Geo::Ellipse: return r.pos == Center ? a : r.pos == Start ? a + 2 : r.pos == End ? a + 4 : kNone;
+                case Geo::Spline: {
+                    if (r.pos == Edge || r.pos == Center) return kNone;
+                    const size_t i = r.pos >= Knot ? size_t(r.pos - Knot) : r.pos == End ? g->pts.size() - 1 : 0;
+                    return i < g->pts.size() ? a + 2 * i : kNone;
+                }
+            }
+            return kNone;
+        };
+        auto radius = [&](Ref r) { const Geometry* g = r.geo > 0 && r.pos == Edge ? s.geo(r.geo) : nullptr; return g && (g->type == Geo::Circle || g->type == Geo::Arc) ? first[r.geo] + 2 : kNone; };
+        auto join = [&](const Constraint& k, int dir, size_t a, size_t b) {
+            if (a == kNone || b == kNone || std::fabs(v[a] - v[b]) > 1e-7) return;
+            a = root(a); b = root(b); if (a == b) { loop = true; return; }
+            up[std::max(a, b)] = std::min(a, b); done.insert({k.id, dir});
+        };
+        for (auto& k : s.cons) switch (k.type) {
+            case Con::Tangent: if (k.a.pos == Edge || k.b.pos == Edge) break; [[fallthrough]];
+            case Con::Coincident: if (const size_t a = point(k.a), b = point(k.b); a != kNone && b != kNone) { join(k, 0, a, b); join(k, 1, a + 1, b + 1); } break;
+            case Con::Horizontal: case Con::Vertical: {
+                const Geometry* g = k.a.pos == Edge ? s.geo(k.a.geo) : nullptr; const bool line = g && g->type == Geo::Line;
+                const size_t a = line ? point({k.a.geo, Start}) : point(k.a), b = line ? point({k.a.geo, End}) : point(k.b), y = k.type == Con::Horizontal;
+                if (a != kNone && b != kNone) join(k, (int)y, a + y, b + y);
+                break;
+            }
+            case Con::Equal: join(k, 0, radius(k.a), radius(k.b)); break;
+            default: break;
+        }
+    }
+};
 SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed) {
+    constexpr size_t kLarge = 80;   // For a small group, the full examination is quick.
+    if (shareValues) {
+        Shared s(*this);
+        if (s.up.size() >= kLarge && !s.done.empty() && !s.loop) {
+            const auto start = geos;
+            SolveResult r = solveValues(vars, drag, target, fixed, &s);
+            if (r.ok) return r;
+            geos = start;   // The full examination finds the constraints for the message.
+        }
+    }
+    return solveValues(vars, drag, target, fixed, nullptr);
+}
+SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed, Shared* shared) {
     SolveResult res;
     // The solver sorts its data by address. One block of memory gives the same sequence each time, and thus the same result.
     size_t most = 64 + 12 * cons.size(); for (auto& g : geos) most += 24 + 2 * g.pts.size();
@@ -440,7 +515,13 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
     std::deque<double> pool;  // More space. A deque keeps the addresses of its items.
     std::vector<double*> unknown;
     auto fixedP = [&](double v) { if (block.size() < block.capacity()) { block.push_back(v); return &block.back(); } pool.push_back(v); return &pool.back(); };
-    auto freeP = [&](double v) { double* p = fixedP(v); unknown.push_back(p); return p; };
+    std::vector<double*> values; if (shared) values.resize(shared->up.size(), nullptr);
+    size_t next = 0;   // The values of the geometry come first, in the sequence of Shared.
+    auto freeP = [&](double v) {
+        const size_t i = next++, a = shared && i < values.size() ? shared->root(i) : i;
+        if (a < i) return values[a];   // The first value of a set always comes before the others.
+        double* p = fixedP(v); unknown.push_back(p); if (shared && i < values.size()) values[i] = p; return p;
+    };
     struct Slot { Geo type; std::vector<GCS::Point> k; GCS::Line e[2]; bool turns[2]; GCS::Point p; GCS::Line l; GCS::Circle c; GCS::Arc a; };
     std::map<int, Slot> slot;
     {
@@ -543,6 +624,11 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
         return circ(r);
     };
     auto oval = [&](Ref r) -> std::vector<GCS::Point>* { auto it = slot.find(r.geo); return it != slot.end() && it->second.type == Geo::Ellipse && r.pos == Edge ? &it->second.k : nullptr; };
+    auto one = [&](const Constraint& k, int dir) { return shared && shared->done.count({k.id, dir}) > 0; };   // The two values are one unknown.
+    auto coincide = [&](const Constraint& k, GCS::Point& p, GCS::Point& q, int tag) {
+        if (!one(k, 0)) sys.addConstraintEqual(p.x, q.x, tag);
+        if (!one(k, 1)) sys.addConstraintEqual(p.y, q.y, tag);
+    };
     auto equation = [&](std::vector<GCS::Point> p, const std::vector<GCS::Point>& e, int tag, Equation::F f) {
         p.insert(p.end(), e.begin(), e.end()); auto* c = new Equation(p, std::move(f)); c->setTag(tag); sys.addConstraint(c);
     };
@@ -570,7 +656,7 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
         GCS::Circle *ca = k.a.pos == Edge ? circ(k.a) : nullptr, *cb = k.b.pos == Edge ? circ(k.b) : nullptr;
         bool ok = true;
         switch (k.type) {
-            case Con::Coincident: if ((ok = pa && pb)) sys.addConstraintP2PCoincident(*pa, *pb, tag); break;
+            case Con::Coincident: if ((ok = pa && pb)) coincide(k, *pa, *pb, tag); break;
             case Con::PointOnObject:
                 if (pa && lb) sys.addConstraintPointOnLine(*pa, *lb, tag);
                 else if (pa && cb) sys.addConstraintPointOnCircle(*pa, *cb, tag);
@@ -580,8 +666,10 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
                 } else if (auto* o = oval(k.b); pa && o && k.a.geo != k.b.geo) onOval(pa, o, tag);
                 else ok = false; break;
             case Con::Horizontal:
+                if (one(k, 1)) break;
                 if (la) sys.addConstraintHorizontal(*la, tag); else if (pa && pb) sys.addConstraintHorizontal(*pa, *pb, tag); else ok = false; break;
             case Con::Vertical:
+                if (one(k, 0)) break;
                 if (la) sys.addConstraintVertical(*la, tag); else if (pa && pb) sys.addConstraintVertical(*pa, *pb, tag); else ok = false; break;
             case Con::Parallel: if ((ok = la && lb)) sys.addConstraintParallel(*la, *lb, tag); break;
             case Con::Perpendicular: if ((ok = la && lb)) sys.addConstraintPerpendicular(*la, *lb, tag); break;
@@ -593,7 +681,7 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
                     smooth(k.a, k.b);
                     double e = std::remainder(sys.calculateAngleViaPoint(*u, *w, *pa), 2 * kPi);
                     *d = std::fabs(e) > kPi / 2 ? kPi : 0;
-                    sys.addConstraintP2PCoincident(*pa, *pb, tag);
+                    coincide(k, *pa, *pb, tag);
                     sys.addConstraintAngleViaPoint(*u, *w, *pa, d, tag);
                 } else if (pa && (lb || cb) && k.a.pos != Edge && curve(k.a)) {
                     // The end point of curve a touches curve b.
@@ -620,6 +708,7 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
                 else if (ca && cb) sys.addConstraintTangent(*ca, *cb, tag);
                 else ok = false; break;
             case Con::Equal:
+                if (one(k, 0)) break;
                 if (la && lb) sys.addConstraintEqualLength(*la, *lb, tag); else if (ca && cb) sys.addConstraintEqual(ca->rad, cb->rad, tag);
                 else {   // Two ellipses. With position End, only the second axis is equal.
                     auto *o = oval({k.a.geo, Edge}), *q = oval({k.b.geo, Edge});
@@ -697,6 +786,10 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
     res.dof = sys.dofsNumber();
     sys.getConflicting(res.conflicting);
     sys.getRedundant(res.redundant);
+    if (shared) {   // With shared values, the solver can also find that only a part of a constraint is redundant.
+        GCS::VEC_I part; sys.getPartiallyRedundant(part);
+        if (!part.empty() || !res.redundant.empty() || !res.conflicting.empty()) { shared->loop = true; res.error = "Use the full examination"; return res; }
+    }
     {   // The solver gives the parameters that it cannot fix. They tell which geometry can move.
         GCS::VEC_pD open; sys.getDependentParams(open);
         std::set<double*> o(open.begin(), open.end());

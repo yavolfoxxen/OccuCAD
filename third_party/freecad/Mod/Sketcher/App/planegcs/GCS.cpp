@@ -1915,19 +1915,21 @@ SolveStatus System::solve(Algorithm alg, bool isRedundantsolving)
     // return success by default in order to permit coincidence constraints to be applied
     // even if no other system has to be solved
     auto status = SolveStatus::Success;
+    // Changed for OccuCAD (2026-12-31): keep the worst status of all subsystems. Before, the last
+    // subsystem replaced the status, thus a failure of a different subsystem was not reported.
     for (size_t cid = 0; cid < subSystems.size(); cid++) {
         if ((subSystems[cid] || subSystemsAux[cid]) && !referenceRestored) {
             restoreReference();
             referenceRestored = true;
         }
         if (subSystems[cid] && subSystemsAux[cid]) {
-            status = solve(subSystems[cid], subSystemsAux[cid], isRedundantsolving);
+            status = std::max(status, solve(subSystems[cid], subSystemsAux[cid], isRedundantsolving));
         }
         else if (subSystems[cid]) {
-            status = solve(subSystems[cid], alg, isRedundantsolving);
+            status = std::max(status, solve(subSystems[cid], alg, isRedundantsolving));
         }
         else if (subSystemsAux[cid]) {
-            status = solve(subSystemsAux[cid], alg, isRedundantsolving);
+            status = std::max(status, solve(subSystemsAux[cid], alg, isRedundantsolving));
         }
     }
     if (status == SolveStatus::Success) {

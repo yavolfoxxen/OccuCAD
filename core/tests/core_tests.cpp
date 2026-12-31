@@ -789,6 +789,55 @@ static void meshes() {   // The triangles of each solid must make a closed surfa
         CHECK(bad == 0); CHECK(hits > 10);
     }
 }
+static void sharedValues() {   // In a large group, equal values become one unknown. The result must be the same as without this (#145).
+    std::mt19937 r(21); auto n = [&](int k) { return (int)(r() % k); }; int solved = 0, refused = 0, other = 0, redundant = 0; double quick = 0, full = 0, far = 0;
+    auto sorted = [](std::vector<int> v) { std::sort(v.begin(), v.end()); return v; };
+    auto timed = [](double& sum, auto&& f) { auto a = std::chrono::steady_clock::now(); auto x = f(); sum += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count(); return x; };
+    for (int t = 0; t < 12; ++t) {
+        Sketch s; std::vector<int> id;
+        V2 p{0, 0}; int last = 0;
+        for (int i = 0; i < 16; ++i) {   // A chain of lines, arcs and splines, with a rectangle and a circle near it
+            V2 q{p.x + 8 + n(9), p.y + n(15) - 7}; int c;
+            switch (n(5)) { case 0: c = s.addArc3(p, {(p.x + q.x) / 2, (p.y + q.y) / 2 + 3}, q); break; case 1: c = s.addSpline({p, {(p.x + q.x) / 2, p.y + 4}, q}); break; default: c = s.addLine(p, q); }
+            if (s.geo(c)->type == Geo::Arc && s.geo(c)->at(Start).x > p.x + 1) { if (last) s.addConstraint(Con::Coincident, {last, End}, {c, End}); }
+            else if (last) s.addConstraint(Con::Coincident, {last, s.geo(last)->type == Geo::Arc && s.geo(last)->at(Start).x > s.geo(last)->at(End).x ? Start : End}, {c, Start});
+            last = c; id.push_back(c); p = q;
+            if (i % 4 == 0) { for (int k : s.addRect({q.x, 40}, {q.x + 6, 48})) id.push_back(k); id.push_back(s.addCircle({q.x, 60}, 1 + n(5))); s.addConstraint(Con::Coincident, {id.back(), Center}, {id[id.size() - 2], Start}); s.addConstraint(Con::Coincident, {id[id.size() - 3], Start}, {c, Start}); }
+        }
+        if (!s.solve({}).ok) { ++refused; continue; }
+        auto of = [&](auto... types) { for (;;) { int q = id[n((int)id.size())]; if (((s.geo(q)->type == types) || ...)) return q; } };
+        for (int step = 0; step < 14; ++step) {
+            Sketch a = s; Ref d{}; bool drag = false; V2 to;
+            switch (n(9)) {
+                case 0: a.addConstraint(Con::Horizontal, {of(Geo::Line), Edge}); break; case 1: a.addConstraint(Con::Vertical, {of(Geo::Line), Edge}); break;
+                case 2: a.addConstraint(Con::Equal, {of(Geo::Line), Edge}, {of(Geo::Line), Edge}); break; case 3: a.addConstraint(Con::Equal, {of(Geo::Circle, Geo::Arc), Edge}, {of(Geo::Circle, Geo::Arc), Edge}); break;
+                case 4: a.addConstraint(Con::Distance, {of(Geo::Line), Edge}, {}, {}, std::to_string(6 + n(9))); break; case 5: a.addConstraint(Con::Horizontal, {of(Geo::Line), Start}, {of(Geo::Line), End}); break;
+                case 6: a.addConstraint(Con::Perpendicular, {of(Geo::Line), Edge}, {of(Geo::Line), Edge}); break; case 7: a.addConstraint(Con::Coincident, {of(Geo::Circle), Center}, {of(Geo::Line), End}); break;
+                default: drag = true; d = {of(Geo::Line), End}; to = a.geo(d.geo)->at(End); to.x += n(5); to.y += n(5);
+            }
+            Sketch b = a;
+            SolveResult x = timed(quick, [&] { return a.solveOnce({}, drag ? &d : nullptr, to); });
+            Sketch::shareValues = false; SolveResult y = timed(full, [&] { return b.solveOnce({}, drag ? &d : nullptr, to); }); Sketch::shareValues = true;
+            if (x.ok != y.ok) { ++other; if (x.ok) s = a; continue; }   // From an approximate start, the solver can find a solution in one of the two.
+            CHECK(sorted(x.conflicting) == sorted(y.conflicting)); CHECK(sorted(x.redundant) == sorted(y.redundant)); redundant += !y.redundant.empty();
+            if (!x.ok) { ++refused; continue; }
+            ++solved; CHECK(x.dof == y.dof); CHECK(sorted(x.freeGeos) == sorted(y.freeGeos));
+            for (size_t i = 0; i < a.geos.size(); ++i) for (int e : {Start, End}) far = std::max(far, std::hypot(a.geos[i].at(e).x - b.geos[i].at(e).x, a.geos[i].at(e).y - b.geos[i].at(e).y));
+            for (const Sketch* k : {&a, &b}) {   // A second solve does not move the geometry. Before, the solver did not report a failure in all parts of a group.
+                Sketch c = *k; if (!c.solveOnce({}, nullptr, {}).ok) { ++other; continue; }
+                double m = 0; for (size_t i = 0; i < c.geos.size(); ++i) for (int e : {Start, End}) m = std::max(m, std::hypot(k->geos[i].at(e).x - c.geos[i].at(e).x, k->geos[i].at(e).y - c.geos[i].at(e).y));
+                CHECK(m < 1e-5);
+            }
+            if (y.redundant.empty()) s = a;
+        }
+    }
+    std::printf("  %d solved, %d refused, %d redundant, %d different, largest distance %.3g, %.0f ms, without shared values %.0f ms\n", solved, refused, redundant, other, far, quick, full);
+    CHECK(solved > 60); CHECK(other < 4); CHECK(redundant > 3);
+    Sketch s; int c0 = s.addCircle({0, 0}, 5); for (int i = 1; i < 300; ++i) s.addConstraint(Con::Equal, {c0, Edge}, {s.addCircle({i * 20.0, 0}, 5), Edge});
+    int m = s.addLine({0, 50}, {20, 51}); s.addConstraint(Con::Horizontal, {m, Edge}); s.addConstraint(Con::Coincident, {m, Start}, {c0, Center});
+    Sketch b = s; double u = 0, w = 0; SolveResult x = timed(u, [&] { return s.solve({}); }); Sketch::shareValues = false; SolveResult y = timed(w, [&] { return b.solve({}); }); Sketch::shareValues = true;
+    std::printf("  300 equal circles: %.1f ms, without shared values %.1f ms\n", u, w); CHECK(x.ok && y.ok); CHECK(x.dof == y.dof); CHECK(x.freeGeos == y.freeGeos); CHECK(u < w);
+}
 static void groups() {   // The solver divides a sketch into groups. The result must be the same as for one group.
     std::mt19937 r(7); auto n = [&](int k) { return (int)(r() % k); }; int solved = 0, conflicts = 0, worse = 0;
     for (int t = 0; t < 300; ++t) {
@@ -1402,6 +1451,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"spline volume", splineVolume},
         {"own pad", ownPad},
         {"later edges", laterEdges},
+        {"shared values", sharedValues},
         {"exact sizes", exactSizes},
         {"round pattern", roundPattern},
         {"speed", speed},

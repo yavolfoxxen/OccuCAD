@@ -119,7 +119,10 @@ struct Sketch {
     SolveResult solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);
     SolveResult dragOnce(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last);
     SolveResult dragTo(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last);
+    static inline thread_local bool shareValues = true;   // Only a test sets this to false.
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
+    struct Shared;
+    SolveResult solveValues(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed, Shared* shared);
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.
     // Finds a direction that the user possibly wants: horizontal, vertical, parallel or perpendicular.
     struct Guide { Con type = Con::Horizontal; int geo = 0; V2 p; bool found = false; };
