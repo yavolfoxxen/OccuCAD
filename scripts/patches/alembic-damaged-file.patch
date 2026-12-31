@@ -1,8 +1,13 @@
 diff --git a/lib/Alembic/AbcCoreOgawa/ReadUtil.cpp b/lib/Alembic/AbcCoreOgawa/ReadUtil.cpp
-index 3012d00..f6d9b99 100644
+index 3012d00..a2d20cd 100644
 --- a/lib/Alembic/AbcCoreOgawa/ReadUtil.cpp
 +++ b/lib/Alembic/AbcCoreOgawa/ReadUtil.cpp
-@@ -73,6 +73,12 @@ ReadDimensions( Ogawa::IDataPtr iDims,
+@@ -1,3 +1,4 @@
++// Changed by the OccuCAD contributors on 2026-12-31: a damaged file gives an error. Before, it could stop the program.
+ //-*****************************************************************************
+ //
+ // Copyright (c) 2013,
+@@ -73,6 +74,12 @@ ReadDimensions( Ogawa::IDataPtr iDims,
          ABCA_THROW("ReadDimensions invalid: Null IDataPtr iDims.");
          return;
      }

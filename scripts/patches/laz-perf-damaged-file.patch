@@ -1,8 +1,13 @@
 diff --git a/cpp/lazperf/readers.cpp b/cpp/lazperf/readers.cpp
-index cab4769..25e7276 100644
+index cab4769..8c0f209 100644
 --- a/cpp/lazperf/readers.cpp
 +++ b/cpp/lazperf/readers.cpp
-@@ -263,6 +263,10 @@ std::vector<char> basic_file::Private::vlrData(const std::string& user_id, uint1
+@@ -1,3 +1,4 @@
++// Changed by the OccuCAD contributors on 2026-12-31: a damaged file gives an error. Before, it could stop the program.
+ /*
+ ===============================================================================
+ 
+@@ -263,6 +264,10 @@ std::vector<char> basic_file::Private::vlrData(const std::string& user_id, uint1
          if (rec.user_id == user_id && rec.record_id == record_id)
          {
              auto position = f->tellg();
@@ -13,7 +18,7 @@ index cab4769..25e7276 100644
              f->seekg(rec.byte_offset);
              data.resize(rec.data_length);
              f->read(data.data(), rec.data_length);
-@@ -314,6 +318,10 @@ void basic_file::Private::parseChunkTable()
+@@ -314,6 +319,10 @@ void basic_file::Private::parseChunkTable()
          return;
      }
  
@@ -25,10 +30,15 @@ index cab4769..25e7276 100644
      // the chunk table is written. Once it is fixed up, we resize back to the correct size.
      chunks.resize(chunk_table_header.chunk_count + 1);
 diff --git a/cpp/lazperf/streams.hpp b/cpp/lazperf/streams.hpp
-index 6c097a5..82a9ba2 100644
+index 6c097a5..69d6653 100644
 --- a/cpp/lazperf/streams.hpp
 +++ b/cpp/lazperf/streams.hpp
-@@ -29,6 +29,7 @@
+@@ -1,3 +1,4 @@
++// Changed by the OccuCAD contributors on 2026-12-31: a damaged file gives an error. Before, it could stop the program.
+ /*
+ ===============================================================================
+ 
+@@ -29,6 +30,7 @@
  #ifndef __streams_hpp__
  #define __streams_hpp__
  
@@ -36,7 +46,7 @@ index 6c097a5..82a9ba2 100644
  #include <vector>
  #include <iostream>
  
-@@ -103,7 +104,7 @@ struct MemoryStream
+@@ -103,7 +105,7 @@ struct MemoryStream
  
      unsigned char getByte()
      {
@@ -45,7 +55,7 @@ index 6c097a5..82a9ba2 100644
      }
  
      void getBytes(unsigned char *b, int len)
-@@ -128,8 +129,14 @@ struct MemoryStream
+@@ -128,8 +130,14 @@ struct MemoryStream
      template <typename TSrc>
      void copy(TSrc& in, size_t bytes)
      {
