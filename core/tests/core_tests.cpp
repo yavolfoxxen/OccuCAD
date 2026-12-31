@@ -535,6 +535,60 @@ static void drafts() {   // Tilted faces
         ok(z, {{"cmd", "feature.add"}, {"type", "draft"}, {"body", c}, {"faces", {side}}, {"angle", "5"}}); noErrors(z); NEAR(vol(z), PI * 10 * (100 + (10 - t) * (10 - t) + 10 * (10 - t)) / 3, 1e-2);
     }
 }
+static void directEdits() {   // Remove faces and move faces, also of an imported solid (#234)
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    auto rounds = [](Session& s, int b, double r) { auto q = s.wait(); json n = json::array(); for (int i = 1; i <= 60; ++i) try { EdgeSig e = faceSig(q->bodies.at(b).shape, i); if (e.kind == 12 && std::fabs(e.radius - r) < 1e-6) n.push_back(i); } catch (const KernelError&) { break; } return n; };
+    // A plate of 40 x 30 x 10 with a hole (radius 4) and round vertical edges (radius 3), as a file of a different program
+    { Session m; int b = ok(m, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}, {"at", {20, 15, 0}}})["feature"]; m.wait();
+      auto r = m.wait(); json up = json::array(); for (int i = 1; i <= 12; ++i) if (std::fabs(edgeSig(r->bodies.at(b).shape, i).dir.z) > 0.9) up.push_back(i); CHECK(up.size() == 4);
+      ok(m, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", up}, {"radius", "3"}}); ok(m, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"radius", "4"}, {"height", "10"}, {"at", {20, 15, 0}}}); noErrors(m);
+      ok(m, {{"cmd", "export"}, {"path", "/tmp/direct.brep"}}); }
+    const double area = 1200 - (4 - PI) * 9, hole = 16 * PI;
+    Session s; int b = ok(s, {{"cmd", "import"}, {"path", "/tmp/direct.brep"}})["feature"]; NEAR(vol(s), 10 * (area - hole), 1e-3); json round = rounds(s, b, 4), corners = rounds(s, b, 3); CHECK(round.size() == 1); CHECK(corners.size() == 4);
+    // Remove the hole, and then the round edges
+    int f = ok(s, {{"cmd", "feature.add"}, {"type", "remove_faces"}, {"body", b}, {"faces", round}})["feature"]; noErrors(s); NEAR(vol(s), 10 * area, 1e-3); CHECK(s.state()["features"].back()["name"] == "Remove faces 1");
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", corners}}); noErrors(s); NEAR(vol(s), 10 * (1200 - hole), 1e-3);
+    CHECK(s.exec({{"cmd", "feature.show_before"}, {"feature", f}})["faces"].size() == 4); s.exec({{"cmd", "feature.show_before"}, {"feature", 0}});
+    ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s), 10 * area, 1e-3); ok(s, {{"cmd", "undo"}}); NEAR(vol(s), 10 * (area - hole), 1e-3);
+    // The solid cannot close without its top. It then stays as it was.
+    f = ok(s, {{"cmd", "feature.add"}, {"type", "remove_faces"}, {"body", b}, {"faces", {faceAt(s, b, {0, 0, 1}, 10)}}})["feature"]; CHECK(error(s, f).find("cannot close") != std::string::npos); NEAR(vol(s), 10 * (area - hole), 1e-3); ok(s, {{"cmd", "undo"}});
+    // Move the top. The hole and the round edges become longer.
+    f = ok(s, {{"cmd", "feature.add"}, {"type", "move_faces"}, {"body", b}, {"faces", {faceAt(s, b, {0, 0, 1}, 10)}}, {"distance", "0"}})["feature"]; noErrors(s); NEAR(vol(s), 10 * (area - hole), 1e-3);
+    json h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); CHECK(h["field"] == "distance"); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["origin"][2], 10, 1e-6); NEAR(h["value"], 0, 1e-9);
+    for (double d : {5.0, -4.0}) { ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", std::to_string(d)}, {"live", true}}); noErrors(s); NEAR(vol(s), (10 + d) * (area - hole), 1e-3); h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); NEAR(h["origin"][2], 10 + d, 1e-6); }
+    // After that, "Pull a face" finds the distance.
+    h = ok(s, {{"cmd", "face.handle"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 6)}}); CHECK(h["feature"] == f); CHECK(h["field"] == "distance"); NEAR(h["scale"], 1, 1e-3); NEAR(h["value"], -4, 1e-9);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "-10"}}); CHECK(!error(s, f).empty()); NEAR(vol(s), 10 * (area - hole), 1e-3);   // No material stays.
+    // A side with its round edges
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "5"}, {"faces", {faceAt(s, b, {1, 0, 0}, 40)}}}); noErrors(s); NEAR(vol(s), 10 * (area - hole + 150), 1e-3);
+    // A new radius for the hole: larger and smaller, and with a variable
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", round}, {"radius", "5"}}); noErrors(s); NEAR(vol(s), 10 * (area - 25 * PI), 1e-3); { const json p = s.state()["features"].back(); CHECK(!p.contains("distance") && p["radius"] == "5"); }
+    h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); CHECK(h["field"] == "radius"); NEAR(h["value"], 5, 1e-9); NEAR(std::hypot(h["origin"][0].get<double>() - 20, h["origin"][1].get<double>() - 15), 5, 1e-6);
+    ok(s, {{"cmd", "var.set"}, {"name", "r"}, {"expr", "2"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius", "r"}}); noErrors(s); NEAR(vol(s), 10 * (area - 4 * PI), 1e-3);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "1"}}); noErrors(s); NEAR(vol(s), 10 * (area - 9 * PI), 1e-3);   // Out of the solid: the hole becomes smaller.
+    CHECK(!s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"radius", ""}})["ok"].get<bool>()); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius", "0"}}); CHECK(!error(s, f).empty()); ok(s, {{"cmd", "undo"}});
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius", "3"}, {"faces", {faceAt(s, b, {0, 0, 1}, 10)}}}); CHECK(error(s, f) == "Select only cylinders, round holes and balls"); ok(s, {{"cmd", "undo"}});
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/direct.vrcad"}}); { std::ifstream i("/tmp/direct.vrcad"); CHECK(json::parse(i)["version"] == 6); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/direct.vrcad"}}); noErrors(z); NEAR(vol(z), vol(s), 1e-6); }
+    CHECK(!s.exec({{"cmd", "feature.add"}, {"type", "move_faces"}, {"body", b}, {"distance", "5"}})["ok"].get<bool>()); CHECK(!s.exec({{"cmd", "feature.add"}, {"type", "move_faces"}, {"body", b}, {"faces", {1}}})["ok"].get<bool>());
+    {   // A solid of the app: the faces follow a change of its size. Faces with an angle stay on their planes.
+        Session z; int x = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"]; z.wait();
+        ok(z, {{"cmd", "feature.add"}, {"type", "draft"}, {"body", x}, {"faces", {faceAt(z, x, {1, 0, 0}, 10), faceAt(z, x, {-1, 0, 0}, 10)}}, {"angle", "10"}}); const double t = std::tan(PI / 18); auto want = [&](double l) { return 20 * (20 * l - l * l * t); }; NEAR(vol(z), want(10), 1e-3);
+        int g = ok(z, {{"cmd", "feature.add"}, {"type", "move_faces"}, {"body", x}, {"faces", {faceAt(z, x, {0, 0, 1}, 10)}}, {"distance", "5"}})["feature"]; noErrors(z); NEAR(vol(z), want(15), 1e-3);
+        ok(z, {{"cmd", "feature.edit"}, {"feature", g}, {"distance", "-5"}}); noErrors(z); NEAR(vol(z), want(5), 1e-3); ok(z, {{"cmd", "feature.edit"}, {"feature", x}, {"z", "20"}}); noErrors(z); NEAR(vol(z), want(15), 1e-3);
+    }
+    {   // Two sides at the same time, a chamfered hole in a solid with round edges, a round hole that is written as two halves, and a ball
+        const TopoDS_Shape box = makeBox(gp_Ax3(gp_Pnt(20, 15, 0), gp_Dir(0, 0, 1)), 40, 30, 10); auto at = [&](const TopoDS_Shape& q, Vec3 n) { int best = 0; double top = -1e9; for (int i = 1;; ++i) try { FaceInfo k = faceInfo(q, i); const double d = k.origin.x * n.x + k.origin.y * n.y + k.origin.z * n.z; if (k.planar && k.normal.x * n.x + k.normal.y * n.y + k.normal.z * n.z > 1 - 1e-9 && d > top) { top = d; best = i; } } catch (const KernelError&) { return best; } };
+        auto pin = [](double x, double y, double z, double r, double h2) { return makeCylinder(gp_Ax3(gp_Pnt(x, y, z), gp_Dir(0, 0, 1)), r, h2); }; auto roundFace = [](const TopoDS_Shape& q, int kind, double r) { std::vector<int> n; for (int i = 1;; ++i) try { EdgeSig e = faceSig(q, i); if (e.kind == kind && std::fabs(e.radius - r) < 1e-6) n.push_back(i); } catch (const KernelError&) { return n; } };
+        const double v0 = volume(box); NEAR(volume(moveFaces(box, {at(box, {1, 0, 0}), at(box, {0, 1, 0})}, 5)), 45 * 35 * 10, 1e-3); NEAR(volume(moveFaces(box, {1, 2, 3, 4, 5, 6}, 1)), 42 * 32 * 12, 1e-3);
+        std::vector<EdgeSig> e; for (int i : sharpEdges(box)) e.push_back(edgeSig(box, i)); const TopoDS_Shape soft = fillet(box, e, 2); const double vs = exactVolume(soft), top = 1200 - 4 * (4 - PI);
+        NEAR(exactVolume(moveFaces(soft, {at(soft, {0, 0, 1})}, 5)), vs + 5 * top, 1e-2); NEAR(exactVolume(moveFaces(soft, {at(soft, {0, 0, 1})}, -3)), vs - 3 * top, 1e-2);
+        const TopoDS_Shape sunk = boolean(boolean(soft, pin(20, 15, -1, 4, 20), '-'), makeCone(gp_Ax3(gp_Pnt(20, 15, 8), gp_Dir(0, 0, 1)), 4, 6, 2), '-'); auto gone = [&](double r) { const double k = 6 - r; return PI * (r * r * (10 - k) + k * (36 + 6 * r + r * r) / 3); };
+        const auto wall = roundFace(sunk, 12, 4); CHECK(wall.size() == 1); for (double r : {5.0, 3.0}) NEAR(exactVolume(roundFaces(sunk, wall, r)), exactVolume(sunk) + gone(4) - gone(r), 1e-2);
+        bool refused = false; try { moveFaces(sunk, {at(sunk, {0, 0, 1})}, 2); } catch (const KernelError&) { refused = true; } CHECK(refused);   // No correct method yet. An error is better than an incorrect solid.
+        TopoDS_Shape two = boolean(boolean(box, pin(20, 15, -1, 4, 20), '-'), makeBox(gp_Ax3(gp_Pnt(20, 25, -1), gp_Dir(0, 0, 1)), 60, 20, 20), '-'); NEAR(exactVolume(roundFaces(two, roundFace(two, 12, 4), 5)), 6000 - 125 * PI, 1e-2);   // Only a half of a hole
+        const TopoDS_Shape dome = boolean(box, makeSphere(gp_Ax3(gp_Pnt(20, 15, 10), gp_Dir(0, 0, 1)), 4), '+'); NEAR(exactVolume(roundFaces(dome, roundFace(dome, 13, 4), 5)), v0 + 250 * PI / 3, 1e-2); NEAR(exactVolume(removeFaces(dome, roundFace(dome, 13, 4))), v0, 1e-3);
+    }
+}
 static void helixes() {   // A helix and a thread
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
     auto round = [](Session& s, int b, double r) { auto q = s.wait(); for (int i = 1; i <= 20; ++i) try { EdgeSig e = faceSig(q->bodies.at(b).shape, i); if (e.kind == 12 && std::fabs(e.radius - r) < 1e-6) return i; } catch (const KernelError&) { break; } return 0; };
@@ -927,7 +981,7 @@ static void twoDirections() {   // A pad, a pocket and a revolve with a second s
     {
         Session s; ok(s, {{"cmd", "var.set"}, {"name", "low"}, {"expr", "4"}}); const int k = rect(s, 0, 0, 10, 10);
         const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "6"}})["feature"]; CHECK(version(s) < 5); CHECK(size(s, f, 0, 6));
-        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length2", "low"}}); CHECK(size(s, f, -4, 6)); CHECK(about(vol(s, f), 1000)); CHECK(version(s) == 5);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length2", "low"}}); CHECK(size(s, f, -4, 6)); CHECK(about(vol(s, f), 1000)); CHECK(version(s) == 6);
         ok(s, {{"cmd", "var.set"}, {"name", "low"}, {"expr", "5"}}); CHECK(size(s, f, -5, 6));
         auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); CHECK(h["direction"][2] == 1.0 && h["value"] == 6.0 && h["field"] == "length");
         h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}}); CHECK(h["direction"][2] == -1.0 && h["value"] == 5.0 && h["field"] == "length2");
@@ -990,7 +1044,7 @@ static void nutsAndInserts() {   // Pockets for nuts, slots, and holes for heat-
         // The pocket is inside the plate, and a slot goes to the side Y.
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_offset", "2"}, {"nut_slot", "20"}}); noErrors(s); CHECK(inside(s, b, 0, 3.8, 1) && !inside(s, b, 0, 19, 3) && !inside(s, b, 0, 3.8, 5) && inside(s, b, 0, 3.8, 5.3)); CHECK(!inside(s, b, 3.4, 15, 3) && inside(s, b, 3.6, 15, 3));
         const double r = 7 / std::sqrt(3.0); CHECK(about(vol(s, b), 16000 - 2 * (disk(4.5) * 6.8 + (20 * 7 + hexagon(7) / 2) * 3.2))); CHECK(r > 4);
-        { ok(s, {{"cmd", "save"}, {"path", "/tmp/nut.vrcad"}}); json j; std::ifstream("/tmp/nut.vrcad") >> j; CHECK(j["version"] == 5); Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/nut.vrcad"}}); noErrors(q); CHECK(about(vol(q, b), vol(s, b))); }
+        { ok(s, {{"cmd", "save"}, {"path", "/tmp/nut.vrcad"}}); json j; std::ifstream("/tmp/nut.vrcad") >> j; CHECK(j["version"] == 6); Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/nut.vrcad"}}); noErrors(q); CHECK(about(vol(q, b), vol(s, b))); }
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_offset", "9"}}); error(s, f, "does not fit");
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_slot", ""}, {"nut_offset", ""}, {"nut", "start"}}); noErrors(s); CHECK(!inside(s, b, 0, 3.8, 9)); CHECK(inside(s, b, 0, 3.8, 1));
         refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"head", "counterbore"}}, "not both");
@@ -1033,7 +1087,7 @@ static void placeSolids() {   // A solid on a different solid: face on face, axi
         // A later feature on the solid goes with it. A new selection uses the solid before this feature.
         const int top = face(s, b, gp_Dir(0, 0, 1), 23), k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", top}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {1, 0}}}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"body", b}}); CHECK(is(s, b, {-10, -3, 15, 10, 3, 28}));
         ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "10"}}); CHECK(is(s, b, {-10, -3, 10, 10, 3, 23}));
-        json j; ok(s, {{"cmd", "save"}, {"path", "/tmp/place.vrcad"}}); std::ifstream("/tmp/place.vrcad") >> j; CHECK(j["version"] == 5); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/place.vrcad"}}); CHECK(is(q, b, {-10, -3, 10, 10, 3, 23})); ok(q, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "12"}}); CHECK(is(q, b, {-10, -3, 12, 10, 3, 25})); }
+        json j; ok(s, {{"cmd", "save"}, {"path", "/tmp/place.vrcad"}}); std::ifstream("/tmp/place.vrcad") >> j; CHECK(j["version"] == 6); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/place.vrcad"}}); CHECK(is(q, b, {-10, -3, 10, 10, 3, 23})); ok(q, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "12"}}); CHECK(is(q, b, {-10, -3, 12, 10, 3, 25})); }
         for (auto& x : j["features"]) if (x["type"] == "place") { x["p"]["to_sigs"] = json::array(); x["p"]["flips"] = 3; x["p"].erase("now"); } { std::ofstream("/tmp/place2.vrcad") << j; Session q; auto l = q.exec({{"cmd", "load"}, {"path", "/tmp/place2.vrcad"}}); CHECK(l["ok"] == false || q.wait()->errors.count(f)); }   // A damaged file does not stop the app.
         auto st = s.state()["features"]; for (auto& x : st) if (x["type"] == "place") { CHECK(x["pair_count"] == 1); CHECK(!x.contains("own_sigs") && !x.contains("to_sigs") && !x.contains("rest")); }
         refuse(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", b}, {"pairs", list({{"face", 1}, {"to_face", 1}})}}, "different solids"); refuse(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", a}}, "Select two faces");
@@ -2246,6 +2300,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"marker", marker},
         {"corners and planes", cornersAndPlanes},
         {"drafts", drafts},
+        {"direct edits", directEdits},
         {"helixes", helixes},
         {"pulls", pulls},
         {"reports", reports},

@@ -116,6 +116,19 @@ The core does not have a table that tells which size moves which face. `faceHand
 
 For the sketch of a pad or a revolve, the core does not calculate the solid. It finds the curve that makes the face, and solves the sketch again with each dimension changed. If more than one dimension moves the curve, the core uses the one that moves the smallest number of other curves.
 
+## Remove and move faces
+
+`core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code.
+
+OpenCASCADE can also move single faces (`BRepOffset_MakeOffset`). But in our tests it failed for each solid that has a round edge, and one time it gave an incorrect solid without an error. Thus the core tries these methods in this order:
+
+1. **Slide.** The adjacent faces are parallel to the movement, or they are round edges and move too. The faces then go through a space, and the core adds or cuts this space.
+2. **Ring.** A full cylinder between two flat faces gets a new radius.
+3. **Enclose.** The core makes the adjacent surfaces much larger. Together with the old face and the new surface, they enclose the space to add or to cut. If more than one space is possible, this method stops.
+4. **Offset of OpenCASCADE.** Only for a solid that has no smooth edges.
+
+The core examines each result. An error is better than an incorrect solid.
+
 ## Helix and thread
 
 `BRepOffsetAPI_MakePipeShell` moves a profile along a helix. Each turn of the helix is a separate edge. With one edge for all turns, OpenCASCADE gives an incorrect solid without an error. The direction of the axis controls the profile, so it does not turn around the helix.
