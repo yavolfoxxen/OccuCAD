@@ -47,6 +47,7 @@ var _partial_at := 0.0
 var _speech_at := -1.0
 var _noise := START_NOISE
 var _cad: Node
+var _seconds := 0.0  # Length of the last sound.
 
 
 func _ready() -> void:
@@ -105,6 +106,7 @@ func stop_listening() -> void:
 func _finish() -> void:
 	_read_microphone()
 	_end()
+	_seconds = float(_sound.size()) / _rate
 	_engine.request(_id, _mode, _sound, _rate, true)
 	_sound = PackedFloat32Array()
 
@@ -160,6 +162,7 @@ func _process(delta: float) -> void:
 		return
 	if not _was_ready and _engine.get_state() == 1:
 		_was_ready = true
+		_note("Voice: the model is ready")
 		ready_to_listen.emit()
 	if _listening:
 		_open += delta
@@ -235,6 +238,7 @@ func _read_results() -> void:
 			if _listening and r.words != "":
 				partial.emit(r.words)
 			continue
+		_note("Voice: %d ms for %.1f s of sound, mode %s, %s" % [r.ms, _seconds, _mode, "accepted" if r.ok else "refused"])
 		if not r.ok:
 			failed.emit(TEXT_NO_SPEECH if r.words == "" else TEXT_NOT_CLEAR % r.words)
 			return
@@ -244,6 +248,13 @@ func _read_results() -> void:
 		elif _mode == "number":
 			value = _evaluate(r.text)
 		result.emit(_mode, r.text, value)
+
+
+## Writes to the log of the app. Do not write the spoken words, because they are private.
+func _note(text: String) -> void:
+	var main := get_node_or_null(^"/root/Main")
+	if main != null and main.has_method(&"note"):
+		main.call(&"note", text)
 
 
 func _evaluate(expr: String) -> Variant:
