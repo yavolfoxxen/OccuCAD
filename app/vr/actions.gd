@@ -111,6 +111,7 @@ const LIST := {
 	"edit_body": {"label": "Select solid", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
 	"smooth_edges": {"label": "Smooth edges", "icon": [["l", 1,7, 1,4], ["a", 4,4,3, 90,180], ["l", 4,1, 7,1], ["d", 1,7], ["d", 7,1]]},
 	"all_edges": {"label": "All edges", "icon": [["l", 1,2.6, 3,1, 7,1, 7,5, 5,6.8, 1,6.8, 1,2.6, 5,2.6, 7,1], ["l", 5,2.6, 5,6.8]]},
+	"areas": {"label": "Select shapes", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1, 4,7], ["l", 1,4, 4,4], ["l", 5,3.8, 5.8,4.8, 7.2,2.6]]},
 	"edit_faces": {"label": "Change faces", "icon": [["l", 1,2.6, 3,1, 7,1, 5,2.6, 1,2.6], ["l", 1,2.6, 1,6.6, 3,6.6], ["l", 4.2,7, 4.6,5.6, 6.6,3.6, 7.4,4.4, 5.4,6.4, 4.2,7]]},
 	"hide_feature": {"label": "Hide feature", "icon": [["l", 0.7,4, 2.4,2.2, 5.6,2.2, 7.3,4, 5.6,5.8, 2.4,5.8, 0.7,4], ["l", 1.4,7, 6.6,1]]},
 	"again": {"label": "Repeat last tool", "icon": [["a", 4,4,2.8, -60,210], ["l", 5.4,3.6, 5.4,1.6, 7.4,1.6]]},
@@ -170,7 +171,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
 	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
-	"make a thread": "thread", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
+	"make a thread": "thread", "select areas": "areas", "choose shapes": "areas", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
 	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 
 ## Words that have this function only in a sketch.
