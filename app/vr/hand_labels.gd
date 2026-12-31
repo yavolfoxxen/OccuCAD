@@ -81,6 +81,8 @@ func main_lines() -> PackedStringArray:
 			l.append("Thumbstick, push in: %s" % ("complete the curve" if s.tool == "spline" else "type the size"))
 			if s.tool == "polygon":
 				l.append("Thumbstick up or down: number of sides")
+			if s.tool == "linear2d":
+				l.append("Thumbstick up or down: number of copies")
 			if s.placed.is_empty() and SketchEditor.VARIANTS.any(func(v: Array) -> bool: return v.has(s.tool)):
 				l.append("Thumbstick left or right: type of tool")
 		elif s.tool == "select":
