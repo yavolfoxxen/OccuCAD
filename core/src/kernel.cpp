@@ -6,6 +6,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -32,6 +33,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Geom_Plane.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
@@ -124,31 +126,14 @@ TopoDS_Shape compound(const std::vector<TopoDS_Shape>& v) {
 }
 std::vector<TopoDS_Edge> findEdges(const TopoDS_Shape& s, const std::vector<EdgeSig>& sig) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-    std::vector<TopoDS_Edge> out;
-    for (auto& e : sig) {
-        int best = findEdge(s, e);
-        if (!best) fail("An edge was not found");
-        TopoDS_Edge t = TopoDS::Edge(m(best));
+    std::vector<TopoDS_Edge> out; auto now = sig; if (!findItems(s, now, false)) fail("An edge was not found. Delete this feature and select the edges again");
+    for (auto& e : now) {
+        TopoDS_Edge t = TopoDS::Edge(m(e.index));
         if (std::none_of(out.begin(), out.end(), [&](auto& o) { return o.IsSame(t); })) out.push_back(t);
     }
     if (out.empty()) fail("Select one edge or more");
     return out;
 }
-}
-int findEdge(const TopoDS_Shape& s, const EdgeSig& e) {
-        TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-        int best = 0;
-        if (e.count == m.Extent() && e.index >= 1 && e.index <= m.Extent()) best = e.index;
-        else {
-            double bd = 1e300;
-            for (int i = 1; i <= m.Extent(); ++i) {
-                if (BRep_Tool::Degenerated(TopoDS::Edge(m(i)))) continue;
-                EdgeSig k = edgeSig(s, i);
-                double d = std::hypot(k.mid.x - e.mid.x, k.mid.y - e.mid.y, k.mid.z - e.mid.z) + 0.5 * std::fabs(k.length - e.length);
-                if (d < bd) { bd = d; best = i; }
-            }
-        }
-        return best;
 }
 gp_Ax3 basePlane(const std::string& n) {
     if (n == "XZ") return gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, -1, 0), gp_Dir(1, 0, 0));
@@ -158,20 +143,23 @@ gp_Ax3 basePlane(const std::string& n) {
 TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
     return guard("The sketch profile", [&]() -> TopoDS_Shape {
         auto wires = connect(s, ax);
-        struct Loop { TopoDS_Wire w; TopoDS_Face f; double a; int depth = 0, parent = -1; };
+        // All faces have the same plane, and each edge keeps its 2D curve on that plane. If not, OpenCASCADE calculates that curve again for each test.
+        Handle(Geom_Plane) plane = new Geom_Plane(ax);
+        struct Loop { TopoDS_Wire w; TopoDS_Face f; double a; Bnd_Box box; int depth = 0, parent = -1; };
         std::vector<Loop> loops; int open = 0;
         for (int i = 1; i <= wires->Length(); ++i) {
             TopoDS_Wire w = TopoDS::Wire(wires->Value(i));
             TopoDS_Vertex a, b; TopExp::Vertices(w, a, b);
             if (a.IsNull() || !a.IsSame(b)) { ++open; continue; }
-            BRepBuilderAPI_MakeFace m(gp_Pln(ax), w, true);
+            BRepBuilderAPI_MakeFace m(plane, w, true);
             if (!m.IsDone()) { ++open; continue; }
-            loops.push_back({w, m.Face(), area(m.Face())});
+            for (TopExp_Explorer e(w, TopAbs_EDGE); e.More(); e.Next()) BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(e.Current()), m.Face());
+            Bnd_Box box; BRepBndLib::Add(w, box); loops.push_back({w, m.Face(), area(m.Face()), box});
         }
         if (loops.empty()) fail("The sketch has no closed shape");
         if (open) fail("The sketch has an open end");
         std::sort(loops.begin(), loops.end(), [](auto& a, auto& b) { return a.a > b.a; });
-        for (size_t i = 0; i < loops.size(); ++i) for (size_t j = 0; j < i; ++j) if (contains(loops[j].f, loops[i].w)) { loops[i].depth++; loops[i].parent = (int)j; }
+        for (size_t i = 0; i < loops.size(); ++i) for (size_t j = 0; j < i; ++j) if (!loops[j].box.IsOut(loops[i].box) && contains(loops[j].f, loops[i].w)) { loops[i].depth++; loops[i].parent = (int)j; }
         std::vector<TopoDS_Shape> faces;
         for (size_t i = 0; i < loops.size(); ++i) {
             if (loops[i].depth % 2) continue;
@@ -388,11 +376,9 @@ Mesh tessellate(const TopoDS_Shape& s, double defl) {
         return m;
     });
 }
-FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
-    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+static FaceInfo infoOf(const TopoDS_Face& f) {
     return guard("Face", [&] {
-        TopoDS_Face f = TopoDS::Face(m(i)); FaceInfo r; BRepAdaptor_Surface a(f);
+        FaceInfo r; BRepAdaptor_Surface a(f);
         GProp_GProps g; BRepGProp::SurfaceProperties(f, g); r.area = g.Mass(); r.origin = v3(g.CentreOfMass().XYZ());
         switch (a.GetType()) { case GeomAbs_Plane: r.kind = "plane"; break; case GeomAbs_Cylinder: r.kind = "cylinder"; break; case GeomAbs_Sphere: r.kind = "sphere"; break; case GeomAbs_Cone: r.kind = "cone"; break; default: r.kind = "surface"; }
         if (a.GetType() == GeomAbs_Plane) {
@@ -406,32 +392,10 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
         return r;
     });
 }
-FaceSig faceSig(const TopoDS_Shape& s, int i) {
-    FaceInfo f = faceInfo(s, i); if (!f.planar) fail("Select a flat face");
+FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
-    return {i, m.Extent(), f.origin, f.normal};
-}
-int findFace(const TopoDS_Shape& s, const FaceSig& f) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
-    auto same = [&](const FaceInfo& k) { return k.normal.x * f.normal.x + k.normal.y * f.normal.y + k.normal.z * f.normal.z; };
-    // If the number of faces is the same, a size changed. The face then keeps its number.
-    if (f.count == m.Extent() && f.index >= 1 && f.index <= m.Extent()) { FaceInfo k = faceInfo(s, f.index); if (k.planar && same(k) > 0.5) return f.index; }
-    int best = 0; double bd = 1e300;
-    for (int i = 1; i <= m.Extent(); ++i) {
-        FaceInfo k = faceInfo(s, i); if (!k.planar || same(k) < 1 - 1e-6) continue;
-        double d = std::hypot(k.origin.x - f.mid.x, k.origin.y - f.mid.y, k.origin.z - f.mid.z);
-        if (d < bd) { bd = d; best = i; }
-    }
-    return best;
-}
-EdgeSig edgeSig(const TopoDS_Shape& s, int i) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-    if (i < 1 || i > m.Extent()) fail("The edge does not exist");
-    return guard("Edge", [&] {
-        BRepAdaptor_Curve c(TopoDS::Edge(m(i))); EdgeSig e; e.index = i; e.count = m.Extent();
-        e.mid = v3(c.Value((c.FirstParameter() + c.LastParameter()) / 2).XYZ()); e.length = GCPnts_AbscissaPoint::Length(c);
-        return e;
-    });
+    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+    return infoOf(TopoDS::Face(m(i)));
 }
 Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);

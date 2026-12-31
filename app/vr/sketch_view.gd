@@ -10,6 +10,7 @@ const INNER := "180 - ("
 const DIMS := ["distance", "distance_x", "distance_y", "radius", "diameter", "angle"]
 
 var lines := {}          # Geometry id -> PackedVector2Array
+var boxes := {}          # Geometry id -> Rect2 around the line
 var types := {}          # Geometry id -> type
 var fixed := {}          # Geometry id -> true for geometry that cannot move
 var guides := {}         # Geometry id -> true for construction geometry
@@ -23,6 +24,7 @@ var _over := ArrayMesh.new()
 var _grid := ArrayMesh.new()
 var _icons := ArrayMesh.new()
 var _grid_key := ""
+var _bounds: Variant = null   # Result of bounds() for this sketch.
 var _labels: Array[Label3D] = []
 static var _atlas: SubViewport
 
@@ -57,6 +59,8 @@ const ICONS := ["horizontal", "vertical", "parallel", "perpendicular", "tangent"
 func load_sketch(sk: Dictionary) -> void:
 	data = sk
 	lines.clear()
+	boxes.clear()
+	_bounds = null
 	types.clear()
 	guides.clear()
 	fixed.clear()
@@ -66,9 +70,13 @@ func load_sketch(sk: Dictionary) -> void:
 	for g: Dictionary in sk.get("geos", []):
 		var id := int(g["id"])
 		var l := PackedVector2Array()
-		for q: Variant in g.get("line", []):
-			l.append(U.v2(q))
+		if g.get("line") is PackedVector2Array:   # The core gives this type. The replacement for the tests gives arrays.
+			l = g["line"]
+		else:
+			for q: Variant in g.get("line", []):
+				l.append(U.v2(q))
 		lines[id] = l
+		boxes[id] = U.box_of(l)
 		types[id] = g["type"]
 		if not g.get("free", int(sk.get("dof", 1)) != 0):
 			fixed[id] = true
@@ -83,13 +91,23 @@ static func frame(sk: Dictionary) -> Transform3D:
 	var n := U.v3(sk.get("normal", [0, 0, 1])).normalized()
 	return Transform3D(Basis(x, n.cross(x), n), U.v3(sk.get("origin", [0, 0, 0])))
 
+## Distance from p to a curve, or INF if it is more than limit.
+func distance(geo: int, p: Vector2, limit: float) -> float:
+	return U.near(lines[geo], boxes[geo], p, limit)
+
 func bounds() -> Rect2:
+	if _bounds == null:
+		_bounds = _find_bounds()
+	return _bounds
+
+func _find_bounds() -> Rect2:
 	var r := Rect2()
 	var first := true
 	for id: int in lines:
-		for p: Vector2 in lines[id]:
-			r = Rect2(p, Vector2.ZERO) if first else r.expand(p)
-			first = false
+		if lines[id].is_empty():
+			continue
+		r = boxes[id] if first else r.merge(boxes[id])
+		first = false
 	for p in points:   # A sketch for holes can contain only points.
 		if types[p["geo"]] == "point":
 			r = Rect2(p["p"], Vector2.ZERO) if first else r.expand(p["p"])
@@ -133,6 +151,9 @@ func inside(p: Vector2) -> bool:
 	var n := 0
 	for id: int in lines:
 		if guides.has(id):
+			continue
+		var box: Rect2 = boxes[id]
+		if p.y < box.position.y or p.y > box.end.y or p.x > box.end.x:   # The line cannot be to the right of the point.
 			continue
 		var l: PackedVector2Array = lines[id]
 		for i in range(1, l.size()):

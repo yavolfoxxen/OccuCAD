@@ -11,15 +11,15 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 |---|---|
 | Trigger | Set a point. Select. Push a key on a panel. |
 | A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, grid. In a pad or a pocket: the shape stops at the flat face below the pointer. |
-| A, push | In the part: continue to the next step, for example after the selection of edges. |
+| A, push | In the part: continue to the next step, for example after the selection of edges. Without a tool: start the last tool again. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
 | B, hold | Open the wheel. Move the hand to an item. Release B. |
-| Thumbstick, push in | Type the size of the shape. Complete a spline. |
+| Thumbstick, push in | Type the size of the shape. Complete a spline. In a sketch without a tool: start the last tool again. |
 | Thumbstick left or right | Change the type of tool, for example centre circle or 3-point circle. |
 | Grip, hold | Slow, accurate pointer (5 to 1) |
 | Second hand: grip | Move and turn the model. In a locked view, move only in the sketch plane. |
 | Two grips | Change the size of the model |
-| Second hand: thumbstick | Up or down: size. Left or right: turn. |
+| Second hand: thumbstick | Up or down: size. Left or right: turn by 15 degrees. In a locked sketch: lock the direction (free, horizontal, vertical). |
 | Second hand: thumbstick, push in | Lock or unlock the view |
 | Second hand: X and Y | Undo and redo |
 | Second hand: trigger, hold | Speak a value or a command |
@@ -39,9 +39,16 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
 - **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
+- **Optional number pad.** `ui.offer()` opens the pad at the side after a shape. It does not stop the other tools, and the next pull of the trigger closes it. `ui.ask()` opens a pad that stops the other tools. A spoken variable also uses an optional pad, so the user can examine it.
+- **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
+- **Repeat.** `_last` in `vr_root.gd` contains the last tool of the part and of the sketch. `_repeats()` finds the push of the button. The editors do not get that push.
+- **Variable from a measurement.** `measured()` in `part_editor.gd` gives the name and the value. The variable contains a number, not a link to the solid.
+- **Section view.** `section.gd` keeps the plane in the model. While it is on, the solids use a shader that removes the pixels in front of the plane. If the first visible surface is the back of a face, the ray came through the cut surface, so the shader makes it orange. `_find_body()` starts the ray at the plane.
+- **Magnifier.** `magnifier.gd` draws the meshes of the model again. The shader makes them larger around the pointer and keeps only a round field. It uses no second camera, so each eye gets the correct picture. While it is on, the headset draws the model two times.
 - **Files.** The Files panel saves `.vrcad`, `.stl`, `.step` and `.3mf` files in `files_dir`. `main.gd` sets this folder on the headset.
+- **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. After Undo of "open" or "new part", the name is not certain (`_sure`), and the app asks before it replaces a file. `message()` shows a text with buttons.
 - **Voice.** The user holds the trigger of the second hand. "Speak now." comes when the microphone is ready, and a bar shows the volume. If voice does not work, the user sees the reason. A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`. Longer phrases are more reliable than short words.
 
 ## Files
@@ -56,7 +63,10 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `part_editor.gd` | Display and selection of solids, commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
+| `pull_handle.gd` | The arrow on a finished feature. It sends the next size only when the solid of the last size is ready. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
+| `section.gd`, `magnifier.gd` | Section view and magnifier |
+| `shaders.gd` | Shader code for the section view and the magnifier |
 | `util.gd` | Geometry and line drawing |
 
 To add a tool: add it to `LIST` and to a wheel in `actions.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_editor.gd`.
@@ -69,6 +79,10 @@ The tests move simulated hands. A headset is not necessary. `test/mock_cad.gd` i
 godot --headless --path app -s res://vr/test/run_tests.gd
 xvfb-run godot --path app -s res://vr/test/run_tests.gd -- --shots /tmp/shots
 ```
+
+`run_extra_test.gd` tests the functions that help the user, for example the repeat of a tool.
+
+`run_bench.gd` measures the time of the usual hand movements. It also uses the real core.
 
 `run_core_test.gd` does the same with the real core. It makes a plate with a hole and a fillet, and it calculates the volumes. The library for Linux must be in `app/bin/`.
 

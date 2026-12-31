@@ -146,6 +146,9 @@ func open_sketch() -> void:
 	ui.view.finish()
 	frames(2)
 
+func tests() -> Array[String]:
+	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "view", "part", "tables", "voice", "robust"]
+
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.size() == 2 and a[0] == "--shots":
@@ -155,7 +158,7 @@ func run() -> void:
 		cam.fov = 78
 		cam.near = 0.03
 		root.add_child(cam)
-	for t: String in ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "view", "part", "tables", "voice", "robust"]:
+	for t in tests():
 		await make()
 		if cam != null:
 			cam.make_current()
@@ -397,6 +400,77 @@ func t_keypad() -> void:
 	press_item(ui.keypad, "ok")
 	check(got[0] == "h7", "name")
 
+## After a shape, the app asks for the size. The user can ignore it.
+func t_optional() -> void:
+	open_sketch()
+	ui.sketch.action("circle")
+	click2(Vector2(-60, 0))
+	click2(Vector2(-50, 0))
+	check(ui.keypad.visible and not ui.keypad.blocks() and ui.keypad.title == "Diameter", "the size of a circle")
+	await shot("optional_size")
+	click2(Vector2(0, 0))
+	check(not ui.keypad.visible and ui.sketch.placed.size() == 1, "a pull of the trigger closes the pad and draws")
+	click2(Vector2(10, 0))
+	check(geos().size() == 2 and ui.keypad.visible, "two circles")
+	ui._on_voice("command", "size thirty", {"id": "dimension", "name": "", "expr": "30"})
+	check(cons("diameter").size() == 1 and last("sketch.constrain")["expr"] == "30" and not ui.keypad.visible, "say the size")
+	ui.sketch.action("rect")
+	click2(Vector2(20, 20))
+	click2(Vector2(50, 40))
+	check(ui.keypad.title == "Width", "width of a box")
+	type("32")
+	check(ui.keypad.title == "Height", "height of a box")
+	type("18")
+	check(cons("distance").size() == 2 and not ui.keypad.visible, "size of a box")
+	ui.sketch.action("line")
+	click2(Vector2(-60, -40))
+	click2(Vector2(-30, -40))
+	check(ui.keypad.visible and ui.sketch.placed.size() == 1, "the chain continues")
+	push("high")
+	check(not ui.keypad.visible and ui.sketch.placed.is_empty(), "B closes the pad and stops the chain")
+
+func t_steady() -> void:
+	open_sketch()
+	ui.sketch.auto_snap = false
+	ui.sketch.action("line")
+	click2(Vector2(0, 0))
+	ui.left.stick = Vector2(1, 0)
+	frames()
+	ui.left.stick = Vector2.ZERO
+	aim2(Vector2(40, 13))
+	check((ui.sketch.cursor["p"] as Vector2).distance_to(Vector2(40, 0)) < 0.01 and ui.sketch.axis == 1, "horizontal lock: %s" % [ui.sketch.cursor])
+	await shot("lock_axis")
+	pull()
+	check(cons("horizontal").size() == 1, "the lock makes a constraint")
+	ui.left.stick = Vector2(1, 0)
+	frames()
+	ui.left.stick = Vector2.ZERO
+	aim2(Vector2(30, 25))
+	check((ui.sketch.cursor["p"] as Vector2).distance_to(Vector2(40, 25)) < 0.01, "vertical lock: %s" % [ui.sketch.cursor])
+	cad.exec({"cmd": "sketch.close"})
+	frames(2)
+	ui.view.finish()
+	ui.view.locked = false
+	ui.view.turn = Quaternion(Vector3.UP, 0.1) * ui.view.UPRIGHT
+	ui.view.apply()
+	for i in 2:
+		ui.left.stick = Vector2(1, 0)
+		frames()
+		ui.left.stick = Vector2.ZERO
+		frames()
+		ui.view.finish()
+	check(absf(rad_to_deg(ui.view._yaw()) - 30.0) < 0.01, "two steps of the thumbstick: %f" % rad_to_deg(ui.view._yaw()))
+	ui.left.squeeze = 1.0
+	ui.left.grip = Transform3D(Basis.IDENTITY, Vector3(-0.3, 1.0, -0.4))
+	frames(2)
+	ui.left.grip.basis = Basis(Vector3.UP, deg_to_rad(18)) * Basis(Vector3.RIGHT, deg_to_rad(5))
+	frames()
+	ui.left.squeeze = 0.0
+	frames()
+	ui.view.finish()
+	var up := Basis(ui.view.turn).z
+	check(up.is_equal_approx(Vector3.UP) and absf(rad_to_deg(ui.view._yaw()) - 45.0) < 0.01, "the model becomes level: %s %f" % [up, rad_to_deg(ui.view._yaw())])
+
 func t_view() -> void:
 	open_sketch()
 	check(ui.view.locked, "a sketch locks the view")
@@ -494,6 +568,27 @@ func t_part() -> void:
 	aim3(Vector3(0, 0, 20))
 	pull()
 	check(ui.part.facts() == "Area 2400 mm\u00b2, volume of the solid 48 cm\u00b3", "area and volume: %s" % ui.part.facts())
+	var h: RefCounted = ui.part.handle
+	check(h.valid and h.value == 20.0, "a face shows the arrow of its feature")
+	aim3(Vector3(0, 0, 20.0 + 0.7 * h.REACH * h._eye.distance_to(h._tip())))
+	check(h.hover, "the arrow is below the pointer")
+	await shot("pull_handle")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(Vector3(0, 0, 35.0 + 0.7 * h.REACH * h._eye.distance_to(h._tip())))
+	OS.delay_msec(70)
+	frames()
+	check(last("feature.edit").get("live", false) and float(last("feature.edit")["length"]) > 25.0, "a pull changes the length: %s" % [last("feature.edit")])
+	h._good = 20.0
+	h.result({h.feature: "error"})
+	check(h.bad, "an error makes the arrow red")
+	ui.right.trigger = 0.0
+	frames()
+	check(not h.held and last("feature.edit")["length"] == "20", "after an error, the last correct size stays: %s" % [last("feature.edit")])
+	push("click")
+	type("20")
+	check(not last("feature.edit").has("live"), "type the size of the arrow")
+	aim3(Vector3(0, 0, 20))
 	await shot("face")
 	ui.part.back()
 	aim3(Vector3(0, -19.9, 20))
@@ -689,7 +784,13 @@ func t_voice() -> void:
 	ui._on_voice("command", "line", {"id": "line", "name": "", "expr": ""})
 	check(ui.sketch.tool == "line", "line, line")
 	ui._on_voice("command", "set width to forty", {"id": "var.set", "name": "width", "expr": "40"})
-	check(cad.doc["variables"].size() == 1, "spoken variable")
+	check(cad.doc["variables"].is_empty() and ui.keypad.visible and ui.keypad.text == "40", "the app shows a spoken variable first")
+	ui._on_voice("command", "cancel", {"id": "cancel", "name": "", "expr": ""})
+	check(cad.doc["variables"].is_empty() and not ui.keypad.visible, "cancel a spoken variable")
+	ui._on_voice("command", "set width to forty", {"id": "var.set", "name": "width", "expr": "40"})
+	await shot("spoken_variable")
+	ui._on_voice("command", "okay", {"id": "ok", "name": "", "expr": ""})
+	check(cad.doc["variables"].size() == 1, "accept a spoken variable")
 	ui._on_voice("command", "finish", {"id": "finish_sketch", "name": "", "expr": ""})
 	ui._on_voice("command", "extrude ten", {"id": "pad", "name": "", "expr": "10 mm"})
 	check(last("feature.add").get("length") == "10 mm", "extrude ten")

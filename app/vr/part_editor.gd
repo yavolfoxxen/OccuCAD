@@ -5,6 +5,7 @@ extends RefCounted
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const SketchView := preload("sketch_view.gd")
+const PullHandle := preload("pull_handle.gd")
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
@@ -34,10 +35,11 @@ const ASK := {
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
 const SIDES := ["One side", "Two sides", "Through all"]
-const MAX_OUTER := 1600      # Do not examine more line points than this in one frame.
 const HEADS := ["Plain", "Counterbore", "Countersink"]
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
 const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
+const SOLID_COLOR := Color("9fb4c8")
+const EDGE_COLOR := Color("16202c")
 const AXIS_COL := {"X": Color("f25a5a"), "Y": Color("66d966"), "Z": Color("5a8cff")}
 
 var ui: Node3D
@@ -57,6 +59,7 @@ var spoken := ""             # Size from a voice command, such as "extrude ten".
 
 var head := 0                # Type of hole.
 var source := 0              # Feature to copy with a mirror or a pattern. 0: the full solid.
+var handle := PullHandle.new()   # The arrow on a finished feature.
 var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var _hit := {}               # The solid below the pointer.
@@ -64,21 +67,28 @@ var _over := ArrayMesh.new()
 var _face_mesh := ArrayMesh.new()
 var _face_key := ""
 var _used := {}
+var _face_node: MeshInstance3D
+var _face_mat: Material
+var _other: Array = [null, null]   # Materials of the section view for solids and edges, or null.
 var _mat: StandardMaterial3D
 var _edge_mat: StandardMaterial3D
 
 func setup() -> void:
+	handle.ui = ui
 	for a: Array in [[_face_mesh, 3], [_over, 4]]:
 		var m := MeshInstance3D.new()
 		m.mesh = a[0]
 		m.material_override = U.flat_material(true, a[1])
 		ui.model.add_child(m)
+		if a[0] == _face_mesh:
+			_face_node = m
+			_face_mat = m.material_override
 	_mat = StandardMaterial3D.new()
-	_mat.albedo_color = Color("9fb4c8")
+	_mat.albedo_color = SOLID_COLOR
 	_mat.roughness = 0.55
 	_edge_mat = StandardMaterial3D.new()
 	_edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_edge_mat.albedo_color = Color("16202c")
+	_edge_mat.albedo_color = EDGE_COLOR
 
 # --- Model display ---
 
@@ -90,9 +100,9 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		keep[id] = true
 		if not bodies.has(id):
 			var n := MeshInstance3D.new()
-			n.material_override = _mat
+			n.material_override = _other[0] if _other[0] != null else _mat
 			var e := MeshInstance3D.new()
-			e.material_override = _edge_mat
+			e.material_override = _other[1] if _other[1] != null else _edge_mat
 			n.add_child(e)
 			ui.model.add_child(n)
 			bodies[id] = {"node": n, "edges": e}
@@ -104,9 +114,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		d["node"].mesh = m
 		d["edges"].mesh = ui.cad.body_edges(id)
 		d["tri"] = m.generate_triangle_mesh() if m != null and m.get_surface_count() > 0 else null
-		d.erase("faces")
 		d.erase("flat")
-		d.erase("lines")
 	for id: int in bodies.keys():
 		if not keep.has(id):
 			bodies[id]["node"].queue_free()
@@ -114,8 +122,26 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 	_face_key = ""
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch")   # Face numbers can change.
 	picks.clear()
+	handle.refresh()
+
+## The section view gives its materials. null: the normal materials.
+func use_materials(solid: Material, edge: Material, face: Material) -> void:
+	if _other[0] == solid and _other[1] == edge:
+		return
+	_other = [solid, edge]
+	_face_node.material_override = face if face != null else _face_mat
+	for id: int in bodies:
+		bodies[id]["node"].material_override = solid if solid != null else _mat
+		bodies[id]["edges"].material_override = edge if edge != null else _edge_mat
+
+func is_solid(n: Node) -> bool:
+	return bodies.values().any(func(b: Dictionary) -> bool: return b["node"] == n)
+
+func is_edges(n: Node) -> bool:
+	return bodies.values().any(func(b: Dictionary) -> bool: return b["edges"] == n)
 
 func load_state(st: Dictionary) -> void:
+	handle.refresh()
 	_used.clear()
 	for f: Dictionary in st.get("features", []):
 		for k: String in ["sketch", "sketch2", "path"]:
@@ -128,7 +154,8 @@ func load_state(st: Dictionary) -> void:
 			var v := SketchView.new()
 			ui.model.add_child(v)
 			sketches[id] = v
-		if hash(sketches[id].data) != hash(all[k]):
+		# The core gives the same Dictionary again if the sketch did not change. Then no comparison is necessary.
+		if not is_same(sketches[id].data, all[k]) and sketches[id].data != all[k]:
 			sketches[id].load_sketch(all[k])
 			sketches[id].set_meta("w", 0.0)
 	for id: int in sketches.keys():
@@ -174,6 +201,7 @@ func want() -> String:
 	return "" if tool == "select" or step >= STEPS[tool].size() else STEPS[tool][step]
 
 func action(t: String) -> void:
+	ui.section.moving = false
 	match t:
 		"select":
 			cancel()
@@ -217,7 +245,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
-		"fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d":
+		"section", "fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d":
 			return not bodies.is_empty()
 		"join", "subtract", "common":
 			return bodies.size() > 1
@@ -227,6 +255,8 @@ func can(t: String) -> bool:
 
 func suggestions() -> Array[String]:
 	var out: Array[String] = []
+	if tool == "select" and sel.is_empty() and ui.section.on:
+		out.append("section")
 	if tool != "select" or sel.is_empty():
 		return out
 	match sel[-1]["kind"]:
@@ -236,6 +266,8 @@ func suggestions() -> Array[String]:
 			out.append_array(["new_sketch", "shell"])
 		"edge":
 			out.append_array(["fillet", "chamfer"])
+	if not measured().is_empty():
+		out.append("make_variable")
 	return out.filter(func(t: String) -> bool: return can(t))
 
 func _selected_sketch() -> int:
@@ -253,16 +285,21 @@ func cancel() -> void:
 	picks.clear()
 
 func back() -> bool:
+	if ui.section.moving:
+		ui.section.stop()
+		return true
 	if tool != "select":
 		cancel()
 		return true
-	if not sel.is_empty():
+	if not sel.is_empty() or handle.valid:
 		sel.clear()
+		handle.clear()
 		return true
 	return false
 
 ## Push A or the thumbstick: complete a list of elements, or type the length.
 func next() -> void:
+	ui.section.moving = false
 	match want():
 		"edge?", "face?":
 			if picks.is_empty():
@@ -390,7 +427,11 @@ func _option() -> String:
 	return SIDES[side] if tool != "hole" else "%s, %s" % ["Through all" if side == 2 else "Depth", HEADS[head]]
 
 func prompt() -> String:
+	if ui.section.moving:
+		return "Section view: move and turn the second hand. Pull the trigger to stop the plane. Push B to remove it."
 	if tool == "select":
+		if sel.is_empty() and handle.valid:
+			return "Pull the arrow to change the size, or push the thumbstick in to type it."
 		if sel.is_empty():
 			return "Select a sketch, a face or an edge. Hold B for the tools."
 		return "%d selected. The hand panel shows the commands that fit." % sel.size()
@@ -410,6 +451,14 @@ func update(main: Variant, can_point: bool) -> void:
 	var eye: Vector3 = inv * ui.eye()
 	var was := want()
 	_hit = {}
+	if ui.section.moving:
+		ui.section.follow()
+		if can_point and main.trigger_down:
+			ui.section.moving = false
+			ui.tick(0.5)
+		hover = null
+		_draw(o, d, eye)
+		return
 	var before := _to_face
 	_to_face = can_point and main.low and want() == "pull" and tool in ["pad", "pocket"]
 	if before and not _to_face:
@@ -420,24 +469,58 @@ func update(main: Variant, can_point: bool) -> void:
 		reach = _hit["t"] * ui.view.mm()
 	elif hover != null and hover.has("p"):
 		reach = (hover["p"] as Vector3).distance_to(o) * ui.view.mm()
+	_select_handle()
+	var pulls := handle.update(o, d, eye, main, can_point)
+	if pulls:
+		hover = null
+		reach = handle.label_at().distance_to(o) * ui.view.mm()
 	if can_point:
 		if want() == "pull":
 			if _to_face:
 				_pull_to_face(main)
 			else:
 				_pull(o, d, main)
-		elif main.trigger_down:
+		elif main.trigger_down and not pulls:
 			_click()
+		elif main.click_down and tool == "select" and handle.valid:
+			handle.type_value()
 		if tool != "select" and ((main.low_down and not _to_face) or main.click_down):
 			next()
 	if want() != was:   # The element below the pointer was for the last step.
 		hover = null
 	_draw(o, d, eye)
 
+## The element below the pointer, in the world. Gives null if there is no element.
+func pointed(main: Variant) -> Variant:
+	if not _hit.is_empty():
+		return ui.model.global_transform * (_hit["p"] as Vector3)
+	if hover == null:
+		return null
+	if hover.has("p"):
+		return ui.model.global_transform * (hover["p"] as Vector3)
+	if hover["kind"] == "sketch":
+		var v: SketchView = sketches[hover["id"]]
+		return U.ray_plane(main.aim.origin, -main.aim.basis.z, v.global_position, v.global_basis.z)
+	return null
+
+## The arrow is on the feature of the selected face or edge, or on the feature that the table shows.
+## When the solid changes, the selection becomes empty, but the arrow stays.
+func _select_handle() -> void:
+	var id := handle.feature
+	if tool != "select":
+		id = 0
+	elif ui.table.visible and ui._table_kind == "feature":
+		id = ui._shown
+	elif not sel.is_empty():
+		facts()   # This also reads the feature.
+		id = int(sel[0].get("feature", 0)) if sel.size() == 1 else 0
+	handle.show_feature(id)
+
 func _click() -> void:
 	if tool == "select":
 		if hover == null:
 			sel.clear()
+			handle.clear()
 			return
 		ui.tick(0.4)
 		if hover["kind"] == "sketch":
@@ -537,12 +620,10 @@ func _is_flat(body: int, face: int) -> bool:
 	if not b.has("flat"):
 		b["flat"] = {}
 	if not b["flat"].has(face):
-		var f: PackedVector3Array = (b["tri"] as TriangleMesh).get_faces()
+		var f: PackedVector3Array = ui.cad.face_triangles(body, face)
 		var first := Vector3.ZERO
 		var flat := true
 		for i in range(0, f.size(), 3):
-			if int(ui.cad.pick_face(body, i / 3)) != face:
-				continue
 			var m := (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).normalized()
 			if first == Vector3.ZERO:
 				first = m
@@ -603,7 +684,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
 	if hit.is_empty() and w != "face?":
 		var e: Variant = _find_outer_edge(o, d)
-		if e != null:
+		if e != null and not ui.section.hides(e["p"]):
 			return e
 	if w == "edge?":
 		return null
@@ -624,20 +705,10 @@ func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
 		var box: AABB = (b["mesh"] as ArrayMesh).get_aabb()
 		if box.grow(box.get_center().distance_to(o) * best).intersects_ray(o, d) == null:
 			continue
-		if not b.has("lines"):
-			var m: Mesh = b["edges"].mesh
-			b["lines"] = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if m != null and m.get_surface_count() > 0 else PackedVector3Array()
-		var l: PackedVector3Array = b["lines"]
-		if l.size() > MAX_OUTER:
-			continue
-		for i in range(0, l.size() - 1, 2):
-			var c := Geometry3D.get_closest_points_between_segments(o, o + d * 1.0e4, l[i], l[i + 1])
-			var k := c[0].distance_to(c[1]) / maxf(c[1].distance_to(o), 1.0)
-			if k < best:
-				var e := int(ui.cad.pick_edge(id, c[1], 0.05 + c[1].distance_to(o) * 0.002))
-				if e > 0:
-					best = k
-					out = {"kind": "edge", "body": id, "n": e, "p": c[1]}
+		var h: Dictionary = ui.cad.pick_edge_ray(id, o, d, best)
+		if h["edge"] > 0:
+			best = h["angle"]
+			out = {"kind": "edge", "body": id, "n": h["edge"], "p": h["point"]}
 	return out
 
 ## Edge of a solid below the pointer, for the sketch editor.
@@ -672,6 +743,8 @@ func facts() -> String:
 		if r.get("ok", false):
 			var radius := float(r.get("radius", 0.0))
 			out = "Diameter %s mm, " % U.num(radius * 2.0, 2) if radius > 0.0 else ""
+			s["feature"] = int(r.get("feature", 0))
+			s["value"] = ["diameter", radius * 2.0] if radius > 0.0 else ["length", float(r["length"])] if s["kind"] == "edge" else ["area", float(r["area"])]
 			if s["kind"] == "edge":
 				out += "length %s mm" % U.num(r["length"], 2)
 			else:
@@ -683,6 +756,17 @@ func facts() -> String:
 			out = out.left(1).to_upper() + out.substr(1)
 		s["facts"] = out
 	return s["facts"]
+
+## Name and value of the measurement, for a variable. Two elements that touch give the angle. Gives [] if there is no measurement.
+func measured() -> Array:
+	if facts() == "":
+		return []
+	if sel.size() == 1:
+		return sel[0].get("value", [])
+	var m := _between()
+	if float(m["distance"]) < 1e-6:
+		return ["angle", float(m["angle"])] if m.has("angle") else []
+	return ["distance", float(m["distance"])]
 
 ## The core measures only one time for each pair.
 func _between() -> Dictionary:
@@ -706,17 +790,30 @@ static func _same_kind(a: Dictionary, b: Dictionary) -> bool:
 
 func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 	var best := {}
+	var from: Variant = ui.section.enter(o, d)
+	if from == null:
+		_hit = {}
+		return best
 	for id: int in bodies:
 		if bodies[id]["tri"] == null:
 			continue
-		var h: Dictionary = (bodies[id]["tri"] as TriangleMesh).intersect_ray(o, d)
+		var h: Dictionary = (bodies[id]["tri"] as TriangleMesh).intersect_ray(from, d)
 		if h.is_empty():
 			continue
 		var t := (h["position"] as Vector3).distance_to(o)
 		if best.is_empty() or t < best["t"]:
 			best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["face_index"])}
+	# The section plane hides the part behind it. The cut surface is not a face of the solid.
+	if not best.is_empty() and (ui.section.hides(best["p"]) or (from != o and _from_inside(best, d))):
+		best = {}
 	_hit = best
 	return best
+
+## True if the ray comes to the face from the inside of the solid.
+func _from_inside(h: Dictionary, d: Vector3) -> bool:
+	var f: PackedVector3Array = (bodies[h["body"]]["tri"] as TriangleMesh).get_faces()
+	var i: int = h["tri"] * 3
+	return (f[i + 2] - f[i]).cross(f[i + 1] - f[i]).dot(d) > 0.0
 
 func _face_of(h: Dictionary) -> Dictionary:
 	return {"kind": "face", "body": h["body"], "n": int(ui.cad.pick_face(h["body"], h["tri"])), "p": h["p"]}
@@ -737,7 +834,7 @@ func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool) -> Variant:
 		var q := Vector2(l.x, l.y)
 		var on := area and v.closed and v.inside(q)
 		for g: int in (v.lines if not on else {}):
-			if v.lines[g].size() > 1 and U.poly_nearest(v.lines[g], q).distance_to(q) < t * 0.02:
+			if v.lines[g].size() > 1 and v.distance(g, q, t * 0.02) < INF:
 				on = true
 				break
 		for g: Dictionary in (v.points if not on else []):
@@ -760,7 +857,7 @@ func _find_line(o: Vector3, d: Vector3) -> Variant:
 	var out: Variant = null
 	for g: int in v.lines:
 		if v.types[g] == "line":
-			var e := U.poly_nearest(v.lines[g], q).distance_to(q)
+			var e := v.distance(g, q, best)
 			if e < best:
 				best = e
 				out = {"kind": "line", "geo": g}
@@ -807,7 +904,7 @@ func _find_plane(o: Vector3, d: Vector3, far: float) -> Variant:
 func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	var r := U.Ribbons3.new()
 	r.eye = eye
-	var w := 0.0022
+	var w := 0.0011 if ui.magnifier.on else 0.0022   # The magnifier makes the lines wider.
 	var w_ := want()
 	var act: int = int(data.get("sketch", 0))
 	for id: int in sketches:
@@ -903,6 +1000,10 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		r.dot3(b, w * 3.0, U.C_SNAP)
 		info = "%s mm" % U.num(m["distance"], 2)
 		at = (a + b) * 0.5
+	var size := handle.draw(r, d)
+	if size != "" and at == null:
+		info = size
+		at = handle.label_at()
 	_highlight()
 	r.commit(_over)
 	ui.show_info(ui.model.global_transform * (at as Vector3) if at != null else null, info, "")
@@ -939,18 +1040,10 @@ func _highlight() -> void:
 	for h: Array in list:
 		if not bodies.has(h[0]) or bodies[h[0]]["mesh"] == null:
 			continue
-		var b: Dictionary = bodies[h[0]]
-		if not b.has("points"):
-			b["points"] = (b["tri"] as TriangleMesh).get_faces()
-		if not b.has("faces"):
-			b["points"] = (b["tri"] as TriangleMesh).get_faces()
-			var f := PackedInt32Array()
-			for i in (b["points"] as PackedVector3Array).size() / 3:
-				f.append(int(ui.cad.pick_face(h[0], i)))
-			b["faces"] = f
-		for i in (b["faces"] as PackedInt32Array).size():
-			if h[1] == 0 or b["faces"][i] == h[1]:
-				for k in 3:
-					r.v.append(b["points"][i * 3 + k])
-					r.c.append(h[2])
+		var p: PackedVector3Array = ui.cad.face_triangles(h[0], h[1])
+		var c := PackedColorArray()
+		c.resize(p.size())
+		c.fill(h[2])
+		r.v.append_array(p)
+		r.c.append_array(c)
 	r.commit(_face_mesh)

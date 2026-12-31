@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.2.1 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.3.1 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -16,15 +16,15 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | B, hold | Open the tool wheel. Move the hand to a tool. Release B. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
 | A, hold | In a sketch: snap. In a pad or a pocket: stop at a face |
-| A, push | In the part: continue to the next step |
+| A, push | In the part: continue to the next step. If there is no tool, start the last tool again. |
 | Grip, hold | Slow, accurate pointer |
-| Thumbstick, push in | Type a size, or complete a spline |
+| Thumbstick, push in | Type a size, or complete a spline. In a sketch without a tool, start the last tool again. |
 
 | Control of the second hand | Function |
 |---|---|
 | Grip, hold | Move and turn the model |
 | Grip of the two hands, hold | Change the size of the view |
-| Thumbstick | Up or down: size of the view. Left or right: turn. |
+| Thumbstick | Up or down: size of the view. Left or right, in a free view: turn by 15 degrees. Left or right, in a locked view: lock the direction of the next line. |
 | Thumbstick, push in | Lock or unlock the view |
 | X, Y | Undo, redo |
 | Trigger, hold | Speak |
@@ -82,7 +82,7 @@ Before the first point, move the thumbstick left or right to change between simi
 | Edges | Fillet, Chamfer, Shell |
 | Combine | Join, Subtract, Keep common |
 | Copy | Mirror, Round pattern, Line pattern |
-| Data | Variables, History, Files, Fit view, Sketch at distance, Edit sketch, Delete, Help |
+| Data | Variables, History, Files, Sketch at distance, Edit sketch, Delete, Help. In "View": Section view, Fit view, Magnifier. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
@@ -98,8 +98,46 @@ Before the first point, move the thumbstick left or right to change between simi
 1. Stop the tool with B.
 2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid.
 3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance.
+4. To use the value again, push "Make variable". The app gives a name. Change it if necessary, and push OK. If the two elements touch, the variable contains the angle.
 
-The two elements can be on different solids. The tools on the hand panel use the last element.
+The variable is a number. It does not change when the part changes. The two elements can be on different solids. The tools on the hand panel use the last element.
+
+## See the inside of a solid
+
+1. Open the wheel. Select "Data", then "View", then "Section view". The app cuts the part through the middle and hides the near half.
+2. Move and turn the second hand to move the plane. Near an axis of the model, the plane goes to the axis.
+3. Pull the trigger of the first hand. The plane stops, and you can select the faces and edges that you see. Push B to remove the plane.
+4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
+
+The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
+
+## See small items
+
+Push "Magnifier" on the hand panel. A round field around the pointer shows the area three times larger. The rest of the view does not change. Dimension texts are not in the field. In a sketch, also hold the grip of the first hand to move the pointer slowly.
+
+## Change a finished feature
+
+1. Stop the tool with B.
+2. Select a face of a pad, a pocket, a fillet or a chamfer. An arrow shows the size.
+3. Point to the arrow. Hold the trigger and pull. The solid changes while you pull.
+4. Release the trigger.
+
+The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
+
+To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
+
+## Size after a shape
+
+After a line, a circle, an arc or a box, a number pad opens at the side. It shows the size of the shape.
+
+- To set the size, type it and push OK. As an alternative, hold the trigger of the second hand and say "size twenty".
+- To ignore the pad, continue to draw. The pad closes.
+
+## Straight lines and a level model
+
+In a sketch, move the thumbstick of the second hand left or right. The direction changes between free, horizontal and vertical. The next line stays in this direction. A point that you pull also stays in this direction. Points at the side still give the length.
+
+In a free view, the same thumbstick turns the model by 15 degrees. When you release the model and it is almost level, it becomes level and turns to the nearest step of 15 degrees.
 
 ## Snap and constraints
 
@@ -156,7 +194,9 @@ The headset asks for permission to use the microphone the first time. If voice d
 | The letter pad is open | A name: "wall thickness" |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
-| No pad is open | A variable: "set wall thickness to two point four" |
+| No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
+| No pad is open | "again" to start the last tool again |
+| The pad for the size of a new shape is open | A size: "size twenty". Also all commands. |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
 
 Look at each value before you accept it. [The voice document](../app/voice/README.md) has more examples and the test results.
@@ -185,6 +225,8 @@ Open the wheel. Select "Data", then "Files".
 | Make STEP | Makes a file for other CAD programs. It contains all solids. |
 | New part | Removes the current part. Undo brings it back. |
 
+If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
+
 The app also saves the current part automatically and opens it at the next start.
 
 To copy the files to a PC, connect the USB cable. Open the folder `Android/data/io.github.occucad/files/parts` on the headset. You can also use `adb`:
@@ -198,8 +240,9 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 | Problem | What to do |
 |---|---|
 | "Pad" and "Pocket" are not on the hand panel after you select a sketch | The shape is not closed, or lines cross. Select "Edit sketch" and connect the ends. |
-| You cannot find the model | Open the wheel. Select "Data", then "Fit view". |
+| You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
+| The picture is not smooth, or the app stops | Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |
-| The last part does not open at the start | The part stopped the app before. Open the last file that you saved. |
+| The last part does not open at the start | The part stopped the app before, or the file is damaged. A panel tells you the reason. The file is in the Files panel with a name such as `recovered_1`. Try to open it there, or open the last file that you saved. |

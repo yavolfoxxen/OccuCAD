@@ -2,7 +2,8 @@
 # The panel on the second hand. It shows the next step and the commands that fit the selection.
 extends "panel.gd"
 
-const FIXED := ["undo", "redo", "lock_view", "auto_snap", "variables", "history", "help"]
+const FIXED := ["undo", "redo", "lock_view", "auto_snap", "variables", "history", "help", "magnifier"]
+const MOST := 7   # Commands for the selection.
 var _key := ""
 
 func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary) -> void:
@@ -16,14 +17,15 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	for i in mini(lines.size(), 3):
 		items.append({"rect": Rect2(18, 12 + i * 31 + (16 if lines.size() == 2 else 31 if lines.size() == 1 else 0), 564, 30), "text": lines[i], "size": 25, "col": U.C_BAD if bad else U.C_TEXT, "align": 0})
 	var y := 114.0
-	for i in mini(fits.size(), 6):
-		items.append({"id": fits[i], "rect": Rect2(16 + i * 95, y, 91, 84), "text": Actions.label(fits[i]), "icon": Actions.LIST[fits[i]]["icon"], "size": 17, "bg": Color("20734a")})
+	var wide := 570.0 / clampi(fits.size(), 6, MOST)
+	for i in mini(fits.size(), MOST):
+		items.append({"id": fits[i], "rect": Rect2(16 + i * wide, y, wide - 4, 84), "text": Actions.label(fits[i]), "icon": Actions.LIST[fits[i]]["icon"], "size": 17, "bg": Color("20734a")})
 	if fits.is_empty():
 		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
 	for i in FIXED.size():
 		var id: String = FIXED[i]
-		var it := {"id": id, "rect": Rect2(16 + i * 82, y, 76, 84), "size": 17, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
+		var it := {"id": id, "rect": Rect2(16 + i * 71.7, y, 67, 84), "size": 16, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
 		if id == "auto_snap":
 			it["text"] = "Auto snap"
 			it["icon"] = Actions.LIST["coincident"]["icon"]

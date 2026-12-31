@@ -132,7 +132,9 @@ To stop a tool, push B or say "cancel".
 | Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
 | History | Shows all features. You can change, move, hide and delete them. | Select a cell in the list. | Data > History | "history" |
 | Files | Saves and opens parts. Makes STL, STEP and 3MF files. | Push a button of the panel. | Data > Files | "files", "save", "save file", "open files" |
-| Fit view | Shows the full model in front of you. | Start the tool. | Data > Fit view | "fit view" |
+| Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
+| Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "make larger" |
+| Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
 | Delete | Removes the selected sketch. To remove a different feature, use the history. | Select the sketch first. Start the tool. | Data > Delete | "delete", "delete selection" |
 | Help | Shows the controls, examples for voice, and the licenses. | Start the tool. | Data > Help | "help" |
 
@@ -150,14 +152,21 @@ To stop a tool, push B or say "cancel".
 | Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
 | Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer" |
 | Continue | Goes to the next step of a tool in the part. In a sketch, it completes a spline or opens the number pad for a size. | A in the part. Push the thumbstick in, in the part or in a sketch. | "okay", "accept", "next" |
+| Repeat last tool | Starts the last tool again. The part and the sketch each keep their last tool. | First stop the tool with B. In the part, push A. In a sketch, push the thumbstick in. | "again", "do it again", "repeat last tool", "repeat last command" |
 | Go back | Stops one step. | Push B | "cancel", "stop", "back" |
 | Accurate pointer | Makes the pointer 5 times slower in a sketch. When you pull a length, the steps are smaller. | Hold the grip of the first hand | |
 | Move the model | Moves and turns the model. | Hold the grip of the second hand | |
+| Turn the model by steps | Turns the model by 15 degrees. | Move the thumbstick of the second hand left or right in a free view | |
+| Make the model level | Turns the model to a level position and to the nearest step of 15 degrees. | Release the grip when the model is almost level | |
+| Lock the direction | Keeps the next line, or a point that you pull, horizontal or vertical. | Move the thumbstick of the second hand left or right in a sketch with a locked view | |
+| Size after a shape | Shows the size of a new line, circle, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
 | Move a point | Changes the shape of a sketch. | Pull a point or a circle with the trigger | |
 | Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
-| Set a variable | Makes or changes a variable. | Hand panel: "Variables" | "set width to forty" |
+| Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
+| Set a variable | Makes or changes a variable. The app shows a spoken value, and you accept it. | Hand panel: "Variables" | "set width to forty" |
+| Pull arrow | Changes the size of a finished pad, pocket, fillet or chamfer. The solid changes while you pull. | Select a face of the feature. Pull the arrow, or push the thumbstick in to type the size. | |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
 | Automatic save | Saves the part, and opens it again at the next start. | Automatic | |
 | Drawing hand | Changes the hand that draws. | Menu button, then "Draw with the left hand" | |

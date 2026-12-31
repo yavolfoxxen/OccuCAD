@@ -40,7 +40,7 @@ def need(names, doc, what):
 core = read("core/src/session.cpp")
 main = block(core, "json Session::dispatch(", "json Session::sketchCmd(")
 sketch = block(core, "json Session::sketchCmd(", "void Session::checkFeature(")
-feature = block(core, "json Session::featureCmd(", "json Session::state()")
+feature = block(core, "json Session::featureCmd(", "json Session::state(")
 commands = re.findall(r'cmd == "([\w.]+)"', block(core, "json Session::exec(", "json Session::dispatch(") + main)
 commands += ["sketch." + c for c in re.findall(r'\bop == "(\w+)"', sketch)]
 commands += ["feature." + c for c in re.findall(r'\bop == "(\w+)"', feature)]
@@ -124,6 +124,9 @@ def anchors(path):
 
 
 docs = [p for p in ROOT.rglob("*.md") if not {"third_party", "addons", "android", "build"} & set(p.relative_to(ROOT).parts)]
+for p in docs + [q for d in ("app", "core", "gdext", "scripts") for e in ("*.gd", "*.cpp", "*.h", "*.py", "*.sh") for q in (ROOT / d).rglob(e)]:
+    if re.search(r"^(<<<<<<<|>>>>>>>) ", p.read_text(encoding="utf-8", errors="replace"), re.M):
+        problems.append(f"{p.relative_to(ROOT)}: git conflict marks")
 for p in docs:
     # An empty line in a table makes two tables. The second one has no header, so it is not a table.
     lines = p.read_text(encoding="utf-8").split("\n")

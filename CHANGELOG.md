@@ -2,8 +2,32 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.3.1 (2026-12-31)
 
+- Correction: two fast changes could give a solid with an old size, also in the exported files.
+- Section view: a plane in the second hand shows the inside of a solid.
+- Magnifier: a round field shows the area near the pointer three times larger.
+- Correction: the app asks before Save replaces a different part. It proposes a name that is not in use, and knows the name of the part after a start.
+- Correction: if the last part does not open at the start, a panel tells the reason. The file is in the Files panel.
+- Correction: the hand panel shows "Same point" for two points and "Round corner" for two lines.
+- "Fit view" is now in the group "Data > View". It has the same direction as before.
+- The log on the headset also contains the time of each voice answer. It does not contain the spoken words.
+- Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
+- Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
+- The calculation of a sketch with many closed shapes is faster.
+
+## 0.3.0 (2026-12-31)
+
+- The app is faster: it keeps data that did not change, and the calculations have a low priority.
+- The app writes frame times and calculation times to `log.txt` on the headset. It does not send this file.
+- Repeat the last tool: push A in the part, or push in the thumbstick in a sketch. You can also say "again".
+- "Make variable" on the hand panel makes a variable from a measurement.
+- Voice: a command can make a variable with all words in its name. The app recognizes more of the short tool names.
+- A shell, a fillet and a sketch find their faces and edges again after a change of the model. If the item is gone, the feature shows an error.
+- A sketch on a flat face follows that face.
+- After a line, a circle, an arc or a box, a number pad at the side shows the size. You can type or say the size, or ignore the pad.
+- The thumbstick of the second hand locks the direction of a line, and turns the model by 15 degrees. A model that is almost level becomes level.
+- The app shows a spoken variable, and you accept it before it changes.
 - Measure: select two faces or edges to see the distance and the angle. One element shows its length, area or diameter, and the volume of the solid.
 - The Files panel can make a 3MF file. This file contains the unit.
 - A pad or a pocket can stop at a flat face. Hold A while you pull, and point to the face.

@@ -41,6 +41,8 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("edge_points", "body", "edge"), &VrCad::edge_points);
     ClassDB::bind_method(D_METHOD("pick_face", "body", "triangle"), &VrCad::pick_face);
     ClassDB::bind_method(D_METHOD("pick_edge", "body", "point", "radius"), &VrCad::pick_edge);
+    ClassDB::bind_method(D_METHOD("pick_edge_ray", "body", "from", "dir", "angle"), &VrCad::pick_edge_ray);
+    ClassDB::bind_method(D_METHOD("face_triangles", "body", "face"), &VrCad::face_triangles);
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::DICTIONARY, "state")));
     ADD_SIGNAL(MethodInfo("model_changed", PropertyInfo(Variant::DICTIONARY, "result")));
 }
@@ -48,17 +50,50 @@ Dictionary VrCad::exec(const Dictionary& cmd) {
     json c = toJson(cmd), r = session_->exec(c);
     if (r["ok"].get<bool>()) {
         std::string n = c.value("cmd", "");
-        if (n != "eval" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n != "measure" && n != "face_info" && n != "edge_info" && n.rfind("group", 0) != 0) dirty_ = true;
+        if (n != "eval" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n != "face_info" && n != "edge_info" && n != "feature.handle" && n.rfind("group", 0) != 0) dirty_ = stale_ = true;
     }
     return toVariant(r);
 }
-Dictionary VrCad::get_state() { return toVariant(session_->state()); }
+// A sketch for the interface. The lines are packed arrays, because an Array for each point takes much time.
+static Dictionary sketchVariant(const json& s) {
+    Dictionary d;
+    for (auto& [k, x] : s.items()) {
+        if (k != "geos") { d[String::utf8(k.c_str())] = toVariant(x); continue; }
+        Array geos;
+        for (auto& g : x) {
+            Dictionary o;
+            for (auto& [n, y] : g.items()) {
+                if (n != "line") { o[String::utf8(n.c_str())] = toVariant(y); continue; }
+                PackedVector2Array l; l.resize((int64_t)y.size()); Vector2* p = l.ptrw();
+                for (size_t i = 0; i < y.size(); ++i) p[i] = Vector2(y[i][0].get<real_t>(), y[i][1].get<real_t>());
+                o["line"] = l;
+            }
+            geos.push_back(o);
+        }
+        d["geos"] = geos;
+    }
+    return d;
+}
+Dictionary VrCad::get_state() {
+    const uint64_t serial = session_->result()->serial;
+    if (!stale_ && serial == state_serial_) return state_;
+    stale_ = false; state_serial_ = serial;
+    std::map<int, std::shared_ptr<const json>> now; Dictionary d = toVariant(session_->state(&now)), all;
+    std::map<int, std::pair<std::shared_ptr<const json>, Dictionary>> kept;
+    for (auto& [id, s] : now) {
+        auto old = sketches_.find(id);
+        auto& k = kept[id]; k = old != sketches_.end() && old->second.first == s ? old->second : std::pair{s, sketchVariant(*s)};
+        all[String::num_int64(id)] = k.second;
+    }
+    sketches_ = std::move(kept); d["sketches"] = all; state_ = d;
+    return state_;
+}
 void VrCad::_process(double) {
     auto r = session_->result();
     if (r->serial != shown_) {
         shown_ = r->serial; dirty_ = true;
-        Array bodies, changed; Dictionary errors, out; std::map<int, const vrcad::Mesh*> now;
-        for (auto& [id, b] : r->bodies) { bodies.push_back(id); now[id] = b.mesh.get(); if (!known_.count(id) || known_[id] != b.mesh.get()) changed.push_back(id); }
+        Array bodies, changed; Dictionary errors, out; std::map<int, std::shared_ptr<const vrcad::Mesh>> now;
+        for (auto& [id, b] : r->bodies) { bodies.push_back(id); now[id] = b.mesh; if (!known_.count(id) || known_[id] != b.mesh) changed.push_back(id); }
         known_ = now;
         for (auto& [id, e] : r->errors) errors[id] = String::utf8(e.c_str());
         out["bodies"] = bodies; out["changed"] = changed; out["errors"] = errors; out["ms"] = r->ms;
@@ -89,10 +124,17 @@ Ref<ArrayMesh> VrCad::body_edges(int body) {
     out->add_surface_from_arrays(Mesh::PRIMITIVE_LINES, a);
     return out;
 }
-PackedVector3Array VrCad::edge_points(int body, int edge) {
-    PackedVector3Array p; auto e = session_->edgePoints(body, edge);
-    for (size_t i = 0; i + 2 < e.size(); i += 3) p.push_back(Vector3(e[i], e[i + 1], e[i + 2]));
+static PackedVector3Array points(const std::vector<float>& v) {
+    PackedVector3Array p; p.resize((int64_t)v.size() / 3); Vector3* q = p.ptrw();
+    for (size_t i = 0; i + 2 < v.size(); i += 3) q[i / 3] = Vector3(v[i], v[i + 1], v[i + 2]);
     return p;
+}
+PackedVector3Array VrCad::edge_points(int body, int edge) { return points(session_->edgePoints(body, edge)); }
+PackedVector3Array VrCad::face_triangles(int body, int face) { return points(session_->faceTriangles(body, face)); }
+Dictionary VrCad::pick_edge_ray(int body, const Vector3& o, const Vector3& d, double angle) {
+    auto h = session_->pickEdgeRay(body, {o.x, o.y, o.z}, {d.x, d.y, d.z}, angle);
+    Dictionary r; r["edge"] = h.edge; r["point"] = Vector3(h.p.x, h.p.y, h.p.z); r["angle"] = h.angle;
+    return r;
 }
 }
 extern "C" GDExtensionBool GDE_EXPORT vrcad_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr lib, GDExtensionInitialization* init) {

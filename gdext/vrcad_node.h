@@ -10,7 +10,12 @@ class VrCad : public Node {
     std::unique_ptr<vrcad::Session> session_ = std::make_unique<vrcad::Session>();
     uint64_t shown_ = 0;
     bool dirty_ = true;
-    std::map<int, const vrcad::Mesh*> known_;
+    std::map<int, std::shared_ptr<const vrcad::Mesh>> known_;   // This keeps the meshes, so a new mesh cannot get the same address.
+    // The last result of get_state(). It stays correct until a command or a new solid changes the document.
+    Dictionary state_;
+    bool stale_ = true;
+    uint64_t state_serial_ = 0;
+    std::map<int, std::pair<std::shared_ptr<const vrcad::json>, Dictionary>> sketches_;
 protected:
     static void _bind_methods();
 public:
@@ -22,6 +27,8 @@ public:
     Ref<ArrayMesh> body_edges(int body);
     PackedVector3Array edge_points(int body, int edge);
     int pick_face(int body, int triangle) { return session_->pickFace(body, triangle); }
+    PackedVector3Array face_triangles(int body, int face);
+    Dictionary pick_edge_ray(int body, const Vector3& from, const Vector3& dir, double angle);
     int pick_edge(int body, const Vector3& p, double radius) { return session_->pickEdge(body, {p.x, p.y, p.z}, radius); }
 };
 }

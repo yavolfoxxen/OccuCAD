@@ -9,7 +9,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
 | [FreeCAD](https://github.com/FreeCAD/FreeCAD) | 26.3 | LGPL-2.1-or-later | The sketch solver `planegcs` (11 files) and `boost_graph_adjacency_list.hpp` | Obey the LGPL steps in `LICENSE_RULES.md`. Keep the notices of Konstantinos Poulios and Victor Titov. |
-| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. |
+| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, and STEP, IGES and BREP files, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. |
 | Delabella (in OpenCASCADE) | in 7.9.3 | MIT | Triangles for the display | Include the notice. |
 | [Eigen](https://gitlab.com/libeigen/eigen) | 3.4.0 | MPL-2.0. Some files are BSD, MINPACK or LGPL. | Matrix calculations for the solver | Include the notices. Tell the user where the source is. Set `EIGEN_MPL2_ONLY` in the build. |
 | [Boost](https://github.com/boostorg/boost) | 1.83, from the system package | BSL-1.0 | Headers for the solver | Keep the notice in the source. The license does not require a notice with only a binary. |
@@ -21,6 +21,8 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | AndroidX libraries | from the Godot build | Apache-2.0 (license not read) | Android start screen and app parts | Include the license text. |
 
 The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Sketcher/SketcherGlobal.h` is different from the FreeCAD file. It is a short replacement of two lines, and it has a comment that says this.
+
+`CMakeLists.txt` includes `third_party/shims/small_qr.h` before `GCS.cpp`. This stops the start of a thread for a small sketch. The FreeCAD file does not change.
 
 **Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` are the same as the files in the FreeCAD tag 26.3.
 
@@ -62,7 +64,30 @@ The voice thread did a test of the three permitted models and the small Librihea
 
 Our license, LGPL-2.1-or-later, permits commercial use. We cannot make sure that this model permits the same. Models without this problem are available, so use one of them.
 
-## 3. Permitted, not in use
+## 3. Point cloud module
+
+These parts go into our library `liboccucloud.so` as static code. The point cloud thread adds them.
+
+| Project | Version | License | What the app uses | What we must do |
+|---|---|---|---|---|
+| [laz-perf](https://github.com/hobuinc/laz-perf) | 3.4.0 | Apache-2.0. Five files are BSD-3-Clause (Hobu). The arithmetic coder also has a BSD-2-Clause notice (Amir Said, William A. Pearlman). | LAZ files | Include `laz-perf-notices.txt` and `Apache-2.0.txt`. See note C. |
+| [nanoflann](https://github.com/jlblancoc/nanoflann) | 1.10.0 | BSD-2-Clause | Search for near points | Include `nanoflann-BSD.txt`. |
+| [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Meshroom scene files | The notice is included. |
+
+**Permitted, not in the app:** these two parts are only for the `.abc` files of Meshroom. If you add them, also add their license files to `app/licenses/`.
+
+| Project | Version | License | What we must do |
+|---|---|---|---|
+| [Alembic](https://github.com/alembic/alembic) | 1.8.13 | BSD-3-Clause | Copy `LICENSE.txt` to `app/licenses/Alembic-BSD.txt`. Build it without HDF5 (`USE_HDF5=OFF`, the default). `THIRD-PARTY.txt` is not necessary: it is for Boost, and the project says that it has no Boost code. |
+| [Imath](https://github.com/AcademySoftwareFoundation/Imath) | 3.2.2 or 3.1.12 (we read these two versions) | BSD-3-Clause | Copy `LICENSE.md` to `app/licenses/Imath-BSD.txt`. |
+
+The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our own code. A file format is not a source project. If a person copies code from COLMAP, AliceVision or OpenUSD, add that project here first.
+
+**Is a static link permitted?** Yes. BSD and MIT code can go into a library with the LGPL. Apache-2.0 is compatible with version 3 of the GNU licenses, but not with version 2. Our license is "2.1 or later", so the library with laz-perf can use version 3. Do not put OpenCASCADE code (version 2.1 only) into `liboccucloud.so`.
+
+**Note C: laz-perf.** `portable_endian.hpp` (Mathias Panzenböck) has no license text in this project. On Android, this file only includes the system file `endian.h`. Do not copy it into our own code. Old copies of laz-perf can have a different license, so use version 3.4.0.
+
+## 4. Permitted, not in use
 
 | Project | License | Possible use |
 |---|---|---|
@@ -76,12 +101,13 @@ Our license, LGPL-2.1-or-later, permits commercial use. We cannot make sure that
 | [CadQuery](https://github.com/CadQuery/cadquery), [build123d](https://github.com/gumyr/build123d) | Apache-2.0 | Examples of correct OpenCASCADE calls |
 | [Manifold](https://github.com/elalish/manifold) | Apache-2.0 | Fast booleans on triangles, for previews. Godot contains a copy. |
 | [Clipper2](https://github.com/AngusJohnson/Clipper2) | BSL-1.0 | Offset of 2D shapes |
+| [tinyply](https://github.com/ddiakopoulos/tinyply) | Public domain or BSD-2-Clause | PLY files. See [POINT_CLOUDS.md](POINT_CLOUDS.md) for other point cloud libraries. |
 | [Tabler Icons](https://github.com/tabler/tabler-icons) | MIT | Icons for the wheels |
 | [Material Icons](https://github.com/google/material-design-icons) | Apache-2.0 | Icons for the wheels |
 
 FreeCAD icons do not all have the same license. Many are LGPL, and some are CC-BY-SA. Read the data in each SVG file before you use it.
 
-## 4. Ideas only. Do not copy code.
+## 5. Ideas only. Do not copy code.
 
 | Project | License | Reason |
 |---|---|---|
@@ -89,6 +115,8 @@ FreeCAD icons do not all have the same license. Many are LGPL, and some are CC-B
 | [Dune 3D](https://github.com/dune3d/dune3d) | GPL-3.0 | Same reason |
 | [CAD Sketcher](https://github.com/hlorus/CAD_Sketcher) | GPL-3.0 | Same reason |
 | [OpenSCAD](https://github.com/openscad/openscad) | GPL, with a CGAL exception | Same reason |
+| CloudCompare, MeshLab, VCGlib | GPL | Same reason |
+| Efficient RANSAC (original code of Schnabel and Wahl) | Research use only | This is not a FOSS license. |
 | Onshape, Fusion, Inventor, SolidWorks, Shapr3D, Plasticity, Rhino, Gravity Sketch, Tinkercad | Not FOSS | We cannot use the code, icons, sounds or text. |
 | TinkerXR, VR-CAD research papers | Papers | Ideas only |
 

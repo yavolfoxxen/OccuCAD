@@ -36,14 +36,38 @@ app/main.gd            |                              |-- expr:    expressions a
 5. If a newer document arrives, the evaluator stops and starts with that one.
 6. If a feature has an error, the evaluator keeps the bodies from before it and continues.
 
+The worker thread and the threads of OpenCASCADE have a low priority. Thus the frame rate has priority on the headset.
+
+## Speed
+
+The commands and `get_state()` operate on the main thread, between two frames. These rules keep them fast:
+
+- **A sketch does not change after it is made.** A change makes a new `Sketch`. Thus the pointer tells if kept data is correct: the solver result, and the JSON of the sketch in `Session::state`. The app gets the same data for a sketch that did not change.
+- **Groups in the solver.** The time of the solver increases with the third power of the number of values. `Sketch::solve` divides the sketch into parts that have no common constraint. `solveGroup` solves small groups of these parts.
+- **No thread for a small sketch.** `planegcs` starts a thread for each calculation. On a processor with much work, the wait for this thread was 14 ms. `third_party/shims/small_qr.h` prevents this.
+- **No test for a closed shape during a drag.** This test is slower than the solver. The core does it after the drag.
+- **One plane for all faces of a sketch.** Each edge keeps its 2D curve on this plane. If not, OpenCASCADE calculates that curve again for each test.
+- **Loops over many triangles or edges are in C++**, not in GDScript.
+
+`core_bench` and `run_bench.gd` measure the speed. Refer to `docs/BUILD.md`.
+
 ## References to faces and edges
 
 OpenCASCADE numbers change when the model changes. FreeCAD calls this the "topological naming problem".
 
-- **Sketch on the end face of a pad:** the sketch keeps the pad and the end. It moves when the length changes.
-- **Sketch on other faces:** the sketch keeps a fixed plane. It does not move.
-- **Fillet, chamfer and projected edges:** each edge has a number, its middle point and its length (`EdgeSig`). If the number of edges is the same, the core uses the edge number. If not, it uses the nearest edge with a similar length. A large change can give the wrong edge.
-- **Shell:** it keeps face numbers only. This is the weakest reference.
+The core keeps the data of each selected face and edge (`EdgeSig`): number, type, direction, center, size, and position in the box of the body. `core/src/refs.cpp` finds the item again in this order:
+
+1. The same item: nothing changed.
+2. The same number, if the numbers of faces and edges did not change, and the type and the direction agree. This is usual after a size change.
+3. An item on the same line, circle, plane or cylinder. This is usual after a new feature.
+4. An item at the same place in the box of the body, for example the top edge.
+
+If the core does not find an item, the feature shows an error. After each calculation, the core keeps the new data (`now`). Thus it compares each change only with the state immediately before it.
+
+- **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane.
+- **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.
+- **Fillet, chamfer, shell, projected edges, and a pad up to a face** use the search.
+- A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
 
 ## Automatic constraints
 
@@ -62,5 +86,5 @@ A tangent line that ends on a curve uses the angle at the common point. The usua
 - No test in a headset is complete.
 - A spline has no tangent constraint.
 - Trim cannot use a spline.
-- A sketch on the end of a pad does not follow that end if the pad stops at a face.
+- If one change moves an item and also changes the numbers of faces and edges, the core can lose the item. The feature then shows an error.
 - A pad or a pocket can stop only at a flat face.
