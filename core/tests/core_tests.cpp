@@ -1701,6 +1701,21 @@ static void moveSolid() {   // Issue 52
     for (auto* l : {"12", "14"}) { ok(c, {{"cmd", "feature.edit"}, {"feature", one}, {"x", l}}); noErrors(c); c.state(); corners(); }
     ok(c, {{"cmd", "feature.edit"}, {"feature", mv}, {"rz", "180"}}); noErrors(c); CHECK(!edgeAt(c, two, {40, -5, 5})); CHECK(edgeAt(c, two, {60, 5, 5})); NEAR(vol(c, two), part, 1e-6);
 }
+static void patternSources() {   // Issue 192: one pattern copies a boss and its hole.
+    Session s; auto box = [&](const char* x, const char* z, json at, const char* op) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", x}, {"y", x}, {"z", z}, {"at", at}, {"op", op}})["feature"]; };
+    const int plate = box("60", "5", {0, 0, 0}, "new"), boss = box("10", "10", {-20, 0, 0}, "add"), hole = box("4", "20", {-20, 0, -5}, "cut"); noErrors(s);
+    const double was = vol(s), one = 100 * 5 - 16 * 10; NEAR(was, 60 * 60 * 5 + one, 1e-6);
+    const int p = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"sources", {hole, boss, hole}}, {"axis", "X"}, {"count", "3"}, {"step", "20"}})["feature"]; noErrors(s); NEAR(vol(s), was + 2 * one, 1e-6);
+    // The order in the history is important, not the order of the selection. A pattern of this pattern copies both.
+    const int m = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", p}, {"axis", "Y"}, {"count", "2"}, {"step", "15"}})["feature"]; noErrors(s); NEAR(vol(s), was + 4 * one, 1e-6);
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/sources.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/sources.vrcad"}}); noErrors(z); NEAR(vol(z), vol(s), 1e-6); }
+    ok(s, {{"cmd", "feature.edit"}, {"feature", boss}, {"z", "15"}}); noErrors(s); NEAR(vol(s), 60 * 60 * 5 + 5 * (100 * 10 - 16 * 15), 1e-6);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"source", boss}}); noErrors(s); NEAR(vol(s), 60 * 60 * 5 + 5 * 100 * 10 - 16 * 15, 1e-6); ok(s, {{"cmd", "undo"}}); noErrors(s);
+    // One source uses the older form. The features stay after their sources.
+    ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"sources", json::array({hole})}}); noErrors(s); ok(s, {{"cmd", "undo"}}); noErrors(s);
+    err(s, {{"cmd", "feature.move"}, {"feature", p}, {"before", boss}}); err(s, {{"cmd", "feature.delete"}, {"feature", hole}}); err(s, {{"cmd", "feature.edit"}, {"feature", p}, {"sources", {boss, m}}}); err(s, {{"cmd", "feature.add"}, {"type", "mirror"}, {"sources", {boss, 99}}});
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", hole}, {"on", true}}); s.wait(); json e = s.state(); bool told = false; for (auto& f : e["features"]) if (f["id"] == p) told = f.value("error", std::string()).find("hidden") != std::string::npos; CHECK(told); (void)plate;
+}
 static void patternRefs() {   // Issue 53
     Session s; setVar(s, "c", "30"); auto m = [&](int b) { return ok(s, {{"cmd", "measure"}, {"body", b}}); };
     int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "5"}, {"at", {"c", 0, 0}}})["feature"]; noErrors(s);
@@ -1977,6 +1992,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"edge groups", edgeGroups},
         {"move solid", moveSolid},
         {"pattern references", patternRefs},
+        {"pattern sources", patternSources},
         {"reuse moved", reuseMoved},
         {"speed", speed},
     };
