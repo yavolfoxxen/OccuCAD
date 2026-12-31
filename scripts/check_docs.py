@@ -74,7 +74,7 @@ def leaves(items, way=()):
             yield from leaves(item[2], way + (item[0],))
 
 
-spoken = dict(re.findall(r'"([^"]+)": "(\w+)"', block(actions, "const SPOKEN", "## Spoken words")))
+spoken = dict(re.findall(r'"([^"]+)": "(\w+)"', block(actions, "const SPOKEN", "## Words that")))
 tools = read("docs/TOOLS.md")
 for name, start, end, other in (("WHEEL_SKETCH", "## Tools in a sketch", "## Tools in the part", "3d"),
                                 ("WHEEL_PART", "## Tools in the part", "## Controls and functions", "2d")):
@@ -84,6 +84,8 @@ for name, start, end, other in (("WHEEL_SKETCH", "## Tools in a sketch", "## Too
     words["box"] = words["make a box"] = "rect" if other == "3d" else "box"
     for w in ("rotational symmetry", "circular pattern", "round pattern", "pattern"):
         words[w] = "polar2d" if other == "3d" else "polar3d"
+    if other == "3d":
+        words.update(re.findall(r'"([^"]+)": "(\w+)"', block(actions, "const IN_SKETCH", "}")))
     want = {}
     for tool, way in leaves(ast.literal_eval(block(actions, f"const {name} := ", "\n]")[len(f"const {name} := "):] + "]")):
         want.setdefault(tool, set()).add(way)
