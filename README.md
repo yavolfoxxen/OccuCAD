@@ -24,6 +24,10 @@ You draw sketches in 3D space, add constraints and named variables, and make sol
 | [docs/research/FEATURE_IDEAS.md](docs/research/FEATURE_IDEAS.md) | Feature list, in order of value |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Folders, branches and text style |
 
+## Planned work
+
+The [issues](https://github.com/yavolfoxxen/OccuCAD/issues) show the planned features and the known bugs. The label `next` shows what comes first.
+
 ## Source projects
 
 OccuCAD uses the planegcs solver from [FreeCAD](https://github.com/FreeCAD/FreeCAD) and [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT). The GNU LGPL 2.1 applies to them. It also uses the [Godot Engine](https://godotengine.org) (MIT). The full list is in [SOURCE_PROJECTS.md](docs/research/SOURCE_PROJECTS.md).
