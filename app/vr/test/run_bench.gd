@@ -5,12 +5,14 @@
 extends "run_core_test.gd"
 
 ## Prints the median and the longest time of n frames. each(i) moves the hand and must call frames() one time.
-func bench(what: String, n: int, each: Callable) -> void:
+## state: the core sends the new state in each frame, for example while the user pulls a point.
+func bench(what: String, n: int, each: Callable, state: bool = false) -> void:
 	var t := PackedFloat64Array()
 	for i in n:
 		var a := Time.get_ticks_usec()
 		each.call(i)
-		cad._process(0.0)
+		if state:
+			ui.sync()
 		t.append((Time.get_ticks_usec() - a) / 1000.0)
 	t.sort()
 	print("%-52s %8.3f ms   (longest %.3f)" % [what, t[n / 2], t[n - 1]])
@@ -49,12 +51,14 @@ func run() -> void:
 	aim2(Vector2(10, 10))
 	ui.right.trigger = 1.0
 	frames()
-	bench("pull a circle", 60, func(i: int) -> void: aim2(Vector2(12 + 0.05 * i, 10)))
+	aim2(Vector2(16, 10))
+	check(ui.sketch._drag, "the circle moves")
+	bench("pull a circle", 60, func(i: int) -> void: aim2(Vector2(16 + 0.05 * i, 10)), true)
 	ui.right.trigger = 0.0
 	frames()
 	bench("one command (construction)", 20, func(i: int) -> void:
 		ui.exec({"cmd": "sketch.construction", "ids": [ui.sketch.view.lines.keys()[0]], "on": i % 2 == 0})
-		frames())
+		frames(), true)
 	ui.exec({"cmd": "new"})
 	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
 	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [120, 120]]})

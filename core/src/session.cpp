@@ -314,6 +314,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         }
         if (same && n < steps_.size() && steps_[n].key == key) { cur = steps_[n]; ++r.cached; }
         else {
+            if (same) steps_.resize(n);   // The later results used the old state. If a new document stops this run, the next run must not accept them.
             same = false; cur.key = key; cur.error = stepErr; cur.now = now;
             if (!f.suppressed && stepErr.empty()) {
                 Step before = cur;
@@ -388,7 +389,7 @@ void Session::loop() {
 void Session::absorb() {
     auto r = result(); if (r->serial == absorbed_ || r->serial != newest_) return;
     absorbed_ = r->serial;
-    for (auto& [id, m] : r->moved) if (auto* f = doc_.find(id); f && f->sketch == m.first) { f->sketch = m.second; }
+    for (auto& [id, m] : r->moved) if (auto* f = doc_.find(id); f && f->sketch == m.first) f->sketch = m.second;
     for (auto& [id, n] : r->now) if (auto* f = doc_.find(id)) f->p["now"] = n;
 }
 void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = doc_; ++newest_; } cv_.notify_one(); }
@@ -420,14 +421,14 @@ json Session::exec(const json& c) {
         cmd = text(c, "cmd");
         if (cmd == "undo" || cmd == "redo") {
             auto &from = cmd == "undo" ? undo_ : redo_, &to = cmd == "undo" ? redo_ : undo_;
-            group_ = false;
+            group_ = dragging_ = false;
             if (from.empty()) bad(cmd == "undo" ? "There is nothing to undo" : "There is nothing to redo");
             to.push_back({doc_, active_, ""}); doc_ = from.back().doc; active_ = from.back().active; from.pop_back(); liveKey_.clear();
             submit();
             return {{"ok", true}};
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
-        if (cmd == "group.end") { group_ = false; liveKey_.clear(); return {{"ok", true}}; }
+        if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
         static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
@@ -437,7 +438,8 @@ json Session::exec(const json& c) {
         if (group_ ? !groupUsed_ : (key.empty() || key != liveKey_)) { undo_.push_back({std::move(*before), active, key}); if (undo_.size() > 200) undo_.erase(undo_.begin()); }
         liveKey_ = key; groupUsed_ = true; redo_.clear();
         // During a drag the solids wait. The next command, for example sketch.close, updates them.
-        if (!(cmd == "sketch.drag" && flag(c, "live")) && cmd != "feature.rename" && cmd != "sketch.open") submit();
+        dragging_ = cmd == "sketch.drag" && flag(c, "live");
+        if (!dragging_ && cmd != "feature.rename" && cmd != "sketch.open") submit();
         r["ok"] = true;
         return r;
     } catch (const KernelError& e) { return rollback(e.text); }
@@ -659,7 +661,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "polar") { auto r = s.polar(ints(c, "ids"), pt(c.at("center")), (int)std::lround(value(c, "count", v)), value(c, "angle", v, "360")); if (r.empty()) bad("Select curves and use a count of 2 or more"); out["ids"] = r; }
     else if (op == "offset") { auto r = s.offset(ints(c, "ids"), value(c, "distance", v)); if (r.empty()) bad("The offset does not work with these curves. Use a smaller distance"); out["ids"] = r; }
     else if (op == "project") {
-        auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
+        auto r = result(); if (!r->planes.count(active_)) r = wait();   // The sketch is new.
+        auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
         std::vector<int> made;
         for (int e : ints(c, "edges")) { Geometry g = projectEdge(it->second.shape, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(it->second.shape, e); s.geos.push_back(g); made.push_back(g.id);
             // A projected edge must not move.
@@ -787,8 +790,10 @@ json Session::state(std::map<int, std::shared_ptr<const json>>* sketches) {
         if (face) a = planes[f.id] = r->planes.count(f.id) ? r->planes.at(f.id) : fromFrame(f.p.at("frame"));
         else try { a = sketchPlane(doc_, f, v, planes, none, now); planes[f.id] = a; } catch (const KernelError&) {}
         Shown& w = kept[f.id] = std::move(shown_[f.id]);
-        const bool old = w.sketch == f.sketch;
-        if (!old) { w.sketch = f.sketch; try { sketchFace(*f.sketch, basePlane("XY")); w.closed = true; } catch (const KernelError&) { w.closed = false; } }
+        const bool test = w.tested != f.sketch && !(dragging_ && w.tested);
+        const bool old = w.sketch == f.sketch && !test;
+        w.sketch = f.sketch;
+        if (test) { w.tested = f.sketch; try { sketchFace(*f.sketch, basePlane("XY")); w.closed = true; } catch (const KernelError&) { w.closed = false; } }
         if (old && w.out && same(w.plane, a)) { if (sketches) (*sketches)[f.id] = w.out; else ss[std::to_string(f.id)] = *w.out; continue; }
         const SolveResult& q = solved(f, v); json gs = json::array(), cs = json::array();
         for (auto& g : f.sketch->geos) {

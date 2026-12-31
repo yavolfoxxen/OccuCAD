@@ -86,7 +86,7 @@ We adjusted the limits in `src/understand.cpp` with the same phrases. Thus the r
 These words were the most difficult: "arc", "cut", "delete", "loft", "sweep" and "torus".
 A phrase with two words or more is usually better than a short word. Prefer long phrases when you add a command.
 
-One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. Measure the time on the Quest 2. `take_result()` gives it as `ms`.
+One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. On the headset, the module writes the time of each answer to the log of the app. It does not write the spoken words.
 
 ## Model selection
 

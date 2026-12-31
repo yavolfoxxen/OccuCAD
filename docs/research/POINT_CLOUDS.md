@@ -89,10 +89,11 @@ The Quest 2 is slower. Our estimate is 2 to 5 times. Thus a filter for 1 million
 |---|---|---|---|---|
 | [nanoflann](https://github.com/jlblancoc/nanoflann) | 1.10.0 | BSD-2-Clause | Search for near points. One header file. | **Use** |
 | [tinyply](https://github.com/ddiakopoulos/tinyply) | 3.0 | Public domain or BSD-2-Clause | PLY files | **Use** |
-| [laz-perf](https://github.com/hobuinc/laz-perf) | 1.0.0 | Apache-2.0 | LAZ files. LAS files need only our own code. | Second step |
+| [laz-perf](https://github.com/hobuinc/laz-perf) | 3.4.0 | Apache-2.0 and BSD | LAZ files. LAS files need only our own code. | Second step |
 | [libE57Format](https://github.com/asmaloney/libE57Format) | 3.5.0 | BSL-1.0 | E57 files. It also needs Xerces-C++ (license not read). | Later |
-| [PoissonRecon](https://github.com/mkazhdan/PoissonRecon) | 8.0 | MIT | Makes a closed mesh from points | Later. Do a test of the memory first. |
+| [PoissonRecon](https://github.com/mkazhdan/PoissonRecon) | 18.76 | MIT | Makes a closed mesh from points | Later. Do a test of the memory first. |
 | [small_gicp](https://github.com/koide3/small_gicp) | 1.0.1 | MIT | Puts two scans together | Later |
+| [Alembic](https://github.com/alembic/alembic) with [Imath](https://github.com/AcademySoftwareFoundation/Imath) | 1.8.13 | BSD-3-Clause | `.abc` files of Meshroom | Permitted. Meshroom can also write PLY. |
 | [PCL](https://github.com/PointCloudLibrary/pcl) | 1.15.1 | BSD-3-Clause | All filters | Permitted. Large, with many dependencies. Read the code as an example. |
 | [Open3D](https://github.com/isl-org/Open3D) | 0.20.0 | MIT | All filters | Same decision |
 | [CCCoreLib](https://github.com/CloudCompare/CCCoreLib) | not selected | LGPL-2.0-or-later | The algorithms of CloudCompare | Permitted. It agrees with our license. |

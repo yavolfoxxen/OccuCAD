@@ -39,8 +39,8 @@ int main() {
         int id = sketch(s, 10); s.wait();
         auto g = s.state()["sketches"][std::to_string(id)]["geos"]; int line = g[0]["id"], circle = g[4]["id"];
         std::printf("10 sketches. The open sketch has %d curves.\n", (int)g.size());
-        run("state", 50, [&](int) { s.state(); });
-        run("state after a drag", 50, [&](int i) { ok(s, {{"cmd", "sketch.drag"}, {"live", true}, {"geo", circle}, {"pos", 3}, {"to", {10 + 0.01 * i, 10}}}); s.state(); });
+        run("state", 50, [&](int) { std::map<int, std::shared_ptr<const json>> m; s.state(&m); });
+        run("state after a drag", 50, [&](int i) { ok(s, {{"cmd", "sketch.drag"}, {"live", true}, {"geo", circle}, {"pos", 3}, {"to", {10 + 0.01 * i, 10}}}); std::map<int, std::shared_ptr<const json>> m; s.state(&m); });
         run("sketch.drag", 50, [&](int i) { ok(s, {{"cmd", "sketch.drag"}, {"live", true}, {"geo", line}, {"pos", 1}, {"to", {0.01 * i, 0}}}); });
         run("sketch.snap", 200, [&](int i) { ok(s, {{"cmd", "sketch.snap"}, {"point", {40 + 0.1 * i, 40}}, {"radius", 3}, {"mask", 511}, {"grid", 1}, {"anchor", {0, 0}}}); });
         run("sketch.add of a line with two snaps", 20, [&](int i) {
