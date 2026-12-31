@@ -2,6 +2,7 @@
 // STEP, IGES and BREP files with OpenCASCADE. DXF files for sketches: our own code.
 #include "formats.h"
 #include "spline.h"
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -125,7 +126,13 @@ void writeSolids(const Named& v, const std::string& f, const std::string& path, 
         else if (f == "obj" || f == "ply" || f == "glb") writeMesh(v, f, path, colors);
         else if (f == "brep") { std::vector<TopoDS_Shape> all; for (auto& x : v) all.push_back(x.second); std::ostringstream o; BRepTools::Write(compound(all), o, false, false, TopTools_FormatVersion_CURRENT); writeFile(path, o.str()); }
 #ifdef VRCAD_IGES
-        else if (f == "iges") { IGESControl_Controller::Init(); IGESControl_Writer w("MM", 1); for (auto& x : v) w.AddShape(x.second); w.ComputeModel(); ok = w.Write(path.c_str()); }
+        else if (f == "iges") { IGESControl_Controller::Init(); IGESControl_Writer w("MM", 1); for (auto& x : v) {
+                TopoDS_Shape s = x.second;   // A line inside a face, where a different part of the solid touches it, makes an IGES loop without edges. OpenCASCADE cannot read this loop.
+                bool inside = false; for (TopExp_Explorer e(s, TopAbs_EDGE); e.More() && !inside; e.Next()) inside = e.Current().Orientation() == TopAbs_INTERNAL || e.Current().Orientation() == TopAbs_EXTERNAL;
+                if (inside) { s = BRepBuilderAPI_Copy(s).Shape(); BRepTools::RemoveInternals(s, true); }
+                w.AddShape(s);
+            }
+            w.ComputeModel(); ok = w.Write(path.c_str()); }
 #endif
         else fail("The app cannot make this type of file");
     } catch (const Standard_Failure&) { fail("The app cannot make this file"); }
