@@ -55,7 +55,11 @@ func solid(what: String) -> void:
 	check(errors.is_empty(), "%s: %s" % [what, errors])
 
 func solid_any() -> void:
-	await create_timer(0.4).timeout
+	var end := Time.get_ticks_msec() + 30000
+	await create_timer(0.1).timeout
+	while cad.calculating() > 0.0 and Time.get_ticks_msec() < end:   # A PC with much work needs more time.
+		await process_frame
+	await create_timer(0.1).timeout
 	frames(2)
 
 func volume() -> float:
