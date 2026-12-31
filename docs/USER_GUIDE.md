@@ -142,11 +142,13 @@ Push "Magnifier" on the hand panel. A round field around the pointer shows the a
 ## Change a finished feature
 
 1. Stop the tool with B.
-2. Select a face of a pad, a pocket, a fillet or a chamfer. An arrow shows the size.
+2. Select a flat face, a round face, a fillet or a chamfer. An arrow shows the size that moves this face.
 3. Point to the arrow. Hold the trigger and pull. The solid changes while you pull.
 4. Release the trigger.
 
 The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
+
+The arrow of a face can change a size of the feature, a dimension in its sketch, or a variable. The text at the arrow shows which one. If a variable controls the face, all sizes with this variable change. If no size controls the face, add a dimension to the sketch first. Then a face of a pad or a pocket shows the arrow of the length.
 
 To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
 

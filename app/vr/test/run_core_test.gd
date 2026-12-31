@@ -646,6 +646,7 @@ func run() -> void:
 	check(ui.part._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
 	await change_elements()
 	await planes()
+	await pull_faces()
 	await names()
 	await lesson()
 	await marker()
@@ -773,6 +774,82 @@ func planes() -> void:
 		var want_ := (picked[1] - picked[0]).cross(picked[2] - picked[0]).normalized()
 		check(absf(n.dot(want_)) > 0.9999, "the plane goes through the corners")
 	ui.action("finish_sketch")
+
+## Selects the first face that the ray hits. The view does not change.
+func pick_face(from: Vector3, d: Vector3) -> void:
+	ui.part.sel.clear()
+	ui.part.handle.clear()
+	var h: Dictionary = ui.part._all_hits(from, d)[0]
+	ui.part.sel.assign([ui.part._face_of(h)])
+	ui.right.aim = Transform3D(Basis.looking_at(Vector3(0, 1, 0.01)), Vector3(0, 1.0, 0.5))
+	frames()
+
+## Pulls the arrow by a distance in mm of the part.
+func pull_by(mm: float) -> void:
+	var a: RefCounted = ui.part.handle
+	var at: Vector3 = a._tip() + a._dir * a._eye.distance_to(a._tip()) * 0.09 * 0.7
+	aim3(at)
+	check(a.hover, "the pointer is on the arrow")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(at + a._dir * mm)
+	for i in 10:
+		await process_frame
+		frames()
+	ui.right.trigger = 0.0
+	for i in 40:
+		await process_frame
+		frames()
+	check(not a.held, "the pull is complete")
+
+## Pull a face: a size of a solid, a dimension of a sketch, and a variable (issue 29).
+func pull_faces() -> void:
+	ui.part.sel.clear()
+	ui.part.handle.clear()
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "30", "z": "20", "op": "new"})
+	ui.sync()
+	await solid("box for the pull")
+	side_view()
+	var c: Vector3 = ui.part.bounds().get_center()
+	pick_face(c + Vector3(100, 0, 0), Vector3(-1, 0, 0))
+	var a: RefCounted = ui.part.handle
+	check(a.valid and a._field == "x" and absf(a.value - 40.0) < 1e-6, "the side of a box has its size: %s %s" % [a._field, a.value])
+	await shot("pull_face")
+	await pull_by(5.0)
+	var x := float(st()["features"][-1]["x"])
+	check(x > 41.0 and absf(a.value - x) < 1e-6 and a.valid, "the pull changes the size of the box, and the arrow stays: %f %f" % [x, a.value])
+	var length_x: float = ui.part.bounds().size.x
+	check(absf(length_x - x) < 0.01, "the solid has the new size: %f" % length_x)
+	push("low", ui.left)
+	check(str(st()["features"][-1]["x"]).to_float() == 40.0, "one undo puts the size back")
+	# A sketch with a dimension, and then with a variable.
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "var.set", "name": "wide", "expr": "30"})
+	var sk: int = cad.exec({"cmd": "sketch.begin", "plane": "XY"})["sketch"]
+	var ids: Array = cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [30, 20]], "refs": [{"geo": -1, "pos": 1}, null]})["ids"]
+	check(ids.size() >= 4, "the rectangle: %s" % [ids])
+	cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": ids[0], "pos": 0}, "expr": "wide"})
+	cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": ids[1], "pos": 0}, "expr": "20"})
+	cad.exec({"cmd": "sketch.close"})
+	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": sk, "length": "10"})
+	ui.sync()
+	await solid("pad with dimensions")
+	side_view()
+	c = ui.part.bounds().get_center()
+	pick_face(c + Vector3(100, 0, 0), Vector3(-1, 0, 0))
+	check(a.valid and a._edit["cmd"] == "var.set" and a._name == "wide", "the face uses the variable: %s" % [a._edit])
+	await pull_by(5.0)
+	var wide := float(st()["variables"][0]["value"])
+	check(wide > 31.0 and absf(ui.part.bounds().size.x - wide) < 0.01, "the pull changes the variable: %f" % wide)
+	pick_face(c + Vector3(0, 100, 0), Vector3(0, -1, 0))
+	check(a.valid and a._edit["cmd"] == "sketch.set_value", "the face uses the dimension: %s" % [a._edit])
+	a.type_value()
+	type("25")
+	await solid("typed dimension")
+	check(absf(ui.part.bounds().size.y - 25.0) < 0.01, "a typed value changes the dimension: %f" % ui.part.bounds().size.y)
+	pick_face(c + Vector3(0, 0, 100), Vector3(0, 0, -1))
+	check(a.valid and a._field == "length" and a._edit["cmd"] == "feature.edit", "the end of the pad has the arrow of its length")
 
 ## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
 func names() -> void:

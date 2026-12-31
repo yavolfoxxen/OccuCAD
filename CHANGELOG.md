@@ -10,10 +10,10 @@ The newest version is first. No version has had a test in a headset.
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
 - Scans: open a point cloud from the Files panel, clean it, measure it and save it. You can rename and delete scan files in the panel. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
-- Core: pull a face to change the size, the dimension or the variable that controls it. The interface does not have it yet.
 - Thread: select a cylinder or a round hole. The app proposes the standard pitch. It is on the wheel in "Edges".
 - Helix: makes a spring from a closed sketch. It is on the wheel in "Add".
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
+- Pull a face: select a flat or round face and pull its arrow. The app changes the size, the dimension or the variable that controls the face.
 
 ## 0.4.0 (2026-12-31)
 
