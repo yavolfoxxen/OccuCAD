@@ -15,6 +15,17 @@ Bounds boundsOf(const std::vector<Block>& blocks) {
     }
     return b;
 }
+// Bounds of living points only. Deleted points must not enlarge the box (issue #152).
+Bounds boundsOfLiving(const std::vector<V3>& pos, const std::vector<uint32_t>& ids) {
+    if (ids.empty()) return {{0,0,0}, {0,0,0}};
+    Bounds b{pos[ids[0]], pos[ids[0]]};
+    for (uint32_t i : ids) {
+        const V3& p = pos[i];
+        b.lo = {std::min(b.lo.x, p.x), std::min(b.lo.y, p.y), std::min(b.lo.z, p.z)};
+        b.hi = {std::max(b.hi.x, p.x), std::max(b.hi.y, p.y), std::max(b.hi.z, p.z)};
+    }
+    return b;
+}
 // Groups of cubes that touch. The result is the first cube of the group, for each cube.
 std::vector<uint32_t> groups(const Grid& g, Task& t) {
     std::vector<uint32_t> root(g.keys.size());
@@ -69,8 +80,26 @@ size_t Cloud::markOutliers(int k, double n, Mode m, Task& t) {
 
 size_t Cloud::markSmallGroups(double cell, size_t least, Mode m, Task& t) {
     const std::vector<uint32_t> ids = living();
-    const Bounds b = boundsOf(blocks);
+    if (ids.empty()) return 0;
+    Bounds b = boundsOfLiving(pos, ids);
     if (cell <= 0) cell = spacing_ * 2.5;
+    // If the living points still span too far for the cube size, select the far points as bad (#152).
+    const double most = std::max({double(b.hi.x) - b.lo.x, double(b.hi.y) - b.lo.y, double(b.hi.z) - b.lo.z});
+    if (most / cell > 2000000.0) {
+        // Use median as center so one far point does not move it.
+        std::vector<float> xs, ys, zs;
+        xs.reserve(ids.size()); ys.reserve(ids.size()); zs.reserve(ids.size());
+        for (uint32_t i : ids) { xs.push_back(pos[i].x); ys.push_back(pos[i].y); zs.push_back(pos[i].z); }
+        auto mid = [](std::vector<float>& v) { std::nth_element(v.begin(), v.begin() + v.size()/2, v.end()); return v[v.size()/2]; };
+        const V3 center{mid(xs), mid(ys), mid(zs)};
+        const double limit = 10000.0; // 10 m: far enough to be an outlier for typical scans
+        std::vector<uint8_t> found(size(), 0);
+        size_t n = 0;
+        for (uint32_t i : ids) if (length(D3(pos[i]) - D3(center)) > limit && !hidden(pos[i])) { found[i] = 1; ++n; }
+        selectList(found, m);
+        t.at(1.f);
+        return n;
+    }
     t.range(0.f, 0.5f);
     const Grid g(pos, ids, b.lo, b.hi, cell, t);
     t.range(0.5f, 0.95f);
@@ -90,7 +119,8 @@ size_t Cloud::markSmallGroups(double cell, size_t least, Mode m, Task& t) {
 
 void Cloud::grow(D3 seed, double distance, Mode m, Task& t) {
     const std::vector<uint32_t> ids = living();
-    const Bounds b = boundsOf(blocks);
+    if (ids.empty()) return;
+    const Bounds b = boundsOfLiving(pos, ids);
     if (distance <= 0) distance = spacing_ * 2.5;
     t.range(0.f, 0.5f);
     const Grid g(pos, ids, b.lo, b.hi, distance, t);
@@ -149,7 +179,8 @@ size_t Cloud::markClean(Task& t) {
 size_t Cloud::downsample(double cell, Task& t) {
     if (!(cell > 0)) throw Error("The distance must be more than 0.");
     const std::vector<uint32_t> ids = living();
-    const Bounds b = boundsOf(blocks);
+    if (ids.empty()) return 0;
+    const Bounds b = boundsOfLiving(pos, ids);
     t.range(0.f, 0.6f);
     const Grid g(pos, ids, b.lo, b.hi, cell, t);
     std::vector<Moments> mid(g.keys.size());
