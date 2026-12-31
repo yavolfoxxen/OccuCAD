@@ -15,7 +15,7 @@ class VrCad : public Node {
     Dictionary state_;
     bool stale_ = true;
     uint64_t state_serial_ = 0;
-    std::map<int, std::pair<std::shared_ptr<const vrcad::json>, Dictionary>> sketches_;
+    std::map<int, std::pair<vrcad::SketchShown, Dictionary>> sketches_;
 protected:
     static void _bind_methods();
 public:
@@ -28,6 +28,7 @@ public:
     PackedVector3Array edge_points(int body, int edge);
     int pick_face(int body, int triangle) { return session_->pickFace(body, triangle); }
     PackedVector3Array face_triangles(int body, int face);
+    Dictionary pick_ray(int body, const Vector3& from, const Vector3& dir);
     Dictionary pick_edge_ray(int body, const Vector3& from, const Vector3& dir, double angle);
     int pick_edge(int body, const Vector3& p, double radius) { return session_->pickEdge(body, {p.x, p.y, p.z}, radius); }
 };

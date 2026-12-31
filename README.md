@@ -14,6 +14,7 @@ You draw sketches in 3D space, add constraints and named variables, and make sol
 | [docs/TOOLS.md](docs/TOOLS.md) | List of all tools and features: what they do and how to start them |
 | [CHANGELOG.md](CHANGELOG.md) | Changes in each version |
 | [docs/INTERFACE.md](docs/INTERFACE.md) | Commands and data of the CAD core |
+| [docs/POINT_CLOUDS.md](docs/POINT_CLOUDS.md) | Files and commands of the point cloud module |
 | [app/vr/README.md](app/vr/README.md) | Controls and the VR interface |
 | [app/voice/README.md](app/voice/README.md) | Voice entry |
 | [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md) | Format of the saved files |

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# The arrow on a finished feature. The user pulls it, and the solid changes before the release.
+# The arrow on a finished feature or on a face. The user pulls it, and the solid changes before the release.
+# For a face, the core finds the size that moves it: a size of the feature, a dimension of the sketch or a variable.
 extends RefCounted
 
 const U := preload("util.gd")
@@ -14,11 +15,16 @@ var held := false
 var bad := false            # The core cannot make the solid with this size.
 var hover := false
 var value := 0.0
+var face: Array = []        # [solid, face] if the arrow pulls a face, or [].
 
-var _field := "length"
-var _at := Vector3.ZERO
+var _edit := {}             # The command that changes the size, without the size.
+var _field := "length"      # The field of the size in that command.
+var _expr := ""             # The text of the size now.
+var _name := ""             # The name of the size for the user.
+var _at := Vector3.ZERO     # Start of the line of the arrow.
+var _zero := Vector3.ZERO   # Position of the tip if the size is 0.
 var _dir := Vector3.BACK
-var _half := 1.0            # A pad with two sides moves by half of its length.
+var _k := 1.0               # Movement of the tip for each mm of the size. A pad with two sides moves by half of its length.
 var _cut := false
 var _stale := false
 var _from := 0.0
@@ -34,33 +40,57 @@ func refresh() -> void:
 
 func clear() -> void:
 	feature = 0
+	face = []
 	valid = false
 	hover = false
 
-## Selects the feature. 0 removes the arrow.
-func show_feature(id: int) -> void:
-	if held or (id == feature and not _stale):
+## Selects the feature, or one of its faces. 0 removes the arrow.
+func show_feature(id: int, face_: Array = []) -> void:
+	if held or (id == feature and face_ == face and not _stale):
 		return
+	var before := _edit if id == feature and face_ == face else {}
 	feature = id
+	face = face_
 	_stale = false
 	valid = false
+	_edit = {}
 	if id == 0:
 		return
-	var r: Dictionary = ui.cad.exec({"cmd": "feature.handle", "feature": id})
-	if not r.get("ok", false):
-		return
 	var f: Dictionary = ui._feature(id)
+	var r := {}
+	if not face.is_empty() and not f.get("type", "") in ["fillet", "chamfer"]:
+		r = ui.cad.exec({"cmd": "face.handle", "body": face[0], "face": face[1]})
+		if r.get("ok", false) and r["edit"]["cmd"] == "feature.edit" and r["field"] == "length" and int(r["edit"]["feature"]) == id:
+			r = {}   # The arrow of the feature shows its full length.
+	var own: bool = not r.get("ok", false)
+	if own:
+		r = ui.cad.exec({"cmd": "feature.handle", "feature": id})
+		if not r.get("ok", false):
+			return
+		r["edit"] = {"cmd": "feature.edit", "feature": id}
+	if not before.is_empty() and before != r["edit"]:   # The solid changed, and this number is a different face now.
+		clear()
+		return
 	valid = true
 	bad = false
 	value = float(r["value"])
+	_edit = r["edit"]
+	_field = r["field"]
 	_at = U.v3(r["origin"])
 	_dir = U.v3(r["direction"]).normalized()
-	_field = r["field"]
-	_half = 0.5 if f.get("symmetric", false) else 1.0
+	_k = (0.5 if f.get("symmetric", false) else 1.0) if own else 1.0 / float(r["scale"])
+	_zero = _at if own else _at - _dir * value * _k
 	_cut = f.get("type", "") == "pocket"
+	_expr = str(f.get(_field, U.num(value))) if own else str(r["expr"])
+	_name = ui.SIZES.get(_field, "Size") if _edit["cmd"] == "feature.edit" else "Dimension"
+	if _edit["cmd"] == "var.set":
+		_name = _edit["name"]
+		for v: Dictionary in ui.state.get("variables", []):
+			if v["name"] == _name:
+				_expr = str(v["expr"])
 
 func _tip() -> Vector3:
-	return _at + _dir * value * _half
+	return _zero + _dir * value * _k
 
 func _along(d: Vector3) -> bool:   # The movement is not visible in this direction.
 	return absf(d.dot(_dir)) > 0.97
@@ -81,14 +111,15 @@ func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool
 	if hover and main.trigger_down:
 		held = true
 		bad = false
-		_from = U.ray_axis(o, d, _at, _dir) - value * _half
+		_from = U.ray_axis(o, d, _zero, _dir) - value * _k
 		_sent = value
 		_good = value
 		_busy = false
 		ui.tick(0.5)
-		var old := str(ui._feature(feature).get(_field, ""))
-		if not old.trim_suffix("mm").strip_edges().is_valid_float():
-			ui.toast("This replaces the expression %s. Undo puts it back." % old)
+		if not _expr.trim_suffix("mm").strip_edges().is_valid_float():
+			ui.toast("This replaces the expression %s. Undo puts it back." % _expr)
+		elif _edit["cmd"] == "var.set":
+			ui.toast("This changes the variable %s." % _name)
 		ui.exec({"cmd": "group.begin", "name": "Pull"}, true)
 	return hover
 
@@ -96,7 +127,7 @@ func _drag(o: Vector3, d: Vector3, main: Variant) -> void:
 	if main.trigger_held:
 		if not _along(d):
 			var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
-			var v := clampf(snappedf((U.ray_axis(o, d, _at, _dir) - _from) / _half, s), s, 5000.0)
+			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, s), -5000.0 if _field == "offset" else s, 5000.0)
 			if v != value:
 				value = v
 				ui.tick(0.08)
@@ -126,23 +157,29 @@ func _send(v: float) -> void:
 	_busy = true
 	_time = Time.get_ticks_msec()
 	_sent = v
-	ui.exec({"cmd": "feature.edit", "feature": feature, _field: U.num(v), "live": true}, true)
+	var c := _edit.duplicate()
+	c[_field] = U.num(v)
+	c["live"] = true
+	if not ui.exec(c, true).get("ok", false):   # The sketch cannot have this size. Thus there is no new solid.
+		_busy = false
+		bad = true
 
 ## A new solid is ready. Each change waits for the solid before it, so the result is for the last change.
 func result(errors: Dictionary) -> void:
 	if held:
 		_busy = false
-		bad = errors.has(feature) or errors.has(str(feature))
+		bad = false
+		for id: int in [feature, int(_edit.get("sketch", 0))]:
+			bad = bad or errors.has(id) or errors.has(str(id))
 		if not bad:
 			_good = _sent
 	_stale = true
 
 ## Opens the number pad for the size.
 func type_value() -> void:
-	var id := feature
+	var c := _edit
 	var k := _field
-	ui.ask_live(ui.SIZES[k], str(ui._feature(id).get(k, U.num(value))), func(e: String) -> Dictionary:
-		return {"cmd": "feature.edit", "feature": id, k: e})
+	ui.ask_live(_name if c["cmd"] != "var.set" else "Value of %s" % _name, _expr, func(e: String) -> Dictionary: return c.merged({k: e}))
 
 ## Draws the arrow. Gives the text for the pointer, or "".
 func draw(r: U.Ribbons3, d: Vector3) -> String:
@@ -157,7 +194,7 @@ func draw(r: U.Ribbons3, d: Vector3) -> String:
 	r.seg3(t, t + _dir * l * 0.7, 0.006, c)
 	for i in 5:   # The point of the arrow.
 		r.seg3(t + _dir * l * (0.7 + i * 0.08), t + _dir * l * (0.78 + i * 0.08), 0.024 - i * 0.0045, c)
-	return "%s %s mm" % [ui.SIZES[_field], U.num(value, 2)]
+	return "%s %s mm" % [_name, U.num(value, 2)]
 
 func label_at() -> Vector3:
 	return _tip() + _dir * _eye.distance_to(_tip()) * REACH

@@ -1,6 +1,6 @@
 # Point cloud module: research and recommended design
 
-Date: 2026-12-31. This is research. The app has no point cloud code. The open work is in the [GitHub issues](https://github.com/yavolfoxxen/OccuCAD/issues).
+Date: 2026-12-31. This is the research before the work. [Point clouds](../POINT_CLOUDS.md) describes the module that we made. The open work is in the [GitHub issues](https://github.com/yavolfoxxen/OccuCAD/issues).
 
 ## Result
 
@@ -9,6 +9,13 @@ Date: 2026-12-31. This is research. The app has no point cloud code. The open wo
 3. Use a sphere in the hand as the primary manual tool. Two studies found that VR users select points faster with this tool than with a desktop program.
 4. Write the filters in our own C++ code, with the small library nanoflann. PCL and Open3D are permitted, but they are large and hard to build for Android.
 5. The value for a CAD app is the step after the cleaning: make a plane, an axis or a section from the points, and use it in a sketch.
+
+## Changes after the research
+
+- The statistical filter uses the median, not the mean. With the mean and n = 1, it removed good points from a clean scan. The start values are now k = 8 and n = 6.
+- "Clean" does not downsample. The user starts that function separately.
+- We wrote the PLY reader. The module does not use tinyply.
+- LAS, LAZ, Alembic, USD text and COLMAP files are in the first version, because the project owner asked for them.
 
 ## Automatic cleaning
 

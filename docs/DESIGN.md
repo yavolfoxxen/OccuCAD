@@ -15,6 +15,8 @@ app/main.gd            |                              |-- expr:    expressions a
 
 `core/` does not use Godot. Thus the tests can run on a PC in less than one second.
 
+The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its own node and its own undo steps. [Point clouds](POINT_CLOUDS.md) describes it.
+
 ## Decisions
 
 | Decision | Reason |
@@ -25,6 +27,7 @@ app/main.gd            |                              |-- expr:    expressions a
 | C++ for the core | planegcs and OpenCASCADE are C++ libraries. |
 | planegcs and OpenCASCADE, not all of FreeCAD | The other FreeCAD code depends on Qt and Python. |
 | Commands are JSON data | One interface for the app, the tests and the random test |
+| Point clouds are not in the document | One undo step is a copy of the document, and a scan has millions of points. An error in the cloud library cannot change the CAD core. |
 | One undo step is a copy of the document | A document is small. Solids are not in it, because the core can calculate them again. |
 
 ## Calculation of the solids
@@ -47,8 +50,13 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **No thread for a small sketch.** `planegcs` starts a thread for each calculation. On a processor with much work, the wait for this thread was 14 ms. `third_party/shims/small_qr.h` prevents this.
 - **Small steps after a turn.** A dimension has no side. Thus a large change of its value can put a line on the other side. After each calculation without a drag, `Sketch::solve` compares the direction of each line and the side of each corner with the start. If one turned, it goes back and changes the dimensions in smaller steps. The first value of each dimension comes from the geometry. If no path is without a turn, the direct result stays. A line can turn if its length goes through zero.
 - **No test for a closed shape during a drag.** This test is slower than the solver. The core does it after the drag.
+- **The test for a closed shape runs only when it is necessary.** If a curve has a free end, the sketch is open, and the core does not make a face. If the curves and their joins did not change (a new dimension, for example), the core keeps the last result.
 - **One plane for all faces of a sketch.** Each edge keeps its 2D curve on this plane. If not, OpenCASCADE calculates that curve again for each test.
 - **Loops over many triangles or edges are in C++**, not in GDScript.
+- **The worker thread prepares the pointer search.** It makes a tree of boxes around the triangles of each solid (`core/src/pick.cpp`). `pick_ray` uses this tree. Before, the main thread made a `TriangleMesh` for each new solid, and the picture stopped for that time.
+- **No Delabella method for the triangles.** On a PC, this method of OpenCASCADE uses a third of the time of the default method. But it calculates with `long double`. An ARM64 processor has no such numbers, so software calculates them, and that is slow. Also, the method stopped the app on ARM64 for a box with changed fillets. Thus `tessellate` uses the default method. A measurement on a PC is not sufficient for such a change: run the ARM tests also.
+- **One command for the features of all faces.** `face_features` goes through the history one time. `face_info` for each face was slow for a solid with many faces.
+- **One body in memory for the search for faces and edges.** `refs.cpp` keeps the data of the last body of each thread. Many calls for one body read its faces and edges one time.
 
 `core_bench` and `run_bench.gd` measure the speed. Refer to `docs/BUILD.md`.
 
@@ -67,6 +75,7 @@ If the core does not find an item, the feature shows an error. After each calcul
 
 - **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane.
 - **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.
+- **Corner:** the core keeps two edges that end at the corner, and finds them again. Thus a corner needs no search of its own. If two edges have two common ends, the core uses the end that is nearest to the last position. The seam of a cylinder is not a corner, because the user does not see it.
 - **Fillet, chamfer, shell, projected edges, and a pad up to a face** use the search.
 - A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
 
@@ -75,6 +84,26 @@ If the core does not find an item, the feature shows an error. After each calcul
 Each snap hit gives a possible constraint. The core adds it, runs the solver, and removes it if it is not necessary or if it causes a conflict.
 
 A tangent line that ends on a curve uses the angle at the common point. The usual tangent constraint is not stable there, because its derivative is zero. FreeCAD uses the same method.
+
+## Pattern along a path
+
+A path is flat, because it is one sketch. Thus the direction of the path and the normal of the sketch give a full position for each copy, and the copies do not twist. Each copy keeps its position relative to the path, so the source does not have to be on the path. At a corner, the copy uses the direction after the corner.
+
+The start is the end that is nearest to the source, not the first point that the user drew. The user does not have to know the direction of the path.
+
+## Pull a face
+
+The core does not have a table that tells which size moves which face. `faceHandle` changes each size of the feature a little, calculates only this feature again, and measures how far the face moves. Thus new feature types operate without more code.
+
+For the sketch of a pad or a revolve, the core does not calculate the solid. It finds the curve that makes the face, and solves the sketch again with each dimension changed. If more than one dimension moves the curve, the core uses the one that moves the smallest number of other curves.
+
+## Helix and thread
+
+`BRepOffsetAPI_MakePipeShell` moves a profile along a helix. Each turn of the helix is a separate edge. With one edge for all turns, OpenCASCADE gives an incorrect solid without an error. The direction of the axis controls the profile, so it does not turn around the helix.
+
+A thread cuts a groove from the solid. The groove is less wide than the pitch, because its turns must not touch. At an open end, the groove continues past the end, so it also cuts a chamfer correctly. The core tests points beside the cylinder to find an open end.
+
+The core does not add a distance between a bolt and its nut. The user makes the cylinder smaller or the hole larger.
 
 ## Closed shapes of a sketch
 

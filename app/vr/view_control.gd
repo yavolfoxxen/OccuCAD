@@ -3,6 +3,7 @@
 extends RefCounted
 
 const U := preload("util.gd")
+const SMALLEST := 0.02
 const STEP := PI / 12.0         # 15 degrees
 const UPRIGHT := Quaternion(-0.70710678, 0, 0, 0.70710678)   # The Z axis of the core points up.
 
@@ -10,6 +11,7 @@ var root: Node3D                 # ModelRoot
 var pos := Vector3(0, 1.0, -0.6)
 var turn := UPRIGHT
 var zoom := 2.0                  # 1.0 is the true size.
+var least := SMALLEST             # Smallest zoom. A scan of a landscape needs a smaller one.
 var locked := false
 var plane := Transform3D.IDENTITY   # Sketch plane in the model, in millimetres.
 var in_sketch := false
@@ -59,14 +61,14 @@ func face_plane(centre: Vector2, extent: float, head: Transform3D) -> void:
 	var x := Vector3.UP.cross(z).normalized()
 	var want := Basis(x, z.cross(x), z)
 	var q := (want * plane.basis.inverse()).get_rotation_quaternion()
-	var s := clampf(0.42 / maxf(extent, 1.0) * 1000.0, 0.02, 40.0) if extent > 0.0 else zoom
+	var s := clampf(0.42 / maxf(extent, 1.0) * 1000.0, least, 40.0) if extent > 0.0 else zoom
 	go(at - q * (plane * Vector3(centre.x, centre.y, 0.0)) * s * 0.001, q, s)
 
 func fit(centre: Vector3, extent: float, head: Transform3D) -> void:
 	var fwd := -head.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
-	var s := clampf(0.35 / maxf(extent, 1.0) * 1000.0, 0.02, 40.0)
+	var s := clampf(0.35 / maxf(extent, 1.0) * 1000.0, least, 40.0)
 	go(head.origin + fwd * 0.65 + Vector3.DOWN * 0.3 - turn * centre * s * 0.001, turn, s)
 
 func update(main: Variant, off: Variant, dt: float) -> bool:
@@ -164,7 +166,7 @@ func _move_two(a: Vector3, b: Vector3) -> void:
 		_turn(Quaternion((b0 - a0).normalized(), (b - a).normalized()), m)
 
 func _scale(k: float, c: Vector3) -> void:
-	var z := clampf(zoom * k, 0.02, 40.0)
+	var z := clampf(zoom * k, least, 40.0)
 	k = z / zoom
 	zoom = z
 	if locked and in_sketch:   # Keep the distance to the plane.
