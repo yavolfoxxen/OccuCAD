@@ -242,8 +242,9 @@ func show_mode(active: int) -> void:
 		bodies[id]["node"].visible = active != -1
 	for id: int in sketches:
 		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id))
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if active != 0 else BaseMaterial3D.TRANSPARENCY_DISABLED
-	_mat.albedo_color.a = 0.35 if active != 0 else 1.0
+	var clear: bool = active != 0 or ui.scan.colored()   # The points in the solid must be visible.
+	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
+	_mat.albedo_color.a = 0.35 if clear else 1.0
 	if active != 0:
 		_over.clear_surfaces()
 		_ghost.visible = false

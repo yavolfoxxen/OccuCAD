@@ -681,6 +681,7 @@ func run() -> void:
 	await typed_and_solid()
 	marks()
 	await sketch_on_scan()
+	await from_scan()
 	await cancel_pad()
 	await hole_on_face()
 	await many_edges()
@@ -1594,6 +1595,85 @@ func draft_and_thread() -> void:
 	await shot("helix")
 
 ## A typed length has priority over "Through all" (issue 108), and the user selects the solid of a feature (issue 125).
+## Issue 202: sketches and solids from the shapes of a scan. The shapes are known here, because run_scan_test.gd examines the search.
+func from_scan() -> void:
+	if not ui.scan.available():
+		print("  the scan library is not here: from_scan is not possible")
+		return
+	var file := OS.get_cache_dir().path_join("occucad_shapes_%d.xyz" % OS.get_process_id())
+	var files_was: String = ui.files_dir
+	ui.files_dir = file.get_base_dir()
+	ui.scan.file = ""
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	for i in 4000:
+		var a := i * 0.7
+		f.store_line("%.4f %.4f %.4f" % [30.0 + cos(a) * 4.0, 20.0 + sin(a) * 4.0, (i % 200) * 0.05])
+	f.close()
+	var start := func(fit: Dictionary) -> void:
+		ui.exec({"cmd": "new"})
+		if ui.scan.loaded():
+			ui.scan.resume()
+		else:
+			ui.open_scan(file)
+			while ui.scan.state.get("busy", false):
+				await process_frame
+				frames()
+		frames(2)
+		ui.scan._fit = fit
+	var hole := {"shape": "cylinder", "point": Vector3(30, 20, 5), "direction": Vector3(0.001, 0, 1).normalized(), "radius": 4.003, "length": 9.98, "rms": 0.03}
+	await start.call(hole)
+	check(ui.scan.can("scan_solid") and ui.scan.can("scan_sketch"), "a cylinder can become a solid or a sketch")
+	ui.action("scan_solid")
+	check(ui.keypad.visible and ui.keypad.text == "8", "the usual diameter: " + ui.keypad.text)
+	ui.keypad.key("ok")
+	check(ui.keypad.visible and ui.keypad.text == "10", "the usual length: " + ui.keypad.text)
+	ui.keypad.key("ok")
+	await solid("a cylinder from the scan")
+	check(not ui.scan.active and ui.active == 0 and absf(volume() - PI * 160.0) < 4.0, "the solid cylinder: %f" % volume())
+	var b: AABB = ui.part.bounds()
+	check(b.get_center().distance_to(Vector3(30, 20, 5)) < 0.1, "its position: %s" % b)
+	ui.action("undo")
+	check(st()["features"].is_empty(), "one undo step: %d" % st()["features"].size())
+	await start.call(hole)
+	ui.action("scan_sketch")
+	ui.keypad.key("ok")
+	frames(2)
+	check(ui.active != 0 and ui.scan.shown and int(ui.sketch.view.data.get("dof", -1)) == 0, "the sketch has a circle with all dimensions: %s" % [ui.sketch.view.data.get("constraints", [])])
+	ui.exec({"cmd": "sketch.close"})
+	# An inclined cylinder
+	var n := Vector3(0, 1, 1).normalized()
+	await start.call({"shape": "cylinder", "point": Vector3(30, 20, 5), "direction": n, "radius": 4.003, "length": 9.98, "rms": 0.03})
+	ui.action("scan_solid")
+	ui.keypad.key("ok")
+	ui.keypad.key("ok")
+	await solid("an inclined cylinder")
+	check(absf(volume() - PI * 160.0) < 4.0 and ui.part.bounds().get_center().distance_to(Vector3(30, 20, 5)) < 0.1, "its position: %s" % ui.part.bounds())
+	var ball := {"shape": "sphere", "point": Vector3(-10, 0, 7), "direction": Vector3.BACK, "radius": 5.01, "length": 0.0, "rms": 0.03}
+	await start.call(ball)
+	ui.action("scan_solid")
+	ui.keypad.key("ok")
+	await solid("a sphere from the scan")
+	check(absf(volume() - 523.6) < 12.0 and ui.part.bounds().get_center().distance_to(Vector3(-10, 0, 7)) < 0.1, "the solid sphere: %f, %s" % [volume(), ui.part.bounds()])
+	await start.call(ball)
+	ui.action("scan_sketch")
+	frames(2)
+	check(ui.active != 0 and int(ui.sketch.view.data.get("dof", -1)) == 0, "a sketch with the center of the sphere: %s" % [ui.sketch.view.data.get("constraints", [])])
+	ui.exec({"cmd": "sketch.close"})
+	# The cut plane
+	await start.call({})
+	check(not ui.scan.can("scan_sketch"), "a sketch needs a shape or the cut plane")
+	ui.scan._exec({"cmd": "clip", "on": true, "point": Vector3(0, 0, 4), "normal": Vector3(0, 0, 1)})
+	check(ui.scan.can("scan_sketch") and ui.scan.suggestions().has("scan_sketch"), "the cut plane gives a sketch")
+	ui.action("scan_sketch")
+	frames(2)
+	check(ui.active != 0 and is_equal_approx(ui.sketch.view.transform.origin.z, 4.0) and ui.scan.near.size() > 10, "the sketch on the cut plane: %s" % ui.sketch.view.transform)
+	ui.exec({"cmd": "sketch.close"})
+	ui.exec({"cmd": "new"})
+	ui.scan.shown = false
+	frames(2)
+	DirAccess.remove_absolute(file)
+	ui.files_dir = files_was
+
 func typed_and_solid() -> void:
 	ui.exec({"cmd": "new"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "20", "op": "new"})
@@ -1699,6 +1779,7 @@ func sketch_on_scan() -> void:
 		frames()
 	await wait.call()
 	ui.action("scan_plane")
+	ui.scan.next()
 	await wait.call()
 	ui.action("scan_sketch")
 	frames(2)

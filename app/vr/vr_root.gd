@@ -406,7 +406,7 @@ func show_info(at: Variant, info: String, snap: String) -> void:
 	_info.global_transform = Transform3D(b.scaled(Vector3.ONE * d / 0.6), (at as Vector3) + (b.y * 0.022 + b.x * 0.016 * side) * d / 0.6)
 
 func can(id: String) -> bool:
-	return scan.can(id) if scan.active else sketch.can(id) if active != 0 else part.can(id)
+	return scan.can(id) if scan.active or id == "scan_mark" else sketch.can(id) if active != 0 else part.can(id)
 
 func action(id: String) -> void:
 	tick(0.5)
@@ -425,6 +425,11 @@ func action(id: String) -> void:
 				var what := str(cad.get_state().get("redo_name" if id == "undo" else "undo_name", ""))
 				toast("%s: %s" % [Actions.label(id), what if what != "" else "complete."])
 				_follow_switch(id == "undo", was)
+		"scan_mark":
+			if scan.can(id) and active == 0:
+				scan.action(id)
+			else:
+				toast("Compare a scan with the part first.", true)
 		"lock_view":
 			_toggle_lock()
 		"auto_snap":
@@ -573,6 +578,11 @@ func _phrases() -> Dictionary:
 			if not out[k] in IN_SCAN and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
 				out.erase(k)
 		out.merge(ScanEditor.phrases(), true)
+	elif scan.colored() and active == 0:
+		var words := ScanEditor.phrases()
+		for k: String in words:
+			if words[k] == "scan_mark":
+				out[k] = "scan_mark"
 	return out
 
 ## Makes a variable from the measurement on the hand panel. The name must be new, so no other size changes.
@@ -1974,6 +1984,8 @@ func _show_prompt(dt: float) -> void:
 	elif active != 0 and sketch.tool == "select" and _last["sketch"] != "" and not hint.begins_with("Red"):
 		hint += "%s Push the thumbstick in to repeat: %s." % ["" if hint == "" or hint.ends_with(".") else ".", Actions.label(_last["sketch"])]
 	var s: Array[String] = scan.suggestions() if scan.active else sketch.suggestions() if active != 0 else part.suggestions()
+	if not scan.active and active == 0 and scan.colored() and scan.can("scan_mark") and part.tool == "select" and part.sel.is_empty():
+		s.insert(0, "scan_mark")
 	if active == 0 and part.want().ends_with("?"):
 		hint = "Push A to continue"
 	var fact: String = part.facts() if active == 0 and not scan.active else ""
