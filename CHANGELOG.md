@@ -17,6 +17,7 @@ The newest version is first. No version has had a test in a headset.
 - Select an item that is behind other items: move the thumbstick left or right in the part.
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
 - Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
+- Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
 
 ## 0.4.0 (2026-12-31)
 
