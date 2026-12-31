@@ -11,7 +11,7 @@ func _initialize() -> void:
 		quit(1))
 
 func tests() -> Array[String]:
-	return ["again", "make_variable", "section", "magnifier", "files", "fits", "views", "history", "pad_variable", "lesson", "room"]
+	return ["again", "make_variable", "section", "magnifier", "files", "fits", "views", "history", "pad_variable", "lesson", "room", "marker"]
 
 ## A block of 60 x 40 x 20 mm.
 func block() -> void:
@@ -614,3 +614,47 @@ func t_room() -> void:
 	ui.action("true_size")
 	ui.view.finish()
 	check(is_equal_approx(ui.view.zoom, 1.0) and c.distance_to(ui.sketch.view.to_global(Vector3(50, 30, 0))) < 1e-5, "true size in a sketch")
+
+func t_marker() -> void:
+	block()
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[50, 0], [60, 10]]})
+	ui.action("finish_sketch")
+	frames(2)
+	var ids: Array = cad.get_state()["features"].map(func(f: Dictionary) -> int: return f["id"])
+	check(ui.part._selected_sketch() == ids[2] and ui.part.sketches[ids[2]].visible, "the new sketch is visible")
+	ui.action("history")
+	check(ui.table.rows.size() == 4 and ui.table.rows[3][0]["text"] == "New features go here", "the marker is at the end")
+	check(ui.table.find("mark_down").get("off", false) and ui.table.find("mark_end").get("off", false), "the marker cannot go down")
+	press_item(ui.table, "mark_up")
+	check(last("history.marker").get("feature") == ids[1], "one step up: %s" % [last("history.marker")])
+	check(ui.table.rows[2][0]["text"] == "New features go here" and ui.table.find("edit:%d" % ids[2]).get("off", false), "the row moves, and the later sketch does not open")
+	check(ui.part._selected_sketch() == 0 and not ui.part.sketches[ids[2]].visible, "the later sketch is hidden")
+	frames()
+	await shot("marker")
+	press_item(ui.table, "mark_up")
+	check(last("history.marker").get("feature") == ids[0] and ui.table.find("mark_up").get("off", false), "the first feature always stays")
+	press_item(ui.table, "mark_down")
+	press_item(ui.table, "mark_down")
+	check(last("history.marker").get("feature") == 0 and ui.table.rows.size() == 4 and ui.table.rows[3][0]["text"] == "New features go here", "the last position is the end")
+	press_item(ui.table, "sizes:%d" % ids[1])
+	press_item(ui.table, "mark_here")
+	check(last("history.marker").get("feature") == ids[1], "hide the features after this feature")
+	ui.table.visible = false
+	ui._toast_t = 0.0
+	frames(2)
+	check(ui.hand_panel.find("history").get("text", "").begins_with("Later features"), "the hand panel tells that features are hidden")
+	await shot("marker_note")
+	ui.files_dir = OS.get_user_data_dir().path_join("marker_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(ui.files_dir)
+	cad.log_.clear()
+	ui._export("stl")
+	check(ui._table_kind == "message" and last("export_stl").is_empty(), "a question before an export")
+	await shot("marker_export")
+	press_item(ui.table, "answer:1")
+	check(not last("export_stl").is_empty() and cad.get_state()["marker"] == ids[1], "export the visible part")
+	cad.log_.clear()
+	ui._export("stl")
+	press_item(ui.table, "answer:0")
+	check(not last("export_stl").is_empty() and cad.get_state()["marker"] == 0, "export the full part")
+	DirAccess.remove_absolute(ui.files_dir)

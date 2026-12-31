@@ -608,6 +608,7 @@ func run() -> void:
 	await change_elements()
 	await names()
 	await lesson()
+	await marker()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -769,3 +770,22 @@ func lesson() -> void:
 	await solid("undo after the lesson")
 	check(absf(volume() - (16000.0 - PI * 62.5)) < 5.0, "Undo brings the plate back: %f" % volume())
 	DirAccess.remove_absolute(ui.files_dir)
+
+## The marker of the history: an earlier state, and a new feature at this position.
+func marker() -> void:
+	ui.exec({"cmd": "new"})
+	for x: String in ["10", "20", "30"]:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": x, "y": "10", "z": "10", "op": "new"})
+	await solid("three boxes")
+	check(ui.part.bodies.size() == 3, "three solids")
+	ui.action("history")
+	press_item(ui.table, "mark_up")
+	press_item(ui.table, "mark_up")
+	await solid("marker")
+	check(ui.part.bodies.size() == 1 and absf(volume() - 1000.0) < 0.1, "only the first box: %f" % volume())
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "10", "z": "10", "op": "new"})
+	await solid("new box at the marker")
+	check(absf(volume() - 5000.0) < 0.1 and int(st()["marker"]) == int(st()["features"][1]["id"]), "the new box is at the marker: %f" % volume())
+	press_item(ui.table, "mark_end")
+	await solid("end")
+	check(int(st()["marker"]) == 0 and absf(volume() - 10000.0) < 0.1, "all features: %f" % volume())

@@ -80,6 +80,7 @@ var _over := ArrayMesh.new()
 var _face_mesh := ArrayMesh.new()
 var _face_key := ""
 var _used := {}
+var _later := {}              # Features after the marker of the history. They have no effect.
 var _face_node: MeshInstance3D
 var _face_mat: Material
 var _other: Array = [null, null]   # Materials of the section view for solids and edges, or null.
@@ -182,14 +183,22 @@ func load_state(st: Dictionary) -> void:
 			sketches[id].queue_free()
 			sketches.erase(id)
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or sketches.has(s["id"]))
-	if data.has("sketch") and not sketches.has(int(data["sketch"])):
+	_later.clear()
+	var mark := int(st.get("marker", 0))
+	var after := false
+	for f: Dictionary in st.get("features", []):
+		if after:
+			_later[int(f["id"])] = true
+		after = after or int(f["id"]) == mark
+	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or not _later.has(s["id"]))
+	if data.has("sketch") and (not sketches.has(int(data["sketch"])) or _later.has(int(data["sketch"]))):
 		cancel()
 	if changing() and int(st.get("show_before", 0)) != int(data["feature"]):   # Undo or a new part stopped the change.
 		cancel()
 
 func show_mode(active: int) -> void:
 	for id: int in sketches:
-		sketches[id].visible = id == active or (active == 0 and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id))
+		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id))
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if active != 0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 	_mat.albedo_color.a = 0.35 if active != 0 else 1.0
 	if active != 0:
