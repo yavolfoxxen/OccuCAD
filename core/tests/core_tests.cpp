@@ -2013,7 +2013,7 @@ static void moreShapes() {   // Issue 244
         for (int from : {0, 3, 4}) {
             Session s; int k = begin(s); int g = add(s, {{"kind", "spline"}, {"points", ringOf(from)}})[0]; CHECK(sk(s, k)["dof"] == 16); int f = pad(s, k); noErrors(s); const double v = exactVolume(s.wait()->bodies.at(f).shape); if (!first) first = v; NEAR(v, first, 0.01);
             CHECK(v > 10000 && v < 12500); int faces = 0; for (TopExp_Explorer x(s.wait()->bodies.at(f).shape, TopAbs_FACE); x.More(); x.Next()) ++faces; CHECK(faces == 3);
-            ok(s, {{"cmd", "save"}, {"path", "/tmp/ring.vrcad"}}); json j; std::ifstream("/tmp/ring.vrcad") >> j; CHECK(j["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/ring.vrcad"}}); NEAR(exactVolume(t.wait()->bodies.at(f).shape), first, 0.01);
+            ok(s, {{"cmd", "save"}, {"path", "ring.vrcad"}}); json j; std::ifstream("ring.vrcad") >> j; CHECK(j["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "ring.vrcad"}}); NEAR(exactVolume(t.wait()->bodies.at(f).shape), first, 0.01);
             // A new point does not change the curve. All other points can go away, and three points stay.
             ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.add_point"}, {"geo", g}, {"point", {19, 8}}}); CHECK(sk(s, k)["dof"] == 18); NEAR(exactVolume(s.wait()->bodies.at(f).shape), first, 0.01); CHECK(err(s, {{"cmd", "sketch.add_point"}, {"geo", g}, {"point", ringOf(0)[1]}}) == "There is a point at this position already");
             { const json q = ringOf(from)[0]; CHECK(drag(s, g, 1, q[0].get<double>() * 1.1, q[1].get<double>() * 1.1 + 1)["ok"] == true); } noErrors(s); ok(s, {{"cmd", "undo"}});
@@ -2045,7 +2045,7 @@ static void walls() {   // Issue 233
         ok(s, edit(s, f, {{"thin_side", "one"}})); noErrors(s); NEAR(vol(s, f), 960, 1e-6); ok(s, edit(s, f, {{"thin_side", "other"}})); noErrors(s); NEAR(vol(s, f), 1040, 1e-6);
         setVar(s, "t", "3"); ok(s, edit(s, f, {{"thin", "t"}})); noErrors(s); NEAR(vol(s, f), 10 * (50 * 3 + 9), 1e-6); setVar(s, "t", "1"); noErrors(s); NEAR(vol(s, f), 510, 1e-6); CHECK(err(s, edit(s, f, {{"thin", "0"}})) == "The thickness must be more than zero"); CHECK(err(s, edit(s, f, {{"thin_side", "left"}})) == "The side must be one, other or both");
         ok(s, edit(s, f, {{"thin", "25"}, {"thin_side", "one"}})); CHECK(s.wait()->errors.count(f)); ok(s, {{"cmd", "undo"}}); noErrors(s); ok(s, edit(s, f, {{"thin", ""}})); CHECK(why(s, f) != ""); ok(s, {{"cmd", "undo"}});
-        ok(s, {{"cmd", "save"}, {"path", "/tmp/wall.vrcad"}}); json j; std::ifstream("/tmp/wall.vrcad") >> j; CHECK(j["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/wall.vrcad"}}); noErrors(t); NEAR(vol(t, f), 510, 1e-6);
+        ok(s, {{"cmd", "save"}, {"path", "wall.vrcad"}}); json j; std::ifstream("wall.vrcad") >> j; CHECK(j["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "wall.vrcad"}}); noErrors(t); NEAR(vol(t, f), 510, 1e-6);
     }
     {   // An acute corner, a T, a cross, a straight line, and closed shapes
         Session s; int f = thin(s, {line({{0, 0}, {40, 0}}), line({{40, 0}, {10, 30}})}, "2", "one"); noErrors(s); const double len = 40 + std::hypot(30, 30), m = std::tan(3 * PI / 8); NEAR(vol(s, f), 10 * (2 * len - 4 * m), 1e-5); ok(s, edit(s, f, {{"thin_side", "other"}})); noErrors(s); NEAR(vol(s, f), 10 * (2 * len + 4 * m), 1e-5);
@@ -2096,7 +2096,7 @@ static void planeOfSketch() {   // Issue 232
         // New features on the moved solid, and then a different plane again.
         int side = on({0, -1, 0}, 16, {{"kind", "circle"}, {"points", {{0, 0}, {1, 0}}}}, "1").first; (void)side; const double W = vol(s, b);
         ok(s, {{"cmd", "feature.edit"}, {"feature", top.second}, {"length", "6"}}); noErrors(s); NEAR(vol(s, b), W + 9 * PI, 1e-3); ok(s, plane(k, {{"plane", "YZ"}})); noErrors(s); NEAR(vol(s, b), W + 9 * PI, 1e-3); box(s, b, {0, 0, 0}, {18, 34, 20});
-        ok(s, {{"cmd", "save"}, {"path", "/tmp/plane.vrcad"}}); json file; std::ifstream("/tmp/plane.vrcad") >> file; CHECK(file["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/plane.vrcad"}}); noErrors(t); box(t, b, {0, 0, 0}, {18, 34, 20});
+        ok(s, {{"cmd", "save"}, {"path", "plane.vrcad"}}); json file; std::ifstream("plane.vrcad") >> file; CHECK(file["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "plane.vrcad"}}); noErrors(t); box(t, b, {0, 0, 0}, {18, 34, 20});
         // A plane that the sketch itself makes, or that comes later
         const std::string late = "This plane is from a feature after the sketch. Move the sketch behind that feature in the history first";
         CHECK(err(s, plane(k, {{"body", b}, {"face", faceAt(s, b, {1, 0, 0}, 18)}})) == late); CHECK(err(s, plane(top.first, {{"body", b}, {"face", faceAt(s, b, {1, 0, 0}, 18)}})) == late);
@@ -2117,7 +2117,7 @@ static void planeOfSketch() {   // Issue 232
         ok(s, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", d}, {"expr", "25"}}); NEAR(high(f), 10025, 1e-6); NEAR(high(a), 10020, 1e-6); noErrors(s); NEAR(vol(s, loft), 7500, 1e-3); setVar(s, "w", "12"); noErrors(s); NEAR(high(f), 12025, 1e-6); NEAR(high(a), 12020, 1e-6); NEAR(vol(s, loft), 9000, 1e-3);
         ok(s, {{"cmd", "undo"}}); NEAR(high(f), 10025, 1e-6); noErrors(s); NEAR(vol(s, loft), 7500, 1e-3); const std::string no = "Copy of Sketch 1 follows Sketch 1. Change Sketch 1, or make the copy independent"; CHECK(err(s, {{"cmd", "sketch.open"}, {"sketch", f}}) == no); CHECK(err(s, {{"cmd", "sketch.set_value"}, {"sketch", f}, {"constraint", d}, {"expr", "9"}}) == no);
         CHECK(err(s, {{"cmd", "feature.delete"}, {"feature", k}}).find("Copy of Sketch 1") != std::string::npos); ok(s, {{"cmd", "sketch.set_plane"}, {"sketch", f}, {"plane", "XY"}, {"offset", "10"}}); noErrors(s); NEAR(vol(s, loft), 2500, 1e-3); CHECK(err(s, {{"cmd", "sketch.release"}, {"sketch", a}}) == "This sketch does not follow a different sketch");
-        ok(s, {{"cmd", "save"}, {"path", "/tmp/plane.vrcad"}}); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/plane.vrcad"}}); noErrors(t); ok(t, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", d}, {"expr", "30"}}); noErrors(t); NEAR(vol(t, loft), 3000, 1e-3); json bad; std::ifstream("/tmp/plane.vrcad") >> bad; for (auto& x : bad["features"]) if (x["p"].contains("follows")) x["p"]["follows"] = 999; std::ofstream("/tmp/plane.vrcad") << bad; err(t, {{"cmd", "load"}, {"path", "/tmp/plane.vrcad"}});
+        ok(s, {{"cmd", "save"}, {"path", "plane.vrcad"}}); Session t; ok(t, {{"cmd", "load"}, {"path", "plane.vrcad"}}); noErrors(t); ok(t, {{"cmd", "sketch.set_value"}, {"sketch", k}, {"constraint", d}, {"expr", "30"}}); noErrors(t); NEAR(vol(t, loft), 3000, 1e-3); json bad; std::ifstream("plane.vrcad") >> bad; for (auto& x : bad["features"]) if (x["p"].contains("follows")) x["p"]["follows"] = 999; std::ofstream("plane.vrcad") << bad; err(t, {{"cmd", "load"}, {"path", "plane.vrcad"}});
         ok(s, {{"cmd", "sketch.release"}, {"sketch", f}}); ok(s, {{"cmd", "sketch.open"}, {"sketch", f}}); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", d}, {"expr", "15"}}); NEAR(high(f), 10015, 1e-6); NEAR(high(k), 10025, 1e-6);
     }
     {   // The model edges in a copy do not follow the solid. The first sketch continues to follow it.
@@ -2612,7 +2612,7 @@ static void draftBesideSurface() {   // An edge that is parallel to the new surf
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     // Each run has its own folder for the files. If two runs use the same file, one of them reads a damaged STEP file, and OpenCASCADE can then stop the program.
-    char folder[] = "core_tests_XXXXXX"; if (!mkdtemp(folder)) { std::printf("There is no folder for the files\n"); return 1; }
+    char folder[] = "/tmp/core_tests_XXXXXX"; if (!mkdtemp(folder)) { std::printf("There is no folder for the files\n"); return 1; }
     std::filesystem::current_path(folder);
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
         {"expressions", expressions},

@@ -2,7 +2,7 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.8.0 (2026-12-31)
 
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
 - New shapes in a sketch: "Box at an angle" and "Curved slot". A spline can close at its first point, and it is smooth there. "Spline points" adds or removes a point of a finished spline. The angle of "Centre arc" can now be more than 180 degrees. While you draw a slot, push the thumbstick in to type its sizes (#244).
