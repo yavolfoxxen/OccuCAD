@@ -94,7 +94,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Weight, Support faces, Examine fit |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".

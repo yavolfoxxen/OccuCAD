@@ -973,7 +973,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 			var sizes_at := rows.size()
 			var its := _feature_sizes(f)
 			if f.get("type") == "sketch":
-				its = ["offset", "angle"] if f.has("plane") or f.has("face_body") else ["offset"]   # A plane through three points has no angle.
+				its = ["offset", "angle"] if f.get("plane_kind", "") == "tangent" or (not f.has("plane_kind") and (f.has("plane") or f.has("face_body"))) else ["offset"]   # A plane through three points has no angle.
+				if f.has("plane_kind"):
+					rows.append([{"text": "Plane", "w": 0.5}, {"text": {"middle": "Middle of two faces", "tangent": "On a round face", "across": "Across a line"}.get(f["plane_kind"], ""), "w": 0.5}])
 				f = {"offset": "0", "angle": "0"}.merged(f, true)
 			for s: String in its:
 				var more := _more_sizes(f).has(s)
@@ -1049,7 +1051,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Use the full face", "w": 0.5}, {"id": "full_face", "text": "Yes" if str(f.get("length", "")) == "" else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
 			if f.get("type") == "sketch":
-				if float(str(f["angle"])) != 0.0 or not str(f["angle"]).is_valid_float():
+				if not f.has("plane_kind") and (float(str(f["angle"])) != 0.0 or not str(f["angle"]).is_valid_float()):
 					rows.append([{"text": "The plane turns about", "w": 0.5}, {"text": "An edge", "w": 0.5} if f.has("edge_body") else {"id": "plane_axis", "text": "Its %s axis" % f.get("axis", "X"), "w": 0.5}])
 				rows.append([{"text": "Turn on the plane", "w": 0.5}, {"id": "plane_turn", "text": "%d\u00b0" % int(f.get("turn", 0)), "w": 0.5}])
 				rows.append([{"text": "Turned over", "w": 0.5}, {"id": "plane_over", "text": "Yes" if f.get("over", false) else "No", "w": 0.5}])

@@ -70,6 +70,7 @@ const LIST := {
 	"cone": {"label": "Cone", "icon": [["l", 4,0.8, 1.2,6], ["l", 4,0.8, 6.8,6], ["l", 1.2,6, 2.6,7.2, 5.4,7.2, 6.8,6, 5.4,5, 2.6,5, 1.2,6]]},
 	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
 	"angle_sketch": {"label": "Sketch at angle", "icon": [["l", 1,6.8, 7,6.8], ["l", 1,6.8, 6,1.6], ["a", 1,6.8,3.4, -46,0]]},
+	"model_plane": {"label": "Sketch on shape", "icon": [["l", 0.8,2.2, 0.8,7.2], ["l", 7.2,0.8, 7.2,5.8], ["l", 2.6,3, 5.4,1.6, 5.4,5, 2.6,6.4, 2.6,3]]},
 	"points_sketch": {"label": "Sketch through points", "icon": [["l", 1,6, 3.6,1.4, 7,5, 1,6], ["d", 1,6], ["d", 3.6,1.4], ["d", 7,5]]},
 	"wall": {"label": "Thin wall", "icon": [["l", 1,6.8, 1,3, 5,3, 5,1.2, 7,1.2, 7,5, 3,5, 3,6.8, 1,6.8]]},
 	"rib": {"label": "Rib", "icon": [["l", 1,1, 1,7, 7,7], ["l", 1,2.6, 5.4,7], ["l", 1,4.4, 3.6,7]]},
@@ -173,7 +174,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", ""]], "solids", "common", ["Print", "print_side", ["print_side", "weight", "supports", "fit_check"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ""]], "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the scan mode are in their own file.
@@ -320,6 +321,9 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"offset sketch": "far_sketch",
 	"angled sketch": "angle_sketch",
 	"inclined sketch": "angle_sketch",
+	"middle plane": "model_plane",
+	"tangent plane": "model_plane",
+	"plane across line": "model_plane",
 	"sketch through three points": "points_sketch",
 	"three point sketch": "points_sketch",
 	"make a hole": "hole",

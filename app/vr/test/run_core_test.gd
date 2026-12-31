@@ -699,6 +699,7 @@ func run() -> void:
 	await thin_walls()
 	await more_shapes()
 	await point_pattern()
+	await shape_planes()
 	await snap_to_solid()
 	await lesson()
 	await marker()
@@ -1777,6 +1778,95 @@ func planes() -> void:
 		var want_ := (picked[1] - picked[0]).cross(picked[2] - picked[0]).normalized()
 		check(absf(n.dot(want_)) > 0.9999, "the plane goes through the corners")
 	ui.action("finish_sketch")
+
+## Planes across a line, on a round face, and between two faces (issue 241)
+func shape_planes() -> void:
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "30", "z": "10", "at": [0, 0, 0], "op": "new"})
+	var rod: int = int(cad.exec({"cmd": "feature.add", "type": "cylinder", "at": [60, 0, 0], "radius": "10", "height": "30", "op": "new"})["feature"])
+	ui.sync()
+	await solid("a box and a cylinder")
+	var look := func() -> void:   # The view moves back after a sketch.
+		ui.view.finish()
+		ui.view.turn = ui.view.UPRIGHT
+		ui.view.fit(Vector3(25, 0, 10), 110.0, ui.head)
+		ui.view.finish()
+		frames(2)
+	look.call()
+	# New sketch on the round face, at 5 degree steps.
+	ui.action("new_sketch")
+	var p := Vector3(60, 0, 0) + Vector3(cos(deg_to_rad(-88.0)), sin(deg_to_rad(-88.0)), 0) * 10.0 + Vector3(0, 0, 14)
+	aim3(p)
+	check(ui.part.hover != null and ui.part.hover["kind"] == "face" and ui.part.hover["body"] == rod, "the round face is below the pointer: %s" % [ui.part.hover])
+	await shot("plane_round")
+	pull()
+	check(ui.active != 0 and ui.sketch.view.transform.basis.z.normalized().is_equal_approx(Vector3(0, -1, 0)), "the sketch touches the round face: %s" % ui._toast)
+	var id: int = ui.active
+	ui.action("finish_sketch")
+	ui._shown = id
+	ui._show_table("feature")
+	frames(2)
+	await shot("plane_round_table")
+	press_item(ui.table, "size:angle")
+	type("0")
+	await solid_any()
+	check(ui.part.sketches[id].transform.basis.z.normalized().is_equal_approx(Vector3.RIGHT), "the table changes the angle")
+	ui.table.visible = false
+	# Across an edge: A gives the other planes.
+	ui.action("new_sketch")
+	push("low")
+	look.call()
+	check(ui.part.want() == "guide", "A shows the other planes: " + ui.part.want())
+	aim3(Vector3(-15, -15, 10))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "edge", "an edge is below the pointer: %s" % [ui.part.hover])
+	await shot("plane_across")
+	aim3(Vector3(-15, -15, 10))
+	pull()
+	check(ui.active != 0 and ui.sketch.view.transform.basis.z.normalized().is_equal_approx(Vector3.RIGHT) and ui.sketch.view.transform.origin.is_equal_approx(Vector3(-20, -15, 10)), "the sketch is across the near end of the edge: %s" % ui.sketch.view.transform)
+	ui.exec({"cmd": "sketch.add", "kind": "line", "points": [[0, 0], [0, 12]]})
+	var line_: int = ui.active
+	ui.action("finish_sketch")
+	# Across the line of a sketch.
+	ui.part.sel.clear()
+	ui.action("model_plane")
+	look.call()
+	var v: Node3D = ui.part.sketches[line_]
+	aim3(v.transform * Vector3(0, 10, 0))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "curve", "a line of a sketch is below the pointer: %s" % [ui.part.hover])
+	pull()
+	check(ui.active != 0 and ui.sketch.view.transform.origin.is_equal_approx(v.transform * Vector3(0, 12, 0)), "the sketch is at the near end of the line: %s" % ui._toast)
+	ui.action("finish_sketch")
+	# The middle of two faces: with the selection, and in a mirror.
+	var b: int = ui.part.bodies.keys().filter(func(i: int) -> bool: return i != rod)[0]
+	var left := face_at(Vector3(-20, 0, 5), Vector3(-1, 0, 3))
+	var right := face_at(Vector3(20, 0, 5), Vector3(1, 0, 3))
+	ui.part.sel.assign([{"kind": "face", "body": b, "n": left, "p": Vector3(-20, 0, 5)}, {"kind": "face", "body": b, "n": right, "p": Vector3(20, 0, 5)}])
+	check("model_plane" in ui.part.suggestions(), "two flat faces show Sketch on shape")
+	ui.action("model_plane")
+	check(ui.active != 0 and ui.sketch.view.transform.origin.is_equal_approx(Vector3(0, 0, 5)), "the sketch is in the middle: %s" % ui._toast)
+	ui.action("finish_sketch")
+	var pin: int = int(cad.exec({"cmd": "feature.add", "type": "box", "at": [-12, 0, 10], "x": "4", "y": "4", "z": "5", "op": "add", "body": b})["feature"])
+	await solid("a pin")
+	left = face_at(Vector3(-20, 0, 5), Vector3(-1, 0, 3))
+	right = face_at(Vector3(20, 0, 5), Vector3(1, 0, 3))
+	var before := volume()
+	ui.part.sel.clear()
+	ui.part.copy("mirror3d", [pin] as Array[int])
+	push("low")
+	ui.part._take({"kind": "face", "body": b, "n": left, "p": Vector3(-20, 0, 5)})
+	check(ui.part.want() == "face2", "the mirror asks for the second face: " + ui.part.want())
+	ui.part._take({"kind": "face", "body": b, "n": right, "p": Vector3(20, 0, 5)})
+	await solid("a mirror in the middle")
+	check(absf(volume() - before - 80.0) < 0.5, "the mirror adds a pin: %f" % (volume() - before))
+	# Change plane, to the round face.
+	ui.part.sel.clear()
+	ui.part.select_sketch(line_)
+	ui.action("change_plane")
+	ui.part._take({"kind": "face", "body": rod, "n": face_at(Vector3(70, 0, 15), Vector3(1, 0, 0)), "p": Vector3(70, 0, 15)})
+	await solid_any()
+	check(ui.part.sketches[line_].transform.basis.z.normalized().is_equal_approx(Vector3.RIGHT) and ui.part.sketches[line_].transform.origin.is_equal_approx(Vector3(70, 0, 15)), "the sketch goes to the round face: %s %s" % [ui.part.sketches[line_].transform, ui._toast])
+	ui.table.visible = false
+	errors.clear()
 
 ## Selects the first face that the ray hits. The view does not change.
 func pick_face(from: Vector3, d: Vector3) -> void:
