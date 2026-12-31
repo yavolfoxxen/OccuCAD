@@ -419,7 +419,10 @@ func action(id: String) -> void:
 			magnifier.toggle()
 			toast("The magnifier is on. Point to the model." if magnifier.on else "The magnifier is off.")
 		"make_variable":
-			_make_variable()
+			if active != 0:
+				sketch.name_dimension()
+			else:
+				_make_variable()
 		"fit_view":
 			fit()
 		"true_size":

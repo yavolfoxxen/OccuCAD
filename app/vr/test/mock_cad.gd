@@ -119,6 +119,10 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 						sk["cons"].append({"id": _id(), "type": "horizontal" if i % 2 == 0 else "vertical", "a": {"geo": ids[i], "pos": 0}})
 				"circle":
 					ids.append(_geo(sk, "circle", [p[0]], p[0].distance_to(p[1])))
+				"ellipse":
+					var x: Vector2 = p[1] - p[0]
+					var y := x.normalized().orthogonal() * -absf(x.normalized().cross(p[2] - p[0]))
+					ids.append(_geo(sk, "ellipse", [p[0], p[1], p[0] + y]))
 				"circle3", "arc3":
 					var z := U.circle3(p[0], p[1], p[2])
 					if z.is_empty():
@@ -235,6 +239,11 @@ func _line(g: Dictionary) -> PackedVector2Array:
 			if fposmod((g["mid"] - g["p"][0]).angle() - a0, TAU) > s:
 				s -= TAU
 			return U.arc_points(g["p"][0], g["r"], a0, s)
+		"ellipse":
+			var l := PackedVector2Array()
+			for i in 65:
+				l.append(g["p"][0] + (g["p"][1] - g["p"][0]) * cos(TAU * i / 64.0) + (g["p"][2] - g["p"][0]) * sin(TAU * i / 64.0))
+			return l
 		"spline":
 			return U.spline_points(PackedVector2Array(g["p"]))
 	return PackedVector2Array(g["p"])
@@ -243,7 +252,7 @@ func _points(g: Dictionary) -> Array:
 	match g["type"]:
 		"circle":
 			return [[3, g["p"][0]]]
-		"arc":
+		"arc", "ellipse":
 			return [[1, g["p"][1]], [2, g["p"][2]], [3, g["p"][0]]]
 		"point":
 			return [[1, g["p"][0]]]

@@ -10,6 +10,8 @@ The newest version is first. No version has had a test in a headset.
 - Correction: after Undo or Redo of "Open" or "New part", the Files panel shows the name of the part that came back.
 - Correction: Pad, Pocket, Revolve, Sweep and Loft accept only a closed sketch for the shape. A message tells the reason. The path of a sweep can be open.
 - Sketch: a red ring shows each open end. "Connect ends" on the hand panel connects the ends that are almost at the same position. A message gives the number of open ends when you complete the sketch.
+- Sketch: Ellipse. It is on the wheel in "Circle", and you can say "ellipse" or "oval". You can type its two radii. The 3-point circle keeps its direction on the wheel.
+- Sketch: give a name to a dimension, and use the name in other sizes. Select the dimension and push "Make variable".
 - Correction: Trim does not give a script error when it removes a full line.
 - Select an item that is behind other items: move the thumbstick left or right in the part.
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
