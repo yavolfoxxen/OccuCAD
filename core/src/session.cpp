@@ -894,6 +894,7 @@ int Session::pickEdge(int body, Vec3 p, double radius) {
     }
     return id;
 }
+MeshHit Session::pickRay(int body, Vec3 o, Vec3 d) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() ? MeshHit() : rayMesh(*it->second.mesh, o, d); }
 Session::RayHit Session::pickEdgeRay(int body, Vec3 o, Vec3 dir, double angle) {
     RayHit h; h.angle = angle;
     auto r = result(); auto it = r->bodies.find(body); if (it == r->bodies.end()) return h;

@@ -19,6 +19,7 @@
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <IMeshTools_Parameters.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
@@ -501,7 +502,9 @@ double diagonal(const TopoDS_Shape& s) { Vec3 a, b; bounds(s, a, b); return std:
 double volume(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); }
 Mesh tessellate(const TopoDS_Shape& s, double defl) {
     return guard("Display", [&] {
-        BRepMesh_IncrementalMesh(s, defl, false, 0.35, true);
+        // The Delabella method of OpenCASCADE gives the same number of triangles as the default method in a third of the time.
+        IMeshTools_Parameters par; par.Deflection = defl; par.Angle = 0.35; par.InParallel = true; par.MeshAlgo = IMeshTools_MeshAlgoType_Delabella;
+        BRepMesh_IncrementalMesh mesher(s, par);
         Mesh m;
         TopTools_IndexedMapOfShape faces; TopExp::MapShapes(s, TopAbs_FACE, faces);
         TopTools_IndexedDataMapOfShapeListOfShape edges; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, edges);
@@ -536,6 +539,7 @@ Mesh tessellate(const TopoDS_Shape& s, double defl) {
             for (int k = 1; k <= p->NbNodes(); ++k) { gp_Pnt q = t->Node(p->Node(k)).Transformed(loc.Transformation()); for (double v : {q.X(), q.Y(), q.Z()}) l.push_back((float)v); }
             m.edges.push_back(std::move(l)); m.edgeIds.push_back(i);
         }
+        buildBvh(m);
         return m;
     });
 }

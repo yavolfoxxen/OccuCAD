@@ -50,6 +50,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `body_edges(body: int) -> ArrayMesh` | Surface 0 has lines (`PRIMITIVE_LINES`). |
 | `pick_face(body: int, triangle: int) -> int` | Changes a triangle number to a face number. Gives 0 if there is no face. |
 | `pick_edge(body: int, point: Vector3, radius: float) -> int` | Gives the nearest edge number, or 0. |
+| `pick_ray(body: int, from: Vector3, dir: Vector3) -> Dictionary` | Finds the nearest triangle of a solid on a ray. Gives an empty dictionary if there is none. If not, it gives `position`, `normal` (it points out of the solid), `triangle` and `face`. Use this, and do not make a `TriangleMesh` from `body_mesh`: that stops the picture for some frames. |
 | `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
 | `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |

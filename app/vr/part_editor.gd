@@ -123,7 +123,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		d["mesh"] = m
 		d["node"].mesh = m
 		d["edges"].mesh = ui.cad.body_edges(id)
-		d["tri"] = m.generate_triangle_mesh() if m != null and m.get_surface_count() > 0 else null
+		d["solid"] = m != null and m.get_surface_count() > 0   # The core finds the triangle below the pointer (pick_ray).
 		d.erase("flat")
 		d.erase("made")
 	for id: int in bodies.keys():
@@ -838,7 +838,7 @@ func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
 	var out: Variant = null
 	for id: int in bodies:
 		var b: Dictionary = bodies[id]
-		if b["tri"] == null:
+		if not b["solid"]:
 			continue
 		var box: AABB = (b["mesh"] as ArrayMesh).get_aabb()
 		if box.grow(box.get_center().distance_to(o) * best).intersects_ray(o, d) == null:
@@ -933,14 +933,14 @@ func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 		_hit = {}
 		return best
 	for id: int in bodies:
-		if bodies[id]["tri"] == null:
+		if not bodies[id]["solid"]:
 			continue
-		var h: Dictionary = (bodies[id]["tri"] as TriangleMesh).intersect_ray(from, d)
+		var h: Dictionary = ui.cad.pick_ray(id, from, d)
 		if h.is_empty():
 			continue
 		var t := (h["position"] as Vector3).distance_to(o)
 		if best.is_empty() or t < best["t"]:
-			best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["face_index"])}
+			best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["triangle"])}
 	# The section plane hides the part behind it. The cut surface is not a face of the solid.
 	if not best.is_empty() and (ui.section.hides(best["p"]) or (from != o and _from_inside(best, d))):
 		best = {}
@@ -949,9 +949,7 @@ func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 
 ## True if the ray comes to the face from the inside of the solid.
 func _from_inside(h: Dictionary, d: Vector3) -> bool:
-	var f: PackedVector3Array = (bodies[h["body"]]["tri"] as TriangleMesh).get_faces()
-	var i: int = h["tri"] * 3
-	return (f[i + 2] - f[i]).cross(f[i + 1] - f[i]).dot(d) > 0.0
+	return (h["normal"] as Vector3).dot(d) > 0.0   # The normal points out of the solid.
 
 func _face_of(h: Dictionary) -> Dictionary:
 	return {"kind": "face", "body": h["body"], "n": int(ui.cad.pick_face(h["body"], h["tri"])), "p": h["p"]}

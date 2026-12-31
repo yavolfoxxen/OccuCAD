@@ -328,6 +328,15 @@ func pick_edge(b: int, p: Vector3, r: float) -> int:
 			return e
 	return 0
 
+func pick_ray(b: int, from: Vector3, dir: Vector3) -> Dictionary:
+	var m := body_mesh(b)
+	var h := m.generate_triangle_mesh().intersect_ray(from, dir)
+	if h.is_empty():
+		return {}
+	var f := m.get_faces()
+	var i: int = h["face_index"] * 3
+	return {"position": h["position"], "normal": (f[i + 2] - f[i]).cross(f[i + 1] - f[i]).normalized(), "triangle": h["face_index"], "face": pick_face(b, h["face_index"])}
+
 func pick_edge_ray(b: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary:
 	var out := {"edge": 0, "point": Vector3.ZERO, "angle": angle}
 	for e in range(1, 13):

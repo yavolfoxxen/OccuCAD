@@ -70,6 +70,7 @@ public:
     // Finds the edge that is nearest to a ray. "angle" is the largest distance, divided by the distance from the start of the ray.
     struct RayHit { int edge = 0; Vec3 p; double angle = 0; };
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
+    MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
     struct Undo { Document doc; int active; std::string liveKey; };
     Document doc_;

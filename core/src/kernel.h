@@ -7,13 +7,19 @@
 #include <string>
 #include <vector>
 namespace vrcad {
+// A tree of boxes around the triangles of a mesh. A node with count 0 has two children: the next node and the node "right".
+struct Bvh { struct Node { float lo[3], hi[3]; int first = 0, count = 0, right = 0; }; std::vector<Node> nodes; std::vector<int> order; };
 struct Mesh {
     std::vector<float> pos, nrm;                 // x y z for each vertex, in millimetres
     std::vector<int> tri;                        // three vertex numbers for each triangle
     std::vector<int> triFace;                    // face number for each triangle
     std::vector<std::vector<float>> edges;       // one polyline for each edge
     std::vector<int> edgeIds;                    // edge number for each polyline
+    Bvh bvh;                                     // for rayMesh
 };
+struct MeshHit { int tri = -1; double t = 0; Vec3 p, n; };   // n points out of the solid. p = from + dir * t.
+void buildBvh(Mesh& m);
+MeshHit rayMesh(const Mesh& m, Vec3 from, Vec3 dir);         // Finds the nearest triangle on the ray. It hits the two sides of a triangle.
 struct FaceInfo { bool planar = false; Vec3 origin, normal, xdir; double area = 0; std::string kind; };
 
 
