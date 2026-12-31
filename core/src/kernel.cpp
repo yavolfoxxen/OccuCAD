@@ -70,7 +70,8 @@ template<class F> auto guard(const char* what, F f) -> decltype(f()) {
 Vec3 v3(const gp_XYZ& p) { return {p.X(), p.Y(), p.Z()}; }
 bool hasSolid(const TopoDS_Shape& s) { return TopExp_Explorer(s, TopAbs_SOLID).More(); }
 TopoDS_Shape needSolid(const TopoDS_Shape& s, const char* what) {
-    if (s.IsNull() || !hasSolid(s)) fail(std::string(what) + " gave no solid");
+    // A solid without volume can stop the fillet code of OpenCASCADE.
+    if (s.IsNull() || !hasSolid(s) || std::fabs(volume(s)) < 1e-9) fail(std::string(what) + " gave no solid");
     return s;
 }
 Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
