@@ -996,7 +996,8 @@ func _import(f: String) -> void:
 	table.visible = false
 	if t == "dxf":
 		fit()
-		toast("The curves of %s are in the sketch." % f if was_open else "%s is a new sketch." % f)
+		var skipped := int(r.get("skipped", 0))
+		toast(("The curves of %s are in the sketch." % f if was_open else "%s is a new sketch." % f) + ("" if skipped == 0 else " The app did not import %d curve%s." % [skipped, "" if skipped == 1 else "s"]), skipped > 0)
 		return
 	_import_type = t
 	importing = int(r["feature"])
