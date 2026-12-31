@@ -813,18 +813,18 @@ func _all_hits(o: Vector3, d: Vector3) -> Array[Dictionary]:
 	if from == null:
 		return out
 	for id: int in bodies:
-		if bodies[id]["tri"] == null:
+		if not bodies[id]["solid"]:
 			continue
 		var at: Vector3 = from
 		for i in 64:
-			var h: Dictionary = (bodies[id]["tri"] as TriangleMesh).intersect_ray(at, d)
+			var h: Dictionary = ui.cad.pick_ray(id, at, d)
 			if h.is_empty():
 				break
 			var q: Vector3 = h["position"]
 			if ui.section.hides(q):
 				break
 			var t := q.distance_to(o)
-			out.append({"body": id, "t": t, "p": q, "normal": h["normal"], "tri": int(h["face_index"])})
+			out.append({"body": id, "t": t, "p": q, "normal": h["normal"], "tri": int(h["triangle"])})
 			at = q + d * maxf(1e-3, t * 1e-5)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["t"] < b["t"])
 	return out
@@ -1209,19 +1209,16 @@ func _faces_of(feature: int) -> Array:
 	var out := []
 	for id: int in bodies:
 		var b: Dictionary = bodies[id]
-		if b["tri"] == null:
+		if not b["solid"]:
 			continue
 		if not b.has("made"):
 			var made := {}
-			var seen := {}
-			for i in (b["tri"] as TriangleMesh).get_faces().size() / 3:
-				var n := int(ui.cad.pick_face(id, i))
-				if n > 0 and not seen.has(n):
-					seen[n] = true
-					var by := int(ui.cad.exec({"cmd": "face_info", "body": id, "face": n}).get("feature", 0))
-					if not made.has(by):
-						made[by] = []
-					made[by].append([id, n])
+			var by: Array = ui.cad.exec({"cmd": "face_features", "body": id}).get("features", [])   # One command for all faces.
+			for i in by.size():
+				var f := int(by[i])
+				if not made.has(f):
+					made[f] = []
+				made[f].append([id, i + 1])
 			b["made"] = made
 		out.append_array(b["made"].get(feature, []))
 	return out

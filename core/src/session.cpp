@@ -3,6 +3,8 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRep_Builder.hxx>
 #include <OSD_ThreadPool.hxx>
+#include <TopExp.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Trsf.hxx>
 #include <algorithm>
@@ -10,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <numeric>
 #include <set>
 #ifdef __linux__
 #include <sys/resource.h>
@@ -409,6 +412,23 @@ static int madeBy(const Result& r, int body, const Item& i) {
     return 0;
 }
 
+// The same result as madeBy for each face of a body. One search through the history does all faces.
+static std::vector<int> facesMadeBy(const Result& r, int body) {
+    const TopoDS_Shape& s = r.bodies.at(body).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    std::vector<int> out(m.Extent(), 0), open(m.Extent()); std::iota(open.begin(), open.end(), 1);
+    auto all = [&](int id) { for (int i : open) out[i - 1] = id; open.clear(); };
+    for (size_t n = r.steps.size(); n-- > 0 && !open.empty();) {
+        auto& [id, now] = r.steps[n]; auto a = now.find(body); if (a == now.end()) break;
+        if (n == 0) { all(id); break; }
+        auto& before = r.steps[n - 1].second; auto b = before.find(body); if (b == before.end()) { all(id); break; }
+        if (b->second.IsSame(a->second)) continue;
+        const std::vector<bool> had = hadItems(b->second, s, open, true); std::vector<int> rest;
+        for (size_t k = 0; k < open.size(); ++k) if (had[k]) rest.push_back(open[k]); else out[open[k] - 1] = id;
+        open = std::move(rest);
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------- Session
 Session::Session() { worker_ = std::thread([this] { loop(); }); }
 Session::~Session() { { std::lock_guard<std::mutex> l(m_); stop_ = true; ++newest_; } cv_.notify_all(); worker_.join(); }
@@ -475,7 +495,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -557,6 +577,10 @@ json Session::dispatch(const json& c) {
         FaceInfo f = faceInfo(it->second.shape, num(c, "face"));
         json radius = itemInfo(it->second.shape, {num(c, "face"), 0}).radius;
         return {{"feature", madeBy(*r, it->first, {num(c, "face"), 0})}, {"radius", radius}, {"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
+    }
+    if (cmd == "face_features") {
+        auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
+        return {{"features", facesMadeBy(*r, it->first)}};
     }
     if (cmd == "edge_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");

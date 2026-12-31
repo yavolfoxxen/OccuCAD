@@ -83,6 +83,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
+| `face_features` | `body` | `features`: for each face of the body, the feature that made it, or 0. The first number is for face 1. Use this for many faces. It is much faster than `face_info` for each face. |
 | `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
 

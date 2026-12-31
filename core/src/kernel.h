@@ -60,6 +60,7 @@ std::vector<EdgeSig> itemSigs(const TopoDS_Shape& s, const std::vector<int>& ite
 EdgeSig faceSig(const TopoDS_Shape& s, int face);
 // True if "old" contains this item, or a larger or smaller part of the same item.
 bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i);
+std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const std::vector<int>& items, bool face);   // hadItem for many faces or many edges
 // Direction out of the solid at the middle of an edge.
 Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.

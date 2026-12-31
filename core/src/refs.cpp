@@ -134,6 +134,19 @@ bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i) {
     } catch (const Standard_Failure&) {}
     return false;
 }
+// The same test as hadItem for many items of one kind. It reads the two bodies only one time.
+std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const std::vector<int>& items, bool face) {
+    std::vector<bool> r(items.size(), false);
+    try {
+        Body a(old, face); const Body& b = bodyOf(s, face);
+        for (size_t q = 0; q < items.size(); ++q) try {
+            int n = items[q]; if (n < 1 || n > b.count()) continue;
+            if ((face ? a.faces : a.edges).Contains((face ? b.faces : b.edges)(n))) { r[q] = true; continue; }
+            const EdgeSig& e = b.at(n); for (int k = 1; k <= a.count() && !r[q]; ++k) r[q] = !a.skip(k) && sameGeometry(a.at(k), e);
+        } catch (const Standard_Failure&) {}
+    } catch (const Standard_Failure&) {}
+    return r;
+}
 Vec3 edgeOut(const TopoDS_Shape& s, int edge) {
     try {
         Body b(s, false); if (edge < 1 || edge > b.count()) throw KernelError{"The edge does not exist"};
