@@ -12,6 +12,8 @@ struct EdgeSig {
     int kind = 0, other = 0;              // Type of the geometry. "other" is the number of faces for an edge, or of edges for a face.
     Vec3 dir, at, rel; double radius = 0; // Direction or normal, center, and position in the box of the body (0 to 1)
 };
+// A corner of a solid: the common end of two edges. p is its last position.
+struct Corner { EdgeSig a, b; Vec3 p; };
 struct V2 { double x = 0, y = 0; };
 enum class Geo : int { Point, Line, Circle, Arc, Spline, Ellipse };
 // Position on a geometry. The numbers are the same as in FreeCAD.
@@ -34,6 +36,8 @@ struct Geometry {
     bool construction = false;
     int extBody = 0;      // Not 0: this geometry is a projected edge of a body and follows it.
     EdgeSig ext;
+    Corner corner;        // Only for a copied corner (corner.a.kind is not 0). Then ext is not used.
+    bool isCorner() const { return corner.a.kind != 0; }
     V2 at(int pos) const;
     std::vector<V2> polyline(int arcSegments = 64) const;
 };
@@ -85,8 +89,11 @@ struct Sketch {
     const Geometry* geo(int id) const;
     Geometry* geo(int id);
     // Calculates the constraint values, then moves the geometry. It changes nothing if the solver fails.
+    // A dimension has no side. Thus, if a large change of a dimension turns a line over, solve() changes the dimensions in small steps.
     SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {});
-    SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target);   // The solver for one group. Use solve().
+    // The solver without the small steps. "fixed" replaces the results of the expressions (constraint id to value). Use solve().
+    SolveResult solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);
+    SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.
     // Finds a direction that the user possibly wants: horizontal, vertical, parallel or perpendicular.
     struct Guide { Con type = Con::Horizontal; int geo = 0; V2 p; bool found = false; };

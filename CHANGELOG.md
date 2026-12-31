@@ -4,10 +4,20 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
+- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
+- Core: a corner of the solid can be a point in a sketch. The point follows the solid.
+- Core: a sketch plane can have an angle, or go through three points.
+- Core: pattern along a path. The interface does not have it yet.
+
+## 0.4.0 (2026-12-31)
+
+- "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
+- Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
+- Correction: after Undo or Redo of "Open" or "New part", the Files panel shows the name of the part that came back.
 - Select a face or an edge, and the hand panel shows the feature that made it. The panel can change its sizes, open its sketch, hide it or delete it.
 - The model shows a size or a variable while you type it. The thumbstick changes the value in steps. Cancel brings the old value back.
 - Look at a controller to see the function of each button. The help panel can hide these texts.
-- Correction: after Undo or Redo of "Open" or "New part", the Files panel shows the name of the part that came back.
 - Correction: Pad, Pocket, Revolve, Sweep and Loft accept only a closed sketch for the shape. A message tells the reason. The path of a sweep can be open.
 - Sketch: a red ring shows each open end. "Connect ends" on the hand panel connects the ends that are almost at the same position. A message gives the number of open ends when you complete the sketch.
 - Sketch: Ellipse. It is on the wheel in "Circle", and you can say "ellipse" or "oval". You can type its two radii. The 3-point circle keeps its direction on the wheel.
@@ -39,6 +49,7 @@ The newest version is first. No version has had a test in a headset.
 - "Fit view" is now in the group "Data > View". It has the same direction as before.
 - The log on the headset also contains the time of each voice answer. It does not contain the spoken words.
 - Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
+- Correction: a sketch keeps its shape after a large change of a dimension or a variable. Before, a line could go to the other side.
 - Tangent: the end of a spline can continue smoothly from a line, an arc or a different spline.
 - Trim can cut a spline. The part that stays keeps its shape. A spline can also cut other curves.
 - "Point on line" also keeps a point on a spline.
@@ -46,6 +57,10 @@ The newest version is first. No version has had a test in a headset.
 - A move in the history does not change the solid that a feature uses.
 - Core: ellipse in a sketch. The interface does not have it yet.
 - Snap finds points on a spline, and its intersections with other curves.
+- Closed shapes that overlap in a sketch make one solid. Before, the solid cut itself.
+- A loft makes holes, and it uses all closed shapes. If the two sketches do not agree, it shows an error.
+- A shell shows an error if the wall is too thick.
+- Correction: a damaged file could stop the app. Now it shows an error, and the open part does not change.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
 

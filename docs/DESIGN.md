@@ -48,6 +48,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **A sketch does not change after it is made.** A change makes a new `Sketch`. Thus the pointer tells if kept data is correct: the solver result, and the JSON of the sketch in `Session::state`. The app gets the same data for a sketch that did not change.
 - **Groups in the solver.** The time of the solver increases with the third power of the number of values. `Sketch::solve` divides the sketch into parts that have no common constraint. `solveGroup` solves small groups of these parts.
 - **No thread for a small sketch.** `planegcs` starts a thread for each calculation. On a processor with much work, the wait for this thread was 14 ms. `third_party/shims/small_qr.h` prevents this.
+- **Small steps after a turn.** A dimension has no side. Thus a large change of its value can put a line on the other side. After each calculation without a drag, `Sketch::solve` compares the direction of each line and the side of each corner with the start. If one turned, it goes back and changes the dimensions in smaller steps. The first value of each dimension comes from the geometry. If no path is without a turn, the direct result stays. A line can turn if its length goes through zero.
 - **No test for a closed shape during a drag.** This test is slower than the solver. The core does it after the drag.
 - **One plane for all faces of a sketch.** Each edge keeps its 2D curve on this plane. If not, OpenCASCADE calculates that curve again for each test.
 - **Loops over many triangles or edges are in C++**, not in GDScript.
@@ -69,6 +70,7 @@ If the core does not find an item, the feature shows an error. After each calcul
 
 - **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane.
 - **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.
+- **Corner:** the core keeps two edges that end at the corner, and finds them again. Thus a corner needs no search of its own. If two edges have two common ends, the core uses the end that is nearest to the last position. The seam of a cylinder is not a corner, because the user does not see it.
 - **Fillet, chamfer, shell, projected edges, and a pad up to a face** use the search.
 - A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
 
@@ -77,6 +79,25 @@ If the core does not find an item, the feature shows an error. After each calcul
 Each snap hit gives a possible constraint. The core adds it, runs the solver, and removes it if it is not necessary or if it causes a conflict.
 
 A tangent line that ends on a curve uses the angle at the common point. The usual tangent constraint is not stable there, because its derivative is zero. FreeCAD uses the same method.
+
+## Pattern along a path
+
+A path is flat, because it is one sketch. Thus the direction of the path and the normal of the sketch give a full position for each copy, and the copies do not twist. Each copy keeps its position relative to the path, so the source does not have to be on the path. At a corner, the copy uses the direction after the corner.
+
+The start is the end that is nearest to the source, not the first point that the user drew. The user does not have to know the direction of the path.
+
+## Closed shapes of a sketch
+
+`sketchFace` in `kernel.cpp` makes the flat faces for a solid.
+
+1. It connects the curves to closed lines. If more than two curves end at one point, the constraints between the ends tell which curves continue.
+2. A shape in a different shape is a hole. A shape in a hole is material again.
+3. Two shapes that overlap, or that have a common edge, become one shape. This is also correct for two holes.
+4. A fast test with straight pieces finds the shapes that are near each other. Only these need the slow boolean operation.
+
+A loft connects each shape and each hole with the nearest one in the second sketch. The two sketches must have the same number of them.
+
+OpenCASCADE can make an incorrect shell without an error if the wall is too thick. Thus the core measures the distance between the new inner faces and the outer faces.
 
 ## Splines
 
