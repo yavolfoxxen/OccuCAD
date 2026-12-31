@@ -46,6 +46,7 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("support_faces", "body", "print_face", "limit"), &VrCad::support_faces);
     ClassDB::bind_method(D_METHOD("pick_ray", "body", "from", "dir"), &VrCad::pick_ray);
     ClassDB::bind_method(D_METHOD("pick_edge_ray", "body", "from", "dir", "angle"), &VrCad::pick_edge_ray);
+    ClassDB::bind_method(D_METHOD("fit_triangles", "pair"), &VrCad::fit_triangles);
     ClassDB::bind_method(D_METHOD("face_triangles", "body", "face"), &VrCad::face_triangles);
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::DICTIONARY, "state")));
     ADD_SIGNAL(MethodInfo("model_changed", PropertyInfo(Variant::DICTIONARY, "result")));
@@ -54,7 +55,7 @@ Dictionary VrCad::exec(const Dictionary& cmd) {
     json c = toJson(cmd), r = session_->exec(c);
     if (r["ok"].get<bool>()) {
         std::string n = c.value("cmd", "");
-        if (n != "eval" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n != "group.begin" && n != "group.end") dirty_ = stale_ = true;
+        if (n != "eval" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n.rfind("fit.", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n != "group.begin" && n != "group.end") dirty_ = stale_ = true;
     }
     return toVariant(r);
 }
@@ -158,6 +159,7 @@ static PackedVector3Array points(const std::vector<float>& v) {
     return p;
 }
 PackedVector3Array VrCad::edge_points(int body, int edge) { return points(session_->edgePoints(body, edge)); }
+PackedVector3Array VrCad::fit_triangles(int pair) { return points(session_->fitTriangles(pair)); }
 PackedVector3Array VrCad::face_triangles(int body, int face) { return points(session_->faceTriangles(body, face)); }
 // The triangles that hang in the air on a 3D printer. The print face is at the bottom. "limit" is the angle between a face and the printer, in degrees.
 Dictionary VrCad::support_faces(int body, int face, double limit) {

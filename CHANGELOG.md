@@ -7,6 +7,13 @@ The newest version is first. No version has had a test in a headset.
 - "Trim" can remove a part of an ellipse (#244).
 - "Point pattern" copies features to each point and each circle center of a sketch (#243). An older app cannot open a part that has it.
 - Correction: "Tangent" between a line and an arc or a spline showed an error if their ends were connected. You can now also select the two curves, and the app uses the common end.
+- "Scale" changes the size of a solid by a factor or a percentage. The factor can be different for X, Y and Z. You select the point that does not move: the center, the origin or a corner (#245). An older app cannot open a part that has it.
+- Weight: select a material for each solid in the table "Solids". The table and the hand panel show the weight. "Weight" puts a mark at the common centre of gravity (#246).
+- "Examine fit" shows where solids overlap, and where the gap between them is smaller than you permit (#236).
+- Correction: a hole through a solid that is not correct could use all the memory and stop the app. Now it is quick (#249).
+- A pattern of many copies that touch each other uses less than half of the memory.
+- Correction: rarely, a fillet stopped the app. Now it gives an error.
+- "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
 
 ## 0.8.0 (2026-12-31)
 

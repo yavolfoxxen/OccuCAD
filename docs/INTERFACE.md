@@ -55,6 +55,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `support_faces(body: int, print_face: int, limit: float) -> Dictionary` | Finds the triangles that need support on a 3D printer, with `print_face` at the bottom. `limit` is the angle to the printer in degrees. Gives `triangles` (PackedVector3Array, 0.02 mm in front of the face) and `area`. A triangle that is less than 1 degree flatter than the limit is not in the result, because the triangles of a round face are not exact. |
 | `pick_ray(body: int, from: Vector3, dir: Vector3) -> Dictionary` | Finds the nearest triangle of a solid on a ray. Gives an empty dictionary if there is none. If not, it gives `position`, `normal` (it points out of the solid), `triangle` and `face`. Use this, and do not make a `TriangleMesh` from `body_mesh`: that stops the picture for some frames. |
 | `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
+| `fit_triangles(pair: int) -> PackedVector3Array` | The triangles of one pair of `fit.state`: the surface of the overlap, or the parts of the faces with a gap that is too small. |
 | `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
 | signal `state_changed(state: Dictionary)` | The document changed. The core sends it one time in each frame, at most. |
@@ -86,7 +87,10 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |
-| `measure` | `body` (optional) | `volume`, `min`, `max` |
+| `measure` | `body` (optional) | `volume`, `center` (the centre of gravity), `min`, `max` |
+| `fit.start` | `bodies` (optional: two ids or more; without it, all visible solids), `gap` (optional: the smallest permitted gap in mm, 0 to 100) | `total`: the number of pairs. See "Examine the fit". |
+| `fit.state` | | `running`, `done`, `total`, `pairs` |
+| `fit.stop` | `clear` (optional bool) | Stops the calculation. The pairs until now stay, but not with `clear`. |
 | `part_info` | `body` (optional) | `solids` (the number of separate solids) and, if there is a solid, `min` and `max` of the full part in mm. Use it before an export. |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal`, `xdir`, `centers`. A sketch on a flat face has its origin at `origin` and its X axis along `xdir`. `centers` has the centers of the round edges of a flat face. |
@@ -189,9 +193,9 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
 | `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
-| `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. A symmetric pad extends half of `value` in each direction. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. Other features give an error, also a feature with `through` or `to_face`. |
+| `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. A symmetric pad extends half of `value` in each direction. `scale` is 1, or smaller or larger if a later `scale` changed the solid: a movement of `d` mm in the model changes the value by `scale * d`. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. Other features give an error, also a feature with `through` or `to_face`. |
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
-| `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
+| `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `material` (a name), `density` (in g/cm³, 0 to 100), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
 | `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
@@ -232,6 +236,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `copy` | `body`, and the same fields as `transform`. It makes a new solid. Its id is the id of the feature. The copy follows the changes of the first solid, but not the features after the copy. |
 | `transform` | `body`, `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees). A field that is not there is 0. The solid turns about the centre of its box: around X, then Y, then Z. Then it moves. |
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
+| `scale` | `body`, and `factor` or `x`, `y`, `z` (0.001 to 1000). Optionally `fixed` and `corner`. See "Change the scale". |
 | `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face`, or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
@@ -239,7 +244,7 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 
 **Join or new solids.** `mirror`, `polar`, `linear`, `path_pattern` and `point_pattern` join the copies to the same solid. With `op` = `new`, the copies make a new solid, and its id is the id of the feature. Copies that do not touch stay separate pieces of this one body. If all sources are cuts, there is an error. To join again, set `op` to `add`.
 
-**The look and the print side of a solid.** `solid.set` and `solid.show` do not change the shape. The core does not hide a solid: the interface reads `hidden` from the state. A hidden solid stays in all exports. The files 3MF, GLB and STEP contain the names and the colors. The file OBJ contains the names.
+**The look and the print side of a solid.** The core only stores `material` and `density`. The weight in grams is `volume * density / 1000`. `solid.set` and `solid.show` do not change the shape. The core does not hide a solid: the interface reads `hidden` from the state. A hidden solid stays in all exports. The files 3MF, GLB and STEP contain the names and the colors. The file OBJ contains the names.
 `print_face` is the face that goes on the printer. The core keeps the face when a size changes or the solid moves. The files STL, 3MF and OBJ then have this face at Z = 0, and the face points down. The model does not move. If the export contains two solids or more, they are in a line with 5 mm between them. If the face is gone, `print_face` is 0 in the state, and these exports give an error.
 
 **One copy at each point.** `point_pattern` uses the same points as `hole`: points, model points and the centers of circles, but not guide points. The first shape is at the point `base`, and each other point gets a copy. The copies do not turn. Without `base`, the core selects the first point and keeps its id. If a later change deletes this point, the feature shows "The point of the first shape is lost", and the copies do not move without a message. `feature.edit` with `base` corrects it. Two points at one position give one copy. The sketch must have 2 to 500 points.
@@ -256,6 +261,18 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 - An empty text removes `distance`, `angle`, `x` or `y`.
 
 The solid follows when a size of one of the two solids changes. In the state, `pair_count` is the number of pairs. `rest` (mm) is there if the pairs do not agree fully, for example if the distance between the holes is different.
+
+**Change the scale.** `scale` makes `body` larger or smaller. Each factor can be an expression. `factor` in `feature.edit` removes `x`, `y` and `z`, and one of these removes `factor`.
+
+- `fixed` tells which point does not move: `"center"` (the centre of the box around the solid, the default), `"origin"` or `"corner"`. For a corner, send `corner` ([x, y, z]). The core uses the nearest corner of the solid before the scale, and finds it again after a change.
+- With one factor, the shape stays exact, and references of later features follow it. `feature.handle` and `face.handle` give the correct `scale`.
+- With different factors, flat faces stay flat, straight edges stay straight, and all other faces and edges become splines. `feature.handle` and `face.handle` give an error for the features before this scale.
+
+**Examine the fit.** `fit.start` compares each two solids on its own thread. It does not change the part. Read `fit.state` some times in each second until `running` is false. A new `fit.start` stops the calculation before it. If the solids change, the result stays that of the old solids. Each item of `pairs` has `a` and `b` (the bodies), `kind`, `volume` in mm³, `gap` in mm, and `at` (a point in the overlap or in the smallest gap):
+
+- `"overlap"`: the two solids have a common volume. Solids that only touch have no overlap.
+- `"gap"`: the smallest distance is less than `gap`. It is 0 if the solids touch. The distance is exact for simple faces. For splines or a large number of faces, it comes from triangles, and the error is approximately 10 % of `gap`.
+- `"unknown"`: OpenCASCADE cannot compare the two solids.
 
 **Divide a solid.** `split` divides `body` into two solids. The front side becomes a new solid, and its id is the id of the feature. `body` keeps the back side. The new solid gets the color of `body`.
 

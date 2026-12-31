@@ -24,7 +24,7 @@ func _cells(cells: Array, y: float, h: float) -> void:
 	var x := 20.0
 	for c: Dictionary in cells:
 		var w: float = 760.0 * c["w"]
-		items.append({"id": c.get("id", ""), "rect": Rect2(x, y, w - 6, h), "text": c.get("text", ""), "image": picture.call(c["picture"]) if c.has("picture") else null, "size": 28, "off": c.get("off", false),
+		items.append({"id": c.get("id", ""), "rect": Rect2(x, y, w - 6, h), "text": c.get("text", ""), "image": picture.call(c["picture"]) if c.has("picture") else null, "size": 28, "off": c.get("off", false), "on": c.get("on", false),
 			"bg": c.get("bg", U.C_KEY if c.get("id", "") != "" else Color.TRANSPARENT), "col": c.get("col", U.C_TEXT), "align": c.get("align", 0)})
 		x += w
 

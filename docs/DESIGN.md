@@ -68,6 +68,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **The worker thread prepares the pointer search.** It makes a tree of boxes around the triangles of each solid (`core/src/pick.cpp`). `pick_ray` uses this tree. Before, the main thread made a `TriangleMesh` for each new solid, and the picture stopped for that time.
 - **No Delabella method for the triangles.** On a PC, this method of OpenCASCADE uses a third of the time of the default method. But it calculates with `long double`. An ARM64 processor has no such numbers, so software calculates them, and that is slow. Also, the method stopped the app on ARM64 for a box with changed fillets. Thus `tessellate` uses the default method. A measurement on a PC is not sufficient for such a change: run the ARM tests also.
 - **Flat faces get their triangles from the "ear" method.** Most faces of a part are flat, and OpenCASCADE needs most of its time for flat faces with many holes. `tessellate` gives all other faces to OpenCASCADE first. Then it takes the points of each edge from those triangles, and `earcut.hpp` makes the triangles of each flat face. This method calculates with `double`, thus it is safe on ARM64. It ignores a point on a straight line between its neighbours. `flatTriangles` puts these points back, because the adjacent face uses them. If the triangles do not fill the face, `tessellate` uses only OpenCASCADE for the full solid. The test `flat faces` compares the two methods.
+- **Many solids that touch are joined in groups.** OpenCASCADE keeps the data of each pair of solids that touch until the end of the full operation. That is 6 MB for two boxes with round edges, and a pattern of 100 such copies needed 660 MB. `joinNear` in `kernel.cpp` joins the tools in groups of 32 first, and then the memory maximum is 260 MB. Groups of 8 need less memory, but three times the time.
 - **One command for the features of all faces.** `face_features` goes through the history one time. `face_info` for each face was slow for a solid with many faces.
 - **One body in memory for the search for faces and edges.** `refs.cpp` keeps the data of the last body of each thread. Many calls for one body read its faces and edges one time.
 - **Few draw calls.** Each mesh and each text (`Label3D`: two) is one more command for the graphics processor in each frame. Thus one mesh has the edges of all visible solids (`bodies_edges`), and one mesh has all icons and all texts of the dimensions in a sketch. `sketch_view.gd` puts each new character into the picture that also has the icons.
@@ -126,6 +127,18 @@ The start is the end that is nearest to the source, not the first point that the
 The core does not have a table that tells which size moves which face. `faceHandle` changes each size of the feature a little, calculates only this feature again, and measures how far the face moves. Thus new feature types operate without more code.
 
 For the sketch of a pad or a revolve, the core does not calculate the solid. It finds the curve that makes the face, and solves the sketch again with each dimension changed. If more than one dimension moves the curve, the core uses the one that moves the smallest number of other curves.
+
+## Scale a solid
+
+With one factor, the core uses a normal transformation (`gp_Trsf`). All faces keep their type, and the core treats the scale as a movement of the solid. Thus later features find their faces again.
+
+With different factors, OpenCASCADE makes splines from all faces and edges (`BRepBuilderAPI_GTransform`). `core/src/scale.cpp` then makes the planes and the straight edges again, because a sketch or a hole needs a real plane. The numbers of the faces stay the same. This function stopped the app for a solid that has a triangle mesh on a spline face: OpenCASCADE 7.9.3 then makes a face without a surface. Thus the core uses a copy without meshes.
+
+## Examine the fit
+
+`core/src/fit.cpp` has its own thread, because an overlap of large solids can take many seconds, and the thread for the features must stay free. OpenCASCADE calculates the overlap (`BRepAlgoAPI_Common`). An average thickness of less than 0.0002 mm comes from tolerances, and is a touch.
+
+For the gap, the core makes fine triangles of the two solids and divides large triangles until each part is near or far. An exact distance (`BRepExtrema_DistShapeShape`) for each place is too slow. The core uses it one time for each pair, only for the number in the list.
 
 ## Remove and move faces
 

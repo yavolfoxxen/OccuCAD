@@ -19,7 +19,7 @@ const STEPS := {
 	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"], "points3d": ["places", "base"],
-	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
+	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
 	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"], "wall": ["sketch_any", "thin", "pull"], "rib": ["sketch_any", "thickness"],
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 	"areas": ["area?"],
@@ -44,6 +44,7 @@ const HOW := {
 	"knife": "Select a plane, a flat face, or a line of a sketch. It divides the solid.",
 	"own": "Select a face, a hole or a round edge of the solid that moves.", "other": "Select the face or the hole of the other solid.",
 	"place?": "Push A to accept. Thumbstick up or down: turn it over. Left or right: turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes.",
+	"corner": "Select the corner that does not move.",
 	"hinge": "Select the line that the new plane turns about: an axis or a straight edge.",
 	"neutral": "Select the flat face that keeps its size. For the bottom of the solid, push A.",
 	"corner1": "Select a corner of the solid. It becomes the origin.", "corner2": "Select the second corner. It gives the X direction.", "corner3": "Select the third corner.",
@@ -56,6 +57,7 @@ const FACES := {"shell": "Select the faces to open. Then push A.", "draft": "Sel
 const THREADS := [[2.0, 0.4], [2.5, 0.45], [3.0, 0.5], [4.0, 0.7], [5.0, 0.8], [6.0, 1.0], [8.0, 1.25], [10.0, 1.5], [12.0, 1.75], [14.0, 2.0], [16.0, 2.0],
 	[18.0, 2.5], [20.0, 2.5], [22.0, 2.5], [24.0, 3.0], [27.0, 3.0], [30.0, 3.5]]
 const ASK := {
+	"factor": ["Scale factor. 1.5 is 150 %", "2", ""],
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
 	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"], "tilt": ["Angle of the plane", "45", "\u00b0"],
 	"thin": ["Thickness of the wall", "2", "mm"], "diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
@@ -540,7 +542,7 @@ func _copied() -> Array[int]:
 	return out
 
 static func can_copy(f: Dictionary) -> bool:
-	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "point_pattern", "draft", "thread", "transform", "place", "split", "remove_faces", "move_faces"]
+	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "point_pattern", "draft", "thread", "transform", "place", "split", "scale", "remove_faces", "move_faces"]
 
 ## The feature that made a face or an edge, or 0.
 func _made(s: Dictionary) -> int:
@@ -584,13 +586,16 @@ func _begin(t: String, start := {}) -> void:
 				_add_edges(s["body"], {"face": s["n"]})
 		if not picks.is_empty():
 			next()
-	elif tool == "split":
+	elif tool in ["split", "scale"]:
 		var of := selected_solids()
 		if of.is_empty():
 			of.assign(bodies.keys().filter(func(id: int) -> bool: return bodies[id]["solid"]))
 		if of.size() == 1:
 			data["body"] = of[0]
-			step = 1
+			if tool == "scale":
+				_advance()   # The number pad opens.
+			else:
+				step = 1
 	elif first == "own":
 		for s in _group():
 			if s["kind"] in ["face", "edge"]:
@@ -627,9 +632,9 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"rib":
 			return not sketches.is_empty() and not bodies.is_empty()
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split":
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "scale", "weight":
 			return not bodies.is_empty()
-		"join", "subtract", "common", "place":
+		"join", "subtract", "common", "place", "fit_check":
 			return bodies.size() > 1
 		"edit_sketch":
 			return _target_sketch() != 0
@@ -663,6 +668,8 @@ func suggestions() -> Array[String]:
 		out.append("section")
 	if tool == "select" and ui.supports.on and sel.is_empty():
 		out.append_array(["supports", "support_limit"])
+	if tool == "select" and ui.fits.on and sel.is_empty():   # To the list, which also ends the check.
+		out.append("fit_check")
 	if want() == "edge?":
 		out.append_array(["all_edges"] if picks.is_empty() else ["smooth_edges", "all_edges"])
 	if tool == "areas" and not data.has("feature") and not picks.is_empty():
@@ -788,7 +795,7 @@ func _selected_sketch() -> int:
 
 ## True while the user changes the edges or the faces of a finished feature.
 func changing() -> bool:
-	return tool in ["edit_edges", "edit_faces", "edit_body"] or (tool in ["areas", "change_plane"] and data.has("feature"))
+	return tool in ["edit_edges", "edit_faces", "edit_body", "edit_corner"] or (tool in ["areas", "change_plane"] and data.has("feature"))
 
 ## True if this finished feature can use only some shapes of its sketch.
 func can_areas(id: int) -> bool:
@@ -948,7 +955,7 @@ func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"),
 	tool = t
 	step = 0
 	data = {"feature": id, "body": int(r.get("body", 0))}
-	if t == "edit_body":
+	if t in ["edit_body", "edit_corner"]:
 		return
 	for n: Variant in r.get("edges" if t == "edit_edges" else "faces", []):
 		picks.append({"kind": "edge" if t == "edit_edges" else "face", "body": data["body"], "n": int(n), "p": Vector3.ZERO})
@@ -1151,6 +1158,11 @@ func _take(h: Dictionary) -> void:
 			# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
 			if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "body": h["body"]}).get("ok", false):
 				ui.toast("The feature changes the selected solid.")
+				ui.tick(0.6)
+			return
+		"corner":
+			if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "corner": [h["p"].x, h["p"].y, h["p"].z]}).get("ok", false):
+				ui.toast("This corner does not move.")
 				ui.tick(0.6)
 			return
 		"body", "body2":
@@ -1476,7 +1488,7 @@ func _finish() -> void:
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t in ["move_solid", "copy_solid", "rib"]:   # Here the user types exact distances and turns the solid.
+		if t in ["move_solid", "copy_solid", "rib", "scale"]:   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
@@ -1949,7 +1961,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"hinge":
 			var a: Variant = _find_axis(o, d, PLANE_AXES[data["plane"]].keys()) if data.has("plane") else null
 			return a if a != null else _find_edge(o, d, int(data.get("body", 0)))
-		"corner1", "corner2", "corner3":
+		"corner", "corner1", "corner2", "corner3":
 			return _find_corner(o, d, int(data.get("body", 0)))
 		"at", "to":
 			var h := _find_body(o, d)
@@ -2290,6 +2302,9 @@ func facts() -> String:
 				var b: Dictionary = ui.cad.exec({"cmd": "measure", "body": s["body"]})
 				if b.get("ok", false):
 					var v := float(b["volume"])
+					var g: float = ui.weight.grams(int(s["body"]))
+					if g > 0.0:
+						out += ", weight of the solid %s (%s)" % [ui.weight.text(g), ui.weight.name_of(look(int(s["body"])))]
 					if U.inches:
 						out += ", volume of the solid %s in\u00b3" % U.num(v / (U.INCH * U.INCH * U.INCH), 3)
 					else:

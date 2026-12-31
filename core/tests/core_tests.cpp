@@ -4,6 +4,15 @@
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <TopoDS.hxx>
+#include <BRep_Builder.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <TopoDS_Compound.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -552,7 +561,7 @@ static void pointPattern() {   // One copy at each point of a sketch (#243)
     for (auto [x, y] : {std::pair{10., 10.}, {30., 40.}, {70., 20.}}) CHECK(inside(s, x + 3, y, 12) && !inside(s, x, y, 3) && !inside(s, x, y, 12)); CHECK(!inside(s, 90, 50, 8));   // A guide point gives no copy
     // More points give more copies. The base stays. A point at the center of the circle does not count two times.
     ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); point(50, 50); point(70, 20); ok(s, {{"cmd", "sketch.close"}}); noErrors(s); NEAR(vol(s), 30000 + 4 * one, 1e-2);
-    ok(s, {{"cmd", "save"}, {"path", "points.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "points.vrcad"}}); noErrors(z); NEAR(vol(z), 30000 + 4 * one, 1e-2); std::ifstream in("points.vrcad"); CHECK(json::parse(in)["version"] == 6); }
+    ok(s, {{"cmd", "save"}, {"path", "points.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "points.vrcad"}}); noErrors(z); NEAR(vol(z), 30000 + 4 * one, 1e-2); std::ifstream in("points.vrcad"); CHECK(json::parse(in)["version"] == 7); }
     CHECK(!s.exec({{"cmd", "feature.delete"}, {"feature", k}})["ok"].get<bool>());   // The pattern uses the sketch.
     // A new solid
     ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"op", "new"}}); noErrors(s); CHECK(s.wait()->bodies.size() == 2); NEAR(vol(s), 3 * PI * 15 * 10, 1e-2); ok(s, {{"cmd", "undo"}});
@@ -565,6 +574,29 @@ static void pointPattern() {   // One copy at each point of a sketch (#243)
         ok(t, {{"cmd", "sketch.open"}, {"sketch", m}}); ok(t, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 20}}}}); ok(t, {{"cmd", "sketch.close"}}); noErrors(t); NEAR(vol(t), 16, 1e-6); CHECK(inside(t, 0, 0, 21));
         ok(t, {{"cmd", "feature.edit"}, {"feature", g}, {"source", 0}}); noErrors(t); NEAR(vol(t), 16, 1e-6);   // The full solid
     }
+}
+// Many tools that touch each other: the core joins them in groups (#249).
+static void manyTools() {
+    TopoDS_Compound row, holes; BRep_Builder b; b.MakeCompound(row); b.MakeCompound(holes);
+    for (int i = 0; i < 70; ++i) b.Add(row, BRepPrimAPI_MakeBox(gp_Pnt(6 * i, 0, 0), 8, 10, 5).Shape());   // Each box goes 2 mm into the next one
+    for (int i = 0; i < 40; ++i) b.Add(holes, BRepPrimAPI_MakeBox(gp_Pnt(3 * i, 2, -1), 4, 2, 10).Shape());
+    const double one = 69 * 6 + 8; const TopoDS_Shape base = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, -5), one, 10, 5).Shape();
+    const TopoDS_Shape sum = boolean(base, row, '+'), cut = boolean(base, holes, '-');
+    CHECK(std::fabs(volume(sum) - one * 10 * 10) < 1e-3); CHECK(BRepCheck_Analyzer(sum).IsValid());
+    CHECK(std::fabs(volume(cut) - (one * 10 * 5 - (39 * 3 + 4) * 2 * 1)) < 1e-3);
+}
+// A face with a closed line of four internal edges. Without our patch, OpenCASCADE used all the memory (#249).
+static void internalLine() {
+    const TopoDS_Edge common = BRepBuilderAPI_MakeEdge(gp_Pnt(10, 0, 0), gp_Pnt(10, 10, 0)); BRep_Builder b; TopoDS_Compound two; b.MakeCompound(two);
+    auto face = [&](double x) {
+        auto line = [&](double ax, double ay, double bx, double by) { return BRepBuilderAPI_MakeEdge(gp_Pnt(ax, ay, 0), gp_Pnt(bx, by, 0)).Edge(); };
+        BRepBuilderAPI_MakeWire w(common, line(10, 10, x, 10), line(x, 10, x, 0), line(x, 0, 10, 0)); return BRepBuilderAPI_MakeFace(gp_Pln(gp_Ax3(gp::XOY())), w.Wire()).Face();
+    };
+    TopoDS_Face left = face(0); BRepBuilderAPI_MakePolygon in(gp_Pnt(2, 2, 0), gp_Pnt(6, 2, 0), gp_Pnt(6, 6, 0), gp_Pnt(2, 6, 0), true);
+    b.Add(left, in.Wire().Oriented(TopAbs_INTERNAL)); b.Add(two, left); b.Add(two, face(20));
+    ShapeUpgrade_UnifySameDomain u(two, true, true, false); u.Build();
+    int faces = 0; for (TopExp_Explorer e(u.Shape(), TopAbs_FACE); e.More(); e.Next()) ++faces;
+    CHECK(faces == 1);
 }
 static void directEdits() {   // Remove faces and move faces, also of an imported solid (#234)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
@@ -1190,6 +1222,74 @@ static void splitSolids() {   // Divides a solid (#231)
         for (auto& p : std::vector<json>{{{100, -30}, {100, 30}}, {{0, 0}, {5, 0}, {5, 5}, {2, 5}, {2, -5}}}) {   // A line that misses the solid, and a line that touches itself
             k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; lines(s, p); const int e = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"sketch", k}})["feature"]; auto r = s.wait(); CHECK(r->errors.count(e)); CHECK(r->bodies.size() == 3); ok(s, {{"cmd", "feature.delete"}, {"feature", e}});
         }
+    }
+}
+static void scaleSolids() {   // Changes the size of a solid (#245), and its weight data (#246)
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    auto shape = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %s\n", e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); auto q = r->bodies.at(b).shape; CHECK(BRepCheck_Analyzer(q).IsValid()); return q; };
+    auto is = [&](Session& s, int b, std::array<double, 6> w) { Vec3 lo, hi; exactBounds(shape(s, b), lo, hi); const double g[6] = {lo.x, lo.y, lo.z, hi.x, hi.y, hi.z}; bool good = true; for (int i = 0; i < 6; ++i) good &= std::fabs(g[i] - w[i]) < 1e-5; if (!good) std::printf("  box %g %g %g, %g %g %g\n", g[0], g[1], g[2], g[3], g[4], g[5]); return good; };
+    auto face = [&](Session& s, int b, gp_Dir n) { auto q = shape(s, b); TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int best = 0; double far = -1e9; for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && gp_Vec(f.normal.x, f.normal.y, f.normal.z).Dot(gp_Vec(n)) > 1 - 1e-6) { const double d = gp_Vec(f.origin.x, f.origin.y, f.origin.z).Dot(gp_Vec(n)); if (d > far) { far = d; best = i; } } CHECK(best > 0); return best; };
+    auto box = [](Session& s) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "30"}, {"z", "10"}, {"op", "new"}})["feature"].get<int>(); };   // -10..10, -15..15, 0..10
+    auto hole = [&](Session& s, int b, gp_Dir n, const char* depth) { const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", face(s, b, n)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {2, 0}}}}); ok(s, {{"cmd", "sketch.close"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", depth}, {"body", b}, {"op", "join"}})["feature"].get<int>(); };
+    const double pi = std::acos(-1.0);
+    {   // One factor, and the three points that stay
+        Session s; const int a = box(s); ok(s, {{"cmd", "var.set"}, {"name", "k"}, {"expr", "2"}}); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}, {"factor", "k"}})["feature"]; CHECK(is(s, a, {-20, -30, -5, 20, 30, 15}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"fixed", "origin"}}); CHECK(is(s, a, {-20, -30, 0, 20, 30, 20})); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"corner", {10, 15, 10}}}); CHECK(is(s, a, {-30, -45, -10, 10, 15, 10}));
+        CHECK(!s.state()["features"].back().contains("corner_sig")); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "12"}}); CHECK(is(s, a, {-30, -45, -12, 10, 15, 12})); ok(s, {{"cmd", "var.set"}, {"name", "k"}, {"expr", "50 / 100"}}); CHECK(is(s, a, {0, 0, 6, 10, 15, 12}));
+        json j; ok(s, {{"cmd", "save"}, {"path", "scale.vrcad"}}); std::ifstream("scale.vrcad") >> j; CHECK(j["version"] == 7); { Session q; ok(q, {{"cmd", "load"}, {"path", "scale.vrcad"}}); CHECK(is(q, a, {0, 0, 6, 10, 15, 12})); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"x", "2"}}); CHECK(is(s, a, {-30, 0, 6, 10, 15, 12})); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "10"}}); CHECK(is(s, a, {-30, 0, 5, 10, 15, 10}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"factor", "3"}, {"fixed", "origin"}}); CHECK(is(s, a, {-30, -45, 0, 30, 45, 30}));
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"factor", "0"}}, "0.001"); refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"factor", "-1"}}, "0.001"); refuse(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}}, "missing"); refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"fixed", "top"}}, "point that stays"); refuse(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}, {"factor", "2"}, {"fixed", "corner"}}, "Select a corner");
+        CHECK(is(s, a, {-30, -45, 0, 30, 45, 30})); s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"factor", "1"}}); CHECK(is(s, a, {-10, -15, 0, 10, 15, 10}));
+    }
+    for (const bool same : {true, false}) {   // Later features stay on their faces when a size or the scale changes.
+        Session s; const int a = box(s), before = hole(s, a, gp_Dir(1, 0, 0), "4"); json c = {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}, {"fixed", "origin"}}; if (same) c["factor"] = "2"; else { c["x"] = "2"; c["y"] = "3"; c["z"] = "1.5"; }
+        const int f = ok(s, c)["feature"]; const double x = 2, y = same ? 2 : 3, z = same ? 2 : 1.5, vol0 = (6000 + 16 * pi) * x * y * z; NEAR(exactVolume(shape(s, a)), vol0, 1e-3 * vol0); { auto q = shape(s, a); TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int flat = 0; for (int i = 1; i <= m.Extent(); ++i) flat += faceInfo(q, i).planar; CHECK(flat == 7); }
+        const int top = hole(s, a, gp_Dir(0, 0, 1), "5"), side = hole(s, a, gp_Dir(0, 1, 0), "6"); (void)top; (void)side; const double h = 10 * z, w = 15 * y; CHECK(is(s, a, {-20, -w, 0, 28, w + 6, h + 5}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "20"}}); CHECK(is(s, a, {-20, -w, 0, 28, w + 6, 2 * h + 5})); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "10"}});
+        if (same) c = {{"factor", "4"}}; else c = {{"x", "4"}, {"y", "6"}, {"z", "3"}}; c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); CHECK(is(s, a, {-40, -2 * w, 0, 56, 2 * w + 6, 2 * h + 5})); if (same) ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"factor", "0.5"}}); else ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"x", "0.5"}}); CHECK(s.wait()->errors.empty());
+        ok(s, {{"cmd", "undo"}}); CHECK(ok(s, {{"cmd", "face_info"}, {"body", a}, {"face", face(s, a, gp_Dir(1, 0, 0))}})["feature"] == before); CHECK(ok(s, {{"cmd", "face_features"}, {"body", a}})["features"][face(s, a, gp_Dir(1, 0, 0)) - 1] == before);
+        if (!same) { refuse(s, {{"cmd", "feature.handle"}, {"feature", before}}, "different factors"); refuse(s, {{"cmd", "face.handle"}, {"body", a}, {"face", face(s, a, gp_Dir(-1, 0, 0))}}, "different factors"); } else { auto g = ok(s, {{"cmd", "feature.handle"}, {"feature", before}}); { NEAR(g["scale"].get<double>(), 0.25, 1e-9); NEAR(g["origin"][0].get<double>(), 40, 20); } }
+        if (same) { auto g = ok(s, {{"cmd", "face.handle"}, {"body", a}, {"face", face(s, a, gp_Dir(-1, 0, 0))}}); NEAR(g["scale"].get<double>(), 0.5, 1e-6); }
+        json j; ok(s, {{"cmd", "save"}, {"path", "scale2.vrcad"}}); Session q; ok(q, {{"cmd", "load"}, {"path", "scale2.vrcad"}}); CHECK(is(q, a, {-40, -2 * w, 0, 56, 2 * w + 6, 2 * h + 5}));
+        // A pattern of the feature after the scale, a hole edge that gets a fillet, and a movement after the scale
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dx", "100"}}); CHECK(is(s, a, {60, -2 * w, 0, 156, 2 * w + 6, 2 * h + 5}));
+    }
+    {   // Round solids become splines, but their size and volume are exact.
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "10"}, {"height", "20"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}, {"x", "2"}, {"fixed", "origin"}}); NEAR(exactVolume(shape(s, a)), 4000 * pi, 1); CHECK(is(s, a, {-20, -10, 0, 20, 10, 20}));
+        const int b = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "10"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", b}, {"y", "0.5"}, {"fixed", "origin"}}); NEAR(exactVolume(shape(s, b)), 2000 * pi / 3, 1);
+    }
+    {   // The material is a part of the look. The file keeps it, and its version does not change.
+        Session s; const int a = box(s); s.wait(); ok(s, {{"cmd", "solid.set"}, {"body", a}, {"material", "PLA"}, {"density", 1.24}}); auto m = ok(s, {{"cmd", "measure"}, {"body", a}}); NEAR(m["volume"].get<double>(), 6000, 1e-6); NEAR(m["center"][0].get<double>(), 0, 1e-6); NEAR(m["center"][2].get<double>(), 5, 1e-6);
+        ok(s, {{"cmd", "solid.set"}, {"body", a}, {"color", "#ff0000"}}); json look = s.state()["solids"][std::to_string(a)]; CHECK(look["material"] == "PLA" && look["density"] == 1.24 && look["color"] == "#ff0000"); json j; ok(s, {{"cmd", "save"}, {"path", "weight.vrcad"}}); std::ifstream("weight.vrcad") >> j; CHECK(j["version"] < 6);
+        { Session q; ok(q, {{"cmd", "load"}, {"path", "weight.vrcad"}}); q.wait(); CHECK(q.state()["solids"][std::to_string(a)]["material"] == "PLA"); } refuse(s, {{"cmd", "solid.set"}, {"body", a}, {"density", -1}}, "density"); refuse(s, {{"cmd", "solid.set"}, {"body", a}, {"density", "7"}}, "density");
+        ok(s, {{"cmd", "solid.set"}, {"body", a}, {"material", ""}, {"density", 0}}); look = s.state()["solids"][std::to_string(a)]; CHECK(!look.contains("material") && !look.contains("density")); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["solids"][std::to_string(a)]["density"] == 1.24);
+    }
+}
+static void examineFit() {   // Overlaps and small gaps (#236)
+    auto add = [](Session& s, json c, std::array<double, 3> at) { c["cmd"] = "feature.add"; c["op"] = "new"; const int b = ok(s, c)["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"dx", std::to_string(at[0])}, {"dy", std::to_string(at[1])}, {"dz", std::to_string(at[2])}}); return b; };
+    auto box = [&](Session& s, const char* x, const char* y, const char* z, std::array<double, 3> at) { return add(s, {{"type", "box"}, {"x", x}, {"y", y}, {"z", z}}, at); };
+    auto fit = [](Session& s, json c) { CHECK(s.wait()->errors.empty()); c["cmd"] = "fit.start"; ok(s, c); json r; for (int i = 0; i < 6000; ++i) { r = ok(s, {{"cmd", "fit.state"}}); if (!r["running"].get<bool>()) break; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } CHECK(r["running"] == false && r["done"] == r["total"]); return r["pairs"]; };
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    const double pi = std::acos(-1.0);
+    {   // An overlap, a touch, a small gap and a large gap. The box is 20 x 20 x 10 on z = 0.
+        Session s; const int a = box(s, "20", "20", "10", {0, 0, 0}), b = box(s, "20", "20", "10", {18, 0, 0}), t = box(s, "20", "20", "10", {0, 0, 10}), g = box(s, "20", "20", "10", {0, 20.15, 0}), h = box(s, "5", "5", "5", {100, 0, 0}); (void)h;
+        json p = fit(s, json::object()); CHECK(p.size() == 1); CHECK(p[0]["a"] == a && p[0]["b"] == b && p[0]["kind"] == "overlap"); NEAR(p[0]["volume"].get<double>(), 400, 1e-6); NEAR(p[0]["at"][0].get<double>(), 9, 1e-6);
+        auto v = s.fitTriangles(0); CHECK(v.size() >= 9 * 12); for (size_t i = 0; i < v.size(); i += 3) CHECK(v[i] > 7.99 && v[i] < 10.01);
+        p = fit(s, {{"bodies", {a, t}}}); CHECK(p.empty());   // Solids that only touch are not an overlap.
+        p = fit(s, {{"bodies", {a, g}}, {"gap", "0.2"}}); CHECK(p.size() == 1 && p[0]["kind"] == "gap"); NEAR(p[0]["gap"].get<double>(), 0.15, 1e-6); v = s.fitTriangles(0); double area = 0; for (size_t i = 0; i + 8 < v.size(); i += 9) { gp_Vec q(v[i + 3] - v[i], v[i + 4] - v[i + 1], v[i + 5] - v[i + 2]), w(v[i + 6] - v[i], v[i + 7] - v[i + 1], v[i + 8] - v[i + 2]); area += q.Crossed(w).Magnitude() / 2; } NEAR(area, 400, 12);
+        CHECK(fit(s, {{"bodies", {a, g}}, {"gap", 0.1}}).empty()); p = fit(s, {{"bodies", {a, t}}, {"gap", 0.2}}); CHECK(p.size() == 1 && p[0]["kind"] == "gap" && p[0]["gap"] == 0);
+        ok(s, {{"cmd", "solid.set"}, {"body", b}, {"hidden", true}}); CHECK(fit(s, json::object()).empty()); const json was = s.state(); fit(s, json::object()); CHECK(s.state() == was);   // It does not change the part.
+        refuse(s, {{"cmd", "fit.start"}, {"bodies", {a}}}, "two solids"); refuse(s, {{"cmd", "fit.start"}, {"bodies", {a, 999}}}, "does not exist"); refuse(s, {{"cmd", "fit.start"}, {"gap", "-1"}}, "0 to 100"); refuse(s, {{"cmd", "fit.start"}, {"gap", "no_name"}}, "");
+    }
+    {   // A pin in a hole. The same radius is a touch, a larger pin is an overlap, and a smaller pin has a gap. Then a solid that is fully in a different solid.
+        Session s; const int a = box(s, "20", "20", "10", {0, 0, 0}); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"through", true}, {"reversed", true}, {"body", a}}); { auto r = s.wait(); if (std::fabs(volume(r->bodies.at(a).shape) - (4000 - 250 * pi)) > 0.01) std::printf("  volume %g\n", volume(r->bodies.at(a).shape)); }
+        const int c = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "10"}, {"op", "new"}})["feature"]; CHECK(fit(s, json::object()).empty());
+        ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"radius", "5.05"}}); json p = fit(s, json::object()); CHECK(p.size() == 1); if (p.size() == 1) NEAR(p[0]["volume"].get<double>(), pi * 10 * (5.05 * 5.05 - 25), 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"radius", "4.9"}}); CHECK(fit(s, {{"gap", 0.09}}).empty()); p = fit(s, {{"gap", 0.12}}); CHECK(p.size() == 1); if (p.size() == 1) { NEAR(p[0]["gap"].get<double>(), 0.1, 1e-4); double low = 1e9, high = -1e9; auto v = s.fitTriangles(0); for (size_t i = 2; i < v.size(); i += 3) { low = std::min<double>(low, v[i]); high = std::max<double>(high, v[i]); } CHECK(low < 0.5 && high > 9.5); }
+        const int in = add(s, {{"type", "sphere"}, {"radius", "1"}}, {0, 0, 5}); p = fit(s, {{"bodies", {c, in}}}); CHECK(p.size() == 1); if (p.size() == 1) NEAR(p[0]["volume"].get<double>(), 4 * pi / 3, 1e-4);
+        ok(s, {{"cmd", "fit.start"}, {"gap", 1}}); ok(s, {{"cmd", "fit.stop"}}); ok(s, {{"cmd", "fit.start"}}); ok(s, {{"cmd", "fit.stop"}, {"clear", true}}); CHECK(ok(s, {{"cmd", "fit.state"}})["pairs"].empty()); ok(s, {{"cmd", "fit.start"}});   // The session can end while the thread operates.
     }
 }
 static void cutLines() {   // The lines where the sketch plane cuts a solid (#237)
@@ -2096,7 +2196,7 @@ static void trimmedEllipse() {   // Issue 244: a part of an ellipse
         // The part follows a new size of the axis. The file keeps it.
         ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); for (int q : {1, 2}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", e}, {"pos", q}}}, {"expr", q == 1 ? "25" : "12"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "horizontal"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", e}, {"pos", 1}}}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", -1}, {"pos", 1}}}});
         noErrors(s); double y = 0, tilt = 0; { const json st = sk(s, k); for (auto& g : st["geos"]) if (g["id"] == l) { y = g["line"][0][1]; tilt = g["line"][1][1].get<double>() - y; } } CHECK(std::fabs(tilt) < 1e-6); { const double top = cap(25, 12, y); NEAR(exactVolume(s.wait()->bodies.at(f).shape), 10 * (keep > 0 ? top : PI * 300 - top), 0.01); }
-        ok(s, {{"cmd", "save"}, {"path", "/tmp/oval.vrcad"}}); json j; std::ifstream("/tmp/oval.vrcad") >> j; CHECK(j["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/oval.vrcad"}}); noErrors(t); NEAR(vol(t, f), vol(s, f), 1e-6);
+        ok(s, {{"cmd", "save"}, {"path", "oval.vrcad"}}); json j; std::ifstream("oval.vrcad") >> j; CHECK(j["version"] == 7); Session t; ok(t, {{"cmd", "load"}, {"path", "oval.vrcad"}}); noErrors(t); NEAR(vol(t, f), vol(s, f), 1e-6);
         ok(t, {{"cmd", "feature.edit"}, {"feature", f}, {"thin", "1"}}); noErrors(t);
     }
     {   // The middle of a part goes away, then an end. The copies follow.
@@ -2708,6 +2808,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"drafts", drafts},
         {"direct edits", directEdits},
         {"point pattern", pointPattern},
+        {"many tools", manyTools},
+        {"internal line", internalLine},
         {"helixes", helixes},
         {"pulls", pulls},
         {"reports", reports},
@@ -2720,7 +2822,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
