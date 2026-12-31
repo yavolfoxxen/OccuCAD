@@ -6,6 +6,7 @@ const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const HandPanel := preload("hand_panel.gd")
 const SketchView := preload("sketch_view.gd")
+const Letters := preload("letters.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
 const EXACT := 1 | 2 | 4 | 8 | 16
@@ -35,6 +36,7 @@ const DRAW := {
 	"arc_center": ["Set the centre.", "Set the start of the arc.", "Set the end of the arc."],
 	"spline": ["Set the first point.", "Set the next point.", "Set the next point. Push the thumbstick in to complete."],
 	"point": ["Set the point."],
+	"text": ["Set the start of the text.", "Set the end of the text."],
 }
 ## Similar tools. The thumbstick changes between them before the first point.
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot"], ["arc3", "arc_center", "spline"]]
@@ -54,7 +56,7 @@ const HOW := {
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
-	"project": "Point to an edge of the solid. Pull the trigger to copy it.",
+	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
 }
@@ -97,11 +99,12 @@ var _pull_t := -1.0             # Time and element of the last selection. A fast
 var _pull_ref := {}
 var _dim: Array = []            # Two points that wait for the direction of their dimension.
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
-var _edge: Variant = null       # Edge of the solid below the pointer.
+var _edge: Variant = null       # Edge or corner of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
 var _last_key := ""
 var _last_ids: Array = []
 var _last_tool := ""
+var _text := {}                 # Words and shape for the tool "Text". See letters.gd.
 
 func begin(sketch_id: int) -> void:
 	id = sketch_id
@@ -233,7 +236,7 @@ func _radius() -> float:
 	return _w * 9.0
 
 func anchor() -> Variant:
-	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot"] and not (tool == "slot" and placed.size() > 1) else null
+	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot", "text"] and not (tool == "slot" and placed.size() > 1) else null
 
 func _snap(p: Vector2, main: Variant, step: float) -> void:
 	var held: bool = main.low
@@ -459,6 +462,8 @@ func fit(t: String) -> Array:
 ## The commands that agree with the selection. The hand panel shows them.
 func suggestions() -> Array[String]:
 	var out: Array[String] = []
+	if _text_selected() != 0:
+		return ["edit_text", "dimension", "horizontal", "vertical", "mirror2d", "delete"]
 	if selection.is_empty():
 		if tool == "select" and not view.gaps().is_empty():
 			out.append("connect_ends")
@@ -484,6 +489,8 @@ func can(t: String) -> bool:
 		return not ui.part.bodies.is_empty()
 	if t in ["construction", "polar2d", "mirror2d", "offset"]:
 		return not _geos().is_empty()
+	if t == "edit_text":
+		return _text_selected() != 0
 	if t == "delete":
 		return not selection.is_empty()
 	return true
@@ -515,6 +522,16 @@ func action(t: String) -> void:
 			_select(view.lines.keys())
 		"connect_ends":
 			_connect_ends()
+		"text":
+			selection.clear()
+			set_tool("text")
+			_ask_text("", func(s: Dictionary) -> void: _text = s)
+		"edit_text":
+			var g := _text_selected()
+			if g == 0:
+				ui.toast("Select one text first.", true)
+			else:
+				_ask_text(view.texts[g]["text"], _change_text.bind(g))
 		"construction":
 			var g := _geos()
 			if not g.is_empty():
@@ -548,6 +565,76 @@ func action(t: String) -> void:
 				if t != "select":
 					selection.clear()
 				set_tool(t)
+
+## The selected text, or 0.
+func _text_selected() -> int:
+	var g := _geos()
+	return int(g[0]) if g.size() == 1 and selection.size() == 1 and view.texts.has(g[0]) else 0
+
+## Asks for the words. done gets the shape of the text.
+func _ask_text(words: String, done: Callable) -> void:
+	ui.ask_text("Type the text", words, func(t: String) -> void:
+		var s := Letters.shape(t)
+		if s.has("error"):
+			_ask_text(t, done)
+			ui.toast(s["error"], true)
+		else:
+			done.call(s), func() -> void:
+		if tool == "text":
+			set_tool("select"))
+
+## The constraint that sets the height of the letters, or {}.
+func _height_of(geo: int) -> Dictionary:
+	for k: Dictionary in view.data.get("constraints", []):
+		if k["type"] == "distance" and int(k["a"]["geo"]) == geo and view.formula(k)["kind"] == "height":
+			return k
+	return {}
+
+## Changes the words. The height of the letters stays the same, and the base line gets a new length.
+func _change_text(s: Dictionary, geo: int) -> void:
+	if not view.texts.has(geo):
+		return
+	var a: Vector2 = view.lines[geo][0]
+	var x: Vector2 = view.lines[geo][1] - a
+	var before := Letters.shape(view.texts[geo]["text"])
+	var old: float = before.get("ratio", s["ratio"])
+	if before.has("polys") and Geometry2D.is_polygon_clockwise(before["polys"][0]) != Geometry2D.is_polygon_clockwise(view.texts[geo]["lines"][0]):
+		for c: Array in s["outline"]:   # This text is a mirrored copy.
+			for q: Array in c:
+				for i in range(1, q.size(), 2):
+					q[i] = -q[i]
+	var k := _height_of(geo)
+	ui.exec({"cmd": "group.begin", "name": "Edit text"}, true)
+	if ui.exec({"cmd": "sketch.text", "geo": geo, "text": s["text"], "outline": s["outline"]}).get("ok", false):
+		if k.is_empty():
+			ui.exec({"cmd": "sketch.drag", "geo": geo, "pos": 2, "to": U.arr(a + x * s["ratio"] / old), "live": true}, true)
+		else:
+			ui.exec({"cmd": "sketch.set_value", "constraint": k["id"], "expr": _height("(%s" % view.formula(k)["value"], s["ratio"])})
+	ui.exec({"cmd": "group.end"}, true)
+	selection.clear()
+	_dirty = true
+
+func _height(open: String, ratio: float) -> String:
+	return "%s)*%.6f" % [open, ratio]
+
+## Asks for the height of a capital letter. The core gets the length of the base line.
+func _ask_height(geo: int, optional: bool) -> void:
+	var k := _height_of(geo)
+	if not k.is_empty():
+		edit_constraint(int(k["id"]))
+		return
+	var ratio: float = Letters.shape(view.texts[geo]["text"]).get("ratio", 0.0)
+	if ratio <= 0.0:
+		return
+	var done := func(e: String) -> void:
+		ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": geo, "pos": 0}, "expr": _height("(" + e, ratio)})
+	var now := U.num(_length({"geo": geo}) / ratio)
+	if optional:
+		ui.offer("Height of the letters", now, done)
+	else:
+		ui.ask("Height of the letters", now, done)
+	selection.clear()
+	_dirty = true
 
 ## Connects the open ends that are almost at the same position.
 func _connect_ends() -> void:
@@ -668,6 +755,9 @@ func _apply(t: String, r: Array) -> void:
 		return
 	if t == "dimension" and letter(r[0]) == "E":
 		_ask_ellipse(int(r[0]["geo"]), false)
+		return
+	if t == "dimension" and r.size() == 1 and view.texts.has(int(r[0].get("geo", 0))):
+		_ask_height(int(r[0]["geo"]), false)
 		return
 	if t == "dimension":
 		_ask_dimension(r)
@@ -790,16 +880,14 @@ func _ask_ellipse(geo: int, optional: bool) -> void:
 func edit_constraint(cid: int) -> bool:
 	for k: Dictionary in view.data.get("constraints", []):
 		if int(k["id"]) == cid and k["type"] in SketchView.DIMS:
-			var e := str(k.get("expr", ""))
-			var inner: bool = k["type"] == "angle" and e.begins_with(SketchView.INNER)
-			if inner:
-				e = e.trim_prefix(SketchView.INNER).left(-1)
+			var form := view.formula(k)
+			var e: String = form["value"]
 			if _variable(e) != null:   # The dimension has a name: a new value changes the variable, so all sizes with it follow.
 				ui.ask_live("Value of %s" % e, str(_variable(e)), func(t: String) -> Dictionary:
 					return {"cmd": "var.set", "name": e, "expr": t}, "\u00b0" if k["type"] == "angle" else "mm")
 				return true
 			ui.ask("New value", e, func(t: String) -> void:
-				ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": SketchView.INNER + t + ")" if inner else t}), "\u00b0" if k["type"] == "angle" else "mm")
+				ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": form["pre"] + t + form["post"]}), "\u00b0" if k["type"] == "angle" else "mm")
 			return true
 	return false
 
@@ -826,10 +914,8 @@ func name_dimension(start: String = "") -> void:
 		ui.toast("Select one dimension first.", true)
 		return
 	var cid := int(k["id"])
-	var e := str(k.get("expr", ""))
-	var inner: bool = k["type"] == "angle" and e.begins_with(SketchView.INNER)
-	if inner:
-		e = e.trim_prefix(SketchView.INNER).left(-1)
+	var form := view.formula(k)
+	var e: String = form["value"]
 	var old: bool = _variable(e) != null
 	var first: String = start if start != "" else e if old else ui._free_variable("angle" if k["type"] == "angle" else "size")
 	ui.ask("New name for %s" % e if old else "Name for the dimension %s" % e, first, func(n: String) -> void:
@@ -845,7 +931,7 @@ func name_dimension(start: String = "") -> void:
 		else:
 			ui.exec({"cmd": "group.begin", "name": "Name a dimension"}, true)
 			ok = ui.exec({"cmd": "var.set", "name": n, "expr": e}).get("ok", false) \
-				and ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": SketchView.INNER + n + ")" if inner else n}).get("ok", false)
+				and ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": form["pre"] + n + form["post"]}).get("ok", false)
 			ui.exec({"cmd": "group.end"}, true)
 		if ok:
 			ui.toast("The name is %s. Other sizes can use it." % n)
@@ -903,7 +989,12 @@ func _buttons(main: Variant, p: Vector2) -> void:
 	if tool == "project":
 		if _edge != null:
 			ui.tick(0.5)
-			ui.exec({"cmd": "sketch.project", "body": _edge["body"], "edges": [_edge["n"]]})
+			var c := {"cmd": "sketch.project", "body": _edge["body"]}
+			if _edge["kind"] == "corner":
+				c["corners"] = [[_edge["p"].x, _edge["p"].y, _edge["p"].z]]
+			else:
+				c["edges"] = [_edge["n"]]
+			ui.exec(c)
 	elif tool == "trim":
 		if hover != null and int(hover["geo"]) > 0:
 			ui.exec({"cmd": "sketch.trim", "geo": hover["geo"], "point": U.arr(p)})
@@ -943,7 +1034,7 @@ func _end_press() -> void:
 	elif tool == "select" and _pressed:
 		if _box != null:
 			var r := Rect2(_press_at, Vector2.ZERO).expand(_box)
-			_select(view.lines.keys().filter(func(g: int) -> bool: return not (view.lines[g] as PackedVector2Array).is_empty() and Array(view.lines[g]).all(func(q: Vector2) -> bool: return r.has_point(q))))
+			_select(view.lines.keys().filter(func(g: int) -> bool: return not (view.lines[g] as PackedVector2Array).is_empty() and (not view.texts.has(g) or r.encloses(view.boxes[g])) and Array(view.lines[g]).all(func(q: Vector2) -> bool: return r.has_point(q))))
 		elif _press == null:
 			if not selection.is_empty():
 				selection.clear()
@@ -979,6 +1070,11 @@ func next() -> void:
 			ui.ask("Length of the line", U.num(a.distance_to(c)), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v, [["distance", 0]]))
 		"circle":
 			ui.ask("Diameter", U.num(a.distance_to(c) * 2.0), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * 0.5, [["diameter", 0]]))
+		"text":
+			if _text.is_empty():
+				return
+			var m: float = _text["ratio"]
+			ui.ask("Height of the letters", U.num(a.distance_to(c) / m), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * m, [["distance", 0, _height("(" + e, m)]]))
 		"rect", "rect_center":
 			var k := 0.5 if tool == "rect_center" else 1.0
 			ui.ask("Width", U.num(absf(c.x - a.x) / k), func(w: String) -> void:
@@ -1059,6 +1155,8 @@ func _offer_size() -> void:
 	var g := {"geo": int(_last_ids[0]), "pos": 0}
 	if _last_tool in ["line", "circle", "circle3", "arc3", "arc_center"]:
 		_ask_dimension([g], true)
+	elif _last_tool == "text":
+		_ask_height(int(_last_ids[0]), true)
 	elif _last_tool == "ellipse":
 		_ask_ellipse(int(_last_ids[0]), true)
 	elif _last_tool in ["rect", "rect_center"] and _last_ids.size() > 1:
@@ -1077,6 +1175,8 @@ func _size_of_last() -> void:
 		return
 	if letter({"geo": int(_last_ids[0]), "pos": 0}) == "E":
 		_ask_ellipse(int(_last_ids[0]), false)
+	elif view.texts.has(int(_last_ids[0])):
+		_ask_height(int(_last_ids[0]), false)
 	elif letter({"geo": int(_last_ids[0]), "pos": 0}) in ["L", "C"]:
 		_ask_dimension([{"geo": int(_last_ids[0]), "pos": 0}])
 
@@ -1094,6 +1194,9 @@ func _has_constraint(t: String, geo: int) -> bool:
 	return view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] == t and int(k["a"]["geo"]) == geo)
 
 func _commit() -> void:
+	if tool == "text" and _text.is_empty():   # The user closed the pad.
+		set_tool("select")
+		return
 	var pts := placed.duplicate()
 	var cmd := {"cmd": "sketch.add", "kind": tool}
 	if tool == "arc3":   # The user sets the end before the point on the arc.
@@ -1103,6 +1206,9 @@ func _commit() -> void:
 		cmd["radius"] = U.num(maxf(0.01, U.seg_nearest(placed[0]["p"], placed[1]["p"], placed[2]["p"]).distance_to(placed[2]["p"])))
 	elif tool == "polygon":
 		cmd["sides"] = sides
+	elif tool == "text":
+		cmd["text"] = _text["text"]
+		cmd["outline"] = _text["outline"]
 	elif tool == "arc_center":   # The core draws counterclockwise. Change the sequence for a clockwise arc.
 		var a: Vector2 = placed[1]["p"] - placed[0]["p"]
 		if a.angle_to(placed[2]["p"] - placed[0]["p"]) < 0.0:
@@ -1118,7 +1224,7 @@ func _commit() -> void:
 	if ok:
 		_last_ids = r.get("ids", [])
 		_last_tool = tool
-		if tool == "line" and end["kind"] in [HORIZONTAL, VERTICAL] and not _last_ids.is_empty():
+		if tool in ["line", "text"] and end["kind"] in [HORIZONTAL, VERTICAL] and not _last_ids.is_empty():
 			var t := "horizontal" if end["kind"] == HORIZONTAL else "vertical"
 			ui.sync()
 			if not _has_constraint(t, int(_last_ids[0])):   # The core can add it too.
@@ -1145,6 +1251,8 @@ func _commit() -> void:
 			var q: Variant = view.point_of(tip)
 			placed.append({"p": q if q != null else end["p"], "ref": tip, "kind": 1})
 	_dirty = true
+	if tool == "text":   # One text for each start of the tool.
+		set_tool("select")
 	_offer_size()
 
 ## B: goes back one step. Gives false if there is nothing to stop.
@@ -1203,6 +1311,12 @@ func _draw_overlay(at: Variant) -> void:
 				"line":
 					r.seg(a, c, _w, g)
 					info = "%s mm   %s\u00b0" % [U.num(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
+				"text":
+					r.path(PackedVector2Array([a, c]), _w * 0.6, g, 0, true)
+					if not _text.is_empty():
+						for l in Letters.place(_text["polys"], a, c):
+							r.path(l, _w, g)
+						info = "Height %s mm" % U.num(a.distance_to(c) / _text["ratio"], 2)
 				"rect", "rect_center":
 					var o := a if tool == "rect" else a * 2.0 - c
 					r.path(PackedVector2Array([o, Vector2(c.x, o.y), c, Vector2(o.x, c.y), o]), _w, g)
@@ -1269,9 +1383,13 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
 		_draw_snaps(r, at)
 	elif at != null and tool == "project":
-		if _edge != null:
+		var inv := view.transform.affine_inverse()
+		if _edge != null and _edge["kind"] == "corner":
+			var q: Vector3 = inv * (_edge["p"] as Vector3)
+			r.ring(Vector2(q.x, q.y), _w * 4.5, _w * 1.2, U.C_ACCENT)
+			info = "Corner"
+		elif _edge != null:
 			var l := PackedVector2Array()
-			var inv := view.transform.affine_inverse()
 			for q: Vector3 in ui.cad.edge_points(_edge["body"], _edge["n"]):
 				var z := inv * q
 				l.append(Vector2(z.x, z.y))
@@ -1302,7 +1420,8 @@ func _draw_overlay(at: Variant) -> void:
 				var d := Vector2.RIGHT if hover["geo"] == -1 else Vector2.DOWN
 				r.seg(d * -_w * 200, d * _w * 200, _w * 1.6, U.C_ACCENT)
 			elif view.lines.has(hover["geo"]):
-				r.path(view.lines[hover["geo"]], _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
+				for l: PackedVector2Array in [view.lines[hover["geo"]]] + (view.texts[hover["geo"]]["lines"] if view.texts.has(hover["geo"]) else []):
+					r.path(l, _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
 	view.overlay(r)
 	var name := ""
 	if cursor["kind"] != 0 and at != null and DRAW.has(tool):

@@ -6,8 +6,9 @@ The newest version is first. No version has had a test in a headset.
 
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
 - History: a marker shows an earlier state of the part, and new features go there. The app asks before an export if the marker hides some features.
-- Core: a corner of the solid can be a point in a sketch. The point follows the solid.
+- "Model edges" also copies a corner of the solid into the sketch, as a point. The point follows the solid.
 - "Sketch at angle" and "Sketch through points" make inclined sketch planes. They are on the wheel in "Data > Planes", with "Sketch at distance".
+- Sketch: Text. A pad makes solid letters, and a pocket engraves them. You can type or say the words, set the height, and change the words later. It is on the wheel in "Curve".
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
 - Scans: open a point cloud from the Files panel, clean it, measure it and save it. You can rename and delete scan files in the panel. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.

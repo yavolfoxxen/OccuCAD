@@ -103,6 +103,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `sketch.polar` | `ids`, `center` (`[x, y]`), `count`, `angle` (360 if you do not give it) | `ids` |
 | `sketch.offset` | `ids`, `distance` (expr, + is out) | `ids` |
 | `sketch.project` | `body`, `edges` or `corners` (or both), `solid` (optional) | `ids`. Copies model edges and corners into the sketch. `corners` is an Array of `[x, y, z]`. The core uses the corner of the body that is nearest to each point. A corner becomes a point. They are locked. They follow later changes of the model. |
+| `sketch.text` | `geo`, `text`, `outline` | Changes the letters of a text. The base line and its constraints stay. |
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
@@ -126,6 +127,7 @@ Kinds for `sketch.add` and the points that they use:
 | `ellipse` | center, end of the first axis, end of the second axis. Only the distance of the third point from the first axis is important. As an alternative to the third point, `radius` gives half of the second axis. |
 | `polygon` | center, corner. `sides` gives the number of sides. |
 | `slot` | center 1, center 2. `radius` gives half of the width. |
+| `text` | start and end of the base line. Also send `text` (the words) and `outline`. |
 
 Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular).
 
@@ -134,6 +136,8 @@ Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`
 A spline accepts `tangent` only at its start or end (positions 1 and 2). The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
 
 An ellipse has three points: 1 is the end of the first axis, 2 is the end of the second axis, 3 is the center. To give it a size, use `distance` between 3 and 1, or 3 and 2. Each axis can be the long one. An ellipse accepts `point_on`, `tangent` (a line, or the end of a curve) and `equal` (two ellipses). `sketch.trim` can remove a full ellipse, but not a part of it.
+
+A text is a construction line, the base line, with closed outlines. The core has no fonts: the interface sends the shape of the letters. `outline` is an Array of contours. A contour is an Array of pieces. The first piece is the start point `[x, y]`. Each subsequent piece is `[x, y]` for a line, or `[cx, cy, x, y]` for a quadratic curve with the control point `c`. The core closes the contour. The units come from the base line: (0, 0) is its start, (1, 0) is its end, and y goes to the left of the line. Thus all constraints of a line operate on a text. A `distance` on the base line sets its size. `sketch.trim` removes the full text. `sketch.offset` and `sketch.fillet` do not use it.
 
 Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quadrant, 16 intersection, 32 tangent, 64 perpendicular, 128 on curve, 256 grid.
 
@@ -235,6 +239,7 @@ A cut that removes no material shows an error.
       "geos": [{"id", "type": "point|line|circle|arc|spline|ellipse", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc
                 "line": PackedVector2Array,   # polyline for display
+                "text", "outline",      # only for a text: the words, and an Array of PackedVector2Array, one closed polyline for each contour
                 "points": [{"pos": int, "p": [x,y]}]}],
       "constraints": [{"id", "type", "a", "b", "c", "expr", "value"}]
   }}
