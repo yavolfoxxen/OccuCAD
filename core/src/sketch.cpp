@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <numeric>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <set>
 namespace vrcad {
@@ -145,6 +146,53 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     for (size_t i = 0; i < geos.size(); ++i) { size_t n = group[root(i)]; geos[i] = std::move(parts[n].geos[g[n]++]); }
     for (auto& k : cons) { size_t n = group[root(index(k))]; k.value = parts[n].cons[c[n]++].value; }
     return all;
+}
+// A dimension has no side. After a large change of a value, the solver can put a line on the other side.
+// Then the values go from the old ones to the new ones in small steps, and each step starts from the result before it.
+static bool lineTurned(const Sketch& a, const Sketch& b) {
+    for (auto& g : a.geos) {
+        const Geometry* h = b.geo(g.id);
+        if (g.type != Geo::Line || !h || h->type != Geo::Line) continue;
+        if ((g.v[2] - g.v[0]) * (h->v[2] - h->v[0]) + (g.v[3] - g.v[1]) * (h->v[3] - h->v[1]) < 0) return true;
+    }
+    return false;
+}
+SolveResult Sketch::solveKeepingDirections(const std::map<std::string, double>& vars) {
+    const Sketch start = *this;
+    SolveResult direct = solve(vars);
+    if (!direct.ok || !lineTurned(start, *this)) return direct;
+    const Sketch flipped = *this;
+    *this = start;
+    std::vector<std::string> exprs;
+    std::vector<double> from, to;
+    for (auto& c : cons) {
+        exprs.push_back(c.expr);
+        double x = c.value; std::string e;
+        if (!c.expr.empty() && !evalExpr(c.expr, vars, x, e)) x = c.value;
+        from.push_back(c.value); to.push_back(x);
+    }
+    auto restore = [&] { for (size_t i = 0; i < cons.size(); ++i) cons[i].expr = exprs[i]; };
+    auto at = [&](double t) {   // The dimensions get values between the old and the new ones.
+        for (size_t i = 0; i < cons.size(); ++i) if (!exprs[i].empty()) {
+            char b[40]; std::snprintf(b, sizeof b, "%.17g", from[i] + (to[i] - from[i]) * t); cons[i].expr = b;
+        }
+    };
+    std::function<bool(double, double, int)> go = [&](double t0, double t1, int depth) {
+        const Sketch before = *this;
+        at(t1);
+        SolveResult r = solve(vars);
+        if (r.ok && !lineTurned(before, *this)) return true;
+        *this = before;
+        if (depth >= 12) return false;
+        double mid = (t0 + t1) / 2;
+        return go(t0, mid, depth + 1) && go(mid, t1, depth + 1);
+    };
+    bool ok = go(0, 1, 0);
+    restore();
+    if (!ok) { *this = flipped; return direct; }   // The line must turn, for example a signed distance changes its sign.
+    SolveResult r = solve(vars);   // Puts the expressions and their exact values back.
+    if (!r.ok) { *this = flipped; return direct; }   // Each step kept the directions. A line can turn more than 90 degrees in many small steps.
+    return r;
 }
 SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target) {
     SolveResult res;

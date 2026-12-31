@@ -402,7 +402,7 @@ void Session::resolveSketches() {   // A changed variable can move the geometry 
         bool other = false; double x; std::string e;   // Without a different value, the geometry stays the same.
         for (auto& c : f.sketch->cons) other |= !c.expr.empty() && (!evalExpr(c.expr, v, x, e) || x != c.value);
         if (!other) continue;
-        Sketch s = *f.sketch; SolveResult r = s.solve(v); if (!r.ok) bad(f.name + ": " + r.error);
+        Sketch s = *f.sketch; SolveResult r = s.solveKeepingDirections(v); if (!r.ok) bad(f.name + ": " + r.error);
         f.sketch = std::make_shared<Sketch>(s); solve_[f.id] = {f.sketch, r};
     }
 }
@@ -593,6 +593,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     Sketch s = *f->sketch; auto v = vars(); json out = json::object();
     const size_t oldRedundant = solved(*f, v).redundant.size();
     std::optional<SolveResult> now;   // The solver result for "s", if no change came after it.
+    bool keepDirections = false;      // Only the value of a dimension changes.
     // Adds a constraint that the user did not ask for. Removes it if it is not necessary.
     auto soft = [&](Con t, Ref a, Ref b = {}, Ref k = {}) {
         Sketch q = s; q.addConstraint(t, a, b, k); SolveResult r = q.solve(v);
@@ -684,13 +685,14 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
         it->expr = text(c, "expr"); if (it->expr.empty()) bad("Give a value for the dimension");
+        keepDirections = true;
     } else if (op == "unconstrain") { if (!s.removeConstraint(num(c, "constraint"))) bad("The constraint does not exist"); }
     else if (op == "drag") {
         Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
         SolveResult q = s.solve(v, &r, pt(c.at("to"))); if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); solve_[active_] = {f->sketch, q}; return out;
     } else bad("Unknown command: sketch." + op);
-    SolveResult r = now ? *now : s.solve(v); if (!r.ok) bad(r.error);
+    SolveResult r = now ? *now : keepDirections ? s.solveKeepingDirections(v) : s.solve(v); if (!r.ok) bad(r.error);
     f->sketch = std::make_shared<Sketch>(s); solve_[active_] = {f->sketch, r};
     return out;
 }

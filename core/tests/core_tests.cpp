@@ -270,6 +270,51 @@ static void groups() {   // The solver divides a sketch into groups. The result 
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
 }
+static void turning() {   // #68: a large change of a variable must not turn a line of the sketch over.
+    auto make = [](Session& s) {
+        s.exec({{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}}); s.exec({{"cmd", "var.set"}, {"name", "t"}, {"expr", "6"}}); s.exec({{"cmd", "var.set"}, {"name", "h"}, {"expr", "w*2/3"}});
+        int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"];
+        double P[6][2] = {{0, 0}, {60, 0}, {60, 6}, {6, 6}, {6, 40}, {0, 40}}; std::vector<int> ids;
+        for (int i = 0; i < 6; ++i) {
+            json c = {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{P[i][0], P[i][1]}, {P[(i + 1) % 6][0], P[(i + 1) % 6][1]}}}};
+            c["refs"] = json::array({i ? json{{"geo", ids[i - 1]}, {"pos", 2}, {"kind", 1}} : json{{"geo", -1}, {"pos", 1}, {"kind", 1}}, nullptr});
+            ids.push_back(ok(s, c)["ids"][0]);
+        }
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", ids[5]}, {"pos", 2}}}, {"b", {{"geo", ids[0]}, {"pos", 1}}}});
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", ids[0]}, {"pos", 0}}}, {"expr", "w"}});
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", ids[1]}, {"pos", 0}}}, {"expr", "t"}});
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", ids[5]}, {"pos", 0}}}, {"expr", "h"}});
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "equal"}, {"a", {{"geo", ids[1]}, {"pos", 0}}}, {"b", {{"geo", ids[4]}, {"pos", 0}}}});
+        ok(s, {{"cmd", "sketch.close"}});
+        CHECK(sk(s, k)["dof"] == 0);
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "40"}});
+        return std::pair{k, ids};
+    };
+    // The inner corner of the L is at x = 6. It is at x = -6 if the sketch turned over.
+    auto corner = [](Session& s, int k) { return sk(s, k)["geos"][3]["points"][0]["p"][0].get<double>(); };
+    auto area = [](double w) { return (w * 6 + 6 * (w * 2 / 3 - 6)) * 40; };
+    for (const char* w : {"20", "30", "45", "80", "200"}) {
+        Session s; auto [k, ids] = make(s); NEAR(vol(s), 22560, 1e-6);
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", w}});
+        NEAR(corner(s, k), 6, 1e-6); NEAR(vol(s), area(std::atof(w)), 1e-6); noErrors(s);
+        CHECK(sk(s, k)["constraints"][13]["expr"] == "w");   // The steps use temporary values. The expression stays.
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}});
+        NEAR(corner(s, k), 6, 1e-6); NEAR(vol(s), 22560, 1e-6); noErrors(s);
+    }
+    {   // A new value of the dimension in the sketch.
+        Session s; auto [k, ids] = make(s); int c = sk(s, k)["constraints"][13]["id"];
+        ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", c}, {"expr", "30"}}); ok(s, {{"cmd", "sketch.close"}});
+        NEAR(corner(s, k), 6, 1e-6); NEAR(vol(s), (30 * 6 + 6 * (40 - 6)) * 40, 1e-6); noErrors(s);   // h = w*2/3 stays 40, because w does not change.
+    }
+    {   // A signed distance can change its sign. Then the line turns, as before.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+        int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 0}}}, {"refs", json::array({json{{"geo", -1}, {"pos", 1}, {"kind", 1}}, nullptr})}})["ids"][0];
+        int c = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance_x"}, {"a", {{"geo", l}, {"pos", 1}}}, {"b", {{"geo", l}, {"pos", 2}}}, {"expr", "10"}})["constraint"];
+        auto end = [&] { return sk(s, k)["geos"][0]["points"][1]["p"][0].get<double>(); };
+        ok(s, {{"cmd", "sketch.set_value"}, {"constraint", c}, {"expr", "-10"}}); NEAR(end(), -10, 1e-6);
+        ok(s, {{"cmd", "sketch.set_value"}, {"constraint", c}, {"expr", "10"}}); NEAR(end(), 10, 1e-6);
+    }
+}
 static void cache() {   // state() keeps the data of sketches that did not change. The data must stay correct.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"], last = 0;
     double p[4][2] = {{0, 0}, {20, 0}, {0, 20}, {0, 0}};
@@ -296,7 +341,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"turning", turning}, {"cache", cache}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

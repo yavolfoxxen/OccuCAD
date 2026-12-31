@@ -78,6 +78,8 @@ struct Sketch {
     Geometry* geo(int id);
     // Calculates the constraint values, then moves the geometry. It changes nothing if the solver fails.
     SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {});
+    // Like solve(), but a line keeps its direction when only the values of dimensions change.
+    SolveResult solveKeepingDirections(const std::map<std::string, double>& vars);
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target);   // The solver for one group. Use solve().
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.
     // Finds a direction that the user possibly wants: horizontal, vertical, parallel or perpendicular.
