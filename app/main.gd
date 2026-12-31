@@ -27,6 +27,11 @@ func _ready() -> void:
 		add_child(voice)
 	if ResourceLoader.exists(VR_SCENE):
 		var vr: Node = (load(VR_SCENE) as PackedScene).instantiate()
+		if OS.has_feature("android"):
+			# A PC can read this folder through USB. The app does not need a permission for it.
+			var dir := "/storage/emulated/0/Android/data/io.github.occucad/files/parts"
+			if DirAccess.make_dir_recursive_absolute(dir) == OK:
+				vr.set("files_dir", dir)
 		add_child(vr)
 		vr.call("setup", cad, voice)
 	else:

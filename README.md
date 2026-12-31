@@ -4,7 +4,7 @@ OccuCAD is a parametric CAD app for the Meta Quest 2. It runs on the headset. A 
 
 You draw sketches in 3D space, add constraints and named variables, and make solid parts.
 
-**Status:** the first version is in work. No headset test is complete.
+**Status:** version 0.1.0 is the first version that you can install. The automatic tests pass on a PC. No headset test is complete.
 
 ## Contents
 
