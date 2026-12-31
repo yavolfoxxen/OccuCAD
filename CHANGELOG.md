@@ -33,8 +33,15 @@ The newest version is first. No version has had a test in a headset.
 - Voice: a sound after the name of a tool without a size, such as "move solid", cannot become a number. A short word that is not clear starts the wrong tool less frequently.
 - Voice: more words for tools, for example "magnify", "fit a sphere", "keep these points" and "smooth points". Say "pointer tool" for "Select", because "pointer" sounded like "point".
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
+- New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
+- New in the core, the interface comes later:
+  - Pad, Pocket, Revolve and Groove in two directions, with a size for each. An end at a face can keep a distance from it (#228).
+  - "Hole" with a pocket or a slot for a nut, and holes for heat-set inserts (#235).
+  - "Place" puts a solid on a different solid: face on face, hole on hole. The solid follows when a size changes (#230).
 - Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
 - Correction: a boolean uses the divided faces if the join of these faces gives a face that is not correct.
+- Correction: rarely, the join of coplanar faces also changed an edge of an adjacent face, and the solid was not correct after that.
+- Correction: a sweep that gives an open shell shows an error. Before, it made a solid that is not correct.
 - Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
 - The areas of a very complex sketch need approximately 3 seconds, not 10 seconds on a PC.
 - Correction: the app reads an STL, 3MF, OBJ or PLY file if two parts of the solid touch along one edge, or if the file has triangles without an area. Before, it told you to repair the file on a PC.

@@ -26,7 +26,7 @@ These sizes are for machined parts. A 3D printer usually makes holes smaller. If
 
 ## Nuts and heat-set inserts
 
-This table is for [issue 235](https://github.com/yavolfoxxen/OccuCAD/issues/235). The app does not use it yet. All sizes are in millimetres.
+This table is for [issue 235](https://github.com/yavolfoxxen/OccuCAD/issues/235). The app uses it for `nut` and for `fit` = `insert`. All sizes are in millimetres.
 
 | Screw | Nut: width | Nut: height | Insert: hole | Insert: outer diameter | Insert: length, short | Insert: length, long |
 |---|---|---|---|---|---|---|
