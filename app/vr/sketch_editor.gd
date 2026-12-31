@@ -38,9 +38,15 @@ const DRAW := {
 	"spline": ["Set the first point.", "Set the next point.", "Set the next point. Push the thumbstick in to complete."],
 	"point": ["Set the point."],
 	"text": ["Set the start of the text.", "Set the end of the text."],
+	"linear2d": ["Set the first point of the direction, for example a point of the elements.", "Set the position of the next copy. Thumbstick up or down: number of copies."],
+	"copy2d": ["Set a point of the elements.", "Set the new position of this point."],
+	"turn2d": ["Set the centre.", "Set a point on the elements.", "Turn the elements to the new position."],
 }
+## These tools use the selected elements and do not draw a new one.
+const COPIES := ["linear2d", "copy2d", "turn2d"]
 ## Similar tools. The thumbstick changes between them before the first point.
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot"], ["arc3", "arc_center", "spline"]]
+const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
 ## Selection patterns. P: point, L: line, C: circle or arc, S: spline, E: ellipse.
 const FITS := {
 	"dimension": ["L", "C", "E", "PP", "PL", "LL"],
@@ -58,7 +64,8 @@ const HOW := {
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
-	"trim": "Point to the part to remove. Pull the trigger.",
+	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend.",
+	"extend": "Point to a line or an arc, near its end. Pull the trigger. Thumbstick left or right: Trim.",
 	"fit_scan": "Point to the points of the scan. Thumbstick left or right: line, circle or arc.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
 }
@@ -73,6 +80,7 @@ var cursor := {"p": Vector2.ZERO, "ref": null, "kind": 0}
 var hits: Array[Dictionary] = []
 var hover: Variant = null
 var sides := 6
+var copies := 3               # For a line pattern, with the initial elements
 var auto_snap := true
 var solid_snap := true          # The snap also finds the edges, corners and hole centers of the solid.
 var group := "All"
@@ -254,7 +262,7 @@ func _radius() -> float:
 func anchor() -> Variant:
 	if _arc:
 		return null
-	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot", "text"] and not (tool == "slot" and placed.size() > 1) else null
+	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot", "text", "linear2d", "copy2d"] and not (tool == "slot" and placed.size() > 1) else null
 
 func _snap(p: Vector2, main: Variant, step: float) -> void:
 	var held: bool = main.low
@@ -263,7 +271,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "project", "fit_scan"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "project", "fit_scan"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -449,7 +457,7 @@ func _find_hover(p: Vector2) -> void:
 		if d < best:
 			best = d
 			hover = {"geo": g, "pos": 0}
-	if hover == null and tool != "select" and tool != "trim":
+	if hover == null and tool != "select" and not tool in CUTS:
 		if absf(p.y) < r:
 			hover = {"geo": -1, "pos": 0}
 		elif absf(p.x) < r:
@@ -505,7 +513,7 @@ func suggestions() -> Array[String]:
 		if not fit(t).is_empty():
 			out.append(t)
 	if _geos().size() > 0:
-		out.append_array(["construction", "offset", "mirror2d"])
+		out.append_array(["construction", "offset", "mirror2d", "copy2d", "linear2d", "turn2d"])
 	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
 	if not _dimension_selected().is_empty():
 		out.append("make_variable")
@@ -515,7 +523,7 @@ func suggestions() -> Array[String]:
 func can(t: String) -> bool:
 	if t == "project":
 		return not ui.part.bodies.is_empty()
-	if t in ["construction", "polar2d", "mirror2d", "offset"]:
+	if t in ["construction", "polar2d", "mirror2d", "offset"] or t in COPIES:
 		return not _geos().is_empty()
 	if t == "fit_scan":
 		return ui.scan.below()
@@ -575,9 +583,9 @@ func action(t: String) -> void:
 					if ui.exec({"cmd": "sketch.offset", "ids": g, "distance": e}).get("ok", false):
 						selection.clear()
 						_dirty = true)
-		"mirror2d", "polar2d":
+		"mirror2d", "polar2d", "linear2d", "copy2d", "turn2d":
 			if _geos().is_empty():
-				ui.toast("First, select the elements to copy.", true)
+				ui.toast("First, select the elements to turn." if t == "turn2d" else "First, select the elements to copy.", true)
 			else:
 				set_tool(t)
 		_:
@@ -979,6 +987,9 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			if tool == "polygon" and main.step.y != 0:
 				sides = clampi(sides + main.step.y, 3, 24)
 				ui.tick(0.3)
+			if tool == "linear2d" and main.step.y != 0:
+				copies = clampi(copies + main.step.y, 2, 100)
+				ui.tick(0.3)
 			if main.step.x != 0 and tool == "line" and _first != null and not placed.is_empty():
 				_arc = not _arc   # In a chain of lines: the next part is a tangent arc, or a line again.
 				ui.tick(0.3)
@@ -1031,6 +1042,11 @@ func _buttons(main: Variant, p: Vector2) -> void:
 	if tool == "fit_scan":
 		_fit_scan(main, p)
 		return
+	if tool in CUTS and main.step.x != 0 and not main.low:
+		set_tool(CUTS[1 - CUTS.find(tool)])
+		ui.toast(Actions.label(tool))
+		ui.tick(0.3)
+		return
 	if not main.trigger_down:
 		return
 	if tool == "project":
@@ -1042,9 +1058,9 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			else:
 				c["edges"] = [_edge["n"]]
 			ui.exec(c)
-	elif tool == "trim":
+	elif tool in CUTS:
 		if hover != null and int(hover["geo"]) > 0:
-			ui.exec({"cmd": "sketch.trim", "geo": hover["geo"], "point": U.arr(p)})
+			ui.exec({"cmd": "sketch." + tool, "geo": hover["geo"], "point": U.arr(p)})
 	elif tool == "mirror2d":
 		if hover != null and letter(hover) == "L":
 			if ui.exec({"cmd": "sketch.mirror", "ids": _geos().filter(func(g: int) -> bool: return g != int(hover["geo"])), "axis": hover}).get("ok", false):
@@ -1182,6 +1198,10 @@ func next() -> void:
 	if placed.is_empty():
 		_size_of_last()
 		return
+	if tool == "turn2d":   # The centre is sufficient if the user types the angle.
+		var angle := _turn_angle()
+		ui.ask("Angle. A positive value turns to the left.", U.num(angle, 3) if absf(angle) > 1e-3 else "90", _turn, "\u00b0")
+		return
 	var a: Vector2 = placed[-1]["p"]
 	var c: Vector2 = cursor["p"]
 	var d := (c - a).normalized() if c.distance_to(a) > 1e-6 else Vector2.RIGHT
@@ -1197,6 +1217,13 @@ func next() -> void:
 	match tool:
 		"line":
 			ui.ask("Length of the line", U.expr(a.distance_to(c)), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v, [["distance", 0]]))
+		"linear2d", "copy2d":
+			ui.ask("Distance between copies" if tool == "linear2d" else "Distance", U.expr(a.distance_to(c)), func(e: String) -> void:
+				var v := _value(e)
+				if v <= 0.0:
+					ui.toast("The size must be more than 0.", true)
+				elif not placed.is_empty() and tool in COPIES:
+					_copy(a + d * v, null, e))
 		"circle":
 			ui.ask("Diameter", U.expr(a.distance_to(c) * 2.0), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * 0.5, [["diameter", 0]]))
 		"text":
@@ -1312,12 +1339,62 @@ func _size_of_last() -> void:
 func _place(c: Dictionary) -> void:
 	if not placed.is_empty() and (c["p"] as Vector2).distance_to(placed[-1]["p"]) < 1e-3:   # The core cannot use two points at the same position.
 		return
-	placed.append(c.duplicate())
 	ui.tick(0.5)
+	if tool == "turn2d" and placed.size() == 2:
+		_turn(U.num(_turn_angle(), 6))
+		return
+	if tool in COPIES and tool != "turn2d" and placed.size() == 1:
+		_copy(c["p"], c["ref"])
+		return
+	placed.append(c.duplicate())
 	if tool != "spline" and placed.size() >= (DRAW[tool] as Array).size():
 		_commit()
 	elif tool == "spline" and placed.size() > 2 and c["ref"] != null and c["ref"] == placed[0]["ref"]:
 		_commit()
+
+## Makes the copies for "Line pattern" and "Copy". to is the position of the first copy. typed is the distance that the user typed.
+func _copy(to: Vector2, ref: Variant, typed: String = "") -> void:
+	var g := _geos()
+	var step: Vector2 = to - placed[0]["p"]
+	if g.is_empty() or step.length() < 1e-6:
+		return
+	if tool == "copy2d":   # The tool stays on, for the next copy.
+		var c := {"cmd": "sketch.copy", "ids": g, "delta": U.arr(step), "ref": ref}
+		if placed[0]["ref"] is Dictionary and placed[0]["ref"].has("geo"):
+			c["base"] = {"geo": int(placed[0]["ref"]["geo"]), "pos": int(placed[0]["ref"].get("pos", 0))}
+		ui.exec(c)
+		_dirty = true
+		return
+	var e := typed if typed != "" else U.expr(step.length())
+	var ok: bool = ui.exec({"cmd": "sketch.linear", "ids": g, "step": U.arr(step), "count": copies, "distance": e}).get("ok", false)
+	set_tool("select")
+	selection.clear()
+	if not ok or typed != "":
+		return
+	ui.sync()
+	var k := {}   # The newest distance is the distance between the copies.
+	for q: Dictionary in view.data.get("constraints", []):
+		if q["type"] == "distance" and int(q["id"]) > int(k.get("id", 0)):
+			k = q
+	if not k.is_empty():
+		ui.offer("Distance between copies", e, func(t: String) -> void: ui.exec({"cmd": "sketch.set_value", "constraint": int(k["id"]), "expr": t}))
+
+## The angle from the second point to the pointer. Without a snap point, it is a full number of degrees.
+func _turn_angle() -> float:
+	if tool != "turn2d" or placed.size() < 2:
+		return 0.0
+	var c: Vector2 = placed[0]["p"]
+	var v := rad_to_deg((placed[1]["p"] - c as Vector2).angle_to(cursor["p"] - c))
+	return v if cursor["ref"] != null else roundf(v)
+
+func _turn(angle: String) -> void:
+	var g := _geos()
+	if g.is_empty() or placed.is_empty() or tool != "turn2d":
+		return
+	if ui.exec({"cmd": "sketch.turn", "ids": g, "center": U.arr(placed[0]["p"]), "angle": angle}).get("ok", false):
+		set_tool("select")   # The elements stay in the selection, for the next step.
+	else:
+		placed.resize(1)
 
 func _has_constraint(t: String, geo: int) -> bool:
 	return view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] == t and int(k["a"]["geo"]) == geo)
@@ -1562,6 +1639,21 @@ func _draw_overlay(at: Variant) -> void:
 				"spline":
 					pts.append(c)
 					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
+				"linear2d", "copy2d":
+					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
+					info = U.length(a.distance_to(c), 2)
+					var n := 1 if tool == "copy2d" else copies - 1
+					if tool == "linear2d":
+						info += "   %d in total" % copies
+					for i in n:
+						if not _ghost(r, Transform2D(0.0, (c - a) * (i + 1)), n):
+							break
+				"turn2d":
+					r.path(PackedVector2Array([b, a, c] if pts.size() == 2 else [a, c]), _w * 0.6, U.C_SNAP, 0, true)
+					if pts.size() == 2:
+						var v := _turn_angle()
+						_ghost(r, Transform2D(0.0, a) * Transform2D(deg_to_rad(v), Vector2.ZERO) * Transform2D(0.0, -a), 1)
+						info = "%s\u00b0" % U.num(v, 1)
 		_draw_snaps(r, at)
 	elif at != null and _pulls_point():
 		_draw_snaps(r, at)
@@ -1616,6 +1708,12 @@ func _draw_overlay(at: Variant) -> void:
 			elif view.lines.has(hover["geo"]):
 				for l: PackedVector2Array in [view.lines[hover["geo"]]] + (view.texts[hover["geo"]]["lines"] if view.texts.has(hover["geo"]) else []):
 					r.path(l, _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
+			if tool == "extend" and int(hover.get("geo", 0)) > 0:   # The new part of the line
+				var l: Array = ui.cad.exec({"cmd": "sketch.extension", "geo": hover["geo"], "point": U.arr(at)}).get("line", [])
+				if l.size() > 1:
+					r.path(PackedVector2Array(l.map(U.v2)), _w * 1.8, U.C_SNAP, 0, true)
+				else:
+					info = "No curve in this direction"
 	view.overlay(r)
 	var name := ""
 	if cursor["kind"] != 0 and at != null and (DRAW.has(tool) or _pulls_point()):
@@ -1623,6 +1721,18 @@ func _draw_overlay(at: Variant) -> void:
 		if ui.main.low and hits.size() > 0:
 			name = "%s  %d of %d  [%s]" % [name, _pick + 1, hits.size(), group]
 	ui.show_info(view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0)) if at != null else null, info, name)
+
+## Draws the selected elements at a new position. parts is the number of these previews. Gives false if there are too many points.
+func _ghost(r: U.Ribbons, at: Transform2D, parts: int) -> bool:
+	var most := 4000 / parts   # A preview of a very large selection shows only its first elements.
+	for g: int in _geos():
+		for l: PackedVector2Array in [view.lines.get(g, PackedVector2Array())] + (view.texts[g]["lines"] if view.texts.has(g) else []):
+			most -= l.size()
+			if most < 0:
+				return parts > 1
+			if l.size() > 1:
+				r.path(at * l, _w, U.C_ACCENT)
+	return true
 
 func _draw_snaps(r: U.Ribbons, _at: Vector2) -> void:
 	var c: Vector2 = cursor["p"]

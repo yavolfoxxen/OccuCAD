@@ -67,7 +67,7 @@ func main_lines() -> PackedStringArray:
 			"scan_sphere":
 				l.append_array(["Trigger, hold: select points", "Thumbstick up or down: size of the sphere", "Thumbstick left or right: distance", "Thumbstick, push in: type the size",
 					"%s: %s" % [a, "add points" if ui.scan.remove else "remove points"]])
-			"scan_box":
+			"scan_box", "scan_area":
 				l.append("Trigger, hold: pull a box")
 			"scan_cut":
 				l.append_array(["Trigger: keep the plane", "Thumbstick left or right: distance"])
@@ -81,6 +81,8 @@ func main_lines() -> PackedStringArray:
 			l.append("Thumbstick, push in: %s" % ("complete the curve" if s.tool == "spline" else "type the size"))
 			if s.tool == "polygon":
 				l.append("Thumbstick up or down: number of sides")
+			if s.tool == "linear2d":
+				l.append("Thumbstick up or down: number of copies")
 			if s.placed.is_empty() and SketchEditor.VARIANTS.any(func(v: Array) -> bool: return v.has(s.tool)):
 				l.append("Thumbstick left or right: type of tool")
 		elif s.tool == "select":

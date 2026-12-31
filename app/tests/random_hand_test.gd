@@ -8,7 +8,7 @@ const STEPS := 500
 static var ALL: Array = preload("res://vr/actions.gd").LIST.keys()
 const SECONDS := 30.0
 const SKETCH := ["line", "arc3", "arc_center", "circle", "circle3", "rect", "rect_center", "polygon", "slot", "spline", "point", "dimension", "horizontal", "vertical", "parallel",
-	"perpendicular", "tangent", "equal", "coincident", "point_on", "symmetric", "midpoint", "lock", "trim", "corner", "offset", "project", "mirror2d", "polar2d", "construction",
+	"perpendicular", "tangent", "equal", "coincident", "point_on", "symmetric", "midpoint", "lock", "trim", "extend", "linear2d", "copy2d", "turn2d", "corner", "offset", "project", "mirror2d", "polar2d", "construction",
 	"delete", "finish_sketch", "select", "undo", "redo", "again", "auto_snap"]
 const PART := ["again", "variables", "history", "files", "undo", "redo", "fit_view", "lock_view", "delete", "edit_sketch", "make_variable", "new_sketch", "new_sketch", "new_sketch"]
 const VALUES := ["5", "10", "3", "w", "0", "-4", "abc", "", "2.5", "10/3"]

@@ -32,6 +32,7 @@ const LIST := {
 	"scan_ground": {"label": "Ground points", "icon": [["l", 0.8,6, 2.4,4.6, 4,5.6, 5.6,4, 7.2,5.2], ["l", 0.8,7.2, 7.2,7.2]]},
 	"scan_compare": {"label": "Compare with part", "icon": [["l", 1,6.6, 1,3, 4,1.4, 7,3, 7,6.6, 1,6.6], ["d", 1.8,2], ["d", 4,0.6], ["d", 6.2,2], ["d", 4,4.4]]},
 	"scan_range": {"label": "Color range", "icon": [["l", 0.8,3, 7.2,3, 7.2,5, 0.8,5, 0.8,3], ["l", 2.4,3, 2.4,5], ["l", 4,2.2, 4,5.8], ["l", 5.6,3, 5.6,5]]},
+	"scan_area": {"label": "Open area", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 3.4,2.4, 5.8,2.4, 5.8,4.8, 3.4,4.8, 3.4,2.4], ["d", 4.2,3.2], ["d", 5,3.2], ["d", 4.2,4], ["d", 5,4], ["d", 2,6]]},
 	"scan_save": {"label": "Save scan", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"scan_close": {"label": "Close scan", "icon": [["l", 1,1, 1,7, 4.4,7], ["l", 1,1, 4.4,1], ["l", 3,4, 7,4], ["l", 5.6,2.6, 7,4, 5.6,5.4]]},
 }
@@ -40,7 +41,7 @@ const WHEEL_SCAN := [
 	["Clean", "scan_clean", ["scan_clean", "scan_groups", "scan_outliers", "scan_table", "scan_thin", "scan_smooth"]],
 	"scan_keep",
 	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_variable", "scan_compare", "scan_range", "scan_sketch"]],
-	["Scan", "scan_save", ["scan_save", "scan_level", "scan_front", "scan_zero", "scan_scale", "scan_unit", "scan_close"]],
+	["Scan", "scan_save", ["scan_save", "scan_level", "scan_front", "scan_zero", "scan_scale", "scan_unit", "scan_area", "scan_close"]],
 	"scan_cut",
 	"scan_delete",
 	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground"]],
@@ -49,6 +50,7 @@ const WHEEL_SCAN := [
 const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
 	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
 	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range",
+	"area": "scan_area", "load area": "scan_area", "show all points": "scan_area", "full file": "scan_area",
 	"sketch": "scan_sketch", "new sketch": "scan_sketch",
 	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
 const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
@@ -61,6 +63,7 @@ const MOST := 6000             # Largest number of points near a sketch.
 const STRAIGHT := 0.5          # A plane with a smaller angle to a main plane, in degrees, becomes parallel to it.
 
 var ui: Node
+var most := 5000000             # From a larger file, the app uses one point of 2, 3 or more.
 var active := false
 var tool := "scan_sphere"
 var remove := false            # The sphere removes points from the selection.
@@ -128,7 +131,7 @@ func setup() -> void:
 	node.visible = false
 
 ## Opens a file and starts the scan mode. Gives false if this is not possible.
-func open(path: String) -> bool:
+func open(path: String, unit: String = "auto") -> bool:
 	setup()
 	if node == null:
 		ui.toast("This version of the app cannot open scans.", true)
@@ -138,7 +141,7 @@ func open(path: String) -> bool:
 		ui.toast("The scan has changes. Save it, or open the file again to lose them.", true)
 		return false
 	var was := {"file": file, "saved": saved, "active": active, "shown": shown}
-	if not _exec({"cmd": "load", "path": path}).get("ok", false):
+	if not _exec({"cmd": "load", "path": path, "unit": unit, "max_points": most}).get("ok", false):
 		return false
 	_before = was
 	_sure = false
@@ -302,7 +305,7 @@ func _sketch() -> void:
 	x = x.normalized() if x.length() > 0.01 else Vector3.RIGHT
 	var y := n.cross(x)
 	var points: Array = [o, o + x * 10.0, o + y * 10.0].map(func(p: Vector3) -> Array: return [p.x, p.y, p.z])
-	var changes := not _saved
+	var why := " The scan has changes." if not _saved else " This area does not have its own file." if saved == "" else ""
 	close()
 	shown = true
 	ui.exec({"cmd": "group.begin"})
@@ -312,7 +315,7 @@ func _sketch() -> void:
 	if r.get("ok", false):
 		show_with(ui.sketch.view)
 		ui.fit()
-		ui.toast("The points of the scan near the sketch are visible." + (" The scan has changes. Save it, so that the part can open it again." if changes else ""))
+		ui.toast("The points of the scan near the sketch are visible." + (why + " Save the scan, so that the part can open it again." if why != "" else ""))
 
 func close() -> void:
 	if state.get("busy", false):
@@ -393,6 +396,8 @@ func can(id: String) -> bool:
 			return _fit.get("radius", 0.0) > 0.0
 		"scan_sketch":
 			return _fit.get("shape", "") == "plane"
+		"scan_area":
+			return int(state.get("step", 1)) > 1 or state.get("area", false)
 		"scan_zero":
 			return n > 0 or _fit.get("shape", "plane") != "plane"
 	return LIST.has(id)
@@ -402,7 +407,7 @@ func action(id: String) -> void:
 	if state.get("busy", false) and id != "scan_close":
 		ui.toast("Wait until this step is complete, or push B to stop it.", true)
 		return
-	if id != "scan_close":
+	if not id in ["scan_close", "scan_area"]:
 		_sure = false
 	if not id in ["scan_variable", "scan_sketch", "scan_zero"]:
 		_fit = {}
@@ -411,6 +416,16 @@ func action(id: String) -> void:
 		"scan_sphere", "scan_box", "scan_grow", "scan_scale":
 			tool = id
 			_from = null
+		"scan_area":
+			if not _saved and not _sure:
+				_sure = true
+				ui.toast("The scan has changes. Save it, or select Open area again to lose them.", true)
+			elif state.get("area", false) and int(state["step"]) == 1:   # All points of the area are visible. Go back to the full file.
+				_saved = true
+				open(file, state["unit"])
+			else:
+				tool = id
+				_from = null
 		"scan_cut":
 			if state.get("clip", false):
 				_exec({"cmd": "clip", "on": false})
@@ -558,15 +573,19 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 	match cmd:
 		"load":
 			_saved = true
-			saved = file
+			saved = "" if r.get("area", false) else file
 			if _quiet:
 				_quiet = false
 				ui.toast("The scan of the part is visible: %s." % file.get_file())
 				return
 			_fit_view()
 			var t := "%s points. Size: %s." % [_many(r["count"]), _size()]
-			if r.get("step", 1) > 1:
-				t = "The file has %s points. The app uses 1 of %d." % [_many(r["in_file"]), r["step"]]
+			if r.get("area", false):
+				t = "The area has %s points. Size: %s." % [_many(r["count"]), _size()]
+				if r["step"] > 1:
+					t = "The area has too many points. The app uses 1 of %d. Use Open area again for a smaller area." % r["step"]
+			elif r.get("step", 1) > 1:
+				t = "The file has %s points. The app uses 1 of %d. To see all points of one area, select Open area." % [_many(r["in_file"]), r["step"]]
 			elif not r.get("unit_known", true):
 				t += " If the size is wrong, select Change unit."
 			ui.toast(t)
@@ -653,7 +672,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	match tool:
 		"scan_sphere":
 			_sphere(main, free, at, radius * mm, dt)
-		"scan_box":
+		"scan_box", "scan_area":
 			_box(main, free, at)
 		"scan_cut":
 			_cut(main, free, o, d)
@@ -701,6 +720,10 @@ func _box(main: Variant, free: bool, at: Vector3) -> void:
 			_helper.mesh = BoxMesh.new()
 		return
 	var box := AABB(_from, Vector3.ZERO).expand(at)
+	if tool == "scan_area" and state.get("format", "") in ["LAS", "LAZ"]:   # In a survey, the height has no effect.
+		var all := bounds()
+		box.position.z = all.position.z
+		box.size.z = all.size.z
 	_helper.visible = true
 	_helper.transform = Transform3D(Basis.from_scale(box.size.max(Vector3.ONE * 0.001)), box.get_center())
 	if not free:
@@ -709,9 +732,22 @@ func _box(main: Variant, free: bool, at: Vector3) -> void:
 	elif not main.trigger_held:
 		_from = null
 		_helper.visible = false
-		if box.size.x * box.size.y * box.size.z > 0.0:
+		if tool == "scan_area":
+			_load_area(box)
+		elif box.size.x * box.size.y * box.size.z > 0.0:
 			_exec({"cmd": "select.box", "transform": Transform3D(Basis.IDENTITY, box.get_center()), "size": box.size, "mode": "replace"})
 			tool = "scan_sphere"
+
+## Reads the file again, but only the points in the box.
+func _load_area(box: AABB) -> void:
+	if box.size.x <= 0.0 or box.size.y <= 0.0:
+		return
+	var was := {"file": file, "saved": saved, "active": active, "shown": shown}
+	if _exec({"cmd": "load.area", "path": file, "box": box, "max_points": most}).get("ok", false):
+		_before = was
+		_sure = false
+		shown = false
+		tool = "scan_sphere"
 
 ## The plane follows the hand. It hides the points between the plane and the user.
 func _cut(main: Variant, free: bool, o: Vector3, d: Vector3) -> void:
@@ -808,6 +844,8 @@ func prompt() -> String:
 	match tool:
 		"scan_box":
 			return "Hold the trigger at one corner. Move to the opposite corner. Release."
+		"scan_area":
+			return "Hold the trigger at one corner of the area. Move to the opposite corner. Release."
 		"scan_cut":
 			return "Move the plane with your hand. Pull the trigger to keep it."
 		"scan_grow":
@@ -833,6 +871,7 @@ func suggestions() -> Array[String]:
 	else:
 		if state.get("compared", false):
 			out.append_array(["scan_compare", "scan_range"])
+		out.append("scan_area")
 		out.append_array(["scan_clean", "scan_table", "scan_box", "scan_cut", "scan_level", "scan_save", "scan_close"])
 	return out.filter(func(t: String) -> bool: return can(t))
 

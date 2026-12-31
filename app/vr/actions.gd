@@ -34,6 +34,10 @@ const LIST := {
 	"lock": {"label": "Lock position", "icon": [["l", 1.6,4, 6.4,4, 6.4,7.4, 1.6,7.4, 1.6,4], ["a", 4,3.4,1.8, 180,360]]},
 	# Sketch: change
 	"trim": {"label": "Trim", "icon": [["l", 1,1, 5.4,6], ["l", 7,1, 2.6,6], ["c", 1.9,6.7,1], ["c", 6.1,6.7,1]]},
+	"extend": {"label": "Extend", "icon": [["l", 1,5.4, 3.4,4.6], ["l", 4,4.4, 4.8,4.1], ["l", 5.4,3.9, 6.2,3.6], ["l", 6.8,1, 6.8,7]]},
+	"copy2d": {"label": "Copy", "icon": [["l", 1,3.4, 4.6,3.4, 4.6,7, 1,7, 1,3.4], ["l", 3.2,2.2, 3.2,1, 7,1, 7,4.8, 5.8,4.8]]},
+	"linear2d": {"label": "Line pattern", "icon": [["c", 1.6,5,1], ["c", 4,5,1], ["c", 6.4,5,1], ["l", 1,2, 7,2], ["l", 5.8,1, 7,2, 5.8,3]]},
+	"turn2d": {"label": "Turn", "icon": [["d", 1.4,6.6], ["l", 1.4,6.6, 7,6.6], ["l", 1.4,6.6, 5.2,2.4], ["a", 1.4,6.6,4, -44,0]]},
 	"corner": {"label": "Round corner", "icon": [["l", 1,1, 1,4], ["a", 4,4,3, 90,180], ["l", 4,7, 7,7]]},
 	"offset": {"label": "Offset", "icon": [["l", 1,7, 1,1, 7,1], ["l", 3.4,7, 3.4,3.4, 7,3.4]]},
 	"project": {"label": "Model edges", "icon": [["l", 1,2.4, 4,0.8, 7,2.4, 4,4, 1,2.4], ["l", 1,6, 4,4.6, 7,6, 4,7.4, 1,6]]},
@@ -129,9 +133,9 @@ const WHEEL_SKETCH := [
 		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock", "distance_x", "distance_y", "select_all"]]]],
 	"dimension",
 	"finish_sketch",
-	["Change", "trim", ["trim", "corner", "offset", "mirror2d", "polar2d", "project", "construction", "delete"]],
+	["Change", "trim", ["trim", "corner", "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], "project", "construction", "delete"]],
 	["Box", "rect", ["rect", "rect_center", "polygon", "slot"]],
-	["Curve", "arc3", ["arc3", "", "spline", "", "arc_center", "fit_scan", "point", "text"]],
+	["Curve", "arc3", ["arc3", "extend", "spline", "", "arc_center", "fit_scan", "point", "text"]],
 ]
 const WHEEL_PART := [
 	"new_sketch",
@@ -163,7 +167,7 @@ static func item_icon(it: Variant) -> Array:
 ## More words that a user can say. The labels of the commands are also in the list.
 const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "oval": "ellipse", "centre rectangle": "rect_center",
 	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident", "close the gaps": "connect_ends", "join ends": "connect_ends",
-	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
+	"round corner": "corner", "make longer": "extend", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "tangent edges": "smooth_edges", "edge chain": "smooth_edges", "select all edges": "all_edges", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "copy corner": "project", "parallel copy": "offset", "letters": "text", "engrave": "text", "change text": "edit_text", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
 	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "move": "move_solid", "turn solid": "move_solid", "rotate solid": "move_solid", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap", "solid snap": "solid_snap", "fit scan": "fit_scan", "find shape": "fit_scan",
@@ -173,6 +177,9 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
 	"make a thread": "thread", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
 	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
+
+## Words that have this function only in a sketch.
+const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:
@@ -184,6 +191,8 @@ static func phrases(in_sketch: bool) -> Dictionary:
 	out.merge(SPOKEN, true)
 	out["box"] = "rect" if in_sketch else "box"
 	out["make a box"] = out["box"]
+	if in_sketch:
+		out.merge(IN_SKETCH, true)
 	var polar := "polar2d" if in_sketch else "polar3d"
 	for k: String in ["rotational symmetry", "circular pattern", "round pattern", "pattern"]:
 		out[k] = polar
