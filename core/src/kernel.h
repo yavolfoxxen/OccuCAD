@@ -69,6 +69,10 @@ bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the tw
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
+// A chamfer with two sizes, or with a size and an angle in degrees (angle > 0). The first size is on the face that has the normal "sides[i]" at the edge i. "flip" uses the other face.
+// "e" must have the numbers of the edges (findItems). An empty "sides" gets the normals that the core selects.
+struct ChamferSize { double first = 0, second = 0, angle = 0; bool flip = false; };
+TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, const ChamferSize& z, std::vector<Vec3>& sides);
 // Moves a profile along a helix around an axis. The profile and the axis are on one plane.
 TopoDS_Shape helixSweep(const TopoDS_Shape& face, const gp_Ax1& axis, double pitch, double turns, bool left);
 // The material that a thread removes from a cylinder (an outer thread) or from the wall of a hole (an inner thread). It has the ISO shape with 60 degrees.
@@ -122,6 +126,9 @@ Geometry projectCorner(const Corner& c, const gp_Ax3& plane);
 // A point on a face near its middle, and the direction out of the solid there. For a cylinder, the direction goes away from its axis.
 void facePull(const TopoDS_Shape& s, int face, Vec3& at, Vec3& dir);
 std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const std::vector<int>& items, bool face);   // hadItem for many faces or many edges
+// The faces at an edge. At the middle of the edge: the normal out of the solid, and the direction into the face, which is perpendicular to the edge.
+struct EdgeFace { TopoDS_Shape face; Vec3 normal, into; };
+std::vector<EdgeFace> edgeFaces(const TopoDS_Shape& s, int edge);
 // Direction out of the solid at the middle of an edge.
 Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.
@@ -136,6 +143,11 @@ EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
+// Gears (gear.cpp). Sizes in mm and degrees. backlash: how much thinner each tooth is. rim: the width of the ring outside an internal gear, or 0 for the default.
+struct GearShape { double module = 1; int teeth = 20; double pressure = 20, height = 5, backlash = 0, bore = 0, rim = 0, angle = 0; bool internal = false; };
+struct GearSize { double pitch = 0, tip = 0, root = 0; };             // Diameters
+GearSize gearSize(const GearShape& g);
+TopoDS_Shape makeGear(const gp_Ax3& ax, const GearShape& g);          // The middle of a tooth is on the X axis, or on "angle".
 // Sketch planes (planes.cpp)
 gp_Ax3 roundFrame(const TopoDS_Shape& s, int face, const Vec3* at);   // Of a cylinder or a cone: a point of the axis, the axis, and the direction for the angle 0. The height is that of "at", or the middle.
 double angleOn(const gp_Ax3& frame, Vec3 at);                         // The angle of a point around this axis, in degrees

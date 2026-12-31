@@ -112,6 +112,12 @@ A sketch can also get a different plane (`sketch.set_plane`). Then the solid tha
 - **Fillet, chamfer, shell, projected edges, a pad up to a face, and the axis or the plane of a pattern** use the search.
 - A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
 
+## Quick access to the tools
+
+The wheel has more than 100 tools. Many tools need three steps. We did not move them, because the hand learns a direction, and a different place makes this practice useless. The row "My tools" on the hand panel gives a shorter way. A tool keeps its place in the row until a new tool replaces it. A row that sorts the tools again after each use moves the buttons, and the user must then read them each time.
+
+The wheel does not hide the tools that cannot start. It shows them dim and tells the reason. A tool that is not there teaches nothing.
+
 ## Automatic constraints
 
 Each snap hit gives a possible constraint. The core adds it, runs the solver, and removes it if it is not necessary or if it causes a conflict.
@@ -166,6 +172,14 @@ The core examines each result. An error is better than an incorrect solid.
 A thread cuts a groove from the solid. The groove is less wide than the pitch, because its turns must not touch. At an open end, the groove continues past the end, so it also cuts a chamfer correctly. The core tests points beside the cylinder to find an open end.
 
 The core does not add a distance between a bolt and its nut. The user makes the cylinder smaller or the hole larger.
+
+## Gears
+
+`core/src/gear.cpp` has our own calculation. The idea and the default values of FreeCAD helped, but its code uses a straight line below the base circle. For a gear with less than 17 teeth, the tip of the other gear then goes into this line.
+
+Our external gear has the shape that the standard rack (ISO 53) cuts. The corner of the rack makes the curve at the root of the tooth, and also the undercut of a small gear. The side of the tooth is an involute through 9 points. In our test, two gears turn with an overlap of less than 0.001 mm, also with 6 teeth.
+
+The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, they touch the root of the gear inside. FreeCAD uses the same value.
 
 ## Colors in STEP files
 

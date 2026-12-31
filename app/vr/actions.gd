@@ -5,6 +5,7 @@ extends RefCounted
 ## Icon parts on a field of 0 to 8, with y down: ["l", x,y, x,y, ...] line, ["c", x,y,r] circle,
 ## ["a", x,y,r, start degrees, end degrees] arc, ["d", x,y] point.
 const ScanEditor := preload("res://cloud/scan_editor.gd")
+const Hints := preload("hints.gd")
 const LIST := {
 	# Sketch: draw
 	"line": {"label": "Line", "icon": [["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]]},
@@ -68,6 +69,7 @@ const LIST := {
 	"cylinder": {"label": "Cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2]]},
 	"sphere": {"label": "Sphere", "icon": [["c", 4,4,3.2], ["l", 0.8,4, 2.4,4.9, 5.6,4.9, 7.2,4]]},
 	"cone": {"label": "Cone", "icon": [["l", 4,0.8, 1.2,6], ["l", 4,0.8, 6.8,6], ["l", 1.2,6, 2.6,7.2, 5.4,7.2, 6.8,6, 5.4,5, 2.6,5, 1.2,6]]},
+	"gear": {"label": "Gear", "icon": [["c", 4,4,2.3], ["c", 4,4,0.8], ["l", 4,1.7, 4,0.6], ["l", 4,6.3, 4,7.4], ["l", 1.7,4, 0.6,4], ["l", 6.3,4, 7.4,4], ["l", 2.4,2.4, 1.6,1.6], ["l", 5.6,5.6, 6.4,6.4], ["l", 5.6,2.4, 6.4,1.6], ["l", 2.4,5.6, 1.6,6.4]]},
 	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
 	"angle_sketch": {"label": "Sketch at angle", "icon": [["l", 1,6.8, 7,6.8], ["l", 1,6.8, 6,1.6], ["a", 1,6.8,3.4, -46,0]]},
 	"model_plane": {"label": "Sketch on shape", "icon": [["l", 0.8,2.2, 0.8,7.2], ["l", 7.2,0.8, 7.2,5.8], ["l", 2.6,3, 5.4,1.6, 5.4,5, 2.6,6.4, 2.6,3]]},
@@ -170,22 +172,48 @@ const WHEEL_PART := [
 	"new_sketch",
 	["Add", "pad", [["Pad", "pad", ["pad", "wall", "rib"]], "revolve", "sweep", "helix", "loft"]],
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
-	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
+	["Solid", "box", ["box", "cylinder", "sphere", "cone", ["Ring", "torus", ["torus", "gear"]]]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", ""]], "solids", "common", ["Print", "print_side", ["print_side", "weight", "supports", "fit_check"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
 
+## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
+static var more: Array[Dictionary] = []
+
 ## The tools of the scan mode are in their own file.
 static func _entry(id: String) -> Dictionary:
-	return LIST[id] if LIST.has(id) else ScanEditor.LIST.get(id, {})
+	if LIST.has(id):
+		return LIST[id]
+	for l: Dictionary in more:
+		if l.has(id):
+			return l[id]
+	return ScanEditor.LIST.get(id, {})
 
 static func label(id: String) -> String:
 	return _entry(id).get("label", id)
 
 static func icon(id: String) -> Array:
 	return _entry(id).get("icon", [])
+
+## One short sentence that tells what the tool does.
+static func hint(id: String) -> String:
+	return _entry(id).get("hint", Hints.TEXT.get(id, ""))
+
+## The names of the tools in a group of the wheel.
+static func inside(group: Array) -> String:
+	return ", ".join(group[2].filter(func(it: Variant) -> bool: return it is Array or it != "").map(item_label))
+
+## All tools of a wheel or a group, without the empty places.
+static func leaves(items: Array) -> Array:
+	var out: Array = []
+	for it: Variant in items:
+		if it is Array:
+			out.append_array(leaves(it[2]))
+		elif it != "":
+			out.append(it)
+	return out
 
 static func item_label(it: Variant) -> String:
 	return label(it) if it is String else it[0]
@@ -318,6 +346,9 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"torus": "torus",
 	"make a cone": "cone",
 	"make a ring": "torus",
+	"make a gear": "gear",
+	"gear wheel": "gear",
+	"cog": "gear",
 	"offset sketch": "far_sketch",
 	"angled sketch": "angle_sketch",
 	"inclined sketch": "angle_sketch",

@@ -102,7 +102,7 @@ func _paint(c: Control) -> void:
 	for i in items.size():
 		var it := items[i]
 		var r: Rect2 = it["rect"]
-		var off: bool = it.get("off", false)
+		var off: bool = it.get("off", false) or it.get("dim", false)   # A dim item tells the reason when the user pushes it.
 		var bg: Color = it.get("bg", Color.TRANSPARENT)
 		if it.get("on", false):
 			bg = Color("1f6fb8")
@@ -147,3 +147,17 @@ func put(c: Control, r: Rect2, text: String, fs: int, col: Color, align: int = 1
 	var x := r.position.x + (6.0 if align == 0 else (r.size.x - w) * 0.5)
 	var y := r.get_center().y + (_font.get_ascent(fs) - _font.get_descent(fs)) * 0.5
 	c.draw_string(_font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, room + 2, fs, col)
+
+## Divides a text into lines.
+func _wrap(t: String, w: float, fs: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var l := ""
+	for k in t.split(" ", false):
+		var n := k if l == "" else l + " " + k
+		if ThemeDB.fallback_font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w and l != "":
+			out.append(l)
+			l = k
+		else:
+			l = n
+	out.append(l)
+	return out
