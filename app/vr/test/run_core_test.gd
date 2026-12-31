@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Tests of the VR interface with the real CAD core. The library for Linux must be in app/bin/.
+# Run: godot --headless --path app -s res://vr/test/run_core_test.gd
+# With pictures: xvfb-run godot --path app -s res://vr/test/run_core_test.gd -- --shots <folder>
+extends "run_tests.gd"
+
+var errors := {}
+var done := false
+
+func make() -> void:
+	cad = ClassDB.instantiate("VrCad")
+	root.add_child(cad)
+	cad.connect("model_changed", func(r: Dictionary) -> void: 
+		errors = r.get("errors", {})
+		done = true)
+	ui = load("res://vr/vr_root.tscn").instantiate()
+	ui.simulated = true
+	root.add_child(ui)
+	ui.set_process(false)
+	ui.head = Transform3D(Basis.looking_at(Vector3(0, -0.28, -0.65)), Vector3(0, 1.5, 0))
+	ui.left.grip.origin = Vector3(-0.3, 1.02, -0.42)
+	ui.setup(cad)
+	frames(2)
+
+func frames(n: int = 1) -> void:
+	ui.sync()
+	super(n)
+	ui.sync()
+
+func _initialize() -> void:
+	super()
+	create_timer(45.0).timeout.connect(func() -> void:
+		print("FAIL: the test did not complete in 45 seconds")
+		quit(1))
+
+func open_sketch() -> void:
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	ui.sync()
+	ui.view.finish()
+	frames(2)
+
+func st() -> Dictionary:
+	return cad.get_state()
+
+## Waits for the second thread of the core.
+func solid(what: String) -> void:
+	var t := Time.get_ticks_msec()
+	while not done and Time.get_ticks_msec() - t < 5000:
+		await create_timer(0.02).timeout
+	# The core can send more than one result.
+	await create_timer(0.15).timeout
+	done = false
+	frames(2)
+	check(errors.is_empty(), "%s: %s" % [what, errors])
+
+func volume() -> float:
+	var v := 0.0
+	for b: int in ui.part.bodies:
+		var f: PackedVector3Array = (ui.part.bodies[b]["tri"] as TriangleMesh).get_faces()
+		for i in range(0, f.size(), 3):
+			v += f[i].dot(f[i + 1].cross(f[i + 2])) / 6.0
+	return absf(v)
+
+func side_view() -> void:
+	ui.view.finish()
+	ui.view.zoom = 3.0
+	ui.view.pos = Vector3(0, 0.88, -0.6)
+	ui.view.turn = Quaternion(Vector3.UP, 0.5) * ui.view.UPRIGHT
+	ui.view.apply()
+	frames(2)
+
+func run() -> void:
+	var a := OS.get_cmdline_user_args()
+	if a.size() == 2 and a[0] == "--shots":
+		shots = a[1]
+		root.size = Vector2i(1280, 960)
+		cam = Camera3D.new()
+		cam.fov = 78
+		cam.near = 0.03
+		root.add_child(cam)
+	make()
+	if cam != null:
+		cam.make_current()
+	cad.exec({"cmd": "var.set", "name": "width", "expr": "60"})
+	# A plate of width x 40, by hand.
+	ui.action("new_sketch")
+	frames()
+	aim3(Vector3(20, -20, 0))
+	pull()
+	check(ui.active != 0 and ui.sketch.view.transform.basis.z.is_equal_approx(Vector3.BACK), "new sketch on XY")
+	ui.view.finish()
+	frames(2)
+	ui.sketch.action("rect_center")
+	click2(Vector2(0, 0))
+	aim2(Vector2(28, 17))
+	push("click")
+	type("width")
+	type("40")
+	check(cons("distance").size() == 2, "typed box: %d dimensions" % cons("distance").size())
+	var r: Rect2 = ui.sketch.view.bounds()
+	check(absf(r.size.x - 60) < 0.01 and absf(r.size.y - 40) < 0.01, "size of the box is %s" % r.size)
+	cad.exec({"cmd": "var.set", "name": "width", "expr": "70"})
+	frames()
+	check(absf(ui.sketch.view.bounds().size.x - 70) < 0.01, "a variable changes the sketch: %s" % ui.sketch.view.bounds().size)
+	print("dof ", ui.sketch.view.data["dof"], " conflicts ", ui.sketch.view.data["conflicts"], " redundant ", ui.sketch.view.data["redundant"])
+	frames(2)
+	await shot("core_sketch")
+	ui.action("finish_sketch")
+	check(ui.active == 0, "the sketch is closed")
+	ui.action("pad")
+	push("click")
+	type("10")
+	await solid("pad")
+	check(absf(volume() - 28000) < 10, "volume of the plate is %f" % volume())
+	# A hole near one corner.
+	side_view()
+	aim3(Vector3(5, 3, 10))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "face", "the top face is below the pointer: %s" % [ui.part.hover])
+	pull()
+	ui.action("new_sketch")
+	check(ui.active != 0, "sketch on the face")
+	ui.view.finish()
+	frames(2)
+	ui.sketch.action("circle")
+	var c := Vector2(24, 12)
+	click2(c)
+	aim2(c + Vector2(3, 0))
+	push("click")
+	type("6")
+	check(cons("diameter").size() == 1, "typed diameter")
+	ui.action("finish_sketch")
+	ui.action("pocket")
+	stick(Vector2(-1, 0))
+	ui.view.finish()
+	frames(2)
+	pull()
+	await solid("pocket")
+	check(absf(volume() - (28000 - PI * 90)) < 15, "volume with one hole is %f, correct %f" % [volume(), 28000 - PI * 90])
+	# Mirror the solid, then undo it.
+	var v := volume()
+	ui.action("mirror3d")
+	side_view()
+	aim3(Vector3(0, 15, 15))
+	if ui.part.hover != null:
+		pull()
+		await solid("mirror")
+		check(volume() >= v - 1.0 and volume() <= 2.0 * v + 1.0, "mirror: volume %f" % volume())
+		push("low", ui.left)
+		await solid("undo of mirror")
+		check(absf(volume() - v) < 1.0, "undo gives the volume before")
+	# Fillet of a vertical edge.
+	side_view()
+	aim3(Vector3(35, -20, 5))
+	check(ui.part.hover != null and ui.part.hover["kind"] == "edge", "an edge is below the pointer: %s" % [ui.part.hover])
+	pull()
+	var edge := str(ui.part.sel)
+	ui.action("fillet")
+	type("5")
+	await solid("fillet")
+	check(volume() < v - 40 and volume() > v - 70, "fillet removes %f of %s" % [v - volume(), edge])
+	aim3(Vector3(10, 0, 10))
+	await shot("core_part")
+	cad.exec({"cmd": "var.set", "name": "width", "expr": "100"})
+	await solid("change of the variable")
+	check(volume() > v + 11000, "the variable changes the solid: %f" % volume())
+	# Snap: a tangent line to a circle, then chain and close.
+	open_sketch()
+	ui.sketch.action("circle")
+	click2(Vector2(50, 0))
+	click2(Vector2(70, 0))
+	ui.sketch.action("line")
+	click2(Vector2(0, 0))
+	ui.right.low = true
+	aim2(Vector2(50, 20.4))
+	for i in 5:
+		if ui.sketch.group != "Tangent":
+			stick(Vector2(0, -1))
+	check(ui.sketch.hits.size() == 2, "two tangent points: %d" % ui.sketch.hits.size())
+	pull()
+	ui.right.low = false
+	frames()
+	check(cons("tangent").size() == 1 and cons("point_on").size() + cons("tangent").size() >= 1, "the core adds the tangent constraint: %s" % [st()["sketches"][str(ui.active)]["constraints"]])
+	push("high")
+	ui.sketch.action("line")
+	click2(Vector2(-60, 20))
+	click2(Vector2(-20, 20.2))
+	click2(Vector2(-20.1, 50))
+	click2(Vector2(-60, 20))
+	check(ui.sketch.placed.is_empty(), "the triangle is closed")
+	check(cons("coincident").size() >= 3 and cons("horizontal").size() == 1 and cons("vertical").size() == 1, "constraints of the triangle")
+	var n := geos().size()
+	push("low", ui.left)
+	check(geos().size() == n - 1, "one undo removes one line")
+	for s: Array in [["arc3", 3], ["arc_center", 3], ["circle3", 3], ["polygon", 2], ["slot", 3], ["point", 1]]:
+		n = geos().size()
+		ui.sketch.action(s[0])
+		for i: int in s[1]:
+			click2([Vector2(-70, -60), Vector2(-30, -50), Vector2(-50, -25)][i])
+		check(geos().size() > n, "%s with the core" % s[0])
+		if geos().size() > n:
+			push("low", ui.left)
+			check(geos().size() == n, "undo of %s" % s[0])
+	print("%d checks, %d failures" % [count, fails])
+	quit(1 if fails > 0 else 0)

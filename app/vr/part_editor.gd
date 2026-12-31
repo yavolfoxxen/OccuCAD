@@ -1,0 +1,756 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Shows the solids and makes the features of the part: pad, pocket, sweep, patterns and other commands.
+extends RefCounted
+
+const U := preload("util.gd")
+const Actions := preload("actions.gd")
+const SketchView := preload("sketch_view.gd")
+
+## Steps of each command. A step with "?" at the end takes many elements.
+const STEPS := {
+	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"],
+	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
+	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketch", "sketch2"],
+	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
+	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
+	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
+	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"],
+	"new_sketch": ["plane"],
+}
+const HOW := {
+	"sketch": "Select a closed sketch.", "sketch2": "Select the second sketch.", "path": "Select the sketch of the path.",
+	"pull": "Pull to the length. Pull the trigger to accept. Push the thumbstick in to type a value.",
+	"line": "Select the axis: a line of the sketch, or the red or green axis.",
+	"at": "Set the position.", "edge?": "Select the edges. Then push A.", "face?": "Select the faces to open. Then push A.",
+	"body": "Select the first solid.", "body2": "Select the second solid.",
+	"plane": "Select a plane or a flat face.", "axis": "Select the X, Y or Z axis.",
+}
+const ASK := {
+	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
+	"radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
+	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
+}
+const SIDES := ["One side", "Two sides", "Through all"]
+const MAX_OUTER := 1600      # Do not examine more line points than this in one frame.
+const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
+const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
+const AXIS_COL := {"X": Color("f25a5a"), "Y": Color("66d966"), "Z": Color("5a8cff")}
+
+var ui: Node3D
+var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
+var sketches := {}           # Sketch id -> SketchView
+var sel: Array[Dictionary] = []   # {kind: "sketch|face|edge", ...}
+var tool := "select"
+var step := 0
+var data := {}               # Values of the command that is in work.
+var picks: Array[Dictionary] = []
+var hover: Variant = null
+var length := 10.0
+var side := 0
+var reach := 0.25            # Length of the visible ray, in metres.
+var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
+
+var _pull_from: Variant = null
+var _hit := {}               # The solid below the pointer.
+var _over := ArrayMesh.new()
+var _face_mesh := ArrayMesh.new()
+var _face_key := ""
+var _used := {}
+var _mat: StandardMaterial3D
+var _edge_mat: StandardMaterial3D
+
+func setup() -> void:
+	for a: Array in [[_face_mesh, 3], [_over, 4]]:
+		var m := MeshInstance3D.new()
+		m.mesh = a[0]
+		m.material_override = U.flat_material(true, a[1])
+		ui.model.add_child(m)
+	_mat = StandardMaterial3D.new()
+	_mat.albedo_color = Color("9fb4c8")
+	_mat.roughness = 0.55
+	_edge_mat = StandardMaterial3D.new()
+	_edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_edge_mat.albedo_color = Color("16202c")
+
+# --- Model display ---
+
+## changed: the solids that are different, or null if this is not known.
+func load_bodies(ids: Array, changed: Variant = null) -> void:
+	var keep := {}
+	for b: Variant in ids:
+		var id := int(b)
+		keep[id] = true
+		if not bodies.has(id):
+			var n := MeshInstance3D.new()
+			n.material_override = _mat
+			var e := MeshInstance3D.new()
+			e.material_override = _edge_mat
+			n.add_child(e)
+			ui.model.add_child(n)
+			bodies[id] = {"node": n, "edges": e}
+		elif changed is Array and not changed.has(id):
+			continue
+		var d: Dictionary = bodies[id]
+		var m: ArrayMesh = ui.cad.body_mesh(id)
+		d["mesh"] = m
+		d["node"].mesh = m
+		d["edges"].mesh = ui.cad.body_edges(id)
+		d["tri"] = m.generate_triangle_mesh() if m != null and m.get_surface_count() > 0 else null
+		d.erase("faces")
+		d.erase("lines")
+	for id: int in bodies.keys():
+		if not keep.has(id):
+			bodies[id]["node"].queue_free()
+			bodies.erase(id)
+	_face_key = ""
+	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch")   # Face numbers can change.
+	picks.clear()
+
+func load_state(st: Dictionary) -> void:
+	_used.clear()
+	for f: Dictionary in st.get("features", []):
+		for k: String in ["sketch", "sketch2", "path"]:
+			if int(f.get(k, 0)) != 0 and f.get("type", "") != "sketch":
+				_used[int(f[k])] = true
+	var all: Dictionary = st.get("sketches", {})
+	for k: Variant in all:
+		var id := int(str(k))
+		if not sketches.has(id):
+			var v := SketchView.new()
+			ui.model.add_child(v)
+			sketches[id] = v
+		if hash(sketches[id].data) != hash(all[k]):
+			sketches[id].load_sketch(all[k])
+			sketches[id].set_meta("w", 0.0)
+	for id: int in sketches.keys():
+		if not all.has(str(id)) and not all.has(id):
+			sketches[id].queue_free()
+			sketches.erase(id)
+	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or sketches.has(s["id"]))
+	if data.has("sketch") and not sketches.has(int(data["sketch"])):
+		cancel()
+
+func show_mode(active: int) -> void:
+	for id: int in sketches:
+		sketches[id].visible = id == active or (active == 0 and (not _used.has(id) or want().begins_with("sketch") or want() == "path" or _selected_sketch() == id))
+	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if active != 0 else BaseMaterial3D.TRANSPARENCY_DISABLED
+	_mat.albedo_color.a = 0.35 if active != 0 else 1.0
+	if active != 0:
+		_over.clear_surfaces()
+		_face_mesh.clear_surfaces()
+		_face_key = ""
+
+func bounds() -> AABB:
+	var a := AABB()
+	var first := true
+	for id: int in bodies:
+		if bodies[id]["mesh"] == null:
+			continue
+		var b: AABB = (bodies[id]["mesh"] as ArrayMesh).get_aabb()
+		a = b if first else a.merge(b)
+		first = false
+	for id: int in sketches:
+		if not sketches[id].visible or sketches[id].lines.is_empty():
+			continue
+		var r: Rect2 = sketches[id].bounds()
+		for p: Vector2 in [r.position, r.end]:
+			var q: Vector3 = sketches[id].transform * Vector3(p.x, p.y, 0)
+			a = AABB(q, Vector3.ZERO) if first else a.expand(q)
+			first = false
+	return a
+
+# --- Commands ---
+
+func want() -> String:
+	return "" if tool == "select" or step >= STEPS[tool].size() else STEPS[tool][step]
+
+func action(t: String) -> void:
+	match t:
+		"select":
+			cancel()
+			return
+		"edit_sketch":
+			if _selected_sketch() != 0:
+				ui.exec({"cmd": "sketch.open", "sketch": _selected_sketch()})
+			return
+		"delete":
+			if _selected_sketch() != 0:
+				ui.exec({"cmd": "feature.delete", "feature": _selected_sketch()})
+			else:
+				ui.toast("To delete a feature, open the history.", true)
+			return
+	tool = t
+	step = 0
+	data = {}
+	side = 0
+	picks.clear()
+	# Use the selection for the first steps.
+	var first := want()
+	if first == "sketch" and _selected_sketch() != 0:
+		_take({"kind": "sketch", "id": _selected_sketch()})
+	elif first == "edge?" or first == "face?":
+		for s in sel:
+			if s["kind"] == first.left(-1) and (picks.is_empty() or picks[0]["body"] == s["body"]):
+				picks.append(s)
+		if not picks.is_empty():
+			next()
+	elif first == "plane":
+		for s in sel:
+			if s["kind"] == "face":
+				_take(s)
+				break
+	sel.clear()
+
+func can(t: String) -> bool:
+	match t:
+		"pad", "pocket", "revolve", "groove":
+			return not sketches.is_empty()
+		"sweep", "sweep_cut", "loft":
+			return sketches.size() > 1
+		"fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d":
+			return not bodies.is_empty()
+		"join", "subtract", "common":
+			return bodies.size() > 1
+		"edit_sketch", "delete":
+			return _selected_sketch() != 0
+	return true
+
+func suggestions() -> Array[String]:
+	var out: Array[String] = []
+	if tool != "select" or sel.is_empty():
+		return out
+	match sel[0]["kind"]:
+		"sketch":
+			out.append_array(["pad", "pocket", "revolve", "sweep", "edit_sketch", "delete"])
+		"face":
+			out.append_array(["new_sketch", "shell"])
+		"edge":
+			out.append_array(["fillet", "chamfer"])
+	return out.filter(func(t: String) -> bool: return can(t))
+
+func _selected_sketch() -> int:
+	return sel[0]["id"] if not sel.is_empty() and sel[0]["kind"] == "sketch" else 0
+
+func select_sketch(id: int) -> void:
+	sel = [{"kind": "sketch", "id": id}]
+
+func cancel() -> void:
+	spoken = ""
+	tool = "select"
+	step = 0
+	data = {}
+	picks.clear()
+
+func back() -> bool:
+	if tool != "select":
+		cancel()
+		return true
+	if not sel.is_empty():
+		sel.clear()
+		return true
+	return false
+
+## Push A or the thumbstick: complete a list of elements, or type the length.
+func next() -> void:
+	match want():
+		"edge?", "face?":
+			if picks.is_empty():
+				ui.toast("Select one element or more.", true)
+				return
+			data["body"] = picks[0]["body"]
+			data["edges" if want() == "edge?" else "faces"] = picks.map(func(p: Dictionary) -> int: return p["n"])
+			_advance()
+		"pull":
+			ui.ask("Length", U.num(absf(length)), func(e: String) -> void:
+				data["length"] = e
+				_advance())
+
+func _take(h: Dictionary) -> void:
+	match want():
+		"sketch", "sketch2", "path":
+			data[want()] = h["id"]
+		"line":
+			data["axis"] = {"geo": h["geo"], "pos": 0}
+		"body", "body2":
+			if want() == "body2" and h["body"] == data["body"]:
+				ui.toast("Select a different solid.", true)
+				return
+			data[want()] = h["body"]
+		"axis":
+			data["axis"] = h["axis"]
+		"plane":
+			if h["kind"] == "plane":
+				data["plane"] = h["plane"]
+			else:
+				data["body"] = h["body"]
+				data["face"] = h["n"]
+		"at":
+			data["at"] = [h["p"].x, h["p"].y, h["p"].z]
+	ui.tick(0.5)
+	_advance()
+
+func _advance() -> void:
+	step += 1
+	var w := want()
+	if w == "":
+		_finish()
+	elif spoken != "" and (w == "pull" or ASK.has(w)):
+		length = 1.0
+		data["length" if w == "pull" else w] = spoken
+		spoken = ""
+		_advance()
+	elif w == "pull":
+		length = 10.0
+		_pull_from = null
+		_turn_to_side()
+	elif ASK.has(w):
+		var a: Array = ASK[w]
+		var v: String = a[1]
+		if w == "radius":
+			v = "2" if tool in ["fillet", "chamfer"] else "10"
+		var t: String = "Size of the chamfer" if tool == "chamfer" else a[0]
+		ui.ask(t, v, func(e: String) -> void:
+			data[w] = e
+			_advance(), a[2], cancel)
+
+func _finish() -> void:
+	var t := tool
+	var d := data
+	var one := side
+	var back_side := length < 0.0
+	cancel()
+	if t == "new_sketch":
+		d["cmd"] = "sketch.begin"
+		ui.exec(d)
+		return
+	d["cmd"] = "feature.add"
+	match t:
+		"pad", "pocket":
+			d["type"] = t
+			d["reversed"] = back_side
+			d["symmetric"] = one == 1
+			if t == "pocket" and one == 2:
+				d["through"] = true
+			if t == "pad":
+				d["op"] = "new" if bodies.is_empty() else "add"
+		"revolve", "sweep", "loft":
+			d["type"] = t
+			d["op"] = "new" if bodies.is_empty() else "add"
+		"sweep_cut":
+			d["type"] = "sweep"
+			d["op"] = "cut"
+		"box", "cylinder", "sphere":
+			d["type"] = t
+			d["op"] = "new"
+		"join", "subtract", "common":
+			d["type"] = "boolean"
+			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
+		"mirror3d", "polar3d", "linear3d":
+			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear"}[t]
+			d["source"] = 0
+		_:
+			d["type"] = t
+	if ui.exec(d).get("ok", false):
+		ui.toast("%s: complete." % Actions.label(t))
+		ui.tick(0.6)
+
+func prompt() -> String:
+	if tool == "select":
+		if sel.is_empty():
+			return "Select a sketch, a face or an edge. Hold B for the tools."
+		return "%d selected. The hand panel shows the commands that fit." % sel.size()
+	var h: String = HOW.get(want(), "Type the value.")
+	if want() == "pull":
+		h += "  Thumbstick: %s." % SIDES[side]
+	return "%s: %s" % [Actions.label(tool), h]
+
+# --- Each frame ---
+
+func update(main: Variant, can_point: bool) -> void:
+	var inv: Transform3D = ui.model.global_transform.affine_inverse()
+	var o: Vector3 = inv * main.aim.origin
+	var d: Vector3 = (inv.basis * -main.aim.basis.z).normalized()
+	var eye: Vector3 = inv * ui.eye()
+	_hit = {}
+	hover = _find(o, d) if can_point else null
+	reach = 0.3 if hover == null else 0.6
+	if hover != null and _hit.has("t"):
+		reach = _hit["t"] * ui.view.mm()
+	elif hover != null and hover.has("p"):
+		reach = (hover["p"] as Vector3).distance_to(o) * ui.view.mm()
+	if can_point:
+		if want() == "pull":
+			_pull(o, d, main)
+		elif main.trigger_down:
+			_click()
+		if tool != "select" and (main.low_down or main.click_down):
+			next()
+	_draw(o, d, eye)
+
+func _click() -> void:
+	if tool == "select":
+		if hover == null:
+			sel.clear()
+			return
+		ui.tick(0.4)
+		if hover["kind"] == "sketch":
+			var same: bool = _selected_sketch() == hover["id"]
+			sel.clear()
+			if not same:
+				sel.append(hover)
+			return
+		_flip(sel, hover)
+		return
+	if hover == null:
+		return
+	if want().ends_with("?"):
+		_flip(picks, hover)
+		ui.tick(0.4)
+	else:
+		_take(hover)
+
+func _flip(list: Array[Dictionary], h: Dictionary) -> void:
+	for i in list.size():
+		if list[i]["kind"] == h["kind"] and list[i].get("body") == h.get("body") and list[i].get("n") == h.get("n"):
+			list.remove_at(i)
+			return
+	if not list.is_empty() and (list[0]["kind"] != h["kind"] or list[0].get("body") != h.get("body")):
+		list.clear()
+	list.append(h)
+
+func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
+	var v: SketchView = sketches[int(data["sketch"])]
+	var c := v.bounds().get_center()
+	var n := v.transform.basis.z * (-1.0 if tool == "pocket" else 1.0)
+	var t := U.ray_axis(o, d, v.transform * Vector3(c.x, c.y, 0), n)
+	var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
+	if _pull_from == null:   # The length starts at 10 mm and follows the movement of the ray.
+		if ui.view.moving():
+			return
+		_pull_from = t - length
+	var was := length
+	length = clampf(snappedf(t - _pull_from, s), -5000.0, 5000.0)
+	if length != was:
+		ui.tick(0.08)
+	if main.step.x != 0:
+		side = posmod(side + main.step.x, 3 if tool == "pocket" else 2)
+		ui.tick(0.3)
+	if main.trigger_down:
+		if absf(length) < 1e-6 and side != 2:
+			ui.toast("The length must be more than 0.", true)
+			return
+		data["length"] = U.num(maxf(absf(length), 0.001))
+		_advance()
+
+## If the user looks along the pull direction, the length is not visible. Turn the model.
+func _turn_to_side() -> void:
+	var v: SketchView = sketches[int(data["sketch"])]
+	var c := v.bounds().get_center()
+	var at := v.to_global(Vector3(c.x, c.y, 0))
+	var to_eye: Vector3 = (ui.eye() - at).normalized()
+	if absf(v.global_basis.z.normalized().dot(to_eye)) > 0.8:
+		ui.view.turn_about(at, Quaternion(Vector3.UP, deg_to_rad(-40.0)))
+
+func _find(o: Vector3, d: Vector3) -> Variant:
+	var w := want()
+	match w:
+		"sketch", "sketch2", "path":
+			return _find_sketch(o, d, INF, w != "path")
+		"line":
+			return _find_line(o, d)
+		"axis":
+			return _find_axis(o, d)
+		"at":
+			var h := _find_body(o, d)
+			var p: Variant = h["p"] if not h.is_empty() else U.ray_plane(o, d, Vector3.ZERO, Vector3.BACK)
+			if p == null or (p as Vector3).length() > 5000.0:
+				return null
+			return {"kind": "at", "p": (p as Vector3).snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
+		"plane":
+			var h := _find_body(o, d)
+			var q: Variant = _find_plane(o, d, h.get("t", INF))
+			if q != null:
+				return q
+			if h.is_empty() or tool == "mirror3d":
+				return null
+			return _face_of(h)
+		"body", "body2":
+			var h := _find_body(o, d)
+			return null if h.is_empty() else {"kind": "body", "body": h["body"]}
+		"pull", "":
+			pass
+	if w == "pull" or (w != "" and not w.ends_with("?")):
+		return null
+	var hit := _find_body(o, d)
+	if w != "face?" and not hit.is_empty():
+		var r: float = (hit["p"] as Vector3).distance_to(o) * 0.018
+		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], r))
+		if e > 0:
+			return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
+	if hit.is_empty() and w != "face?":
+		var e: Variant = _find_outer_edge(o, d)
+		if e != null:
+			return e
+	if w == "edge?":
+		return null
+	if w == "":
+		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5, true)
+		if s != null:
+			return s
+	return null if hit.is_empty() else _face_of(hit)
+
+## Finds an edge at the outer line of a solid, where the ray goes immediately past the solid.
+func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
+	var best := 0.018
+	var out: Variant = null
+	for id: int in bodies:
+		var b: Dictionary = bodies[id]
+		if b["tri"] == null:
+			continue
+		var box: AABB = (b["mesh"] as ArrayMesh).get_aabb()
+		if box.grow(box.get_center().distance_to(o) * best).intersects_ray(o, d) == null:
+			continue
+		if not b.has("lines"):
+			var m: Mesh = b["edges"].mesh
+			b["lines"] = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if m != null and m.get_surface_count() > 0 else PackedVector3Array()
+		var l: PackedVector3Array = b["lines"]
+		if l.size() > MAX_OUTER:
+			continue
+		for i in range(0, l.size() - 1, 2):
+			var c := Geometry3D.get_closest_points_between_segments(o, o + d * 1.0e4, l[i], l[i + 1])
+			var k := c[0].distance_to(c[1]) / maxf(c[1].distance_to(o), 1.0)
+			if k < best:
+				var e := int(ui.cad.pick_edge(id, c[1], 0.05 + c[1].distance_to(o) * 0.002))
+				if e > 0:
+					best = k
+					out = {"kind": "edge", "body": id, "n": e, "p": c[1]}
+	return out
+
+func _find_body(o: Vector3, d: Vector3) -> Dictionary:
+	var best := {}
+	for id: int in bodies:
+		if bodies[id]["tri"] == null:
+			continue
+		var h: Dictionary = (bodies[id]["tri"] as TriangleMesh).intersect_ray(o, d)
+		if h.is_empty():
+			continue
+		var t := (h["position"] as Vector3).distance_to(o)
+		if best.is_empty() or t < best["t"]:
+			best = {"body": id, "t": t, "p": h["position"], "tri": int(h["face_index"])}
+	_hit = best
+	return best
+
+func _face_of(h: Dictionary) -> Dictionary:
+	return {"kind": "face", "body": h["body"], "n": int(ui.cad.pick_face(h["body"], h["tri"])), "p": h["p"]}
+
+func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool) -> Variant:
+	var best: Variant = null
+	for id: int in sketches:
+		var v: SketchView = sketches[id]
+		if not v.visible or id == int(data.get("sketch", 0)):
+			continue
+		var p: Variant = U.ray_plane(o, d, v.transform.origin, v.transform.basis.z)
+		if p == null:
+			continue
+		var t := (p as Vector3).distance_to(o)
+		if t > far:
+			continue
+		var l: Vector3 = v.transform.affine_inverse() * (p as Vector3)
+		var q := Vector2(l.x, l.y)
+		var on := area and v.closed and v.inside(q)
+		for g: int in (v.lines if not on else {}):
+			if v.lines[g].size() > 1 and U.poly_nearest(v.lines[g], q).distance_to(q) < t * 0.02:
+				on = true
+				break
+		if on:
+			far = t
+			best = {"kind": "sketch", "id": id}
+	return best
+
+func _find_line(o: Vector3, d: Vector3) -> Variant:
+	var v: SketchView = sketches[int(data["sketch"])]
+	var p: Variant = U.ray_plane(o, d, v.transform.origin, v.transform.basis.z)
+	if p == null:
+		return null
+	var l: Vector3 = v.transform.affine_inverse() * (p as Vector3)
+	var q := Vector2(l.x, l.y)
+	var best := (p as Vector3).distance_to(o) * 0.025
+	var out: Variant = null
+	for g: int in v.lines:
+		if v.types[g] == "line":
+			var e := U.poly_nearest(v.lines[g], q).distance_to(q)
+			if e < best:
+				best = e
+				out = {"kind": "line", "geo": g}
+	if out == null and minf(absf(q.x), absf(q.y)) < best:
+		out = {"kind": "line", "geo": -1 if absf(q.y) < absf(q.x) else -2}
+	return out
+
+func _axis_length() -> float:
+	return 0.16 / ui.view.mm()
+
+func _find_axis(o: Vector3, d: Vector3) -> Variant:
+	var best := 0.04
+	var out: Variant = null
+	for a: String in AXES:
+		var t := clampf(U.ray_axis(o, d, Vector3.ZERO, AXES[a]), -_axis_length(), _axis_length())
+		var p: Vector3 = AXES[a] * t
+		var k := d.angle_to(p - o)
+		if k < best and absf(t) > _axis_length() * 0.08:
+			best = k
+			out = {"kind": "axis", "axis": a}
+	return out
+
+func _plane_corners(n: String) -> PackedVector3Array:
+	var s: float = 0.075 / ui.view.mm()
+	var x := Vector3.RIGHT if n != "YZ" else Vector3.UP
+	var y := Vector3.UP if n == "XY" else Vector3.BACK
+	return PackedVector3Array([(-x - y) * s, (x - y) * s, (x + y) * s, (y - x) * s])
+
+func _find_plane(o: Vector3, d: Vector3, far: float) -> Variant:
+	var out: Variant = null
+	for n: String in PLANES:
+		var p: Variant = U.ray_plane(o, d, Vector3.ZERO, PLANES[n])
+		if p == null:
+			continue
+		var c := _plane_corners(n)
+		var v: Vector3 = p
+		if maxf(absf(v.x), maxf(absf(v.y), absf(v.z))) <= maxf(c[2].x, maxf(c[2].y, c[2].z)) and v.distance_to(o) < far:
+			far = v.distance_to(o)
+			out = {"kind": "plane", "plane": n}
+	return out
+
+# --- Drawing ---
+
+func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
+	var r := U.Ribbons3.new()
+	r.eye = eye
+	var w := 0.0022
+	var w_ := want()
+	var act: int = int(data.get("sketch", 0))
+	for id: int in sketches:
+		var v: SketchView = sketches[id]
+		if not v.visible:
+			continue
+		var on: bool = id == act or id == _selected_sketch() or (hover != null and hover["kind"] == "sketch" and hover["id"] == id)
+		var lw := eye.distance_to(v.transform.origin) * w
+		if absf(lw / maxf(v.get_meta("w", 0.0), 1e-9) - 1.0) > 0.15:
+			v.set_meta("w", lw)
+			v.rebuild(lw, [], true)
+			v.show_grid(Vector2.ZERO, 1.0, lw, false)
+			v.overlay(U.Ribbons.new())
+		if on:
+			for g: int in v.lines:
+				if not v.guides.has(g):
+					r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_ACCENT)
+	var al := _axis_length()
+	for a: String in AXES:
+		var c: Color = AXIS_COL[a]
+		if w_ == "axis":
+			var h: bool = hover != null and hover["kind"] == "axis" and hover["axis"] == a
+			r.seg3(-AXES[a] * al, AXES[a] * al, w * (4.0 if h else 2.2), U.C_ACCENT if h else c)
+		else:
+			r.seg3(Vector3.ZERO, AXES[a] * al * 0.35, w, Color(c, 0.75))
+	if w_ == "plane":
+		for n: String in PLANES:
+			var h: bool = hover != null and hover["kind"] == "plane" and hover["plane"] == n
+			var c := _plane_corners(n)
+			var k: Color = U.C_ACCENT if h else AXIS_COL[{"XY": "Z", "XZ": "Y", "YZ": "X"}[n]]
+			r.quad3(c[0], c[1], c[2], c[3], Color(k, 0.4 if h else 0.16))
+			for i in 4:
+				r.seg3(c[i], c[(i + 1) % 4], w, k)
+	var info := ""
+	var at: Variant = null
+	if w_ == "line":
+		var v: SketchView = sketches[act]
+		var ext := _axis_length() * 0.8
+		for g: int in [-1, -2]:
+			var x: Vector3 = v.transform.basis.x if g == -1 else v.transform.basis.y
+			r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w, AXIS_COL["X" if g == -1 else "Y"])
+			if hover != null and hover["geo"] == g:
+				r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w * 2.5, U.C_ACCENT)
+		if hover != null and int(hover["geo"]) > 0:
+			r.path3(_lift(v, v.lines[hover["geo"]], 0.0), w * 3.0, Color.WHITE)
+	elif w_ == "pull":
+		var v: SketchView = sketches[act]
+		var n := -1.0 if tool == "pocket" else 1.0
+		var c := U.C_BAD if tool == "pocket" else U.C_ACCENT
+		var lo := -length * 0.5 * n if side == 1 else 0.0
+		var hi := length * 0.5 * n if side == 1 else length * n
+		for g: int in v.lines:
+			if v.guides.has(g):
+				continue
+			var a := _lift(v, v.lines[g], lo)
+			var b := _lift(v, v.lines[g], hi)
+			r.path3(b, w, c)
+			r.path3(a, w, c)
+			for i in range(1, a.size()):
+				r.quad3(a[i - 1], a[i], b[i], b[i - 1], Color(c, 0.22))
+			r.seg3(a[0], b[0], w * 0.7, c)
+		var m := v.bounds().get_center()
+		var p0: Vector3 = v.transform * Vector3(m.x, m.y, 0)
+		var p1: Vector3 = v.transform * Vector3(m.x, m.y, length * n)
+		r.seg3(p0, p1, w * 1.2, Color.WHITE)
+		r.dot3(p1, w * 4.0, Color.WHITE)
+		info = "%s mm   %s" % [U.num(absf(length)), SIDES[side]]
+		at = p1
+	elif w_ == "at" and hover != null:
+		var p: Vector3 = hover["p"]
+		r.dot3(p, w * 3.0, U.C_ACCENT)
+		r.seg3(Vector3.ZERO, p, w * 0.6, Color(U.C_ACCENT, 0.5))
+		info = "%s, %s, %s" % [U.num(p.x), U.num(p.y), U.num(p.z)]
+		at = p
+	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
+		if s["kind"] == "edge":
+			_edge(r, s, w * 2.4, Color.WHITE if s == hover else U.C_ACCENT)
+	_highlight()
+	r.commit(_over)
+	ui.show_info(ui.model.global_transform * (at as Vector3) if at != null else null, info, "")
+
+func _edge(r: U.Ribbons3, s: Dictionary, w: float, c: Color) -> void:
+	if not s.has("line"):
+		s["line"] = ui.cad.edge_points(s["body"], s["n"]) if ui.cad.has_method("edge_points") else PackedVector3Array()
+	if (s["line"] as PackedVector3Array).is_empty():
+		r.dot3(s["p"], w * 2.0, c)
+	else:
+		r.path3(s["line"], w, c)
+
+func _lift(v: SketchView, l: PackedVector2Array, z: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for p in l:
+		out.append(v.transform * Vector3(p.x, p.y, z))
+	return out
+
+## Colours the selected faces and the face below the pointer. Builds the mesh only after a change.
+func _highlight() -> void:
+	var list: Array = []
+	for s: Dictionary in Array(sel) + Array(picks):
+		if s["kind"] == "face":
+			list.append([s["body"], s["n"], Color(U.C_ACCENT, 0.55)])
+	if data.has("body") and tool in ["join", "subtract", "common"]:
+		list.append([data["body"], 0, Color(U.C_ACCENT, 0.4)])
+	if hover != null and hover["kind"] in ["face", "body"]:
+		list.append([hover["body"], hover.get("n", 0), Color(1, 1, 1, 0.3)])
+	var key := str(list)
+	if key == _face_key:
+		return
+	_face_key = key
+	var r := U.Ribbons.new()
+	for h: Array in list:
+		if not bodies.has(h[0]) or bodies[h[0]]["mesh"] == null:
+			continue
+		var b: Dictionary = bodies[h[0]]
+		if not b.has("points"):
+			b["points"] = (b["tri"] as TriangleMesh).get_faces()
+		if not b.has("faces"):
+			b["points"] = (b["tri"] as TriangleMesh).get_faces()
+			var f := PackedInt32Array()
+			for i in (b["points"] as PackedVector3Array).size() / 3:
+				f.append(int(ui.cad.pick_face(h[0], i)))
+			b["faces"] = f
+		for i in (b["faces"] as PackedInt32Array).size():
+			if h[1] == 0 or b["faces"][i] == h[1]:
+				for k in 3:
+					r.v.append(b["points"][i * 3 + k])
+					r.c.append(h[2])
+	r.commit(_face_mesh)

@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# The state of one controller. The tests write the same values, so a headset is not necessary for them.
+extends RefCounted
+
+var valid := false
+var aim := Transform3D.IDENTITY      # -Z is the pointer direction.
+var grip := Transform3D.IDENTITY
+var trigger := 0.0
+var squeeze := 0.0
+var stick := Vector2.ZERO            # x: right, y: up.
+var low := false                     # A or X.
+var high := false                    # B or Y.
+var click := false                   # Thumbstick push.
+var menu := false
+
+# True only in the frame of the change.
+var trigger_down := false
+var trigger_up := false
+var low_down := false
+var low_up := false
+var high_down := false
+var high_up := false
+var click_down := false
+var menu_down := false
+var trigger_held := false
+var squeeze_held := false
+## A thumbstick push to one side gives one step. A longer push repeats the step.
+var step := Vector2i.ZERO
+
+var _low := false
+var _high := false
+var _click := false
+var _menu := false
+var _axis := Vector2i.ZERO
+var _wait := 0.0
+var _pos := Vector3.ZERO
+var _dir := Vector3.ZERO
+var _seen := false
+
+func update(dt: float) -> void:
+	var t := trigger > (0.4 if trigger_held else 0.6)
+	trigger_down = t and not trigger_held
+	trigger_up = trigger_held and not t
+	trigger_held = t
+	squeeze_held = squeeze > (0.4 if squeeze_held else 0.6)
+	low_down = low and not _low
+	low_up = _low and not low
+	high_down = high and not _high
+	high_up = _high and not high
+	click_down = click and not _click
+	menu_down = menu and not _menu
+	_low = low
+	_high = high
+	_click = click
+	_menu = menu
+	var a := _axis
+	if stick.length() < 0.35:
+		a = Vector2i.ZERO
+	elif stick.length() > 0.65:
+		a = Vector2i(signi(roundi(stick.x * 1.2)), 0) if absf(stick.x) > absf(stick.y) else Vector2i(0, signi(roundi(stick.y * 1.2)))
+	step = Vector2i.ZERO
+	_wait -= dt
+	if a != Vector2i.ZERO and (a != _axis or _wait <= 0.0):
+		step = a
+		_wait = 0.45 if a != _axis else 0.16
+	_axis = a
+
+## Removes hand vibration. Slow movement gets a strong filter and fast movement gets a weak filter.
+func set_aim(raw: Transform3D, dt: float) -> void:
+	var d := -raw.basis.z.normalized()
+	if not _seen or dt <= 0.0 or raw.origin.distance_to(_pos) > 0.3:
+		_seen = true
+		_pos = raw.origin
+		_dir = d
+	else:
+		_pos = _pos.lerp(raw.origin, _alpha(raw.origin.distance_to(_pos) / dt, 3.0, 40.0, dt))
+		_dir = _dir.lerp(d, _alpha(d.distance_to(_dir) / dt, 1.8, 14.0, dt)).normalized()
+	var x := raw.basis.y.cross(-_dir).normalized()
+	aim = Transform3D(Basis(x, (-_dir).cross(x), -_dir), _pos)
+
+static func _alpha(speed: float, cutoff: float, gain: float, dt: float) -> float:
+	var r := TAU * (cutoff + gain * speed) * dt
+	return r / (r + 1.0)
