@@ -7,6 +7,13 @@ The newest version is first. No version has had a test in a headset.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 - New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
 - A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
+- "Save" writes the file immediately if the part has a name. "Save as" asks for a name. The spoken words "save" and "save as" do the same.
+- "New part" and "Open" ask you to save the changes first.
+- The hand panel shows the first steps when nothing is selected: a new sketch, a solid, "Open" and "Import", or the commands for the last feature.
+- Mirror and patterns can copy the feature of the selected face. The app asks: "This feature" or "Full solid". One pattern can copy more than one feature, for example a boss and its hole. An older app cannot open a part with such a pattern.
+- Export asks first if a feature has an error, and it can show this feature. The table shows the size of the part and the number of separate solids.
+- Export can make one file for the selected solid, or one file for each solid. The file names contain the names of the solids.
+- Correction: "Make variable" in the scan mode uses a new name for each measurement. Before, the second diameter could change the first variable, and thus the part.
 - "Set as front" turns a scan, so that a surface is parallel to a main plane. "Set as zero" puts a hole, a pin or the selection at X = 0 and Y = 0.
 - "Fit to scan" in a sketch finds a line, a circle or an arc in the points of the scan, and proposes a round size.
 - The wheel for scans: the tools that move a scan are now in the group "Scan". "Compare with part" and "Color range" are in the group "Measure".

@@ -134,7 +134,7 @@ func t_section() -> void:
 	check(ui.part.hover == null or not ui.section.hides(ui.part.hover["p"]), "a hidden face is not available: %s" % [ui.part.hover])
 	aim3(Vector3(0, -10, 10))
 	check(ui.part._hit.is_empty(), "the cut surface is not a face: %s" % [ui.part._hit])
-	check(str(ui.part.suggestions()) == str(["section"]), "the hand panel has the button to stop the section")
+	check(ui.part.suggestions().has("section"), "the hand panel has the button to stop the section")
 	press_item(ui.hand_panel, "section")
 	check(not ui.section.on, "stop the section")
 	frames()
@@ -194,6 +194,36 @@ func t_magnifier() -> void:
 func write(n: String) -> void:
 	FileAccess.open(ui.files_dir.path_join(n), FileAccess.WRITE).store_string("{}")
 
+## Issue 189: the user sees the size, the number of solids and the errors before an export.
+func export_check() -> void:
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30"})
+	ui.sync()
+	var texts := func() -> String: return " | ".join(ui.table.items.map(func(i: Dictionary) -> String: return str(i.get("text", ""))))
+	ui._show_table("exports")
+	check(texts.call().contains("60 x 40 x 20.5 mm") and texts.call().contains("1 solid"), "the size before the export: " + texts.call())
+	cad.solids = 3
+	ui._show_table("exports")
+	check(texts.call().contains("3 solids"), "the number of solids: " + texts.call())
+	cad.log_.clear()
+	press_item(ui.table, "export:brep")
+	check(not last("export").is_empty() and ui._toast.contains("3 separate solids"), "the message tells it: " + ui._toast)
+	cad.solids = 1
+	cad.doc["features"][-1]["error"] = "Fillet did not work"
+	ui.exec({"cmd": "var.set", "name": "err", "expr": "1"})
+	cad.log_.clear()
+	var bad: Dictionary = ui.state["features"][-1]
+	check(str(bad["error"]) != "", "a feature has an error")
+	ui._show_table("exports")
+	press_item(ui.table, "export:obj")
+	check(ui._table_kind == "message" and last("export").is_empty() and str(ui._message["text"]).contains(bad["name"]), "the app names the error: %s" % [ui._message.get("text")])
+	press_item(ui.table, "answer:0")
+	check(ui._table_kind == "feature" and ui._shown == int(bad["id"]), "a button shows the feature")
+	ui._export("obj")
+	press_item(ui.table, "answer:1")
+	check(str(last("export").get("path", "")).ends_with(".obj"), "the user can continue")
+	cad.doc["features"][-1]["error"] = ""
+	ui.exec({"cmd": "undo"})
+
 func t_files() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("test_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
@@ -212,8 +242,17 @@ func t_files() -> void:
 	check(str(last("save").get("path", "")).ends_with("/part_1.vrcad") and ui.part_name() == "part_1", "replace")
 	cad.log_.clear()
 	press_item(ui.table, "save")
+	check(not ui.keypad.visible and str(last("save").get("path", "")).ends_with("/part_1.vrcad") and ui._toast.contains("part_1"), "a part with a name: no question")
+	cad.log_.clear()
+	press_item(ui.table, "save_as")
+	check(ui.keypad.text == "part_1", "Save as proposes the name")
 	type("part_1")
 	check(not last("save").is_empty(), "the same part: no question")
+	ui.table.visible = false
+	cad.log_.clear()
+	check(ui._phrases().get("save") == "save" and ui._phrases().get("save as") == "save_as", "spoken words")
+	ui.action("save")
+	check(not last("save").is_empty() and not ui.table.visible, "the spoken word saves and shows no panel")
 	write("other.vrcad")
 	write("other.stl")
 	ui._show_table("files")
@@ -224,8 +263,8 @@ func t_files() -> void:
 	check(ui.part_name() == "part_1" and not ui._dirty, "undo of \"open\" gives the name before: " + ui.part_name())
 	ui.action("files")
 	check(ui.table.items[0]["text"] == "Files: part_1", "the panel shows the correct name: " + ui.table.items[0]["text"])
-	press_item(ui.table, "save")
-	check(ui.keypad.text == "part_1", "Save proposes the correct name")
+	press_item(ui.table, "save_as")
+	check(ui.keypad.text == "part_1", "Save as proposes the correct name")
 	ui.keypad.cancel()
 	ui.action("redo")
 	check(ui.part_name() == "other", "redo of \"open\": " + ui.part_name())
@@ -235,6 +274,12 @@ func t_files() -> void:
 	ui.exec({"cmd": "var.set", "name": "w", "expr": "3"})
 	ui.action("files")
 	press_item(ui.table, "clear")
+	check(ui.part_name() == "other" and ui._table_kind == "message", "New part asks if there are changes")
+	await shot("save_changes")
+	press_item(ui.table, "answer:2")
+	check(ui.part_name() == "other" and ui._table_kind == "files", "Cancel keeps the part")
+	press_item(ui.table, "clear")
+	press_item(ui.table, "answer:1")
 	check(ui.part_name() == "", "a new part has no name")
 	ui.action("undo")
 	check(ui.part_name() == "other" and ui._dirty, "undo of \"new part\" gives the name and the changes back")
@@ -261,11 +306,16 @@ func t_files() -> void:
 	check(ui._table_kind == "message" and last("export").is_empty(), "the same question for an STL file")
 	press_item(ui.table, "answer:1")
 	check(not last("export").is_empty(), "replace the STL file")
-	press_item(ui.table, "clear")
+	if ui._changed():
+		press_item(ui.table, "clear")
+		press_item(ui.table, "answer:1")
+	else:
+		press_item(ui.table, "clear")
 	ui.action("files")
 	press_item(ui.table, "exports")
 	press_item(ui.table, "export:step")
 	check(str(last("export").get("path", "")).ends_with("/part_3.step"), "a part without a name gets a free name: %s" % [last("export")])
+	export_check()
 	# The last part did not open.
 	var p: String = ui.files_dir.path_join("lost.tmp")
 	write("lost.tmp")
@@ -288,6 +338,25 @@ func t_files() -> void:
 		check(ui._picture_of("other.vrcad") != null, "a picture of the part")
 		frames(2)
 		await shot("files_list")
+	# "Save" in the question writes the file and continues.
+	ui.exec({"cmd": "var.set", "name": "w", "expr": "4"})
+	cad.log_.clear()
+	ui._on_table("open:other")
+	press_item(ui.table, "answer:0")
+	check(not last("save").is_empty() and not last("load").is_empty() and ui.part_name() == "other" and not ui._dirty, "save, then open: %s" % [cad.log_.map(func(c: Dictionary) -> String: return c["cmd"])])
+	ui.action("undo")
+	ui._file = ""
+	ui._dirty = true
+	ui._on_table("clear")
+	press_item(ui.table, "answer:0")
+	check(ui.keypad.visible, "a part without a name: type it first")
+	cad.log_.clear()
+	type("fresh")
+	check(str(last("save").get("path", "")).ends_with("/fresh.vrcad") and not last("new").is_empty() and ui.part_name() == "", "save with a name, then the new part")
+	ui.action("undo")
+	ui._file = "other"
+	ui._sure = true
+	ui.action("files")
 	ui.exec({"cmd": "var.set", "name": "w", "expr": "3"})
 	check(ui._dirty and ui.table.items[0]["text"].contains("not saved"), "the panel shows that there are changes: " + ui.table.items[0]["text"])
 	press_item(ui.table, "file:other")

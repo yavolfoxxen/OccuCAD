@@ -213,6 +213,7 @@ func under_sketch() -> void:
 	ui.exec({"cmd": "undo"})
 	ui.action("files")
 	press_item(ui.table, "clear")
+	press_item(ui.table, "answer:1")   # Do not save.
 	frames()
 	check(not ui.scan.node.visible, "a new part hides the scan")
 	await linked()
