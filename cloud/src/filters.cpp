@@ -146,7 +146,9 @@ size_t Cloud::markClean(Task& t) {
 
 size_t Cloud::downsample(double cell, Task& t) {
     if (!(cell > 0)) throw Error("The distance must be more than 0.");
-    const std::vector<uint32_t> ids = living();
+    std::vector<uint32_t> ids = living();
+    removeHidden(ids);
+    if (ids.empty()) { t.at(1.f); return 0; }
     t.range(0.f, 0.6f);
     const Grid g(pos, ids, cell, t);
     std::vector<Moments> mid(g.keys.size());
@@ -162,7 +164,7 @@ size_t Cloud::downsample(double cell, Task& t) {
     t.at(0.5f);
     std::vector<uint32_t> out;
     begin();
-    clearSelection();
+    clearEditedSelection();
     for (size_t i = 0; i < ids.size(); ++i) if (best[g.cell[i]] != ids[i]) out.push_back(ids[i]);
     const size_t n = out.size();
     change(std::move(out), kDeleted);
@@ -177,7 +179,8 @@ void Cloud::smooth(double radius, Task& t) {
     if (radius <= 0) radius = spacing_ * 3;
     t.range(0.f, 0.3f);
     const Tree& s = tree(t);
-    const std::vector<uint32_t> ids = chosen();
+    std::vector<uint32_t> ids = chosen();
+    removeHidden(ids);
     const std::vector<uint32_t>& all = s.data.ids;
     std::vector<V3> to(ids.size());
     t.range(0.3f, 0.95f);

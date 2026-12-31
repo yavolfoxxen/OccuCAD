@@ -69,7 +69,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `select.class` | `classes`, `mode` | Selects classes of a lidar file. 2 is the ground. |
 | `select.invert`, `select.clear` | | Changes the selection |
 | `compare.range`, `compare.off` | `range` | Changes the distance with the full color, or shows the normal colors |
-| `delete`, `keep` | | Deletes the selection, or all other points |
+| `delete`, `keep` | | Deletes the selected visible points, or all other visible points. Hidden points do not change. |
 | `transform` | `transform` | Moves, turns or scales the scan |
 | `unit` | `unit` | Changes the unit of the file, and thus the size |
 | `clip` | `on`, `point`, `normal` | Hides one side of a plane. The tools do not change hidden points. The plane moves, turns and changes its size with the scan, also with Undo and Redo. |
