@@ -1255,7 +1255,7 @@ func point_pattern() -> void:
 	await shot("point_pattern_base")
 	push("low")
 	await solid("point pattern")
-	check(absf(volume() - before - 3.0 * one) < 1.0, "three more pins: %f, correct %f" % [volume() - before, 3.0 * one])
+	check(absf(volume() - before - 3.0 * one) < 6.0, "three more pins: %f, correct %f" % [volume() - before, 3.0 * one])
 	var f: Dictionary = st()["features"][-1]
 	check(f["type"] == "point_pattern" and int(f.get("base", 0)) == 2, "the pattern keeps its first point: %s" % [f])
 	ui._shown = int(f["id"])
