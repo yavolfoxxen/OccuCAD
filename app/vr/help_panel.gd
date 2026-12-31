@@ -6,6 +6,7 @@ var left_handed := false
 var labels := true
 var in_lesson := false
 var inches := false
+var times := false       # The display of the frame times is on.
 
 const CONTROLS := [
 	["Trigger", "Set a point. Select. Push a key."],
@@ -83,6 +84,7 @@ func show_page() -> void:
 			items.append({"id": "labels", "rect": Rect2(460, y + 10, 420, 56), "text": "Hide the button labels" if labels else "Show the button labels", "bg": U.C_KEY})
 			items.append({"id": "lesson", "rect": Rect2(20, y + 76, 860, 56), "text": "Stop the lesson" if in_lesson else "Lesson: make your first part", "bg": Color("4a3340") if in_lesson else Color("20734a")})
 			items.append({"id": "units", "rect": Rect2(20, y + 142, 420, 56), "text": "Show sizes in millimetres" if inches else "Show sizes in inches", "bg": U.C_KEY})
+			items.append({"id": "times", "rect": Rect2(460, y + 142, 420, 56), "text": "Hide the frame times" if times else "Show the frame times", "bg": U.C_KEY})
 			y += 208
 		"voice":
 			for r: Array in VOICE:
