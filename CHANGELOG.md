@@ -36,6 +36,8 @@ The newest version is first. No version has had a test in a headset.
 - Correction: rarely, a pad from selected areas of a sketch was not correct where two curves almost touch.
 - "Lessons" has five short lessons: a first part, holes and fillets, a scan, a sculpture, and a file for a 3D printer. Each one needs 2 to 5 minutes. Each step shows the correct button. Your part stays safe.
 - The names of the buttons on the panel of the second hand are larger. Long names have two lines.
+- "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).
+- A sweep can have a twist and a different scale at its end. You select if the shape turns with the path, keeps its direction, or stays upright (#240). An older app cannot open a part that uses these paths or options.
 
 ## 0.8.0 (2026-12-31)
 
