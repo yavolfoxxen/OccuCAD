@@ -532,7 +532,7 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 			if l.size() < 2:
 				return p
 			a = p
-			b = l[0] + (p - l[0]).project((l[1] - l[0]).normalized())
+			b = l[0] if l[0].is_equal_approx(l[1]) else l[0] + (p - l[0]).project((l[1] - l[0]).normalized())   # The constraints can make a line very short.
 		else:
 			a = pa
 			b = pb

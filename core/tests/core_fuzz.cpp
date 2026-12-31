@@ -31,6 +31,7 @@ int main(int n, char** a) {
                 else if (m == 2) c = {{"cmd", "sketch.copy"}, {"ids", some}, {"delta", {X(), X()}}, {"base", ref()}, {"ref", ref()}};
                 else c = {{"cmd", "sketch.turn"}, {"ids", some}, {"center", {X(), X()}}, {"angle", ex()}};
             }
+            else if (k == 12 && R(2)) { const char* d = R(2) ? "fillet" : "chamfer"; c = {{"cmd", std::string("sketch.") + d}, {"radius", ex()}, {"distance", ex()}, {"ids", ge}}; if (R(2)) { c.erase("ids"); c["points"] = {ref(), ref()}; } }   // Issue 221
             else if (k == 12) c = {{"cmd", "sketch.fillet"}, {"a", pick(ge)}, {"b", pick(ge)}, {"radius", ex()}};
             else if (k == 13) c = {{"cmd", R(2) ? "sketch.mirror" : "sketch.polar"}, {"ids", {pick(ge)}}, {"axis", ref()}, {"center", {0, 0}}, {"count", 4}, {"angle", 360}};
             else if (k == 14 && R(2)) { c = {{"cmd", "sketch.drag"}, {"geo", pick(ge)}, {"pos", R(4)}, {"to", {X(), X()}}, {"live", R(2) == 0}}; if (R(2)) c["ref"] = ref(); }

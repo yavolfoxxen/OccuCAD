@@ -886,7 +886,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     auto str = [&](const char* k) { return c.contains(k) && c[k].is_string() ? c[k].get<std::string>() : std::string(); };
     auto name = [&](const Document& d, int id) { const Feature* f = d.find(id); return f ? f->name : std::string(); };
     static const std::map<std::string, std::string> simple = {{"new", "New part"}, {"load", "Open"}, {"history.marker", "Move the marker"}, {"scan.set", "Scan"}, {"solid.show", "Show solids"}, {"import.reload", "Read again"},
-        {"sketch.delete", "Delete"}, {"sketch.construction", "Guide line"}, {"sketch.trim", "Trim"}, {"sketch.fillet", "Round corner"}, {"sketch.mirror", "Mirror"},
+        {"sketch.delete", "Delete"}, {"sketch.construction", "Guide line"}, {"sketch.trim", "Trim"}, {"sketch.fillet", "Round corner"}, {"sketch.chamfer", "Cut corner"}, {"sketch.mirror", "Mirror"},
         {"sketch.polar", "Round pattern"}, {"sketch.linear", "Line pattern"}, {"sketch.copy", "Copy"}, {"sketch.turn", "Turn"}, {"sketch.extend", "Extend"}, {"sketch.offset", "Offset"}, {"sketch.project", "Model edges"}, {"sketch.drag", "Move"}, {"sketch.unconstrain", "Delete constraint"}, {"sketch.text", "Text"}};
     static const std::map<std::string, std::string> shapes = {{"line", "Line"}, {"rect", "Box"}, {"rect_center", "Box"}, {"circle", "Circle"}, {"circle3", "Circle"}, {"ellipse", "Ellipse"},
         {"arc3", "Arc"}, {"arc_center", "Arc"}, {"arc_tangent", "Tangent arc"}, {"spline", "Spline"}, {"polygon", "Polygon"}, {"slot", "Slot"}, {"point", "Point"}, {"text", "Text"}};
@@ -1502,7 +1502,11 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     }
     else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
     else if (op == "trim") { if (!s.trim(num(c, "geo"), pt(c.at("point")), &wish)) bad("Trim cannot use this curve"); }
-    else if (op == "fillet") { int id = s.addFillet(num(c, "a"), num(c, "b"), value(c, "radius", v), text(c, "radius")); if (!id) bad("Select two lines with one common corner. Use a smaller radius"); out["ids"] = {id}; }
+    else if (op == "fillet" || op == "chamfer") {
+        const bool cut = op == "chamfer"; const char* size = cut ? "distance" : "radius";
+        std::vector<int> l = c.contains("a") ? std::vector<int>{num(c, "a"), num(c, "b")} : ints(c, "ids"); std::vector<Ref> p; if (c.contains("points")) for (auto& q : c["points"]) p.push_back({q.at("geo").get<int>(), q.at("pos").get<int>()});
+        auto r = s.addCorners(l, p, value(c, size, v), text(c, size), cut); if (r.empty()) bad(cut ? "Select lines or arcs with a common corner. Use a smaller distance" : "Select lines or arcs with a common corner. Use a smaller radius"); out["ids"] = r;
+    }
     else if (op == "mirror") { auto r = s.mirror(ints(c, "ids"), ref(c, "axis"), &wish); if (r.empty()) bad("Select curves and a mirror line. A curve that is its own copy gives no new curve"); out["ids"] = r; }
     else if (op == "polar") { auto r = s.polar(ints(c, "ids"), pt(c.at("center")), (int)std::lround(value(c, "count", v)), value(c, "angle", v, "360"), &wish); if (r.empty()) bad("Select curves and use a count of 2 or more"); out["ids"] = r; }
     else if (op == "linear") {

@@ -1867,7 +1867,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 				if expr != "" and keypad.blocks():   # The tool asks for its size immediately.
 					keypad.enter(expr, true)
 					keypad.key("ok")
-				elif sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id == "corner"):
+				elif sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id in SketchEditor.CORNERS):
 					sketch.spoken = U.pad_input(expr, "mm")
 					sketch.spoken2 = U.pad_input(expr2, "mm")
 				else:

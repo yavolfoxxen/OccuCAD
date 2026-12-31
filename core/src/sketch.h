@@ -93,8 +93,11 @@ struct Sketch {
     std::vector<int> addSlot(V2 a, V2 b, double r);
     // "wish" gets constraints that are good, but that can be redundant. The caller examines each one with addWishes().
     using Wish = std::vector<Constraint>;
-    // Rounds the corner of two lines. Returns the arc. A point at the old corner keeps the constraints of the corner.
-    int addFillet(int lineA, int lineB, double r, const std::string& text = "");
+    // Rounds the corner of two lines or arcs. If they have two common ends, "place" selects one. Returns the new arc. A point at the old corner keeps the constraints of the corner.
+    // With "guide", the corner becomes a straight line with the distance r from the corner. "guide" gets the line that has the dimension.
+    int addFillet(int lineA, int lineB, double r, const std::string& text = "", int* guide = nullptr, const V2* place = nullptr);
+    // Rounds or cuts each corner between two of the lines, and the corners at the points. One dimension sets all of them. Returns {} if one corner is not possible.
+    std::vector<int> addCorners(const std::vector<int>& lines, const std::vector<Ref>& points, double r, const std::string& text, bool cut);
     bool trim(int id, V2 p, Wish* wish = nullptr);                 // Removes the part of the curve that is near p.
     bool trimOnGuide(int id, V2 p, Wish* wish);
     std::vector<int> copiesOf(int id) const;                       // The curves that mirror() or polar() connected to this curve

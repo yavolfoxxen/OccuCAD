@@ -65,7 +65,8 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Trim | Removes the part of a curve between two intersections. | Point to the part. Pull the trigger. Thumbstick left or right: "Extend". | Change > Trim | "trim" |
 | Extend | Makes a line or an arc longer until it touches the next curve. The new end stays connected to that curve. | Point to the line or the arc, near its end. A dashed line shows the new part. Pull the trigger. Thumbstick left or right: "Trim". | Curve > Extend | "extend", "make longer" |
-| Round corner | Makes a corner round. | Select two lines that touch. Type the radius. | Change > Round corner | "round corner" |
+| Round corner | Makes corners round. One radius sets all corners of one step. | Select a corner, or two lines or arcs that touch. For many corners, first select all the lines, for example with "Select all". Type the radius. | Change > Corner > Round corner | "round corner", "fillet", "round edge" |
+| Cut corner | Makes corners straight. One distance sets all corners of one step. | The same as "Round corner". Type the distance from the corner to the cut. | Change > Corner > Cut corner | "cut corner", "chamfer", "bevel" |
 | Offset | Makes a parallel copy of curves. | Select the curves first. Start the tool. Type the distance. A negative value goes in. | Change > Offset | "offset", "parallel copy" |
 | Mirror | Makes a symmetrical copy. | Select the curves first. Start the tool. Select the mirror line. | Change > Mirror | "mirror" |
 | Round pattern | Makes copies around a point (rotational symmetry). | Select the curves first. Start the tool. Select the centre point. Type the number of copies. | Change > Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
