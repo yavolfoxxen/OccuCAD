@@ -106,7 +106,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `sketch.set_value` | `constraint`, `expr` | |
 | `sketch.unconstrain` | `constraint` | |
 | `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
-| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
+| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional), `solid` (optional, default false) | `hits`: Array of `{kind, point, ref}`. The best hit is first. With `solid: true`, also snaps to edges, corners and hole centres of earlier solids; those hits carry `ref: {body, edge, pos, kind}`. |
 
 Kinds for `sketch.add` and the points that they use:
 
@@ -124,7 +124,7 @@ Kinds for `sketch.add` and the points that they use:
 | `polygon` | center, corner. `sides` gives the number of sides. |
 | `slot` | center 1, center 2. `radius` gives half of the width. |
 
-Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular).
+Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular). If a `ref` points to a solid edge (`{body, edge, pos, kind}`), the core copies that edge as a locked guide line (reusing an existing copy of the same edge) and adds the constraint in the same undo step.
 
 Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`.
 
