@@ -630,7 +630,8 @@ func t_feature() -> void:
 	ui.part.cancel()
 	ui._toast_t = 0.0
 	frames()
-	check(str(ui.part.suggestions()) == str(["new_sketch", "box", "cylinder", "sculpture", "open_part", "import"]), "the first steps of an empty part: %s" % [ui.part.suggestions()])
+	check(str(ui.part.suggestions()) == str(["new_sketch", "box", "cylinder", "sculpture", "open_part", "import", "lessons"]), "the first steps of an empty part: %s" % [ui.part.suggestions()])
+	text_sizes()
 	await shot("first_steps")
 	ui.action("import")
 	check(ui.table.visible and ui._table_kind == "imports", "import from the hand panel")
@@ -1187,3 +1188,34 @@ func t_robust() -> void:
 	for i in 200:
 		aim2(Vector2(i * 0.3, 3))
 	print("One frame with %d elements: %.2f ms on this computer" % [geos().size(), (Time.get_ticks_usec() - t) / 200000.0])
+
+## The rules for text in docs/INTERFACE.md: 16 points or more, and a contrast of 4.5 or more.
+func text_sizes() -> void:
+	var P: GDScript = load("res://vr/hand_panel.gd")
+	for tools: Array in [["perpendicular", "make_variable", "horizontal", "dimension", "same_point", "symmetric", "invert_selection"],
+			["sketch_at_distance", "taper", "move_faces", "remove_faces", "support_faces", "print_face", "material"],
+			["box"], []]:
+		var p: Node3D = P.new()
+		root.add_child(p)
+		var fits: Array[String] = []
+		fits.assign(tools.filter(func(t: String) -> bool: return Actions.LIST.has(t)))
+		p.show_state("Text", false, fits, {})
+		var end := 0.0
+		var top := -1.0
+		for it: Dictionary in p.items:
+			if not it.has("icon"):
+				continue
+			var r: Rect2 = it["rect"]
+			end = end if r.position.y == top else 0.0
+			top = r.position.y
+			check(int(it["size"]) >= P.SMALL, "%s has %d points" % [it["text"], it["size"]])
+			check(r.position.x >= end and r.end.x <= p.size_px.x - 8.0, "%s is in its row: %s" % [it["text"], r])
+			for l: String in it["lines"]:
+				check(p._width(l, it["size"]) <= r.size.x - 4.0, "%s is not too wide" % l)
+			end = r.end.x
+		p.queue_free()
+	for c: Array in [[U.C_TEXT, U.C_PANEL], [U.C_TEXT, U.C_KEY], [U.C_TEXT, U.C_ON], [U.C_TEXT, Color("20734a")], [U.C_TEXT, Color("4a3340")], [U.C_TEXT, Color("6b4a10")],
+			[U.C_DIM, U.C_PANEL], [U.C_DIM, U.C_KEY], [U.C_BAD, U.C_PANEL], [U.C_BAD, U.C_KEY], [Color("10151d"), U.C_ACCENT]]:
+		var a: float = c[0].srgb_to_linear().get_luminance() + 0.05
+		var b: float = c[1].srgb_to_linear().get_luminance() + 0.05
+		check(maxf(a, b) / minf(a, b) >= 4.5, "contrast of %s on %s: %.1f" % [c[0].to_html(false), c[1].to_html(false), maxf(a, b) / minf(a, b)])

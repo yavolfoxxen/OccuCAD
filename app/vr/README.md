@@ -62,6 +62,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. `_switches` has one record for each "open" and "new part", so Undo and Redo of these steps also change the name. `_signature()` compares the parts. If the name is not certain (`_sure`), the app asks before it replaces a file. `message()` shows a text with buttons.
 - **List of files.** `_files()` in `vr_root.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
 - **Lesson.** `lesson.gd` finds the current step from the part and the tools. It keeps no position, so Undo and other tools cannot stop it. `tools` contains the tools that get a frame on the wheel and on the hand panel.
+- **More lessons.** `lessons.gd` has the list, the objects at the start and the steps of the other lessons. To add a lesson, add a row to `LIST`, the objects to `prepare()` and a function to `find()`. `l.did` keeps only what the part does not show. Then add its simulated hands to `short_lessons()` in `run_core_test.gd`.
+- **Rows of buttons.** `row()` in `panel.gd` puts names on two lines and gives a long name a wider button, so that the text does not become too small. The rules are in [INTERFACE.md](../../docs/INTERFACE.md).
 - **View cube.** `view_cube.gd` has the functions `hit`, `point` and `press`, the same as a panel. `turn_for()` calculates the direction of the model.
 - **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` asks the core one time for each face, and keeps the result until the solid changes.
 - **Look of a solid.** `look()` in `part_editor.gd` reads `solids` from the state: name, color, `hidden` and `print_face`. `_paint()` gives each color its own material. `bodies[id]["solid"]` is false for a hidden solid, so all functions of the pointer ignore it. `full` is true if the solid has a mesh.
@@ -92,7 +94,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |
-| `lesson.gd` | The lesson for the first part |
+| `lesson.gd` | The panel of the lessons, and the lesson for the first part |
+| `lessons.gd` | The list of the lessons, and the steps of the other lessons |
 | `view_cube.gd` | Small cube for the standard views |
 | `picture.gd` | Picture of a part for the Files panel |
 | `shaders.gd` | Shader code for the section view and the magnifier. `warm()` compiles it at the start. |

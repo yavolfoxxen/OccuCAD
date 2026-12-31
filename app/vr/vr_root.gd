@@ -21,6 +21,7 @@ const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
+const Lessons := preload("lessons.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
 const Supports := preload("supports.gd")
@@ -65,7 +66,7 @@ const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
 ## These commands also operate in the scan mode.
-const IN_SCAN := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help"]
+const IN_SCAN := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help", "lessons"]
 ## The sculpt mode also has these commands.
 const IN_CLAY := ["save", "save_as"]
 ## The mesh mode also has these commands. Its changes are steps of the part.
@@ -105,6 +106,7 @@ var keypad := Keypad.new()
 var table := Table.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
+var lessons_done: Array = []
 var room := Room.new()
 var hand_panel := HandPanel.new()
 var hand_labels := HandLabels.new()
@@ -189,6 +191,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 		hand_labels.on = c.get_value("hand", "labels", true)
 		frame_times.on = c.get_value("hand", "frame_times", false)
 		help.times = frame_times.on
+		lessons_done = c.get_value("lessons", "done", [])
 		if first:
 			_open_help.call_deferred()
 
@@ -235,7 +238,11 @@ func _build() -> void:
 	help.pressed.connect(_on_help)
 	lesson.ui = self
 	room.ui = self
-	lesson.pressed.connect(func(id: String) -> void: lesson.stop(id == "back"))
+	lesson.pressed.connect(func(id: String) -> void:
+		if id == "lessons":
+			action(id)
+		else:
+			lesson.stop(id == "back"))
 	_ray = _line_node(Color(1, 1, 1, 0.55))
 	_dot = MeshInstance3D.new()
 	var b := SphereMesh.new()
@@ -578,6 +585,8 @@ func action(id: String) -> void:
 				sketch.name_dimension()
 			else:
 				_make_variable()
+		"lessons":
+			_show_table("lessons")
 		"fit_view":
 			fit()
 		"true_size":
@@ -677,7 +686,7 @@ func _ask_sculpture() -> void:
 
 func _sculpt(start: Callable) -> void:
 	mesh.finish()
-	if lesson.on:
+	if lesson.on and lesson.id != "sculpture":
 		lesson.stop(false)
 	part.cancel()
 	part.sel.clear()
@@ -959,6 +968,8 @@ func _check(t: String, is_name: bool) -> Dictionary:
 # --- Panels ---
 
 func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
+	if p == table and lesson.on:   # The table must not hide the lesson.
+		right_ += 0.08
 	var fwd := -head.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
@@ -974,6 +985,18 @@ func _open_help() -> void:
 	_place_panel(help, 0.6, 0.0, -0.08)
 	_save_settings()
 
+func start_lesson(id: String) -> void:
+	table.visible = false
+	if keypad.visible:
+		keypad.cancel()
+	if lesson.on:
+		lesson._close_mode()
+	if not _leave_scan():
+		return
+	lesson.start(id)
+	if lesson.on:
+		_place_panel(lesson, 0.62, -0.36, 0.0)
+
 func _on_help(id: String) -> void:
 	match id:
 		"close":
@@ -984,15 +1007,8 @@ func _on_help(id: String) -> void:
 			help.visible = false
 			if lesson.on:
 				lesson.stop(true)
-				return
-			table.visible = false
-			if keypad.visible:
-				keypad.cancel()
-			if not _leave_scan():
-				return
-			lesson.start()
-			if lesson.on:
-				_place_panel(lesson, 0.75, -0.3, 0.0)
+			else:
+				_show_table("lessons")
 		"swap":
 			_swap()
 			help.show_page()
@@ -1038,6 +1054,7 @@ func _save_settings() -> void:
 	c.set_value("hand", "labels", hand_labels.on)
 	c.set_value("hand", "frame_times", frame_times.on)
 	c.set_value("units", "inches", U.inches)
+	c.set_value("lessons", "done", lessons_done)
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
@@ -1096,7 +1113,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 					main_cells = [{"id": "mesh_edit:" + i, "text": "Edit", "w": 0.1, "off": active != 0 or later or hide}, {"id": "sizes:" + i, "text": "Sizes", "w": 0.1}]
 				if sk and later:   # The core opens only the sketches before the marker.
 					main_cells[0]["off"] = true
-				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": Color("1f6fb8") if int(f["id"]) == chosen else U.C_KEY, "col": U.C_BAD if err and not later else dim}] + main_cells + [
+				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": U.C_ON if int(f["id"]) == chosen else U.C_KEY, "col": U.C_TEXT if int(f["id"]) == chosen else U.C_BAD if err and not later else dim}] + main_cells + [
 					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
 					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
 					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
@@ -1237,7 +1254,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var look: Dictionary = part.look(id)
 				var hid: bool = part.is_hidden(id)
 				var print_ := int(look.get("print_face", -1))
-				rows.append([{"id": "bname:" + i, "text": part.solid_name(id), "w": 0.27, "bg": Color("1f6fb8") if id in chosen else U.C_KEY, "col": U.C_DIM if hid else U.C_TEXT},
+				rows.append([{"id": "bname:" + i, "text": part.solid_name(id), "w": 0.27, "bg": U.C_ON if id in chosen else U.C_KEY, "col": U.C_DIM if hid and not id in chosen else U.C_TEXT},
 					{"id": "bcolor:" + i, "text": "Color", "w": 0.11, "align": 1, "bg": part.color_of(id), "col": _on_color(part.color_of(id))},
 					{"id": "bmaterial:" + i, "text": "Material" if weight.grams(id) <= 0.0 else "%s, %s" % [Weight.name_of(look), Weight.text(weight.grams(id))], "w": 0.28, "align": 1},
 					{"id": "bhide:" + i, "text": "Show" if hid else "Hide", "w": 0.1, "align": 1}, {"id": "bonly:" + i, "text": "Only", "w": 0.09, "align": 1},
@@ -1265,7 +1282,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for m: String in Weight.MATERIALS:
 				if rows.is_empty() or rows[-1].size() == 3:
 					rows.append([])
-				rows[-1].append({"id": "material:" + m, "text": "%s %s" % [m, U.num(Weight.MATERIALS[m], 2)], "w": 1.0 / 3.0, "align": 1, "bg": Color("1f6fb8") if look.get("material", "") == m else U.C_KEY})
+				rows[-1].append({"id": "material:" + m, "text": "%s %s" % [m, U.num(Weight.MATERIALS[m], 2)], "w": 1.0 / 3.0, "align": 1, "bg": U.C_ON if look.get("material", "") == m else U.C_KEY})
 			rows.append([{"text": "The number is the density in g/cm\u00b3.%s" % (" This solid: %s." % U.num(Weight.density(look), 3) if Weight.density(look) > 0.0 else ""), "w": 1.0, "col": U.C_ACCENT}])
 			foot = [{"id": "solids", "text": "Solids", "w": 0.22, "align": 1}, {"id": "density", "text": "Type the density", "w": 0.35, "align": 1}, {"id": "material:", "text": "No material", "w": 0.28, "align": 1, "off": Weight.density(look) <= 0.0}]
 		"fits":
@@ -1274,7 +1291,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
 			for i in fits.pairs().size():
 				var p: Dictionary = fits.pairs()[i]
-				rows.append([{"id": "fit_pair:%d" % i, "text": "%s and %s" % [part.solid_name(int(p["a"])), part.solid_name(int(p["b"]))], "w": 0.6, "bg": Color("1f6fb8") if fits.chosen == i else U.C_KEY},
+				rows.append([{"id": "fit_pair:%d" % i, "text": "%s and %s" % [part.solid_name(int(p["a"])), part.solid_name(int(p["b"]))], "w": 0.6, "bg": U.C_ON if fits.chosen == i else U.C_KEY},
 					{"text": fits.result(p), "w": 0.4, "col": U.C_BAD if p["kind"] == "overlap" else U.C_TEXT}])
 			foot = [{"id": "fit_gap", "text": "Smallest gap: %s" % ("not used" if fits._gap() <= 0.0 else U.length(fits._gap())), "w": 0.45, "align": 1},
 				{"id": "fit_stop", "text": "Stop", "w": 0.2, "align": 1} if fits.running() else {"id": "fit_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "fit_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
@@ -1357,6 +1374,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 				if rows[-1].size() == 3 or rows[-1][0].has("col"):
 					rows.append([])
 				rows[-1].append({"id": "mesh_new:" + n, "text": n, "w": 1.0 / 3.0, "align": 1})
+		"lessons":
+			title = "Lessons"
+			for l: String in Lessons.LIST:
+				var row: Dictionary = Lessons.LIST[l]
+				rows.append([{"id": "learn:" + l, "text": row["title"], "w": 0.3, "bg": U.C_KEY if lessons_done.has(l) else Color("20734a")}, {"text": row["about"], "w": 0.56}, {"text": "Done" if lessons_done.has(l) else "%d min" % row["minutes"], "w": 0.14, "col": U.C_ACCENT if lessons_done.has(l) else U.C_DIM}])
+			rows.append([{"text": "The app keeps your part safe, and opens it again after the lesson.", "w": 1.0, "col": U.C_DIM}])
 		"message":
 			title = _message["title"]
 			for l: String in hand_panel._wrap(_message["text"], 730.0, 28):
@@ -1369,7 +1392,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 		table.top = 0
 		if kind == "history":   # Show the row of the selected feature.
 			for i in rows.size():
-				if rows[i][0].get("bg") == Color("1f6fb8"):
+				if rows[i][0].get("bg") == U.C_ON:
 					table.top = maxi(0, i - 3)
 					break
 				if int(state.get("marker", 0)) != 0 and rows[i][-1].get("id") == "mark_end":
@@ -2250,6 +2273,8 @@ func _on_table(id: String) -> void:
 		"supports":
 			part.action("supports")
 			_show_table(_table_kind, false)
+		"learn":
+			start_lesson(a)
 		"full_face":   # With a length, the thread does not use the full face.
 			var tid := _shown
 			if str(_feature(tid).get("length", "")) != "":

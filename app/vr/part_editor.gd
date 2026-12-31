@@ -704,7 +704,7 @@ func suggestions() -> Array[String]:
 		if _lost_sketch() != 0:
 			out.append("change_plane")
 		if last_feature() == 0:
-			return out + (["new_sketch", "box", "cylinder", "sculpture", "open_part", "import"] as Array[String])
+			return out + (["new_sketch", "box", "cylinder", "sculpture", "open_part", "import", "lessons"] as Array[String])
 		out.append_array(["new_sketch", "files"] if hidden_solids() == 0 else ["show_solids", "new_sketch", "files"])
 		for t: String in ["edit_feature", "edit_sketch"]:
 			if can(t):

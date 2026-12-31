@@ -37,9 +37,19 @@ To see if the picture is smooth, push the menu button, then "Show the frame time
 
 ## Your first part
 
-The app can guide you through this procedure. Push the menu button, then push "Lesson: make your first part". A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
+The app has five short lessons. To see them, push the menu button, then push "Lessons: 2 to 5 minutes each". The button "Lessons" is also on the panel of the second hand when the part is empty, and you can say "lessons".
 
-To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. This includes a part that has only a scan. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
+| Lesson | What you make | Time |
+|---|---|---|
+| First part | A plate with a hole. This is the procedure below. | 4 minutes |
+| Holes and fillets | A hole and a round edge on a plate. | 3 minutes |
+| Scan | A solid cylinder from a small scan. | 4 minutes |
+| Sculpture | A clay grip with the exact space for a rod. | 5 minutes |
+| Print | A file for a 3D printer. | 2 minutes |
+
+The times are estimates. The app makes the objects that a lesson needs. A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
+
+To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. At the end of a lesson, you can open your part, keep the part of the lesson, or select one more lesson. This includes a part that has only a scan. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
 
 This procedure makes a plate with a hole.
 

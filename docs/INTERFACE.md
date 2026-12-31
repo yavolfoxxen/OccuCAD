@@ -461,6 +461,18 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
 }
 ```
 
+## Text and colors of panels
+
+These rules apply to all panels in the headset, also to the panels of the scan mode and the sculpt mode.
+
+- Text must have 16 points or more (`SMALL` in `app/vr/panel.gd`). One metre has 2000 points, so 16 points are 8 mm. At 0.5 m, this is approximately 0.9 degrees, or 18 pixels of a Quest 2.
+- Instructions must have 22 points or more.
+- `put()` makes a text smaller if it is too wide. This is for names from the user. For our own names, make the space larger or the name shorter. For a row of buttons with icons, use `row()`.
+- The contrast between a text and its background must be 4.5 to 1 or more. This is the value of WCAG 2.2, level AA. Use the colors in `app/vr/util.gd`. `C_DIM` and `C_BAD` are only for `C_PANEL` and `C_KEY`, not for the green and blue buttons.
+- An item that is not available can have less contrast.
+
+`text_sizes()` in `app/vr/test/run_tests.gd` examines the hand panel and the colors. The values are from calculations. No person has examined them in a headset.
+
 ## Module interfaces
 
 VR interface: `app/vr/vr_root.tscn`, root script with `func setup(cad: Node, voice: Node) -> void`. `voice` can be null.

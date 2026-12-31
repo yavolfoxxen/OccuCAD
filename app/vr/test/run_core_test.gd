@@ -5,6 +5,8 @@
 extends "run_tests.gd"
 
 const Letters := preload("../letters.gd")
+const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
+const ScanEditor := preload("res://cloud/scan_editor.gd")
 
 var errors := {}
 
@@ -730,6 +732,7 @@ func run() -> void:
 	await gears()
 	await inclined_sides()
 	await loft_sections()
+	await short_lessons()
 	await cut_lines()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -2053,7 +2056,7 @@ func lesson() -> void:
 	var at := func(n: int, words: String) -> void:
 		frames(2)
 		check(ui.lesson.step == n and ui.lesson._text.contains(words), "lesson step %d, %s: step %d, %s" % [n, words, ui.lesson.step, ui.lesson._text])
-	ui._on_help("lesson")
+	ui.start_lesson("part")
 	await solid("empty part")
 	at.call(1, "New sketch")
 	check(DirAccess.get_files_at(ui.files_dir).has("before_lesson_1.vrcad"), "the part before the lesson is in a file")
@@ -3948,3 +3951,198 @@ func loft_sections() -> void:
 	check(part.tool == "loft" and ui._toast_bad, "a closed loft needs three sections")
 	part.loft_type = 0
 	ui.action("select")
+
+## Does what the lesson tells: starts the tool on the hand panel or on the wheel.
+func follow(n: int, tool: String) -> void:
+	step_is(n, "")
+	check(ui.lesson.tools == [tool], "the lesson shows %s: %s, %s" % [tool, ui.lesson.tools, ui.lesson._text])
+	if ui.lesson.key == "trigger":
+		press_item(ui.hand_panel, tool)
+		return
+	check(ui.lesson.key == "B", "the button for the wheel: %s" % ui.lesson.key)
+	var path: Array = []
+	var list: Array = SculptEditor.WHEEL if ui.clay.active else ScanEditor.WHEEL_SCAN if ui.scan.active else Actions.WHEEL_PART
+	while true:
+		var i := -1
+		for k in list.size():
+			if list[k] is Array and str(list[k]).contains("\"%s\"" % tool) or list[k] is String and list[k] == tool:
+				i = k
+		path.append([i, list.size()])
+		if not list[i] is Array:
+			break
+		list = list[i][2]
+	flick(path)
+
+func step_is(n: int, words: String) -> void:
+	frames(2)
+	check(ui.lesson.step == n and (words == "" or ui.lesson._text.contains(words)), "%s, step %d, %s: step %d, %s" % [ui.lesson.id, n, words, ui.lesson.step, ui.lesson._text])
+
+func scan_ready() -> void:
+	for i in 1500:
+		await create_timer(0.02).timeout
+		frames(1)
+		if not ui.scan.state.get("busy", false):
+			break
+	frames(2)
+
+## The lessons after the first one. The hand does only what the panel tells.
+func short_lessons() -> void:
+	var part: RefCounted = ui.part
+	ui.files_dir = OS.get_user_data_dir().path_join("core_lessons_%d" % OS.get_process_id())
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new"})
+	await solid("part before the lessons")
+	ui.lessons_done = []
+	ui.action("lessons")
+	await shot("lessons")
+	press_item(ui.table, "learn:holes")
+	await solid("the plate of the lesson")
+	step_is(1, "grip")
+	check(ui.lesson.key == "grip", "the picture shows the grip")
+	await shot("lesson_grip")
+	ui.left.squeeze = 1.0
+	frames(3)
+	ui.left.squeeze = 0.0
+	follow(2, "hole")
+	step_is(3, "top face")
+	side_view()
+	aim3(Vector3(20, 10, 10))
+	pull()
+	step_is(4, "Screw size")
+	press_item(ui.keypad, "extra")
+	step_is(4, "M5")
+	press_item(ui.table, "screw:M5:normal")
+	step_is(5, "accept")
+	aim(Vector3(0.3, 1.3, -0.6))
+	pull()
+	await solid("a hole")
+	side_view()
+	step_is(6, "edge")
+	aim3(Vector3(0, -20, 10))
+	pull()
+	follow(7, "fillet")
+	step_is(8, "radius")
+	type("3")
+	await solid("a fillet")
+	step_is(9, "round face")
+	aim3(Vector3(0, -20 + 3 * (1 - sqrt(0.5)), 10 - 3 * (1 - sqrt(0.5))))
+	pull()
+	step_is(9, "arrow")
+	push("click")
+	step_is(9, "Type")
+	type("5")
+	await solid("a larger fillet")
+	step_is(10, "complete")
+	check(ui.lessons_done == ["holes"], "the app knows the complete lesson")
+	await shot("lesson_end")
+	# The next lesson keeps the part from before the first one.
+	press_item(ui.lesson, "lessons")
+	press_item(ui.table, "learn:print")
+	await solid("the part for the printer")
+	step_is(1, "at the top")
+	side_view()
+	aim3(Vector3(5, 5, 30))
+	pull()
+	follow(2, "print_side")
+	follow(3, "supports")
+	await solid("support faces")
+	follow(4, "files")
+	step_is(5, "Export")
+	press_item(ui.table, "exports")
+	step_is(6, "3MF")
+	press_item(ui.table, "export:3mf")
+	step_is(7, "ready")
+	check(DirAccess.get_files_at(ui.files_dir).has("part_1.3mf"), "the file for the printer: %s" % [DirAccess.get_files_at(ui.files_dir)])
+	press_item(ui.lesson, "lessons")
+	press_item(ui.table, "learn:scan")
+	await scan_ready()
+	follow(1, "scan_table")
+	await scan_ready()
+	await shot("lesson_scan")
+	follow(2, "scan_delete")
+	await scan_ready()
+	follow(3, "scan_clean")
+	await scan_ready()
+	follow(4, "scan_delete")
+	await scan_ready()
+	# Undo goes one step back.
+	push("low", ui.left)
+	await scan_ready()
+	step_is(4, "red")
+	push("high", ui.left)
+	await scan_ready()
+	follow(5, "scan_cylinder")
+	step_is(6, "side")
+	var c: Vector3 = ui.scan.node.to_global(Vector3(0, 0, 20))
+	aim(c)
+	pull()
+	await scan_ready()
+	follow(7, "scan_solid")
+	step_is(8, "OK")
+	ui.keypad.key("ok")
+	step_is(8, "OK")
+	ui.keypad.key("ok")
+	await solid("the cylinder of the scan")
+	step_is(9, "size of the scan")
+	check(absf(volume() - PI * 225.0 * 40.0) < 600.0, "the solid agrees with the scan: %s" % volume())
+	await shot("lesson_scan_end")
+	press_item(ui.lesson, "lessons")
+	press_item(ui.table, "learn:sculpture")
+	await solid("the rod")
+	follow(1, "sculpture")
+	step_is(2, "Ball")
+	press_item(ui.table, "answer:0")
+	ui.view.finish()
+	clay_ready()
+	step_is(3, "add clay")
+	var r := 15.0
+	clay_drag(Vector3(-5, 0, 60 + 2 * r), Vector3(5, 0, 60 + 2 * r))
+	follow(4, "clay_smooth")
+	step_is(4, "smooth")
+	clay_drag(Vector3(-5, 0, 60 + 2 * r), Vector3(5, 0, 60 + 2 * r))
+	await shot("lesson_clay")
+	follow(5, "clay_place")
+	step_is(6, "around" if ui.lesson.step == 5 else "down")
+	clay_drag(Vector3(0, 0, 60 + r), Vector3(0, 0, 40 + r))
+	follow(7, "clay_subtract")
+	step_is(8, "0.2")
+	type("0.2")
+	clay_ready()
+	follow(9, "clay_done")
+	for i in 200:
+		clay_ready()
+		if not ui.clay.active:
+			break
+		await create_timer(0.02).timeout
+	step_is(10, "exact space")
+	check(st()["sculptures"].size() == 1, "the part has the sculpture")
+	await shot("lesson_clay_end")
+	press_item(ui.lesson, "back")
+	await solid("the part before the lessons")
+	check(absf(volume() - 6000.0) < 1.0 and not ui.lesson.on and not ui.scan.active, "the part before the first lesson is open: %s" % volume())
+	# "Stop" in the scan mode asks nothing.
+	ui.start_lesson("scan")
+	await scan_ready()
+	press_item(ui.lesson, "back")
+	await solid("stop in the scan mode")
+	check(absf(volume() - 6000.0) < 1.0 and not ui.scan.active, "stop in the scan: %s" % volume())
+	ui.exec({"cmd": "new"})
+	for f in DirAccess.get_files_at(ui.files_dir):
+		DirAccess.remove_absolute(ui.files_dir.path_join(f))
+
+func clay_ready() -> void:   # Until the thread of the clay is ready
+	for i in 3:
+		if ui.clay.node != null:
+			ui.clay.node.call("wait")
+		frames()
+
+## The brush, not the pointer, moves from a to b in the model.
+func clay_drag(a: Vector3, b: Vector3) -> void:
+	for i in 22:
+		ui.right.aim = Transform3D(Basis.IDENTITY, ui.model.global_transform * a.lerp(b, clampf((i - 1) / 20.0, 0, 1)) + Vector3(0, 0, ui.clay.reach))
+		ui.right.trigger = 1.0 if i > 0 else 0.0
+		frames()
+	ui.right.trigger = 0.0
+	frames()
+	clay_ready()

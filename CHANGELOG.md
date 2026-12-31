@@ -27,6 +27,8 @@ The newest version is first. No version has had a test in a headset.
 - An older app cannot open a part that has inclined sides or a loft of this type.
 - Correction: a constraint that does not agree with the others could make a line extremely long, and the app could not open the saved part again. Now it gives an error.
 - Correction: rarely, a pad from selected areas of a sketch was not correct where two curves almost touch.
+- "Lessons" has five short lessons: a first part, holes and fillets, a scan, a sculpture, and a file for a 3D printer. Each one needs 2 to 5 minutes. Each step shows the correct button. Your part stays safe.
+- The names of the buttons on the panel of the second hand are larger. Long names have two lines.
 
 ## 0.8.0 (2026-12-31)
 
