@@ -1161,6 +1161,37 @@ static void splitSolids() {   // Divides a solid (#231)
         }
     }
 }
+static void cutLines() {   // The lines where the sketch plane cuts a solid (#237)
+    auto body = [](Session& s, json c) { c["cmd"] = "feature.add"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
+    auto type = [](Session& s, int k, const char* t) { s.wait(); int n = 0; const json q = sk(s, k); for (auto& g : q["geos"]) n += g["type"] == t; return n; };
+    auto geo = [](Session& s, int k, int id) { s.wait(); const json q = sk(s, k); for (auto& g : q["geos"]) if (g["id"] == id) return json(g); CHECK(false); return json(); };
+    auto start = [](Session& s, const char* p, const char* o) { return ok(s, {{"cmd", "sketch.begin"}, {"plane", p}, {"offset", o}})["sketch"].get<int>(); };
+    {   // A box: four lines that follow its size. Then a pad from these lines.
+        Session s; const int a = body(s, {{"type", "box"}, {"x", "20"}, {"y", "30"}, {"z", "10"}}); const int k = start(s, "XY", "4"); auto r = ok(s, {{"cmd", "sketch.project"}, {"body", a}, {"cut", true}, {"solid", true}}); CHECK(r["ids"].size() == 4); CHECK(type(s, k, "line") == 4);
+        CHECK(ok(s, {{"cmd", "sketch.project"}, {"body", a}, {"cut", true}})["ids"] == r["ids"]); CHECK(type(s, k, "line") == 4);   // The sketch already has them.
+        ok(s, {{"cmd", "sketch.close"}}); const int p = body(s, {{"type", "pad"}, {"sketch", k}, {"length", "2"}}); auto v = [&] { auto q = s.wait(); CHECK(q->errors.empty()); return volume(q->bodies.at(p).shape); }; NEAR(v(), 1200, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "26"}}); NEAR(v(), 1560, 1e-6); for (int z : {12, 20, 40, 90, 200, 8}) { ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", std::to_string(z)}}); NEAR(v(), 1560, 1e-6); s.state(); } ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"y", "10"}}); NEAR(v(), 520, 1e-6);
+        json j; ok(s, {{"cmd", "save"}, {"path", "/tmp/cutlines.vrcad"}}); std::ifstream("/tmp/cutlines.vrcad") >> j; CHECK(j["version"] == 6); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/cutlines.vrcad"}}); auto w = q.wait(); CHECK(w->errors.empty()); NEAR(volume(w->bodies.at(p).shape), 520, 1e-6); ok(q, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "10"}}); w = q.wait(); CHECK(w->errors.empty()); NEAR(volume(w->bodies.at(p).shape), 200, 1e-6); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "3"}}); CHECK(s.wait()->errors.count(k)); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "10"}}); NEAR(v(), 520, 1e-6);   // The plane is above the box, and then not.
+        ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); auto q = s.exec({{"cmd", "sketch.project"}, {"body", p}, {"cut", true}}); CHECK(q["ok"] == false && q["error"].get<std::string>().find("after the sketch") != std::string::npos);
+    }
+    {   // One face. A hole gives a circle. A plane that is parallel to the axis gives two lines on one face, and each stays on its side.
+        Session s; const int a = body(s, {{"type", "cylinder"}, {"radius", "10"}, {"height", "20"}}); int k = start(s, "XY", "5"); ok(s, {{"cmd", "sketch.project"}, {"body", a}, {"cut", true}}); CHECK(type(s, k, "circle") == 1); ok(s, {{"cmd", "sketch.close"}});
+        k = start(s, "XZ", "6"); int side = 0; { auto sh = s.wait()->bodies.at(a).shape; for (int i = 1; i <= 3; ++i) if (!faceInfo(sh, i).planar) side = i; } auto r = ok(s, {{"cmd", "sketch.project"}, {"body", a}, {"faces", {side}}, {"cut", true}}); CHECK(r["ids"].size() == 2 && type(s, k, "line") == 2);
+        std::array<double, 2> x; for (size_t i : {0, 1}) x[i] = geo(s, k, r["ids"][i])["line"][0][0]; CHECK(std::fabs(std::fabs(x[0]) - 8) < 1e-6 && x[0] * x[1] < 0);
+        ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"radius", "7.5"}}); CHECK(s.wait()->errors.empty()); for (size_t i : {0, 1}) NEAR(geo(s, k, r["ids"][i])["line"][0][0].get<double>(), x[i] > 0 ? 4.5 : -4.5, 1e-6);
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dz", "3"}}); CHECK(s.wait()->errors.empty());
+        k = start(s, "XY", "50"); auto q = s.exec({{"cmd", "sketch.project"}, {"body", a}, {"cut", true}}); CHECK(q["ok"] == false && q["error"].get<std::string>().find("does not cut") != std::string::npos); CHECK(type(s, k, "line") == 0); ok(s, {{"cmd", "sketch.close"}});
+        // An inclined plane gives a curve, and a plane on the top face gives its outline one time.
+        k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "13"}, {"angle", "20"}})["sketch"]; ok(s, {{"cmd", "sketch.project"}, {"body", a}, {"cut", true}}); CHECK(type(s, k, "spline") + type(s, k, "ellipse") == 1); ok(s, {{"cmd", "sketch.close"}});
+        k = start(s, "XY", "23"); ok(s, {{"cmd", "sketch.project"}, {"body", a}, {"cut", true}}); CHECK(type(s, k, "circle") == 1); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"radius", "9"}}); CHECK(s.wait()->errors.empty());
+    }
+    {   // A trim keeps the line on the face.
+        Session s; const int a = body(s, {{"type", "box"}, {"x", "20"}, {"y", "30"}, {"z", "10"}}); const int k = start(s, "XY", "4"); auto ids = ok(s, {{"cmd", "sketch.project"}, {"body", a}, {"cut", true}})["ids"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-20, 5}, {20, 5}}}});
+        for (int i : ids) { auto l = geo(s, k, i)["line"]; if (l[0][0] == l[1][0] && l[0][0] > 0) ok(s, {{"cmd", "sketch.trim"}, {"geo", i}, {"point", {10, 10}}}); } ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "30"}}); CHECK(s.wait()->errors.empty());
+        int found = 0; for (int i : ids) { auto l = geo(s, k, i)["line"]; if (std::fabs(l[0][0].get<double>() - 15) < 1e-6 && std::fabs(l[1][0].get<double>() - 15) < 1e-6) { ++found; NEAR(std::max(l[0][1].get<double>(), l[1][1].get<double>()), 5, 1e-6); } } CHECK(found == 1);
+    }
+}
 static void thinShell() {   // The quick volume of this shell is 9% too small. "Measure" must give the correct one.
     Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {78.1, 0}, {0, 8.9626}}}}); ok(s, {{"cmd", "sketch.close"}});
     const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; const double full = M_PI * 78.1 * 8.9626 * 5; noErrors(s); CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - full) < 1);
@@ -2359,7 +2390,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},

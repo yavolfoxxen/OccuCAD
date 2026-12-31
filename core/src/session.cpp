@@ -233,8 +233,9 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 6: a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 6: a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
+    for (auto& f : d.features) if (f.sketch) for (auto& g : f.sketch->geos) if (g.isSection()) return 6;
     for (auto& f : d.features) if (f.type == "remove_faces" || f.type == "move_faces" || f.type == "place" || f.type == "split" || text(f.p, "fit") == "insert") return 6;
     for (auto& f : d.features) for (auto* k : {"length2", "through2", "to_sig2", "gap", "gap2", "angle2", "nut"}) if (f.p.contains(k)) return 6;
     for (auto& f : d.features) if (f.sketch) for (auto& k : f.sketch->cons) if (k.type == Con::Shifted) return 5;
@@ -717,7 +718,16 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                 try {
                     // The movement of the solid after the last calculation. Without "t", a new sketch has the solid as it is now.
                     auto since = [&](int body) { return f.p.contains("now") && f.p["now"].contains("t") ? movedSince(f.p, body, cur.moves) : gp_Trsf(); };
-                    for (auto& g : f.sketch->geos) if (g.extBody) {
+                    std::map<std::pair<int, int>, std::vector<Geometry>> cuts;   // For each body and face: the lines that no copy uses yet
+                    for (auto& g : f.sketch->geos) if (g.isSection()) {
+                        auto b = cur.bodies.find(g.extBody); const int n = b == cur.bodies.end() ? 0 : findFace(b->second, movedSig(g.ext, since(g.extBody))); if (!n) { stepErr = "The face of a cut line is lost"; continue; }
+                        auto [at, first] = cuts.try_emplace({g.extBody, n}); auto& list = at->second; if (first) list = cutFace(b->second, n, planes[f.id]);
+                        // A face can have more than one line. Each copy keeps the nearest one. The two parts of a trimmed line use the same one.
+                        const Geometry* best = nullptr; for (auto& k : list) if (farFrom(k, g) < 1e299 && (!best || farFrom(k, g) < farFrom(*best, g))) best = &k;
+                        if (!best) { stepErr = "The sketch plane does not cut a face in the same way as before. Delete the cut line and copy it again"; continue; }
+                        Geometry k = *best; alignTo(k, g); if (!g.cut) list.erase(list.begin() + (best - list.data())); moves.push_back({g.id, k, faceSig(b->second, n)});
+                    }
+                    for (auto& g : f.sketch->geos) if (g.extBody && !g.isSection()) {
                         auto b = cur.bodies.find(g.extBody); if (g.isCorner()) { Corner c = movedCorner(g.corner, since(g.extBody)); if (b == cur.bodies.end() || !findCorner(b->second, c)) { stepErr = "A copied corner is lost"; continue; } moves.push_back({g.id, projectCorner(c, planes[f.id]), {}}); continue; }
                         int e = b == cur.bodies.end() ? 0 : findEdge(b->second, movedSig(g.ext, since(g.extBody))); if (!e) { stepErr = "A projected edge is lost"; continue; }
                         moves.push_back({g.id, projectEdge(b->second, e, planes[f.id]), edgeSig(b->second, e)});
@@ -1527,7 +1537,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         auto r = result(); auto at = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; });
         if (at == r->steps.end() || !r->planes.count(active_)) return 0;
         auto b = at->second.find(body); if (b == at->second.end()) return 0;
-        for (auto& g : s.geos) if (g.extBody == body && !g.isCorner() && !g.cut && findEdge(b->second, g.ext) == edge) return g.id;
+        for (auto& g : s.geos) if (g.extBody == body && !g.isCorner() && !g.isSection() && !g.cut && findEdge(b->second, g.ext) == edge) return g.id;
         Geometry g = projectEdge(b->second, edge, r->planes.at(active_)); g.id = s.nextId++; g.construction = true; g.extBody = body; g.ext = edgeSig(b->second, edge);
         s.geos.push_back(g); lock(g); now.reset(); return g.id;
     };
@@ -1657,6 +1667,19 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             s.geos.push_back(g); made.push_back(g.id); s.addConstraint(Con::Lock, {g.id, Start});
         }
         if (c.contains("edges")) for (int shown : ints(c, "edges")) { const int e = below(shown); Geometry g = projectEdge(old->second, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(old->second, e); s.geos.push_back(g); made.push_back(g.id); lock(g); }
+        if (flag(c, "cut")) {   // The lines where the sketch plane cuts the solid
+            std::vector<int> faces = c.contains("faces") ? ints(c, "faces") : std::vector<int>(); TopTools_IndexedMapOfShape all; TopExp::MapShapes(old->second, TopAbs_FACE, all);
+            for (int& i : faces) {
+                const EdgeSig k = faceSig(shape, i); if (!hadItem(old->second, shape, {i, 0}) || !(i = findFace(old->second, k))) bad("A feature after the sketch made this face. Move the sketch to a position after that feature"); }
+            if (faces.empty()) { faces.resize((size_t)all.Extent()); std::iota(faces.begin(), faces.end(), 1); }
+            std::vector<Geometry> lines;   // An edge in the plane is a line of two faces.
+            for (int i : faces) for (auto& g : cutFace(old->second, i, r->planes.at(active_))) {
+                if (std::any_of(lines.begin(), lines.end(), [&](auto& k) { return farFrom(g, k) < 1e-5; })) continue;
+                lines.push_back(g); const Geometry* have = nullptr; for (auto& k : s.geos) if (k.isSection() && k.extBody == it->first && !k.cut && farFrom(g, k) < 1e-5) have = &k; if (have) { made.push_back(have->id); continue; }   // The sketch already has this line.
+                g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = faceSig(old->second, i); s.geos.push_back(g); made.push_back(g.id); lock(g);
+            }
+            if (made.empty()) bad("The sketch plane does not cut the solid");
+        }
         if (made.empty()) bad("Select one edge or corner, or more"); out["ids"] = made;
     }
     else if (op == "constrain") {

@@ -39,7 +39,7 @@ int main(int n, char** a) {
             else if (k == 15) c = {{"cmd", "sketch.offset"}, {"ids", ge}, {"distance", ex()}};
             else if (k == 16) c = {{"cmd", "sketch.delete"}, {"ids", {pick(ge)}}};
             else if (k == 17) c = {{"cmd", "sketch.unconstrain"}, {"constraint", pick(co)}};
-            else if (k == 18 && !bo.empty()) { c = {{"cmd", "sketch.project"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}}; if (R(2)) c["corners"] = {{X(), X(), X()}}; }
+            else if (k == 18 && !bo.empty()) { c = {{"cmd", "sketch.project"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}}; if (R(2)) c["corners"] = {{X(), X(), X()}}; if (!R(3)) { c = {{"cmd", "sketch.project"}, {"body", pick(bo)}, {"cut", true}, {"solid", !R(2)}}; if (R(2)) c["faces"] = {1 + R(8)}; } }
             else if (k < 20) c = {{"cmd", "sketch.close"}};
             else if (k < 23) { c = {{"cmd", "sketch.begin"}, {"plane", R(2) ? "XY" : "XZ"}}; if (!bo.empty() && R(2)) { c["body"] = pick(bo); c["face"] = 1 + R(8); } if (!R(3)) { c["angle"] = ex(); if (R(2)) c["edge"] = 1 + R(12); } else if (!R(5)) c["points"] = {{X(), X(), X()}, {X(), X(), X()}, {X(), X(), X()}}; }
             else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft", "helix"}; c = {{"cmd", "feature.add"}, {"type", t[R(7)]}, {"pitch", ex()}, {"turns", "2.5"}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; if (!bo.empty() && !R(3)) { c.erase("length"); c["to_body"] = pick(bo); c["to_face"] = 1 + R(8); } }

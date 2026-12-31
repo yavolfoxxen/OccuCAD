@@ -43,7 +43,8 @@ struct Geometry {
     std::vector<std::vector<Piece>> outline;
     V2 onText(V2 q) const { double x = v[2] - v[0], y = v[3] - v[1]; return {v[0] + x * q.x - y * q.y, v[1] + y * q.x + x * q.y}; }
     int extBody = 0;      // Not 0: this geometry is a projected edge of a body and follows it.
-    EdgeSig ext;
+    EdgeSig ext;          // The edge. If it is a face, this geometry is a line where the sketch plane cuts the face.
+    bool isSection() const { return extBody && ext.kind >= 10; }
     int cut = 0;          // A projected edge after a trim: 1 the start is free, 2 the end is free. A free end stays on the line of the edge.
                           // Then pts has the two ends of the full edge.
     Corner corner;        // Only for a copied corner (corner.a.kind is not 0). Then ext is not used.

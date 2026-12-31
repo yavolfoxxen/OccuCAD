@@ -22,6 +22,7 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepAlgoAPI_Section.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRep_CurveRepresentation.hxx>
 #include <BRep_ListOfCurveRepresentation.hxx>
@@ -1344,6 +1345,36 @@ Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
     if (i < 1 || i > m.Extent()) fail("The edge does not exist");
     return projectOne(TopoDS::Edge(m(i)), ax);
+}
+std::vector<Geometry> cutFace(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m); if (i < 1 || i > m.Extent()) fail("The face does not exist");
+    std::vector<Geometry> out; const gp_Pln plane(ax);
+    BRepAdaptor_Surface a(TopoDS::Face(m(i))); if (a.GetType() == GeomAbs_Plane && a.Plane().Axis().IsParallel(plane.Axis(), 1e-9)) return out;
+    Bnd_Box box; BRepBndLib::Add(m(i), box); if (box.IsVoid() || box.IsOut(plane)) return out;
+    return guard("The cut", [&] {
+        BRepAlgoAPI_Section c(m(i), plane, false); c.Approximation(true); c.ComputePCurveOn1(false); c.Build(); if (!c.IsDone()) return out;
+        for (TopExp_Explorer e(c.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
+            const TopoDS_Edge k = TopoDS::Edge(e.Current()); if (BRep_Tool::Degenerated(k)) continue;
+            GProp_GProps q; BRepGProp::LinearProperties(k, q); if (q.Mass() < 1e-4) continue;
+            Geometry g = projectOne(k, ax); if (g.type != Geo::Point) out.push_back(g);
+        }
+        return out;
+    });
+}
+void alignTo(Geometry& g, const Geometry& old) {
+    if (g.type != old.type || (g.type != Geo::Line && g.type != Geo::Spline)) return;
+    const V2 a = g.at(Start), b = g.at(End); V2 c = old.at(Start), d = old.at(End); if (old.cut && old.pts.size() == 2) { c = old.pts[0]; d = old.pts[1]; }
+    auto to = [](V2 p, V2 q) { return std::hypot(p.x - q.x, p.y - q.y); }; if (to(a, c) + to(b, d) <= to(a, d) + to(b, c)) return;
+    if (g.type == Geo::Line) { g.v[0] = b.x; g.v[1] = b.y; g.v[2] = a.x; g.v[3] = a.y; } else std::reverse(g.pts.begin(), g.pts.end());
+}
+double farFrom(const Geometry& a, const Geometry& b) {
+    if (a.type != b.type && !(b.cut && a.type == Geo::Circle && b.type == Geo::Arc)) return 1e300;
+    auto to = [](V2 p, V2 q) { return std::hypot(p.x - q.x, p.y - q.y); };
+    if (a.type == Geo::Circle || b.cut) if (a.type != Geo::Line && a.type != Geo::Spline) return to(a.at(Center), b.at(Center)) + std::fabs(a.v[2] - b.v[2]);
+    V2 c = b.at(Start), d = b.at(End); if (b.cut && b.pts.size() == 2) { c = b.pts[0]; d = b.pts[1]; }
+    double r = std::min(to(a.at(Start), c) + to(a.at(End), d), to(a.at(Start), d) + to(a.at(End), c));
+    if (a.type == Geo::Arc) r += to(a.at(Center), b.at(Center)); if (a.type == Geo::Spline && a.pts.size() == b.pts.size() && !a.pts.empty()) r += to(a.pts[a.pts.size() / 2], b.pts[b.pts.size() / 2]);
+    return r;
 }
 std::vector<std::pair<int, Geometry>> projectEdges(const TopoDS_Shape& s, const gp_Ax3& ax, bool onPlane) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
