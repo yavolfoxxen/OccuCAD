@@ -34,6 +34,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **History.** Push the size of a feature to see all its sizes and options, for example the height of a box, or "Through all". The same table can copy only this feature with a mirror or a pattern.
 - **Sketch at distance.** This tool makes a sketch parallel to a base plane. The history can change the distance.
 - **Guides.** While the user draws a line, the interface shows horizontal, vertical, parallel and perpendicular guides. It also highlights the reference line.
+- **Open ends.** `open_ends()` in `sketch_view.gd` finds the ends that no other end touches, from the points in the state. `gaps()` gives the pairs with a distance of less than 5% of the sketch. `open_text()` gives no message for one open line with its ends far apart, because that can be a path.
 - **Colors.** Blue sketch lines can move. Green sketch lines cannot move. Red constraints are in conflict.
 - **Model edges.** The tool "Model edges" copies an edge of the solid into the sketch as a guide line.
 - **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.

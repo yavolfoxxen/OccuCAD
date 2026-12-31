@@ -39,6 +39,7 @@ const LIST := {
 	"polar2d": {"label": "Round pattern", "icon": [["c", 4,1.5,0.9], ["c", 6.3,5.4,0.9], ["c", 1.7,5.4,0.9], ["d", 4,4]]},
 	"construction": {"label": "Guide line", "icon": [["l", 1,7, 2.4,5.6], ["l", 3.3,4.7, 4.7,3.3], ["l", 5.6,2.4, 7,1]]},
 	"delete": {"label": "Delete", "icon": [["l", 1.5,2, 6.5,2], ["l", 2.2,2, 2.7,7.2, 5.3,7.2, 5.8,2], ["l", 3.2,2, 3.2,1, 4.8,1, 4.8,2]]},
+	"connect_ends": {"label": "Connect ends", "icon": [["l", 0.8,6.6, 3,4], ["l", 5,4, 7.2,6.6], ["d", 3,4], ["d", 5,4], ["l", 4,0.8, 4,2.6], ["l", 3.2,1.9, 4,2.7, 4.8,1.9]]},
 	"finish_sketch": {"label": "Finish sketch", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]]},
 	# Part
 	"new_sketch": {"label": "New sketch", "icon": [["l", 1,2.5, 4.5,1, 7,3, 3.5,5, 1,2.5], ["l", 4,7.2, 4.4,5.8, 7.2,4.2]]},
@@ -129,7 +130,7 @@ static func item_icon(it: Variant) -> Array:
 
 ## More words that a user can say. The labels of the commands are also in the list.
 const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "centre rectangle": "rect_center",
-	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident",
+	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident", "close the gaps": "connect_ends", "join ends": "connect_ends",
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",

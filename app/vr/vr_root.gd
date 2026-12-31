@@ -420,14 +420,17 @@ func action(id: String) -> void:
 				var id_ := active
 				if exec({"cmd": "sketch.close"}).get("ok", false):
 					part.select_sketch(id_)
+					var open: String = part.sketches[id_].open_text() if part.sketches.has(id_) else ""
+					if open != "":
+						toast(open, true)
 		_ when ViewCube.SIDES.has(id):
 			if active != 0:
 				toast("This view operates in the part only. Complete the sketch first.", true)
 			else:
 				show_side(ViewCube.SIDES[id])
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset"]):
-				if not id in ["select", "select_all", "delete"]:
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends"]):
+				if not id in ["select", "select_all", "delete", "connect_ends"]:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature"]):

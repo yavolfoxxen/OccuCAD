@@ -16,6 +16,9 @@ The newest version is first. No version has had a test in a headset.
 - Files: a picture and the date of each part. You can rename, copy and delete a part. The panel shows if there are changes that are not saved.
 - History: the model shows the feature of the row below the pointer. The app shows the reason for an error.
 - The number pad can make a variable from an unknown name, or give a name to a value.
+- Correction: Pad, Pocket, Revolve, Sweep and Loft accept only a closed sketch for the shape. A message tells the reason. The path of a sweep can be open.
+- Sketch: a red ring shows each open end. "Connect ends" on the hand panel connects the ends that are almost at the same position. A message gives the number of open ends when you complete the sketch.
+- Correction: Trim does not give a script error when it removes a full line.
 
 ## 0.3.1 (2026-12-31)
 

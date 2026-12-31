@@ -134,6 +134,14 @@ func changed() -> void:
 		elif int(s["geo"]) < 0 or view.lines.has(s["geo"]):
 			left.append(s)
 	selection = left
+	# A command can remove the element below the pointer, for example Trim on a full line.
+	if hover is Dictionary and int(hover.get("geo", 0)) > 0 and not view.lines.has(int(hover["geo"])):
+		hover = null
+	if _press is Dictionary and int(_press.get("geo", 0)) > 0 and not view.lines.has(int(_press["geo"])):
+		_press = null
+		if _drag:
+			_drag = false
+			ui.exec({"cmd": "group.end"}, true)
 	for p in placed:
 		if p["ref"] == null or int(p["ref"]["geo"]) <= 0:
 			continue
@@ -175,7 +183,7 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 	if _dirty or absf(_w / maxf(_drawn_w, 1e-9) - 1.0) > 0.15:
 		_dirty = false
 		_drawn_w = _w
-		view.rebuild(_w, selection)
+		view.rebuild(_w, selection, false, placed.is_empty())   # No marks while the user draws.
 	view.show_grid(_focus(), step, _w, true)
 	_draw_overlay(at)
 
@@ -443,6 +451,8 @@ func fit(t: String) -> Array:
 func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if selection.is_empty():
+		if tool == "select" and not view.gaps().is_empty():
+			out.append("connect_ends")
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -492,6 +502,8 @@ func action(t: String) -> void:
 		"select_all":
 			set_tool("select")
 			_select(view.lines.keys())
+		"connect_ends":
+			_connect_ends()
 		"construction":
 			var g := _geos()
 			if not g.is_empty():
@@ -525,6 +537,24 @@ func action(t: String) -> void:
 				if t != "select":
 					selection.clear()
 				set_tool(t)
+
+## Connects the open ends that are almost at the same position.
+func _connect_ends() -> void:
+	var pairs := view.gaps()
+	if pairs.is_empty():
+		var n := view.open_ends().size()
+		ui.toast("There are no open ends." if n == 0 else "The %d open ends are too far apart. Pull them together, or draw a line." % n, true)
+		return
+	var done := 0
+	ui.exec({"cmd": "group.begin", "name": "Connect ends"}, true)
+	for q: Array in pairs:
+		if ui.exec({"cmd": "sketch.constrain", "type": "coincident", "a": {"geo": q[0]["geo"], "pos": q[0]["pos"]}, "b": {"geo": q[1]["geo"], "pos": q[1]["pos"]}}).get("ok", false):
+			done += 1
+	ui.exec({"cmd": "group.end"}, true)
+	_dirty = true
+	if done > 0:
+		var left := view.open_ends().size()
+		ui.toast("Connected: %d. %s" % [done, "The shape is closed." if view.closed else "Open ends: %d." % left])
 
 func _can_grow(t: String) -> bool:
 	if selection.is_empty():
@@ -1038,6 +1068,7 @@ func back() -> bool:
 		if chain:
 			placed.clear()
 			_first = null
+		_dirty = true
 		return true
 	if tool != "select":
 		set_tool("select")
@@ -1165,7 +1196,7 @@ func _draw_overlay(at: Variant) -> void:
 			elif int(hover["geo"]) < 0:
 				var d := Vector2.RIGHT if hover["geo"] == -1 else Vector2.DOWN
 				r.seg(d * -_w * 200, d * _w * 200, _w * 1.6, U.C_ACCENT)
-			else:
+			elif view.lines.has(hover["geo"]):
 				r.path(view.lines[hover["geo"]], _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
 	view.overlay(r)
 	var name := ""
