@@ -645,6 +645,7 @@ func run() -> void:
 	check(found.size() == 3 or found.size() == 4, "faces on the ray: %s" % [found])
 	check(ui.part._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
 	await change_elements()
+	await planes()
 	await names()
 	await lesson()
 	print("%d checks, %d failures" % [count, fails])
@@ -704,6 +705,72 @@ func change_elements() -> void:
 	push("low")
 	await solid("shell with two open faces")
 	check(volume() < walls - 10.0, "the shell has two open faces: %f %f" % [walls, volume()])
+
+## Sketch planes at an angle and through three corners (issue 23).
+func planes() -> void:
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "20", "op": "new"})
+	ui.sync()
+	await solid("box for the planes")
+	var body_: int = ui.part.bodies.keys()[0]
+	check(ui.part._corners(body_).size() == 8, "a box has 8 corners: %s" % [ui.part._corners(body_)])
+	var box: AABB = ui.part.bounds()
+	var top := box.end.z
+	# Around the X axis of the base plane.
+	ui.action("angle_sketch")
+	ui.part._take({"kind": "plane", "plane": "XZ"})
+	check(ui.part.want() == "hinge", "the second step is the line")
+	ui.part._take({"kind": "axis", "axis": "Z"})
+	check(ui.keypad.visible and ui.keypad.text == "45", "the pad asks for the angle")
+	type("30")
+	check(ui.active != 0, "the sketch on the inclined plane is open: " + ui._toast)
+	var n: Vector3 = ui.sketch.view.transform.basis.z.normalized()
+	check(absf(n.z) < 1e-4 and absf(absf(n.y) - cos(deg_to_rad(30.0))) < 1e-4, "the plane turns about Z: %s" % n)
+	ui.action("finish_sketch")
+	cad.exec({"cmd": "feature.delete", "feature": int(st()["features"][-1]["id"])})
+	ui.sync()
+	# Around an edge of the top face.
+	var face := 0
+	for h: Dictionary in ui.part._all_hits(Vector3(box.get_center().x, box.get_center().y, top + 50.0), Vector3(0, 0, -1)):
+		if face == 0:
+			face = ui.part._face_of(h)["n"]
+	var edge := int(ui.cad.pick_edge(body_, Vector3(box.position.x, box.get_center().y, top), 0.5))
+	check(face > 0 and edge > 0, "the top face and its edge")
+	ui.part.sel.assign([{"kind": "face", "body": body_, "n": face, "p": Vector3.ZERO}])
+	ui.action("angle_sketch")
+	check(ui.part.want() == "hinge", "the selected face is the plane")
+	ui.part._take({"kind": "edge", "body": body_, "n": edge, "p": Vector3.ZERO})
+	type("45")
+	n = ui.sketch.view.transform.basis.z.normalized() if ui.active != 0 else Vector3.ZERO
+	check(absf(absf(n.z) - sqrt(0.5)) < 1e-4, "the plane has 45 degrees to the face: %s %s" % [n, ui._toast])
+	ui.action("finish_sketch")
+	cad.exec({"cmd": "feature.delete", "feature": int(st()["features"][-1]["id"])})
+	ui.sync()
+	# Through three corners, with the pointer.
+	ui.part.sel.clear()
+	ui.action("fit_view")
+	ui.view.finish()
+	ui.action("points_sketch")
+	var picked: Array[Vector3] = []
+	for c: Vector3 in ui.part._corners(body_):
+		if picked.size() == 3:
+			break
+		aim3(c)
+		if ui.part.hover == null or not (ui.part.hover["p"] as Vector3).is_equal_approx(c):   # This corner is behind the solid.
+			continue
+		if picked.size() == 2:
+			await shot("points_sketch")
+		pull()
+		picked.append(c)
+		if picked.size() == 1:
+			pull()
+			check(ui.part.want() == "corner2" and ui._toast_bad, "the same corner is not possible two times")
+	check(picked.size() == 3 and ui.active != 0, "the sketch through three corners is open: %s %s" % [picked, ui._toast])
+	if ui.active != 0:
+		n = ui.sketch.view.transform.basis.z.normalized()
+		var want_ := (picked[1] - picked[0]).cross(picked[2] - picked[0]).normalized()
+		check(absf(n.dot(want_)) > 0.9999, "the plane goes through the corners")
+	ui.action("finish_sketch")
 
 ## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
 func names() -> void:

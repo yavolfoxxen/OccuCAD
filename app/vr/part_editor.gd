@@ -14,6 +14,7 @@ const STEPS := {
 	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketch", "sketch2"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
 	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "far_sketch": ["plane", "offset"],
+	"angle_sketch": ["plane", "hinge", "tilt"], "points_sketch": ["corner1", "corner2", "corner3"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"],
@@ -30,10 +31,12 @@ const HOW := {
 	"at": "Set the position.", "edge?": "Select the edges. Then push A.", "face?": "Select the faces to open. Then push A.",
 	"body": "Select the first solid.", "body2": "Select the second solid.",
 	"plane": "Select a plane or a flat face.", "axis": "Select the X, Y or Z axis.",
+	"hinge": "Select the line that the new plane turns about: an axis or a straight edge.",
+	"corner1": "Select a corner of the solid. It becomes the origin.", "corner2": "Select the second corner. It gives the X direction.", "corner3": "Select the third corner.",
 }
 const ASK := {
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
-	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"],
+	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"], "tilt": ["Angle of the plane", "45", "\u00b0"],
 	"diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
@@ -46,6 +49,8 @@ const SHAPES := ["pad", "revolve", "sweep", "loft", "box", "cylinder", "sphere",
 const HEADS := ["Plain", "Counterbore", "Countersink"]
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
 const DEEP_ANGLE := 0.035    # The pointer can move this angle (2 degrees) before it releases an element behind others.
+## The axes of each base plane in the core: X and Y of the sketch.
+const PLANE_AXES := {"XY": {"X": "X", "Y": "Y"}, "XZ": {"X": "X", "Z": "Y"}, "YZ": {"Y": "X", "Z": "Y"}}
 const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
 const SOLID_COLOR := Color("9fb4c8")
 const EDGE_COLOR := Color("16202c")
@@ -128,6 +133,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		d["edges"].mesh = ui.cad.body_edges(id)
 		d["tri"] = m.generate_triangle_mesh() if m != null and m.get_surface_count() > 0 else null
 		d.erase("flat")
+		d.erase("corners")
 		d.erase("made")
 	for id: int in bodies.keys():
 		if not keep.has(id):
@@ -291,7 +297,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
-		"section", "fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d", "path3d":
+		"section", "points_sketch", "fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d", "path3d":
 			return not bodies.is_empty()
 		"join", "subtract", "common":
 			return bodies.size() > 1
@@ -439,6 +445,23 @@ func _take(h: Dictionary) -> void:
 			else:
 				data["body"] = h["body"]
 				data["face"] = h["n"]
+		"hinge":
+			if h["kind"] == "axis":
+				data["axis"] = PLANE_AXES[data["plane"]][h["axis"]]
+			else:
+				data["body"] = h["body"]
+				data["edge"] = h["n"]
+		"corner1", "corner2", "corner3":
+			var l: Array = data.get("points", [])
+			var q := l.map(func(a: Array) -> Vector3: return U.v3(a))
+			if q.any(func(a: Vector3) -> bool: return a.distance_to(h["p"]) < 1e-4):
+				ui.toast("Select a different corner.", true)
+				return
+			if q.size() == 2 and (q[1] - q[0]).normalized().cross((h["p"] - q[0]).normalized()).length() < 1e-4:
+				ui.toast("The three corners are on one line. Select a different corner.", true)
+				return
+			data["points"] = l + [[h["p"].x, h["p"].y, h["p"].z]]
+			data["body"] = h["body"]
 		"at":
 			data["at"] = [h["p"].x, h["p"].y, h["p"].z]
 			data["on"] = h["body"]
@@ -487,7 +510,10 @@ func _finish() -> void:
 	var top: bool = d.get("top", false)
 	d.erase("top")
 	cancel()
-	if t in ["new_sketch", "far_sketch"]:
+	if t in ["new_sketch", "far_sketch", "angle_sketch", "points_sketch"]:
+		if d.has("tilt"):
+			d["angle"] = d["tilt"]
+			d.erase("tilt")
 		d["cmd"] = "sketch.begin"
 		ui.exec(d)
 		return
@@ -777,6 +803,11 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return _find_line(o, d)
 		"axis":
 			return _find_axis(o, d)
+		"hinge":
+			var a: Variant = _find_axis(o, d, PLANE_AXES[data["plane"]].keys()) if data.has("plane") else null
+			return a if a != null else _find_edge(o, d, int(data.get("body", 0)))
+		"corner1", "corner2", "corner3":
+			return _find_corner(o, d, int(data.get("body", 0)))
 		"at":
 			var h := _find_body(o, d)
 			var p: Variant = h["p"] if not h.is_empty() else U.ray_plane(o, d, Vector3.ZERO, Vector3.BACK)
@@ -888,6 +919,56 @@ func _all_hits(o: Vector3, d: Vector3) -> Array[Dictionary]:
 
 static func _same(a: Dictionary, b: Dictionary) -> bool:
 	return a["kind"] == b["kind"] and a.get("body") == b.get("body") and a.get("n") == b.get("n")
+
+## Edge below the pointer. body: only this solid, or 0 for all solids.
+func _find_edge(o: Vector3, d: Vector3, body: int) -> Variant:
+	var hit := _find_body(o, d)
+	var out: Variant = null
+	if hit.is_empty():
+		out = _find_outer_edge(o, d)
+	else:
+		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], hit["t"] * 0.025))
+		if e > 0:
+			out = {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
+	return out if out != null and (body == 0 or out["body"] == body) else null
+
+## The ends of all edges that are not closed. The result stays until the solid changes.
+func _corners(id: int) -> PackedVector3Array:
+	var b: Dictionary = bodies[id]
+	if not b.has("corners"):
+		var all := {}
+		var empty := 0
+		var n := 0
+		while empty < 8:   # Some edges have no line, for example at the pole of a sphere.
+			n += 1
+			var l: PackedVector3Array = ui.cad.edge_points(id, n)
+			if l.is_empty():
+				empty += 1
+				continue
+			empty = 0
+			if l[0].distance_to(l[-1]) > 1e-4 or l.size() == 2:
+				for p: Vector3 in [l[0], l[-1]]:
+					all[p.snappedf(1e-4)] = p
+		b["corners"] = PackedVector3Array(all.values())
+	return b["corners"]
+
+## Nearest visible corner to the pointer. body: only this solid, or 0 for all solids.
+func _find_corner(o: Vector3, d: Vector3, body: int) -> Variant:
+	var near: Array[Dictionary] = []
+	for id: int in bodies:
+		if (body != 0 and id != body) or bodies[id]["mesh"] == null:
+			continue
+		for p in _corners(id):
+			var a := d.angle_to(p - o)
+			if a < 0.05 and not ui.section.hides(p):
+				near.append({"kind": "corner", "body": id, "p": p, "a": a})
+	near.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["a"] < y["a"])
+	for c in near:
+		var l: float = (c["p"] as Vector3).distance_to(o)
+		var hits := _all_hits(o, ((c["p"] as Vector3) - o) / l)
+		if hits.is_empty() or hits[0]["t"] > l * 0.995:
+			return c
+	return null
 
 ## Finds an edge at the outer line of a solid, where the ray goes immediately past the solid.
 func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
@@ -1071,10 +1152,10 @@ func _find_line(o: Vector3, d: Vector3) -> Variant:
 func _axis_length() -> float:
 	return 0.16 / ui.view.mm()
 
-func _find_axis(o: Vector3, d: Vector3) -> Variant:
+func _find_axis(o: Vector3, d: Vector3, names: Array = AXES.keys()) -> Variant:
 	var best := 0.04
 	var out: Variant = null
-	for a: String in AXES:
+	for a: String in names:
 		var t := clampf(U.ray_axis(o, d, Vector3.ZERO, AXES[a]), -_axis_length(), _axis_length())
 		var p: Vector3 = AXES[a] * t
 		var k := d.angle_to(p - o)
@@ -1132,7 +1213,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	var al := _axis_length()
 	for a: String in AXES:
 		var c: Color = AXIS_COL[a]
-		if w_ == "axis":
+		if w_ == "axis" or (w_ == "hinge" and data.has("plane") and PLANE_AXES[data["plane"]].has(a)):
 			var h: bool = hover != null and hover["kind"] == "axis" and hover["axis"] == a
 			r.seg3(-AXES[a] * al, AXES[a] * al, w * (4.0 if h else 2.2), U.C_ACCENT if h else c)
 		else:
@@ -1200,6 +1281,16 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
 		if s["kind"] == "edge":
 			_edge(r, s, w * 2.4, Color.WHITE if s == hover else U.C_ACCENT)
+	if w_.begins_with("corner"):
+		var l: Array = data.get("points", []).map(func(a: Array) -> Vector3: return U.v3(a))
+		if hover != null:
+			l.append(hover["p"])
+			r.dot3(hover["p"], w * 5.0, Color.WHITE)
+		for i in l.size():
+			r.dot3(l[i], w * 3.5, U.C_ACCENT)
+			r.seg3(l[i], l[(i + 1) % l.size()], w * 1.2, U.C_ACCENT)
+		if l.size() == 3:
+			r.quad3(l[0], l[1], l[2], l[0], Color(U.C_ACCENT, 0.3))
 	var m := _between()
 	if not m.is_empty() and float(m["distance"]) > 1e-6:
 		var a := U.v3(m["points"][0])

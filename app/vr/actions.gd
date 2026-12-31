@@ -59,6 +59,8 @@ const LIST := {
 	"sphere": {"label": "Sphere", "icon": [["c", 4,4,3.2], ["l", 0.8,4, 2.4,4.9, 5.6,4.9, 7.2,4]]},
 	"cone": {"label": "Cone", "icon": [["l", 4,0.8, 1.2,6], ["l", 4,0.8, 6.8,6], ["l", 1.2,6, 2.6,7.2, 5.4,7.2, 6.8,6, 5.4,5, 2.6,5, 1.2,6]]},
 	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
+	"angle_sketch": {"label": "Sketch at angle", "icon": [["l", 1,6.8, 7,6.8], ["l", 1,6.8, 6,1.6], ["a", 1,6.8,3.4, -46,0]]},
+	"points_sketch": {"label": "Sketch through points", "icon": [["l", 1,6, 3.6,1.4, 7,5, 1,6], ["d", 1,6], ["d", 3.6,1.4], ["d", 7,5]]},
 	"far_sketch": {"label": "Sketch at distance", "icon": [["l", 1,6.4, 4,5, 7,6.4, 4,7.6, 1,6.4], ["l", 1,2.2, 4,0.8, 7,2.2, 4,3.4, 1,2.2], ["l", 4,3.4, 4,5]]},
 	"fillet": {"label": "Fillet", "icon": [["l", 1,7, 1,4], ["a", 4,4,3, 180,270], ["l", 4,1, 7,1]]},
 	"chamfer": {"label": "Chamfer", "icon": [["l", 1,7, 1,3.6, 3.6,1, 7,1]]},
@@ -123,7 +125,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "chamfer", "shell"]],
 	["Combine", "join", ["join", "subtract", "common"]],
 	["Copy", "polar3d", ["mirror3d", "polar3d", "path3d", "linear3d"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], "far_sketch", "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "angle_sketch", "points_sketch"]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the scan mode are in their own file.
@@ -151,7 +153,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
-	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
+	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
 	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
 	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 

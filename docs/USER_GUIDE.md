@@ -88,7 +88,7 @@ Before the first point, move the thumbstick left or right to change between simi
 | Edges | Fillet, Chamfer, Shell |
 | Combine | Join, Subtract, Keep common |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern |
-| Data | Variables, History, Files, Sketch at distance, Edit sketch, Delete, Help. In "View": Section view, Magnifier, Fit view, True size, Real room. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
@@ -99,6 +99,8 @@ Before the first point, move the thumbstick left or right to change between simi
 - **Subtract:** the first solid stays. The app removes the second solid from it.
 - **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
 - **Sketch at distance:** select a base plane. Then type the distance.
+- **Sketch at angle:** select a base plane or a flat face. Select the line that the plane turns about. This is an axis or a straight edge. Then type the angle. You can change the angle in the history.
+- **Sketch through points:** select three corners of a solid.
 
 ## Measure
 
