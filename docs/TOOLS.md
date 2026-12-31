@@ -234,6 +234,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Set as zero | Moves the axis of a cylinder, the center of a sphere, or the center of the selection to X = 0 and Y = 0. | Scan > Set as zero | "set as zero", "zero", "set zero point" |
 | Set true size | Changes the size of the scan. Select two points and type their true distance. | Scan > Set true size | "set true size", "true size" |
 | Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Scan > Change unit | "change unit", "unit" |
+| Open area | For a file with more than 5 million points. Hold the trigger at one corner of an area, and release it at the opposite corner. The app then reads all points of this area. Select it again to go back to the full file. | Scan > Open area | "open area", "area", "load area", "show all points", "full file" |
 | Sketch on plane | Makes a sketch on the plane that "Fit plane" found. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
 | Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
 | Ground points | Selects the points that a survey marks as ground. | Select > Ground points | "ground points" |

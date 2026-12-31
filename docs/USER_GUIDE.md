@@ -358,6 +358,14 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
 
+A lidar file of a survey can have hundreds of millions of points. The app shows a maximum of 5 million points, so small details are not visible. To see all points of one area:
+
+1. Open the file. The app shows a preview and tells you how many points it uses.
+2. Push "Open area" on the hand panel.
+3. Hold the trigger at one corner of the area. Move to the opposite corner. Release the trigger. In a `.las` or `.laz` file, the height of the box has no effect.
+4. Wait until the area is visible. B stops the load, and the preview stays.
+5. To use the area in a part, push "Save scan". To go back to the full file, push "Open area" again.
+
 To align the scan with the main planes, do this before you draw:
 
 1. Select points on the bottom surface, and select "Set as bottom" on the wheel in "Scan".
