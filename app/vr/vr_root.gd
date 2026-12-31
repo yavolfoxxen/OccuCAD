@@ -21,6 +21,7 @@ const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
 const HelpPanel := preload("help_panel.gd")
+const HandLabels := preload("hand_labels.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
 const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
@@ -63,6 +64,7 @@ var help := HelpPanel.new()
 var lesson := Lesson.new()
 var room := Room.new()
 var hand_panel := HandPanel.new()
+var hand_labels := HandLabels.new()
 var cube := ViewCube.new()
 var active := 0            # Sketch that is open, or 0.
 var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.5, 0))
@@ -99,6 +101,7 @@ var _placed := false
 var _shown := 0            # Feature in the table of sizes.
 var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
+var _live := {}            # The number pad shows its value in the model before OK.
 var _last := {"part": "", "sketch": ""}   # Last tool, for "again".
 
 func setup(cad_node: Node, voice_node: Node = null) -> void:
@@ -126,6 +129,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	if not simulated:
 		if c.get_value("hand", "left", false):
 			_swap()
+		hand_labels.on = c.get_value("hand", "labels", true)
 		if first:
 			_open_help.call_deferred()
 
@@ -179,6 +183,8 @@ func _build() -> void:
 	add_child(_dot)
 	_prompt = _label(48, 0.00055)
 	_info = _label(44, 0.0004)
+	hand_labels.ui = self
+	hand_labels.setup()
 	_bar = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 0.008)
@@ -268,14 +274,72 @@ func tick(power: float, time: float = 0.02) -> void:
 		(_nodes["right" if main == right else "left"][0] as XRController3D).trigger_haptic_pulse("haptic", 0.0, power, time, 0.0)
 
 func ask(title: String, value: String, done: Callable, unit: String = "mm", cancel: Callable = Callable(), name_: bool = false) -> void:
+	if not _live.is_empty():   # A different pad replaces the preview.
+		_live_cancel()
 	keypad.variables = state.get("variables", [])
 	keypad.open(title, value, done, cancel, unit, name_)
 	_place_panel(keypad, 0.5, 0.05, -0.14)
 
+## Opens the number pad for a value that the model shows before OK. make gives the command for a value.
+## The full change is one undo step. Cancel brings the old value back.
+func ask_live(title: String, value: String, make: Callable, unit: String = "mm") -> void:
+	if keypad.visible:
+		keypad.cancel()
+	ask(title, value, func(e: String) -> void:
+		var used: bool = _live.get("used", false)
+		_live = {}
+		var ok: bool = exec(make.call(e)).get("ok", false)
+		exec({"cmd": "group.end"}, true)
+		if used and not ok:
+			exec({"cmd": "undo"}, true), unit, _live_cancel)
+	exec({"cmd": "group.begin", "name": title}, true)
+	_live = {"make": make, "sent": value, "seen": value, "t": 0.0, "used": false, "count": unit == "" and not title.begins_with("Value")}
+
+func _live_cancel() -> void:
+	var used: bool = _live.get("used", false)
+	_live = {}
+	exec({"cmd": "group.end"}, true)
+	if used:
+		exec({"cmd": "undo"}, true)
+
+## The thumbstick changes the value in steps. When the value stops, the model shows it.
+func _live_update(dt: float, steps: bool) -> void:
+	if _live.is_empty():
+		return
+	if not keypad.visible:
+		_live_cancel()
+		return
+	var text: String = keypad.text.strip_edges()
+	if steps and main.step.y != 0 and text.is_valid_float():
+		var v := float(text)
+		var s := 1.0 if _live["count"] else maxf(0.01, pow(10.0, floorf(log(maxf(absf(v), 0.011)) / log(10.0) + 1e-9) - 1.0))
+		keypad.enter(U.num(v + main.step.y * s), true)
+		tick(0.2)
+		text = keypad.text
+	if text != _live["seen"]:
+		_live["seen"] = text
+		_live["t"] = 0.0
+		return
+	_live["t"] += dt
+	if _live["t"] < 0.3 or text == _live["sent"] or text == "" or not _check(text, false).get("ok", false):
+		return
+	_live["sent"] = text
+	var c: Dictionary = _live["make"].call(text)
+	c["live"] = true
+	if exec(c, true).get("ok", false):
+		_live["used"] = true
+
 ## The user makes a variable while the number pad is open. Then the same pad opens again.
 func _variable_for_pad(name_: String) -> void:
 	var pad := keypad.keep()
+	var live := _live
+	if not live.is_empty():   # The new variable is a separate undo step. The preview starts again after it.
+		_live_cancel()
 	var again := func() -> void:
+		if not live.is_empty():
+			exec({"cmd": "group.begin", "name": pad["title"]}, true)
+			_live = live
+			_live.merge({"sent": "", "seen": "", "used": false}, true)
 		keypad.variables = state.get("variables", [])
 		keypad.open_again(pad)
 	if name_ != "":
@@ -370,17 +434,20 @@ func action(id: String) -> void:
 				var id_ := active
 				if exec({"cmd": "sketch.close"}).get("ok", false):
 					part.select_sketch(id_)
+					var open: String = part.sketches[id_].open_text() if part.sketches.has(id_) else ""
+					if open != "":
+						toast(open, true)
 		_ when ViewCube.SIDES.has(id):
 			if active != 0:
 				toast("This view operates in the part only. Complete the sketch first.", true)
 			else:
 				show_side(ViewCube.SIDES[id])
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset"]):
-				if not id in ["select", "select_all", "delete"]:
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends"]):
+				if not id in ["select", "select_all", "delete", "connect_ends"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature"]):
 				if PartEditor.STEPS.has(id):
 					_last["part"] = id
 				part.action(id)
@@ -527,6 +594,7 @@ func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
 func _open_help() -> void:
 	help.left_handed = main == left
 	help.in_lesson = lesson.on
+	help.labels = hand_labels.on
 	help.go("controls")
 	_place_panel(help, 0.6, 0.0, -0.08)
 	_save_settings()
@@ -551,6 +619,11 @@ func _on_help(id: String) -> void:
 		"swap":
 			_swap()
 			help.show_page()
+		"labels":
+			hand_labels.on = not hand_labels.on
+			help.labels = hand_labels.on
+			_save_settings()
+			help.show_page()
 		_:
 			if id.begins_with("file:"):
 				help.go(id.substr(5))
@@ -566,6 +639,7 @@ func _save_settings() -> void:
 		return
 	var c := ConfigFile.new()
 	c.set_value("hand", "left", main == left)
+	c.set_value("hand", "labels", hand_labels.on)
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
@@ -915,14 +989,14 @@ func _on_table(id: String) -> void:
 		"value":
 			for v: Dictionary in state.get("variables", []):
 				if v["name"] == a:
-					ask("Value of %s" % a, str(v["expr"]), func(e: String) -> void: exec({"cmd": "var.set", "name": a, "expr": e}))
+					ask_live("Value of %s" % a, str(v["expr"]), func(e: String) -> Dictionary: return {"cmd": "var.set", "name": a, "expr": e}, "")
 		"drop":
 			exec({"cmd": "var.delete", "name": a})
 		"fname":
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": id_, a: e}), "\u00b0" if a == "angle" else "" if a == "count" else "mm")
+			ask_live(SIZES[a], str(_feature(id_).get(a, "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, "\u00b0" if a == "angle" else "" if a == "count" else "mm")
 		"op":   # Each push gives the next operation.
 			var ops := PartEditor.OPS
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
@@ -1164,8 +1238,9 @@ func frame(dt: float) -> void:
 			tick(0.5)
 	if over == help and main.step.y != 0:
 		help.go("previous" if main.step.y > 0 else "next")
-	if over == table and main.step.y != 0:
+	if over == table and main.step.y != 0 and _live.is_empty():
 		table.scroll(-main.step.y)
+	_live_update(dt, over != help)
 	# The number pad stops the drawing tools until the user accepts or cancels it.
 	var free: bool = over == null and not _capture and not wheel.visible and not keypad.blocks() and not two and (main.valid or simulated)
 	if active != 0 and sketch.tool != "select":
@@ -1183,6 +1258,7 @@ func frame(dt: float) -> void:
 		_capture = false
 	_draw_pointer(o, d, over, hit_at)
 	_show_prompt(dt)
+	hand_labels.update()
 
 func _wheel(dt: float) -> void:
 	var p := main.grip.origin
@@ -1302,6 +1378,9 @@ func _show_prompt(dt: float) -> void:
 		t = "%s: %s" % [row.get("name", ""), row["error"]]
 		bad = true
 	elif fact != "":
+		var made: int = part.selected_feature()
+		if made != 0:
+			fact = "%s. %s" % [_feature(made).get("name", ""), fact]
 		t = fact if _toast_t <= 0.0 else t
 	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "magnifier": magnifier.on,
 		"no_undo": not state.get("can_undo", false), "no_redo": not state.get("can_redo", false)}

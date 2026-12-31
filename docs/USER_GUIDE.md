@@ -31,6 +31,8 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 
 The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
 
+To see the function of each button at this time, look at a controller. The texts are at its side. To hide them, push the menu button, then "Hide the button labels".
+
 ## Your first part
 
 The app can guide you through this procedure. Push the menu button, then push "Lesson: make your first part". A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
@@ -142,6 +144,16 @@ Push "Magnifier" on the hand panel. A round field around the pointer shows the a
 The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
 
 To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
+
+You can also change all other features from the model:
+
+1. Stop the tool with B.
+2. Select a face or an edge. The hand panel shows the name of the feature that made it.
+3. Push "Edit sizes", "Edit sketch", "Hide feature" or "Delete" on the hand panel.
+
+To select an item that is behind other items, point to it and move the thumbstick left or right. The text shows the position, for example "2 of 5". Pull the trigger to select the item. If you move the pointer away, the nearest item comes back. This also operates in tools that ask for faces, edges or solids.
+
+When you type a new size or the value of a variable, the model shows the result before you push OK. Move the thumbstick up or down to change the value in steps. If you cancel, the old value comes back.
 
 ## Size after a shape
 
@@ -271,6 +283,8 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 | Problem | What to do |
 |---|---|
 | "Pad" and "Pocket" are not on the hand panel after you select a sketch | The shape is not closed, or lines cross. Select "Edit sketch" and connect the ends. |
+| A message tells that a sketch has open ends | Select "Edit sketch". A red ring shows each open end. If two ends are almost at the same position, select "Connect ends" on the hand panel. Only the path of a sweep can be open. |
+| A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |

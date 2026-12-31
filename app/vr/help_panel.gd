@@ -4,6 +4,7 @@ extends "panel.gd"
 
 var left_handed := false
 var in_lesson := false
+var labels := true
 
 const CONTROLS := [
 	["Trigger", "Set a point. Select. Push a key."],
@@ -11,6 +12,7 @@ const CONTROLS := [
 	["", "Thumbstick up or down: point, tangent, line, grid."],
 	["", "In a pad or a pocket: stop at a flat face."],
 	["A, in the part", "Continue, or start the last tool again."],
+	["Thumbstick, in the part", "Left or right: select items behind other items."],
 	["B, push", "Go back one step."],
 	["B, hold", "Open the wheel. Move the hand. Release B."],
 	["Thumbstick, push in", "Type the size. Complete a spline. Repeat the last sketch tool."],
@@ -77,8 +79,9 @@ func show_page() -> void:
 				items.append({"rect": Rect2(330, y, 550, 38), "text": r[1], "size": 24, "align": 0})
 				y += 40
 			items.append({"id": "swap", "rect": Rect2(20, y + 10, 420, 56), "text": "Draw with the right hand" if left_handed else "Draw with the left hand", "bg": U.C_KEY})
-			items.append({"id": "lesson", "rect": Rect2(460, y + 10, 420, 56), "text": "Stop the lesson" if in_lesson else "Lesson: make your first part", "bg": Color("4a3340") if in_lesson else Color("20734a")})
-			y += 76
+			items.append({"id": "lesson", "rect": Rect2(20, y + 76, 860, 56), "text": "Stop the lesson" if in_lesson else "Lesson: make your first part", "bg": Color("4a3340") if in_lesson else Color("20734a")})
+			items.append({"id": "labels", "rect": Rect2(460, y + 10, 420, 56), "text": "Hide the button labels" if labels else "Show the button labels", "bg": U.C_KEY})
+			y += 142
 		"voice":
 			for r: Array in VOICE:
 				items.append({"rect": Rect2(20, y, 210, 40), "text": r[0], "size": 24, "col": U.C_ACCENT, "align": 0})
