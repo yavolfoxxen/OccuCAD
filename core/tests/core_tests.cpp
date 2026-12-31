@@ -1140,6 +1140,9 @@ static void drawings() {
     file("0\nBLOCK\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nENDBLK\n", ring + "0\nINSERT\n2\nNothing\n0\n3DFACE\n10\n0\n0\nTEXT\n1\nA\n0\nCIRCLE\n10\n0\n20\n0\n40\n1\n210\n1\n220\n0\n230\n0\n");
     { Session y; json r = ok(y, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}}); CHECK(r["skipped"] == 3); NEAR(area(y), PI / 4, 1e-6); }
     file("0\nBLOCK\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nENDBLK\n", ring + "0\nINSERT\n2\nLoop\n"); { Session y; CHECK(y.exec({{"cmd", "import"}, {"path", "/tmp/d.dxf"}}).contains("ok")); }   // It must end.
+    const std::string frame = "0\nCIRCLE\n67\n1\n10\n1\n20\n1\n40\n5\n";   // The frame of a print layout is not part of the model.
+    file("", frame + ring); { Session y; ok(y, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}}); NEAR(area(y), PI / 4, 1e-6); }
+    file("", frame); { Session y; ok(y, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}}); NEAR(area(y), PI * 25, 1e-5); }
     err(z, {{"cmd", "export"}, {"path", "/tmp/d.dxf"}}); std::remove("/tmp/d.dxf");
 }
 // The sketch tools must keep the shape and the sizes (issues 110 to 114).

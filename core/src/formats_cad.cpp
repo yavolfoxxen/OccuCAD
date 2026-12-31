@@ -319,7 +319,8 @@ Drawing readDxf(const std::string& path, Sketch& s) {
         if (code < 1000 && x.e.size() < 100000) x.e.push_back({code, b});
     }
     if (!any) fail("The file is damaged");
-    for (auto& e : drawing) d.add(e, {{unit, 0}, {0, unit}, {0, 0}}, 0);
+    // Code 67: the curve is on the paper of a print layout, for example the frame. Use the paper only if the model has no curves.
+    for (int paper : {0, 1}) if (d.out.ids.empty()) for (auto& e : drawing) if (((int)e.n(67) == 1) == (paper == 1)) d.add(e, {{unit, 0}, {0, unit}, {0, 0}}, 0);
     const std::vector<int>& ids = d.out.ids;
     if (ids.empty()) fail("The drawing has no lines that the app can use");
     for (int id : ids) { auto* g = s.geo(id); for (double v : g->v) if (!std::isfinite(v) || std::fabs(v) > 1e6) fail("The file is damaged"); for (V2 p : g->pts) if (!(std::fabs(p.x) < 1e6 && std::fabs(p.y) < 1e6)) fail("The file is damaged"); }
