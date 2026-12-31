@@ -589,6 +589,15 @@ static void pulls() {   // Pull a face. The correct size changes, and the face m
         for (auto [i, e] : {std::pair{low, "10"}, std::pair{side, "20"}}) ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", i}, {"pos", 0}}}, {"expr", e}});
         int b = ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"axis", -2}})["feature"]; NEAR(vol(s), 2000 * PI, 1e-2); all(s, b, 2);
     }
+    // A closed spline that goes back on itself has no area. OpenCASCADE stopped the app for some of them (#138).
+    for (json p : {json{{5, -20}, {-35, -10}, {-34.999996, -10}, {-35, -10}, {5, -20}}, json{{5, -20}, {-35, -10}, {-34.99, -10}, {-35, -10}, {5, -20}}}) {
+        Session s; ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", p}});
+        CHECK(s.state()["sketches"]["1"]["closed"] == false); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", 1}, {"length", "5"}}); CHECK(!s.wait()->errors.empty());
+    }
+    for (double e : {1e-7, 4e-6, 1e-4, 1e-2}) {   // The same, but the points come from a file and not from addSpline.
+        Sketch s; s.addSpline({{0, 0}, {1, 1}}); s.geos.back().pts = {{5, -20}, {-35, -10}, {-35 + e, -10}, {-35, -10}, {5, -20}};
+        bool refused = false; try { sketchFace(s, basePlane("XY")); } catch (const KernelError&) { refused = true; } CHECK(refused);
+    }
     {   // A cut that goes down from the top face gets deeper with the height (#124).
         Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "20"}})["feature"];
         for (auto [c, one] : {std::pair{json{{"type", "box"}, {"x", "4"}, {"y", "6"}, {"z", "5"}}, 24.0}, std::pair{json{{"type", "cylinder"}, {"radius", "2"}, {"height", "5"}}, 4 * PI}, std::pair{json{{"type", "cone"}, {"radius", "3"}, {"radius2", "0"}, {"height", "5"}}, 3 * PI}}) {

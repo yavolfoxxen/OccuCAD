@@ -225,6 +225,22 @@ bool nearBorder(Loop& a, Loop& b, const gp_Ax3& ax) {
     }
     return false;
 }
+// Two times the area in a closed line, divided by its length. If this is almost 0, the line goes back on itself or makes a figure 8.
+// For such a line, BRepTopAdaptor_FClass2d can read outside its list of points and stop the app. Thus this test must be before BRepBuilderAPI_MakeFace.
+double thickness(const TopoDS_Wire& w, const gp_Ax3& ax) {
+    static const double X[] = {-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526}, W[] = {0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538};
+    double area = 0, length = 0; gp_XYZ o; bool first = true;
+    for (TopExp_Explorer e(w, TopAbs_EDGE); e.More(); e.Next()) {
+        BRepAdaptor_Curve c(TopoDS::Edge(e.Current())); const int n = c.NbIntervals(GeomAbs_C2), cut = c.GetType() == GeomAbs_Line ? 1 : 4; TColStd_Array1OfReal t(1, n + 1); c.Intervals(t, GeomAbs_C2);
+        if (first) { o = c.Value(t(1)).XYZ(); first = false; }
+        const double k = e.Current().Orientation() == TopAbs_REVERSED ? -1 : 1;
+        for (int i = 1; i <= n; ++i) for (int j = 0; j < cut; ++j) {
+            const double h = (t(i + 1) - t(i)) / cut / 2, m = t(i) + h * (2 * j + 1);
+            for (int g = 0; g < 4; ++g) { gp_Pnt p; gp_Vec d; c.D1(m + h * X[g], p, d); area += k * h * W[g] * ((p.XYZ() - o) ^ d.XYZ()).Dot(ax.Direction().XYZ()); length += h * W[g] * d.Magnitude(); }
+        }
+    }
+    return length > 0 ? std::fabs(area) / length : 0;
+}
 TopoDS_Shape flat(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {   // A boolean operation for two flat shapes
     BRepAlgoAPI_Fuse f; BRepAlgoAPI_Common c; BRepAlgoAPI_Cut d; BRepAlgoAPI_BooleanOperation* o = op == '&' ? (BRepAlgoAPI_BooleanOperation*)&c : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&d : &f;
     TopTools_ListOfShape x, y; x.Append(a); y.Append(b); o->SetArguments(x); o->SetTools(y); o->SetNonDestructive(true); o->SetFuzzyValue(1e-6); o->Build();
@@ -242,6 +258,7 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
             TopoDS_Wire w = TopoDS::Wire(wires->Value(i));
             TopoDS_Vertex a, b; TopExp::Vertices(w, a, b);
             if (a.IsNull() || !a.IsSame(b)) { ++open; continue; }
+            if (thickness(w, ax) < 1e-5) fail("The sketch curves cross each other or have no area between them");
             BRepBuilderAPI_MakeFace m(plane, w, true);
             if (!m.IsDone()) { ++open; continue; }
             loops.push_back({w, m.Face()});
