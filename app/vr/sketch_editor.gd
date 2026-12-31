@@ -59,6 +59,7 @@ const HOW := {
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger.",
+	"fit_scan": "Point to the points of the scan. Thumbstick left or right: line, circle or arc.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
 }
 
@@ -73,6 +74,7 @@ var hits: Array[Dictionary] = []
 var hover: Variant = null
 var sides := 6
 var auto_snap := true
+var solid_snap := true          # The snap also finds the edges, corners and hole centers of the solid.
 var group := "All"
 
 const SPOKEN_SIZE := ["line", "circle", "rect", "rect_center", "slot"]   # These shapes can use a spoken size.
@@ -94,6 +96,8 @@ var _press: Variant = null
 var _pressed := false       # The trigger pull started in the sketch, not on a wheel or a panel.
 var _press_at := Vector2.ZERO
 var _drag := false
+var _drag_refs: Array[Dictionary] = []   # Curves and points that move together. Empty: only the point or the size below the pointer changes.
+var _grab := Vector2.ZERO        # From the pointer to the first point of the pulled curve
 var _box: Variant = null        # Second corner of the box that selects many elements.
 var _clock := 0.0
 var _pull_t := -1.0             # Time and element of the last selection. A fast second pull selects the chain.
@@ -102,9 +106,14 @@ var _dim: Array = []            # Two points that wait for the direction of thei
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
 var _edge: Variant = null       # Edge or corner of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
+var _arc := false               # The next part of the chain of lines is a tangent arc.
 var _last_key := ""
 var _last_ids: Array = []
 var _last_tool := ""
+var _shape := "line"             # The tool "Fit to scan" finds this shape: line, circle or arc.
+var _found := {}                # The shape in the points of the scan below the pointer. See find_shape() in scan_editor.gd.
+var _found_at := Vector2.INF
+var _found_t := 0.0
 var _text := {}                 # Words and shape for the tool "Text". See letters.gd.
 
 func begin(sketch_id: int) -> void:
@@ -122,6 +131,9 @@ func set_tool(t: String) -> void:
 	tool = t
 	placed.clear()
 	_first = null
+	_found = {}
+	_found_at = Vector2.INF
+	_arc = false
 	_dirty = true
 	drop()
 
@@ -238,7 +250,10 @@ func _focus() -> Vector2:
 func _radius() -> float:
 	return _w * 9.0
 
+## The last point, for the directions and tangents of a straight line. A tangent arc does not use them.
 func anchor() -> Variant:
+	if _arc:
+		return null
 	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot", "text"] and not (tool == "slot" and placed.size() > 1) else null
 
 func _snap(p: Vector2, main: Variant, step: float) -> void:
@@ -248,7 +263,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or _drag or tool in ["trim", "project"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "project", "fit_scan"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -315,21 +330,26 @@ func _same(k: Dictionary) -> int:
 func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	var r := _radius() * (3.0 if wide else 1.0)
 	var a: Variant = anchor()
-	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step}
+	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step, "solid": solid_snap}
 	if a != null:
 		cmd["anchor"] = U.arr(a)
+	if _pulls_point():
+		cmd["exclude"] = _point_ref(_press)   # The point must not connect to itself.
 	var exact: Array[Dictionary] = []
 	var curve: Array[Dictionary] = []
 	var grid: Array[Dictionary] = []
 	for h: Dictionary in ui.cad.exec(cmd).get("hits", []):
 		var k := int(h["kind"])
 		var q := U.v2(h["point"])
-		if a != null and q.distance_to(a) < 1e-6:
+		if (a != null and q.distance_to(a) < 1e-6) or (_arc and q.distance_to(placed[-1]["p"]) < 1e-6):
 			continue
 		var ref: Variant = h.get("ref")
-		if ref is Dictionary and int(ref.get("geo", 0)) == 0:
+		if ref is Dictionary and int(ref.get("geo", 0)) == 0 and not ref.has("body"):
 			ref = null
-		(grid if k == GRID else curve if k == ON else exact).append({"p": q, "ref": ref, "kind": k})
+		var hit := {"p": q, "ref": ref, "kind": k}
+		if h.has("line"):   # An edge of the solid. The sketch gets a copy if the user sets a point here.
+			hit["line"] = h["line"]
+		(grid if k == GRID else curve if k == ON else exact).append(hit)
 	var s: Variant = ui.scan.snap(p, r)
 	if s != null and (a == null or (s as Vector2).distance_to(a) > 1e-6):
 		grid.push_front({"p": s, "ref": null, "kind": SCAN})
@@ -473,6 +493,8 @@ func suggestions() -> Array[String]:
 	if selection.is_empty():
 		if tool == "select" and not view.gaps().is_empty():
 			out.append("connect_ends")
+		if tool == "select" and ui.scan.below():
+			out.append("fit_scan")
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -495,6 +517,8 @@ func can(t: String) -> bool:
 		return not ui.part.bodies.is_empty()
 	if t in ["construction", "polar2d", "mirror2d", "offset"]:
 		return not _geos().is_empty()
+	if t == "fit_scan":
+		return ui.scan.below()
 	if t == "edit_text":
 		return _text_selected() != 0
 	if t == "delete":
@@ -815,7 +839,8 @@ func _line(r: Dictionary) -> PackedVector2Array:
 		return PackedVector2Array([Vector2.ZERO, Vector2.RIGHT if int(r["geo"]) == -1 else Vector2.DOWN])
 	return view.lines[int(r["geo"])]
 
-func _ask_dimension(r: Array, optional: bool = false) -> void:
+## start is the value in the number pad. Without it, the pad shows the present size.
+func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0) -> void:
 	var cmd := {"cmd": "sketch.constrain", "type": "distance", "a": r[0]}
 	var value := 0.0
 	var title := "Distance"
@@ -856,6 +881,8 @@ func _ask_dimension(r: Array, optional: bool = false) -> void:
 	var done := func(e: String) -> void:
 		cmd["expr"] = SketchView.INNER + e + ")" if inner else e
 		ui.exec(cmd)
+	if start > 0.0:
+		value = start
 	if optional:
 		ui.offer(title, U.expr(value), done, unit)
 	else:
@@ -952,7 +979,11 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			if tool == "polygon" and main.step.y != 0:
 				sides = clampi(sides + main.step.y, 3, 24)
 				ui.tick(0.3)
-			if main.step.x != 0 and placed.is_empty():
+			if main.step.x != 0 and tool == "line" and _first != null and not placed.is_empty():
+				_arc = not _arc   # In a chain of lines: the next part is a tangent arc, or a line again.
+				ui.tick(0.3)
+				ui.toast("Tangent arc" if _arc else "Line")
+			elif main.step.x != 0 and placed.is_empty():
 				for v: Array in VARIANTS:
 					if v.has(tool):
 						set_tool(v[posmod(v.find(tool) + main.step.x, v.size())])
@@ -973,12 +1004,19 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		if main.trigger_held and _pressed and _press == null and (_box != null or p.distance_to(_press_at) > _radius() * 2.0):
 			_box = p
 		if main.trigger_held and _press != null and _press.has("geo") and int(_press["geo"]) > 0:
-			var movable: bool = int(_press["pos"]) > 0 or view.types.get(_press["geo"]) == "circle" or view.types.get(_press["geo"]) == "point"
-			if not _drag and movable and p.distance_to(_press_at) > _radius() * 0.8:
+			if not _drag and p.distance_to(_press_at) > _radius() * 0.8:
 				_drag = true
+				_drag_refs = _pulled_together()
+				_grab = (view.point_of(_point_ref(_press)) as Vector2) - _press_at
 				ui.exec({"cmd": "group.begin", "name": "Move"}, true)
-			if _drag:
-				ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": 1 if view.types.get(_press["geo"]) == "point" else _press["pos"], "to": U.arr(_on_axis(p, _press_at)), "live": true}, true)
+			if _drag and _drag_refs.is_empty():
+				var c := {"cmd": "sketch.drag", "to": U.arr(_on_axis(cursor["p"] if _pulls_point() else p, _press_at)), "live": true}
+				c.merge(_point_ref(_press) if _pulls_point() else _press)
+				ui.exec(c, true)
+			elif _drag:   # Measure from the present position. Thus the curves come back to the hand after a constraint stopped them.
+				var d: Vector2 = _on_axis(p, _press_at) + _grab - (view.point_of(_point_ref(_press)) as Vector2)
+				if d.length() > 1e-6:
+					ui.exec({"cmd": "sketch.drag", "refs": _drag_refs, "delta": U.arr(d), "live": true}, true)
 		if main.trigger_up:
 			_end_press()
 		return
@@ -989,6 +1027,9 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			ui.tick(0.3)
 		if main.trigger_down or main.click_down:
 			_ask_distance(_dim_kind(p), _dim)
+		return
+	if tool == "fit_scan":
+		_fit_scan(main, p)
 		return
 	if not main.trigger_down:
 		return
@@ -1034,8 +1075,81 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		elif tool != "dimension" or selection.size() == 2:   # One line can also start a pair.
 			_apply(tool, o)
 
+## Shows the shape in the points of the scan below the pointer. The trigger adds it to the sketch.
+func _fit_scan(main: Variant, p: Vector2) -> void:
+	if main.step.x != 0:
+		var l := ["line", "circle", "arc"]
+		_shape = l[posmod(l.find(_shape) + main.step.x, 3)]
+		_found_at = Vector2.INF
+		_found_t = 0.0
+		ui.toast(_shape.capitalize())
+		ui.tick(0.3)
+	# This calculation needs some milliseconds. Do it only after a movement, and not in each frame.
+	if main.trigger_down or (_clock > _found_t and p.distance_to(_found_at) > _w * 2.0):
+		_found_t = _clock + 0.1
+		_found_at = p
+		_found = ui.scan.find_shape(p, _shape, _radius() * 2.0)
+	if not main.trigger_down:
+		return
+	if _found.is_empty():
+		ui.toast("There is no %s here. Point to the points of the scan." % _shape if ui.scan.below() else "There are no points of a scan near this sketch.", true)
+		return
+	var f := _found
+	var cmd := {"cmd": "sketch.add", "kind": {"line": "line", "circle": "circle", "arc": "arc_center"}[_shape]}
+	var at: Array = [f["a"], f["b"]]
+	if _shape == "circle":
+		at = [f["center"], (f["center"] as Vector2) + Vector2(f["radius"], 0)]
+	elif _shape == "arc":
+		at.push_front(f["center"])
+	cmd["points"] = at.map(func(q: Vector2) -> Array: return U.arr(q))
+	ui.exec({"cmd": "group.begin", "name": Actions.label(tool)}, true)
+	var r: Dictionary = ui.exec(cmd)
+	var ids: Array = r.get("ids", [])
+	if not ids.is_empty() and f.has("level"):
+		ui.sync()
+		if not _has_constraint(f["level"], int(ids[0])):
+			ui.exec({"cmd": "sketch.constrain", "type": f["level"], "a": {"geo": int(ids[0]), "pos": 0}}, true)
+	ui.exec({"cmd": "group.end"}, true)
+	if ids.is_empty():
+		return
+	ui.tick(0.5)
+	_last_ids = ids
+	_last_tool = tool
+	_found = {}
+	ui.sync()
+	# The ends of a line or an arc are less accurate than its position.
+	var g := {"geo": int(ids[0]), "pos": 0}
+	var v: float = _length(g) if _shape == "line" else f["radius"] * (2.0 if _shape == "circle" else 1.0)
+	var error: float = maxf(2.0 * f["rms"], v * 0.003) + (float(ui.scan.state.get("spacing", 0.0)) if _shape == "line" else 0.0)
+	_ask_dimension([g], true, ui.scan.usual(v, error))
+
+## The point of an element that follows the hand. For a curve it is the start, or the center of a circle.
+func _point_ref(ref: Dictionary) -> Dictionary:
+	var pos := int(ref["pos"])
+	return {"geo": int(ref["geo"]), "pos": pos if pos > 0 else 3 if view.types.get(int(ref["geo"])) == "circle" else 1}
+
+## Gives true while the user pulls one point. Then it can connect to a different point or curve.
+func _pulls_point() -> bool:
+	return _drag and _drag_refs.is_empty() and _press != null and (int(_press["pos"]) > 0 or view.types.get(int(_press["geo"])) == "point")
+
+## The elements that move together: the full selection if the pulled element is a part of it, or one line, spline or ellipse.
+## The list is empty for one point, and for the edge of a circle or an arc, which changes the radius.
+func _pulled_together() -> Array[Dictionary]:
+	var g := int(_press["geo"])
+	if selection.size() > 1 and selection.any(func(s: Dictionary) -> bool: return int(s.get("geo", 0)) == g and int(s["pos"]) in [0, int(_press["pos"])]):
+		return selection.filter(func(s: Dictionary) -> bool: return int(s.get("geo", 0)) > 0)
+	if int(_press["pos"]) == 0 and view.types.get(g) in ["line", "spline", "ellipse"]:
+		return [{"geo": g, "pos": 0}]
+	return []
+
 func _end_press() -> void:
 	if _drag:
+		var to := _on_axis(cursor["p"], _press_at)
+		if _pulls_point() and cursor["ref"] != null and to.distance_to(cursor["p"]) < 1e-6:
+			var c := {"cmd": "sketch.drag", "to": U.arr(to), "ref": cursor["ref"]}
+			c.merge(_point_ref(_press))
+			if ui.exec(c, true).get("ok", false):
+				ui.tick(0.5)
 		ui.exec({"cmd": "group.end"}, true)
 	elif tool == "select" and _pressed:
 		if _box != null:
@@ -1071,6 +1185,15 @@ func next() -> void:
 	var a: Vector2 = placed[-1]["p"]
 	var c: Vector2 = cursor["p"]
 	var d := (c - a).normalized() if c.distance_to(a) > 1e-6 else Vector2.RIGHT
+	if tool == "line" and _arc:
+		var t := _tip_direction()
+		var side := absf(t.cross(d))
+		if side < 1e-3:
+			ui.toast("Move the pointer to the side of the last line first.", true)
+			return
+		# The chord of the arc is 2 * radius * sine of its angle to the tangent.
+		ui.ask("Radius", U.expr(a.distance_to(c) / (2.0 * side)), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * 2.0 * side, [["radius", 0]]))
+		return
 	match tool:
 		"line":
 			ui.ask("Length of the line", U.expr(a.distance_to(c)), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v, [["distance", 0]]))
@@ -1205,6 +1328,9 @@ func _commit() -> void:
 		return
 	var pts := placed.duplicate()
 	var cmd := {"cmd": "sketch.add", "kind": tool}
+	var arc := tool == "line" and _arc and _first != null and placed.size() == 2
+	if arc:
+		cmd["kind"] = "arc_tangent"
 	if tool == "arc3":   # The user sets the end before the point on the arc.
 		pts = [placed[0], placed[2], placed[1]]
 	elif tool == "slot":
@@ -1222,15 +1348,15 @@ func _commit() -> void:
 	cmd["points"] = pts.map(func(q: Dictionary) -> Array: return U.arr(q["p"]))
 	cmd["refs"] = pts.map(func(q: Dictionary) -> Variant: return q["ref"])
 	var end: Dictionary = placed[-1]
-	if tool == "line" and end.has("guide"):
+	if tool == "line" and not arc and end.has("guide"):
 		cmd["guide"] = end["guide"]
 	ui.exec({"cmd": "group.begin", "name": Actions.label(tool)}, true)
 	var r: Dictionary = ui.exec(cmd)
 	var ok: bool = r.get("ok", false)
 	if ok:
 		_last_ids = r.get("ids", [])
-		_last_tool = tool
-		if tool in ["line", "text"] and end["kind"] in [HORIZONTAL, VERTICAL] and not _last_ids.is_empty():
+		_last_tool = "arc3" if arc else tool
+		if tool in ["line", "text"] and not arc and end["kind"] in [HORIZONTAL, VERTICAL] and not _last_ids.is_empty():
 			var t := "horizontal" if end["kind"] == HORIZONTAL else "vertical"
 			ui.sync()
 			if not _has_constraint(t, int(_last_ids[0])):   # The core can add it too.
@@ -1240,6 +1366,14 @@ func _commit() -> void:
 		placed.pop_back()
 		return
 	var chain := tool == "line" and not _last_ids.is_empty()
+	var tip_pos := 2
+	if arc and chain:   # A clockwise arc has its end at the start point of the arc.
+		ui.sync()
+		var ps: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": 1})
+		var pe: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": 2})
+		if ps != null and pe != null and (ps as Vector2).distance_to(end["p"]) < (pe as Vector2).distance_to(end["p"]):
+			tip_pos = 1
+	_arc = false   # After the arc, the chain continues with a line.
 	if chain and _first == null:
 		_first = {"geo": int(_last_ids[0]), "pos": 1}
 	placed.clear()
@@ -1247,13 +1381,13 @@ func _commit() -> void:
 		# The chain stops when it comes back to its start.
 		var e: Variant = end["ref"]
 		var start: Variant = view.point_of(_first)
-		var tip_at: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": 2})
+		var tip_at: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": tip_pos})
 		if (e != null and int(e["geo"]) == _first["geo"] and int(e["pos"]) == _first["pos"]) \
 				or (start != null and tip_at != null and (start as Vector2).distance_to(tip_at) < 1e-5):
 			_first = null
 			ui.toast("The shape is closed.")
 		else:
-			var tip := {"geo": int(_last_ids[0]), "pos": 2, "kind": 1}
+			var tip := {"geo": int(_last_ids[0]), "pos": tip_pos, "kind": 1}
 			var q: Variant = view.point_of(tip)
 			placed.append({"p": q if q != null else end["p"], "ref": tip, "kind": 1})
 	_dirty = true
@@ -1275,6 +1409,7 @@ func back() -> bool:
 		if chain:
 			placed.clear()
 			_first = null
+			_arc = false
 		_dirty = true
 		return true
 	if tool != "select":
@@ -1290,16 +1425,51 @@ func back() -> bool:
 func prompt() -> String:
 	if DRAW.has(tool):
 		var d: Array = DRAW[tool]
+		if tool == "line" and _first != null and not placed.is_empty():
+			if _arc:
+				return "Tangent arc: Set the end of the arc. Thumbstick left or right: line again."
+			return "Line: Set the end of the line. Thumbstick left or right: tangent arc."
 		return "%s: %s" % [Actions.label(tool), d[mini(placed.size(), d.size() - 1)]]
 	if not _dim.is_empty():
 		return "Dimension: move above, below or to the side of the points. Pull the trigger."
 	if tool == "select":
 		if not selection.is_empty():
 			return "%d selected. The hand panel shows the commands that fit." % selection.size()
-		return "Select an element, or pull a point to move it. Hold B for the tools."
+		return "Select an element, or pull it to move it. Hold B for the tools."
 	return "%s: %s" % [Actions.label(tool), HOW.get(tool, "")]
 
 # --- Preview ---
+
+## The direction in which the last part of the chain leaves its end. The length is 1, or 0 if there is no last part.
+func _tip_direction() -> Vector2:
+	var tip: Variant = placed[0]["ref"] if not placed.is_empty() else null
+	if tip == null or not view.lines.has(int(tip["geo"])):
+		return Vector2.ZERO
+	var g := int(tip["geo"])
+	var end := int(tip["pos"]) == 2
+	if view.types[g] == "arc":   # The line on the display has short straight parts, so it is not accurate.
+		var r: Vector2 = view.point_of(tip) - view.point_of({"geo": g, "pos": 3})
+		return (r.orthogonal() * (-1.0 if end else 1.0)).normalized()
+	var l: PackedVector2Array = view.lines[g]
+	return ((l[-1] - l[-2]) if end else (l[0] - l[1])).normalized()
+
+## The arc from "a", the end of the last part of the chain, to "b" that is tangent there. Empty if there is no such arc.
+func _tangent_arc(a: Vector2, b: Vector2) -> Dictionary:
+	var t := _tip_direction()
+	var d := b - a
+	var side := t.cross(d)
+	if t.length() < 1e-9 or d.length() < 1e-9 or absf(side) < 1e-6 * d.length() * t.length():
+		return {}
+	var n := -t.orthogonal()   # To the left
+	if side < 0.0:
+		n = -n
+	var rr := d.length_squared() / (2.0 * absf(side) / t.length())
+	var o := a + n * rr
+	var a0 := (a - o).angle()
+	var sweep := fposmod((b - o).angle() - a0, TAU)
+	if Vector2.from_angle(a0).orthogonal().dot(t) > 0.0:   # The arc goes clockwise.
+		sweep -= TAU
+	return {"c": o, "r": rr, "a0": a0, "sweep": sweep}
 
 func _draw_overlay(at: Variant) -> void:
 	var r := U.Ribbons.new()
@@ -1315,8 +1485,13 @@ func _draw_overlay(at: Variant) -> void:
 			var b: Vector2 = pts[1] if pts.size() > 1 else c
 			match tool:
 				"line":
-					r.seg(a, c, _w, g)
-					info = "%s   %s\u00b0" % [U.length(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
+					var k := _tangent_arc(a, c) if _arc else {}
+					if k.is_empty():
+						r.seg(a, c, _w, g)
+						info = "%s   %s\u00b0" % [U.length(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
+					else:
+						r.path(U.arc_points(k["c"], k["r"], k["a0"], k["sweep"]), _w, g)
+						info = "R %s" % U.length(k["r"], 2)
 				"text":
 					r.path(PackedVector2Array([a, c]), _w * 0.6, g, 0, true)
 					if not _text.is_empty():
@@ -1388,6 +1563,8 @@ func _draw_overlay(at: Variant) -> void:
 					pts.append(c)
 					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
 		_draw_snaps(r, at)
+	elif at != null and _pulls_point():
+		_draw_snaps(r, at)
 	elif at != null and tool == "project":
 		var inv := view.transform.affine_inverse()
 		if _edge != null and _edge["kind"] == "corner":
@@ -1400,6 +1577,17 @@ func _draw_overlay(at: Variant) -> void:
 				var z := inv * q
 				l.append(Vector2(z.x, z.y))
 			r.path(l, _w * 2.0, U.C_ACCENT)
+	elif at != null and tool == "fit_scan":
+		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
+		if not _found.is_empty():
+			if _shape == "line":
+				r.seg(_found["a"], _found["b"], _w * 1.4, U.C_ACCENT)
+				info = U.length((_found["a"] as Vector2).distance_to(_found["b"]), 2)
+			else:
+				r.path(U.arc_points(_found["center"], _found["radius"], _found["start"] if _shape == "arc" else 0.0, _found["span"] if _shape == "arc" else TAU), _w * 1.4, U.C_ACCENT)
+				r.dot(_found["center"], _w * 1.5, U.C_ACCENT)
+				info = ("Dia %s" if _shape == "circle" else "R %s") % U.length(_found["radius"] * (2.0 if _shape == "circle" else 1.0), 2)
+			info += "   error %s" % U.length(_found["rms"], 3)
 	elif at != null and not _dim.is_empty():
 		var k := _dim_kind(at)
 		var refs: Array[Dictionary] = []
@@ -1430,7 +1618,7 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(l, _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
 	view.overlay(r)
 	var name := ""
-	if cursor["kind"] != 0 and at != null and DRAW.has(tool):
+	if cursor["kind"] != 0 and at != null and (DRAW.has(tool) or _pulls_point()):
 		name = KIND_NAME.get(cursor["kind"], "") if cursor["kind"] != GRID or ui.main.low else ""
 		if ui.main.low and hits.size() > 0:
 			name = "%s  %d of %d  [%s]" % [name, _pick + 1, hits.size(), group]
@@ -1444,6 +1632,8 @@ func _draw_snaps(r: U.Ribbons, _at: Vector2) -> void:
 			r.ring(h["p"], _w * 2.6, _w * 0.7, Color(U.C_SNAP, 0.6))
 	if c != null and cursor.has("guide") and view.lines.has(int(cursor["guide"].get("geo", 0))):
 		r.path(view.lines[int(cursor["guide"]["geo"])], _w * 1.6, Color(U.C_SNAP, 0.55))
+	if cursor.has("line"):
+		r.path(PackedVector2Array(cursor["line"].map(U.v2)), _w * 1.6, Color(U.C_SNAP, 0.55))
 	if k in [HORIZONTAL, VERTICAL, PARALLEL, SQUARE] and anchor() != null:
 		var a: Vector2 = anchor()
 		var d := (c - a).normalized()

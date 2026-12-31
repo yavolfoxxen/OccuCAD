@@ -162,9 +162,24 @@ Dictionary VrCloud::exec(const Dictionary& c) {
             });
         }
         if (cmd == "level") return start(cmd, [](Cloud& a, Task& t) { return fitted(a.level(t)); });
+        if (cmd == "front") return start(cmd, [](Cloud& a, Task& t) { return fitted(a.front(t)); });
         if (cmd == "fit") { const std::string s = String(c.get("shape", "plane")).utf8().get_data(); const double q = num("tolerance", 0); return start(cmd, [=](Cloud& a, Task& t) { return fitted(a.fit(s, q, t)); }); }
 
         // Fast commands
+        if (cmd == "fit.flat") {
+            const PackedVector2Array a = c.get("points", PackedVector2Array());
+            std::vector<V3> p(static_cast<size_t>(a.size()));
+            const Vector2* r = a.ptr();
+            for (size_t i = 0; i < p.size(); ++i) p[i] = {float(r[i].x), float(r[i].y), 0};
+            const Vector2 at = c.get("at", Vector2());
+            occucloud::FlatFit f;
+            if (!occucloud::fitFlat(p, at.x, at.y, num("reach", cloud_.spacing() * 5), String(c.get("shape", "line")).utf8().get_data(), cloud_.spacing(), f)) return fail("There is no such shape here.");
+            const auto flat = [](const D3& q) { return Vector2(real_t(q.x), real_t(q.y)); };
+            Dictionary d = good();
+            d["shape"] = text(f.shape); d["a"] = flat(f.a); d["b"] = flat(f.b); d["center"] = flat(f.center); d["radius"] = f.radius;
+            d["start"] = f.start; d["span"] = f.span; d["rms"] = f.rms; d["used"] = int64_t(f.used);
+            return d;
+        }
         changed_ = true;
         if (cmd == "group.begin") { cloud_.begin(); return good(); }
         if (cmd == "group.end") { cloud_.end(); return good(); }
@@ -224,7 +239,7 @@ Dictionary VrCloud::exec(const Dictionary& c) {
         }
         if (cmd == "bounds") {
             D3 lo, hi;
-            cloud_.bounds(lo, hi);
+            cloud_.bounds(lo, hi, bool(c.get("selected", false)));
             Dictionary d = good();
             d["box"] = AABB(v3(lo), v3(hi - lo));
             return d;

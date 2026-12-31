@@ -20,7 +20,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. | Line | "line" |
+| Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. In a chain, move the thumbstick left or right to make the next part a tangent arc. Set the end of the arc. The chain then continues with a line. | Line | "line" |
 | Centre circle | Draws a circle from its centre. | Set the centre. Set the radius, or push the thumbstick in to type the diameter. | Circle > Centre circle | "centre circle", "circle" |
 | Ellipse | Draws an ellipse from its centre. | Set the centre. Set the end of the first axis. Set the size of the second axis. Push the thumbstick in after this to type the two radii. | Circle > Ellipse | "ellipse", "oval" |
 | 3-point circle | Draws a circle through three points. | Set three points. | Circle > 3-point circle | "three point circle" |
@@ -33,6 +33,7 @@ To stop a tool, push B or say "cancel".
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
 | Text | Draws letters. A pad makes them solid, and a pocket engraves them. | Type the text and push OK. Set the start and the end of the text. Then type the height of the letters, or ignore the pad. | Curve > Text | "text", "letters", "engrave" |
+| Fit to scan | Finds a line, a circle or an arc in the points of the scan below the sketch. A line that is almost horizontal or vertical becomes exactly horizontal or vertical. | Point to the points. Move the thumbstick left or right to change the shape. Pull the trigger to add it. Then type the size, or ignore the pad. The pad proposes a round value. | Curve > Fit to scan | "fit to scan", "fit scan", "find shape" |
 
 ### Constrain
 
@@ -163,10 +164,11 @@ To stop a tool, push B or say "cancel".
 | Function | What it does | How to start it | Say |
 |---|---|---|---|
 | Pad or Pocket up to a face | Stops the shape at a flat face. The shape follows the face when the part changes. | While you pull a pad or a pocket, hold A and point to the face. Pull the trigger. | |
-| Undo | Removes the last step. | X on the second hand, or the hand panel | "undo" |
+| Undo | Removes the last step. The text tells what the step changed, for example "Undo: Fillet 2". | X on the second hand, or the hand panel | "undo" |
 | Redo | Does the removed step again. | Y on the second hand, or the hand panel | "redo" |
 | Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
 | Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
+| Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel (on or off) | "solid snap" |
 | Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
 | Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer" |
 | Continue | Goes to the next step of a tool in the part. In a sketch, it completes a spline or opens the number pad for a size. | A in the part. Push the thumbstick in, in the part or in a sketch. | "okay", "accept", "next" |
@@ -179,7 +181,7 @@ To stop a tool, push B or say "cancel".
 | Lock the direction | Keeps the next line, or a point that you pull, horizontal or vertical. | Move the thumbstick of the second hand left or right in a sketch with a locked view | |
 | Size after a shape | Shows the size of a new line, circle, ellipse, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
-| Move a point | Changes the shape of a sketch. | Pull a point or a circle with the trigger | |
+| Move elements | Moves a point, a line or all selected elements of a sketch. A point connects to the point or line where you release it. The edge of a circle or an arc changes the radius. | Without a tool, pull the element with the trigger | |
 | Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
@@ -228,13 +230,15 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Fit plane | Finds a plane in the selection. It shows the angle. | Measure > Fit plane | "fit plane" |
 | Fit cylinder | Finds a cylinder in the selection. It shows the diameter and the length. | Measure > Fit cylinder | "fit cylinder" |
 | Fit sphere | Finds a sphere in the selection. It shows the diameter. | Measure > Fit sphere | "fit sphere" |
-| Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Measure > Set as bottom | "set as bottom", "bottom" |
-| Set true size | Changes the size of the scan. Select two points and type their true distance. | Measure > Set true size | "set true size", "true size" |
-| Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Measure > Change unit | "change unit", "unit" |
+| Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Scan > Set as bottom | "set as bottom", "bottom" |
+| Set as front | Turns the scan around Z, so that the selected surface points to the front. It is then parallel to a main plane. | Scan > Set as front | "set as front", "front", "turn to front" |
+| Set as zero | Moves the axis of a cylinder, the center of a sphere, or the center of the selection to X = 0 and Y = 0. | Scan > Set as zero | "set as zero", "zero", "set zero point" |
+| Set true size | Changes the size of the scan. Select two points and type their true distance. | Scan > Set true size | "set true size", "true size" |
+| Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Scan > Change unit | "change unit", "unit" |
 | Sketch on plane | Makes a sketch on the plane that "Fit plane" found. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
 | Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |
 | Ground points | Selects the points that a survey marks as ground. | Select > Ground points | "ground points" |
-| Compare with part | Colors each point by its distance from the part. Green: on the surface. Yellow and pink: outside. Light and dark blue: inside. Select it again to show the normal colors. | Scan > Compare with part | "compare with part", "compare", "compare with solid", "show differences" |
-| Color range | Changes the distance that has the full color. | Scan > Color range | "color range", "colour range" |
+| Compare with part | Colors each point by its distance from the part. Green: on the surface. Yellow and pink: outside. Light and dark blue: inside. Select it again to show the normal colors. | Measure > Compare with part | "compare with part", "compare", "compare with solid", "show differences" |
+| Color range | Changes the distance that has the full color. | Measure > Color range | "color range", "colour range" |
 | Save scan | Saves the scan in a new file with `_clean` in its name. The original file does not change. | Scan > Save scan | "save scan", "save" |
 | Close scan | Closes the scan and shows the part. | Scan > Close scan | "close scan", "close", "finish", "done" |

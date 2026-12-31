@@ -39,7 +39,7 @@ func ex(c: Dictionary) -> Dictionary:
 ## The document without the undo state and the solids. The solids come later from a different thread.
 func document() -> String:
 	var d := st().duplicate()
-	for k: String in ["can_undo", "can_redo", "bodies"]:
+	for k: String in ["can_undo", "can_redo", "undo_name", "redo_name", "bodies"]:
 		d.erase(k)
 	for f: Dictionary in d["features"]:
 		f.erase("error")

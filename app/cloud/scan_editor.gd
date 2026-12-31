@@ -24,6 +24,8 @@ const LIST := {
 	"scan_cylinder": {"label": "Fit cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2], ["d", 4,5]]},
 	"scan_ball": {"label": "Fit sphere", "icon": [["c", 4,4,3.2], ["d", 2.4,3], ["d", 5.4,3.4], ["d", 4,6]]},
 	"scan_level": {"label": "Set as bottom", "icon": [["l", 0.8,6.6, 7.2,6.6], ["l", 4,1, 4,5.2], ["l", 2.8,4, 4,5.2, 5.2,4]]},
+	"scan_front": {"label": "Set as front", "icon": [["l", 1,6.8, 1,2.4, 5,2.4, 5,6.8, 1,6.8], ["l", 5,2.4, 7.2,1, 7.2,5.2, 5,6.8], ["l", 1,2.4, 3.2,1, 7.2,1], ["l", 2.2,4.6, 3.8,4.6]]},
+	"scan_zero": {"label": "Set as zero", "icon": [["l", 4,0.8, 4,7.2], ["l", 0.8,4, 7.2,4], ["c", 4,4,1.8]]},
 	"scan_scale": {"label": "Set true size", "icon": [["l", 1,2, 1,6], ["l", 7,2, 7,6], ["l", 1,4, 7,4], ["d", 1,4], ["d", 7,4]]},
 	"scan_unit": {"label": "Change unit", "icon": [["l", 0.8,2.8, 7.2,2.8, 7.2,5.6, 0.8,5.6, 0.8,2.8], ["l", 2.4,2.8, 2.4,4.2], ["l", 4,2.8, 4,4.8], ["l", 5.6,2.8, 5.6,4.2]]},
 	"scan_variable": {"label": "Make variable", "icon": [["l", 1,2, 4,6.5], ["l", 4,2, 1,6.5], ["l", 5.4,3.6, 7.2,3.6], ["l", 5.4,5.2, 7.2,5.2]]},
@@ -37,20 +39,20 @@ const WHEEL_SCAN := [
 	"scan_sphere",
 	["Clean", "scan_clean", ["scan_clean", "scan_groups", "scan_outliers", "scan_table", "scan_thin", "scan_smooth"]],
 	"scan_keep",
-	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_level", "scan_scale", "scan_unit", "scan_variable", "scan_sketch"]],
-	["Scan", "scan_save", ["scan_save", "scan_compare", "scan_range", "scan_close"]],
+	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_variable", "scan_compare", "scan_range", "scan_sketch"]],
+	["Scan", "scan_save", ["scan_save", "scan_level", "scan_front", "scan_zero", "scan_scale", "scan_unit", "scan_close"]],
 	"scan_cut",
 	"scan_delete",
 	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground"]],
 ]
 ## More words that a user can say in the scan mode.
 const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
-	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level",
+	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
 	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range",
 	"sketch": "scan_sketch", "new sketch": "scan_sketch",
 	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
 const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
-	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan", "compare": "Compare the scan with the part"}
+	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan", "front": "Turn the scan", "compare": "Compare the scan with the part"}
 const UNITS := ["mm", "cm", "m", "in", "ft"]
 const C_ADD := Color("ffb22e")
 const C_REMOVE := Color("6db6ff")
@@ -253,6 +255,37 @@ func snap(p: Vector2, radius_: float) -> Variant:
 			best = q
 	return best
 
+## True if an open sketch shows points of the scan.
+func below() -> bool:
+	return _slice != null and _slice.visible and not near.is_empty()
+
+## Finds a line, a circle or an arc in the points near p on the open sketch. The result is empty if there is no such shape.
+func find_shape(p: Vector2, shape: String, radius_: float) -> Dictionary:
+	if not below():
+		return {}
+	var r: Dictionary = node.call("exec", {"cmd": "fit.flat", "points": near, "at": p, "shape": shape, "reach": radius_})
+	if not r.get("ok", false):
+		return {}
+	if shape == "line":   # The error of the scan must not turn a horizontal or a vertical line.
+		var a: Vector2 = r["a"]
+		var b: Vector2 = r["b"]
+		var m := (a + b) * 0.5
+		var d := b - a
+		if absf(d.y) < absf(d.x) * tan(deg_to_rad(STRAIGHT)):
+			r.merge({"level": "horizontal", "a": Vector2(a.x, m.y), "b": Vector2(b.x, m.y)}, true)
+		elif absf(d.x) < absf(d.y) * tan(deg_to_rad(STRAIGHT)):
+			r.merge({"level": "vertical", "a": Vector2(m.x, a.y), "b": Vector2(m.x, b.y)}, true)
+	return r
+
+## The nearest usual size. The difference is not larger than the error of the scan.
+static func usual(v: float, error: float) -> float:
+	var k := U.INCH if U.inches else 1.0
+	for step: float in ([1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.01] if U.inches else [10.0, 5.0, 1.0, 0.5, 0.1, 0.05]):
+		var q := snappedf(v / k, step) * k
+		if q > 0.0 and absf(q - v) <= error:
+			return q
+	return snappedf(v / k, 0.001 if U.inches else 0.01) * k
+
 ## Makes a sketch on the plane that the user found. The scan stays visible with the part.
 func _sketch() -> void:
 	if _fit.get("shape", "") != "plane":
@@ -332,7 +365,7 @@ func _exec(cmd: Dictionary) -> Dictionary:
 		ui.toast(str(r.get("error", "The command did not work.")), true)
 		ui.tick(0.9, 0.12)
 	_read()
-	if r.get("ok", false) and cmd["cmd"] in ["delete", "keep", "downsample", "smooth", "level", "transform", "unit", "undo", "redo"]:
+	if r.get("ok", false) and cmd["cmd"] in ["delete", "keep", "downsample", "smooth", "level", "front", "transform", "unit", "undo", "redo"]:
 		_saved = false
 		saved = ""
 	return r
@@ -360,6 +393,8 @@ func can(id: String) -> bool:
 			return _fit.get("radius", 0.0) > 0.0
 		"scan_sketch":
 			return _fit.get("shape", "") == "plane"
+		"scan_zero":
+			return n > 0 or _fit.get("shape", "plane") != "plane"
 	return LIST.has(id)
 
 func action(id: String) -> void:
@@ -369,7 +404,7 @@ func action(id: String) -> void:
 		return
 	if id != "scan_close":
 		_sure = false
-	if not id in ["scan_variable", "scan_sketch"]:
+	if not id in ["scan_variable", "scan_sketch", "scan_zero"]:
 		_fit = {}
 		_helper.visible = false
 	match id:
@@ -418,6 +453,10 @@ func action(id: String) -> void:
 			_sketch()
 		"scan_level":
 			_exec({"cmd": "level"})
+		"scan_front":
+			_exec({"cmd": "front"})
+		"scan_zero":
+			_zero()
 		"scan_compare":
 			if state.get("compared", false):
 				_exec({"cmd": "compare.off"})
@@ -446,6 +485,22 @@ func action(id: String) -> void:
 				_saved = true
 				_sure = false
 				close()
+
+## Moves the center of the shape that the user found, or of the selection, to X = 0 and Y = 0. The height stays.
+func _zero() -> void:
+	var c: Vector3
+	if _fit.get("shape", "plane") != "plane":
+		c = _fit["point"]
+	elif int(state.get("selected", 0)) > 0:
+		c = (node.call("exec", {"cmd": "bounds", "selected": true})["box"] as AABB).get_center()
+	else:
+		ui.toast("Find a cylinder or a sphere first, or select points.", true)
+		return
+	_fit = {}
+	_helper.visible = false
+	if _exec({"cmd": "transform", "transform": Transform3D(Basis.IDENTITY, Vector3(-c.x, -c.y, 0.0))}).get("ok", false):
+		_fit_view()
+		ui.toast("The center is now at X = 0 and Y = 0." + _stay())
 
 ## Colors the points by their distance from the solids of the part.
 func _compare() -> void:
@@ -529,6 +584,9 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 		"level":
 			_fit_view()
 			ui.toast("The bottom of the scan is now at Z = 0." + _stay())
+		"front":
+			_fit_view()
+			ui.toast("This surface is now the front of the scan." + _stay())
 		"fit":
 			_show_fit(r)
 		"compare":
@@ -771,9 +829,9 @@ func suggestions() -> Array[String]:
 	if state.get("busy", false) or state.is_empty():
 		return out
 	if not _fit.is_empty():
-		out.append_array(["scan_variable", "scan_level"] if _fit["shape"] != "plane" else ["scan_sketch", "scan_level"])
+		out.append_array(["scan_variable", "scan_zero"] if _fit["shape"] != "plane" else ["scan_sketch", "scan_level", "scan_front"])
 	elif state.get("selected", 0) > 0:
-		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder"])
+		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder", "scan_zero"])
 	else:
 		if state.get("compared", false):
 			out.append_array(["scan_compare", "scan_range"])

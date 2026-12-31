@@ -54,7 +54,7 @@ This procedure makes a plate with a hole.
 11. Select "Finish sketch". Then push "Hole" on the hand panel.
 12. Type the diameter and push OK. Pull the trigger to accept the hole through the full part.
 
-If a step is wrong, push X to undo it.
+If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
 ## The tool wheel
 
@@ -66,10 +66,10 @@ An item always has the same direction. After some practice, a fast flick is suff
 
 | Item | Tools |
 |---|---|
-| Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
+| Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
-| Curve | 3-point arc, Spline, Centre arc, Point, Text |
+| Curve | 3-point arc, Spline, Centre arc, Fit to scan, Point, Text |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
@@ -201,6 +201,8 @@ In a free view, the same thumbstick turns the model by 15 degrees. When you rele
 
 The pointer goes to near points automatically. To stop this, push "Auto snap" on the hand panel.
 
+In a sketch on a solid, the pointer also goes to the edges, corners and hole centers of the solid. If you set a point there, the app copies the edge as a guide line and connects the point to it. The guide line follows the solid. The pointer finds the edges on the sketch plane. If the plane has no edges, it finds all edges of the solids before the sketch. To stop this, push "Solid snap" on the hand panel.
+
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
 3. Move the thumbstick up or down to change the type: all, point, tangent, line, scan or grid.
@@ -214,7 +216,9 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 | Green line | The line cannot move. |
 | Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. |
 
-- To move a point, pull it with the trigger.
+- To move a point or a line, pull it with the trigger. To change the radius of a circle or an arc, pull its edge.
+- To move many elements together, select them. Then pull one of them. The constraints stay correct, so other elements can move too.
+- To connect a point, pull it to a different point or line and release the trigger at the snap mark. The app adds the constraint. One undo removes the movement and the constraint.
 - To change a dimension, select it. Then select it again.
 - To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
@@ -358,20 +362,28 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
 
+To align the scan with the main planes, do this before you draw:
+
+1. Select points on the bottom surface, and select "Set as bottom" on the wheel in "Scan".
+2. Select points on a vertical surface. Select "Set as front". The scan turns, and this surface points to the front.
+3. Select the points of a hole or a pin, and push "Fit cylinder". Then push "Set as zero". The axis is now at X = 0 and Y = 0. You can also use the center of a selection.
+4. Save the scan. Then the part file keeps the new position.
+
 To draw on a scan:
 
 1. Select points on a flat area of the scan, and push "Fit plane".
 2. Push "Sketch on plane". The app opens a sketch and shows only the points of the scan near the sketch.
 3. Draw the lines. The pointer goes to the points of the scan. To snap only to them, hold A and move the thumbstick up or down until you see "Scan point".
-4. Complete the sketch. The full scan is visible together with the part.
-5. To hide the scan, open the history and push "Hide" in the row of the scan. "Edit" opens the scan tools again.
+4. To use many points together, push "Fit to scan" on the hand panel, and point to a side or a hole. The app shows the line that agrees best with the points. Move the thumbstick left or right for a circle or an arc. Pull the trigger to add the shape. The number pad proposes a round size. You can ignore it.
+5. Complete the sketch. The full scan is visible together with the part.
+6. To hide the scan, open the history and push "Hide" in the row of the scan. "Edit" opens the scan tools again.
 
 The part file keeps the name of the scan, but not its points. Thus copy the two files together. When you open the part, the app also opens the scan. If you changed the scan, push "Save scan", so that the part uses the new file. "Remove" in the row of the scan removes the scan from the part, and does not delete its file. If you turn the scan or change its size, the sketches do not move with it.
 
 To see where the part and the scan are different:
 
 1. Make the part on the scan, as in the steps above. Then open the scan tools again.
-2. Open the wheel. Select "Scan", then "Compare with part". Each point gets a color. Green points are on the part. Yellow and pink points are outside. Blue points are inside.
+2. Open the wheel. Select "Measure", then "Compare with part". Each point gets a color. Green points are on the part. Yellow and pink points are outside. Blue points are inside.
 3. The display shows the usual difference and the largest difference. To see smaller differences, push "Color range" and type a smaller distance.
 4. Select "Compare with part" again to see the normal colors.
 

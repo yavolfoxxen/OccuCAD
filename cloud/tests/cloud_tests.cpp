@@ -725,6 +725,89 @@ static void test_compare() {
     CHECK(color(0).g == 200 && color(0).r == 60); CHECK(color(3).r == 235); CHECK(color(-3).b == 255);
 }
 
+// A box of 60 x 40 x 20 mm with a turn around Z: after front(), its front surface points to -Y.
+static void test_front() {
+    std::mt19937 r(8);
+    std::uniform_real_distribution<double> u(0, 1);
+    std::normal_distribution<double> g(0, 0.05);
+    Task t;
+    t.threads = 4;
+    for (double angle : {27.0, -100.0, 179.0, 0.3}) {
+        const double k = angle * 3.14159265358979 / 180, cs = std::cos(k), sn = std::sin(k);
+        std::vector<V3> p;
+        std::vector<Color> col;
+        const auto add = [&](double x, double y, double z, uint8_t side) { p.push_back(D3(cs * x - sn * y + 300, sn * x + cs * y - 80, z).f()); col.push_back({side, 0, 0}); };
+        for (int i = 0; i < 8000; ++i) { add(60 * u(r), g(r), 20 * u(r), 1); add(60 * u(r), 40 + g(r), 20 * u(r), 2); }
+        for (int i = 0; i < 5000; ++i) { add(g(r), 40 * u(r), 20 * u(r), 3); add(60 + g(r), 40 * u(r), 20 * u(r), 4); }
+        for (int i = 0; i < 24000; ++i) add(60 * u(r), 40 * u(r), 20 + g(r), 5);
+        Cloud c;
+        c.set(p, col, t);
+        CHECK(!fails_with([&] { c.front(t); }).empty());       // The largest surface is horizontal.
+        // Select the middle of side 1.
+        Affine in;
+        in.m[0] = {cs, sn, 0}; in.m[1] = {-sn, cs, 0};
+        in.t = D3(dot(in.m[0], D3(300, -80, 0)) + 30, dot(in.m[1], D3(300, -80, 0)), 10) * -1;
+        c.box(in, {25, 1, 8}, Mode::Replace);
+        D3 lo, hi;
+        c.bounds(lo, hi, true);
+        CHECK(c.selected() > 3000); CHECK(hi.z - lo.z < 17);
+        c.front(t);
+        double ax = 0, ay = 0, bx = 0, by = 0, an = 0, bn = 0, front = 0, back = 0, fn = 0, kn = 0;
+        for (size_t i = 0; i < c.size(); ++i) {
+            const V3 q = c.pos[i];
+            if (c.rgb[i].r == 3) { ax += q.x; ay += q.y; ++an; }
+            if (c.rgb[i].r == 4) { bx += q.x; by += q.y; ++bn; }
+            if (c.rgb[i].r == 1) { front += q.y; ++fn; }
+            if (c.rgb[i].r == 2) { back += q.y; ++kn; }
+        }
+        // The line between the centers of the two short sides is parallel to X.
+        CHECK(std::fabs(std::atan2(by / bn - ay / an, bx / bn - ax / an)) < 0.5 * 3.14159265358979 / 180);
+        CHECK(front / fn < back / kn); CHECK(close(back / kn - front / fn, 40, 0.1));
+        CHECK(c.undo()); CHECK(close(c.pos[0].x, p[0].x, 1000)); CHECK(c.selected() > 3000);
+    }
+}
+
+static void test_flat() {
+    std::mt19937 r(5);
+    std::uniform_real_distribution<double> u(0, 1);
+    std::normal_distribution<double> g(0, 0.05);
+    // A plate of 80 x 50 mm with a corner radius of 12, a hole of 9.98 mm and bad points
+    std::vector<V3> p;
+    const auto add = [&](double x, double y) { p.push_back({float(x + g(r)), float(y + g(r)), 0}); };
+    const double pi = 3.14159265358979;
+    for (int i = 0; i < 800; ++i) add(80 * u(r), 0);
+    for (int i = 0; i < 500; ++i) add(0, 50 * u(r));
+    for (int i = 0; i < 680; ++i) add(68 * u(r), 50);
+    for (int i = 0; i < 380; ++i) add(80, 38 * u(r));
+    for (int i = 0; i < 190; ++i) { const double a = u(r) * pi / 2; add(68 + 12 * std::cos(a), 38 + 12 * std::sin(a)); }
+    for (int i = 0; i < 310; ++i) { const double a = u(r) * 2 * pi; add(25 + 4.99 * std::cos(a), 20 + 4.99 * std::sin(a)); }
+    for (int i = 0; i < 300; ++i) p.push_back({float(80 * u(r)), float(50 * u(r)), 0});
+    FlatFit f;
+    CHECK(fitFlat(p, 40, 0.8, 2, "line", 0.2, f));
+    std::printf("line: %.3f %.3f to %.3f %.3f, rms %.3f, %zu points\n", f.a.x, f.a.y, f.b.x, f.b.y, f.rms, f.used);
+    CHECK(close(std::fabs(f.b.x - f.a.x), 80, 0.5)); CHECK(close(f.a.y, 0, 0.02)); CHECK(close(f.b.y, 0, 0.02));
+    CHECK(fitFlat(p, 25, 25.5, 2, "circle", 0.2, f));
+    std::printf("circle: %.3f at %.3f %.3f, rms %.3f, %zu points\n", f.radius, f.center.x, f.center.y, f.rms, f.used);
+    CHECK(close(f.radius, 4.99, 0.02)); CHECK(close(f.center.x, 25, 0.02)); CHECK(close(f.center.y, 20, 0.02)); CHECK(close(f.span, 2 * pi, 1e-9));
+    CHECK(fitFlat(p, 68 + 12.5 * std::cos(0.8), 38 + 12.5 * std::sin(0.8), 2, "arc", 0.2, f));
+    std::printf("arc: %.3f at %.3f %.3f, %.1f to %.1f degrees, rms %.3f, %zu points\n", f.radius, f.center.x, f.center.y, f.start * 180 / pi, (f.start + f.span) * 180 / pi, f.rms, f.used);
+    CHECK(close(f.radius, 12, 0.15)); CHECK(close(f.center.x, 68, 0.15)); CHECK(close(f.center.y, 38, 0.15)); CHECK(close(std::remainder(f.start, 2 * pi), 0, 0.25)); CHECK(close(f.span, pi / 2, 0.45));
+    CHECK(close(length(f.a - f.center), f.radius, 1e-6)); CHECK(close(length(f.b - f.center), f.radius, 1e-6));
+    CHECK(!fitFlat(p, 40, 0.5, 2, "circle", 0.2, f));       // A straight side is not a circle.
+    CHECK(!fitFlat(p, 200, 200, 2, "line", 0.2, f));       // No points here
+    CHECK(!fitFlat({}, 0, 0, 2, "line", 0.2, f));
+    // An arc that goes across 180 degrees
+    p.clear();
+    for (int i = 0; i < 500; ++i) { const double a = pi * (0.75 + 0.6 * u(r)); add(10 * std::cos(a), 10 * std::sin(a)); }
+    CHECK(fitFlat(p, -10, 0, 2, "arc", 0.2, f));
+    CHECK(close(f.radius, 10, 0.06)); CHECK(close(f.span, pi * 0.6, 0.05)); CHECK(close(f.a.x, 10 * std::cos(pi * 0.75), 0.2)); CHECK(close(f.b.y, 10 * std::sin(pi * 1.35), 0.2));
+    // Time for the usual maximum number of points
+    while (p.size() < 6000) p.push_back({float(80 * u(r)), float(50 * u(r)), 0});
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 20; ++i) fitFlat(p, -10, 0, 2, "arc", 0.2, f);
+    std::printf("time: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 20);
+}
+
 int main(int n, char** a) {
     if (n > 1) {
         for (int i = 1; i < n; ++i) try { show(a[i]); } catch (const Error& e) { std::printf("%s\n  ERROR: %s\n", a[i], e.what()); }
@@ -733,7 +816,7 @@ int main(int n, char** a) {
     char d[] = "/tmp/cloud_testsXXXXXX";
     if (!mkdtemp(d)) return 1;
     dir = std::string(d) + "/";
-    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_review(); test_compare(); }
+    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_review(); test_compare(); test_front(); test_flat(); }
     catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
     std::printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;
