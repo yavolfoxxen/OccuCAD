@@ -100,6 +100,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Hole for a screw:** push "Screw size" on the number pad. "Clearance" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
+- **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
 - **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "All edges" selects all edges of the solid.
 - **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
 - **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
@@ -405,7 +406,7 @@ While a scan is open, the wheel, the spoken words, X and Y are for the scan. [Th
 
 | Problem | What to do |
 |---|---|
-| "Pad" and "Pocket" are not on the hand panel after you select a sketch | The shape is not closed, or lines cross. Select "Edit sketch" and connect the ends. |
+| "Pad" and "Pocket" are not on the hand panel after you select a sketch | The sketch has open ends, or lines cross. If it has a closed shape, push "Select shapes". If not, select "Edit sketch" and connect the ends. |
 | A message tells that a sketch has open ends | Select "Edit sketch". A red ring shows each open end. If two ends are almost at the same position, select "Connect ends" on the hand panel. Only the path of a sweep can be open. |
 | A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |

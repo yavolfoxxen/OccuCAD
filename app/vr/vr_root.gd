@@ -492,7 +492,7 @@ func action(id: String) -> void:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "smooth_edges", "all_edges"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body"]:
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "areas"]:
 					_last["part"] = id
 				part.action(id)
 			else:
@@ -865,6 +865,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
 				rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": str(_feature(int(f.get("body", 0))).get("name", "Select")), "w": 0.5}])
+			if part.can_areas(_shown):
+				rows.append([{"text": "Shapes of the sketch", "w": 0.5}, {"id": "shapes", "text": "%d selected" % int(f["area_count"]) if f.has("area_count") else "All", "w": 0.5}])
 			if f.get("type") == "hole":
 				var screw: bool = str(f.get("screw", "")) != ""
 				rows.append([{"text": "Screw", "w": 0.5}, {"id": "screws", "text": f["screw"] if screw else "Not used", "w": 0.5}])
@@ -1433,6 +1435,9 @@ func _on_table(id: String) -> void:
 		"solid":
 			table.visible = false
 			part.change_elements(_shown, "edit_body")
+		"shapes":
+			table.visible = false
+			part.change_areas(_shown)
 		"elements":
 			table.visible = false
 			part.change_elements(_shown)

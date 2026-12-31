@@ -42,6 +42,8 @@ func exec(c: Dictionary) -> Dictionary:
 		return {"ok": true, "volume": 48000.0}
 	if k == "measure_between":
 		return {"ok": true, "distance": 20.0, "points": [[0, 0, 0], [0, 0, 20]], "angle": 90.0}
+	if k == "sketch.areas":
+		return {"ok": true, "areas": []}
 	if k == "eval":
 		return _eval(c["expr"])
 	log_.append(c.duplicate(true))
