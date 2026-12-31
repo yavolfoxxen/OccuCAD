@@ -50,6 +50,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **Groups in the solver.** The time of the solver increases with the third power of the number of values. `Sketch::solve` divides the sketch into parts that have no common constraint. `solveGroup` solves small groups of these parts.
 - **Equal values are one unknown.** Most constraints only tell that two values are equal: connected points, horizontal and vertical lines, equal circles. In a group with 80 or more values, `Sketch::Shared` gives such values one common unknown, if they are already equal at the start. The constraint is then not necessary, and the rank stays exact. 300 equal circles need 1 ms and not 127 ms. If a constraint is redundant or in conflict, the full examination does the work again, because it must tell which constraint is wrong.
 - **Fewer steps in the test for redundant constraints for a large group.** `planegcs` solves the group again for this test, with a maximum of 100 steps. One step for 700 values is 40 ms. `solveGroup` decreases the maximum for a group with more than 215 values. If the steps are not sufficient, the solver reports a conflict and the command has no effect.
+- **Fewer steps for a large group without a solution.** `planegcs` tries three methods, each with a maximum of 100 steps. If a large group has a solution, the first method usually finds it in less than 10 steps. If not, 100 steps of two methods were 10 seconds for a sketch with 200 curves. `solveValues` now permits 20 steps or more, as a function of the size. In `GCS.cpp`, the second method uses a Cholesky decomposition, because its matrix is symmetric and positive definite. The results are the same.
 - **The sparse method during a drag.** `planegcs` examines each group with a dense matrix (rank, redundant constraints). The sparse method is 3 times quicker for 300 values, but FreeCAD found incorrect ranks with it for some sketches. During a live drag the constraints do not change. Thus `Sketch::solve` uses the sparse method and compares its result with the last result of the dense method. If they are different, the dense method does the work again.
 - **No thread for a small sketch.** `planegcs` starts a thread for each calculation. On a processor with much work, the wait for this thread was 14 ms. `third_party/shims/small_qr.h` prevents this.
 - **Small steps after a turn.** A dimension has no side. Thus a large change of its value can put a line on the other side. After each calculation without a drag, `Sketch::solve` compares the direction of each line and the side of each corner with the start. If one turned, it goes back and changes the dimensions in smaller steps. The first value of each dimension comes from the geometry. If no path is without a turn, the direct result stays. A line can turn if its length goes through zero.
@@ -69,8 +70,11 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **Flat faces get their triangles from the "ear" method.** Most faces of a part are flat, and OpenCASCADE needs most of its time for flat faces with many holes. `tessellate` gives all other faces to OpenCASCADE first. Then it takes the points of each edge from those triangles, and `earcut.hpp` makes the triangles of each flat face. This method calculates with `double`, thus it is safe on ARM64. It ignores a point on a straight line between its neighbours. `flatTriangles` puts these points back, because the adjacent face uses them. If the triangles do not fill the face, `tessellate` uses only OpenCASCADE for the full solid. The test `flat faces` compares the two methods.
 - **One command for the features of all faces.** `face_features` goes through the history one time. `face_info` for each face was slow for a solid with many faces.
 - **One body in memory for the search for faces and edges.** `refs.cpp` keeps the data of the last body of each thread. Many calls for one body read its faces and edges one time.
+- **Few draw calls.** Each mesh and each text (`Label3D`: two) is one more command for the graphics processor in each frame. Thus one mesh has the edges of all visible solids (`bodies_edges`), and one mesh has all icons and all texts of the dimensions in a sketch. `sketch_view.gd` puts each new character into the picture that also has the icons.
+- **New lines only after a change of the size.** The width of the lines depends on the size of the view. `ViewControl.other_width()` permits a larger difference while the size changes. After that, `part_editor.gd` makes the lines of one sketch in each frame.
+- **Shaders at the start.** A graphics driver compiles a shader at its first use, and the picture stops. `Shaders.warm()` draws each special material one time, too small to see, in the first frames.
 
-`core_bench` and `run_bench.gd` measure the speed. Refer to `docs/BUILD.md`.
+`core_bench` and `run_bench.gd` measure the speed on a PC. `frame_times.gd` shows the times in the headset. Refer to `docs/BUILD.md`.
 
 ## References to faces and edges
 
@@ -146,7 +150,7 @@ A spline goes through its points and has no jump in curvature. `core/src/spline.
 - **End direction:** without a tangent constraint, the points give the direction. With a tangent constraint, the direction is one more unknown for the solver. Thus the spline bends at its end, and its points can stay. The solver gets this unknown as a short line at the end of the spline.
 - **After you remove the constraint:** the end keeps its direction, so the shape does not jump. It turns with the curve when the points move.
 - **Trim:** the cut makes a new end point. The core keeps the direction at the cut and the parameter length of each part. Thus the part that stays has the same shape as before.
-- **Changed file in planegcs:** `System::solve` in `GCS.cpp` solves independent parts of a sketch one after the other. The FreeCAD version reports only the status of the last part. Thus a sketch with an incorrect part was accepted. Our version reports the worst status. FreeCAD had this fault on 2026-12-31. When you update planegcs, keep this change until FreeCAD corrects it.
+- **Changed file in planegcs:** `System::solve` in `GCS.cpp` solves independent parts of a sketch one after the other. The FreeCAD version reports only the status of the last part. Thus a sketch with an incorrect part was accepted. Our version reports the worst status. FreeCAD had this fault on 2026-12-31. When you update planegcs, keep this change until FreeCAD corrects it. `System::solve_LM` has a second change, for the speed. See "Fewer steps for a large group without a solution".
 - **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint. The search always starts at the same position: the solver repeats without an end if the same values give a different result. The data of the solver is in one block of memory, because it sorts by address. Thus a sketch gives the same result each time.
 
 ## Ellipses
@@ -165,6 +169,12 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 - `main.gd` saves the document 2 seconds after the last calculation, and also when the headset stops the app. It saves with a temporary file and then renames it.
 - If a restored document stops the app, the app does not load it again. The file stays as `autosave.vrcad.stopped`.
 - If the app cannot read the document, the file stays as `autosave.vrcad.damaged`.
+
+## Files without a cable
+
+- The app writes to `Download/OccuCAD` with a normal path. Android 11 and later permit this for the files that the app makes, without a permission.
+- To read a file of a different app, the app uses the file selector of Android. The permission "All files access" also permits this, but it opens all files of the headset to the app. Thus the app does not use it.
+- Developers of other apps report that a Quest gives the answer of the selector late or not at all. The folder of the parts and the USB cable stay as the safe method.
 
 ## Known limits
 

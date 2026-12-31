@@ -9,7 +9,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
 | [FreeCAD](https://github.com/FreeCAD/FreeCAD) | 26.3 | LGPL-2.1-or-later | The sketch solver `planegcs` (11 files) and `boost_graph_adjacency_list.hpp` | Obey the LGPL steps in `LICENSE_RULES.md`. Keep the notices of Konstantinos Poulios and Victor Titov. |
-| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, and STEP, IGES and BREP files, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. We change two files (2026-12-31): `scripts/patches/occt-empty-curve.patch` and `occt-empty-shape.patch` give an error for an empty curve or an empty shape. The license of the patches is the same as for OpenCASCADE. |
+| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, and STEP, IGES and BREP files, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. We change three files (2026-12-31): `scripts/patches/occt-empty-curve.patch`, `occt-empty-shape.patch` and `occt-parallel-draft.patch` give an error for an empty curve, an empty shape, or a draft beside a parallel edge. The license of the patches is the same as for OpenCASCADE. |
 | Delabella (in OpenCASCADE) | in 7.9.3 | MIT | A part of the OpenCASCADE library. The app does not use it. | Include the notice. |
 | [earcut.hpp](https://github.com/mapbox/earcut.hpp) | 2.2.4 | ISC | Triangles for flat faces (`third_party/earcut/`, one file, no change) | Include the notice (`app/licenses/earcut-ISC.txt`). |
 | [Eigen](https://gitlab.com/libeigen/eigen) | 3.4.0 | MPL-2.0. Some files are BSD, MINPACK or LGPL. | Matrix calculations for the solver | Include the notices. Tell the user where the source is. Set `EIGEN_MPL2_ONLY` in the build. |
@@ -21,13 +21,19 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [godot-cpp](https://github.com/godotengine/godot-cpp) | 10.0.1 | MIT | The connection from C++ to Godot | Include the notice. |
 | [Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors) | 5.2.1 | MIT for the source. See note A for the official binary. | Quest 2 functions | Include the notice. See note A. |
 | [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) | 1.1.63, from the Godot 4.8 build settings | Apache-2.0 | The connection to the headset | Include the license text. |
-| AndroidX libraries | from the Godot build | Apache-2.0 (license not read) | Android start screen and app parts | Include the license text. |
+| [JsonCpp](https://github.com/open-source-parsers/jsoncpp) (in the OpenXR loader) | 1.9.6 | MIT or public domain | A part of `libopenxr_loader.so` | Include `JsonCpp-MIT.txt`. |
+| [AndroidX](https://github.com/androidx/androidx) | from the Godot build, for example `fragment` 1.8.6 | Apache-2.0 | Android start screen and app parts | Include the license text. |
+| [Kotlin](https://github.com/JetBrains/kotlin) standard library | from the Godot build | Apache-2.0 | Java part of Godot | Include the license text. |
+| [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 1.6.4, from the Godot build | Apache-2.0 | Used by AndroidX | Include the license text. |
+| [libc++](https://github.com/llvm/llvm-project/tree/main/libcxx) from the Android NDK | NDK 29.0.14206865 | Apache-2.0 with LLVM exceptions. Old parts are MIT or NCSA. | `libc++_shared.so`, and a static copy in each of our libraries | Include `LLVM-libcxx.txt`. The exception covers the static copies, but `libc++_shared.so` is a separate file. |
+
+**Check of the app package (2026-12-31).** We compared this list with all libraries and Java packages in the APK of version 0.6.0. JsonCpp, Kotlin, Kotlin coroutines and libc++ were not in the list before.
 
 The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Sketcher/SketcherGlobal.h` is different from the FreeCAD file. It is a short replacement of two lines, and it has a comment that says this.
 
 `CMakeLists.txt` includes `third_party/shims/small_qr.h` before `GCS.cpp`. This stops the start of a thread for a small sketch. The FreeCAD file does not change.
 
-**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` are the same as the files in the FreeCAD tag 26.3.
+**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` were the same as the files in the FreeCAD tag 26.3. After that check, we changed `GCS.cpp` in two functions. [DESIGN.md](../DESIGN.md) gives the changes.
 
 **Note A: the official Godot OpenXR Vendors binary.** The build script of that project gets preview headers from the Meta OpenXR SDK. The release contains the file `LICENSE-SDK`, which refers to the Meta SDK license. That license is not a FOSS license. [Section 1.2.8](https://developers.meta.com/horizon/licenses/oculussdk/) does not let you put the SDK below an open source license.
 - The plug-in is a separate `.so` file, and the license lets you distribute it in an app for Meta headsets. Thus we found no conflict with the LGPL parts.
@@ -73,13 +79,15 @@ These parts go into our library `liboccucloud.so` as static code.
 
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
-| [laz-perf](https://github.com/hobuinc/laz-perf) | 3.4.0 | Apache-2.0. Five files are BSD-3-Clause (Hobu). The arithmetic coder also has a BSD-2-Clause notice (Amir Said, William A. Pearlman). | LAZ files | Include `laz-perf-notices.txt` and `Apache-2.0.txt`. See note C. |
+| [laz-perf](https://github.com/hobuinc/laz-perf) | 3.4.0 | Apache-2.0. Five files are BSD-3-Clause (Hobu). The arithmetic coder also has a BSD-2-Clause notice (Amir Said, William A. Pearlman). | LAZ files | Include `laz-perf-notices.txt` and `Apache-2.0.txt`. See note C. We change two files (2026-12-31): `scripts/patches/laz-perf-damaged-file.patch` prevents a crash for a damaged file. Each changed file has a notice, because the license requires it. |
 | [nanoflann](https://github.com/jlblancoc/nanoflann) | 1.10.0 | BSD-2-Clause | Search for near points | Include `nanoflann-BSD.txt`. |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Meshroom scene files | The notice is included. |
-| [Alembic](https://github.com/alembic/alembic) | 1.8.13 | BSD-3-Clause | `.abc` files of Meshroom, without HDF5 | Include `Alembic-BSD.txt`. |
+| [Alembic](https://github.com/alembic/alembic) | 1.8.13 | BSD-3-Clause | `.abc` files of Meshroom, without HDF5 | Include `Alembic-BSD.txt`. We change one file (2026-12-31): `scripts/patches/alembic-damaged-file.patch` prevents a crash for a damaged file. Each changed file has a notice. |
 | [Imath](https://github.com/AcademySoftwareFoundation/Imath) | 3.2.2 | BSD-3-Clause | Numbers and vectors for Alembic | Include `Imath-BSD.txt`. |
 
 The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our own code. A file format is not a source project. If a person copies code from COLMAP, AliceVision or OpenUSD, add that project here first.
+
+**Changed files.** Pull request 218 adds `scripts/patches/alembic-damaged-file.patch` and `laz-perf-damaged-file.patch`. Section 4(b) of Apache-2.0 requires a notice in each changed file of laz-perf that says that we changed it. Use the same text as in the OpenCASCADE patches.
 
 **Is a static link permitted?** Yes. BSD and MIT code can go into a library with the LGPL. Apache-2.0 is compatible with version 3 of the GNU licenses, but not with version 2. Our license is "2.1 or later", so the library with laz-perf can use version 3. Do not put OpenCASCADE code (version 2.1 only) into `liboccucloud.so`.
 
