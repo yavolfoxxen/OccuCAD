@@ -555,7 +555,7 @@ func run() -> void:
 	ui.action("make_variable")
 	check(ui._toast.contains("Select one dimension"), "a name needs a dimension: " + ui._toast)
 	ui.sketch.selection.assign([{"constraint": int(cons("distance")[0]["id"])}])
-	check(ui.sketch.suggestions() == ["make_variable", "delete"], "the hand panel for a dimension: %s" % [ui.sketch.suggestions()])
+	check(ui.sketch.suggestions() == ["make_variable", "reference", "delete"], "the hand panel for a dimension: %s" % [ui.sketch.suggestions()])
 	ui.action("make_variable")
 	type("used_name")
 	check(ui.keypad.visible and ui.sketch._variable("used_name") == "7" and ui._toast.contains("in use"), "a name in use does not change that variable: " + ui._toast)
@@ -681,6 +681,8 @@ func run() -> void:
 	await pull_elements()
 	await sketch_copies()
 	await sketch_areas()
+	await sketch_corners()
+	await reference_sizes()
 	await snap_to_solid()
 	await lesson()
 	await marker()
@@ -934,6 +936,109 @@ func sketch_copies() -> void:
 	check(ui.sketch.view.data["conflicts"].is_empty() and ui.sketch.view.data["redundant"].is_empty(), "the copies have no conflict")
 
 ## A pad and a cut with only some shapes of a sketch (issue 187).
+## Round and cut corners: one corner, and all corners in one step (issue 221).
+func sketch_corners() -> void:
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	var sk: RefCounted = ui.sketch
+	var arcs := func() -> Array: return geos().filter(func(g: Dictionary) -> bool: return g["type"] == "arc")
+	var l: Array = ui.exec({"cmd": "sketch.add", "kind": "rect_center", "points": [[0, 0], [30, 20]]})["ids"]
+	ui.action("select_all")
+	check(sk.suggestions().has("corner") and sk.suggestions().has("turn2d"), "the hand panel shows the tool for all corners: %s" % [sk.suggestions()])
+	ui.action("corner")
+	check(ui.keypad.blocks() and ui.keypad.title.contains("each corner"), "the pad asks for one radius: %s" % ui.keypad.title)
+	type("4")
+	check(arcs.call().size() == 4 and cons("radius").size() == 1 and cons("equal").size() >= 3, "four round corners have one radius: %d" % arcs.call().size())
+	await shot("round_corners")
+	ui.exec({"cmd": "sketch.set_value", "constraint": cons("radius")[0]["id"], "expr": "6"})
+	check(arcs.call().all(func(g: Dictionary) -> bool: return absf(float(g["radius"]) - 6.0) < 1e-6), "one change sets all corners")
+	ui.exec({"cmd": "undo"})
+	ui.exec({"cmd": "undo"})
+	check(arcs.call().is_empty() and st()["sketches"].values()[0]["constraints"].size() > 0, "one undo step removes the four corners")
+	# One corner, with one pull of the trigger.
+	ui.action("cut_corner")
+	var tip: Vector2 = sk.view.point_of({"geo": l[0], "pos": 2})
+	aim2(tip)
+	pull()
+	check(ui.keypad.blocks() and not ui.keypad.title.contains("each"), "one corner is sufficient: %s" % ui.keypad.title)
+	type("5")
+	check(cons("distance").size() == 1 and geos().filter(func(g: Dictionary) -> bool: return (g["points"][0]["p"] as Array).size() == 2 and absf(U.v2(g["points"][0]["p"]).distance_to(U.v2(g["points"][mini(1, g["points"].size() - 1)]["p"])) - 5.0 * sqrt(2.0)) < 1e-4).size() == 1, "the corner is cut")
+	await shot("cut_corner")
+	# Two lines that do not touch
+	sk._select([l[0], l[2]])
+	check(not sk.suggestions().has("corner"), "no corner tool for lines that do not touch")
+	ui.action("corner")
+	check(not ui.keypad.blocks() and ui._toast_bad, "the app tells that the lines do not touch: %s" % ui._toast)
+	# A line that closes an arc
+	ui.exec({"cmd": "sketch.delete", "ids": geos().map(func(g: Dictionary) -> int: return g["id"])})
+	ui.exec({"cmd": "sketch.add", "kind": "arc_center", "points": [[0, 0], [20, 0], [-20, 0]]})
+	ui.exec({"cmd": "sketch.add", "kind": "line", "points": [[20, 0], [-20, 0]]})
+	sk._select(sk.view.lines.keys())
+	check(sk.suggestions().has("corner"), "the tool operates on a line and an arc: %s" % [sk.suggestions()])
+	ui.action("corner")
+	type("3")
+	check(arcs.call().size() == 3, "the two corners are round: %d %s" % [arcs.call().size(), ui._toast])
+	await shot("round_arc")
+	sk._select(sk.view.lines.keys())
+	check(not sk.suggestions().has("corner"), "a round corner is not a corner")
+	check(Actions.phrases(true)["fillet"] == "corner" and Actions.phrases(false)["fillet"] == "fillet", "\"Fillet\" operates in a sketch too")
+
+## A dimension that only shows its value (issue 229).
+func reference_sizes() -> void:
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	var sk: RefCounted = ui.sketch
+	var l: Array = ui.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [30, 40]]})["ids"]
+	var pick := func(id: int) -> void: sk.selection.assign([{"constraint": id}])
+	for i: int in 2:
+		ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": l[i], "pos": 0}, "expr": ["30", "40"][i]})
+	# A size that the sketch has already
+	sk.selection.assign([{"geo": l[0], "pos": 1}, {"geo": l[1], "pos": 2}])
+	ui.sketch._ask_dimension(sk.selection.duplicate())
+	check(ui.keypad.text == "50", "the pad shows the present distance: %s" % ui.keypad.text)
+	ui.keypad.key("ok")
+	frames()
+	var refs := func() -> Array: return st()["sketches"].values()[0]["constraints"].filter(func(k: Dictionary) -> bool: return k["reference"])
+	check(refs.call().size() == 1 and absf(refs.call()[0]["value"] - 50.0) < 1e-6 and not ui._toast_bad, "the app adds a reference: %s" % ui._toast)
+	var text := func(id: int) -> String: return sk.view.tags.filter(func(t: Dictionary) -> bool: return t["id"] == id)[0]["text"]
+	var id: int = refs.call()[0]["id"]
+	check(text.call(id) == "(50)", "a reference has parentheses: %s" % text.call(id))
+	sk.edit_constraint(id)
+	check(not ui.keypad.blocks(), "a reference has no pad")
+	pick.call(id)
+	check(sk.suggestions() == ["make_variable", "reference", "delete"], "the hand panel for a reference: %s" % [sk.suggestions()])
+	ui.action("make_variable")
+	type("diag")
+	check(text.call(id) == "(diag = 50)", "a reference with a name: %s" % text.call(id))
+	await shot("reference")
+	check(ui._names().is_empty() and ui.state["sizes"].size() == 1, "this sketch cannot use its own result")
+	# A dimension becomes a reference, and back
+	var d: int = st()["sketches"].values()[0]["constraints"].filter(func(k: Dictionary) -> bool: return k["expr"] == "40")[0]["id"]
+	pick.call(d)
+	ui.action("reference")
+	frames()
+	check(refs.call().size() == 2 and text.call(d) == "(40)", "the dimension is a reference: %s" % ui._toast)
+	pick.call(d)
+	ui.action("reference")
+	frames()
+	check(refs.call().size() == 1 and text.call(d) == "40", "the dimension controls the sketch again: %s %d %s %s" % [text.call(d), refs.call().size(), ui._toast, sk.selection])
+	# With selected elements
+	sk.selection.clear()
+	sk._select([l[2]])
+	ui.action("reference")
+	check(refs.call().size() == 2, "a reference for the selected line")
+	ui.action("finish_sketch")
+	frames()
+	check(ui._names().size() == 1, "a feature can use the name")
+	ui.action("variables")
+	await shot("reference_table")
+	ui.table.visible = false
+	ui.exec({"cmd": "feature.add", "type": "pad", "sketch": int(st()["sketches"].keys()[0]), "length": "diag/10"})
+	await solid("a pad with the length of a reference")
+	check(absf(volume() - 30 * 40 * 5) < 0.1, "the pad uses the size: %f %s %s" % [volume(), errors, ui._toast])
+
 func sketch_areas() -> void:
 	cad.exec({"cmd": "new"})
 	ui.sync()
@@ -2562,9 +2667,11 @@ func frame_cost() -> void:
 	var texts: Array = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance").map(func(t: Dictionary) -> String: return t["text"])
 	check(texts.has("25") and texts.size() == 6 and v.find_children("*", "Label3D", true, false).is_empty() and v._chars.has("5"), "the texts of the dimensions are one mesh: %s" % [texts])
 	# The lines stay the same while the size changes.
+	ui.sketch._drawn_w = 0.0   # New lines for the present size: the tests before this one can change it.
+	frames(2)
 	var w: float = ui.sketch._drawn_w
 	ui.left.stick = Vector2(0, 1)
-	frames(25)
+	frames(20)   # 1.5 times larger. The limit is 1.6.
 	check(ui.sketch._drawn_w == w and ui.view._sizing, "no new lines during a change of the size")
 	ui.left.stick = Vector2.ZERO
 	frames(2)

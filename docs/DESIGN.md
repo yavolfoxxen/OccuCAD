@@ -104,6 +104,10 @@ Each snap hit gives a possible constraint. The core adds it, runs the solver, an
 
 A tangent line that ends on a curve uses the angle at the common point. The usual tangent constraint is not stable there, because its derivative is zero. FreeCAD uses the same method.
 
+## Reference dimensions
+
+A reference dimension has no expression, and the solver ignores it. The core calculates its value from the geometry after each solve. A name gives this value to later sketches and features only. The evaluator and the session go through the history in its sequence and add the names of each sketch after it. Thus a loop is not possible, and each sketch is solved one time. We did not make the names available to variables, because the core calculates all variables before the history.
+
 ## Pattern along a path
 
 A path is flat, because it is one sketch. Thus the direction of the path and the normal of the sketch give a full position for each copy, and the copies do not twist. Each copy keeps its position relative to the path, so the source does not have to be on the path. At a corner, the copy uses the direction after the corner.

@@ -114,7 +114,7 @@ xvfb-run godot --path app -s res://vr/test/run_tests.gd -- --shots /tmp/shots
 
 `run_random_test.gd` moves the hand at random in a sketch with the real core. It finds undo groups that stay open and references to elements that are gone. `-- 1 30` starts with number 1 and stops after 30 seconds.
 
-`run_core_test.gd` does the same with the real core. It makes a plate with a hole and a fillet, and it calculates the volumes. The library for Linux must be in `app/bin/`.
+`run_core_test.gd` does the same with the real core. It makes a plate with a hole and a fillet, and it calculates the volumes. The library for Linux must be in `app/bin/`. To run one part of it, put `--only sketch_corners` (the name of a function) after `--`.
 
 The second command also saves pictures. The program gives exit code 1 if a check fails. Also examine the output for `SCRIPT ERROR`.
 

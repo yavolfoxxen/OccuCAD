@@ -108,7 +108,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.delete` | `ids` | |
 | `sketch.construction` | `ids`, `on` | |
 | `sketch.trim` | `geo`, `point` | A circle becomes an arc with the same id. If the curve has copies (mirror, round pattern), the full curve stays as a guide line. A horizontal line keeps its `distance_y`, and a vertical line keeps its `distance_x`. |
-| `sketch.fillet` | `a`, `b` (line ids), `radius` (expr) | `ids`. The arc gets a `radius` constraint. A guide point at the old corner keeps the constraints and the dimensions. |
+| `sketch.fillet` | `radius` (expr), and the corners: `a`, `b` (ids of lines or arcs), or `ids` (each corner between these lines and arcs), or `points` (Array of `{geo, pos}`: the corner at each point). `ids` and `points` can be together. | `ids`: the arcs. The first arc gets a `radius` constraint, and the other arcs are `equal` to it. A guide point at the old corner keeps the constraints and the dimensions. If one corner is not possible, nothing changes. |
+| `sketch.chamfer` | `distance` (expr), and the corners as in `sketch.fillet` | `ids`: the new lines. For an arc, the distance is the length of the straight line from the corner. Two guide lines of equal length go from the old corner to the ends of the new line. The first one has the `distance`. |
 | `sketch.mirror` | `ids`, `axis` (Ref) | `ids`. A point on the mirror line is connected to its copy. A curve that is its own copy gives no new curve. |
 | `sketch.polar` | `ids`, `center` (`[x, y]`), `count`, `angle` (360 if you do not give it) | `ids`. Each copy follows its initial curve with one `rotated` constraint. If there is no point at the center, the core adds a locked guide point. |
 | `sketch.linear` | `ids`, `step` (`[x, y]`), `count` (with the initial curves), `distance` (expr, optional) | `ids`. A guide line gives the direction and the distance between the copies. `step` is its direction, and its length if you do not give `distance`. `distance` becomes a dimension of the guide line. Each copy follows its initial curve with one `shifted` constraint. |
@@ -120,8 +121,10 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.project` | `body`, `edges` or `corners` (or both), `solid` (optional) | `ids`. Copies model edges and corners into the sketch. `corners` is an Array of `[x, y, z]`. The core uses the corner of the body that is nearest to each point. A corner becomes a point. They are locked. They follow later changes of the model. The edge must be in the solid before the sketch in the history. If not, the command gives an error. |
 | `sketch.text` | `geo`, `text`, `outline` | Changes the letters of a text. The base line and its constraints stay. |
 | `sketch.guide` | `from`, `to`, `tolerance` (degrees), `near` (line ids) | `type` ("" , "horizontal", "vertical", "parallel", "perpendicular"), `geo`, `point`. Send the result as `guide` in `sketch.add` of a line. |
-| `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
+| `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr`, `reference` or `or_reference` (optional) | `constraint`. With `reference: true`, a dimension only shows its value and needs no `expr`. With `or_reference: true`, the core does this only if the sketch already sets this size, and the result then has `reference: true`. |
 | `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
+| `sketch.reference` | `constraint`, `on` | Makes a dimension a reference (`on: true`), or makes it control its size of now. |
+| `sketch.name_size` | `constraint`, `name` | Gives a name to a reference dimension. Later sketches and features can use it in expressions. A sketch cannot use its own results or the results of later sketches. Thus there is no loop. A variable cannot use a named size. |
 | `sketch.unconstrain` | `constraint` | |
 | `sketch.areas` | `sketch` (optional), `feature` (optional) | `areas` and `lost`. See "Selected areas of a sketch". |
 | `sketch.drag` | `geo`, `pos`, `to`, `ref` (optional). Or `refs`, `delta`. Also `live: true`. | Moves a point, a line, or the edge of a circle or an arc (its radius) to `to`. `ref` is the `ref` of a snap hit: the core then also adds the correct constraint. With `refs` (an array of `{geo, pos}`), all these points and curves move by the distance `delta`. A projected edge does not move. |
@@ -342,6 +345,7 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary
   "show_before": int,                        # the feature of `feature.show_before`, or 0
   "variables": [{"name", "expr", "value"}],
+  "sizes": [{"name", "value", "sketch", "constraint"}],   // the reference dimensions with a name
   "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],
                                              # A fillet or a chamfer has "edge_count", not "edges".
                                              # A shell has "face_count", not "faces".
