@@ -164,6 +164,7 @@ To stop a tool, push B or say "cancel".
 | Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis, an edge or a round face, for example a hole. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
 | Line pattern | Makes copies in a line. | Select an axis or a straight edge. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
 | Path pattern | Makes copies along a path. The copies use the full path and turn with it. | Select the sketch of the path. Type the number of copies. The history can set a distance between the copies, start at the other end, or stop the turn of the copies. | Copy > Path pattern | "path pattern", "pattern along path", "copy along path" |
+| Point pattern | Makes a copy at each point and each circle center of a sketch. Guide points and guide circles get no copy. If you add a point to the sketch, the pattern gets one more copy. | Select a sketch with points or circles. Then select the point where the first shape is. For the nearest point, push A. The table of the feature can change this point. | Copy > Point pattern | "point pattern", "pattern at points" |
 | Copy solid | Makes a new solid from a solid. The copy follows the changes of the first solid. | Select a point of the solid. Then select its new position. To type the distances, push A. | Copy > Copy solid | "copy solid", "copy", "duplicate", "duplicate solid" |
 
 ### Data and view
@@ -183,7 +184,7 @@ To stop a tool, push B or say "cancel".
 
 "Save" and "Save as" are buttons of the Files panel and also spoken words ("save", "save file", "save part", "save as"). "Save" writes the file immediately if the part has a name.
 
-"Mirror", "Round pattern", "Line pattern" and "Path pattern" copy the full last solid. To copy only one feature or more, select a face of each feature first. The app then asks what to copy. The table of a feature also has buttons for this.
+"Mirror", "Round pattern", "Line pattern", "Path pattern" and "Point pattern" copy the full last solid. To copy only one feature or more, select a face of each feature first. The app then asks what to copy. The table of a feature also has buttons for this.
 
 The copies join the solid. To make a new solid from them, move the thumbstick up or down before the last step, or change the row "Copies" in the table of the feature.
 

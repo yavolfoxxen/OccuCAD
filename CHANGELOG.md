@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Trim" can remove a part of an ellipse (#244).
+- "Point pattern" copies features to each point and each circle center of a sketch (#243).
 - Correction: "Tangent" between a line and an arc or a spline showed an error if their ends were connected. You can now also select the two curves, and the app uses the common end.
 
 ## 0.8.0 (2026-12-31)

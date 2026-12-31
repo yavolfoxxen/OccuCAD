@@ -90,6 +90,7 @@ const LIST := {
 	"thread": {"label": "Thread", "icon": [["l", 2,1.4, 6,2.4], ["l", 2,3, 6,4], ["l", 2,4.6, 6,5.6], ["l", 2,6.2, 6,7.2], ["l", 2,0.8, 2,7.2], ["l", 6,0.8, 6,7.2]]},
 	"helix": {"label": "Helix", "icon": [["l", 1.4,1.4, 6.6,2.4, 1.4,3.6, 6.6,4.6, 1.4,5.8, 6.6,6.8]]},
 	"path3d": {"label": "Path pattern", "icon": [["l", 1.4,6.4, 2.4,4.2, 4,3.6, 5.6,3, 6.6,1.4], ["c", 1.4,6.4,0.9], ["c", 4,3.6,0.9], ["c", 6.6,1.4,0.9]]},
+	"points3d": {"label": "Point pattern", "icon": [["c", 1.8,2,1], ["c", 6,1.6,1], ["c", 3.6,4.6,1], ["c", 6.4,6.4,1], ["d", 1.8,2], ["d", 6,1.6], ["d", 3.6,4.6], ["d", 6.4,6.4]]},
 	"split": {"label": "Split solid", "icon": [["l", 0.8,3, 0.8,0.8, 7.2,0.8, 7.2,3, 0.8,3], ["l", 0.8,5, 7.2,5, 7.2,7.2, 0.8,7.2, 0.8,5], ["l", 0.4,4, 7.6,4]]},
 	"place": {"label": "Put on solid", "icon": [["l", 0.8,7.2, 7.2,7.2, 7.2,5.2, 0.8,5.2, 0.8,7.2], ["l", 2.4,3.4, 5.6,3.4, 5.6,0.8, 2.4,0.8, 2.4,3.4], ["l", 4,3.4, 4,5.2]]},
 	"move_solid": {"label": "Move solid", "icon": [["l", 4,0.8, 4,7.2], ["l", 0.8,4, 7.2,4], ["l", 3,1.8, 4,0.8, 5,1.8], ["l", 6.2,3, 7.2,4, 6.2,5]]},
@@ -168,7 +169,7 @@ const WHEEL_PART := [
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "place"]], "solids", "common", ["Print", "print_side", ["print_side", "supports"]]]],
-	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "", "linear3d", "copy_solid"]],
+	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ""]], "edit_sketch", "delete", "help"]],
 ]
 
@@ -274,6 +275,8 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"bed side": "print_side",
 	"pattern along path": "path3d",
 	"copy along path": "path3d",
+	"pattern at points": "points3d",
+	"copy to points": "points3d",
 	"unlock view": "unlock_view",
 	"snap": "auto_snap",
 	"solid snap": "solid_snap",
