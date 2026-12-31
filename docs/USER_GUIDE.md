@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.2.1 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.3.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -170,7 +170,7 @@ The headset asks for permission to use the microphone the first time. If voice d
 | The letter pad is open | A name: "wall thickness" |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
-| No pad is open | A variable: "set wall thickness to two point four". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
+| No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
 | No pad is open | "again" to start the last tool again |
 | The pad for the size of a new shape is open | A size: "size twenty". Also all commands. |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
@@ -217,5 +217,6 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 | You cannot find the model | Open the wheel. Select "Data", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
+| The picture is not smooth, or the app stops | Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |
 | The last part does not open at the start | The part stopped the app before. Open the last file that you saved. |

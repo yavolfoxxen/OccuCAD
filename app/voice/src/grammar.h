@@ -13,7 +13,7 @@ public:
     struct Piece { int from, to, id; };
     std::vector<Piece> pieces(const std::string& lowerCaseWord) const;  // All tokens that are in the word.
     std::string decode(const std::vector<int>& ids) const;                // Lower-case text.
-    std::vector<int> shortTokens() const;                                 // Tokens with one or two letters.
+    std::vector<int> shortTokens() const;                                 // Tokens with one to three letters.
     int size() const { return int(text_.size()); }
 private:
     std::vector<std::string> text_;

@@ -226,8 +226,13 @@ const std::vector<std::string> kVerbs = {"draw", "add", "make", "use", "select",
 bool wordsToExpr(const std::string& words, const std::vector<std::string>& v, std::string& expr) { return Parser(words, v).run(expr); }
 std::string wordsToName(const std::string& words) {
     static const std::vector<std::string> reserved = {"pi", "sin", "cos", "tan", "sqrt", "abs"};
+    // The model prefers these common words, but a CAD name uses the second word.
+    static const std::map<std::string, std::string> cad = {
+        {"whole", "hole"}, {"death", "depth"}, {"clarence", "clearance"}, {"with", "width"}, {"hight", "height"}};
     std::string n;
-    for (const auto& w : split(words)) {
+    for (std::string w : split(words)) {
+        const auto better = cad.find(w);
+        if (better != cad.end()) w = better->second;
         const auto it = numbers().find(w);
         const std::string part = !n.empty() && it != numbers().end() ? std::to_string(it->second) : w;
         std::string clean;
