@@ -557,6 +557,10 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
     }
     if (unknown.empty()) { res.ok = true; res.dof = 0; return res; }
     sys.declareUnknowns(unknown);
+    // The test for redundant constraints solves the full group again. One step needs a time in proportion to the third power
+    // of the number of values. In a group of 700 values, 100 steps were 4 seconds. Fewer steps for a large group keep the time
+    // below 0.5 seconds on a PC. If the steps are not sufficient, the solver reports a conflict and the command has no effect.
+    { const double n = (double)unknown.size(); sys.maxIterRedundant = (int)std::clamp(1e9 / (n * n * n), 4.0, 100.0); }
     sys.initSolution();
     res.dof = sys.dofsNumber();
     sys.getConflicting(res.conflicting);
