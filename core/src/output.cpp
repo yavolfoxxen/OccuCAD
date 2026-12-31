@@ -62,8 +62,8 @@ TriMesh weld(const TriMesh& m) {
     for (size_t i = 0; i + 2 < m.tri.size(); i += 3) { int a = n[m.tri[i]], b = n[m.tri[i + 1]], c = n[m.tri[i + 2]]; if (a != b && b != c && a != c) r.tri.insert(r.tri.end(), {a, b, c}); }
     r.pos = std::move(w.p); return r;
 }
-TriMesh weldedMesh(const TopoDS_Shape& s, double defl) {
-    Mesh m = tessellate(s, defl); TriMesh r;
+TriMesh weldedMesh(const TopoDS_Shape& s, double defl, bool quickFlat) {
+    Mesh m = tessellate(s, defl, quickFlat); TriMesh r;
     for (size_t i = 0; i + 2 < m.pos.size(); i += 3) r.pos.push_back({m.pos[i], m.pos[i + 1], m.pos[i + 2]});
     r.tri.assign(m.tri.begin(), m.tri.end()); return weld(r);
 }

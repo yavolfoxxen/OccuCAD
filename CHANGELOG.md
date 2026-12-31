@@ -11,6 +11,8 @@ The newest version is first. No version has had a test in a headset.
 - A sketch with many constraints moves more smoothly: the view keeps the marks that did not change.
 - A constraint in a very large sketch could stop the app for many seconds. Now the limit is approximately 0.5 seconds on a PC.
 - A sketch drag draws only the curves that change.
+- The app shows a changed solid with many flat faces sooner. A plate with 100 holes needs half of the time.
+- Undo and redo in a sketch are faster.
 - A drag in a sketch with many connected curves is 3 times faster (100 equal circles).
 - Correction: a size in a sketch that has a point on a spline does not make the app stop responding.
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.

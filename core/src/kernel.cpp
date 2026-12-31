@@ -27,6 +27,19 @@
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepTools.hxx>
+#include <BRepTools_WireExplorer.hxx>
+#include <BRep_Builder.hxx>
+#include <ElSLib.hxx>
+#include <GCPnts_TangentialDeflection.hxx>
+#include <TopTools_MapOfShape.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <array>
+#include <atomic>
+#include <mapbox/earcut.hpp>
 #include <IMeshTools_Parameters.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
 #include <BRepOffsetAPI_DraftAngle.hxx>
@@ -864,45 +877,159 @@ void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi) {
 }
 double diagonal(const TopoDS_Shape& s) { Vec3 a, b; bounds(s, a, b); return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z); }
 double volume(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); }
-Mesh tessellate(const TopoDS_Shape& s, double defl) {
+namespace {
+// The edges of each wire of a flat face, in sequence. The first wire is the outer one. False: the face is not flat, or a wire is not usual.
+bool flatRings(const TopoDS_Face& f, std::vector<std::vector<TopoDS_Edge>>& rings) {
+    if (BRepAdaptor_Surface(f, false).GetType() != GeomAbs_Plane) return false;
+    const TopoDS_Wire outer = BRepTools::OuterWire(f); if (outer.IsNull()) return false;
+    TopTools_MapOfShape seen;
+    auto add = [&](const TopoDS_Wire& w) {
+        int n = 0;
+        for (TopoDS_Iterator it(w); it.More(); it.Next(), ++n) {
+            const TopoDS_Shape& e = it.Value(); if (e.ShapeType() != TopAbs_EDGE || (e.Orientation() != TopAbs_FORWARD && e.Orientation() != TopAbs_REVERSED)) return false;
+            if (BRep_Tool::Degenerated(TopoDS::Edge(e)) || !seen.Add(e)) return false;   // An edge that the face uses two times is a cut in the face.
+        }
+        std::vector<TopoDS_Edge> ring; for (BRepTools_WireExplorer x(w, f); x.More(); x.Next()) ring.push_back(x.Current());
+        if (ring.empty() || (int)ring.size() != n) return false;
+        rings.push_back(std::move(ring)); return true;
+    };
+    if (!add(outer)) return false;
+    for (TopoDS_Iterator it(f); it.More(); it.Next()) {
+        if (it.Value().ShapeType() != TopAbs_WIRE) return false;
+        if (!it.Value().IsSame(outer) && !add(TopoDS::Wire(it.Value()))) return false;
+    }
+    return true;
+}
+// Triangles for a polygon with holes, from the "ear" method (earcut.hpp). All points stay corners of triangles: the method
+// ignores a point on a straight line between its neighbours, thus this function divides the triangle at that line.
+// The result is empty if the triangles do not fill the polygon.
+std::vector<uint32_t> flatTriangles(const std::vector<std::vector<std::array<double, 2>>>& rings) {
+    std::vector<uint32_t> t = mapbox::earcut<uint32_t>(rings);
+    std::vector<std::array<double, 2>> p; for (auto& r : rings) p.insert(p.end(), r.begin(), r.end());
+    std::vector<char> used(p.size(), 0); for (uint32_t i : t) used[i] = 1;
+    size_t base = 0;
+    for (auto& r : rings) {
+        const size_t n = r.size(); size_t first = n;
+        for (size_t i = 0; i < n; ++i) if (used[base + i]) { first = i; break; }
+        if (first == n) return {};
+        for (size_t i = 0; i < n;) {   // From one used point to the next used point.
+            const size_t a = (first + i) % n; size_t len = 1; while (!used[base + (a + len) % n]) ++len;
+            if (len > 1) {
+                const uint32_t A = (uint32_t)(base + a), B = (uint32_t)(base + (a + len) % n); size_t at = t.size(); bool forward = true; uint32_t C = 0;
+                for (size_t k = 0; k < t.size() && at == t.size(); k += 3) for (int e = 0; e < 3; ++e) {
+                    const uint32_t u = t[k + e], v = t[k + (e + 1) % 3];
+                    if ((u == A && v == B) || (u == B && v == A)) { at = k; forward = u == A; C = t[k + (e + 2) % 3]; break; }
+                }
+                if (at == t.size()) return {};
+                for (size_t k = 0; k < len; ++k) {
+                    uint32_t u = (uint32_t)(base + (a + k) % n), v = (uint32_t)(base + (a + k + 1) % n); if (!forward) std::swap(u, v);
+                    if (k == 0) { t[at] = u; t[at + 1] = v; t[at + 2] = C; } else t.insert(t.end(), {u, v, C});
+                }
+            }
+            i += len;
+        }
+        base += n;
+    }
+    auto area = [](const std::vector<std::array<double, 2>>& r) { double s = 0; for (size_t i = 0; i < r.size(); ++i) { auto& a = r[i]; auto& b = r[(i + 1) % r.size()]; s += a[0] * b[1] - b[0] * a[1]; } return std::fabs(s) / 2; };
+    double want = area(rings[0]), got = 0; for (size_t i = 1; i < rings.size(); ++i) want -= area(rings[i]);
+    for (size_t k = 0; k < t.size(); k += 3) got += std::fabs((p[t[k + 1]][0] - p[t[k]][0]) * (p[t[k + 2]][1] - p[t[k]][1]) - (p[t[k + 2]][0] - p[t[k]][0]) * (p[t[k + 1]][1] - p[t[k]][1])) / 2;
+    if (!(want > 0) || std::fabs(got - want) > 1e-6 * area(rings[0])) return {};
+    return t;
+}
+}
+static std::atomic<int> slowMeshes{0};
+int slowMeshCount() { return slowMeshes; }
+Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
     return guard("Display", [&] {
         // Do not use the Delabella method. It is fast on a PC, but it stopped the app on ARM64 (docs/DESIGN.md).
         IMeshTools_Parameters par; par.Deflection = defl; par.Angle = 0.35; par.InParallel = true;
-        BRepMesh_IncrementalMesh mesh(s, par);
-        Mesh m;
         TopTools_IndexedMapOfShape faces; TopExp::MapShapes(s, TopAbs_FACE, faces);
         TopTools_IndexedDataMapOfShapeListOfShape edges; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, edges);
-        for (int i = 1; i <= faces.Extent(); ++i) {
-            TopoDS_Face f = TopoDS::Face(faces(i)); TopLoc_Location loc;
-            Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(f, loc);
-            if (t.IsNull()) continue;
-            t->ComputeNormals();
-            gp_Trsf tr = loc.Transformation(); bool rev = f.Orientation() == TopAbs_REVERSED;
-            int base = (int)m.pos.size() / 3;
-            for (int k = 1; k <= t->NbNodes(); ++k) {
-                gp_Pnt p = t->Node(k).Transformed(tr); gp_Dir n = t->Normal(k).Transformed(tr); if (rev) n.Reverse();
-                for (double v : {p.X(), p.Y(), p.Z()}) m.pos.push_back((float)v);
-                for (double v : {n.X(), n.Y(), n.Z()}) m.nrm.push_back((float)v);
+        // quick: flat faces get their triangles from flatTriangles. OpenCASCADE needs most of its time for flat faces with many holes.
+        auto build = [&](bool quick, Mesh& m) {
+            std::vector<std::vector<std::vector<TopoDS_Edge>>> rings(faces.Extent() + 1);
+            if (quick) {
+                BRep_Builder bb; TopoDS_Compound rest; bb.MakeCompound(rest); bool any = false;
+                for (int i = 1; i <= faces.Extent(); ++i) if (!flatRings(TopoDS::Face(faces(i)), rings[i])) { rings[i].clear(); bb.Add(rest, faces(i)); any = true; }
+                if (any) BRepMesh_IncrementalMesh mesh(rest, par);
+            } else BRepMesh_IncrementalMesh mesh(s, par);
+            // The points of an edge, from the triangles of a face that OpenCASCADE made. Thus the faces have no gap between them.
+            std::map<int, std::vector<gp_Pnt>> lines;
+            auto line = [&](const TopoDS_Edge& e) -> const std::vector<gp_Pnt>& {
+                const int i = edges.FindIndex(e); auto [it, fresh] = lines.try_emplace(i); std::vector<gp_Pnt>& l = it->second; if (!fresh || i == 0) return l;
+                for (TopTools_ListIteratorOfListOfShape a(edges(i)); a.More() && l.empty(); a.Next()) {
+                    TopLoc_Location loc; Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(TopoDS::Face(a.Value()), loc); if (t.IsNull()) continue;
+                    Handle(Poly_PolygonOnTriangulation) p = BRep_Tool::PolygonOnTriangulation(e, t, loc); if (p.IsNull()) continue;
+                    for (int k = 1; k <= p->NbNodes(); ++k) l.push_back(t->Node(p->Node(k)).Transformed(loc.Transformation()));
+                }
+                if (l.empty() && quick) {   // An edge between two flat faces.
+                    BRepAdaptor_Curve c(e);
+                    if (c.GetType() == GeomAbs_Line) l = {c.Value(c.FirstParameter()), c.Value(c.LastParameter())};
+                    else { GCPnts_TangentialDeflection d(c, par.Angle, defl); for (int k = 1; k <= d.NbPoints(); ++k) l.push_back(d.Value(k)); }
+                }
+                return l;
+            };
+            for (int i = 1; i <= faces.Extent(); ++i) {
+                TopoDS_Face f = TopoDS::Face(faces(i)); const bool rev = f.Orientation() == TopAbs_REVERSED; const int base = (int)m.pos.size() / 3;
+                if (!rings[i].empty()) {
+                    const gp_Pln pln = BRepAdaptor_Surface(f, false).Plane(); gp_Dir n = pln.XAxis().Direction().Crossed(pln.YAxis().Direction()); if (rev) n.Reverse();
+                    std::vector<std::vector<std::array<double, 2>>> uv; std::vector<gp_Pnt> at;
+                    for (auto& ring : rings[i]) {
+                        auto& r = uv.emplace_back(); const size_t start = at.size();
+                        for (auto& e : ring) {
+                            std::vector<gp_Pnt> l = line(e); if (l.size() < 2) return false; if (e.Orientation() == TopAbs_REVERSED) std::reverse(l.begin(), l.end());
+                            if (at.size() > start && at.back().Distance(l[0]) > 1e-3 + 10 * BRep_Tool::Tolerance(e)) return false;   // The edges must make a chain.
+                            if (at.size() > start) at.pop_back();
+                            at.insert(at.end(), l.begin(), l.end());
+                        }
+                        if (at.size() - start < 4 || at.back().Distance(at[start]) > 1e-3 + 10 * BRep_Tool::Tolerance(ring.back())) return false;
+                        at.pop_back();
+                        for (size_t k = start; k < at.size(); ++k) { double u, v; ElSLib::Parameters(pln, at[k], u, v); r.push_back({u, v}); }
+                    }
+                    const std::vector<uint32_t> t = flatTriangles(uv); if (t.empty()) return false;
+                    std::vector<std::array<double, 2>> p; for (auto& r : uv) p.insert(p.end(), r.begin(), r.end());
+                    for (auto& q : at) { for (double v : {q.X(), q.Y(), q.Z()}) m.pos.push_back((float)v); for (double v : {n.X(), n.Y(), n.Z()}) m.nrm.push_back((float)v); }
+                    // The face also keeps the triangles, as after the method of OpenCASCADE. Other functions use them, for example for the box around a shape.
+                    Handle(Poly_Triangulation) keep = new Poly_Triangulation((int)at.size(), (int)t.size() / 3, false); const gp_Trsf local = f.Location().Transformation().Inverted();
+                    for (size_t k = 0; k < at.size(); ++k) keep->SetNode((int)k + 1, at[k].Transformed(local));
+                    for (size_t k = 0; k < t.size(); k += 3) {
+                        uint32_t a = t[k], b = t[k + 1], c = t[k + 2];
+                        const bool left = (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[c][0] - p[a][0]) * (p[b][1] - p[a][1]) > 0;
+                        keep->SetTriangle((int)k / 3 + 1, left ? Poly_Triangle(a + 1, b + 1, c + 1) : Poly_Triangle(a + 1, c + 1, b + 1));
+                        if (left == rev) std::swap(b, c);
+                        for (uint32_t v : {a, b, c}) m.tri.push_back(base + (int)v);
+                        m.triFace.push_back(i);
+                    }
+                    BRep_Builder().UpdateFace(f, keep);
+                    continue;
+                }
+                TopLoc_Location loc; Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(f, loc);
+                if (t.IsNull()) continue;
+                t->ComputeNormals();
+                gp_Trsf tr = loc.Transformation();
+                for (int k = 1; k <= t->NbNodes(); ++k) {
+                    gp_Pnt p = t->Node(k).Transformed(tr); gp_Dir n = t->Normal(k).Transformed(tr); if (rev) n.Reverse();
+                    for (double v : {p.X(), p.Y(), p.Z()}) m.pos.push_back((float)v);
+                    for (double v : {n.X(), n.Y(), n.Z()}) m.nrm.push_back((float)v);
+                }
+                for (int k = 1; k <= t->NbTriangles(); ++k) {
+                    int a, b, c; t->Triangle(k).Get(a, b, c); if (rev) std::swap(b, c);
+                    for (int v : {a, b, c}) m.tri.push_back(base + v - 1);
+                    m.triFace.push_back(i);
+                }
             }
-            for (int k = 1; k <= t->NbTriangles(); ++k) {
-                int a, b, c; t->Triangle(k).Get(a, b, c); if (rev) std::swap(b, c);
-                for (int v : {a, b, c}) m.tri.push_back(base + v - 1);
-                m.triFace.push_back(i);
+            for (int i = 1; i <= edges.Extent(); ++i) {
+                TopoDS_Edge e = TopoDS::Edge(edges.FindKey(i));
+                if (BRep_Tool::Degenerated(e) || edges(i).IsEmpty()) continue;
+                if (BRep_Tool::IsClosed(e, TopoDS::Face(edges(i).First()))) continue;  // The seam of a cylinder is not a real edge.
+                const std::vector<gp_Pnt>& q = line(e); if (q.size() < 2) continue;
+                std::vector<float> l; for (auto& k : q) for (double v : {k.X(), k.Y(), k.Z()}) l.push_back((float)v);
+                m.edges.push_back(std::move(l)); m.edgeIds.push_back(i);
             }
-        }
-        for (int i = 1; i <= edges.Extent(); ++i) {
-            TopoDS_Edge e = TopoDS::Edge(edges.FindKey(i));
-            if (BRep_Tool::Degenerated(e) || edges(i).IsEmpty()) continue;
-            TopoDS_Face f = TopoDS::Face(edges(i).First()); TopLoc_Location loc;
-            if (BRep_Tool::IsClosed(e, f)) continue;  // The seam of a cylinder is not a real edge.
-            Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(f, loc);
-            if (t.IsNull()) continue;
-            Handle(Poly_PolygonOnTriangulation) p = BRep_Tool::PolygonOnTriangulation(e, t, loc);
-            if (p.IsNull()) continue;
-            std::vector<float> l;
-            for (int k = 1; k <= p->NbNodes(); ++k) { gp_Pnt q = t->Node(p->Node(k)).Transformed(loc.Transformation()); for (double v : {q.X(), q.Y(), q.Z()}) l.push_back((float)v); }
-            m.edges.push_back(std::move(l)); m.edgeIds.push_back(i);
-        }
+            return true;
+        };
+        Mesh m;
+        if (!quickFlat || !build(true, m)) { m = Mesh(); build(false, m); ++slowMeshes; }   // The quick method found a face that it cannot do.
         buildBvh(m);
         return m;
     });
