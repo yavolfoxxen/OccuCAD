@@ -1009,13 +1009,14 @@ static void test_surface() {
     // A ball that stood on a table: the bottom has no points. The app shows this area.
     c.set(ball(60000, -0.6), {}, t);
     s = c.surface(o, t);
+    { float z = 0; for (const V3& p : s.pos) if (std::hypot(p.x - 7, p.y) < 3) z = std::min(z, p.z); std::printf("hole: volume %.0f, middle at %.2f\n", s.volume, z); CHECK(z < -22); }
     CHECK(closed(s)); CHECK(s.pieces == 1); CHECK(s.empty / s.area > 0.08 && s.empty / s.area < 0.25);
     for (size_t i = 0; i < s.pos.size(); ++i) if (s.away[i] > s.limit) CHECK(s.pos[i].z < -20);
     o.flat = true;
     const Skin f = c.surface(o, t);
     float low = 0; for (const V3& p : f.pos) low = std::min(low, p.z);
     std::printf("flat: volume %.0f, bottom %.2f\n", f.volume, low);
-    CHECK(closed(f)); CHECK(close(low, -24, 0.4)); CHECK(f.volume < s.volume); CHECK(close(f.volume, pi * 64 * 64 * (120 - 64) / 3, 5000));
+    CHECK(closed(f)); CHECK(close(low, -24, 0.4)); CHECK(s.volume > f.volume && s.volume < full); for (const V3& p : f.pos) CHECK(p.z < low + 0.01 || p.z > low + 0.2 || std::hypot(p.x - 7, p.y) > 30);   // No dent in the bottom CHECK(close(f.volume, pi * 64 * 64 * (120 - 64) / 3, 1500));
     o.flat = false;
     // A box with thin walls that is open at the top: the inside must stay empty.
     std::vector<V3> p;

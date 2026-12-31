@@ -84,8 +84,9 @@ func _table_of_tools() -> void:
 			seen[e] = true
 		else:
 			check(e[2].size() <= 8, "a wheel has 8 items or less")
-			for id: String in e[2]:
-				seen[id] = true
+			for i: Variant in e[2]:
+				for id: String in ([i] if i is String else i[2]):
+					seen[id] = true
 	for id: String in Scan.LIST:
 		check(seen.has(id), "the wheel has " + id)
 		check(id.begins_with("scan_"), "name of " + id)

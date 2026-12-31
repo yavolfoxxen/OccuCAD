@@ -31,7 +31,8 @@ class Solver {
 public:
     std::vector<Level> levels;
     D3 lo;
-    Solver(D3 lo_, int nx, int ny, int nz, double h, Task& t) : lo(lo_), t_(t) {
+    // mirror: below the grid is a copy of the grid, as in a mirror. Then the solid goes straight through the lowest plane.
+    Solver(D3 lo_, int nx, int ny, int nz, double h, Task& t, bool mirror = false) : lo(lo_), t_(t), mirror_(mirror) {
         for (;;) {
             Level l; l.nx = nx; l.ny = ny; l.nz = nz; l.h = h;
             l.u.assign(l.size(), 0.f); l.f.assign(l.size(), 0.f); l.c.assign(l.size(), 0.f);
@@ -59,18 +60,47 @@ public:
                 for (int i = 0; i < 2; ++i) for (int j = 0; j < 2; ++j) for (int m = 0; m < 2; ++m) {
                     const float x = n * (m ? r : 1 - r) * w[u][i] * w[v][j];
                     int c[3]; c[u] = b[u] + i; c[v] = b[v] + j; c[d] = e + m;      // The face is between the cells c - 1 and c.
-                    l.f[l.at(c[0], c[1], c[2])] -= x;
+                    l.f[l.at(c[0], c[1], low(c[2]))] -= x;
                     --c[d];
-                    l.f[l.at(c[0], c[1], c[2])] += x;
+                    l.f[l.at(c[0], c[1], low(c[2]))] += x;
                 }
             }
             if (strength > 0) for (int z = 0; z < 2; ++z) for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
                 const float m = strength * a * w[0][x] * w[1][y] * w[2][z];
                 const float off = (float(b[0] + x) + 0.5f - g[0]) * q.n.x + (float(b[1] + y) + 0.5f - g[1]) * q.n.y + (float(b[2] + z) + 0.5f - g[2]) * q.n.z;
-                const size_t i = l.at(b[0] + x, b[1] + y, b[2] + z);
+                const size_t i = l.at(b[0] + x, b[1] + y, low(b[2] + z));
                 l.c[i] += m; l.f[i] -= m * (std::max(-0.5f, std::min(0.5f, off * 0.5f)) - 0.5f);
             }
         }
+    }
+    // The values around the grid. Without them, the value there is 0, and an area without points gets a dent.
+    // A far point sees each group of samples as one sample. The value is the part of all directions that the surface covers.
+    void border(const std::vector<Sample>& s, double cell) {
+        struct Group { D3 p, n; double a = 0; };
+        std::vector<V3> q(s.size()); std::vector<uint32_t> ids(s.size());
+        for (size_t i = 0; i < s.size(); ++i) { q[i] = s[i].p; ids[i] = uint32_t(i); }
+        const Grid cells(q, ids, cell, t_);
+        std::vector<Group> all(cells.keys.size());
+        for (size_t i = 0; i < s.size(); ++i) { Group& k = all[cells.cell[i]]; const double a = s[i].area; k.p = k.p + D3(s[i].p) * a; k.n = k.n + D3(s[i].n) * a; k.a += a; }
+        all.erase(std::remove_if(all.begin(), all.end(), [](const Group& k) { return !(k.a > 0); }), all.end());
+        for (Group& k : all) k.p = k.p * (1 / k.a);
+        for (size_t i = 0, n = mirror_ ? all.size() : 0; i < n; ++i) { Group k = all[i]; k.p.z = 2 * lo.z - k.p.z; k.n.z = -k.n.z; all.push_back(k); }
+        Level& l = levels[0];
+        const auto value = [&](double x, double y, double z) {
+            const D3 at = lo + D3(x + 0.5, y + 0.5, z + 0.5) * l.h;
+            double u = 0;
+            for (const Group& k : all) { const D3 d = k.p - at; const double m = dot(d, d); u -= dot(k.n, d) / (m * std::sqrt(m)); }
+            return float(std::max(-0.4, std::min(0.4, u / (4 * 3.14159265358979))));
+        };
+        rows(t_, l.nz, [&](int z) {
+            for (int y = 0; y < l.ny; ++y) { l.f[l.at(0, y, z)] -= value(-1, y, z); l.f[l.at(l.nx - 1, y, z)] -= value(l.nx, y, z); }
+            for (int x = 0; x < l.nx; ++x) { l.f[l.at(x, 0, z)] -= value(x, -1, z); l.f[l.at(x, l.ny - 1, z)] -= value(x, l.ny, z); }
+            if (z && z < l.nz - 1) return;
+            for (int y = 0; y < l.ny; ++y) for (int x = 0; x < l.nx; ++x) {
+                if (!z && !mirror_) l.f[l.at(x, y, 0)] -= value(x, y, -1);
+                if (z) l.f[l.at(x, y, z)] -= value(x, y, l.nz);
+            }
+        });
     }
     void solve(int cycles) {
         for (size_t i = 0; i + 1 < levels.size(); ++i) {
@@ -96,6 +126,8 @@ public:
     }
 private:
     Task& t_;
+    bool mirror_;
+    int low(int z) const { return mirror_ && z < 0 ? 0 : z; }
     template <class G> float sample(const V3& p, G get) const {
         const Level& l = levels[0]; const double k = 1 / l.h;
         const double g[3] = {(p.x - lo.x) * k - 0.5, (p.y - lo.y) * k - 0.5, (p.z - lo.z) * k - 0.5};
@@ -105,9 +137,9 @@ private:
         for (int i = 0; i < 8; ++i) s += (i & 1 ? w[0] : 1 - w[0]) * (i & 2 ? w[1] : 1 - w[1]) * (i & 4 ? w[2] : 1 - w[2]) * get(l.at(b[0] + (i & 1), b[1] + (i >> 1 & 1), b[2] + (i >> 2)));
         return s;
     }
-    static float around(const Level& l, const float* u, int x, int y, int z, size_t i) {
+    float around(const Level& l, const float* u, int x, int y, int z, size_t i) {
         const size_t sx = size_t(l.nx), sy = sx * size_t(l.ny);
-        return (x ? u[i - 1] : 0) + (x + 1 < l.nx ? u[i + 1] : 0) + (y ? u[i - sx] : 0) + (y + 1 < l.ny ? u[i + sx] : 0) + (z ? u[i - sy] : 0) + (z + 1 < l.nz ? u[i + sy] : 0);
+        return (x ? u[i - 1] : 0) + (x + 1 < l.nx ? u[i + 1] : 0) + (y ? u[i - sx] : 0) + (y + 1 < l.ny ? u[i + sx] : 0) + (z ? u[i - sy] : mirror_ ? u[i] : 0) + (z + 1 < l.nz ? u[i + sy] : 0);
     }
     void smooth(Level& l, int times) {
         for (int k = 0; k < times * 2; ++k) rows(t_, l.nz, [&](int z) {
@@ -132,7 +164,7 @@ private:
     void refine(size_t i) {
         Level& a = levels[i]; const Level& b = levels[i + 1];
         rows(t_, a.nz, [&](int z) {
-            const int Z = z / 2, Z2 = Z + (z & 1 ? 1 : -1);
+            const int Z = z / 2, Z2 = low(Z + (z & 1 ? 1 : -1));
             for (int y = 0; y < a.ny; ++y) {
                 const int Y = y / 2, Y2 = Y + (y & 1 ? 1 : -1);
                 const bool y2 = Y2 >= 0 && Y2 < b.ny, z2 = Z2 >= 0 && Z2 < b.nz;
@@ -194,15 +226,16 @@ std::vector<Sample> samplesOf(const std::vector<V3>& p, double cell, Task& t) {
 }
 
 struct Box { D3 lo; int nx, ny, nz; };
-Box boxOf(D3 lo, D3 hi, double h) {
+Box boxOf(D3 lo, D3 hi, double h, bool flat = false) {
     const D3 d = hi - lo;
     const double side = std::max({d.x, d.y, d.z});
     const int margin = std::max(4, int(std::ceil(side * 0.12 / h)));
     Box b; int n[3]; const double e[3] = {d.x, d.y, d.z};
     int step = 1; while (step * 4 < side / h && step < 32) step *= 2;
-    for (int i = 0; i < 3; ++i) n[i] = (int(std::ceil(e[i] / h)) + 2 * margin + step - 1) / step * step;
+    for (int i = 0; i < 3; ++i) n[i] = (int(std::ceil(e[i] / h)) + (flat && i == 2 ? 1 : 2) * margin + step - 1) / step * step;
     b.nx = n[0]; b.ny = n[1]; b.nz = n[2];
     b.lo = (lo + hi) * 0.5 - D3(n[0], n[1], n[2]) * (h / 2);
+    if (flat) b.lo.z = lo.z;
     return b;
 }
 
@@ -222,7 +255,7 @@ void look(std::vector<Sample>& s, const Box& b, double h, D3 middle, Task& t) {
             for (int side = -1; side <= 1; side += 2) for (int r = 0; r < 24; ++r) {
                 const double z = 0.3 + 0.7 * (r + 0.5) / 24, w = std::sqrt(1 - z * z), f = r * 2.39996323;
                 const D3 d = n * (side * z) + u * (w * std::cos(f)) + v * (w * std::sin(f));
-                D3 p = g + d * 2.0;
+                D3 p = g + d * 1.5;
                 for (;; p = p + d * 0.8) { const int64_t c = cell(p); if (c < 0) { score += side; break; } if (full[size_t(c)]) break; }
             }
             if (score == 0) score = dot(n, D3(s[i].p) - middle);
@@ -292,7 +325,7 @@ template <class G> void extract(int nx, int ny, int nz, D3 lo, double h, G value
     std::vector<float> v[2]; for (auto& a : v) a.resize(layer);
     const auto fill = [&](int z, std::vector<float>& a) {
         for (int y = 0; y < ny; ++y) for (int x = 0; x < nx; ++x) {
-            const bool edge = !x || !y || !z || x == nx - 1 || y == ny - 1 || z == nz - 1;
+            const bool edge = !x || !y || x == nx - 1 || y == ny - 1 || z == nz - 1;
             a[size_t(y) * size_t(nx) + size_t(x)] = edge ? 0.5f : value(x, y, z);
         }
     };
@@ -379,8 +412,8 @@ Skin makeSurface(const std::vector<V3>& points, double spacing, const SurfaceOpt
     Skin out;
     out.step = std::max(side / detail, std::min(spacing, side / 16));
     constexpr size_t kMost = 200u << 20;                          // Bytes. The Quest 2 has approximately 2 GB for the full app.
-    Box b = boxOf(lo, hi, out.step);
-    while (size_t(b.nx) * size_t(b.ny) * size_t(b.nz) * 14 > kMost) { out.step *= 1.05; b = boxOf(lo, hi, out.step); }
+    Box b = boxOf(lo, hi, out.step, o.flat);
+    while (size_t(b.nx) * size_t(b.ny) * size_t(b.nz) * 14 > kMost) { out.step *= 1.05; b = boxOf(lo, hi, out.step, o.flat); }
 
     t.range(0.f, 0.05f);
     std::vector<Sample> fine = samplesOf(points, out.step, t);
@@ -393,7 +426,8 @@ Skin makeSurface(const std::vector<V3>& points, double spacing, const SurfaceOpt
         for (size_t i = 0; i < q.size(); ++i) q[i] = fine[i].p;
         std::vector<Sample> s = samplesOf(q, coarse, t);
         const Box c = boxOf(lo, hi, coarse);
-        look(s, c, coarse, (lo + hi) * 0.5, t);
+        const double block = std::max(coarse, spacing * 2);       // Smaller cubes have gaps, and the rays go through them.
+        look(s, boxOf(lo, hi, block), block, (lo + hi) * 0.5, t);
         Solver g(c.lo, c.nx, c.ny, c.nz, coarse, t);
         const int most = 30;
         t.range(0.08f, 0.35f);
@@ -407,17 +441,18 @@ Skin makeSurface(const std::vector<V3>& points, double spacing, const SurfaceOpt
         for (Sample& q : fine) if (dot(g.gradient(q.p, 1.0), D3(q.n)) < 0) q.n = (D3(q.n) * -1).f();
     }
     t.range(0.35f, 0.8f);
-    Solver g(b.lo, b.nx, b.ny, b.nz, out.step, t);
+    Solver g(b.lo, b.nx, b.ny, b.nz, out.step, t, o.flat);
     out.memory = g.bytes();
     g.splat(fine, 1);
+    g.border(fine, side / 8);
     g.solve(2);
     t.range(0.8f, 0.9f);
-    double base = -DBL_MAX;
-    if (o.flat) { base = DBL_MAX; for (const Sample& q : fine) base = std::min(base, double(q.p.z)); }
     const Level& l = g.levels[0];
-    extract(b.nx, b.ny, b.nz, b.lo, out.step, [&](int x, int y, int z) {
-        const float v = l.u[l.at(x, y, z)] + 0.5f;
-        return o.flat ? std::max(v, float((base - b.lo.z) / out.step - z - 0.5) * 0.5f) : v;
+    // One more layer below the grid. With a flat bottom, its values put the surface exactly on the lowest plane.
+    extract(b.nx, b.ny, b.nz + 1, b.lo - D3(0, 0, out.step), out.step, [&](int x, int y, int z) {
+        if (!z && !o.flat) return 0.5f;
+        const float v = l.u[l.at(x, y, z ? z - 1 : 0)] + 0.5f;
+        return z ? v : std::fabs(v);
     }, out, t);
     if (out.tri.empty()) throw Error("The app cannot make a surface from these points.");
 
