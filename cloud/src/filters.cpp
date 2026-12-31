@@ -69,10 +69,9 @@ size_t Cloud::markOutliers(int k, double n, Mode m, Task& t) {
 
 size_t Cloud::markSmallGroups(double cell, size_t least, Mode m, Task& t) {
     const std::vector<uint32_t> ids = living();
-    const Bounds b = boundsOf(blocks);
     if (cell <= 0) cell = spacing_ * 2.5;
     t.range(0.f, 0.5f);
-    const Grid g(pos, ids, b.lo, b.hi, cell, t);
+    const Grid g(pos, ids, cell, t);
     t.range(0.5f, 0.95f);
     const std::vector<uint32_t> root = groups(g, t);
     std::vector<size_t> count(root.size(), 0);
@@ -90,10 +89,9 @@ size_t Cloud::markSmallGroups(double cell, size_t least, Mode m, Task& t) {
 
 void Cloud::grow(D3 seed, double distance, Mode m, Task& t) {
     const std::vector<uint32_t> ids = living();
-    const Bounds b = boundsOf(blocks);
     if (distance <= 0) distance = spacing_ * 2.5;
     t.range(0.f, 0.5f);
-    const Grid g(pos, ids, b.lo, b.hi, distance, t);
+    const Grid g(pos, ids, distance, t);
     size_t start = ids.size();
     double best = 1e300;
     for (size_t i = 0; i < ids.size(); ++i) {
@@ -149,9 +147,8 @@ size_t Cloud::markClean(Task& t) {
 size_t Cloud::downsample(double cell, Task& t) {
     if (!(cell > 0)) throw Error("The distance must be more than 0.");
     const std::vector<uint32_t> ids = living();
-    const Bounds b = boundsOf(blocks);
     t.range(0.f, 0.6f);
-    const Grid g(pos, ids, b.lo, b.hi, cell, t);
+    const Grid g(pos, ids, cell, t);
     std::vector<Moments> mid(g.keys.size());
     for (size_t i = 0; i < ids.size(); ++i) mid[g.cell[i]].add(D3(pos[ids[i]]));
     std::vector<uint32_t> best(g.keys.size(), UINT32_MAX);
@@ -169,8 +166,8 @@ size_t Cloud::downsample(double cell, Task& t) {
     for (size_t i = 0; i < ids.size(); ++i) if (best[g.cell[i]] != ids[i]) out.push_back(ids[i]);
     const size_t n = out.size();
     change(std::move(out), kDeleted);
+    if (n) spacing_ = std::max(spacing_, cell);
     end();
-    spacing_ = std::max(spacing_, cell);
     t.at(1.f);
     return n;
 }
@@ -225,7 +222,7 @@ void Cloud::shade(Task& t) {
     const Bounds b = boundsOf(blocks);
     const double most = std::max({double(b.hi.x) - b.lo.x, double(b.hi.y) - b.lo.y, double(b.hi.z) - b.lo.z, 1e-6});
     Task quiet;   // The progress bar belongs to the load.
-    const Grid g(pos, ids, b.lo, b.hi, std::max(spacing_ * 2, most / 1000000.0), quiet);
+    const Grid g(pos, ids, std::max(spacing_ * 2, most / 1000000.0), quiet);
     std::vector<Moments> m(g.keys.size());
     const D3 zero(b.lo);
     for (size_t i = 0; i < ids.size(); ++i) m[g.cell[i]].add(D3(pos[i]) - zero);

@@ -27,6 +27,28 @@ void Cloud::set(std::vector<V3> p, std::vector<Color> c, Task& t) {
     build(nullptr, t);
 }
 
+// Moves the points that are very far from the others to the end of the list. Gives the number of the other points.
+// The display keeps each position as a part of the size of its block. Thus a far point must not share a block with the scan.
+static size_t farToEnd(const std::vector<V3>& pos, std::vector<uint32_t>& id) {
+    const size_t n = pos.size(), step = n / 100000 + 1;
+    double mid[3], size = 0;
+    std::vector<float> v;
+    for (int d = 0; d < 3; ++d) {   // The range of 98 percent of the points
+        v.clear();
+        for (size_t i = 0; i < n; i += step) v.push_back(pos[i][d]);
+        const auto a = v.begin() + ptrdiff_t(v.size() / 100), b = v.end() - 1 - ptrdiff_t(v.size() / 100);
+        std::nth_element(v.begin(), a, v.end());
+        const double lo = *a;
+        std::nth_element(v.begin(), b, v.end());
+        mid[d] = (lo + *b) / 2;
+        size = std::max(size, *b - lo);
+    }
+    return size_t(std::stable_partition(id.begin(), id.end(), [&](uint32_t i) {
+        for (int d = 0; d < 3; ++d) if (std::abs(pos[i][d] - mid[d]) > 4 * size) return false;
+        return true;
+    }) - id.begin());
+}
+
 // Divides the points at the middle of the longest side until each block is small. In a block, the sequence is random:
 // then the first part of a block is a thinner copy of it. The display uses this for blocks that are far away.
 void Cloud::build(std::vector<uint8_t>* raw, Task& t) {
@@ -36,7 +58,10 @@ void Cloud::build(std::vector<uint8_t>* raw, Task& t) {
     std::iota(id.begin(), id.end(), 0u);
     blocks.clear();
     struct Part { size_t a, b; };
-    std::vector<Part> todo{{0, n}};
+    const size_t near = farToEnd(pos, id);
+    std::vector<Part> todo;
+    if (near < n) todo.push_back({near, n});
+    if (near) todo.push_back({0, near});
     std::minstd_rand rnd(7);
     size_t done = 0;
     while (!todo.empty()) {
@@ -276,7 +301,7 @@ void Cloud::change(std::vector<uint32_t> list, uint8_t bits) {
     end();
 }
 
-void Cloud::begin() { ++depth_; }
+void Cloud::begin() { if (depth_++ == 0) open_.old_spacing = spacing_; }
 void Cloud::end() {
     if (depth_ == 0 || --depth_ > 0) return;
     if (open_.flips.empty() && open_.moved.empty() && !open_.turned) return;
@@ -295,6 +320,7 @@ void Cloud::push(Step s) {
 
 // Undo and redo are the same operation for each part of a step.
 void Cloud::swapStep(Step& s) {
+    const double spacing = spacing_;
     std::vector<uint32_t> l;
     for (auto f = s.flips.rbegin(); f != s.flips.rend(); ++f) {
         if (!f->dense) { apply(f->data, f->bits); continue; }
@@ -322,6 +348,7 @@ void Cloud::swapStep(Step& s) {
         s.back = o;
         place(a);
     }
+    if (s.old_spacing > 0) { spacing_ = s.old_spacing; s.old_spacing = spacing; }
 }
 
 bool Cloud::undo() {

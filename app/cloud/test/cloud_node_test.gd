@@ -79,6 +79,21 @@ func run() -> void:
 	st = cloud.get_state()
 	check(st.alive == 300000 and st.selected == 0 and st.can_redo, "state after undo")
 	await process_frame
+	# Undo of a large delete keeps the limit of points.
+	cloud.budget = 30000
+	r = cloud.exec({"cmd": "select.box", "transform": Transform3D(Basis.IDENTITY, Vector3(0, 0, 100)), "size": Vector3(60, 60, 60)})
+	cloud.exec({"cmd": "group.begin"})
+	cloud.exec({"cmd": "select.invert"})
+	check(cloud.exec({"cmd": "delete"}).ok and cloud.get_state().alive < 100000, "keep only a small part")
+	cloud.exec({"cmd": "group.end"})
+	for i in 10:
+		await process_frame
+	check(cloud.exec({"cmd": "undo"}).ok and cloud.get_state().alive == 300000, "undo of a large delete")
+	for i in 10:
+		await process_frame
+	check(cloud.is_display_ready() and cloud.get_drawn() > 15000 and cloud.get_drawn() <= 36000, "the limit applies after undo: %d" % cloud.get_drawn())
+	cloud.exec({"cmd": "undo"})
+	cloud.budget = 500000
 	r = await slow({"cmd": "mark.clean"})
 	check(r.get("ok", false), "mark.clean: " + str(r))
 	r = cloud.exec({"cmd": "select.box", "transform": Transform3D(Basis.IDENTITY, Vector3(0, 0, 100)), "size": Vector3(170, 170, 90)})

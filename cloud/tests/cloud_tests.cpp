@@ -426,6 +426,50 @@ static void show(const std::string& path) {
     std::printf("  clean: %zu points (%.2f %%), %.2f s\n", n, 100.0 * double(n) / double(c.alive()), k.s());
 }
 
+// Faults from the code review: the distance after Undo (#147) and a point that is very far away (#152)
+static void test_review() {
+    Task t;
+    std::vector<V3> p;
+    for (int i = 0; i < 60; ++i) for (int j = 0; j < 60; ++j) p.push_back({float(i), float(j), 0});
+    for (int i = 0; i < 20; ++i) for (int j = 0; j < 20; ++j) p.push_back({float(100 + i), float(j), 0});
+    Cloud c;
+    c.set(p, {}, t);
+    const double s = c.spacing();
+    auto group = [&] { c.grow({0, 0, 0}, 0, Mode::Replace, t); return c.selected(); };
+    CHECK(group() == 3600);
+    c.clearSelection();
+    CHECK(c.downsample(30, t) > 3900); CHECK(c.spacing() == 30);
+    CHECK(c.undo()); CHECK(c.alive() == 4000); CHECK(c.spacing() == s); CHECK(c.redo()); CHECK(c.spacing() == 30); CHECK(c.undo()); CHECK(c.spacing() == s);
+    CHECK(group() == 3600);
+    c.clearSelection(); c.begin(); c.setUnit("cm"); CHECK(close(c.spacing(), 10 * s, 0.001)); c.downsample(400, t); c.end();   // A change of the size and fewer points in one step
+    CHECK(c.spacing() == 400); CHECK(c.undo()); CHECK(c.spacing() == s); CHECK(c.redo()); CHECK(c.spacing() == 400);
+    // Clean also selects some points at the border of this exact grid. A far point must not change that.
+    Cloud flat;
+    flat.set(std::vector<V3>(p.begin(), p.begin() + 3600), {}, t);
+    const size_t border = flat.markClean(t);
+    CHECK(border < 300);
+    for (int far : {1, 5}) {
+        std::vector<V3> q(p.begin(), p.begin() + 3600);
+        for (int i = 0; i < far; ++i) q.push_back({5000000.f * float(i + 1), 0, i % 2 ? -7000000.f : 0});
+        Cloud f;
+        f.set(q, {}, t);
+        CHECK(f.blocks.size() == 2 && f.blocks[0].count == 3600 && f.blocks[0].hi.x < 100);   // The display of the near points stays accurate.
+        CHECK(close(f.spacing(), s, 0.5));
+        CHECK(f.markClean(t) == border + size_t(far));
+        for (size_t i = 0; i < f.size(); ++i) if (f.pos[i].x > 1e6f) CHECK(f.state[i] & kSelected);
+        f.grow({0, 0, 0}, 0, Mode::Replace, t); CHECK(f.selected() == 3600);
+        f.clearSelection(); CHECK(f.downsample(3, t) == 3600 - 400); CHECK(f.alive() == size_t(400 + far));   // All far points stay.
+        CHECK(f.undo()); f.half({1000000, 0, 0}, {1, 0, 0}, Mode::Replace); CHECK(f.selected() == size_t(far)); f.erase(); CHECK(f.alive() == 3600);
+        CHECK(f.markClean(t) == border);
+        bool refused = false;
+        try { f.downsample(1e-6, t); } catch (const Error&) { refused = true; }
+        CHECK(refused);
+    }
+    Cloud few;
+    few.set({{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {5000000, 0, 0}}, {}, t);
+    few.grow({0, 0, 0}, 2, Mode::Replace, t); CHECK(few.selected() == 3);
+}
+
 int main(int n, char** a) {
     if (n > 1) {
         for (int i = 1; i < n; ++i) try { show(a[i]); } catch (const Error& e) { std::printf("%s\n  ERROR: %s\n", a[i], e.what()); }
@@ -434,7 +478,7 @@ int main(int n, char** a) {
     char d[] = "/tmp/cloud_testsXXXXXX";
     if (!mkdtemp(d)) return 1;
     dir = std::string(d) + "/";
-    try { test_filters(); test_select(); test_fit(); test_change(); test_files(); }
+    try { test_filters(); test_select(); test_fit(); test_change(); test_files(); test_review(); }
     catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
     std::printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;

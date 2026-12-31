@@ -4,6 +4,9 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: "Clean" selects points of a scan that are very far away. Before, one such point stopped the scan tools, and the display showed the points near it at incorrect positions.
+- Correction: after Undo of "fewer points", the scan tools use the correct distance again.
+- Correction: after Undo of a large delete, the display of a scan keeps its limit of points.
 - Correction: a DXF import ignores the frame and the notes of a print layout.
 - Correction: the automatic save of a part with a large imported mesh does not stop the picture.
 - Correction: a sweep with one sketch as the shape and the path shows an error immediately.

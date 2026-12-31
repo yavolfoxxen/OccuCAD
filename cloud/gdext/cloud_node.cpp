@@ -328,6 +328,7 @@ void VrCloud::build_view(size_t b) {
 void VrCloud::flush() {
     RenderingServer* rs = RenderingServer::get_singleton();
     if (cloud_.alive() * 2 < built_alive_ && first_part_ < 1) { restart_display(); return; }   // There is now space for more detail.
+    if (double(cloud_.alive()) * first_part_ > 1.2 * double(budget_)) { restart_display(); return; }   // Undo brought back too many points.
     for (size_t b = 0; b < next_ && b < views_.size(); ++b) {
         View& v = views_[b];
         if (cloud_.dirty[b] & occucloud::kShapeChanged) { build_view(b); continue; }
