@@ -32,6 +32,7 @@ The module writes `.ply`, `.xyz` and `.pcd`. It does not change the original fil
 - **COLMAP and Meshroom** do not know the true size of an object. Use "Set true size": select two points and type their distance.
 - **Map coordinates.** The module keeps large coordinates as a 64-bit origin. The saved file has them again. A turn or a change to the true size removes them.
 - **Large files.** The module keeps a maximum of 5 million points. From a larger file, it uses one point of 2, 3 or more. It tells the user.
+- **One area of a large file.** "Open area" reads the file again and keeps all points in a box. If the box also has more than 5 million points, the module uses one point of 2, 4, 8 or more. For `.las` and `.laz` files, the first load keeps the limits of each part of the file. The module then reads only the parts that touch the box. This is quick if near points are near in the file. A box in a lidar file has no limit for the height. The module cannot open one area of a `.usda` file.
 - **USGS noise.** Points that the survey marks as noise are selected after the load. The user can delete them immediately.
 - LAZ point formats 4, 5, 9 and 10 contain waveforms. The module cannot read them.
 
@@ -46,6 +47,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `cmd` | Fields | Result and function |
 |---|---|---|
 | `load` | `path`, `unit` ("auto", "mm", "cm", "m", "in", "ft", "usft"), `max_points`, `origin` | `count`, `in_file`, `step`, `format`, `unit`, `unit_known` |
+| `load.area` | `box` (`AABB`, in the scan), `path`, `max_points` | Reads all points of the open file in the box. It ends as `load`, and `area` is true. The points stay at their positions. With map coordinates, the scan gets a new `origin` in the area. |
 | `save` | `path` | Writes the points that are not deleted |
 | `mark.clean` | | Small groups and single points, with automatic values |
 | `mark.outliers` | `k`, `n`, `mode` | Points that are far from their `k` nearest points. A larger `n` finds fewer points. |
@@ -80,7 +82,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `pick` | `from`, `direction`, `angle` | Gives the first point along a ray |
 | `bounds`, `classes` | `selected` (only for `bounds`) | Gives the box of the scan or of the selection, or the number of points in each class |
 
-`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `clip_point`, `clip_normal`, `format`, `unit`, `unit_known`, `in_file`, `step`, `note`, `compared`, `range` and `origin`. The signal `changed` tells you to read it again.
+`get_state()` gives `busy`, `command`, `progress`, `path`, `points`, `alive`, `selected`, `can_undo`, `can_redo`, `spacing`, `color`, `has_classes`, `clip`, `clip_point`, `clip_normal`, `format`, `unit`, `unit_known`, `in_file`, `step`, `area`, `note`, `compared`, `range` and `origin`. The signal `changed` tells you to read it again.
 
 The properties `budget` (points on the display) and `point_scale` change the display. `set_brush(center, radius, color)` shows the sphere tool.
 

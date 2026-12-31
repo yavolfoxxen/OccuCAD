@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.5.1 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.6.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -69,13 +69,15 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
-| Curve | 3-point arc, Spline, Centre arc, Fit to scan, Point, Text |
+| Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
-| Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
+| Change | Trim, Round corner, Offset, Mirror, Copy, Model edges, Guide line, Delete. In "Copy": Line pattern, Copy, Round pattern, Turn. |
 | Finish sketch | Closes the sketch |
 
-Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides.
+Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and back.
+
+To copy or turn elements, select them first. The hand panel then also shows "Copy", "Line pattern" and "Turn". The app shows the result before you pull the trigger. In a line pattern, all copies follow the first shape, and one dimension sets the distance. To make a sketch without this connection, use "Copy".
 
 ### In the part
 
@@ -374,6 +376,14 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 6. To measure a hole or a pin, start "Fit cylinder", point to its surface, and pull the trigger. You can point to a different place immediately. If you select points first, the app uses only these points. "Make variable" gives the diameter to your part.
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
+
+A lidar file of a survey can have hundreds of millions of points. The app shows a maximum of 5 million points, so small details are not visible. To see all points of one area:
+
+1. Open the file. The app shows a preview and tells you how many points it uses.
+2. Push "Open area" on the hand panel.
+3. Hold the trigger at one corner of the area. Move to the opposite corner. Release the trigger. In a `.las` or `.laz` file, the height of the box has no effect.
+4. Wait until the area is visible. B stops the load, and the preview stays.
+5. To use the area in a part, push "Save scan". To go back to the full file, push "Open area" again.
 
 To align the scan with the main planes, do this before you draw:
 

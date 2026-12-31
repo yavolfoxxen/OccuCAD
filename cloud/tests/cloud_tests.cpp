@@ -618,6 +618,115 @@ static void test_files() {
     CHECK(!fails_with([&] { c.load(dir + "missing.laz", {}, t); }).empty());
 }
 
+// One area of a large file: the preview has some points, and the area has all of them.
+static void test_area() {
+    Task t;
+    t.threads = 4;
+    constexpr int kSide = 700;                     // 490 000 points on a map, one each 0.5 m, in rows
+    const auto height = [](int x, int y) { return 100 + (x * 7 + y * 3) % 50; };
+    for (const bool packed : {true, false}) {
+        const std::string f = dir + (packed ? "area.laz" : "area.las");
+        std::string raw(375, '\0');                // LAS 1.4 header, without compression
+        const auto put = [&](size_t at, auto v) { std::memcpy(&raw[at], &v, sizeof v); };
+        std::memcpy(&raw[0], "LASF", 4);
+        raw[24] = 1; raw[25] = 4; raw[104] = 6;
+        put(94, uint16_t(375)); put(96, uint32_t(375)); put(105, uint16_t(30)); put(247, uint64_t(kSide * kSide));
+        for (size_t k = 0; k < 3; ++k) put(131 + 8 * k, 0.01);
+        put(155, 500000.0); put(163, 4000000.0);
+        put(179, 500349.5); put(187, 500000.0); put(195, 4000349.5); put(203, 4000000.0); put(211, 1.49); put(219, 1.0);
+        lazperf::writer::named_file::config cfg(lazperf::vector3(0.01, 0.01, 0.01), lazperf::vector3(500000, 4000000, 0), 50000);
+        cfg.pdrf = 6; cfg.minor_version = 4;
+        lazperf::writer::named_file w(dir + "area.laz", cfg);
+        for (int k = 0; k < kSide * kSide; ++k) {
+            char p[30] = {};
+            const int32_t v[3] = {(k % kSide) * 50, (k / kSide) * 50, height(k % kSide, k / kSide)};
+            std::memcpy(p, v, 12);
+            p[14] = 0x11; p[16] = char(k % 2 ? 2 : 1);
+            if (packed) w.writePoint(p); else raw.append(p, 30);
+        }
+        w.close();
+        if (!packed) std::ofstream(f, std::ios::binary) << raw;
+        LoadOptions few;
+        few.max_points = 10000;
+        // The box: 20 m to 40 m in x, 100 m to 110 m in y. It contains 40 x 20 points.
+        const auto box = [&](Cloud& c, double z, size_t most = 5000000) {
+            const D3 a = D3(500019.9, 4000099.9, 0) * 1000 - c.origin, b = D3(500039.6, 4000109.6, 0) * 1000 - c.origin;
+            return c.loadArea(f, D3(a.x, a.y, z), D3(b.x, b.y, z + 1), most, t);
+        };
+        Cloud c;
+        LoadInfo i = c.load(f, few, t);
+        CHECK(i.step == 49); CHECK(!i.area);
+        i = box(c, 0);                             // The height of the box has no effect.
+        CHECK(i.area); CHECK(i.step == 1); CHECK(i.in_file == size_t(kSide * kSide)); CHECK(c.size() == 800);
+        CHECK(c.classCounts()[2] == 400);
+        bool good = true;
+        double far = 0;
+        for (const V3& p : c.pos) {
+            const D3 m = (c.origin + D3(p)) * 0.001 - D3(500000, 4000000, 0);
+            const int x = int(std::lround(m.x * 2)), y = int(std::lround(m.y * 2));
+            good = good && x >= 40 && x < 80 && y >= 200 && y < 220 && close(m.x, x * 0.5, 1e-4) && close(m.y, y * 0.5, 1e-4) && close(m.z, height(x, y) * 0.01, 1e-4);
+            far = std::max(far, length(D3(p)));
+        }
+        CHECK(good); CHECK(far < 20000);           // The origin is in the area.
+        box(c, -1e7);                              // An area in the area, without a new preview
+        CHECK(c.size() == 800);
+        // Too many points: one of 2, 4, 8 and so on. The result does not change with the number of threads.
+        c.load(f, few, t);
+        const auto all = [&](int threads) {
+            t.threads = threads;
+            D3 lo, hi;
+            c.load(f, few, t);
+            c.bounds(lo, hi);
+            const LoadInfo r = c.loadArea(f, lo - D3(1e5, 1e5, 0), hi + D3(1e5, 1e5, 0), 20000, t);
+            t.threads = 4;
+            CHECK(r.step == 32); CHECK(c.size() == (size_t(kSide * kSide) + 31) / 32);
+        };
+        all(1); all(4);
+        // An empty area gives an error, and the scan stays.
+        const size_t was = c.size();
+        CHECK(!fails_with([&] { c.loadArea(f, D3(1e7, 1e7, 0), D3(1e7 + 10, 1e7 + 10, 10), 1000000, t); }).empty());
+        CHECK(c.size() == was);
+        // After a turn, a new size and a different unit, the area stays where the user sees it.
+        c.load(f, few, t);
+        c.setUnit("ft");
+        const D3 mid = (D3(500030, 4000105, 1) * 304.8) - c.origin;
+        Affine turn;
+        turn.m[0] = D3(0, -2, 0); turn.m[1] = D3(2, 0, 0); turn.m[2] = D3(0, 0, 2); turn.t = D3(5, 6, 7);
+        c.transform(turn);
+        const D3 at = turn(mid);
+        c.loadArea(f, at - D3(3000, 6000, 0), at + D3(3000, 6000, 0), 5000000, t);
+        D3 lo, hi;
+        c.bounds(lo, hi);
+        CHECK(c.info.unit == "ft"); CHECK(length(c.origin) == 0);
+        CHECK(c.size() >= 38 * 18 && c.size() <= 42 * 22);
+        CHECK(std::fabs((lo.x + hi.x) / 2 - at.x) < 400); CHECK(std::fabs((lo.y + hi.y) / 2 - at.y) < 400);
+        // Undo of a movement also brings the position in the file back.
+        c.load(f, few, t);
+        c.transform(turn);
+        c.undo();
+        box(c, 0);
+        CHECK(c.size() == 800);
+    }
+    // Other files: the box also limits the height.
+    Cloud a;
+    a.load(dir + "round.ply", {}, t);
+    a.half({0, 0, 20}, {0, 0, 1}, Mode::Replace);
+    a.half({10, 0, 0}, {1, 0, 0}, Mode::Remove);
+    const size_t want = a.selected();
+    D3 lo, hi;
+    a.bounds(lo, hi);
+    for (const char* e : {"ply", "xyz", "pcd"}) {
+        Cloud b;
+        LoadOptions few;
+        few.unit = "mm"; few.max_points = 2000;
+        CHECK(b.load(dir + "round." + e, few, t).step > 1);
+        const LoadInfo i = b.loadArea(dir + "round." + e, D3(lo.x - 1, lo.y - 1, 20), D3(10, hi.y + 1, hi.z + 1), 5000000, t);
+        CHECK(i.area); CHECK(i.step == 1);
+        CHECK(want > 100); CHECK(b.size() + 2 >= want && b.size() <= want + 2);
+        if (b.has_color) CHECK(b.rgb.size() == b.size());
+    }
+}
+
 static void show(const std::string& path) {
     Task t;
     t.threads = 4;
@@ -852,7 +961,7 @@ int main(int n, char** a) {
     char d[] = "/tmp/cloud_testsXXXXXX";
     if (!mkdtemp(d)) return 1;
     dir = std::string(d) + "/";
-    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_review(); test_compare(); test_front(); test_flat(); test_fit_at(); }
+    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_area(); test_review(); test_compare(); test_front(); test_flat(); test_fit_at(); }
     catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
     std::printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;

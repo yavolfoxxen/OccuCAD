@@ -23,6 +23,13 @@ int main(int n, char** a) {
             if (k < 7) { json p = json::array(), q = json::array(); int m = 2 + R(3); for (int j = 0; j < m; ++j) { double x = X(), y = X(); json h = s.exec({{"cmd", "sketch.snap"}, {"point", {x, y}}, {"radius", 4}, {"grid", 5}, {"solid", R(2) == 0}}); if (h["ok"] == true && !h["hits"].empty()) { p.push_back(h["hits"][0]["point"]); q.push_back(h["hits"][0]["ref"]); } else { p.push_back({x, y}); q.push_back(nullptr); } } c = {{"cmd", "sketch.add"}, {"kind", kinds[R(15)]}, {"points", p}, {"refs", q}, {"radius", ex()}, {"sides", R(9)}, {"text", "D"}, {"outline", {{{0, 0}, {1, 0}, {1, 0.5}, {0, 0.5}}, {{0.25, 0.125}, {0.75, 0.125}, {0.5, 0.6, 0.25, 0.375}}}}}; }
             else if (k < 11) c = {{"cmd", "sketch.constrain"}, {"type", cons[R(16)]}, {"a", ref()}, {"b", R(3) ? ref() : json(nullptr)}, {"c", ref()}, {"expr", ex()}};
             else if (k == 11) c = {{"cmd", "sketch.trim"}, {"geo", pick(ge)}, {"point", {X(), X()}}};
+            else if (k == 12 && R(2)) {   // Issue 200
+                json some = json::array(); for (int j = R(3); j >= 0; --j) some.push_back(pick(ge));
+                const int m = R(4); if (m == 0) { c = {{"cmd", "sketch.extension"}, {"geo", pick(ge)}, {"point", {X(), X()}}}; s.exec(c); c["cmd"] = "sketch.extend"; }
+                else if (m == 1) c = {{"cmd", "sketch.linear"}, {"ids", some}, {"step", {X(), R(2) ? 0.0 : X()}}, {"count", 2 + R(3)}, {"distance", R(2) ? ex() : ""}};
+                else if (m == 2) c = {{"cmd", "sketch.copy"}, {"ids", some}, {"delta", {X(), X()}}, {"base", ref()}, {"ref", ref()}};
+                else c = {{"cmd", "sketch.turn"}, {"ids", some}, {"center", {X(), X()}}, {"angle", ex()}};
+            }
             else if (k == 12) c = {{"cmd", "sketch.fillet"}, {"a", pick(ge)}, {"b", pick(ge)}, {"radius", ex()}};
             else if (k == 13) c = {{"cmd", R(2) ? "sketch.mirror" : "sketch.polar"}, {"ids", {pick(ge)}}, {"axis", ref()}, {"center", {0, 0}}, {"count", 4}, {"angle", 360}};
             else if (k == 14 && R(2)) { c = {{"cmd", "sketch.drag"}, {"geo", pick(ge)}, {"pos", R(4)}, {"to", {X(), X()}}, {"live", R(2) == 0}}; if (R(2)) c["ref"] = ref(); }
@@ -47,6 +54,13 @@ int main(int n, char** a) {
             else if (k == 35) c = {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", pick(sk)}, {"diameter", ex()}, {"length", "8"}, {"through", !R(2)}};
             else if (k == 36) c = {{"cmd", "feature.move"}, {"feature", R(2) ? pick(fe) : pick(sk)}, {"before", R(2) ? pick(fe) : 0}};
             else c = {{"cmd", "feature.delete"}, {"feature", pick(fe)}, {"with_dependents", true}};
+            if ((k >= 23 && k < 27) || (k == 33 && R(2))) if (R(2)) {   // Some areas of the sketch
+                int sketch = 0; if (k < 27) sketch = c.value("sketch", 0); else for (auto& f : st["features"]) if (f["id"] == c["feature"]) sketch = f.value("sketch", 0);
+                json a = s.exec({{"cmd", "sketch.areas"}, {"sketch", sketch}, {"feature", k < 27 ? 0 : c["feature"].get<int>()}}), v = json::array();
+                if (a["ok"] == true) for (auto& q : a["areas"]) if (R(2)) v.push_back(q["at"]);
+                if (!v.empty()) c["areas"] = v;
+            }
+            if (!R(8)) s.exec({{"cmd", "part_info"}, {"body", R(2) ? pick(bo) : 0}});
             if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});
             if (bo.size() && !R(4)) { json h = s.exec({{"cmd", "face.handle"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); if (h["ok"] == true && !R(3)) { json e = h["edit"]; e[h["field"].get<std::string>()] = std::to_string(h["value"].get<double>() + h["scale"].get<double>() * X() / 10); s.exec(e); s.wait(); } }
             if (fe.size() && !R(4)) { s.exec({{"cmd", "feature.handle"}, {"feature", pick(fe)}}); s.exec({{"cmd", R(2) ? "face_info" : "edge_info"}, {"body", pick(bo)}, {"face", 1 + R(9)}, {"edge", 1 + R(9)}}); }
