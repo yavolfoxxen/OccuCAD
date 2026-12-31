@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <memory>
 using namespace vrcad;
 static int failed = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; std::printf("  FAIL %s:%d %s\n", __FILE__, __LINE__, #x); } } while (0)
@@ -947,6 +948,24 @@ static void changedCopies() {   // A change of the initial shape must not open i
         CHECK(sk(s, k)["closed"] == true);
     }
 }
+static void sameResult() {   // Issue 142: the solver must end, and the same sketch must give the same result each time.
+    std::mt19937 g(5); auto R = [&](double a, double b) { return a + (b - a) * (g() % 10007) / 10007.0; }; int solved = 0;
+    for (int n = 0; n < 60; ++n) {
+        Sketch s; std::vector<V2> p; for (int i = 0; i < 4; ++i) p.push_back({i * 15 + R(-4, 4), R(-15, 15)}); int k = s.addSpline(p); double b = R(0, 6); int a = s.addArc({R(5, 40), R(-20, 20)}, R(4, 12), b, b + R(1, 5)), l = s.addLine({R(0, 40), R(-20, 0)}, {R(0, 40), R(1, 20)});
+        s.addConstraint(Con::PointOnObject, {a, Start}, {k, Edge}); s.addConstraint(Con::PointOnObject, {a, End}, {k, Edge}); s.addConstraint(Con::Tangent, {l, End}, {k, End}); s.addConstraint(Con::PointOnObject, {l, Start}, {a, Edge}); if (!s.solve({}).ok) continue;
+        s.addConstraint(Con::Radius, {a, Edge}, {}, {}, std::to_string(R(3, 40))); Sketch first = s; bool ok1 = first.solve({}).ok; solved += ok1;
+        std::vector<std::unique_ptr<std::vector<char>>> memory;
+        for (int i = 0; i < 3; ++i) { for (int j = 0; j < 50; ++j) memory.push_back(std::make_unique<std::vector<char>>(16 + g() % 3000)); Sketch z = s; CHECK(z.solve({}).ok == ok1); bool same = true; for (size_t j = 0; j < z.geos.size(); ++j) for (int e = 0; e < 5; ++e) same = same && z.geos[j].v[e] == first.geos[j].v[e]; CHECK(same); }
+    }
+    std::printf("  %d solved\n", solved);
+    // With this sketch, the solver did not end.
+    Sketch s; int k = s.addSpline({{-34.960097687914654, 7.6096671701022949}, {19.112456469069755, 2.7438394259393948}, {22.055107308188351, 6.931735579587289}, {7.7981746363669586, -4.6360948636887533}});
+    auto h = s.addPolygon({-30.898653762848863, -18.414804930504399}, {-36.892229346909552, -8.3212279768463802}, 5); const double P[5][2] = {{-36.892229346909552, -8.3212279768463802}, {-42.350332609897407, -20.995947232921207}, {-31.982604934512384, -30.103615556856163}, {-20.116893582033644, -23.057744883233926}, {-23.151208340891323, -9.5954890026643103}};
+    for (int i = 0; i < 5; ++i) for (int e = 0; e < 4; ++e) s.geo(h[i])->v[e] = P[(i + e / 2) % 5][e % 2];
+    s.geo(h[5])->v[2] = 11.738962645875686; s.geo(k)->tan[1] = {-0.99862885280948654, -0.052348966908700049};
+    s.addConstraint(Con::PointOnObject, {h[0], Start}, {k, Edge}); s.addConstraint(Con::PointOnObject, {h[1], End}, {k, Edge}); int l = s.addLine({-31.17478896501677, -6.6790904933093467}, {7.7981746363669586, -4.6360948636887533});
+    s.addConstraint(Con::Tangent, {l, End}, {k, End}); s.addConstraint(Con::PointOnObject, {l, Start}, {h[5], Edge}); s.addConstraint(Con::Radius, {h[5], Edge}, {}, {}, "34.141001"); s.solve({}); CHECK(true);
+}
 static void ownPad() {   // Issue 109: a sketch on a face follows only the pad that made the face.
     auto z = [](Session& s, int k) { s.wait(); return sk(s, k)["origin"][2].get<double>(); };
     auto pad = [](Session& s, double x, const char* op) { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, 0}}}, {"radius", "5"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "h"}, {"op", op}})["feature"].get<int>(); };
@@ -1046,6 +1065,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"round corner", roundCorner},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
+        {"same result", sameResult},
         {"own pad", ownPad},
         {"later edges", laterEdges},
         {"exact sizes", exactSizes},

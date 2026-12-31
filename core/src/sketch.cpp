@@ -62,7 +62,8 @@ public:
         std::vector<double> v; for (double* p : pvec) v.push_back(*p);
         if (v != last_) {   // The normal at the nearest point. The solver asks for many derivatives with the same values.
             last_ = v; SplineCurve c(make(v)); ok_ = c.ok();
-            if (ok_) { u_ = known_ ? c.nearestFrom({v[0], v[1]}, u_) : c.nearest({v[0], v[1]}, true); known_ = true; V2 d = c.d1(u_); double k = std::hypot(d.x, d.y); ok_ = k > 1e-12; n_ = {-d.y / k, d.x / k}; }
+            // Always start the search from the first position, not from the last one. If the same values give different results, the solver can repeat without an end.
+            if (ok_) { if (!known_) first_ = c.nearest({v[0], v[1]}, true); known_ = true; u_ = c.nearestFrom({v[0], v[1]}, first_); V2 d = c.d1(u_); double k = std::hypot(d.x, d.y); ok_ = k > 1e-12; n_ = {-d.y / k, d.x / k}; }
         }
         if (!ok_) { if (err) *err = 1; if (grad) *grad = 0; return; }
         if (err) *err = value(v);
@@ -76,7 +77,7 @@ public:
     }
 private:
     Geometry g_; int out_[2] = {0, 0};
-    std::vector<double> last_; double u_ = 0; V2 n_; bool ok_ = false, known_ = false;
+    std::vector<double> last_; double u_ = 0, first_ = 0; V2 n_; bool ok_ = false, known_ = false;
     Geometry make(const std::vector<double>& v) const {
         Geometry g = g_; std::vector<V2> q; for (size_t i = 0; i < g.pts.size(); ++i) q.push_back({v[2 + 2 * i], v[3 + 2 * i]});
         movePoints(g, q);
@@ -387,9 +388,12 @@ SolveResult Sketch::solveOnce(const std::map<std::string, double>& vars, const R
 }
 SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed) {
     SolveResult res;
-    std::deque<double> pool;  // A deque keeps the addresses of its items.
+    // The solver sorts its data by address. One block of memory gives the same sequence each time, and thus the same result.
+    size_t most = 64 + 12 * cons.size(); for (auto& g : geos) most += 24 + 2 * g.pts.size();
+    std::vector<double> block; block.reserve(most);
+    std::deque<double> pool;  // More space. A deque keeps the addresses of its items.
     std::vector<double*> unknown;
-    auto fixedP = [&](double v) { pool.push_back(v); return &pool.back(); };
+    auto fixedP = [&](double v) { if (block.size() < block.capacity()) { block.push_back(v); return &block.back(); } pool.push_back(v); return &pool.back(); };
     auto freeP = [&](double v) { double* p = fixedP(v); unknown.push_back(p); return p; };
     struct Slot { Geo type; std::vector<GCS::Point> k; GCS::Line e[2]; bool turns[2]; GCS::Point p; GCS::Line l; GCS::Circle c; GCS::Arc a; };
     std::map<int, Slot> slot;

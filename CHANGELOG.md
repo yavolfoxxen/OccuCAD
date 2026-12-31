@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: a size in a sketch that has a point on a spline does not make the app stop responding.
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
 - Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.

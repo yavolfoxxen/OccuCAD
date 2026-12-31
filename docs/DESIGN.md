@@ -129,7 +129,7 @@ A spline goes through its points and has no jump in curvature. `core/src/spline.
 - **End direction:** without a tangent constraint, the points give the direction. With a tangent constraint, the direction is one more unknown for the solver. Thus the spline bends at its end, and its points can stay. The solver gets this unknown as a short line at the end of the spline.
 - **After you remove the constraint:** the end keeps its direction, so the shape does not jump. It turns with the curve when the points move.
 - **Trim:** the cut makes a new end point. The core keeps the direction at the cut and the parameter length of each part. Thus the part that stays has the same shape as before.
-- **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint.
+- **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint. The search always starts at the same position: the solver repeats without an end if the same values give a different result. The data of the solver is in one block of memory, because it sorts by address. Thus a sketch gives the same result each time.
 
 ## Ellipses
 
