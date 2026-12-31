@@ -69,7 +69,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
-| Curve | 3-point arc, Spline, Centre arc, Point |
+| Curve | 3-point arc, Spline, Centre arc, Point, Text |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
@@ -176,6 +176,16 @@ After a line, a circle, an ellipse, an arc or a box, a number pad opens at the s
 - To set the size, type it and push OK. As an alternative, hold the trigger of the second hand and say "size twenty".
 - To ignore the pad, continue to draw. The pad closes.
 
+## Letters and engravings
+
+1. In a sketch, hold B and select "Curve", then "Text".
+2. Type the text. "ABC" gives capital letters, and "#&?" gives signs. As an alternative, hold the trigger of the second hand and say the words. Push OK.
+3. Set the start of the text. Set the end. The app shows the letters while you move.
+4. Type the height of the letters, and push OK. This is the height of a capital letter. To keep the present size, continue to work.
+5. Complete the sketch. "Pad" makes solid letters. "Pocket" engraves the text in a solid. For an engraving, start the sketch on a face of the solid.
+
+A text has a base line. You can move its ends, and use constraints on it as on a line. To change the words, select the text and push "Edit text" on the hand panel. "Dimension" changes the height.
+
 ## Straight lines and a level model
 
 In a sketch, move the thumbstick of the second hand left or right. The direction changes between free, horizontal and vertical. The next line stays in this direction. A point that you pull also stays in this direction. Points at the side still give the length.
@@ -221,6 +231,7 @@ Each size can be a number or an expression.
 
 - A number without a unit is in millimetres, or in degrees for an angle.
 - Put a unit only after a number. `(2 + 3) mm` is not correct.
+- You can type a fraction before a unit: `3/8 in` or `1 1/2 in`.
 - A name can contain letters, numbers and `_`. It cannot start with a number. `Width` and `width` are different names.
 
 To make a variable, push "Variables" on the hand panel, then "New variable". The number pad has buttons for the variables. If there are more than four, push "More" to see the next ones.
@@ -243,7 +254,7 @@ The headset asks for permission to use the microphone the first time. If voice d
 | When | Say |
 |---|---|
 | The number pad is open | A value: "twelve point five", "one and three eighths inches", "width divided by two". Then push OK. |
-| The letter pad is open | A name: "wall thickness" |
+| The letter pad is open | A name: "wall thickness", or the words of a text |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
 | No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. |

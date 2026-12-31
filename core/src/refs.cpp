@@ -7,6 +7,10 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
+#include <BOPTools_AlgoTools3D.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <IntTools_Context.hxx>
 #include <BRepGProp.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom2d_Curve.hxx>
@@ -143,6 +147,25 @@ static std::vector<TopoDS_Vertex> ends(const TopoDS_Shape& s, const TopoDS_Edge&
     for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) if (BRep_Tool::IsClosed(e, TopoDS::Face(f.Current()))) return {};
     TopoDS_Vertex a, b; TopExp::Vertices(e, a, b); if (a.IsNull() || b.IsNull() || a.IsSame(b)) return {};
     return {a, b};
+}
+int edgeBelow(const TopoDS_Shape& s, const TopoDS_Shape& later, int edge) {
+    try {
+        Body a(s, false), b(later, false); if (edge < 1 || edge > b.count()) throw KernelError{"The edge does not exist"};
+        if (int i = a.edges.FindIndex(b.edges(edge))) return i;
+        const EdgeSig e = b.at(edge); const TopoDS_Shape middle = BRepBuilderAPI_MakeVertex(gp_Pnt(e.mid.x, e.mid.y, e.mid.z));
+        for (int i = 1; i <= a.count(); ++i) if (!a.skip(i)) {
+            const EdgeSig k = a.at(i); if (k.kind != e.kind || (k.kind != Curve && !sameGeometry(k, e))) continue;
+            BRepExtrema_DistShapeShape d(middle, a.edges(i)); if (d.IsDone() && d.NbSolution() && d.Value() < 1e-5) return i;
+        }
+    } catch (const Standard_Failure&) {}
+    return 0;
+}
+bool overProfile(const TopoDS_Shape& s, int face, const TopoDS_Shape& profile, const gp_Vec& move) {
+    try {
+        Body b(s, true); if (face < 1 || face > b.count()) return false;
+        gp_Pnt p; gp_Pnt2d q; if (BOPTools_AlgoTools3D::PointInFace(TopoDS::Face(b.faces(face)), p, q, new IntTools_Context) != 0) return false;
+        BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(p.Translated(-move)).Shape(), profile); return d.IsDone() && d.NbSolution() && d.Value() < 1e-5;
+    } catch (const Standard_Failure&) { return false; }
 }
 Corner cornerNear(const TopoDS_Shape& s, Vec3 p) {
     try {

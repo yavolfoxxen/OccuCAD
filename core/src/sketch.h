@@ -35,8 +35,17 @@ struct Geometry {
     V2 tan[2];
     std::vector<double> pace;
     bool construction = false;
+    // Text only. A text is a guide line (the base line) with an outline. The outline uses the base line as its unit:
+    // (0, 0) is the start, (1, 0) is the end, and +y is to the left. Each contour is closed. Its first piece is only a point.
+    // Each other piece is a line to p, or a curve to p with the control point c.
+    struct Piece { V2 p, c; bool curve = false; };
+    std::string text;
+    std::vector<std::vector<Piece>> outline;
+    V2 onText(V2 q) const { double x = v[2] - v[0], y = v[3] - v[1]; return {v[0] + x * q.x - y * q.y, v[1] + y * q.x + x * q.y}; }
     int extBody = 0;      // Not 0: this geometry is a projected edge of a body and follows it.
     EdgeSig ext;
+    int cut = 0;          // A projected edge after a trim: 1 the start is free, 2 the end is free. A free end stays on the line of the edge.
+                          // Then pts has the two ends of the full edge.
     Corner corner;        // Only for a copied corner (corner.a.kind is not 0). Then ext is not used.
     bool isCorner() const { return corner.a.kind != 0; }
     V2 at(int pos) const;
@@ -45,7 +54,8 @@ struct Geometry {
 struct Ref { int geo = 0; int pos = Edge; };
 enum class Con : int {
     Coincident, PointOnObject, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal,
-    Symmetric, Distance, DistanceX, DistanceY, Radius, Diameter, Angle, Lock
+    Symmetric, Distance, DistanceX, DistanceY, Radius, Diameter, Angle, Lock,
+    Rotated               // b is a turned copy of curve a around point c. "value" is the angle in degrees. Only polar() makes it.
 };
 struct Constraint {
     int id = 0;
@@ -53,12 +63,15 @@ struct Constraint {
     Ref a, b, c;          // c is the mirror line or the center point of Symmetric.
     std::string expr;     // Value of a dimension. It can use variables.
     double value = 0;     // Last result of expr.
+    int side = 0;         // Only during solve(): the side of the line for a point or a circle. 1 left, -1 right, 0 the side in the geometry now.
 };
 struct SolveResult { bool ok = false; int dof = -1; std::vector<int> freeGeos; std::vector<int> conflicting, redundant; std::string error; };
 
 enum SnapKind : int { SnapNone = 0, SnapPoint = 1, SnapMid = 2, SnapCenter = 4, SnapQuadrant = 8,
     SnapIntersection = 16, SnapTangent = 32, SnapPerpendicular = 64, SnapOnCurve = 128, SnapGrid = 256 };
 struct SnapHit { int kind = SnapNone; V2 p; Ref ref; double dist = 0; int geo2 = 0; };  // geo2: second curve of an intersection
+
+struct EdgeMove { int id; Geometry now; EdgeSig sig; };   // The new position of a projected edge
 
 struct Sketch {
     std::vector<Geometry> geos;
@@ -76,12 +89,20 @@ struct Sketch {
     int addSpline(const std::vector<V2>& pts);
     std::vector<int> addPolygon(V2 center, V2 corner, int sides);  // The last id is the construction circle.
     std::vector<int> addSlot(V2 a, V2 b, double r);
-    int addFillet(int lineA, int lineB, double r);                 // Rounds the corner of two lines. Returns the arc.
-    bool trim(int id, V2 p);                                       // Removes the part of the curve that is near p.
-    std::vector<int> mirror(const std::vector<int>& ids, Ref axis); // Adds copies with symmetric constraints.
-    std::vector<int> polar(const std::vector<int>& ids, V2 center, int count, double totalDeg);
-    std::vector<int> offset(const std::vector<int>& ids, double d); // Copies closed or open chains at a distance. + is out.
+    // "wish" gets constraints that are good, but that can be redundant. The caller examines each one with addWishes().
+    using Wish = std::vector<Constraint>;
+    // Rounds the corner of two lines. Returns the arc. A point at the old corner keeps the constraints of the corner.
+    int addFillet(int lineA, int lineB, double r, const std::string& text = "");
+    bool trim(int id, V2 p, Wish* wish = nullptr);                 // Removes the part of the curve that is near p.
+    bool trimOnGuide(int id, V2 p, Wish* wish);
+    std::vector<int> copiesOf(int id) const;                       // The curves that mirror() or polar() connected to this curve
+    void reconnect(const std::vector<int>& ids, Wish& wish) const; // After the initial curve is gone, connects the ends of its copies.
+    std::vector<int> mirror(const std::vector<int>& ids, Ref axis, Wish* wish = nullptr); // Adds copies with symmetric constraints.
+    std::vector<int> polar(const std::vector<int>& ids, V2 center, int count, double totalDeg, Wish* wish = nullptr);
+    std::vector<int> offset(const std::vector<int>& ids, double d, const std::string& text = "", Wish* wish = nullptr); // Copies closed or open chains at a distance. + is out.
+    SolveResult addWishes(const Wish& wish, const std::map<std::string, double>& vars); // Solves, then adds each constraint that removes a free movement.
     bool trimSpline(const Geometry& o, V2 p);
+    void lockEdge(int id);        // Fixes a projected edge again after a change of "cut".
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);
@@ -92,7 +113,8 @@ struct Sketch {
     // Calculates the constraint values, then moves the geometry. It changes nothing if the solver fails.
     // A dimension has no side. Thus, if a large change of a dimension turns a line over, solve() changes the dimensions in small steps.
     // last: the result for this sketch before the drag. With it, a drag in a large sketch is quicker.
-    SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {}, const SolveResult* last = nullptr);
+    // "moves" gives new positions of projected edges. The geometry follows them, and each part keeps its side of the edges.
+    SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {}, const SolveResult* last = nullptr, const std::vector<EdgeMove>* moves = nullptr);
     // The solver without the small steps. "fixed" replaces the results of the expressions (constraint id to value). Use solve().
     SolveResult solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().

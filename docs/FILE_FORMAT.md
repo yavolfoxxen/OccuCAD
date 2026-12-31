@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an inclined sketch plane or a copied corner. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -25,6 +25,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `off` | `true` if the user stopped the feature |
 | `p` | The fields of the feature. They are the same as in `feature.add`. |
 | `sketch` | Only for the type `sketch`. See below. |
+| `brep` | Only for the type `import`. The solid as text, in the BREP format of OpenCASCADE. It has the size and the position of the original file, before `scale`, `rx`, `ry`, `rz` and `at`. |
 
 `p` can also contain data that the core adds:
 
@@ -73,7 +74,9 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `p` | Only for a spline: the points `[x, y]` |
 | `ts`, `te` | Only for a spline, optional: the derivative `[x, y]` at the start and at the end. Without it, the points give the direction. |
 | `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
+| `tx`, `o` | Only for a text, with `t` = 1 (the base line): the words, and the outline of the letters. The format is that of `outline` in [INTERFACE.md](INTERFACE.md#sketch-commands). The file contains the shapes, so a part does not change if a different app version has a different font. |
 | `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs` |
+| `xk` | Only for a copied model edge after a trim: 1 if the start is free, 2 if the end is free, 3 for the two ends. For a line, `p` then has the two ends of the full edge. |
 | `xb`, `xc` | Only for a copied corner: the body, and the corner. A corner is `{"a": edge, "b": edge, "p": [x, y, z]}`: two edges that end there, and the last position. |
 
 | `t` | Type | `v` |
@@ -105,6 +108,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | 5 | `perpendicular` | 13 | `diameter` |
 | 6 | `tangent` | 14 | `angle` |
 | 7 | `equal` | 15 | `lock` |
+| 16 | `rotated`. `v` is the angle of the copy in degrees. | | |
 
 ## Rules for changes
 

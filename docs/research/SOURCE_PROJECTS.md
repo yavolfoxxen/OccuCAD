@@ -16,6 +16,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [Boost](https://github.com/boostorg/boost) | 1.83, from the system package | BSL-1.0 | Headers for the solver | Keep the notice in the source. The license does not require a notice with only a binary. |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Save files | Include the notice. |
 | [Godot](https://github.com/godotengine/godot) | 4.8 | MIT. It contains more than 100 parts with other permissive licenses. | The 3D engine | Include `Godot-MIT.txt` and `Godot-COPYRIGHT.txt`. |
+| [Open Sans](https://github.com/googlefonts/opensans) | the copy in Godot 4.8 | OFL-1.1 | All text in the app, and the letters of the tool "Text" | The notice is in `Godot-COPYRIGHT.txt`. A part with letters has no conditions from this license. |
 | [godot-cpp](https://github.com/godotengine/godot-cpp) | 10.0.1 | MIT | The connection from C++ to Godot | Include the notice. |
 | [Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors) | 5.2.1 | MIT for the source. See note A for the official binary. | Quest 2 functions | Include the notice. See note A. |
 | [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) | 1.1.63, from the Godot 4.8 build settings | Apache-2.0 | The connection to the headset | Include the license text. |

@@ -5,6 +5,7 @@
 extends "res://vr/test/run_core_test.gd"
 
 const STEPS := 500
+static var ALL: Array = preload("res://vr/actions.gd").LIST.keys()
 const SECONDS := 30.0
 const SKETCH := ["line", "arc3", "arc_center", "circle", "circle3", "rect", "rect_center", "polygon", "slot", "spline", "point", "dimension", "horizontal", "vertical", "parallel",
 	"perpendicular", "tangent", "equal", "coincident", "point_on", "symmetric", "midpoint", "lock", "trim", "corner", "offset", "project", "mirror2d", "polar2d", "construction",
@@ -44,7 +45,8 @@ func run() -> void:
 func step(i: int, part: Array) -> void:
 	var k := randi() % 14
 	if k < 3:
-		var t: String = (SKETCH if ui.active != 0 else part).pick_random()
+		# One of four commands is any command of the interface. Thus the test also uses new tools and tools for a different mode.
+		var t: String = (ALL if randi() % 4 == 0 else SKETCH if ui.active != 0 else part).pick_random()
 		print("#%d tool %s" % [i, t])
 		ui.action(t)
 	elif k < 8:
@@ -60,6 +62,8 @@ func step(i: int, part: Array) -> void:
 			frames()
 		else:
 			pull()
+			if randi() % 6 == 0:   # Two fast pulls select a chain.
+				pull()
 	elif k < 11:
 		var b: String = ["low", "high", "click"].pick_random()
 		print("#%d button %s, %s hand" % [i, b, "second" if k == 10 else "first"])

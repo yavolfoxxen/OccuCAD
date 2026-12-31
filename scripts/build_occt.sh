@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Builds the static OpenCASCADE libraries.
 # Usage: scripts/build_occt.sh host|arm64
-# With EXTRA_TK=";TKDESTEP" the build includes STEP export. This adds about 2000 files.
+# With EXTRA_TK=";TKDESTEP;TKDEIGES" the build includes STEP and IGES files. This adds about 3000 files.
 set -e
 T=$1; R=$(cd "$(dirname "$0")/../.." && pwd)
 # Our corrections of OpenCASCADE. Each one is in the source only one time.

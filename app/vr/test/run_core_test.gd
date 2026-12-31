@@ -4,6 +4,8 @@
 # With pictures: xvfb-run godot --path app -s res://vr/test/run_core_test.gd -- --shots <folder>
 extends "run_tests.gd"
 
+const Letters := preload("../letters.gd")
+
 var errors := {}
 
 func make() -> void:
@@ -225,6 +227,13 @@ func run() -> void:
 	check(ui.sketch._edge != null, "a model edge is below the pointer")
 	pull()
 	check(geos().size() == 1, "copy of a model edge")
+	var tip := U.v2(geos()[0]["points"][0]["p"])   # A corner of the box is at the end of its edge (issue 11).
+	aim3(Vector3(tip.x, tip.y, 10))
+	check(ui.sketch._edge != null and ui.sketch._edge["kind"] == "corner", "a corner is below the pointer: %s" % [ui.sketch._edge])
+	await shot("copy_corner")
+	pull()
+	check(geos().size() == 2 and geos()[1]["type"] == "point" and U.v2(geos()[1]["points"][0]["p"]).distance_to(tip) < 1e-3 and not geos()[1]["free"], "copy of a corner: %s" % [geos()])
+	cad.exec({"cmd": "sketch.delete", "ids": [int(geos()[1]["id"])]})
 	ui.sketch.action("point")
 	click2(Vector2(-30, 5))
 	click2(Vector2(-15, 5))
@@ -397,6 +406,17 @@ func run() -> void:
 	await solid_any()
 	check(st()["features"][-1].get("op") == "cut" and absf(plain - volume() - PI * 160.0) < 6.0, "the cylinder cuts down into the solid: %f" % (plain - volume()))
 	var id_c: int = st()["features"][-1]["id"]
+	cad.exec({"cmd": "feature.edit", "feature": id_c, "height": "14"})
+	ui.sync()
+	await solid_any()
+	check(absf(plain - volume() - PI * 224.0) < 8.0, "a new height makes the cut deeper: %f" % (plain - volume()))
+	pick_face(Vector3(5, 5, 200), Vector3(0, 0, -1))
+	check(ui.part.handle.valid and ui.part.handle._field == "height" and ui.part.handle._dir.z * ui.part.handle._k < -0.9, "a pull down makes the cut deeper: %s %s %f" % [ui.part.handle._field, ui.part.handle._dir, ui.part.handle._k])
+	ui.part.sel.clear()
+	ui.part.handle.clear()
+	cad.exec({"cmd": "feature.edit", "feature": id_c, "height": "10"})
+	ui.sync()
+	await solid_any()
 	ui._shown = id_c
 	ui._show_table("feature")
 	frames(2)
@@ -648,12 +668,94 @@ func run() -> void:
 	await planes()
 	await pull_faces()
 	await names()
+	tool_during_pull()
+	await letters()
 	await lesson()
 	await marker()
 	await draft_and_thread()
 	await typed_and_solid()
+	marks()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
+
+## Area of a shape from letters.gd on a base line with this length. Holes have the opposite direction.
+func area_of(shape: Dictionary, length: float) -> float:
+	var sum := 0.0
+	for c: Array in shape["outline"]:
+		var a := Vector2(c[0][0], c[0][1])
+		var first := a
+		for q: Array in c.slice(1):
+			var b := Vector2(q[-2], q[-1])
+			sum += a.cross(b) * 0.5
+			if q.size() == 4:   # Between a curve and its chord: 2/3 of the triangle with the control point.
+				var m := Vector2(q[0], q[1])
+				sum += (m - a).cross(b - a) / 3.0
+			a = b
+		sum += a.cross(first) * 0.5
+	return absf(sum) * length * length
+
+## Text: solid letters, an engraving, a named height, and a mirrored copy (issue 28).
+func letters() -> void:
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	ui.action("text")
+	type("OccuCAD 8&@")
+	click2(Vector2(-60, 0))
+	click2(Vector2(60, 0))
+	type("10")
+	var id := int(geos()[0]["id"])
+	var sv: Node3D = ui.sketch.view
+	var top := 0.0
+	for p: Vector2 in sv.texts[id]["lines"][0]:   # The letter O
+		top = maxf(top, p.y)
+	check(sv.closed and top > 9.5 and top < 10.6, "the letters are 10 mm high: %f" % top)
+	var shape: Dictionary = Letters.shape("OccuCAD 8&@")
+	var sketch_id: int = ui.active
+	var length: float = 10.0 * shape["ratio"]
+	check(absf(sv.lines[id][0].distance_to(sv.lines[id][1]) - length) < 1e-3, "length of the base line")
+	ui.action("finish_sketch")
+	cad.exec({"cmd": "feature.add", "type": "pad", "sketch": sketch_id, "length": "2", "op": "new"})
+	await solid("solid letters")
+	check(absf(volume() - area_of(shape, length) * 2.0) < area_of(shape, length) * 0.04, "volume of the letters: %f, %f" % [volume(), area_of(shape, length) * 2.0])
+	# The height gets a name. The variable changes the letters.
+	ui.part.action("select")
+	cad.exec({"cmd": "sketch.open", "sketch": sketch_id})
+	ui.sync()
+	ui.sketch.selection.assign([{"constraint": int(cons("distance")[0]["id"])}])
+	ui.action("make_variable")
+	type("letter_height")
+	check(cons("distance")[0]["expr"].begins_with("(letter_height)*"), "a name for the height: %s" % cons("distance")[0]["expr"])
+	cad.exec({"cmd": "var.set", "name": "letter_height", "expr": "5"})
+	ui.sync()
+	check(absf(sv.lines[id][0].distance_to(sv.lines[id][1]) - length / 2.0) < 1e-3, "the variable changes the size")
+	# New words in a mirrored copy.
+	cad.exec({"cmd": "sketch.mirror", "ids": [id], "axis": {"geo": -2, "pos": 0}})
+	ui.sync()
+	var copy := int(geos()[-1]["id"])
+	ui.sketch.selection.assign([{"geo": copy, "pos": 0}])
+	ui.action("edit_text")
+	type("L")
+	var low := INF
+	for p: Vector2 in sv.texts[copy]["lines"][0]:
+		low = minf(low, p.y)
+	check(sv.texts[copy]["text"] == "L" and low > -1e-3 and Geometry2D.is_polygon_clockwise(sv.texts[copy]["lines"][0]) != Geometry2D.is_polygon_clockwise(Letters.shape("L")["polys"][0]), "new words in a mirrored text stay mirrored: %s, %f" % [sv.texts[copy]["text"], low])
+	ui.action("finish_sketch")
+	# Each character makes a solid with the correct volume.
+	var bad := ""
+	for i in range(33, 127):
+		shape = Letters.shape(char(i))
+		cad.exec({"cmd": "new"})
+		var s: int = cad.exec({"cmd": "sketch.begin", "plane": "XY"})["sketch"]
+		cad.exec({"cmd": "sketch.add", "kind": "text", "text": char(i), "outline": shape["outline"], "points": [[0, 0], [20, 0]]})
+		cad.exec({"cmd": "feature.add", "type": "pad", "sketch": s, "length": "1", "op": "new"})
+		ui.sync()
+		await solid("solid character " + char(i))
+		if absf(volume() / area_of(shape, 20.0) - 1.0) > 0.02:
+			bad += " %s (%f, %f)" % [char(i), volume(), area_of(shape, 20.0)]
+	check(bad == "", "solids of all characters:" + bad)
+	cad.exec({"cmd": "new"})
+	ui.sync()
 
 ## Change the edges of a finished fillet, and the faces of a shell (issue 50).
 func change_elements() -> void:
@@ -853,6 +955,26 @@ func pull_faces() -> void:
 	check(a.valid and a._field == "length" and a._edit["cmd"] == "feature.edit", "the end of the pad has the arrow of its length")
 
 ## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
+## A tool change during a pull must not join the later work into one undo step (#117).
+func tool_during_pull() -> void:
+	ui.keypad.visible = false
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	open_sketch()
+	ui.exec({"cmd": "sketch.add", "kind": "line", "points": [[-30, -20], [20, 10]]})
+	ui.action("select")
+	ui.sketch._press = {"geo": ui.sketch.view.lines.keys()[-1], "pos": 2}
+	ui.sketch._drag = true
+	ui.exec({"cmd": "group.begin", "name": "Move"}, true)
+	ui.action("circle")
+	check(ui._depth == 0, "a tool change during a pull closes the undo step")
+	var n: int = ui.sketch.view.lines.size()
+	ui.exec({"cmd": "sketch.add", "kind": "circle", "points": [[40, 20], [45, 20]]})
+	ui.exec({"cmd": "sketch.add", "kind": "circle", "points": [[60, 20], [65, 20]]})
+	ui.action("undo")
+	check(ui.sketch.view.lines.size() == n + 1, "undo removes only the last circle: %d of %d" % [ui.sketch.view.lines.size(), n + 2])
+	ui.action("finish_sketch")
+
 func names() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("core_names_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
@@ -1115,3 +1237,33 @@ func typed_and_solid() -> void:
 	ui.part.change_elements(id, "edit_body")
 	push("high")
 	check(ui.part.tool == "select" and int(st()["show_before"]) == 0, "B stops the selection")
+	# The voice command (issue 144).
+	ui.action("edit_body")
+	check(ui.part.tool == "select" and ui._toast_bad, "\"select solid\" without a feature gives a message: " + ui._toast)
+	for n in range(1, 8):
+		if int(cad.exec({"cmd": "face_info", "body": 2, "face": n}).get("feature", 0)) == id:
+			ui.part.sel.assign([{"kind": "face", "body": 2, "n": n, "p": Vector3.ZERO}])
+	ui.action("edit_body")
+	check(ui.part.tool == "edit_body" and int(ui.part.data["feature"]) == id, "\"select solid\" uses the feature of the selected face")
+	push("high")
+
+## The view keeps the marks that did not change (issue 140).
+func marks() -> void:
+	ui.exec({"cmd": "new"})
+	open_sketch()
+	var l: int = cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[0, 0], [20, 0]]})["ids"][0]
+	cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": l, "pos": 0}, "expr": "20"})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[10, 30], [12, 30]]})
+	ui.sync()
+	var v: Node3D = ui.sketch.view
+	v.rebuild(0.3, [])
+	var tag: Dictionary = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0]
+	check(tag["p"].y < 0.0, "the dimension is on the outer side: %s" % tag["p"])
+	v.rebuild(0.3, [])
+	check(is_same(v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0], tag), "the view keeps the mark")
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[10, -90], [12, -90]]})
+	ui.sync()
+	v = ui.sketch.view
+	v.rebuild(0.3, [])
+	tag = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0]
+	check(tag["p"].y > 0.0 and v._labels[0].position.y > 0.0, "the dimension goes to the other side: %s" % tag["p"])

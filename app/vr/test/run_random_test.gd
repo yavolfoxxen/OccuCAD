@@ -5,6 +5,7 @@
 # Set TRACE=1 to see each step. Also examine the output for SCRIPT ERROR.
 extends "run_core_test.gd"
 
+const SketchView := preload("res://vr/sketch_view.gd")
 const SIZE := 60.0
 var rng := RandomNumberGenerator.new()
 var log_: Array[String] = []
@@ -50,7 +51,30 @@ func examine() -> bool:
 	for q: Dictionary in ui.sketch.view.points:
 		if not (q["p"] as Vector2).is_finite():
 			return complain("a point has no position: %s" % [q])
+	var v: Node3D = ui.sketch.view
+	var fresh: Node3D = SketchView.new()
+	root.add_child(fresh)
+	fresh.load_sketch(v.data)
+	for q: Node3D in [v, fresh]:
+		q.rebuild(ui.sketch._w, ui.sketch.selection, false, true)
+	var a := picture(v)
+	var b := picture(fresh)
+	fresh.free()
+	for i in a.size():
+		if a[i] != b[i]:
+			return complain("the kept marks are not correct (%d): %s and %s" % [i, str(a[i]).left(600), str(b[i]).left(600)])
 	return true
+
+## All that the view shows. The view keeps the marks that did not change, and a new view makes all of them.
+func picture(v: Node3D) -> Array:
+	var out: Array = [v.tags, v.open_ends()]
+	for m: ArrayMesh in [v._icons, v._curves]:
+		out.append(m.surface_get_arrays(0) if m.get_surface_count() > 0 else [])
+	for l: Label3D in v._labels:
+		if l.visible:
+			out.append([l.text, l.position, l.modulate, l.pixel_size])
+	out.insert(0, out.size())
+	return out
 
 func complain(t: String) -> bool:
 	check(false, t)
@@ -62,7 +86,7 @@ func run() -> void:
 	var first := int(a[0]) if a.size() > 0 else 1
 	var seconds := float(a[1]) if a.size() > 1 else 30.0
 	make()
-	var ids: Array = ui.sketch.DRAW.keys() + ui.sketch.FITS.keys() + ["trim", "mirror2d", "polar2d", "offset", "construction", "delete", "select_all", "connect_ends", "make_variable", "select"]
+	var ids: Array = ui.sketch.DRAW.keys() + ui.sketch.FITS.keys() + ["trim", "mirror2d", "polar2d", "offset", "construction", "delete", "select_all", "connect_ends", "make_variable", "edit_text", "select"]
 	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
 	var steps := 0
 	var number := first

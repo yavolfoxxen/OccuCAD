@@ -32,6 +32,7 @@ To stop a tool, push B or say "cancel".
 | Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. | Circle > Centre arc or Curve > Centre arc | "centre arc" |
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
+| Text | Draws letters. A pad makes them solid, and a pocket engraves them. | Type the text and push OK. Set the start and the end of the text. Then type the height of the letters, or ignore the pad. | Curve > Text | "text", "letters", "engrave" |
 
 ### Constrain
 
@@ -53,6 +54,8 @@ To stop a tool, push B or say "cancel".
 | Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |
 | Select all | Selects all elements of the sketch. | Automatic | Constrain > More > Select all | "select all" |
 
+**Edit text** is only on the hand panel. It changes the words of a text. The height of the letters stays the same. Select a text first. You can also say "edit text" or "change text".
+
 **Connect ends** is only on the hand panel. It connects the open ends that are almost at the same position. Go to "Select", with no element selected. The hand panel shows this command when it finds such ends. You can also say "connect ends", "join ends" or "close the gaps".
 
 ### Change
@@ -64,7 +67,7 @@ To stop a tool, push B or say "cancel".
 | Offset | Makes a parallel copy of curves. | Select the curves first. Start the tool. Type the distance. A negative value goes in. | Change > Offset | "offset", "parallel copy" |
 | Mirror | Makes a symmetrical copy. | Select the curves first. Start the tool. Select the mirror line. | Change > Mirror | "mirror" |
 | Round pattern | Makes copies around a point (rotational symmetry). | Select the curves first. Start the tool. Select the centre point. Type the number of copies. | Change > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
-| Model edges | Copies an edge of the solid into the sketch. The copy follows the solid. | Point to an edge. Pull the trigger. | Change > Model edges | "model edges", "project", "use edge" |
+| Model edges | Copies an edge or a corner of the solid into the sketch. A corner becomes a point. The copy follows the solid. | Point to an edge or a corner. Pull the trigger. | Change > Model edges | "model edges", "project", "use edge", "copy corner" |
 | Guide line | Changes lines to guide lines, or back. A guide line does not become part of the solid. | Select the lines first. Start the tool. | Change > Guide line | "guide line" |
 | Delete | Removes the selected curves or constraints. | Select them first. Start the tool. | Change > Delete | "delete", "delete selection" |
 | Finish sketch | Closes the sketch and goes back to the part. | Start the tool. | Finish sketch | "finish sketch", "done", "finish", "close sketch" |
@@ -189,7 +192,7 @@ To stop a tool, push B or say "cancel".
 | Pull arrow | Moves a flat or round face. It changes the size, the dimension or the variable that controls the face. It also changes a fillet or a chamfer. The solid changes while you pull. | Select a face. Pull the arrow, or push the thumbstick in to type the size. | |
 | Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
 | Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | |
-| Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Point to the solid and pull the trigger. | |
+| Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Or select a face of the feature and say "select solid". Point to the solid and pull the trigger. | |
 | Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft or a thread. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
 | Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |

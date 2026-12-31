@@ -201,6 +201,9 @@ class Ribbons:
 			a = b
 
 	func dot(p: Vector2, r: float, col: Color, z: float = 0.0, sides: int = 10) -> void:
+		dots(PackedVector2Array([p]), r, col, z, sides)
+
+	func dots(all: PackedVector2Array, r: float, col: Color, z: float = 0.0, sides: int = 10) -> void:
 		if not _discs.has(sides):
 			var d := PackedVector3Array()
 			for i in sides:
@@ -208,8 +211,11 @@ class Ribbons:
 				var b := Vector2.from_angle(TAU * (i + 1) / sides)
 				d.append_array([Vector3.ZERO, Vector3(a.x, a.y, 0), Vector3(b.x, b.y, 0)])
 			_discs[sides] = d
-		v.append_array(Transform3D(Basis.from_scale(Vector3(r, r, r)), Vector3(p.x, p.y, z)) * (_discs[sides] as PackedVector3Array))
-		_fill(sides * 3, col)
+		var disc: PackedVector3Array = _discs[sides]
+		var size := Basis.from_scale(Vector3(r, r, r))
+		for p in all:
+			v.append_array(Transform3D(size, Vector3(p.x, p.y, z)) * disc)
+		_fill(all.size() * sides * 3, col)
 
 	func _fill(n: int, col: Color) -> void:
 		var f := PackedColorArray()

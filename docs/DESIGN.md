@@ -52,10 +52,15 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **The sparse method during a drag.** `planegcs` examines each group with a dense matrix (rank, redundant constraints). The sparse method is 3 times quicker for 300 values, but FreeCAD found incorrect ranks with it for some sketches. During a live drag the constraints do not change. Thus `Sketch::solve` uses the sparse method and compares its result with the last result of the dense method. If they are different, the dense method does the work again.
 - **No thread for a small sketch.** `planegcs` starts a thread for each calculation. On a processor with much work, the wait for this thread was 14 ms. `third_party/shims/small_qr.h` prevents this.
 - **Small steps after a turn.** A dimension has no side. Thus a large change of its value can put a line on the other side. After each calculation without a drag, `Sketch::solve` compares the direction of each line and the side of each corner with the start. If one turned, it goes back and changes the dimensions in smaller steps. The first value of each dimension comes from the geometry. If no path is without a turn, the direct result stays. A line can turn if its length goes through zero.
+- **A model edge that moves.** The sketch gets the new position of its copied edges in `Sketch::solve`. Each distance and each tangent line keeps the side that it had before. If an arc or a line turns over, the edges also move in small steps.
+- **Copies of a round pattern.** One `rotated` constraint gives the full position of a copy. If a copy has no other constraint, the solver does not get it: the core turns the initial curve. A pattern with 48 copies thus needs less than 1 ms.
+- **Constraints that can be redundant.** A tool puts them in a list (`Sketch::Wish`). `Sketch::addWishes` adds only those that remove a free movement.
+- **Trim on a curve that has copies.** The full curve becomes a guide line and keeps all constraints. The parts that stay are on this line. Thus the copies do not open.
 - **No test for a closed shape during a drag.** This test is slower than the solver. The core does it after the drag.
 - **The test for a closed shape runs only when it is necessary.** If a curve has a free end, the sketch is open, and the core does not make a face. If the curves and their joins did not change (a new dimension, for example), the core keeps the last result.
 - **One plane for all faces of a sketch.** Each edge keeps its 2D curve on this plane. If not, OpenCASCADE calculates that curve again for each test.
 - **Loops over many triangles or edges are in C++**, not in GDScript.
+- **The sketch view keeps the marks of a constraint that did not change.** `load_sketch` compares each curve and each point with the last data. A dimension also changes if it must go to the other side of the sketch. `run_random_test.gd` compares the kept marks with the marks of a new view.
 - **The sketch view keeps the triangles of a curve that did not change.** The line width is part of this test. Thus `sketch_editor.gd` gives the same width until the correct width is 15 % different.
 - **The key of a sketch for the worker thread.** The worker makes the key text of a sketch one time for each sketch pointer.
 - **The worker thread prepares the pointer search.** It makes a tree of boxes around the triangles of each solid (`core/src/pick.cpp`). `pick_ray` uses this tree. Before, the main thread made a `TriangleMesh` for each new solid, and the picture stopped for that time.
@@ -131,11 +136,18 @@ A spline goes through its points and has no jump in curvature. `core/src/spline.
 - **End direction:** without a tangent constraint, the points give the direction. With a tangent constraint, the direction is one more unknown for the solver. Thus the spline bends at its end, and its points can stay. The solver gets this unknown as a short line at the end of the spline.
 - **After you remove the constraint:** the end keeps its direction, so the shape does not jump. It turns with the curve when the points move.
 - **Trim:** the cut makes a new end point. The core keeps the direction at the cut and the parameter length of each part. Thus the part that stays has the same shape as before.
-- **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint.
+- **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint. The search always starts at the same position: the solver repeats without an end if the same values give a different result. The data of the solver is in one block of memory, because it sorts by address. Thus a sketch gives the same result each time.
 
 ## Ellipses
 
 For the solver, an ellipse is three points: the center and one end of each axis. One constraint makes the axes perpendicular. We do not use the ellipse of planegcs, because its first axis must always be the long one. The user can thus make each axis long or short, and a circle is not a problem. `Equation` in `sketch.cpp` gives planegcs the constraints for a point on the ellipse and for a tangent.
+
+## Texts
+
+A text is a line with outlines (`Geometry::outline`). The outlines move, turn and change their size with the line. Thus the solver, the snap and the constraints need no new code for a text. The solver sees only two points.
+
+- **Letters:** the interface gets the contours from the font of Godot. The core gets lines and quadratic curves, which are the shapes in a TrueType font. The solid has the same curves, with no approximation.
+- **Holes in letters:** the core finds them in the same way as all other closed shapes in a sketch.
 
 ## Protection from data loss
 
@@ -147,6 +159,6 @@ For the solver, an ellipse is three points: the center and one end of each axis.
 
 - No test in a headset is complete.
 - A spline can be tangent only at its ends.
-- Trim cannot remove a part of an ellipse. Offset does not use splines and ellipses.
+- Trim cannot remove a part of an ellipse. Offset does not use splines, ellipses and texts.
 - If one change moves an item and also changes the numbers of faces and edges, the core can lose the item. The feature then shows an error.
 - A pad or a pocket can stop only at a flat face.

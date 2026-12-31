@@ -14,6 +14,7 @@ var lines := {}          # Geometry id -> PackedVector2Array
 var boxes := {}          # Geometry id -> Rect2 around the line
 var types := {}          # Geometry id -> type
 var fixed := {}          # Geometry id -> true for geometry that cannot move
+var texts := {}          # Geometry id -> {text, lines} for a text. Its line in `lines` is the base line.
 var guides := {}         # Geometry id -> true for construction geometry
 var points: Array[Dictionary] = []   # {geo, pos, p}
 var tags: Array[Dictionary] = []     # Constraint marks: {id, type, p, text}
@@ -28,9 +29,29 @@ var _grid := ArrayMesh.new()
 var _icons := ArrayMesh.new()
 var _grid_key := ""
 var _ends: Variant = null     # Result of open_ends() for this sketch.
+var _tips := PackedVector3Array()   # x, y and index in `points` of each end point of a curve that is not a guide line.
+var _moved := {}              # Geometry id -> true if it changed after the last _tags()
+var _marks := {}              # Constraint id -> Mark of the last picture
+var _shown: Array[Mark] = []  # The mark of each label
 var _bounds: Variant = null   # Result of bounds() for this sketch.
 var _labels: Array[Label3D] = []
 static var _atlas: SubViewport
+
+## The picture of one constraint. It stays the same until the constraint or its geometry changes.
+class Mark:
+	var k: Dictionary
+	var refs: Array[Dictionary]
+	var w: float
+	var c: Color
+	var tags: Array[Dictionary]        # One for a dimension. One or two for icons.
+	var lines: U.Ribbons               # Only a dimension has it.
+	var mid := Vector2.ZERO            # The side of a dimension: see _stale().
+	var side := Vector2.ZERO
+	var cells: Array[Vector2i] = []    # Icons in the same cell are adjacent.
+	var at: Array[int] = []            # Position of each icon in its cell
+	var icons := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var col := PackedColorArray()
 
 func _init() -> void:
 	for a: Array in [[_grid, -3, false], [_curves, 1, true], [_icons, 2, true], [_over, 5, true]]:
@@ -58,6 +79,8 @@ func _ready() -> void:
 		get_tree().root.add_child.call_deferred(_atlas)
 	(get_node("Icons") as MeshInstance3D).material_override.albedo_texture = _atlas.get_texture()
 
+const C_MARK := Color("c9d6e6")
+const ENDED: Array[String] = ["line", "arc", "spline"]   # The curves with two ends
 const ABC: Array[String] = ["a", "b", "c"]
 # The two triangles of an icon, and their positions in the icon picture.
 static var _quad := PackedVector3Array([Vector3(-1, 1, 0), Vector3(1, 1, 0), Vector3(1, -1, 0), Vector3(-1, 1, 0), Vector3(1, -1, 0), Vector3(-1, -1, 0)])
@@ -66,15 +89,20 @@ const ICONS := ["horizontal", "vertical", "parallel", "perpendicular", "tangent"
 
 func load_sketch(sk: Dictionary) -> void:
 	data = sk
-	lines.clear()
+	var was := lines
+	lines = {}
 	boxes.clear()
 	_bounds = null
 	_ends = null
 	types.clear()
+	var was_text := texts
+	texts = {}
 	guides.clear()
 	fixed.clear()
 	points.clear()
-	_at.clear()
+	var was_at := _at
+	_at = {}
+	_tips.clear()
 	closed = sk.get("closed", false)
 	transform = frame(sk)
 	for g: Dictionary in sk.get("geos", []):
@@ -92,10 +120,27 @@ func load_sketch(sk: Dictionary) -> void:
 			fixed[id] = true
 		if g.get("construction", false):
 			guides[id] = true
+		if g.has("outline"):
+			var all: Array[PackedVector2Array] = []
+			for c: Variant in g["outline"]:
+				all.append(PackedVector2Array(c))
+				boxes[id] = (boxes[id] as Rect2).merge(U.box_of(all[-1]))
+			texts[id] = {"text": g.get("text", ""), "lines": all}
+		if was.get(id) != l or was_text.has(id) != texts.has(id):
+			_moved[id] = true
+		var ends: bool = g["type"] in ENDED and not guides.has(id)
 		for q: Dictionary in g.get("points", []):
 			var p := U.v2(q["p"])
+			var key := Vector2i(id, int(q["pos"]))
+			if was_at.get(key) != p:
+				_moved[id] = true
 			points.append({"geo": id, "pos": int(q["pos"]), "p": p})
-			_at[Vector2i(id, int(q["pos"]))] = p
+			_at[key] = p
+			if ends and (key.y == 1 or key.y == 2):
+				_tips.append(Vector3(p.x, p.y, points.size() - 1))
+	for id: int in was:
+		if not lines.has(id):
+			_moved[id] = true
 
 ## Transform from the sketch plane to the model, in millimetres.
 static func frame(sk: Dictionary) -> Transform3D:
@@ -105,7 +150,29 @@ static func frame(sk: Dictionary) -> Transform3D:
 
 ## Distance from p to a curve, or INF if it is more than limit.
 func distance(geo: int, p: Vector2, limit: float) -> float:
-	return U.near(lines[geo], boxes[geo], p, limit)
+	var d := U.near(lines[geo], boxes[geo], p, limit)
+	if not texts.has(geo) or not (boxes[geo] as Rect2).grow(limit).has_point(p):
+		return d
+	if _crossings(geo, p) % 2 == 1:   # In a letter
+		return 0.0
+	for l: PackedVector2Array in texts[geo]["lines"]:
+		d = minf(d, U.near(l, boxes[geo], p, limit))
+	return d
+
+## The curves that make the solid.
+func outlines(geo: int) -> Array:
+	return texts[geo]["lines"] if texts.has(geo) else [] if guides.has(geo) else [lines[geo]]
+
+## Number of curves of this element to the right of the point.
+func _crossings(geo: int, p: Vector2) -> int:
+	var n := 0
+	for l: PackedVector2Array in outlines(geo):
+		for i in range(1, l.size()):
+			var a := l[i - 1]
+			var b := l[i]
+			if (a.y > p.y) != (b.y > p.y) and p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x:
+				n += 1
+	return n
 
 func bounds() -> Rect2:
 	if _bounds == null:
@@ -152,23 +219,22 @@ func open_ends() -> Array:
 	if _ends != null:
 		return _ends
 	_ends = []
-	var all: Array[Dictionary] = points.filter(func(q: Dictionary) -> bool:
-		return q["pos"] in [1, 2] and types[q["geo"]] in ["line", "arc", "spline"] and not guides.has(q["geo"]))
-	var sorted := PackedVector3Array()   # The sequence follows x. Thus only the next points can touch a point.
-	for i in all.size():
-		sorted.append(Vector3(all[i]["p"].x, all[i]["p"].y, i))
+	var sorted := _tips.duplicate()   # The sequence follows x. Thus only the next points can touch a point.
 	sorted.sort()
+	var n := sorted.size()
 	var touched := {}
-	for i in sorted.size():
-		for k in range(i + 1, sorted.size()):
-			if sorted[k].x - sorted[i].x > TOUCH:
+	for i in n:
+		var a := sorted[i]
+		for k in range(i + 1, n):
+			var b := sorted[k]
+			if b.x - a.x > TOUCH:
 				break
-			if absf(sorted[k].y - sorted[i].y) <= TOUCH:
-				touched[int(sorted[i].z)] = true
-				touched[int(sorted[k].z)] = true
-	for i in all.size():
-		if not touched.has(i):
-			_ends.append(all[i])
+			if absf(b.y - a.y) <= TOUCH:
+				touched[a.z] = true
+				touched[b.z] = true
+	for q in _tips:
+		if not touched.has(q.z):
+			_ends.append(points[int(q.z)])
 	return _ends
 
 ## Pairs of open ends that are almost at the same position. The nearest pairs are first.
@@ -218,18 +284,23 @@ func hole_points() -> PackedVector2Array:
 func inside(p: Vector2) -> bool:
 	var n := 0
 	for id: int in lines:
-		if guides.has(id):
-			continue
 		var box: Rect2 = boxes[id]
 		if p.y < box.position.y or p.y > box.end.y or p.x > box.end.x:   # The line cannot be to the right of the point.
 			continue
-		var l: PackedVector2Array = lines[id]
-		for i in range(1, l.size()):
-			var a := l[i - 1]
-			var b := l[i]
-			if (a.y > p.y) != (b.y > p.y) and p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x:
-				n += 1
+		n += _crossings(id, p)
 	return n % 2 == 1
+
+## The core can need a different value from the one that the user types. This separates the two:
+## {kind, value, pre, post}. The expression for the core is pre + value + post.
+## inner: the angle between two lines (see SketchEditor.angle_command). height: the height of the letters of a text.
+func formula(k: Dictionary) -> Dictionary:
+	var e := str(k.get("expr", ""))
+	if k["type"] == "angle" and e.begins_with(INNER):
+		return {"kind": "inner", "value": e.trim_prefix(INNER).left(-1), "pre": INNER, "post": ")"}
+	var at := e.rfind(")*")
+	if k["type"] == "distance" and at > 0 and e.begins_with("(") and k.get("a") is Dictionary and texts.has(int(k["a"].get("geo", 0))) and e.substr(at + 2).is_valid_float():
+		return {"kind": "height", "value": e.substr(1, at - 1), "pre": "(", "post": e.substr(at), "ratio": float(e.substr(at + 2))}
+	return {"kind": "", "value": e, "pre": "", "post": ""}
 
 ## w is the line width in millimetres on the plane.
 func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = false) -> void:
@@ -243,11 +314,14 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = 
 		var s := sel.has("%d:0" % id)
 		var base := Color(0.55, 0.62, 0.72, 0.8) if dimmed else U.C_FULL if fixed.has(id) else U.C_FREE
 		var c := U.C_ACCENT if s else (Color(base.r, base.g, base.b, 0.6) if guides.has(id) else base)
-		var look := [lines[id], w * (1.7 if s else 1.0), c, guides.has(id)]
+		var look := [lines[id], w * (1.7 if s else 1.0), c, guides.has(id), texts.get(id, {})]
 		var old: Array = _drawn.get(id, [])
 		if old.is_empty() or old[0] != look:   # During a drag, most curves stay the same.
 			var one := U.Ribbons.new()
 			one.path(look[0], look[1], c, 0.0, look[3])
+			if texts.has(id):
+				for l: PackedVector2Array in texts[id]["lines"]:
+					one.path(l, look[1], U.C_ACCENT if s else base)
 			old = [look, one.v, one.c]
 		now[id] = old
 		r.v.append_array(old[1])
@@ -255,9 +329,15 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = 
 	_drawn = now
 	if not dimmed:
 		var some := not sel.is_empty()
+		var plain := PackedVector2Array()
+		var chosen := PackedVector2Array()
 		for p in points:
-			var s := some and sel.has("%d:%d" % [p["geo"], p["pos"]])
-			r.dot(p["p"], w * (2.6 if s else 1.7), U.C_ACCENT if s else Color.WHITE)
+			if some and sel.has("%d:%d" % [p["geo"], p["pos"]]):
+				chosen.append(p["p"])
+			else:
+				plain.append(p["p"])
+		r.dots(plain, w * 1.7, Color.WHITE)
+		r.dots(chosen, w * 2.6, U.C_ACCENT)
 	else:
 		for p in points:
 			if types[p["geo"]] == "point":
@@ -271,10 +351,10 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = 
 func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 	tags.clear()
 	var used := 0
-	var icons := PackedVector3Array()
-	var uv := PackedVector2Array()
-	var col := PackedColorArray()
 	var stack := {}
+	var now := {}
+	var icons: Array[Mark] = []
+	var same := true   # The icons are the same as in the last picture.
 	var bad := {}
 	for i: Variant in data.get("conflicts", []):
 		bad[int(i)] = true
@@ -285,64 +365,128 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 		if s.has("constraint"):
 			picked[int(s["constraint"])] = true
 	for k: Dictionary in (data.get("constraints", []) if on else []):
-		var id := int(k["id"])
 		var t: String = k["type"]
-		if not t in DIMS and not t in ICONS:   # No mark, for example for two points that touch.
+		var dim := t in DIMS
+		if not dim and not t in ICONS:   # No mark, for example for two points that touch.
 			continue
-		var refs: Array[Dictionary] = []
-		for f: String in ABC:
-			if k.get(f) is Dictionary and int(k[f].get("geo", 0)) != 0:
-				refs.append(k[f])
-		if refs.is_empty():
+		var id := int(k["id"])
+		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else C_MARK)
+		var m: Mark = _marks.get(id)
+		if m == null or m.w != w or m.c != c or m.k != k or _stale(m):
+			m = _new_mark(k, id, t, dim, w, c)
+			same = same and dim
+		if m.refs.is_empty():
 			continue
-		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else Color("c9d6e6"))
-		if t in DIMS:
-			var at := _dimension(r, t, refs, w, c)
-			var val := float(k.get("value", 0.0))
-			var e := str(k.get("expr", ""))
-			if t == "angle" and e.begins_with(INNER):   # See SketchEditor.angle_command.
-				val = 180.0 - val
-				e = e.trim_prefix(INNER).left(-1)
-			var txt := U.num(val)
-			if t == "angle":
-				txt += "\u00b0"
-			elif t == "radius":
-				txt = "R " + txt
-			elif t == "diameter":
-				txt = "Dia " + txt
-			if e != "" and not e.is_valid_float():
-				txt += "  (%s)" % e
-			_label(used, at, txt, w, c)
+		now[id] = m
+		if dim:
+			r.v.append_array(m.lines.v)
+			r.c.append_array(m.lines.c)
+			_label(used, m)
 			used += 1
-			tags.append({"id": id, "type": t, "p": at, "text": txt})
-			continue
-		var n := ICONS.find(t)
-		if n < 0:
-			continue
-		for f in refs.slice(0, 1 if t in ["tangent", "symmetric", "point_on"] else 2):
-			var p := middle_of(f)
-			var key := Vector2i(int(p.x / (w * 10)), int(p.y / (w * 10)))
-			stack[key] = stack.get(key, 0) + 1
-			p += Vector2(-3.0 + 15.0 * float(stack[key]), 12.0) * w
-			var h := w * 7.5
-			var u0 := Vector2(n % COLS, floori(float(n) / COLS)) / Vector2(COLS, 2)
-			var d := Vector2(1.0 / COLS, 0.5)
-			icons.append_array(Transform3D(Basis.from_scale(Vector3(h, h, 1)), Vector3(p.x, p.y, 0)) * _quad)   # One call for the 6 corners.
-			uv.append_array(Transform2D(0.0, d, 0.0, u0) * _quad_uv)
-			col.append_array(PackedColorArray([c, c, c, c, c, c]))
-			tags.append({"id": id, "type": t, "p": p, "text": Actions.label(t)})
+		else:
+			if not _place(m, stack):
+				same = false
+			icons.append(m)
+		tags.append_array(m.tags)
 	for i in range(used, _labels.size()):
 		_labels[i].visible = false
+		_shown[i] = null
+	for id: int in _marks:
+		same = same and now.has(id)
+	_marks = now
+	_moved.clear()
+	if same:
+		return
 	_icons.clear_surfaces()
-	if not icons.is_empty():
-		var a := []
-		a.resize(Mesh.ARRAY_MAX)
-		a[Mesh.ARRAY_VERTEX] = icons
-		a[Mesh.ARRAY_TEX_UV] = uv
-		a[Mesh.ARRAY_COLOR] = col
-		_icons.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	if icons.is_empty():
+		return
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var col := PackedColorArray()
+	for m in icons:
+		v.append_array(m.icons)
+		uv.append_array(m.uv)
+		col.append_array(m.col)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_COLOR] = col
+	_icons.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 
-func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: Color) -> Vector2:
+## True if the geometry of the mark moved, or if its dimension must go to the other side of the sketch.
+func _stale(m: Mark) -> bool:
+	for f in m.refs:
+		if _moved.has(int(f["geo"])):
+			return true
+	return m.side != Vector2.ZERO and (m.mid - bounds().get_center()).dot(m.side) < 0.0
+
+func _new_mark(k: Dictionary, id: int, t: String, dim: bool, w: float, c: Color) -> Mark:
+	var m := Mark.new()
+	m.k = k
+	m.w = w
+	m.c = c
+	for f: String in ABC:
+		if k.get(f) is Dictionary and int(k[f].get("geo", 0)) != 0:
+			m.refs.append(k[f])
+	if m.refs.is_empty():
+		return m
+	if dim:
+		m.lines = U.Ribbons.new()
+		var at := _dimension(m.lines, t, m.refs, w, c, m)
+		m.tags.append({"id": id, "type": t, "p": at, "text": _dimension_text(k, t)})
+		return m
+	var n := ICONS.find(t)
+	var d := Vector2(1.0 / COLS, 0.5)
+	var one := Transform2D(0.0, d, 0.0, Vector2(n % COLS, floori(float(n) / COLS)) * d) * _quad_uv
+	for i in mini(m.refs.size(), 1 if t in ["tangent", "symmetric", "point_on"] else 2):
+		var p := middle_of(m.refs[i])
+		m.cells.append(Vector2i(int(p.x / (w * 10)), int(p.y / (w * 10))))
+		m.at.append(0)
+		m.tags.append({"id": id, "type": t, "p": p, "text": Actions.label(t)})
+		m.uv.append_array(one)
+	m.col.resize(m.uv.size())
+	m.col.fill(c)
+	return m
+
+## Puts the icons of a mark adjacent to the icons before it. Gives false if one of them moved.
+func _place(m: Mark, stack: Dictionary) -> bool:
+	var at: Array[int] = []
+	for cell in m.cells:
+		stack[cell] = stack.get(cell, 0) + 1
+		at.append(stack[cell])
+	if at == m.at:
+		return true
+	m.icons.clear()
+	for i in at.size():
+		var p: Vector2 = middle_of(m.refs[i]) + Vector2(-3.0 + 15.0 * at[i], 12.0) * m.w
+		m.tags[i]["p"] = p
+		var h := m.w * 7.5
+		m.icons.append_array(Transform3D(Basis.from_scale(Vector3(h, h, 1)), Vector3(p.x, p.y, 0)) * _quad)   # One call for the 6 corners.
+	m.at = at
+	return false
+
+func _dimension_text(k: Dictionary, t: String) -> String:
+	var val := float(k.get("value", 0.0))
+	var form := formula(k)
+	var e: String = form["value"]
+	if form["kind"] == "inner":
+		val = 180.0 - val
+	elif form["kind"] == "height":
+		val /= form["ratio"]
+	var txt := ("H " if form["kind"] == "height" else "") + U.num(val)
+	if t == "angle":
+		txt += "\u00b0"
+	elif t == "radius":
+		txt = "R " + txt
+	elif t == "diameter":
+		txt = "Dia " + txt
+	if e != "" and not e.is_valid_float():
+		txt += "  (%s)" % e
+	return txt
+
+## Draws the lines of a dimension. Gives the position of the text. m gets the side of the dimension.
+func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: Color, m: Mark = null) -> Vector2:
 	var g := int(refs[0]["geo"])
 	var thin := w * 0.55
 	if t == "radius" or t == "diameter":
@@ -367,8 +511,8 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 		var d1 := (((l1[0] + l1[1]) * 0.5) - x as Vector2).normalized()
 		var d2 := (((l2[0] + l2[1]) * 0.5) - x as Vector2).normalized()
 		r.path(U.arc_points(x, w * 20, d1.angle(), d1.angle_to(d2)), thin, c)
-		var m := d1 + d2
-		return x + (m.normalized() if m.length() > 0.01 else d1.orthogonal()) * w * 34
+		var d := d1 + d2
+		return x + (d.normalized() if d.length() > 0.01 else d1.orthogonal()) * w * 34
 	var a: Vector2
 	var b: Vector2
 	if refs.size() == 1:
@@ -401,13 +545,16 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 	var mid := (a + b) * 0.5
 	if (mid - bounds().get_center()).dot(s) < 0.0:
 		s = -s
+	if m != null:
+		m.mid = mid
+		m.side = s
 	var o := s * w * 16
 	r.seg(a + s * w * 3, a + o * 1.15, thin, c)
 	r.seg(b + s * w * 3, b + o * 1.15, thin, c)
 	r.seg(a + o, b + o, thin, c)
 	return mid + o + s * w * 9
 
-func _label(i: int, p: Vector2, t: String, w: float, c: Color) -> void:
+func _label(i: int, m: Mark) -> void:
 	while _labels.size() <= i:
 		var l := Label3D.new()
 		l.no_depth_test = true
@@ -418,12 +565,16 @@ func _label(i: int, p: Vector2, t: String, w: float, c: Color) -> void:
 		l.double_sided = true
 		add_child(l)
 		_labels.append(l)
+		_shown.append(null)
+	if _shown[i] == m:
+		return
+	_shown[i] = m
 	var l := _labels[i]
 	l.visible = true
-	l.text = t
-	l.modulate = c
-	l.pixel_size = w * 0.3
-	l.position = Vector3(p.x, p.y, 0)
+	l.text = m.tags[0]["text"]
+	l.modulate = m.c
+	l.pixel_size = m.w * 0.3
+	l.position = Vector3(m.tags[0]["p"].x, m.tags[0]["p"].y, 0)
 
 func overlay(r: U.Ribbons) -> void:
 	r.commit(_over)

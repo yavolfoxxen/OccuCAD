@@ -60,7 +60,8 @@ TopoDS_Shape makeCone(const gp_Ax3& p, double r1, double r2, double h);
 TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
 double diagonal(const TopoDS_Shape& s);
 double volume(const TopoDS_Shape& s);
-void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);
+void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);      // Quick. The box can be larger than the solid.
+void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that the user sees
 // quickFlat: flat faces get their triangles from the "ear" method. false is only for tests.
 Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true);
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
@@ -73,6 +74,9 @@ std::vector<EdgeSig> itemSigs(const TopoDS_Shape& s, const std::vector<int>& ite
 EdgeSig faceSig(const TopoDS_Shape& s, int face);
 // True if "old" contains this item, or a larger or smaller part of the same item.
 bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i);
+// The edge of "s" that contains an edge of a later solid. Gives 0 if there is no such edge.
+int edgeBelow(const TopoDS_Shape& s, const TopoDS_Shape& later, int edge);
+bool overProfile(const TopoDS_Shape& s, int face, const TopoDS_Shape& profile, const gp_Vec& move);   // Is a face on the moved profile?
 Corner cornerNear(const TopoDS_Shape& s, Vec3 p);          // The corner that is nearest to a point
 bool findCorner(const TopoDS_Shape& s, Corner& c);         // Finds the corner again, and replaces its data. Gives false if it is gone.
 Geometry projectCorner(const Corner& c, const gp_Ax3& plane);
@@ -89,6 +93,7 @@ struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, 
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
+TriMesh weld(const TriMesh& m);                                 // Joins the corners that have the same position.
 TriMesh weldedMesh(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // Triangles share their corners.
 bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, double deflection);
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);
