@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 using namespace vrcad;
 static int failed = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; std::printf("  FAIL %s:%d %s\n", __FILE__, __LINE__, #x); } } while (0)
@@ -294,9 +297,90 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void patternRefs() {   // Mirror across a flat face, polar around a hole/round edge, linear along a straight edge.
+    auto faceCount = [](Session& s, int b) { int n = 0; for (TopExp_Explorer e(s.wait()->bodies.at(b).shape, TopAbs_FACE); e.More(); e.Next()) ++n; return n; };
+    // 1. Mirror a box across its x=w flat face, then change w and verify it follows.
+    {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "20"}});
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "w"}, {"y", "10"}, {"z", "10"}})["feature"]; noErrors(s);
+        int rf = faceAt(s, b, {1, 0, 0}, 10); CHECK(rf > 0);
+        ok(s, {{"cmd", "feature.add"}, {"type", "mirror"}, {"body", b}, {"plane_face", rf}, {"plane_body", b}}); noErrors(s);
+        NEAR(vol(s, b), 4000, 1e-3); CHECK(faceCount(s, b) == 6);
+        // Parametric update: w = 30 -> mirrored box is 60 x 10 x 10 = 6000.
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "30"}}); noErrors(s);
+        NEAR(vol(s, b), 6000, 1e-3);
+        // Save/load and undo/redo.
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/pat_mirror.vrcad"}});
+        { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/pat_mirror.vrcad"}}); noErrors(z); NEAR(vol(z, b), 6000, 1e-3); }
+        ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s, b), 4000, 1e-3);
+        ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s, b), 2000, 1e-3);
+        ok(s, {{"cmd", "redo"}}); noErrors(s); NEAR(vol(s, b), 4000, 1e-3);
+    }
+    // 2. Polar pattern around a hole (cylindrical face & circular edge), parametric update, and bad reference errors.
+    {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "10"}});
+        int sk1 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {60, 60}}}});
+        int pad = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", sk1}, {"length", "h"}})["feature"]; noErrors(s);
+        int top = faceAt(s, pad, {0, 0, 1}, 10);
+        int skc = ok(s, {{"cmd", "sketch.begin"}, {"body", pad}, {"face", top}})["sketch"]; s.wait();
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 0}}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", skc}, {"diameter", "10"}, {"through", true}}); noErrors(s);
+        top = faceAt(s, pad, {0, 0, 1}, 10); int skb = ok(s, {{"cmd", "sketch.begin"}, {"body", pad}, {"face", top}})["sketch"]; s.wait();
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{15, 0}}}});
+        int bolt = ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", skb}, {"diameter", "4"}, {"through", true}})["feature"]; noErrors(s);
+        auto shape = s.wait()->bodies.at(pad).shape;
+        int cylFace = 0, flatFace = faceAt(s, pad, {0, 0, 1}, 10), circEdge = 0, lineEdge = 0;
+        TopTools_IndexedMapOfShape fm, em; TopExp::MapShapes(shape, TopAbs_FACE, fm); TopExp::MapShapes(shape, TopAbs_EDGE, em);
+        for (int i = 1; i <= fm.Extent(); ++i) { auto q = faceSig(shape, i); if (q.kind == 12 && std::fabs(q.radius - 5) < 1e-4) cylFace = i; }
+        for (int i = 1; i <= em.Extent(); ++i) { auto q = edgeSig(shape, i); if (q.kind == 2 && std::fabs(q.radius - 5) < 1e-4) circEdge = i; if (q.kind == 1 && !lineEdge) lineEdge = i; }
+        CHECK(cylFace > 0 && circEdge > 0 && lineEdge > 0);
+        // Bad references must fail.
+        err(s, {{"cmd", "feature.add"}, {"type", "mirror"}, {"body", pad}, {"plane_face", cylFace}});
+        err(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", bolt}, {"axis_face", flatFace}, {"count", "4"}});
+        err(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", bolt}, {"axis_edge", lineEdge}, {"count", "4"}});
+        err(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", bolt}, {"axis_edge", circEdge}, {"count", "3"}, {"step", "10"}});
+        // Polar around cylindrical face: 4 bolt holes.
+        auto want = [](double H) { return (3600.0 - M_PI * 25.0 - 4.0 * M_PI * 4.0) * H; };
+        ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", bolt}, {"axis_face", cylFace}, {"axis_body", pad}, {"count", "4"}, {"angle", "360"}}); noErrors(s);
+        NEAR(vol(s, pad), want(10), 0.1); CHECK(faceCount(s, pad) == 11);
+        // Parametric update: change plate height h = 15 -> face ref updates cleanly.
+        ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "15"}}); noErrors(s);
+        NEAR(vol(s, pad), want(15), 0.1); CHECK(faceCount(s, pad) == 11);
+        // Undo back and test polar around the circular edge + save/load.
+        ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); noErrors(s);
+        ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", bolt}, {"axis_edge", circEdge}, {"axis_body", pad}, {"count", "4"}, {"angle", "360"}}); noErrors(s);
+        NEAR(vol(s, pad), want(10), 0.1); CHECK(faceCount(s, pad) == 11);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/pat_polar.vrcad"}});
+        { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/pat_polar.vrcad"}}); noErrors(z); NEAR(vol(z, pad), want(10), 0.1); }
+    }
+    // 3. Linear pattern along a straight edge + parametric update + save/load.
+    {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "10"}});
+        int sk1 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {50, 20}}}});
+        int pad = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", sk1}, {"length", "h"}})["feature"]; noErrors(s);
+        int top = faceAt(s, pad, {0, 0, 1}, 10);
+        int skh = ok(s, {{"cmd", "sketch.begin"}, {"body", pad}, {"face", top}})["sketch"]; s.wait();
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{-15, 0}}}});
+        int h = ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", skh}, {"diameter", "4"}, {"through", true}})["feature"]; noErrors(s);
+        auto shape = s.wait()->bodies.at(pad).shape;
+        int xEdge = 0; TopTools_IndexedMapOfShape em; TopExp::MapShapes(shape, TopAbs_EDGE, em);
+        for (int i = 1; i <= em.Extent(); ++i) { auto q = edgeSig(shape, i); if (q.kind == 1 && std::fabs(q.dir.x) > 0.99 && std::fabs(q.mid.z - 10) < 1e-4) { xEdge = i; break; } }
+        CHECK(xEdge > 0);
+        auto q = edgeSig(shape, xEdge); double stp = q.dir.x > 0 ? 12.0 : -12.0;
+        ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", h}, {"axis_edge", xEdge}, {"axis_body", pad}, {"count", "3"}, {"step", std::to_string(stp)}}); noErrors(s);
+        NEAR(vol(s, pad), (1000.0 - 3.0 * M_PI * 4.0) * 10.0, 0.1); CHECK(faceCount(s, pad) == 9);
+        ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "20"}}); noErrors(s);
+        NEAR(vol(s, pad), (1000.0 - 3.0 * M_PI * 4.0) * 20.0, 0.1); CHECK(faceCount(s, pad) == 9);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/pat_linear.vrcad"}});
+        { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/pat_linear.vrcad"}}); noErrors(z); NEAR(vol(z, pad), (1000.0 - 3.0 * M_PI * 4.0) * 20.0, 0.1); }
+    }
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"quick", quick}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"groups", groups}, {"cache", cache}, {"speed", speed}, {"pattern refs", patternRefs}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
