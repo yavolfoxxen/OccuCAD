@@ -95,6 +95,10 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | 6 | `tangent` | 14 | `angle` |
 | 7 | `equal` | 15 | `lock` |
 
+## Damaged files
+
+If the data of a feature is damaged, `load` gives the error "The file is damaged". The open part does not change. `p` must be an object. If a sketch has a `frame`, each of `o`, `n` and `x` must have three numbers, and the two directions must make a plane. A sketch with `face_sig` must have a `frame`.
+
 ## Rules for changes
 
 1. Do not change the numbers in the `t` tables. Add new types at the end.
