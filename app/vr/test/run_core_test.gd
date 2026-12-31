@@ -74,7 +74,7 @@ func side_view() -> void:
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
-	if "--shots" in a:
+	if a.has("--shots"):
 		shots = a[a.find("--shots") + 1]
 		root.size = Vector2i(1280, 960)
 		cam = Camera3D.new()
@@ -84,8 +84,9 @@ func run() -> void:
 	make()
 	if cam != null:
 		cam.make_current()
-	if "--only" in a:   # One part of the test, for example "--only sketch_corners"
-		await call(a[a.find("--only") + 1])
+	if a.has("--only"):   # For example: -- --only nuts,put_on
+		for t in a[a.find("--only") + 1].split(","):
+			await call(t)
 		print("%d checks, %d failures" % [count, fails])
 		quit(1 if fails > 0 else 0)
 		return
@@ -682,6 +683,7 @@ func run() -> void:
 	await sketch_areas()
 	await sketch_corners()
 	await reference_sizes()
+	await plane_of_sketch()
 	await snap_to_solid()
 	await lesson()
 	await marker()
@@ -702,6 +704,10 @@ func run() -> void:
 	await frame_cost()
 	await support_faces()
 	await cut_at_sketch()
+	await direct_faces()
+	await two_directions()
+	await nuts()
+	await put_on()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -978,6 +984,95 @@ func sketch_corners() -> void:
 	sk._select(sk.view.lines.keys())
 	check(not sk.suggestions().has("corner"), "a round corner is not a corner")
 	check(Actions.phrases(true)["fillet"] == "corner" and Actions.phrases(false)["fillet"] == "fillet", "\"Fillet\" operates in a sketch too")
+
+## A different plane for a finished sketch, and a copy of a sketch (issue 232)
+func plane_of_sketch() -> void:
+	cad.exec({"cmd": "new"})
+	cad.exec({"cmd": "sketch.begin", "plane": "XY"})
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [30, 20]]})
+	cad.exec({"cmd": "sketch.close"})
+	var first := int(cad.exec({"cmd": "feature.add", "type": "pad", "sketch": 1, "length": "10"})["feature"])
+	ui.sync()
+	await solid("pad for a new plane")
+	check("change_plane" in Actions.phrases(false).values() and Actions.phrases(false).get("move sketch") == "change_plane", "the user can say the tool names")
+	ui.part.sel.clear()
+	# Copy the sketch on the top of the pad. The thumbstick selects the type of copy.
+	ui.action("copy_sketch")
+	frames(1)
+	check(ui.part.want() == "sketch_any" and ui.part.sketches[1].visible, "the used sketch is visible for the selection")
+	ui.part._take({"kind": "sketch", "id": 1})
+	check(ui.part.want() == "plane" and "Independent" in ui.part.prompt(), "the second step is the plane: " + ui.part.prompt())
+	ui.part.op = "follow"
+	await shot("copy_sketch")
+	var top := 0
+	for n in range(1, 7):
+		if cad.exec({"cmd": "face_info", "body": first, "face": n}).get("normal", [0, 0, 0])[2] > 0.9:
+			top = n
+	ui.part._take({"kind": "face", "body": first, "n": top})
+	var copy := int(st()["features"][-1]["id"])
+	check(ui.part.tool == "select" and int(ui._feature(copy).get("follows", 0)) == 1 and ui.active == 0, "the copy follows the first sketch: %s" % [ui._feature(copy)])
+	check(ui.table.visible and ui._shown == copy, "the table shows the new sketch")
+	await shot("copy_table")
+	ui.part.open_sketch(copy)
+	check(ui.active == 1 and "follows" in ui._toast, "the app opens the first sketch: " + ui._toast)
+	ui.exec({"cmd": "sketch.close"})
+	ui._shown = copy
+	ui._show_table("feature")
+	press_item(ui.table, "release")
+	check(int(ui._feature(copy).get("follows", 0)) == 0, "the copy is independent now")
+	press_item(ui.table, "plane_turn")
+	press_item(ui.table, "plane_over")
+	check(int(ui._feature(copy).get("turn", 0)) == 90 and ui._feature(copy).get("over", false), "the sketch turned and turned over: %s" % [ui._feature(copy)])
+	press_item(ui.table, "size:offset")
+	check(ui.keypad.visible, "the pad opens for the distance")
+	ui.keypad.text = "7"
+	ui.keypad.key("ok")
+	frames(2)
+	await solid("the copy at a distance")
+	check(str(ui._feature(copy).get("offset", "")) == "7", "the distance: %s" % [ui._feature(copy)])
+	# Change the plane of the first sketch. The pad follows it.
+	var full := volume()
+	ui.table.visible = false
+	ui.part.select_sketch(1)
+	check("change_plane" in ui.part.suggestions(), "the hand panel has the tool: %s" % [ui.part.suggestions()])
+	ui.action("change_plane")
+	check(ui.part.want() == "plane" and int(st()["show_before"]) == 1, "the model shows the part before the sketch")
+	await solid_any()
+	check(ui.part.bodies.is_empty(), "the pad is not visible")
+	push("high")
+	check(ui.part.tool == "select" and int(st()["show_before"]) == 0, "B stops the tool")
+	ui.part.select_sketch(1)
+	ui.action("change_plane")
+	ui.part._take({"kind": "plane", "plane": "XZ"})
+	check(ui.part.tool == "select" and int(st()["show_before"]) == 0 and ui._feature(1).get("plane") == "XZ", "the sketch has a new plane: " + ui._toast)
+	await solid("the pad on the new plane")
+	check(absf(volume() - full) < 1.0 and absf((ui.part.bodies[first]["node"] as MeshInstance3D).get_aabb().size.y - 10.0) < 0.1, "the pad moved: %s" % (ui.part.bodies[first]["node"] as MeshInstance3D).get_aabb())
+	await shot("plane_table")
+	# The face of a sketch is lost. The panel offers the tool, and the tool uses this sketch.
+	cad.exec({"cmd": "feature.add", "type": "box", "x": "5", "y": "5", "z": "5", "op": "new", "at": [60, 0, 0]})
+	ui.sync()
+	await solid("a second solid")
+	var box_ := int(st()["features"][-1]["id"])
+	var lost := int(cad.exec({"cmd": "sketch.begin", "body": box_, "face": 1})["sketch"])
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[0, 0], [1, 0]]})
+	cad.exec({"cmd": "sketch.close"})
+	cad.exec({"cmd": "feature.suppress", "feature": box_, "on": true})
+	await solid_any()
+	ui.sync()
+	ui.part.cancel()
+	ui.part.sel.clear()
+	ui.table.visible = false
+	check(ui.part._lost_sketch() == lost and ui.part.suggestions()[0] == "change_plane", "the panel offers a new plane: %s %s" % [ui._feature(lost).get("error", ""), ui.part.suggestions()])
+	ui.action("change_plane")
+	check(ui.part.want() == "plane" and int(ui.part.data["feature"]) == lost, "the tool uses the lost sketch")
+	ui.part._take({"kind": "plane", "plane": "XY"})
+	await solid_any()
+	ui.sync()
+	check(str(ui._feature(lost).get("error", "")) == "" and ui.part._lost_sketch() == 0, "the sketch is correct again: %s" % [ui._feature(lost)])
+	ui._show_table("history")
+	await shot("history_planes")
+	ui.table.visible = false
+	errors.clear()
 
 ## A dimension that only shows its value (issue 229).
 func reference_sizes() -> void:
@@ -2788,6 +2883,263 @@ func cut_at_sketch() -> void:
 	ui.action("sketch_cut")
 	check(not s.active(), "off")
 	ui.action("finish_sketch")
+
+## Remove and move faces of an imported solid (#234).
+func direct_faces() -> void:
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "30", "z": "10", "op": "new", "at": [0, 0, 0]})
+	ui.exec({"cmd": "feature.add", "type": "cylinder", "radius": "4", "height": "30", "op": "cut", "at": [0, 0, -5]})
+	await solid("a plate with a hole")
+	var file := OS.get_user_data_dir().path_join("direct_%d.step" % OS.get_process_id())
+	cad.exec({"cmd": "export", "format": "step", "path": file})
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "import", "path": file})
+	await solid("import")
+	DirAccess.remove_absolute(file)
+	side_view()
+	var part: RefCounted = ui.part
+	var body: int = part.bodies.keys()[0]
+	var face := func(kind: String, z: float) -> int:
+		for f in range(1, 20):
+			var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": body, "face": f})
+			var t: PackedVector3Array = ui.cad.face_triangles(body, f)
+			if r.get("ok", false) and r["kind"] == kind and (kind != "plane" or Array(t).all(func(p: Vector3) -> bool: return absf(p.z - z) < 1e-4)):
+				return f
+		return 0
+	var pick := func(n: int) -> void:
+		part.sel = [{"kind": "face", "body": body, "n": n, "p": ui.cad.face_triangles(body, n)[0]}] as Array[Dictionary]
+		frames(2)
+	pick.call(face.call("plane", 10.0))
+	check(not part.handle.valid and part.suggestions().has("move_faces") and part.suggestions().has("remove_faces"), "no size controls the face, so the panel has the tools: %s" % [part.suggestions()])
+	var was := volume()
+	ui.action("move_faces")
+	await solid("move faces")
+	check(part.tool == "select" and part.handle.valid and part.handle.value == 0.0 and part.prompt().contains("distance"), "the arrow of the new feature: %s" % part.prompt())
+	push("click")
+	check(ui.keypad.visible, "the thumbstick opens the number pad")
+	ui.keypad.text = "5"
+	ui.keypad.key("ok")
+	await solid("the top moves")
+	check(absf(volume() - was * 1.5) < 0.5, "the plate is 15 mm high: %s" % volume())
+	push("high")
+	check(part._pulled == 0 and str(st()["features"][-1]["distance"]) == "5", "B keeps the movement")
+	# Without a movement, B removes the feature.
+	var n: int = st()["features"].size()
+	pick.call(face.call("plane", 0.0))
+	ui.action("move_faces")
+	await solid("move the bottom")
+	check(st()["features"].size() == n + 1, "a new feature")
+	push("high")
+	await solid("stop")
+	check(st()["features"].size() == n, "B removes a movement of 0")
+	# A new radius for the hole, then no hole.
+	was = volume()
+	pick.call(face.call("cylinder", 0.0))
+	ui.action("move_faces")
+	await solid("radius of the hole")
+	check(part.handle.valid and absf(part.handle.value - 4.0) < 1e-3 and st()["features"][-1].has("radius"), "the arrow has the radius: %s" % part.handle.value)
+	ui.exec({"cmd": "feature.edit", "feature": part._pulled, "radius": "6"})
+	await solid("a larger hole")
+	check(volume() < was - 100.0, "less material")
+	pick.call(face.call("cylinder", 0.0))
+	ui.action("remove_faces")
+	await solid("no hole")
+	check(absf(volume() - 40.0 * 30.0 * 15.0) < 0.5, "the plate has no hole: %s" % volume())
+	check(st()["features"][-1]["type"] == "remove_faces", "one step in the history")
+	ui.action("select")
+
+## Pads, pockets and revolves with a second size (issue 228).
+func two_directions() -> void:
+	var part: RefCounted = ui.part
+	ui.exec({"cmd": "new"})
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-10, -10], [10, 10]]})
+	ui.exec({"cmd": "sketch.close"})
+	await solid("a square")
+	side_view()
+	ui.action("pad")
+	part._take({"kind": "sketch", "id": int(st()["features"][-1]["id"])}) if part.want() == "sketch" else null
+	check(part.want() == "pull", "the pad waits for its length: %s" % part.want())
+	aim3(Vector3(0, 0, 12))
+	frames(2)
+	stick(Vector2(-1, 0))
+	check(part._option() == "Two lengths", "the thumbstick has two lengths: %s" % part._option())
+	push("click")
+	ui.keypad.text = "15"
+	ui.keypad.key("ok")
+	check(part.want() == "pull" and part.data.has("second") and part._option() == "Second length", "the second length is next")
+	frames(2)
+	push("click")
+	ui.keypad.text = "5"
+	ui.keypad.key("ok")
+	await solid("two lengths")
+	var f: Dictionary = st()["features"][-1]
+	check(f["type"] == "pad" and str(f["length"]) == "15" and str(f["length2"]) == "5" and absf(volume() - 400.0 * 20.0) < 0.1, "15 mm up and 5 mm down: %s" % [f])
+	var b := box_of(part.bodies.keys()[0])
+	check(absf(b.position.z + 5.0) < 1e-3 and absf(b.end.z - 15.0) < 1e-3, "the two ends: %s" % b)
+	# The two arrows.
+	ui._shown = int(f["id"])
+	ui._show_table("feature")
+	frames(3)
+	check(part.handle.valid and part.handle2.valid and part.handle2._field == "length2" and part.handle2.value == 5.0, "the second arrow: %s" % part.handle2.value)
+	part.handle2._send(8.0)
+	ui.exec({"cmd": "feature.edit", "feature": f["id"], "length2": "8"})
+	await solid("a longer second length")
+	check(absf(volume() - 400.0 * 23.0) < 0.1, "23 mm: %s" % volume())
+	part.handle2._send(0.0)
+	await solid("no second length")
+	check(not st()["features"][-1].has("length2") and absf(volume() - 400.0 * 15.0) < 0.1, "the arrow at 0 removes the second direction: %s" % [st()["features"][-1]])
+	# The table adds the size and removes it.
+	press_table("size:length2")
+	check(ui.keypad.visible, "the number pad for the second length")
+	ui.keypad.text = "3"
+	ui.keypad.key("ok")
+	await solid("the table adds the size")
+	check(str(st()["features"][-1].get("length2", "")) == "3", "the second length is 3")
+	await shot("two_directions")
+	press_table("unset:length2")
+	await solid("the table removes the size")
+	check(not st()["features"][-1].has("length2"), "no second length")
+	ui.action("select")
+
+func press_table(id: String) -> void:
+	ui._show_table("feature")
+	ui._on_table(id)
+	frames(2)
+
+## Pockets for nuts, and holes for inserts (issue 235).
+func nuts() -> void:
+	var part: RefCounted = ui.part
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "10", "op": "new", "at": [0, 0, 0]})
+	await solid("a plate")
+	var full := volume()
+	cad.exec({"cmd": "sketch.begin", "plane": "XY", "offset": "10"})
+	ui.sync()
+	frames(2)
+	cad.exec({"cmd": "sketch.add", "kind": "point", "points": [[0, 0]]})
+	ui.exec({"cmd": "sketch.close"})
+	await solid("a point")
+	var sk := int(st()["features"][-1]["id"])
+	side_view()
+	var screw: Dictionary = ui._screws().filter(func(s: Dictionary) -> bool: return s["screw"] == "M3")[0]
+	part.select_sketch(sk)
+	ui.action("hole")
+	check(part.want() == "diameter", "the diameter is next: %s" % part.want())
+	ui.keypad.visible = false
+	ui._show_table("screws")
+	frames(2)
+	await shot("screws")
+	ui._on_table("screw:M3:normal")
+	aim3(Vector3(0, 0, 5))
+	frames(2)
+	stick(Vector2(0, 1))
+	check(part.head == part.NUT and part._option().contains("Nut"), "the thumbstick has the nut: %s" % part._option())
+	pull()
+	await solid("a hole with a nut")
+	var f: Dictionary = st()["features"][-1]
+	check(f["type"] == "hole" and f.get("nut") == "end" and f["head"] == "none" and str(f.get("error", "")) == "", "a hole with a nut: %s" % [f])
+	var less := full - volume()
+	check(less > PI * 1.7 * 1.7 * 10.0 + 20.0, "the pocket removes more material: %s" % less)
+	ui._shown = int(f["id"])
+	ui._show_table("feature")
+	frames(2)
+	await shot("nut_table")
+	press_table("nut")
+	await solid("the nut at the start")
+	check(st()["features"][-1].get("nut") == "start", "the table moves the nut to the start")
+	press_table("head")
+	check(st()["features"][-1]["head"] == "none", "no head at the nut")
+	press_table("nut")
+	await solid("no nut")
+	check(not st()["features"][-1].has("nut"), "no nut")
+	ui._show_table("screws")
+	ui._on_table("screw:M3:insert")
+	await solid("an insert")
+	f = st()["features"][-1]
+	check(f["fit"] == "insert" and str(f.get("error", "")) == "", "the hole is for an insert: %s" % [f])
+	press_table("fit")
+	await solid("again for a screw")
+	check(st()["features"][-1]["fit"] == "fine" and str(st()["features"][-1].get("error", "")) == "", "a hole for a screw again")
+	ui.exec({"cmd": "feature.delete", "feature": f["id"]})
+	await solid("no hole")
+	part.sel.clear()
+	part.select_sketch(sk)
+	ui.action("hole")
+	part.use_screw(screw, "insert")
+	ui.keypad.visible = false
+	await solid("a hole for an insert")
+	f = st()["features"][-1]
+	check(f["fit"] == "insert" and part.tool == "select" and absf(full - volume() - PI * 0.25 * float(screw["insert"]) ** 2 * (float(screw["insert_long"]) + 1.0)) < 0.5, "the table gives the depth: %s" % (full - volume()))
+	ui.action("select")
+
+## A solid on a different solid (issue 230).
+func put_on() -> void:
+	var part: RefCounted = ui.part
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "10", "op": "new", "at": [0, 0, 0]})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new", "at": [80, 0, 5]})
+	await solid("two solids")
+	side_view()
+	var ids: Array = part.bodies.keys()
+	var a: int = ids[0]
+	var b: int = ids[1]
+	var flat := func(body: int, n: Vector3) -> Dictionary:
+		for i in range(1, 7):
+			var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": body, "face": i})
+			if U.v3(r["normal"]).dot(n) > 0.99:
+				return {"kind": "face", "body": body, "n": i, "p": U.v3(r["origin"])}
+		return {}
+	var where := box_of(b)
+	ui.table.visible = false
+	ui.action("place")
+	check(part.want() == "own", "the solid that moves is first")
+	part._take(flat.call(b, Vector3.RIGHT))
+	part._take(flat.call(b, Vector3.UP))
+	check(part.want() == "other", "the same solid is not possible")
+	part._take(flat.call(a, Vector3.BACK))
+	await solid("the solid moves")
+	var q := box_of(b)
+	check(part.want() == "place?" and absf(q.position.z - box_of(a).end.z) < 1e-3 and absf(q.size.z - 10.0) < 1e-3, "the face is on the top: %s" % q)
+	await shot("put_on")
+	stick(Vector2(0, 1))
+	await solid("turned over")
+	check(absf(box_of(b).end.z - box_of(a).end.z) < 1e-3, "the solid is on the other side: %s" % box_of(b))
+	stick(Vector2(0, 1))
+	await solid("turned back")
+	var was := box_of(b)
+	stick(Vector2(1, 0))
+	await solid("a quarter turn")
+	check(absf(box_of(b).size.x - was.size.y) < 1e-3 and absf(was.size.x - was.size.y) > 1.0, "turned by 90 degrees: %s %s" % [was, box_of(b)])
+	push("click")
+	check(ui.keypad.visible, "the number pad for the distance")
+	ui.keypad.text = "2"
+	ui.keypad.key("ok")
+	await solid("a distance")
+	check(absf(box_of(b).position.z - box_of(a).end.z - 2.0) < 1e-3, "2 mm between the faces: %s" % box_of(b))
+	# A pair that is not possible: the last position comes back.
+	var good := box_of(b)
+	part._next_pair(flat.call(b, Vector3.RIGHT))
+	part._next_pair(flat.call(a, Vector3.BACK))
+	await solid("a second pair")
+	await solid("the last position")
+	check(part.want() == "place?" and str(st()["features"][-1].get("error", "")) == "" and part.data["pairs"].size() == part.data["good"].size(), "no error stays: %s" % [st()["features"][-1]])
+	check(box_of(b).size.is_equal_approx(good.size), "the solid stays")
+	var n: int = st()["features"].size()
+	push("high")
+	await solid("B stops")
+	check(st()["features"].size() == n - 1 and box_of(b).is_equal_approx(where) and part.tool == "select", "B removes the movement: %s" % box_of(b))
+	ui.action("place")
+	part._take(flat.call(b, Vector3.RIGHT))
+	part._take(flat.call(a, Vector3.BACK))
+	await solid("the solid moves again")
+	push("low")
+	check(part.tool == "select" and st()["features"][-1]["type"] == "place", "A accepts")
+	ui._shown = int(st()["features"][-1]["id"])
+	press_table("turn_over:0")
+	await solid("the table turns it over")
+	check(st()["features"][-1]["flips"] == [true], "the table turns the pair over")
+	ui.action("select")
 
 func full_task() -> void:
 	var part: RefCounted = ui.part

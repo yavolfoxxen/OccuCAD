@@ -9,3 +9,4 @@ app/addons/godotopenxrvendors/
 *.keystore
 *.import
 *.tmp
+core_tests_*/

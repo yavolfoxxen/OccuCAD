@@ -29,14 +29,22 @@ const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
+const SIZES := {"length": "Length", "length2": "Second length", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
+	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
-	"scale": "Scale", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
+	"distance": "Movement of the faces", "scale": "Scale", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
+## The name is different for these features.
+const SIZES_OF := {"place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+## Sizes that a feature can also have, with the value that the number pad starts with.
+const MORE := {"length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+	"distance": "0", "angle": "90", "x": "0", "y": "0"}
+const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
-const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread"}
-const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
-const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
+const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
+const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
+const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
 	"helix": ["left", "reversed"], "thread": ["left", "reversed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
@@ -576,7 +584,7 @@ func open_scan(path: String) -> void:
 		lesson.stop(false)
 	part.cancel()
 	part.sel.clear()
-	part.handle.clear()
+	part._no_arrows()
 	section.stop()
 	table.visible = false
 	_scan_changed()
@@ -760,7 +768,7 @@ func _on_state(st: Dictionary) -> void:
 func _on_model(r: Dictionary) -> void:
 	part.load_bodies(r.get("bodies", []), r.get("changed"))
 	var e: Dictionary = r.get("errors", {})
-	part.handle.result(e)
+	part.result(e)
 	if _fit_next:
 		_fit_next = false
 		fit()
@@ -768,7 +776,7 @@ func _on_model(r: Dictionary) -> void:
 		_import_end(str(e.get(importing, "")))
 		return
 	for k: Variant in e:
-		if part.handle.held:   # The arrow becomes red.
+		if part.handle.held or part.handle2.held:   # The arrow becomes red.
 			break
 		toast(str(e[k]), true)
 		tick(0.9, 0.12)
@@ -908,6 +916,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var main_cells: Array = [{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2}]
 				if sk and text != "":
 					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": text, "w": 0.1}]
+				elif sk:
+					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": "Plane", "w": 0.1}]
 				if sk and later:   # The core opens only the sketches before the marker.
 					main_cells[0]["off"] = true
 				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": Color("1f6fb8") if int(f["id"]) == chosen else U.C_KEY, "col": U.C_BAD if err and not later else dim}] + main_cells + [
@@ -931,8 +941,24 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if f.get("type") == "import" and str(f.get("file", "")) != "":
 				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
 			var sizes_at := rows.size()
-			for s: String in _feature_sizes(f):
-				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
+			var its := _feature_sizes(f)
+			if f.get("type") == "sketch":
+				its = ["offset", "angle"] if f.has("plane") or f.has("face_body") else ["offset"]   # A plane through three points has no angle.
+				f = {"offset": "0", "angle": "0"}.merged(f, true)
+			for s: String in its:
+				var more := _more_sizes(f).has(s)
+				rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.28 if more else 0.5}] + ([{"id": "unset:" + s, "text": "Remove", "w": 0.22, "align": 1}] if more else []))
+			var more_rows: Array = []
+			for s: String in _more_sizes(f):
+				if not _feature_sizes(f).has(s):
+					more_rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": "From the table" if s in ["insert_diameter", "nut_width", "nut_depth"] else "0.2 mm" if s == "nut_gap" else "Not used", "w": 0.5, "col": U.C_DIM}])
+			if f.get("type") != "hole":   # In a hole, the type of the screw and of the nut is first.
+				rows.append_array(more_rows)
+			var flips: Array = f.get("flips", [])
+			for i in flips.size():
+				rows.append([{"text": "Turn over" if flips.size() == 1 else "Turn over: pair %d" % (i + 1), "w": 0.5}, {"id": "turn_over:%d" % i, "text": "Yes" if flips[i] else "No", "w": 0.5}])
+			if f.has("rest"):
+				rows.append([{"text": "The pairs do not agree fully. The difference is %s." % U.length(float(f["rest"]), 2), "w": 1.0, "col": U.C_BAD}])
 			var where: Array = []
 			if f.has("at") or f.get("type") == "import":
 				for i in 3:
@@ -952,11 +978,18 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Screw", "w": 0.5}, {"id": "screws", "text": f["screw"] if screw else "Not used", "w": 0.5}])
 				if screw:
 					rows.append([{"text": "Hole", "w": 0.5}, {"id": "fit", "text": FITS.get(f.get("fit", "normal"), ""), "w": 0.5}])
+					if f.get("fit") == "insert":
+						rows.append([{"text": "Insert", "w": 0.5}, {"id": "insert", "text": "Short" if f.get("insert") == "short" else "Long", "w": 0.5}])
+					else:
+						rows.append([{"text": "Nut", "w": 0.5}, {"id": "nut", "text": NUTS[f.get("nut", "")], "w": 0.5}])
 					rows.append([{"text": "Head", "w": 0.5}, {"id": "head", "text": PartEditor.HEADS[PartEditor.SCREW_HEADS.find(f.get("head", "none"))], "w": 0.5}])
+				rows.append_array(more_rows)
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
 				if o == "countersink" and str(f.get("screw", "")) != "":
 					continue
-				if f.get("to_face", false) and o != "through":   # The face gives the direction.
+				if o == "through2" and f.get("symmetric", false):
+					continue
+				if f.get("to_face", false) and not o.begins_with("through"):   # The face gives the direction.
 					continue
 				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
 			if _shown != int(state["features"][-1]["id"]) or int(state.get("marker", 0)) != 0:
@@ -972,6 +1005,14 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if f.get("type") == "thread":
 				rows.append([{"text": "Use the full face", "w": 0.5}, {"id": "full_face", "text": "Yes" if str(f.get("length", "")) == "" else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
+			if f.get("type") == "sketch":
+				if float(str(f["angle"])) != 0.0 or not str(f["angle"]).is_valid_float():
+					rows.append([{"text": "The plane turns about", "w": 0.5}, {"text": "An edge", "w": 0.5} if f.has("edge_body") else {"id": "plane_axis", "text": "Its %s axis" % f.get("axis", "X"), "w": 0.5}])
+				rows.append([{"text": "Turn on the plane", "w": 0.5}, {"id": "plane_turn", "text": "%d\u00b0" % int(f.get("turn", 0)), "w": 0.5}])
+				rows.append([{"text": "Turned over", "w": 0.5}, {"id": "plane_over", "text": "Yes" if f.get("over", false) else "No", "w": 0.5}])
+				if int(f.get("follows", 0)) != 0:
+					rows.append([{"text": "It follows %s" % _feature(int(f["follows"])).get("name", ""), "w": 0.5}, {"id": "release", "text": "Make independent", "w": 0.5}])
+				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
 			if PartEditor.EDITS.has(f.get("type")):
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
 			if PartEditor.can_copy(f):
@@ -1007,8 +1048,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 		"screws":
 			title = "Screw size of the hole"
 			for s: Dictionary in _screws():
-				rows.append([{"text": s["screw"], "w": 0.16}, {"id": "screw:%s:normal" % s["screw"], "text": "Clearance " + U.length(s["normal"]), "w": 0.44},
-					{"id": "screw:%s:thread" % s["screw"], "text": "Thread " + U.length(s["thread"]), "w": 0.4}])
+				rows.append([{"text": s["screw"], "w": 0.14}, {"id": "screw:%s:normal" % s["screw"], "text": "Screw " + U.length(s["normal"]), "w": 0.3},
+					{"id": "screw:%s:thread" % s["screw"], "text": "Thread " + U.length(s["thread"]), "w": 0.28}, {"id": "screw:%s:insert" % s["screw"], "text": "Insert " + U.length(s["insert"]) if float(s["insert"]) > 0.0 else "", "w": 0.28}])
 			foot = [{"id": "screw:", "text": "Type the diameter", "w": 0.4, "align": 1}]
 		"files":
 			title = "Files" if _file == "" else "Files: " + _file
@@ -1116,6 +1157,15 @@ func _move_feature(id: int, up: bool) -> void:
 # --- Files ---
 
 ## A panel with a text that stays until the user pushes a button. Each button: [text, function, color].
+## The fields for a new type of hole. An insert has its own depth, so the hole then needs a new one.
+static func _fit(f: Dictionary, fit: String) -> Dictionary:
+	var out := {"fit": fit}
+	if fit == "insert":
+		out["nut"] = ""
+	elif f.get("fit") == "insert" and str(f.get("length", "")) == "":
+		out["through"] = true
+	return out
+
 func _screws() -> Array:
 	return cad.exec({"cmd": "screw_sizes"}).get("sizes", [])
 
@@ -1654,11 +1704,29 @@ static func _feature_sizes(f: Dictionary) -> Array:
 	return SIZES.keys().filter(func(k: String) -> bool:
 		if k == "length" and f.get("to_face", false) or f.get("type") == "import" and k in ["scale", "rx", "ry", "rz"]:
 			return true
+		if k == "length2" and f.get("to_face2", false):
+			return true
 		return f.has(k) and str(f[k]) != "" and not (k == "length" and f.get("through", false)))
+
+## The sizes that the user can also add to this feature, or remove from it.
+static func _more_sizes(f: Dictionary) -> Array:
+	match f.get("type"):
+		"pad", "pocket":
+			return (["length2"] if not f.get("symmetric", false) and not f.get("through2", false) else []) + (["gap"] if f.get("to_face", false) else []) + (["gap2"] if f.get("to_face2", false) else [])
+		"revolve", "groove":
+			return ["angle2"]
+		"place":
+			return ["distance", "angle", "x", "y"]
+		"hole":
+			return ["insert_diameter"] if f.get("fit") == "insert" else ["nut_gap", "nut_angle", "nut_offset", "nut_slot", "nut_width", "nut_depth"] if str(f.get("nut", "")) != "" and str(f.get("screw", "")) != "" else []
+	return []
+
+static func _size_name(f: Dictionary, k: String) -> String:
+	return SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
 ## A pad or a pocket that stops at a face has no length.
 static func _size_text(f: Dictionary, k: String) -> String:
-	return "Up to a face" if k == "length" and f.get("to_face", false) else U.size_text(str(f[k])) if _unit(k) == "mm" else str(f.get(k, "1" if k == "scale" else "0"))
+	return "Up to a face" if k == "length" and f.get("to_face", false) or k == "length2" and f.get("to_face2", false) else U.size_text(str(f[k])) if _unit(k) == "mm" else str(f.get(k, "1" if k == "scale" else "0"))
 
 ## The position of a solid in one direction: a number or an expression.
 static func _place(f: Dictionary, i: int) -> String:
@@ -1666,7 +1734,7 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String) -> String:
-	return "\u00b0" if size in ["angle", "rx", "ry", "rz"] else "" if size in ["count", "turns", "scale"] else "mm"
+	return "\u00b0" if size in ["angle", "angle2", "nut_angle", "rx", "ry", "rz"] else "" if size in ["count", "turns", "scale"] else "mm"
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
@@ -1701,14 +1769,34 @@ func _on_table(id: String) -> void:
 				_show_table("feature", false)
 			else:
 				var f := _feature(_shown)
-				var cmd := {"cmd": "feature.edit", "feature": _shown, "screw": name_, "fit": a.get_slice(":", 1)}
+				var cmd := {"cmd": "feature.edit", "feature": _shown, "screw": name_}
+				cmd.merge(_fit(f, a.get_slice(":", 1)))
 				if str(f.get("screw", "")) == "":   # Keep the type of the head.
 					cmd["head"] = "countersink" if f.get("countersink", false) else "counterbore" if str(f.get("head_diameter", "")) != "" else "none"
 				exec(cmd)
 				_show_table("feature", false)
-		"fit", "head":   # Each push gives the next one.
-			var all: Array = FITS.keys() if k == "fit" else PartEditor.SCREW_HEADS
-			exec({"cmd": "feature.edit", "feature": _shown, k: all[(all.find(_feature(_shown).get(k, "normal" if k == "fit" else "none")) + 1) % all.size()]})
+		"fit", "head", "nut":   # Each push gives the next one.
+			var f := _feature(_shown)
+			var all: Array = FITS.keys() if k == "fit" else PartEditor.SCREW_HEADS if k == "head" else NUTS.keys()
+			if k == "head" and f.get("nut") == "start" or k == "nut" and f.get("head", "none") != "none":   # The start of the hole has a head or a nut.
+				all = all.filter(func(x: String) -> bool: return x != "start") if k == "nut" else ["none"]
+				if k == "head":
+					toast("The nut is at the start of the hole. Move it to the end first.", true)
+					return
+			if k == "fit" and _screws().any(func(s: Dictionary) -> bool: return s["screw"] == f.get("screw") and float(s["insert"]) <= 0.0):
+				all.erase("insert")
+			var to: String = all[(all.find(f.get(k, "normal" if k == "fit" else "none" if k == "head" else "")) + 1) % all.size()]
+			var cmd := {"cmd": "feature.edit", "feature": _shown}
+			cmd.merge(_fit(f, to) if k == "fit" else {k: to})
+			exec(cmd)
+		"insert":
+			exec({"cmd": "feature.edit", "feature": _shown, "insert": "long" if _feature(_shown).get("insert") == "short" else "short"})
+		"unset":
+			exec({"cmd": "feature.edit", "feature": _shown, a: ""})
+		"turn_over":
+			var flips: Array = _feature(_shown)["flips"].duplicate()
+			flips[int(a)] = not flips[int(a)]
+			exec({"cmd": "feature.edit", "feature": _shown, "flips": flips})
 		"new":
 			ask("Name of the variable", "", func(n: String) -> void:
 				ask("Value of %s" % n, "10", func(e: String) -> void: exec({"cmd": "var.set", "name": n, "expr": e}), Keypad.VARIABLE), "", Callable(), true)
@@ -1724,7 +1812,7 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask_live(SIZES[a], str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] else "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a))
+			ask_live(_size_name(_feature(id_), a), str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] or _feature(id_).get("type") == "sketch" else MORE.get(a, "10"))), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a))
 		"place":
 			var pid := _shown
 			var i := int(a)
@@ -1803,11 +1891,24 @@ func _on_table(id: String) -> void:
 		"elements":
 			table.visible = false
 			part.change_elements(_shown)
+		"plane_axis":
+			exec({"cmd": "feature.edit", "feature": _shown, "angle": _feature(_shown).get("angle", "0"), "axis": "Y" if _feature(_shown).get("axis", "X") == "X" else "X"})
+		"plane_turn":
+			exec({"cmd": "sketch.set_plane", "sketch": _shown, "turn": (int(_feature(_shown).get("turn", 0)) + 90) % 360})
+		"plane_over":
+			exec({"cmd": "sketch.set_plane", "sketch": _shown, "over": not _feature(_shown).get("over", false)})
+		"release":
+			exec({"cmd": "sketch.release", "sketch": _shown})
+		"plane_tool":
+			table.visible = false
+			part.cancel()
+			part.select_sketch(_shown)
+			action(a)
 		"copy":
 			part.copy(a, [_shown] as Array[int])
 		"edit":
 			table.visible = false
-			exec({"cmd": "sketch.open", "sketch": int(a)})
+			part.open_sketch(int(a))
 		"hide":
 			exec({"cmd": "feature.suppress", "feature": int(a), "on": not _feature(int(a)).get("suppressed", false)})
 		"kill":
@@ -1979,7 +2080,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			_toast_t = 0.0
 			var uses := true
 			if active == 0:
-				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k))
+				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id == "move_faces"
 				part.spoken = expr if uses else ""
 				part.spoken2 = expr2 if uses else ""
 				action(id)
