@@ -1071,19 +1071,38 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         return r;
     });
 }
-// If the size is too large, OpenCASCADE can give a solid that cuts itself, without an error. The full search for this is slow.
-// Thus do it only if the box of a new face touches the box of a face that is not its neighbor.
+// Some algorithms make all faces of the result again. A face is not new if an old face has the same surface and the same border.
+static std::vector<bool> newFaces(const TopTools_IndexedMapOfShape& old, const TopTools_IndexedMapOfShape& faces) {
+    std::vector<bool> r((size_t)faces.Extent() + 1, false); std::map<const Geom_Surface*, std::vector<int>> on; TopLoc_Location l;
+    for (int i = 1; i <= old.Extent(); ++i) on[BRep_Tool::Surface(TopoDS::Face(old(i)), l).get()].push_back(i);
+    auto border = [](const TopoDS_Shape& f) {   // Three points of each edge
+        std::vector<gp_Pnt> p; TopTools_IndexedMapOfShape e; TopExp::MapShapes(f, TopAbs_EDGE, e);
+        for (int i = 1; i <= e.Extent(); ++i) { const TopoDS_Edge& x = TopoDS::Edge(e(i)); if (BRep_Tool::Degenerated(x)) continue; BRepAdaptor_Curve c(x); for (double k : {0.0, 0.5, 1.0}) p.push_back(c.Value(c.FirstParameter() + k * (c.LastParameter() - c.FirstParameter()))); }
+        return p; };
+    for (int i = 1; i <= faces.Extent(); ++i) if (!old.Contains(faces(i))) {
+        r[(size_t)i] = true; auto it = on.find(BRep_Tool::Surface(TopoDS::Face(faces(i)), l).get()); if (it == on.end()) continue;
+        const std::vector<gp_Pnt> p = border(faces(i));
+        for (int j : it->second) {
+            const std::vector<gp_Pnt> q = border(old(j)); if (p.size() != q.size() || p.empty()) continue;
+            if (std::all_of(p.begin(), p.end(), [&](auto& x) { return std::any_of(q.begin(), q.end(), [&](auto& y) { return x.SquareDistance(y) < 1e-10; }); })) { r[(size_t)i] = false; break; }
+        }
+    }
+    return r;
+}
+// If the size is too large, OpenCASCADE can give a solid that cuts itself, without an error. The search for this is slow.
+// Thus do it only for a new face and the faces that its box touches, if they are not its neighbors.
 TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const char* text) {
     if (!BRepCheck_Analyzer(r).IsValid() || volume(r) <= 0) fail(text);
     TopTools_IndexedMapOfShape old, faces; TopExp::MapShapes(before, TopAbs_FACE, old); TopExp::MapShapes(r, TopAbs_FACE, faces);
-    const int n = faces.Extent(); std::vector<Bnd_Box> box(n + 1), exact(n + 1); std::vector<TopTools_IndexedMapOfShape> corner(n + 1);
+    const int n = faces.Extent(); const std::vector<bool> fresh = newFaces(old, faces); std::vector<Bnd_Box> box(n + 1), exact(n + 1); std::vector<TopTools_IndexedMapOfShape> corner(n + 1);
     for (int i = 1; i <= n; ++i) { BRepBndLib::Add(faces(i), box[i], false); TopExp::MapShapes(faces(i), TopAbs_VERTEX, corner[i]); }
     auto neighbors = [&](int i, int j) { for (int k = 1; k <= corner[i].Extent(); ++k) if (corner[j].Contains(corner[i](k))) return true; return false; };
     auto tight = [&](int i) -> const Bnd_Box& { if (exact[i].IsVoid()) BRepBndLib::AddOptimal(faces(i), exact[i], false, false); return exact[i]; };   // Slow, thus only if necessary
-    bool search = false;
-    for (int i = 1; i <= n && !search; ++i) if (!old.Contains(faces(i))) for (int j = 1; j <= n && !search; ++j) search = i != j && !box[i].IsOut(box[j]) && !neighbors(i, j) && !tight(i).IsOut(tight(j));
-    if (!search) return r;
-    BOPAlgo_ArgumentAnalyzer a; a.SetShape1(r); a.SetRunParallel(true); a.ArgumentTypeMode() = false; a.SelfInterMode() = true; a.SmallEdgeMode() = false; a.StopOnFirstFaulty() = true; a.Perform();
+    TopTools_IndexedMapOfShape some;
+    for (int i = 1; i <= n; ++i) if (fresh[(size_t)i]) for (int j = 1; j <= n; ++j) if (i != j && !box[i].IsOut(box[j]) && !neighbors(i, j) && !tight(i).IsOut(tight(j))) { some.Add(faces(i)); some.Add(faces(j)); }
+    if (some.IsEmpty()) return r;
+    BRep_Builder b; TopoDS_Compound c; b.MakeCompound(c); for (int i = 1; i <= some.Extent(); ++i) b.Add(c, some(i));
+    BOPAlgo_ArgumentAnalyzer a; a.SetShape1(c); a.SetRunParallel(true); a.ArgumentTypeMode() = false; a.SelfInterMode() = true; a.SmallEdgeMode() = false; a.StopOnFirstFaulty() = true; a.Perform();
     if (a.HasFaulty()) fail(text);
     return r;
 }
@@ -1393,12 +1412,13 @@ Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
                 BRep_Builder bb; TopoDS_Compound rest; bb.MakeCompound(rest); bool any = false;
                 for (int i = 1; i <= faces.Extent(); ++i) if (!flatRings(TopoDS::Face(faces(i)), rings[i])) { rings[i].clear(); bb.Add(rest, faces(i)); any = true; }
                 if (any) BRepMesh_IncrementalMesh mesh(rest, par);
-            } else BRepMesh_IncrementalMesh mesh(s, par);
+            } else { BRepTools::Clean(s); BRepMesh_IncrementalMesh mesh(s, par); }   // The triangles of the quick method have no data for the edges, so OpenCASCADE cannot use them.
             // The points of an edge, from the triangles of a face that OpenCASCADE made. Thus the faces have no gap between them.
             std::map<int, std::vector<gp_Pnt>> lines;
             auto line = [&](const TopoDS_Edge& e) -> const std::vector<gp_Pnt>& {
                 const int i = edges.FindIndex(e); auto [it, fresh] = lines.try_emplace(i); std::vector<gp_Pnt>& l = it->second; if (!fresh || i == 0) return l;
                 for (TopTools_ListIteratorOfListOfShape a(edges(i)); a.More() && l.empty(); a.Next()) {
+                    if (!rings[(size_t)faces.FindIndex(a.Value())].empty()) continue;   // This flat face can still have the triangles of an earlier mesh with a different accuracy.
                     TopLoc_Location loc; Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(TopoDS::Face(a.Value()), loc); if (t.IsNull()) continue;
                     Handle(Poly_PolygonOnTriangulation) p = BRep_Tool::PolygonOnTriangulation(e, t, loc); if (p.IsNull()) continue;
                     for (int k = 1; k <= p->NbNodes(); ++k) l.push_back(t->Node(p->Node(k)).Transformed(loc.Transformation()));
