@@ -1327,6 +1327,7 @@ func typed_and_solid() -> void:
 	ui.part.change_elements(id, "edit_body")
 	push("high")
 	check(ui.part.tool == "select" and int(st()["show_before"]) == 0, "B stops the selection")
+	await solid("the full model after B")   # The core shows the full model again on its second thread.
 	# The voice command (issue 144).
 	ui.action("edit_body")
 	check(ui.part.tool == "select" and ui._toast_bad, "\"select solid\" without a feature gives a message: " + ui._toast)
