@@ -15,7 +15,7 @@ class VrCad : public Node {
     Dictionary state_;
     bool stale_ = true;
     uint64_t state_serial_ = 0;
-    std::map<int, std::pair<std::shared_ptr<const vrcad::json>, Dictionary>> sketches_;
+    std::map<int, std::pair<vrcad::SketchShown, Dictionary>> sketches_;
 protected:
     static void _bind_methods();
 public:

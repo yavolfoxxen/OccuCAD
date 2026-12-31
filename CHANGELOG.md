@@ -26,8 +26,9 @@ The newest version is first. No version has had a test in a headset.
 
 - The app shows a changed solid sooner. A solid with many holes needs half of the time.
 - The picture does not stop when a new solid arrives.
+- A sketch command is faster when the sketch is open or when its curves do not change.
 
-## 0.3.1 (2026-12-31)
+## 0.4.0 (2026-12-31)
 
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
 - Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.

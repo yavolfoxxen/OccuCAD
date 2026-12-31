@@ -1424,19 +1424,12 @@ func _faces_of(feature: int) -> Array:
 			continue
 		if not b.has("made"):
 			var made := {}
-			var seen := {}
-			var i := -1
-			while true:
-				i += 1
-				var n := int(ui.cad.pick_face(id, i))
-				if n <= 0:   # There is no such triangle.
-					break
-				if not seen.has(n):
-					seen[n] = true
-					var by := int(ui.cad.exec({"cmd": "face_info", "body": id, "face": n}).get("feature", 0))
-					if not made.has(by):
-						made[by] = []
-					made[by].append([id, n])
+			var by: Array = ui.cad.exec({"cmd": "face_features", "body": id}).get("features", [])   # One command for all faces.
+			for i in by.size():
+				var f := int(by[i])
+				if not made.has(f):
+					made[f] = []
+				made[f].append([id, i + 1])
 			b["made"] = made
 		out.append_array(b["made"].get(feature, []))
 	return out

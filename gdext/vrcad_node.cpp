@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "vrcad_node.h"
+#include <algorithm>
 #include <gdextension_interface.h>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
@@ -51,42 +52,56 @@ Dictionary VrCad::exec(const Dictionary& cmd) {
     json c = toJson(cmd), r = session_->exec(c);
     if (r["ok"].get<bool>()) {
         std::string n = c.value("cmd", "");
-        if (n != "eval" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n != "face_info" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n.rfind("group", 0) != 0) dirty_ = stale_ = true;
+        if (n != "eval" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n.rfind("group", 0) != 0) dirty_ = stale_ = true;
     }
     return toVariant(r);
 }
 // A sketch for the interface. The lines are packed arrays, because an Array for each point takes much time.
-// old and before are the last data of this sketch. A curve that did not change keeps its dictionary.
-static Dictionary sketchVariant(const json& s, const json* old, const Dictionary& before) {
-    Dictionary d; const json none = json::array(); const json& was = old ? old->at("geos") : none; const Array kept = before.get("geos", Array());
-    for (auto& [k, x] : s.items()) {
-        if (k != "geos") { d[String::utf8(k.c_str())] = toVariant(x); continue; }
-        Array geos;
-        for (size_t n = 0; n < x.size(); ++n) {
-            auto& g = x[n]; if (n < was.size() && was[n] == g) { geos.push_back(kept[(int64_t)n]); continue; }
-            Dictionary o;
-            for (auto& [n, y] : g.items()) {
-                if (n != "line") { o[String::utf8(n.c_str())] = toVariant(y); continue; }
-                PackedVector2Array l; l.resize((int64_t)y.size()); Vector2* p = l.ptrw();
-                for (size_t i = 0; i < y.size(); ++i) p[i] = Vector2(y[i][0].get<real_t>(), y[i][1].get<real_t>());
-                o["line"] = l;
-            }
-            geos.push_back(o);
-        }
-        d["geos"] = geos;
+static Variant geoVariant(const json& g) {   // The line of a curve is an array of Vector2, because the interface reads it in each frame.
+    Dictionary o;
+    for (auto& [n, y] : g.items()) {
+        if (n != "line") { o[String::utf8(n.c_str())] = toVariant(y); continue; }
+        PackedVector2Array l; l.resize((int64_t)y.size()); Vector2* p = l.ptrw();
+        for (size_t i = 0; i < y.size(); ++i) p[i] = Vector2(y[i][0].get<real_t>(), y[i][1].get<real_t>());
+        o["line"] = l;
     }
+    return o;
+}
+static bool sameSketch(const vrcad::SketchShown& a, const vrcad::SketchShown& b) {
+    auto eq = [](const gp_XYZ& x, const gp_XYZ& y) { return x.IsEqual(y, 0); };
+    return a.sketch == b.sketch && a.closed == b.closed && a.dof == b.dof && a.conflicts == b.conflicts && a.redundant == b.redundant && a.free == b.free
+        && eq(a.plane.Location().XYZ(), b.plane.Location().XYZ()) && eq(a.plane.Direction().XYZ(), b.plane.Direction().XYZ()) && eq(a.plane.XDirection().XYZ(), b.plane.XDirection().XYZ());
+}
+// old is the last data of this sketch. A curve that did not change keeps its dictionary, thus a drag makes new data only for the curves that move.
+static Dictionary sketchVariant(const vrcad::SketchShown& s, const std::pair<vrcad::SketchShown, Dictionary>* old) {
+    Dictionary d = toVariant(vrcad::sketchHead(s)); Array geos, cons, none;
+    const Array was = old ? Array(old->second.get("geos", none)) : none; const auto* og = old ? &old->first.sketch->geos : nullptr;
+    auto set = [](const std::vector<int>& v) { auto k = v; std::sort(k.begin(), k.end()); return k; };
+    const std::vector<int> free = set(s.free), wasFree = old ? set(old->first.free) : free;
+    auto in = [](const std::vector<int>& v, int id) { return std::binary_search(v.begin(), v.end(), id); };
+    const auto& g = s.sketch->geos;
+    for (size_t n = 0; n < g.size(); ++n) {
+        const bool f = in(free, g[n].id);
+        if (og && n < og->size() && (int64_t)n < was.size() && vrcad::sameGeo((*og)[n], g[n]) && in(wasFree, g[n].id) == f) geos.push_back(was[(int64_t)n]);
+        else geos.push_back(geoVariant(vrcad::geoState(g[n], f)));
+    }
+    const auto& c = s.sketch->cons; bool same = old && old->first.sketch->cons.size() == c.size();
+    for (size_t n = 0; same && n < c.size(); ++n) same = vrcad::sameCon(old->first.sketch->cons[n], c[n]);
+    if (same) cons = old->second.get("constraints", none); else for (auto& k : c) cons.push_back(toVariant(vrcad::conState(k)));
+    d["geos"] = geos; d["constraints"] = cons;
     return d;
 }
 Dictionary VrCad::get_state() {
     const uint64_t serial = session_->result()->serial;
     if (!stale_ && serial == state_serial_) return state_;
     stale_ = false; state_serial_ = serial;
-    std::map<int, std::shared_ptr<const json>> now; Dictionary d = toVariant(session_->state(&now)), all;
-    std::map<int, std::pair<std::shared_ptr<const json>, Dictionary>> kept;
+    std::map<int, vrcad::SketchShown> now; Dictionary d = toVariant(session_->state(&now)), all;
+    std::map<int, std::pair<vrcad::SketchShown, Dictionary>> kept;
     for (auto& [id, s] : now) {
         auto old = sketches_.find(id);
-        auto& k = kept[id]; if (old == sketches_.end()) k = {s, sketchVariant(*s, nullptr, Dictionary())}; else if (old->second.first == s) k = old->second; else k = {s, sketchVariant(*s, old->second.first.get(), old->second.second)};
-        all[String::num_int64(id)] = k.second;
+        if (old != sketches_.end() && sameSketch(old->second.first, s)) kept[id] = old->second;
+        else kept[id] = {s, sketchVariant(s, old == sketches_.end() ? nullptr : &old->second)};
+        all[String::num_int64(id)] = kept[id].second;
     }
     sketches_ = std::move(kept); d["sketches"] = all; state_ = d;
     return state_;

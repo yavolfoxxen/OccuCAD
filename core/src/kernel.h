@@ -76,6 +76,7 @@ bool findCorner(const TopoDS_Shape& s, Corner& c);         // Finds the corner a
 Geometry projectCorner(const Corner& c, const gp_Ax3& plane);
 // A point on a face near its middle, and the direction out of the solid there. For a cylinder, the direction goes away from its axis.
 void facePull(const TopoDS_Shape& s, int face, Vec3& at, Vec3& dir);
+std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const std::vector<int>& items, bool face);   // hadItem for many faces or many edges
 // Direction out of the solid at the middle of an edge.
 Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.

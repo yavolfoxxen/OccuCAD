@@ -27,6 +27,12 @@ func exec(c: Dictionary) -> Dictionary:
 		return {"ok": true, "length": 60.0, "area": 2400.0, "radius": 0.0, "feature": made}
 	if k == "face.handle":
 		return {"ok": false, "error": "No size controls this face"}
+	if k == "face_features":
+		var by := 0
+		for f: Dictionary in doc["features"]:
+			if f["type"] == "pad":
+				by = f["id"]
+		return {"ok": true, "features": [by, by, by, by, by, by]}
 	if k == "feature.handle":
 		for f: Dictionary in doc["features"]:
 			if f["id"] == c["feature"] and f["type"] == "pad" and f.has("length"):
