@@ -86,7 +86,7 @@ Before the first point, move the thumbstick left or right to change between simi
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Thread, Chamfer, Shell, Draft |
-| Combine | Join, Subtract, Keep common |
+| Combine | Join, Subtract, Move solid, Keep common |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -94,13 +94,18 @@ Before the first point, move the thumbstick left or right to change between simi
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
 - **Add, cut or new solid:** Pad, Revolve, Sweep, Loft and all solids have this selection when there is a solid. Move the thumbstick up or down before you accept the shape. Red shows a cut. If you put a box, a cylinder or a cone that cuts on a top face, it goes down into the solid. The row "Operation" in the table of the feature changes this later.
 - **The solid that changes:** if a shape touches more than one solid, the feature shows an error. Open the table of the feature in the history. Push the button in the row "Solid that it changes", and select the solid.
-- **Hole:** move the thumbstick up or down for plain, counterbore or countersink.
+- **Hole:** point to a flat face and pull the trigger. A sketch is not necessary. The pointer finds the centre of the face and the centres of round edges, such as an existing hole. As an alternative, select a sketch with points or circles. Then move the thumbstick up or down for plain, counterbore or countersink. The app makes a sketch for the hole. Open it later to give exact distances.
+- **Hole for a screw:** push "Screw size" on the number pad. "Clearance" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
+- **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "All edges" selects all edges of the solid.
 - **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
 - **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
 - **Subtract:** the first solid stays. The app removes the second solid from it.
+- **Position of a solid:** the pointer finds corners, the middle of an edge, and the centre of a face or of a round edge. A text shows which one. At all other places, the solid goes to the grid. The table of the solid in the history has the position X, Y and Z. You can type variables there.
+- **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, push A and do not select a new position. Holes and fillets that you add later stay on the solid.
+- **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
 - **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
 - **Sketch at distance:** select a base plane. Then type the distance.
 - **Sketch at angle:** select a base plane or a flat face. Select the line that the plane turns about. This is an axis or a straight edge. Then type the angle. You can change the angle in the history.
@@ -234,6 +239,9 @@ Each size can be a number or an expression.
 | Variables | `width / 2 + 3 mm` |
 
 - A number without a unit is in millimetres, or in degrees for an angle.
+- To work in inches, open the help panel and push "Show sizes in inches". Then a typed or spoken number without a unit is in inches. The grid uses parts of an inch, and the number pad has the keys "in" and "mm". The part file does not change.
+- With inches, an expression with a variable stays in millimetres, for example `width + 3`. Write `width + 3 in` to add 3 inches. The pad shows the result in inches.
+- A variable can also be an angle or a number of copies. Thus the app does not add a unit to its value. Push the key "in" for a length in inches.
 - Put a unit only after a number. `(2 + 3) mm` is not correct.
 - You can type a fraction before a unit: `3/8 in` or `1 1/2 in`.
 - A name can contain letters, numbers and `_`. It cannot start with a number. `Width` and `width` are different names.
