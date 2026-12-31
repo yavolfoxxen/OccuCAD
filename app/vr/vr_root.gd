@@ -23,6 +23,7 @@ const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
+const Supports := preload("supports.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
@@ -77,6 +78,7 @@ var off: Hand = left       # The hand that holds the model.
 var sketch := SketchEditor.new()
 var part := PartEditor.new()
 var section := Section.new()
+var supports := Supports.new()
 var magnifier := Magnifier.new()
 var wheel := Wheel.new()
 var keypad := Keypad.new()
@@ -177,6 +179,8 @@ func _build() -> void:
 	part.setup()
 	section.ui = self
 	section.setup()
+	supports.ui = self
+	supports.setup()
 	magnifier.ui = self
 	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
@@ -482,12 +486,22 @@ func action(id: String) -> void:
 				toast(Actions.label(t))
 		"section":
 			if active != 0:
-				toast("The section view operates in the part only. Complete the sketch first.", true)
+				action("sketch_cut")
 			elif part.bodies.is_empty():
 				toast("Make a solid first.", true)
 			else:
 				part.cancel()
 				section.toggle()
+		"sketch_cut":
+			if active == 0:
+				toast("This command is for a sketch. Open a sketch first.", true)
+			elif part.bodies.is_empty():
+				toast("There is no solid.", true)
+			elif not section.in_sketch and not section.in_front():
+				toast("No material is in front of the sketch.", true)
+			else:
+				section.toggle_sketch()
+				toast("The material in front of the sketch is hidden." if section.in_sketch else "The full solid is visible.")
 		"magnifier":
 			magnifier.toggle()
 			toast("The magnifier is on. Point to the model." if magnifier.on else "The magnifier is off.")
@@ -525,7 +539,7 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "hide_solid", "only_solid", "show_solids", "print_side"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
 				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "areas"]:
 					_last["part"] = id
 				part.action(id)
@@ -965,6 +979,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				if print_ < 0:
 					rows[-1].pop_back()
 			foot = [{"id": "bshow", "text": "Show all", "w": 0.25, "align": 1, "off": part.hidden_solids() == 0}]
+			if supports.on or not supports.solids().is_empty():
+				foot.append({"id": "supports", "text": "Support faces", "w": 0.28, "align": 1, "on": supports.on, "bg": U.C_KEY})
 			if part.can("print_side"):
 				foot.append({"id": "bside", "text": "Print side: selected face", "w": 0.42, "align": 1, "bg": Color("20734a")})
 		"colors":
@@ -1459,7 +1475,7 @@ func _new_name() -> String:
 	return _file if _file != "" else _free_name("part")
 
 func _changed() -> bool:
-	return _dirty and not (state.get("features", []).is_empty() and state.get("variables", []).is_empty())
+	return _dirty and not (state.get("features", []).is_empty() and state.get("variables", []).is_empty() and _linked().is_empty())
 
 ## "Open" and "New part" remove the part. If it has changes, the user can save them first.
 func _ask_changes(go: Callable) -> void:
@@ -1736,6 +1752,9 @@ func _on_table(id: String) -> void:
 			_show_table(_table_kind, false)
 		"solids":
 			_show_table("solids", false)
+		"supports":
+			part.action("supports")
+			_show_table(_table_kind, false)
 		"full_face":   # With a length, the thread does not use the full face.
 			var tid := _shown
 			if str(_feature(tid).get("length", "")) != "":
@@ -2080,6 +2099,7 @@ func frame(dt: float) -> void:
 	part.show_mode(-1 if scan.active else active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
+	supports.update()
 	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:
 		_capture = false
@@ -2206,6 +2226,8 @@ func _show_prompt(dt: float) -> void:
 	if active == 0 and part.want().ends_with("?"):
 		hint = "Push A to continue"
 	var fact: String = part.facts() if active == 0 and not scan.active else ""
+	if supports.on and active == 0 and not scan.active and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):
+		fact = supports.text() if fact == "" else "%s. %s" % [fact, supports.text()]
 	var row := _feature(part.marked) if part.marked != 0 else {}
 	if str(row.get("error", "")) != "" and _toast_t <= 0.0:
 		t = "%s: %s" % [row.get("name", ""), row["error"]]
