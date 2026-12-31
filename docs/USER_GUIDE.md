@@ -90,9 +90,9 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
-| Solid | Box, Cylinder, Sphere, Cone, Ring |
+| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Sculpture |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Weight, Support faces, Examine fit |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -526,6 +526,35 @@ If the size of the scan is wrong, use "Change unit". If the file has no true siz
 
 While a scan is open, the wheel, the spoken words, X and Y are for the scan. [The list of tools](TOOLS.md#tools-for-a-scan) has all scan tools.
 
+## Sculptures
+
+A sculpture is a shape of digital clay. Use it for organic shapes, such as a handle or a figure. It is an object in the part, together with the solids. [The list of tools](TOOLS.md#tools-for-a-sculpture) has all clay tools.
+
+To make a sculpture:
+
+1. Push "Sculpture" on the hand panel, or select it on the wheel in "Solid", then "More".
+2. If the part has a solid, select "Ball of clay" or "Copy of" the solid. The solid does not change. While the copy is visible, the solid is hidden.
+3. Move the brush to the clay. It is the colored ball at the end of the pointer. Move the thumbstick left or right to change its distance.
+4. Hold the trigger and move your hand. A strong pull gives more clay. Push A to remove clay.
+5. Move the thumbstick up or down to change the size of the brush. Push it in to type the size. For exact movements, hold the grip.
+6. Select a different brush on the hand panel or on the wheel. "Move clay" pulls the clay with your hand. "Mirror clay" makes the two sides equal.
+7. Push X for undo and Y for redo. These steps are only for the clay.
+8. Select "Finish sculpture". All changes together are one undo step of the part.
+
+Start with large shapes and a large brush. When the shape is correct, select "Finer clay" and make the small details. Fine clay needs more time for each change.
+
+To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
+
+To combine sculptures and solids:
+
+1. Open the history. Each sculpture has a row. Push the button after "Edit" to select its function: "Join", "Cut", "Intersect" or "Separate".
+2. Push "Show the final part". The app shows the result. Pull the trigger to go back.
+3. Export the part as STL, 3MF, OBJ, PLY or GLB. The file has the same result. The edges of the solids stay sharp and exact.
+
+The solids and the sculptures stay separate in the part. Thus you can change a size or the clay at any time, and export again. A sculpture has an effect only on the objects that it touches.
+
+STEP, IGES and BREP files cannot contain clay. If you need such a file, or if you want to use the tools of the part on the shape, select "Make solid from clay". The new solid has flat faces and fewer details.
+
 ## If something is wrong
 
 | Problem | What to do |
@@ -535,6 +564,8 @@ While a scan is open, the wheel, the spoken words, X and Y are for the scan. [Th
 | A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
+| The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
+| A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Push the menu button, then "Show the frame times", and work for one minute. The numbers then go into the log also. Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |

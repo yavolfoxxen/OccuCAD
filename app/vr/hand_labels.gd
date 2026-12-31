@@ -62,7 +62,9 @@ func main_lines() -> PackedStringArray:
 			l.append("Thumbstick up or down: change the value")
 		l.append("%s: cancel" % b)
 		return l
-	if ui.scan.active:
+	if ui.clay.active or ui.clay.viewing:
+		l.append_array(ui.clay.labels(a))
+	elif ui.scan.active:
 		match ui.scan.tool:
 			"scan_sphere":
 				l.append_array(["Trigger, hold: select points", "Thumbstick up or down: size of the sphere", "Thumbstick left or right: distance", "Thumbstick, push in: type the size",

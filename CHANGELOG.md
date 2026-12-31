@@ -4,6 +4,9 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Sculpture" makes organic shapes from digital clay, with brushes such as "Clay", "Smooth clay", "Move clay" and "Crease". It starts with a ball or with a copy of a solid, and it is an object in the part. An older app cannot open such a part.
+- "Final part" shows the solids and the sculptures together: joined, cut or intersected. STL, 3MF, OBJ, PLY and GLB files contain this result. The objects stay separate in the part, and the edges of the solids stay exact.
+- On the wheel, "Ring" is now in the group "More" of "Solid", together with "Sculpture".
 - "Trim" can remove a part of an ellipse (#244).
 - "Point pattern" copies features to each point and each circle center of a sketch (#243). An older app cannot open a part that has it.
 - Correction: "Tangent" between a line and an arc or a spline showed an error if their ends were connected. You can now also select the two curves, and the app uses the common end.

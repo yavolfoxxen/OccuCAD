@@ -145,8 +145,6 @@ Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, co
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
 TriMesh weld(const TriMesh& m);                                 // Joins the corners that have the same position.
 TriMesh weldedMesh(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // Triangles share their corners.
-bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, double deflection, const std::vector<std::string>& colors = {});   // colors: "#rrggbb" or "" for each solid
-bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);
 bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, const std::vector<std::string>& colors = {});
 // The outline and the holes of a flat face as curves, in mm. You see the face from the outside.
 Sketch faceDrawing(const TopoDS_Shape& s, int face);

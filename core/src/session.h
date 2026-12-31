@@ -31,6 +31,16 @@ struct Feature {
     // Only for "mesh":
     std::shared_ptr<const Cage> cage;
 };
+// A sculpture of digital clay. The library in sculpt/ makes the data, and the core only keeps it. All copies of the document share the data.
+struct Sculpture {
+    int id = 0;
+    std::string name, color;
+    bool hidden = false;
+    std::shared_ptr<const std::string> data;
+    std::string how;              // Its function in the final part: "" (a separate object), "add", "cut" or "common"
+    std::vector<int> replaces;    // Solids that are not in the final part, because this sculpture is a copy of them
+    int stamp = 0;                // Different for each data. It tells the interface that the clay is different.
+};
 struct Document {
     std::vector<Variable> vars;
     std::vector<Feature> features;
@@ -39,6 +49,7 @@ struct Document {
     json scan = json::object();   // The link to a scan: file, unit, origin. The core only keeps it.
     // The display data of the solids. The key is the id of the solid. Each item can have name, color, hidden, and print (the face that goes on the printer).
     json solids = json::object();
+    std::vector<Sculpture> sculptures;
     size_t visible() const;       // The number of visible features
     void show(size_t n);          // Puts the marker after n features
     void insert(const Feature& f);   // Puts a new feature at the marker
@@ -162,6 +173,7 @@ private:
     void checkFeature(const Feature& f);
     json inputs(int feature);
     json faceHandle(int body, int face);
+    json sculptureCmd(const std::string& op, const json& c);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars(int before = 0);   // Also the named sizes of the sketches before this feature.
     const Feature* sizeOwner(const std::string& name) const;   // The sketch that has a reference dimension with this name

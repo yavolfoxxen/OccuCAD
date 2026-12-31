@@ -8,14 +8,16 @@ python3 scripts/check_docs.py || touch "$O/failed"
 [ -f "$B/build.ninja" ] || cmake -G Ninja -S . -B "$B" -DOCCT_DIR="$R/build/occt-host-install" > "$O/cmake.log" || exit 1
 ninja -C "$B" vrcad core_tests core_fuzz > "$O/build.log" 2>&1 || { grep -E 'error' "$O/build.log"; exit 1; }
 cloud/build.sh host > "$O/cloud_build.log" 2>&1 || { echo "FAILURE cloud/build.sh"; tail -5 "$O/cloud_build.log"; touch "$O/failed"; }
+sculpt/build.sh host > "$O/clay_build.log" 2>&1 || { echo "FAILURE sculpt/build.sh"; tail -5 "$O/clay_build.log"; touch "$O/failed"; }
 timeout 300 "$G" --headless --path app --import > "$O/import.log" 2>&1
 run() { local n=$1 c=0; shift; timeout 300 "$@" > "$O/$n.log" 2>&1 || c=$?
   if [ $c != 0 ] || grep -q 'SCRIPT ERROR' "$O/$n.log"; then echo "FAILURE $n (exit code $c)"; grep -E 'FAIL|SCRIPT ERROR|faults' "$O/$n.log" | head -10; touch "$O/failed"
   else echo "OK $n: $(grep -E 'checks|faults' "$O/$n.log" | tail -1)"; fi; }
 run core_tests "$B/core_tests" &
 run cloud_tests "$R/build/cloud-host/cloud_tests" &
+run clay_tests "$R/build/clay-host/clay_tests" &
 S=$((RANDOM + 1)); for i in 0 1; do run "fuzz_$((S + 100 * i))" "$B/core_fuzz" $((S + 100 * i)) 14 & done
 wait
-for t in app/tests/*_test.gd app/vr/test/run_*test*.gd app/voice/test/voice_test.gd app/cloud/test/*_test.gd; do run "$(basename "$t" .gd)" "$G" --headless --path app -s "res://${t#app/}" & done
+for t in app/tests/*_test.gd app/vr/test/run_*test*.gd app/voice/test/voice_test.gd app/cloud/test/*_test.gd app/sculpt/test/*_test.gd; do run "$(basename "$t" .gd)" "$G" --headless --path app -s "res://${t#app/}" & done
 wait
 [ ! -e "$O/failed" ]
