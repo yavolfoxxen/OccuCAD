@@ -1349,16 +1349,24 @@ static bool sameCurve(const Geometry& a, const Geometry& b) {
 }
 SolveResult Sketch::addWishes(const Wish& wish, const std::map<std::string, double>& vars) {
     SolveResult now = solve(vars); if (!now.ok || wish.empty()) return now;
-    // Most wishes are good. Thus try all of them first, then all without the redundant ones, then one after the other.
+    // Most wishes are good. Thus try all of them first. Then remove the redundant ones, until the solver finds no more of them.
+    // Each attempt solves the full sketch, so the number of attempts must be small.
     auto test = [&](const Wish& w, SolveResult& r) { Sketch q = *this; for (auto& k : w) q.addConstraint(k.type, k.a, k.b, k.c, k.expr); r = q.solve(vars); return q; };
-    SolveResult all; Sketch q = test(wish, all);
-    if (all.ok && all.redundant.size() <= now.redundant.size()) { *this = q; return all; }
-    if (all.ok) {
-        Wish good; const int first = nextId; for (size_t i = 0; i < wish.size(); ++i) if (!std::count(all.redundant.begin(), all.redundant.end(), first + (int)i)) good.push_back(wish[i]);
-        SolveResult r; q = test(good, r);
-        if (r.ok && r.redundant.size() <= now.redundant.size() && r.dof == all.dof) { *this = q; return r; }
+    Wish good = wish; const int first = nextId; int dof = 0;
+    for (int n = 0; n < 12 && !good.empty(); ++n) {
+        SolveResult r; Sketch q = test(good, r); if (!r.ok || (n && r.dof != dof)) break;
+        if (r.redundant.size() <= now.redundant.size()) { *this = q; return r; }
+        dof = r.dof; Wish rest; for (size_t i = 0; i < good.size(); ++i) if (!std::count(r.redundant.begin(), r.redundant.end(), first + (int)i)) rest.push_back(good[i]);
+        if (rest.size() == good.size()) break;
+        good = std::move(rest);
     }
-    for (auto& k : wish) { SolveResult r; q = test({k}, r); if (r.ok && (r.redundant.size() <= now.redundant.size() || r.dof < now.dof)) { *this = q; now = r; } }
+    // One of them is not possible. Divide the list to find it, and use the others.
+    std::function<void(size_t, size_t)> add = [&](size_t a, size_t b) {
+        SolveResult r; Sketch q = test(Wish(wish.begin() + a, wish.begin() + b), r);
+        if (r.ok && (r.redundant.size() <= now.redundant.size() || (b - a == 1 && r.dof < now.dof))) { *this = q; now = r; return; }
+        if (b - a > 1) { const size_t m = (a + b) / 2; add(a, m); add(m, b); }
+    };
+    if (wish.size() == 1) add(0, 1); else { add(0, wish.size() / 2); add(wish.size() / 2, wish.size()); }
     return now;
 }
 std::vector<int> Sketch::mirror(const std::vector<int>& ids, Ref axis, Wish* wish) {
