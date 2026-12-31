@@ -62,3 +62,5 @@ A tangent line that ends on a curve uses the angle at the common point. The usua
 - No test in a headset is complete.
 - A spline has no tangent constraint.
 - Trim cannot use a spline.
+- A sketch on the end of a pad does not follow that end if the pad stops at a face.
+- A pad or a pocket can stop only at a flat face.

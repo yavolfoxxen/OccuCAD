@@ -30,6 +30,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key in `p` | Contents |
 |---|---|
 | `edge_sigs` | The edges of a fillet or a chamfer. Each edge is `{"i": number, "n": number of edges in the body, "m": middle point, "l": length}`. |
+| `to_sig`, `to_body` | A pad or a pocket stops at this face: `{"i": number, "n": number of faces in the body, "m": middle point, "d": normal}`. `to_body` is the body of the face. |
 | `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |
 | `cap`, `cap_end` | The sketch is on an end of the pad `cap`. `cap_end` is `true` for the end in the direction of the normal. |
 

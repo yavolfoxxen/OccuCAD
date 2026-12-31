@@ -202,6 +202,24 @@ TopoDS_Shape extrude(const TopoDS_Shape& f, const gp_Dir& d, double a, double b)
         return needSolid(p.Shape(), "Extrude");
     });
 }
+TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t) {
+    if (!t.planar) fail("Select a flat face");
+    gp_Dir n(t.normal.x, t.normal.y, t.normal.z); gp_Pnt o(t.origin.x, t.origin.y, t.origin.z);
+    double c = n.Dot(d); if (std::fabs(c) < 0.02) fail("The face must be in front of the sketch, not at its side");
+    return guard("Extrude", [&] {
+        GProp_GProps g; BRepGProp::SurfaceProperties(f, g); gp_Pnt m = g.CentreOfMass();
+        double h = gp_Vec(m, o).Dot(gp_Vec(n)) / c;                     // Distance from the middle of the sketch to the plane
+        if (std::fabs(h) < 1e-6) fail("The sketch is on the selected face");
+        if (std::fabs(std::fabs(c) - 1) < 1e-9) return extrude(f, d, 0, h);
+        // The face is inclined. Make a solid that is too long. Then keep the part before the plane.
+        double size = diagonal(f), over = size / std::fabs(c) + 1, w = 4 * (size + over);
+        TopoDS_Shape tool = extrude(f, d, 0, h + (h > 0 ? over : -over));
+        gp_Dir far = (c > 0) == (h > 0) ? n : n.Reversed();
+        gp_Pnt hit = m.Translated(gp_Vec(d) * h);
+        TopoDS_Shape slab = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(gp_Pln(hit, far), -w, w, -w, w).Face(), gp_Vec(far) * w).Shape();
+        return needSolid(boolean(tool, slab, '-'), "Extrude");
+    });
+}
 TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double deg) {
     if (std::fabs(deg) < 1e-6) fail("The angle must not be zero");
     return guard("Revolve", [&] {
@@ -387,6 +405,24 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
         }
         return r;
     });
+}
+FaceSig faceSig(const TopoDS_Shape& s, int i) {
+    FaceInfo f = faceInfo(s, i); if (!f.planar) fail("Select a flat face");
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    return {i, m.Extent(), f.origin, f.normal};
+}
+int findFace(const TopoDS_Shape& s, const FaceSig& f) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    auto same = [&](const FaceInfo& k) { return k.normal.x * f.normal.x + k.normal.y * f.normal.y + k.normal.z * f.normal.z; };
+    // If the number of faces is the same, a size changed. The face then keeps its number.
+    if (f.count == m.Extent() && f.index >= 1 && f.index <= m.Extent()) { FaceInfo k = faceInfo(s, f.index); if (k.planar && same(k) > 0.5) return f.index; }
+    int best = 0; double bd = 1e300;
+    for (int i = 1; i <= m.Extent(); ++i) {
+        FaceInfo k = faceInfo(s, i); if (!k.planar || same(k) < 1 - 1e-6) continue;
+        double d = std::hypot(k.origin.x - f.mid.x, k.origin.y - f.mid.y, k.origin.z - f.mid.z);
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
 }
 EdgeSig edgeSig(const TopoDS_Shape& s, int i) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);

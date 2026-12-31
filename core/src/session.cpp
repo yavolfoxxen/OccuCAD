@@ -52,6 +52,8 @@ double value(const json& p, const char* k, const std::map<std::string, double>& 
     return x;
 }
 json sig(const EdgeSig& e) { return {{"i", e.index}, {"n", e.count}, {"m", {e.mid.x, e.mid.y, e.mid.z}}, {"l", e.length}}; }
+json sig(const FaceSig& f) { return {{"i", f.index}, {"n", f.count}, {"m", {f.mid.x, f.mid.y, f.mid.z}}, {"d", {f.normal.x, f.normal.y, f.normal.z}}}; }
+FaceSig faceSigFrom(const json& j) { auto v = [&](const char* k) { return Vec3{j.at(k).at(0), j.at(k).at(1), j.at(k).at(2)}; }; return {j.at("i"), j.at("n"), v("m"), v("d")}; }
 EdgeSig sig(const json& j) { return {j.at("i"), j.at("n"), {j.at("m")[0], j.at("m")[1], j.at("m")[2]}, j.at("l")}; }
 const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "hole", "box", "cylinder", "sphere", "cone", "torus"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
@@ -133,8 +135,9 @@ Document documentFromJson(const json& j) {
 // ---------------------------------------------------------------- Evaluator
 static gp_Ax3 sketchPlane(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, gp_Ax3>& planes) {
     gp_Ax3 a;
-    if (f.p.contains("cap")) {            // The sketch is on the end of a pad. It moves when the length changes.
-        const Feature* pad = d.find(num(f.p, "cap"));
+    const Feature* capPad = f.p.contains("cap") ? d.find(num(f.p, "cap")) : nullptr;
+    if (f.p.contains("cap") && !(capPad && capPad->p.contains("to_sig"))) {   // The sketch is on the end of a pad. It moves when the length changes.
+        const Feature* pad = capPad;
         if (!pad) bad("The face of the sketch is lost");
         auto it = planes.find(num(pad->p, "sketch"));
         if (it == planes.end()) bad("The face of the sketch is lost");
@@ -203,11 +206,17 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
     int body = fresh ? f.id : bodyOf("body");
     if (f.type == "pad" || f.type == "pocket") {
         const gp_Ax3& a = plane("sketch"); TopoDS_Shape face = sketchFace(sk("sketch"), a); double from = 0, to;
+        if (p.contains("to_sig")) {
+            const TopoDS_Shape& b = s.bodies.at(bodyOf("to_body")); int i = findFace(b, faceSigFrom(p["to_sig"]));
+            if (!i) bad("The face at the end was not found");
+            t = extrudeTo(face, a.Direction(), faceInfo(b, i));
+        } else {
         if (flag(p, "through")) { double r = 2 * diagonal(s.bodies.at(body)) + 1; Vec3 lo, hi; bounds(s.bodies.at(body), lo, hi); r += a.Location().Distance(gp_Pnt((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)); to = r; }
         else to = value(p, "length", vars);
         if (flag(p, "symmetric")) { from = -to / 2; to = to / 2; if (flag(p, "through")) { from *= 2; to *= 2; } }
         else if (flag(p, "reversed") != (f.type == "pocket")) to = -to;
         t = extrude(face, a.Direction(), from, to);
+        }
     } else if (f.type == "hole") {   // One hole at each point of the sketch. Circles give their center.
         const Sketch& k = sk("sketch"); std::vector<V2> at;
         for (auto& g : k.geos) if (g.type == Geo::Point || (g.type == Geo::Circle && !g.construction)) at.push_back(g.at(Center));
@@ -459,7 +468,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             auto a3 = [](Vec3 v) { return json::array({v.x, v.y, v.z}); };
             f.p["frame"] = {{"o", a3(i.origin)}, {"n", a3(i.normal)}, {"x", a3(i.xdir)}};
             auto v = vars();
-            for (auto& q : doc_.features) if (q.type == "pad" && !q.suppressed && r->planes.count(num(q.p, "sketch")) && !flag(q.p, "through")) {
+            for (auto& q : doc_.features) if (q.type == "pad" && !q.suppressed && r->planes.count(num(q.p, "sketch")) && !q.p.contains("to_sig")) {
                 gp_Ax3 a = r->planes.at(num(q.p, "sketch")); gp_Vec z(a.Direction()), m(i.normal.x, i.normal.y, i.normal.z);
                 if (std::fabs(std::fabs(z.Dot(m)) - 1) > 1e-9) continue;
                 double h = z.Dot(gp_Vec(a.Location(), gp_Pnt(i.origin.x, i.origin.y, i.origin.z))), L = value(q.p, "length", v);
@@ -601,7 +610,7 @@ void Session::checkFeature(const Feature& f) {
     for (auto* k : {"sketch", "path", "sketch2"}) if (f.p.contains(k)) { auto* q = before(num(f.p, k)); if (!q || !q->sketch) bad("The sketch does not exist"); }
     if (num(f.p, "source") && !before(num(f.p, "source"))) bad("The source feature does not exist");
     auto want = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) if (!f.p.contains(k)) bad(std::string("The value is missing: ") + k); };
-    if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through")) want({"length"}); if (f.type == "pad" && flag(f.p, "through")) bad("A pad must have a length"); }
+    if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig")) want({"length"}); if (f.type == "pad" && flag(f.p, "through")) bad("A pad must have a length"); }
     if (f.type == "revolve" || f.type == "groove") want({"sketch"});
     if (f.type == "hole") { want({"sketch", "diameter"}); if (!flag(f.p, "through")) want({"length"}); }
     if (f.type == "sweep") want({"sketch", "path"});
@@ -612,8 +621,17 @@ void Session::checkFeature(const Feature& f) {
 }
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
-        for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end") f.p[k] = x;
+        for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body") f.p[k] = x;
         for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
+        if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); }   // The user selected a different end.
+        if (num(c, "to_face")) {
+            if (f.type != "pad" && f.type != "pocket") bad("Only a pad or a pocket can stop at a face");
+            auto r = result(); int b = num(c, "to_body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+            auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
+            FaceSig q = faceSig(it->second.shape, num(c, "to_face")); if (op == "edit") q.count = 0;   // This body already contains the feature. The numbers of the faces can be different.
+            for (auto* k : {"length", "through", "symmetric", "reversed"}) f.p.erase(k);
+            f.p["to_sig"] = sig(q); f.p["to_body"] = b;
+        }
         if (c.contains("edges")) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
@@ -637,13 +655,13 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (b && it == L.end()) bad("The feature does not exist");
         L.insert(it, m);
         std::set<int> seen;
-        for (auto& q : L) { for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch"}) if (int i = num(q.p, k); i && !seen.count(i)) bad(q.name + " must be after the features that it uses"); seen.insert(q.id); }
+        for (auto& q : L) { for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body"}) if (int i = num(q.p, k); i && !seen.count(i)) bad(q.name + " must be after the features that it uses"); seen.insert(q.id); }
         return json::object();
     }
     if (op == "suppress") { f->suppressed = flag(c, "on"); return json::object(); }
     if (op == "delete") {
         std::set<int> gone = {f->id}; std::string users;
-        for (auto& q : doc_.features) { bool u = false; for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch"}) u |= num(q.p, k) && gone.count(num(q.p, k)); if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
+        for (auto& q : doc_.features) { bool u = false; for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body"}) u |= num(q.p, k) && gone.count(num(q.p, k)); if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
         if (gone.size() > 1 && !flag(c, "with_dependents")) bad("These features use it: " + users);
         doc_.features.erase(std::remove_if(doc_.features.begin(), doc_.features.end(), [&](auto& q) { return gone.count(q.id) > 0; }), doc_.features.end());
         if (gone.count(active_)) active_ = 0;
@@ -660,7 +678,7 @@ json Session::state() {
     for (auto& [id, b] : r->bodies) bs.push_back(id);
     std::map<int, gp_Ax3> planes;
     for (auto& f : doc_.features) {
-        json o = f.p; o.erase("edge_sigs"); o.erase("frame"); if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
+        json o = f.p; o.erase("edge_sigs"); o.erase("frame"); if (o.erase("to_sig")) o["to_face"] = true; if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
         o["id"] = f.id; o["type"] = f.type; o["name"] = f.name; o["suppressed"] = f.suppressed; o["error"] = r->errors.count(f.id) ? r->errors.at(f.id) : "";
         fs.push_back(o);
         if (!f.sketch) continue;

@@ -32,14 +32,14 @@ int main(int n, char** a) {
             else if (k == 18 && !bo.empty()) c = {{"cmd", "sketch.project"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}};
             else if (k < 20) c = {{"cmd", "sketch.close"}};
             else if (k < 23) { c = {{"cmd", "sketch.begin"}, {"plane", R(2) ? "XY" : "XZ"}}; if (!bo.empty() && R(2)) { c["body"] = pick(bo); c["face"] = 1 + R(8); } }
-            else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft"}; c = {{"cmd", "feature.add"}, {"type", t[R(6)]}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; }
+            else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft"}; c = {{"cmd", "feature.add"}, {"type", t[R(6)]}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; if (!bo.empty() && !R(3)) { c.erase("length"); c["to_body"] = pick(bo); c["to_face"] = 1 + R(8); } }
             else if (k == 27) c = {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "w"}, {"z", "12"}, {"at", {X(), X(), 0}}, {"op", R(2) ? "new" : "add"}};
             else if (k == 28) c = {{"cmd", "feature.add"}, {"type", R(2) ? "fillet" : "chamfer"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}, {"radius", ex()}};
             else if (k == 29) c = {{"cmd", "feature.add"}, {"type", R(2) ? "mirror" : "polar"}, {"source", R(2) ? pick(fe) : 0}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}};
             else if (k == 30) c = {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", R(2) ? "cut" : "add"}, {"body", pick(bo)}, {"body2", pick(bo)}};
             else if (k == 31) c = {{"cmd", "feature.add"}, {"type", "shell"}, {"body", pick(bo)}, {"faces", {1 + R(6)}}, {"thickness", "1"}};
             else if (k == 32) c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(5 + R(30))}};
-            else if (k == 33) c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"length", ex()}, {"radius", ex()}};
+            else if (k == 33) { c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"length", ex()}, {"radius", ex()}}; if (!bo.empty() && !R(3)) c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"to_body", pick(bo)}, {"to_face", 1 + R(8)}}; }
             else if (k == 34) c = {{"cmd", "sketch.open"}, {"sketch", pick(sk)}};
             else if (k == 35) c = {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", pick(sk)}, {"diameter", ex()}, {"length", "8"}, {"through", !R(2)}};
             else if (k == 36) c = {{"cmd", "feature.move"}, {"feature", R(2) ? pick(fe) : pick(sk)}, {"before", R(2) ? pick(fe) : 0}};

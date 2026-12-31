@@ -117,6 +117,34 @@ static void solids() {
     {   Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 0}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; auto r = s.wait(); CHECK(r->errors.count(p)); std::printf("  open sketch: %s\n", r->errors.count(p) ? r->errors.at(p).c_str() : "-"); }
     {   Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; for (double r : {30., 20., 10.}) ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", r}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"symmetric", true}}); NEAR(vol(s), PI * (900 - 400 + 100), 0.01); noErrors(s); }
 }
+static void upTo() {   // Pad and pocket up to a face.
+    Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "30"}});
+    int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "h"}})["feature"];
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{20, 0}, {30, 10}}}});
+    int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"to_body", b}, {"to_face", faceAt(s, b, {0, 0, 1}, 30)}, {"op", "new"}})["feature"];
+    auto v = [&](int id) { return volume(s.wait()->bodies.at(id).shape); };
+    NEAR(v(p), 3000, 1e-6); noErrors(s); CHECK(s.state()["features"][2]["to_face"] == true); CHECK(!s.state()["features"][2].contains("to_sig"));
+    ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "50"}}); NEAR(v(p), 5000, 1e-6); noErrors(s);
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/u.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/u.vrcad"}}); NEAR(volume(z.wait()->bodies.at(p).shape), 5000, 1e-6); }
+    ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "7"}}); NEAR(v(p), 700, 1e-6); CHECK(!s.state()["features"][2].contains("to_face"));
+    ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"to_body", b}, {"to_face", faceAt(s, b, {0, 0, 1}, 50)}}); NEAR(v(p), 5000, 1e-6); noErrors(s);
+    err(s, {{"cmd", "feature.delete"}, {"feature", b}}); err(s, {{"cmd", "feature.move"}, {"feature", p}, {"before", b}});
+    CHECK(err(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"to_body", b}, {"to_face", 99}}).size() > 0);
+    int side = faceAt(s, b, {1, 0, 0}, 10); CHECK(side); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"to_body", b}, {"to_face", side}}); CHECK(s.wait()->errors.count(p));
+    {   // An inclined face cuts the end of a pad.
+        Session z; int w = ok(z, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; double P[4][2] = {{0, 0}, {40, 0}, {40, 10}, {0, 30}};
+        for (int i = 0; i < 4; ++i) ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{P[i][0], P[i][1]}, {P[(i + 1) % 4][0], P[(i + 1) % 4][1]}}}});
+        int wedge = ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", w}, {"length", "20"}, {"symmetric", true}})["feature"]; NEAR(vol(z), 16000, 1e-6); noErrors(z);
+        int top = 0; for (int i = 1; i <= 6; ++i) { auto f = faceInfo(z.wait()->bodies.at(wedge).shape, i); if (f.normal.z > 0.5 && f.normal.z < 0.99) top = i; } CHECK(top);
+        int q = ok(z, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(z, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{20, 40}}}, {"radius", "5"}});
+        int r = ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q}, {"to_body", wedge}, {"to_face", top}, {"op", "new"}})["feature"]; noErrors(z); NEAR(volume(z.wait()->bodies.at(r).shape), PI * 25 * 20, 1e-3);
+        int q2 = ok(z, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "50"}})["sketch"]; ok(z, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{20, 80}}}, {"radius", "5"}});   // The plane is below the sketch.
+        int r2 = ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q2}, {"to_body", wedge}, {"to_face", top}, {"op", "new"}})["feature"]; noErrors(z); NEAR(volume(z.wait()->bodies.at(r2).shape), PI * 25 * 30, 1e-3); }
+    {   Session z; int a = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"]; int o = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "5"}, {"at", {40, 0, 0}}, {"op", "new"}})["feature"];
+        int q = ok(z, {{"cmd", "sketch.begin"}, {"body", a}, {"face", faceAt(z, a, {0, 0, 1}, 20)}})["sketch"]; ok(z, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "3"}});
+        int c = ok(z, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", q}, {"body", a}, {"to_body", o}, {"to_face", faceAt(z, o, {0, 0, 1}, 5)}})["feature"]; noErrors(z); NEAR(volume(z.wait()->bodies.at(a).shape), 8000 - PI * 9 * 15, 1e-3);
+        ok(z, {{"cmd", "feature.edit"}, {"feature", c}, {"through", true}}); noErrors(z); NEAR(volume(z.wait()->bodies.at(a).shape), 8000 - PI * 9 * 20, 1e-3); }
+}
 static void refs() {   // Snap results make constraints.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
     int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{50, 10}, {58, 10}}}})["ids"][0];
@@ -159,7 +187,7 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 int main() {
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

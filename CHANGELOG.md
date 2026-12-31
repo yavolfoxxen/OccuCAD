@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Core: a pad or a pocket can stop at a flat face. The interface does not have this function.
+
 ## 0.2.1 (2026-12-31)
 
 - Documents: a user guide, the file format, this list, and a script that finds old documentation.

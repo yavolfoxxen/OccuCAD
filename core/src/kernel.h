@@ -16,12 +16,16 @@ struct Mesh {
 };
 struct FaceInfo { bool planar = false; Vec3 origin, normal, xdir; double area = 0; std::string kind; };
 
+struct FaceSig { int index = 0, count = 0; Vec3 mid, normal; };   // Finds a flat face again after a change.
+
 struct KernelError { std::string text; };        // All functions below throw this error.
 
 gp_Ax3 basePlane(const std::string& name);       // "XY", "XZ" or "YZ"
 TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& plane);   // Closed regions. Inner loops become holes.
 TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connected path.
 TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, double to);
+// Extrudes along +d or -d until the flat face "target" stops it. The plane of the face can be inclined.
+TopoDS_Shape extrudeTo(const TopoDS_Shape& face, const gp_Dir& d, const FaceInfo& target);
 TopoDS_Shape revolve(const TopoDS_Shape& face, const gp_Ax1& axis, double deg);
 TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path);
 TopoDS_Shape loft(const TopoDS_Shape& faceA, const TopoDS_Shape& faceB);
@@ -42,6 +46,8 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
 int findEdge(const TopoDS_Shape& s, const EdgeSig& e);     // Gives 0 if the edge does not exist.
+FaceSig faceSig(const TopoDS_Shape& s, int face);
+int findFace(const TopoDS_Shape& s, const FaceSig& f);     // Gives 0 if the face does not exist.
 TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone);
 EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);
