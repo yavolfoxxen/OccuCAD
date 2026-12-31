@@ -41,7 +41,7 @@ GitHub does these tests for each pull request and for each push to `main`. The f
 2. It builds OpenCASCADE, the core and the voice library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh`, is slow.
 3. It runs the core tests, 20 random tests, the text tests of the voice library and all Godot tests.
 
-It does not build the APK, and it cannot do a test in the headset. It does not run `random_hand_test.gd`, because the bug in issue 79 causes a script error in that test.
+It does not build the APK, and it cannot do a test in the headset. It runs `random_hand_test.gd` with three numbers.
 
 `tests/part_test.gd` has a list of bugs with an open issue (`KNOWN`). These bugs do not stop the test. When you correct one of them, remove its number from the list. The test then prevents the same bug in the future.
 
