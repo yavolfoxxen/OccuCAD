@@ -968,10 +968,30 @@ static bool manyFaces(const TopoDS_Shape& a, const TopoDS_Shape& b) {
         if (++n > 60 || BRepAdaptor_Surface(TopoDS::Face(f.Current()), false).GetType() > GeomAbs_Torus) return true;   // The types after the torus are splines and other free surfaces.
     return false;
 }
+// Each pair of solids that touch needs memory until the end of the full operation: 6 MB for two boxes with round edges. Thus a pattern of 100
+// copies that touch needed 660 MB. This joins such solids in groups first, and frees the memory after each group. Smaller groups are slower.
+static void joinNear(TopTools_ListOfShape& tools) {
+    constexpr size_t kGroup = 32;
+    if ((size_t)tools.Extent() > kGroup) {
+        std::vector<TopoDS_Shape> v; std::vector<Bnd_Box> box; for (auto& t : tools) { v.push_back(t); box.emplace_back(); BRepBndLib::Add(t, box.back(), false); }
+        TopTools_ListOfShape next; std::vector<bool> used(v.size());
+        for (size_t i = 0; i < v.size(); ++i) if (!used[i]) {
+            std::vector<size_t> g{i}; used[i] = true;
+            for (size_t k = 0; k < g.size() && g.size() < kGroup; ++k) for (size_t j = i + 1; j < v.size() && g.size() < kGroup; ++j) if (!used[j] && !box[g[k]].IsOut(box[j])) { used[j] = true; g.push_back(j); }
+            if (g.size() == 1) { next.Append(v[i]); continue; }
+            BRepAlgoAPI_Fuse f; TopTools_ListOfShape x, y; x.Append(v[i]); for (size_t k = 1; k < g.size(); ++k) y.Append(v[g[k]]);
+            f.SetArguments(x); f.SetTools(y); f.SetRunParallel(true); f.SetNonDestructive(true); f.SetFuzzyValue(1e-5); f.Build(); std::vector<TopoDS_Shape> made;
+            if (!f.HasErrors()) for (TopExp_Explorer e(f.Shape(), TopAbs_SOLID); e.More(); e.Next()) made.push_back(e.Current());
+            if (made.empty() || made.size() >= g.size()) for (size_t k : g) next.Append(v[k]); else for (auto& m : made) next.Append(m);
+        }
+        tools = next;
+    }
+}
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
         TopTools_ListOfShape args, tools; args.Append(a);
         for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(e.Current());
+        if (op != '&') joinNear(tools);
         BRepAlgoAPI_BooleanOperation* o;
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
         o = op == '+' ? (BRepAlgoAPI_BooleanOperation*)&f : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&c : &m;
