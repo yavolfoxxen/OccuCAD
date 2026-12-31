@@ -2,7 +2,7 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.5.1 (2026-12-31)
 
 - Correction: if you open a different part during an import, the app does not ask for the unit of the file.
 - "Compare with part" colors the points of a scan by their distance from the part. It shows the usual and the largest difference.
