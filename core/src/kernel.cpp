@@ -458,7 +458,10 @@ std::vector<Area> sketchAreas(const Sketch& s, const gp_Ax3& ax) {
         TopoDS_Face base = BRepBuilderAPI_MakeFace(new Geom_Plane(ax), 1e-7); TopTools_ListOfShape two;
         for (int i = 1; i <= parts.Extent(); ++i) { BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(parts(i)), base); two.Append(parts(i)); two.Append(parts(i).Oriented(TopAbs_REVERSED)); }
         BOPAlgo_BuilderFace build; build.SetFace(base); build.SetShapes(two); build.Perform(); if (build.HasErrors()) fail("The sketch curves are not correct");
-        for (auto& f : build.Areas()) {
+        for (auto& made : build.Areas()) {
+            // A line with a free end gives an internal wire. It is not a border, and it stops the sweep of OpenCASCADE.
+            TopoDS_Face f = TopoDS::Face(made.EmptyCopied());
+            for (TopoDS_Iterator w(made); w.More(); w.Next()) { TopExp_Explorer e(w.Value(), TopAbs_EDGE); if (e.More() && e.Current().Orientation() != TopAbs_INTERNAL) b.Add(f, w.Value()); }
             Area a; a.face = f; a.size = area(f); if (a.size < 1e-8) continue;
             for (TopExp_Explorer e(BRepTools::OuterWire(TopoDS::Face(f)), TopAbs_EDGE); e.More(); e.Next()) if (int i = parts.FindIndex(e.Current().Oriented(TopAbs_FORWARD))) for (int id : of[i]) a.ref.edges.insert(e.Current().Orientation() == TopAbs_REVERSED ? -id : id);
             gp_Pnt p; gp_Pnt2d q; if (BOPTools_AlgoTools3D::PointInFace(TopoDS::Face(f), p, q, ctx)) continue;

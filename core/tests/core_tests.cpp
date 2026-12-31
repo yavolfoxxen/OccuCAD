@@ -1639,6 +1639,22 @@ static void arcCorners() {   // Issue 221: corners between a line and an arc, an
         }
     }
 }
+static void tangentAtCenter() {   // The end of a spline and the center of a circle stopped the program.
+    for (const char* kind : {"circle", "arc_center", "ellipse"}) for (const char* with : {"spline", "line"}) for (bool first : {false, true}) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; int c = ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", {{0, 0}, {10, 0}, {0, 5}}}})["ids"][0], l = ok(s, {{"cmd", "sketch.add"}, {"kind", with}, {"points", {{20, 0}, {30, 10}}}})["ids"][0]; const json old = sk(s, k)["geos"];
+        CHECK(err(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", first ? item(c, 3) : item(l, 1)}, {"b", first ? item(l, 1) : item(c, 3)}}) != ""); CHECK(sk(s, k)["geos"] == old);
+    }
+}
+static void lineInArea() {   // A free line in an area: it stopped the program in "Sweep".
+    for (const char* type : {"pad", "sweep"}) {
+        Session s; auto line = [&](double a, double b, double c, double d) { ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{a, b}, {c, d}}}}); };
+        int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {10, 10}}}}); line(3, 3, 7, 6); ok(s, {{"cmd", "sketch.close"}});
+        int path = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; line(0, 0, 0, 20); ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", type}, {"sketch", k}, {"path", path}, {"length", "20"}, {"areas", {{1, 1}}}}); noErrors(s); NEAR(vol(s), 2000, 1e-4);
+        CHECK(ok(s, {{"cmd", "part_info"}})["ok"] == true); int faces = 0; auto r = s.wait(); for (TopExp_Explorer e(r->bodies.begin()->second.shape, TopAbs_FACE); e.More(); e.Next()) ++faces; CHECK(faces == 6);
+        int edges = 0; for (TopExp_Explorer e(r->bodies.begin()->second.shape, TopAbs_EDGE); e.More(); e.Next()) ++edges; CHECK(edges == 24);
+    }
+}
 static void changedCopies() {   // A change of the initial shape must not open its copies.
     for (const char* tool : {"mirror", "polar"}) for (const char* change : {"fillet", "trim", "middle", "delete", "arc"}) {
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json l = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, -2}, {14, 2}}}})["ids"]; std::string t = tool, h = change; int o = 0, o2 = 0;
@@ -2139,6 +2155,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"round corner", roundCorner},
         {"many corners", manyCorners},
         {"arc corners", arcCorners},
+        {"tangent at a center", tangentAtCenter},
+        {"free line in an area", lineInArea},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},

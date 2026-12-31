@@ -7,6 +7,8 @@ The newest version is first. No version has had a test in a headset.
 - Correction: "Draft" stopped the app if an edge was parallel to the new face, for example on a letter. The feature now shows an error.
 - A constraint that is not possible in a large sketch shows its error earlier. In a sketch with 200 curves, the time went from 10 seconds to 1 second on a PC.
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
+- Correction: "Sweep" of a selected shape stopped the app if a line with a free end was inside the shape.
+- Correction: "Tangent" between the end of a spline and the center of a circle stopped the app. It now shows an error.
 - Correction: a dimension between a point and a line showed no text if the constraints made the line very short.
 - "Select shapes": a pad, a cut or a revolve can use only some closed shapes of a sketch. Thus one sketch can make parts with different heights. The tool is on the hand panel, for a selected sketch, during the pull, and for a finished feature.
 - A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
