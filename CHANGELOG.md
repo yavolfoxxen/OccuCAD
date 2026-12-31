@@ -15,6 +15,9 @@ The newest version is first. No version has had a test in a headset.
 - Correction: the hand panel shows "Same point" for two points and "Round corner" for two lines.
 - "Fit view" is now in the group "Data > View". It has the same direction as before.
 - Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
+- Select a face or an edge, and the hand panel shows the feature that made it. The panel can change its sizes, open its sketch, hide it or delete it.
+- The model shows a size or a variable while you type it. The thumbstick changes the value in steps. Cancel brings the old value back.
+- Look at a controller to see the function of each button. The help panel can hide these texts.
 
 ## 0.3.0 (2026-12-31)
 

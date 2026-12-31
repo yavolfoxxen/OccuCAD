@@ -364,6 +364,23 @@ func run() -> void:
 	push("low", ui.left)
 	await solid("undo of the pull")
 	check(absf(volume() - 27000.0 - PI * 200.0) < 15.0, "one undo for the full pull: %f" % volume())
+	# The number pad shows the value in the model before OK. Cancel brings the old value back.
+	aim3(Vector3(60, 0, 8))
+	pull()
+	check(ui.part.suggestions().has("edit_feature") and ui.part.selected_feature() == h.feature, "the face gives its feature: %d" % ui.part.selected_feature())
+	ui.action("edit_feature")
+	frames(2)
+	press_item(ui.table, "size:length")
+	ui.keypad.enter("16", true)
+	ui.frame(0.02)
+	ui.frame(0.2)
+	ui.frame(0.2)
+	await solid("preview")
+	check(absf(volume() - 27000.0 - PI * 400.0) < 25.0, "the solid shows the value before OK: %f" % volume())
+	push("high")
+	await solid("cancel of the number pad")
+	check(absf(volume() - 27000.0 - PI * 200.0) < 15.0 and not ui.keypad.visible, "cancel brings the old solid back: %f" % volume())
+	ui.table.visible = false
 	# A cylinder that cuts, and the same pad as a new solid.
 	var plain := volume()
 	ui.action("cylinder")

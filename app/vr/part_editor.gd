@@ -213,14 +213,27 @@ func action(t: String) -> void:
 			cancel()
 			return
 		"edit_sketch":
-			if _selected_sketch() != 0:
-				ui.exec({"cmd": "sketch.open", "sketch": _selected_sketch()})
+			var id := _selected_sketch() if _selected_sketch() != 0 else _feature_sketch()
+			if id != 0:
+				ui.exec({"cmd": "sketch.open", "sketch": id})
+			return
+		"edit_feature":
+			if selected_feature() != 0:
+				ui._shown = selected_feature()
+				ui._show_table("feature")
+			return
+		"hide_feature":
+			if selected_feature() != 0:
+				ui._on_table("hide:%d" % selected_feature())
+				ui.toast("The feature is hidden. To show it again, open the history.")
 			return
 		"delete":
 			if _selected_sketch() != 0:
 				ui.exec({"cmd": "feature.delete", "feature": _selected_sketch()})
+			elif selected_feature() != 0:
+				ui._on_table("kill:%d" % selected_feature())
 			else:
-				ui.toast("To delete a feature, open the history.", true)
+				ui.toast("Select a sketch or a face of the feature first.", true)
 			return
 	tool = t
 	step = 0
@@ -256,8 +269,12 @@ func can(t: String) -> bool:
 			return not bodies.is_empty()
 		"join", "subtract", "common":
 			return bodies.size() > 1
-		"edit_sketch", "delete":
-			return _selected_sketch() != 0
+		"edit_sketch":
+			return _selected_sketch() != 0 or _feature_sketch() != 0
+		"delete":
+			return _selected_sketch() != 0 or selected_feature() != 0
+		"edit_feature", "hide_feature":
+			return selected_feature() != 0
 	return true
 
 func suggestions() -> Array[String]:
@@ -273,9 +290,22 @@ func suggestions() -> Array[String]:
 			out.append_array(["new_sketch", "shell"])
 		"edge":
 			out.append_array(["fillet", "chamfer"])
+	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
+		out.append_array(["edit_feature", "edit_sketch", "hide_feature", "delete"])
 	if not measured().is_empty():
 		out.append("make_variable")
 	return out.filter(func(t: String) -> bool: return can(t))
+
+## The feature that made the selected face or edge, or 0.
+func selected_feature() -> int:
+	if tool != "select" or sel.size() != 1 or sel[0]["kind"] == "sketch":
+		return 0
+	facts()   # This also reads the feature.
+	return int(sel[0].get("feature", 0))
+
+func _feature_sketch() -> int:
+	var id := selected_feature()
+	return int(ui._feature(id).get("sketch", 0)) if id != 0 else 0
 
 func _selected_sketch() -> int:
 	return sel[0]["id"] if not sel.is_empty() and sel[0]["kind"] == "sketch" else 0

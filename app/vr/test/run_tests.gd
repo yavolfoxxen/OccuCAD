@@ -147,7 +147,7 @@ func open_sketch() -> void:
 	frames(2)
 
 func tests() -> Array[String]:
-	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "many", "view", "part", "tables", "voice", "robust"]
+	return ["wheel", "lines", "snap", "shapes", "constraints", "select", "keypad", "optional", "steady", "many", "feature", "view", "part", "tables", "voice", "robust"]
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -516,6 +516,81 @@ func t_many() -> void:
 	check(last("sketch.add")["kind"] == "slot" and absf(float(last("sketch.add")["radius"]) - 4.0) < 1e-6, "spoken slot: %s" % [last("sketch.add")])
 	ui._on_voice("command", "polygon ten", {"id": "polygon", "name": "", "expr": "10"})
 	check(ui._toast.contains("spoken size"), "a message for a tool without a spoken size: " + ui._toast)
+
+## Select a face to change its feature, the number pad with a preview, and the button labels.
+func t_feature() -> void:
+	open_sketch()
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-30, -20], [30, 20]]})
+	ui.action("finish_sketch")
+	side()
+	ui.action("pad")
+	push("click")
+	type("20")
+	ui.view.finish()
+	var pad: int = cad.doc["features"][-1]["id"]
+	aim3(Vector3(0, 0, 20))
+	pull()
+	var s: Array = ui.part.suggestions()
+	check(s.has("edit_feature") and s.has("edit_sketch") and s.has("hide_feature") and s.has("delete") and s.size() <= 7, "a face gives the commands of its feature: %s" % [s])
+	ui._toast_t = 0.0
+	frames()
+	check(not ui.hand_panel.find("edit_feature").is_empty() and str(ui.hand_panel.items[1]["text"]).begins_with("%s. " % cad.doc["features"][-1].get("name", "")), "the hand panel shows the name of the feature: %s" % ui.hand_panel.items[1]["text"])
+	await shot("face_feature")
+	ui.action("edit_feature")
+	check(ui.table.visible and ui._table_kind == "feature" and ui._shown == pad, "Edit sizes opens the table")
+	press_item(ui.table, "size:length")
+	check(ui.keypad.visible and not ui._live.is_empty(), "the number pad has a preview")
+	stick(Vector2(0, 1))
+	check(ui.keypad.text == "21", "the thumbstick changes the value: " + ui.keypad.text)
+	ui.frame(0.2)
+	ui.frame(0.2)
+	check(last("feature.edit").get("live", false) and last("feature.edit")["length"] == "21", "the model shows the value before OK: %s" % [last("feature.edit")])
+	push("high")
+	check(not ui.keypad.visible and cad.log_[-1]["cmd"] == "undo" and cad.doc["features"][-1]["length"] == "20", "cancel brings the old value back: %s" % [cad.log_[-1]])
+	press_item(ui.table, "size:length")
+	type("25")
+	check(cad.log_[-1]["cmd"] == "group.end" and cad.doc["features"][-1]["length"] == "25" and ui._live.is_empty(), "OK keeps the new value")
+	ui.table.visible = false
+	aim3(Vector3(0, 0, 20))
+	pull()
+	if ui.part.sel.is_empty():
+		pull()
+	ui.action("hide_feature")
+	check(last("feature.suppress").get("on", false) and last("feature.suppress")["feature"] == pad, "hide the feature of a face")
+	aim3(Vector3(0, 0, 20))
+	pull()
+	if ui.part.selected_feature() == 0:
+		pull()
+	ui.action("edit_sketch")
+	check(ui.active != 0, "open the sketch of the feature")
+	ui.action("finish_sketch")
+	ui.view.finish()
+	side()
+	aim3(Vector3(0, 0, 20))
+	pull()
+	if ui.part.selected_feature() == 0:
+		pull()
+	# The texts at the controllers.
+	var old: Transform3D = ui.head
+	ui.right.grip.origin = Vector3(0.18, 1.15, -0.3)
+	frames()
+	var labels: Array = ui.hand_labels._nodes
+	check(not labels[0].visible, "no button labels when the user does not look at the controller")
+	ui.head = Transform3D(Basis.looking_at(ui.right.grip.origin - old.origin), old.origin)
+	frames()
+	check(labels[0].visible and labels[0].text.contains("A: Pad") and labels[0].text.contains("B: go back"), "button labels of the first hand: " + labels[0].text)
+	await shot("hand_labels")
+	ui._swap()
+	check(ui.hand_labels.main_lines()[-2].begins_with("Y:") and "\n".join(ui.hand_labels.off_lines()).contains("A: undo"), "the labels are correct for the left hand")
+	ui._swap()
+	ui._on_help("labels")
+	frames()
+	check(not labels[0].visible, "the user can turn the labels off")
+	ui._on_help("labels")
+	ui.help.visible = false
+	ui.head = old
+	ui.action("delete")
+	check(last("feature.delete").get("feature") == pad, "delete the feature of a face")
 
 func t_view() -> void:
 	open_sketch()

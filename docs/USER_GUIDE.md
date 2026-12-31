@@ -31,6 +31,8 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 
 The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
 
+To see the function of each button at this time, look at a controller. The texts are at its side. To hide them, push the menu button, then "Hide the button labels".
+
 ## Your first part
 
 This procedure makes a plate with a hole.
@@ -126,6 +128,14 @@ Push "Magnifier" on the hand panel. A round field around the pointer shows the a
 The arrow is red if the size is not possible, or if the feature is a pocket. If you release it with a size that is not possible, the last correct size stays. One undo puts back the size before the pull.
 
 To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
+
+You can also change all other features from the model:
+
+1. Stop the tool with B.
+2. Select a face or an edge. The hand panel shows the name of the feature that made it.
+3. Push "Edit sizes", "Edit sketch", "Hide feature" or "Delete" on the hand panel.
+
+When you type a new size or the value of a variable, the model shows the result before you push OK. Move the thumbstick up or down to change the value in steps. If you cancel, the old value comes back.
 
 ## Size after a shape
 
