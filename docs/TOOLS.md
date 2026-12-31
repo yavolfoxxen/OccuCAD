@@ -117,8 +117,8 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Fillet | Makes edges round. | Select the edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
-| Chamfer | Cuts edges at an angle. | Select the edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
+| Fillet | Makes edges round. | Select the edges, or a face for all its edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
+| Chamfer | Cuts edges at an angle. | Select the edges, or a face for all its edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
 | Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Shell | "shell", "hollow" |
 | Draft | Tilts faces, for example so that a part comes out of a mold. A positive angle makes the solid narrower away from the face that keeps its size. | Select the faces to tilt. Push A. Select the flat face that keeps its size, or push A for the bottom. Type the angle. | Edges > Draft | "draft", "draft angle", "tilt faces" |
 | Thread | Cuts an ISO thread into a cylinder or a round hole. | Select the round face. Push A. Type the pitch. The app proposes the standard pitch. The history can set a length, start at the other end, or make a left-hand thread. | Edges > Thread | "thread", "screw thread", "make a thread" |
@@ -193,6 +193,8 @@ To stop a tool, push B or say "cancel".
 | Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
 | Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | "edit sizes" |
 | Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Or select a face of the feature and say "select solid". Point to the solid and pull the trigger. | "select solid" |
+| Smooth edges | Adds the edges that continue smoothly from the selected edges. | Select an edge in Fillet, Chamfer or "Change edges". Push "Smooth edges" on the hand panel. | "smooth edges", "tangent edges", "edge chain" |
+| All edges | Selects all sharp edges of the solid. | Start Fillet or Chamfer. Push "All edges" on the hand panel. Pull the trigger on an edge to remove it. | "all edges", "select all edges" |
 | Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft or a thread. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
 | Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | "hide feature" |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |

@@ -98,6 +98,7 @@ Before the first point, move the thumbstick left or right to change between simi
 - **Hole for a screw:** push "Screw size" on the number pad. "Clearance" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
+- **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "All edges" selects all edges of the solid.
 - **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
 - **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.

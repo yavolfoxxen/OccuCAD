@@ -486,7 +486,7 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "smooth_edges", "all_edges"]):
 				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body"]:
 					_last["part"] = id
 				part.action(id)
@@ -1705,6 +1705,8 @@ func frame(dt: float) -> void:
 	var free: bool = over == null and not _capture and not wheel.visible and not keypad.blocks() and not two and (main.valid or simulated)
 	if active != 0 and sketch.tool != "select":
 		_last["sketch"] = sketch.tool   # The thumbstick can also change the tool.
+	if over == hand_panel and main.low_down and active == 0 and not keypad.blocks() and part.want().ends_with("?"):
+		part.next()   # The user pushed a button of the panel, such as "All edges", and continues with A.
 	if free and _repeats():
 		action("again")   # The editors must not use the same push of the button.
 	elif scan.active:

@@ -1387,6 +1387,20 @@ static void screws() {   // Issue 13
     NEAR(edit({{"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"screw", "M4"}}), cut(4.5, 10), 1e-3); NEAR(edit({{"screw", ""}, {"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"head_diameter", "9"}, {"head_depth", "2"}}), cut(5, 8) + cut(9, 2), 1e-3);
     NEAR(edit({{"screw", "M5"}}), cut(5.5, 10), 1e-3);   // The screw replaces the sizes of the head too.
 }
+static void edgeGroups() {   // Issue 49
+    Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}})["feature"]; noErrors(s);
+    auto group = [&](json c) { c["cmd"] = "edge_group"; c["body"] = b; return ok(s, c)["edges"].get<std::vector<int>>(); };
+    CHECK(group({}).size() == 12); CHECK(group({{"face", faceAt(s, b, {0, 0, 1}, 10)}}).size() == 4); CHECK(group({{"edges", {1}}}).size() == 1);
+    // Round vertical edges: the edge of the top is one smooth chain of 8 edges. The ends of the fillet are not sharp.
+    std::vector<int> up; for (int i : group({})) if (std::fabs(ok(s, {{"cmd", "edge_info"}, {"body", b}, {"edge", i}})["middle"][2].get<double>() - 5) < 1e-6) up.push_back(i);
+    CHECK(up.size() == 4); ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", up}, {"radius", "5"}}); noErrors(s);
+    CHECK(group({}).size() == 16); auto top = group({{"face", faceAt(s, b, {0, 0, 1}, 10)}}); CHECK(top.size() == 8); CHECK(group({{"edges", {top[2]}}}) == top);
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 0}}}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"diameter", "6"}, {"through", true}}); noErrors(s);
+    top = group({{"face", faceAt(s, b, {0, 0, 1}, 10)}}); CHECK(top.size() == 9); CHECK(group({}).size() == 18);   // The hole is an edge of the face. The line in the hole is not sharp.
+    const double was = vol(s); ok(s, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", b}, {"edges", group({})}, {"radius", "1"}}); noErrors(s); CHECK(vol(s) < was - 100);
+    err(s, {{"cmd", "edge_group"}, {"body", b}, {"face", 99}}); err(s, {{"cmd", "edge_group"}, {"body", b}, {"edges", {999}}}); err(s, {{"cmd", "edge_group"}, {"body", 99}});
+}
 static void roundCentres() {   // Issue 44: the centres on a face
     Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}})["feature"], top = faceAt(s, b, {0, 0, 1}, 10);
     auto info = ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", top}}); CHECK(info["centers"].empty()); NEAR(info["origin"][2], 10, 1e-9); NEAR(info["xdir"][0], 1, 1e-9);
@@ -1485,6 +1499,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"round pattern", roundPattern},
         {"screws", screws},
         {"round centres", roundCentres},
+        {"edge groups", edgeGroups},
         {"speed", speed},
     };
     for (auto& [name, f] : t) { if (n > 1 && std::string(args[1]) != name) continue; std::printf("%s\n", name); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }

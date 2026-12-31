@@ -29,7 +29,7 @@ const HOW := {
 	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",
 	"pull": "Pull to the length. Pull the trigger to accept. Push the thumbstick in to type a value.",
 	"line": "Select the axis: a line of the sketch, or the red or green axis.",
-	"at": "Set the position.", "edge?": "Select the edges. Then push A.", "face?": "Select the faces. Then push A.",
+	"at": "Set the position.", "edge?": "Select edges, or a face for all its edges. Then push A.", "face?": "Select the faces. Then push A.",
 	"body": "Select the first solid.", "body2": "Select the second solid.",
 	"plane": "Select a plane or a flat face.", "axis": "Select the X, Y or Z axis.",
 	"hinge": "Select the line that the new plane turns about: an axis or a straight edge.",
@@ -287,6 +287,9 @@ func action(t: String) -> void:
 				ui._shown = selected_feature()
 				ui._show_table("feature")
 			return
+		"smooth_edges", "all_edges":
+			_more_edges(t)
+			return
 		"hide_feature":
 			if selected_feature() != 0:
 				ui._on_table("hide:%d" % selected_feature())
@@ -315,6 +318,8 @@ func action(t: String) -> void:
 		for s in _group():
 			if s["kind"] == first.left(-1) and (picks.is_empty() or picks[0]["body"] == s["body"]):
 				picks.append(s)
+			elif first == "edge?" and s["kind"] == "face" and (picks.is_empty() or picks[0]["body"] == s["body"]):
+				_add_edges(s["body"], {"face": s["n"]})
 		if not picks.is_empty():
 			next()
 	elif first == "plane":
@@ -332,7 +337,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty() or not bodies.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
-		"section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "mirror3d", "polar3d", "linear3d", "path3d":
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "mirror3d", "polar3d", "linear3d", "path3d":
 			return not bodies.is_empty()
 		"join", "subtract", "common":
 			return bodies.size() > 1
@@ -344,6 +349,8 @@ func can(t: String) -> bool:
 			return selected_feature() != 0
 		"edit_edges", "edit_faces":
 			return selected_feature() != 0 and EDITS.get(ui._feature(selected_feature()).get("type")) == t
+		"smooth_edges":
+			return _edges_of_list().size() > 0
 		"edit_body":
 			return ui._uses_solid(ui._feature(selected_feature()))
 	return true
@@ -352,6 +359,8 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if tool == "select" and sel.is_empty() and ui.section.on:
 		out.append("section")
+	if want() == "edge?":
+		out.append_array(["all_edges"] if picks.is_empty() else ["smooth_edges", "all_edges"])
 	if tool != "select" or sel.is_empty():
 		return out
 	match sel[-1]["kind"]:
@@ -825,10 +834,50 @@ func _click() -> void:
 		if changing() and hover["body"] != data["body"]:
 			ui.toast("Select elements of the same solid.", true)
 			return
-		_flip(picks, hover)
+		if want() == "edge?" and hover["kind"] == "face":
+			_add_edges(hover["body"], {"face": hover["n"]}, true)
+		else:
+			_flip(picks, hover)
 		ui.tick(0.4)
 	else:
 		_take(hover)
+
+func _edges_of_list() -> Array:
+	return (picks if want() == "edge?" else sel).filter(func(s: Dictionary) -> bool: return s["kind"] == "edge")
+
+## Adds a group of edges to the list: the edges of a face, the edges that continue smoothly, or all edges.
+## flip: if the list already has all of them, this removes them.
+func _add_edges(body: int, group: Dictionary, flip: bool = false) -> void:
+	var r: Dictionary = ui.exec({"cmd": "edge_group", "body": body}.merged(group))
+	if not r.get("ok", false):
+		return
+	var list := picks if want() == "edge?" else sel
+	if not list.is_empty() and (list[0]["kind"] != "edge" or list[0]["body"] != body):
+		list.clear()
+	var have := list.map(func(s: Dictionary) -> int: return s["n"])
+	var all: Array = r["edges"].map(func(n: Variant) -> int: return int(n))
+	if all.is_empty():
+		ui.toast("This face has no edges that the tool can use.", true)
+	elif flip and all.all(func(n: int) -> bool: return have.has(n)):
+		list.assign(list.filter(func(s: Dictionary) -> bool: return not all.has(s["n"])))
+	else:
+		for n: int in all:
+			if not have.has(n):
+				list.append({"kind": "edge", "body": body, "n": n, "p": Vector3.ZERO})
+
+func _more_edges(t: String) -> void:
+	var edges := _edges_of_list()
+	var body := int(data.get("body", 0))
+	if not edges.is_empty():
+		body = edges[-1]["body"]
+	elif body == 0 and bodies.size() == 1:
+		body = bodies.keys()[0]
+	if body == 0 or (t == "smooth_edges" and edges.is_empty()):
+		ui.toast("Select one edge first.", true)
+		return
+	_add_edges(body, {} if t == "all_edges" else {"edges": edges.map(func(s: Dictionary) -> int: return s["n"])})
+	ui.toast("%d edges selected." % _edges_of_list().size())
+	ui.tick(0.5)
 
 func _flip(list: Array[Dictionary], h: Dictionary) -> void:
 	for i in list.size():
@@ -987,8 +1036,6 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		var e: Variant = _find_outer_edge(o, d)
 		if e != null and not ui.section.hides(e["p"]):
 			return e
-	if w == "edge?":
-		return null
 	if w == "":
 		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5, true)
 		if s != null:

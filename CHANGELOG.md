@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Fillet and Chamfer accept a face and use all its edges. "Smooth edges" adds the edges that continue from the selected edge, and "All edges" selects all edges of the solid.
 - "Hole" operates directly on a flat face: point to the face and pull the trigger. The pointer finds the centre of the face and the centres of round edges.
 - "Hole" has a table of screw sizes from M2 to M10: clearance or thread, with the correct head. The history can change the screw. An older app cannot open a part with these holes.
 - Correction: "Thread" in a hole for M3 proposes the pitch of M3. Before, it proposed the pitch of M2.5.
