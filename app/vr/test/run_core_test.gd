@@ -570,6 +570,7 @@ func run() -> void:
 	ui.action("path3d")
 	ui.part.source = int(cube["feature"])
 	ui.view.fit(Vector3(0, 60, 0), 200.0, ui.head)
+	ui.view.finish()
 	frames(2)
 	aim3(Vector3(30, 100, 0))
 	check(ui.part.hover != null and ui.part.hover.get("id") == line_id, "the path is below the pointer: %s" % [ui.part.hover])
