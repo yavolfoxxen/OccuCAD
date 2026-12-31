@@ -32,6 +32,7 @@ To stop a tool, push B or say "cancel".
 | Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. | Circle > Centre arc or Curve > Centre arc | "centre arc" |
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
+| Text | Draws letters. A pad makes them solid, and a pocket engraves them. | Type the text and push OK. Set the start and the end of the text. Then type the height of the letters, or ignore the pad. | Curve > Text | "text", "letters", "engrave" |
 
 ### Constrain
 
@@ -52,6 +53,8 @@ To stop a tool, push B or say "cancel".
 | Horizontal distance | Sets the horizontal distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Horizontal distance | "horizontal distance" |
 | Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |
 | Select all | Selects all elements of the sketch. | Automatic | Constrain > More > Select all | "select all" |
+
+**Edit text** is only on the hand panel. It changes the words of a text. The height of the letters stays the same. Select a text first. You can also say "edit text" or "change text".
 
 **Connect ends** is only on the hand panel. It connects the open ends that are almost at the same position. Go to "Select", with no element selected. The hand panel shows this command when it finds such ends. You can also say "connect ends", "join ends" or "close the gaps".
 
