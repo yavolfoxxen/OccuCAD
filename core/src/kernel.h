@@ -3,6 +3,9 @@
 #pragma once
 #include "sketch.h"
 #include <Bnd_Box.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
+#include <gp_Trsf.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax3.hxx>
 #include <set>
@@ -46,8 +49,9 @@ TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connecte
 std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed);
 TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, double to);
 // Extrudes along +d or -d until the flat face "target" stops it. The plane of the face can be inclined.
-TopoDS_Shape extrudeTo(const TopoDS_Shape& face, const gp_Dir& d, const FaceInfo& target);
-TopoDS_Shape revolve(const TopoDS_Shape& face, const gp_Ax1& axis, double deg);
+// The solid between the sketch and a flat face. "gap" is the distance that stays before the face. "end" gets the signed distance along d.
+TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t, double gap = 0, double* end = nullptr);
+TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double degrees, double back = 0);   // "back" is a second angle in the opposite direction.
 TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path);
 TopoDS_Shape loft(const TopoDS_Shape& faceA, const TopoDS_Shape& faceB);
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'
@@ -63,6 +67,13 @@ TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double le
 // Tilts faces. The section at the neutral plane stays. "neutral" is the number of a flat face, or 0 for the bottom of the solid.
 // A positive angle makes the solid narrower away from the neutral plane.
 TopoDS_Shape draft(const TopoDS_Shape& s, const std::vector<int>& faces, int neutral, double degrees);
+// Removes faces and closes the solid with the adjacent faces, for example a hole, a round edge or a text.
+TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces);
+// Moves each face by "distance" out of the solid (or into it, if negative). The adjacent faces become longer or shorter.
+TopoDS_Shape moveFaces(const TopoDS_Shape& s, const std::vector<int>& faces, double distance);
+TopoDS_Shape roundFaces(const TopoDS_Shape& s, const std::vector<int>& faces, double radius);   // The new radius of cylinders, round holes and balls
+Vec3 faceOut(const TopoDS_Shape& s, int face);   // The direction out of the solid at the middle of a face
+TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const char* text);   // Gives the error "text" if the solid is not correct or cuts itself.
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);
 TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z);
 TopoDS_Shape makeCylinder(const gp_Ax3& p, double r, double h);
@@ -101,7 +112,10 @@ std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const
 // Direction out of the solid at the middle of an edge.
 Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.
-TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone);
+// A pocket for a nut: a hexagon with one corner in the direction "angle" (degrees). "slot" is the length of a slot in this direction, from the axis. If "outside" is true, the pocket is open at the end of the hole.
+struct NutPocket { double width = 0, depth = 0, angle = 0, slot = 0; bool outside = false; std::vector<double> start; };   // "start" is the distance from the sketch, for each hole.
+TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone, const NutPocket* nut = nullptr);
+double exitOf(const TopoDS_Shape& s, const gp_Pnt& p, const gp_Dir& d);   // The distance to the last point where the line leaves the solid, or -1
 std::vector<int> sharpEdges(const TopoDS_Shape& s, int face = 0);   // The edges where the solid has an angle. face: only the edges of this face
 std::vector<int> smoothChain(const TopoDS_Shape& s, const std::vector<int>& edges);   // Adds the sharp edges that continue in the same direction
 std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int face);   // The centres of the round edges of a flat face
@@ -119,4 +133,10 @@ bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection)
 bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, const std::vector<std::string>& colors = {});
 // The outline and the holes of a flat face as curves, in mm. You see the face from the outside.
 Sketch faceDrawing(const TopoDS_Shape& s, int face);
+// ---------------------------------------------------------------- Put a solid on a solid (place.cpp)
+struct PlaceItem { bool flat = false, center = false; gp_Pnt at; gp_Vec dir; };   // A flat face (its middle and normal), or an axis. "center": "at" is the center of a circle.
+struct PlacePair { PlaceItem own, to; bool flip = false; };
+struct Placed { gp_Trsf move; double rest = 0; };                    // "rest" is the distance that stays if the pairs do not agree exactly, in mm.
+PlaceItem placeItem(const TopoDS_Shape& s, const Item& i);
+Placed placeSolid(const std::vector<PlacePair>& pairs, double distance, double angle, double x, double y);
 }

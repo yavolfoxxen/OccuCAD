@@ -18,6 +18,7 @@ target_compile_definitions(planegcs PUBLIC EIGEN_MPL2_ONLY)
 find_package(OpenCASCADE REQUIRED CONFIG PATHS "${OCCT_DIR}/lib/cmake/opencascade" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_package(Threads REQUIRED)
 add_library(vrcad_core STATIC   # One file on each line. This prevents git conflicts.
+    core/src/direct.cpp
     core/src/expr.cpp
     core/src/sketch.cpp
     core/src/spline.cpp
@@ -26,6 +27,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/kernel.cpp
     core/src/output.cpp
     core/src/pick.cpp
+    core/src/place.cpp
     core/src/refs.cpp
     core/src/session.cpp
 )

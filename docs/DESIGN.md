@@ -89,10 +89,11 @@ The core keeps the data of each selected face and edge (`EdgeSig`): number, type
 
 If the core does not find an item, the feature shows an error. After each calculation, the core keeps the new data (`now`). Thus it compares each change only with the state immediately before it.
 
-A `transform` can turn a solid, and then no item has its old direction. So the core also keeps the movement of each solid in `now`. Before the search, it moves the old data by the difference between the old and the new movement. The search for the feature that made a face goes in the opposite direction: it moves the solid back.
+A `transform` or a `place` can turn a solid, and then no item has its old direction. So the core also keeps the movement of each solid in `now`. Before the search, it moves the old data by the difference between the old and the new movement. The search for the feature that made a face goes in the opposite direction: it moves the solid back.
 
 A sketch can also get a different plane (`sketch.set_plane`). Then the solid that a pad, a revolve or a helix makes from it moves. The core keeps the first plane (`home`), and records the difference as a movement of this solid. Thus the later features find their faces and edges with the same method. This does not operate for a feature that adds to a different solid. There, a later feature shows an error if its edge is gone.
 
+- **Solid on a solid (`place`):** each pair of faces or axes uses a part of the free movement: first the direction, then the position. The result is always the same for the same pairs, and no numeric solver is necessary. The core keeps the faces of the moved solid at their new position, because `now` has the movement after the feature.
 - **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane. If a `transform` moved the solid before the sketch, the sketch goes with the solid.
 - **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.
 - **Corner:** the core keeps two edges that end at the corner, and finds them again. Thus a corner needs no search of its own. If two edges have two common ends, the core uses the end that is nearest to the last position. The seam of a cylinder is not a corner, because the user does not see it.
@@ -120,6 +121,19 @@ The start is the end that is nearest to the source, not the first point that the
 The core does not have a table that tells which size moves which face. `faceHandle` changes each size of the feature a little, calculates only this feature again, and measures how far the face moves. Thus new feature types operate without more code.
 
 For the sketch of a pad or a revolve, the core does not calculate the solid. It finds the curve that makes the face, and solves the sketch again with each dimension changed. If more than one dimension moves the curve, the core uses the one that moves the smallest number of other curves.
+
+## Remove and move faces
+
+`core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code.
+
+OpenCASCADE can also move single faces (`BRepOffset_MakeOffset`). But in our tests it failed for each solid that has a round edge, and one time it gave an incorrect solid without an error. Thus the core tries these methods in this order:
+
+1. **Slide.** The adjacent faces are parallel to the movement, or they are round edges and move too. The faces then go through a space, and the core adds or cuts this space.
+2. **Ring.** A full cylinder between two flat faces gets a new radius.
+3. **Enclose.** The core makes the adjacent surfaces much larger. Together with the old face and the new surface, they enclose the space to add or to cut. If more than one space is possible, this method stops.
+4. **Offset of OpenCASCADE.** Only for a solid that has no smooth edges.
+
+The core examines each result. An error is better than an incorrect solid.
 
 ## Helix and thread
 
