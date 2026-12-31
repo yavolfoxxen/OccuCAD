@@ -6,6 +6,8 @@ The newest version is first. No version has had a test in a headset.
 
 - "Save" writes the file immediately if the part has a name. "Save as" asks for a name. The spoken words "save" and "save as" do the same.
 - "New part" and "Open" ask you to save the changes first.
+- Export asks first if a feature has an error, and it can show this feature. The table shows the size of the part and the number of separate solids.
+- Export can make one file for the selected solid, or one file for each solid. The file names contain the names of the solids.
 - Correction: "Make variable" in the scan mode uses a new name for each measurement. Before, the second diameter could change the first variable, and thus the part.
 - A new solid snaps to corners, to the middle of an edge, and to the centre of a face or of a round edge. The table shows its position X, Y and Z, and accepts variables.
 - "Move solid" moves and turns a full solid: select a point and its new position, or type the values. It is a step in the history. An older app cannot open a part with this step.

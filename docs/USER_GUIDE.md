@@ -300,7 +300,7 @@ The list shows a picture and the date of each part. The newest part is first. Se
 | Save | Saves the part as a `.vrcad` file. If the part has a name, the app asks nothing. You can also say "save". |
 | Save as | Asks for a name and saves the part with it. You can also say "save as". |
 | Import | Shows the files of other programs. Select a file to add it to the part. |
-| Export | Makes a file for a different program. The file contains all solids. |
+| Export | Makes a file for a different program. You can export all solids, one solid, or one file for each solid. |
 | New part | Removes the current part. Undo brings it back, with its name. |
 
 If the part has changes and you open a different part or start a new one, the app asks: "Save", "Do not save" or "Cancel".
@@ -322,6 +322,16 @@ If the name is in use by a different part, the app asks before it replaces the f
 | DXF | The lines of one sketch, for a laser cutter. Open or select the sketch first. |
 
 The list shows seven types. Move the thumbstick down to see the others. If a sketch is open, the list shows only DXF.
+
+If the part has more than one solid, the table has a button for the solids. Push it to change the type of export:
+
+- "All solids" puts all solids in one file.
+- "Selected solid" exports the solid of the selected face or edge. You see this only after you select a face or an edge.
+- "One file for each" makes one file for each solid. The name of each file contains the name of the solid.
+
+At the bottom, the table shows the full size of the part and the number of separate solids. More than one solid is usually an error for a 3D print. The app tells you, and you can continue.
+
+If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
 
 ### Import
 
