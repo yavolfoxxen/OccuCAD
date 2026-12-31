@@ -165,11 +165,14 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane) |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), `count`, `angle` |
 | `linear` | `source`, `axis`, `count`, `step` |
+| `path_pattern` | `source`, `path` (a sketch), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
 
 All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
+
+**Pattern along a path.** The source is the first copy, and `count` includes it. The path starts at the end that is nearest to the source. If the path is closed, it starts at the nearest point. `reversed` uses the other end or the other direction. Without `step`, the copies divide the full path. To remove `step`, send an empty text. If the path is too short for `count` and `step`, the feature shows an error. The copies turn with the path. With `keep_direction`, they do not turn.
 
 **The solid that changes.** For a feature with a sketch, `body` is optional. If you do not give it, the core selects the solid:
 
