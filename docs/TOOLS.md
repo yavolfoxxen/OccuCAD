@@ -91,6 +91,7 @@ To stop a tool, push B or say "cancel".
 | Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. | Add > Pad | "pad", "extrude" |
 | Revolve | Turns a closed sketch around an axis to make a solid. | Select a sketch. Select the axis: a line of the sketch, or the red or green axis. Type the angle. | Add > Revolve | "revolve" |
 | Sweep | Moves a closed sketch along a path to make a solid. | Select the shape. Then select the sketch of the path. | Add > Sweep | "sweep", "trace", "follow path", "sweep along path" |
+| Helix | Moves a closed sketch along a helix to make a solid, for example a spring. | Select a sketch. Select the axis. Type the pitch and the number of turns. The history can make it left-hand. | Add > Helix | "helix", "spring", "make a spring" |
 | Loft | Makes a solid between two closed sketches. | Select the first sketch. Then select the second sketch. | Add > Loft | "loft", "loft between sketches" |
 
 ### Cut material
@@ -119,6 +120,8 @@ To stop a tool, push B or say "cancel".
 | Fillet | Makes edges round. | Select the edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
 | Chamfer | Cuts edges at an angle. | Select the edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
 | Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Shell | "shell", "hollow" |
+| Draft | Tilts faces, for example so that a part comes out of a mold. A positive angle makes the solid narrower away from the face that keeps its size. | Select the faces to tilt. Push A. Select the flat face that keeps its size, or push A for the bottom. Type the angle. | Edges > Draft | "draft", "draft angle", "tilt faces" |
+| Thread | Cuts an ISO thread into a cylinder or a round hole. | Select the round face. Push A. Type the pitch. The app proposes the standard pitch. The history can set a length, start at the other end, or make a left-hand thread. | Edges > Thread | "thread", "screw thread", "make a thread" |
 
 ### Combine
 
@@ -189,7 +192,8 @@ To stop a tool, push B or say "cancel".
 | Pull arrow | Moves a flat or round face. It changes the size, the dimension or the variable that controls the face. It also changes a fillet or a chamfer. The solid changes while you pull. | Select a face. Pull the arrow, or push the thumbstick in to type the size. | |
 | Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
 | Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | |
-| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
+| Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Point to the solid and pull the trigger. | |
+| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft or a thread. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
 | Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
 | Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |

@@ -72,6 +72,9 @@ const LIST := {
 	"common": {"label": "Keep common", "icon": [["c", 2.8,4,2.2], ["c", 5.2,4,2.2], ["d", 4,4]]},
 	"mirror3d": {"label": "Mirror", "icon": [["l", 4,0.8, 4,7.2], ["l", 3,2, 0.8,6, 3,6, 3,2], ["l", 5,2, 7.2,6, 5,6, 5,2]]},
 	"polar3d": {"label": "Round pattern", "icon": [["c", 4,1.5,0.9], ["c", 6.3,5.4,0.9], ["c", 1.7,5.4,0.9], ["d", 4,4]]},
+	"draft": {"label": "Draft", "icon": [["l", 1,7, 2.4,1.4, 5.6,1.4, 7,7, 1,7], ["l", 1,7, 1,4.6], ["l", 1,2.8, 1,1.4]]},
+	"thread": {"label": "Thread", "icon": [["l", 2,1.4, 6,2.4], ["l", 2,3, 6,4], ["l", 2,4.6, 6,5.6], ["l", 2,6.2, 6,7.2], ["l", 2,0.8, 2,7.2], ["l", 6,0.8, 6,7.2]]},
+	"helix": {"label": "Helix", "icon": [["l", 1.4,1.4, 6.6,2.4, 1.4,3.6, 6.6,4.6, 1.4,5.8, 6.6,6.8]]},
 	"path3d": {"label": "Path pattern", "icon": [["l", 1.4,6.4, 2.4,4.2, 4,3.6, 5.6,3, 6.6,1.4], ["c", 1.4,6.4,0.9], ["c", 4,3.6,0.9], ["c", 6.6,1.4,0.9]]},
 	"linear3d": {"label": "Line pattern", "icon": [["c", 1.4,4,0.9], ["c", 4,4,0.9], ["c", 6.6,4,0.9]]},
 	# Panels and view
@@ -99,6 +102,7 @@ const LIST := {
 	"select_all": {"label": "Select all", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 2.4,2.4, 5.6,5.6], ["c", 4,4,1.6]]},
 	"edit_feature": {"label": "Edit sizes", "icon": [["l", 1,2, 7,2], ["l", 1,4, 4.4,4], ["l", 1,6, 3.4,6], ["l", 4.6,7, 5,5.6, 7,3.6, 7.8,4.4, 5.8,6.4, 4.6,7]]},
 	"edit_edges": {"label": "Change edges", "icon": [["l", 1,6.6, 1,2.6, 3,1, 7,1], ["l", 3,1, 3,3], ["l", 4.2,7, 4.6,5.6, 6.6,3.6, 7.4,4.4, 5.4,6.4, 4.2,7]]},
+	"edit_body": {"label": "Select solid", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
 	"edit_faces": {"label": "Change faces", "icon": [["l", 1,2.6, 3,1, 7,1, 5,2.6, 1,2.6], ["l", 1,2.6, 1,6.6, 3,6.6], ["l", 4.2,7, 4.6,5.6, 6.6,3.6, 7.4,4.4, 5.4,6.4, 4.2,7]]},
 	"hide_feature": {"label": "Hide feature", "icon": [["l", 0.7,4, 2.4,2.2, 5.6,2.2, 7.3,4, 5.6,5.8, 2.4,5.8, 0.7,4], ["l", 1.4,7, 6.6,1]]},
 	"again": {"label": "Repeat last tool", "icon": [["a", 4,4,2.8, -60,210], ["l", 5.4,3.6, 5.4,1.6, 7.4,1.6]]},
@@ -122,10 +126,10 @@ const WHEEL_SKETCH := [
 ]
 const WHEEL_PART := [
 	"new_sketch",
-	["Add", "pad", ["pad", "revolve", "sweep", "loft"]],
+	["Add", "pad", ["pad", "revolve", "sweep", "helix", "loft"]],
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
-	["Edges", "fillet", ["fillet", "chamfer", "shell"]],
+	["Edges", "fillet", ["fillet", "thread", "chamfer", "shell", "draft"]],
 	["Combine", "join", ["join", "subtract", "common"]],
 	["Copy", "polar3d", ["mirror3d", "polar3d", "path3d", "linear3d"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "angle_sketch", "points_sketch"]], "edit_sketch", "delete", "help"]],
@@ -158,6 +162,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
 	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "make larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
+	"make a thread": "thread", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
 	"passthrough": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.

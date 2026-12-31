@@ -22,6 +22,7 @@ enum Pos : int { Edge = 0, Start = 1, End = 2, Center = 3, Knot = 10 };
 constexpr int kAxisX = -1, kAxisY = -2;  // The start of kAxisX is the origin.
 
 struct Geometry {
+    // If you add a field that changes the curve, also add it to sameGeo() in session.cpp. The display keeps the data of curves that are the same.
     int id = 0;
     Geo type = Geo::Point;
     // Point: x y | Line: x1 y1 x2 y2 | Circle: cx cy r | Arc: cx cy r a0 a1 (radians, counterclockwise)

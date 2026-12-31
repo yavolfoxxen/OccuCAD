@@ -21,6 +21,7 @@
 #include <TopoDS.hxx>
 #include <cmath>
 #include <map>
+#include <memory>
 namespace vrcad {
 namespace {
 constexpr double kNear = 1e-4;
@@ -103,12 +104,18 @@ int find(const Body& b, const EdgeSig& e) {
     }
     return byNumber ? e.index : geo ? geo : place;
 }
+// The last body of this thread, for faces and for edges. Many calls for one body then read its faces and edges only one time.
+const Body& bodyOf(const TopoDS_Shape& s, bool face) {
+    thread_local std::unique_ptr<Body> kept[2]; thread_local TopoDS_Shape of[2];
+    if (!kept[face] || !of[face].IsEqual(s)) { kept[face].reset(); kept[face] = std::make_unique<Body>(s, face); of[face] = s; }
+    return *kept[face];
+}
 }
 EdgeSig edgeSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, false)[0]; }
 EdgeSig faceSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, true)[0]; }
 bool findItems(const TopoDS_Shape& s, std::vector<EdgeSig>& e, bool face) {
     try {
-        Body b(s, face); std::vector<EdgeSig> r;
+        const Body& b = bodyOf(s, face); std::vector<EdgeSig> r;
         for (auto& k : e) { int i = find(b, k); if (!i) return false; r.push_back(b.at(i)); }
         e = r; return true;
     } catch (const Standard_Failure&) { return false; }
@@ -117,7 +124,7 @@ int findEdge(const TopoDS_Shape& s, const EdgeSig& e) { std::vector<EdgeSig> v{e
 int findFace(const TopoDS_Shape& s, const EdgeSig& e) { std::vector<EdgeSig> v{e}; return findItems(s, v, true) ? v[0].index : 0; }
 std::vector<EdgeSig> itemSigs(const TopoDS_Shape& s, const std::vector<int>& items, bool face) {
     try {
-        Body b(s, face); std::vector<EdgeSig> r;
+        const Body& b = bodyOf(s, face); std::vector<EdgeSig> r;
         for (int i : items) { if (i < 1 || i > b.count() || b.skip(i)) throw KernelError{face ? "The face does not exist" : "The edge does not exist"}; r.push_back(b.at(i)); }
         return r;
     } catch (const Standard_Failure&) { throw KernelError{"The app cannot use this item"}; }
@@ -166,6 +173,19 @@ bool findCorner(const TopoDS_Shape& s, Corner& c) {
 Geometry projectCorner(const Corner& c, const gp_Ax3& ax) {
     gp_Vec v(ax.Location(), gp_Pnt(c.p.x, c.p.y, c.p.z)); Geometry g; g.type = Geo::Point; g.corner = c;
     g.v[0] = v.Dot(gp_Vec(ax.XDirection())); g.v[1] = v.Dot(gp_Vec(ax.YDirection())); g.v[2] = g.v[0]; g.v[3] = g.v[1]; return g;
+}
+// The same test as hadItem for many items of one kind. It reads the two bodies only one time.
+std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const std::vector<int>& items, bool face) {
+    std::vector<bool> r(items.size(), false);
+    try {
+        Body a(old, face); const Body& b = bodyOf(s, face);
+        for (size_t q = 0; q < items.size(); ++q) try {
+            int n = items[q]; if (n < 1 || n > b.count()) continue;
+            if ((face ? a.faces : a.edges).Contains((face ? b.faces : b.edges)(n))) { r[q] = true; continue; }
+            const EdgeSig& e = b.at(n); for (int k = 1; k <= a.count() && !r[q]; ++k) r[q] = !a.skip(k) && sameGeometry(a.at(k), e);
+        } catch (const Standard_Failure&) {}
+    } catch (const Standard_Failure&) {}
+    return r;
 }
 Vec3 edgeOut(const TopoDS_Shape& s, int edge) {
     try {

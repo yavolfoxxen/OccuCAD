@@ -27,6 +27,12 @@ func exec(c: Dictionary) -> Dictionary:
 		return {"ok": true, "length": 60.0, "area": 2400.0, "radius": 0.0, "feature": made}
 	if k == "face.handle":
 		return {"ok": false, "error": "No size controls this face"}
+	if k == "face_features":
+		var by := 0
+		for f: Dictionary in doc["features"]:
+			if f["type"] == "pad":
+				by = f["id"]
+		return {"ok": true, "features": [by, by, by, by, by, by]}
 	if k == "feature.handle":
 		for f: Dictionary in doc["features"]:
 			if f["id"] == c["feature"] and f["type"] == "pad" and f.has("length"):
@@ -346,6 +352,15 @@ func pick_edge(b: int, p: Vector3, r: float) -> int:
 		if Geometry3D.get_closest_point_to_segment(p, l[0], l[1]).distance_to(p) < r:
 			return e
 	return 0
+
+func pick_ray(b: int, from: Vector3, dir: Vector3) -> Dictionary:
+	var m := body_mesh(b)
+	var h := m.generate_triangle_mesh().intersect_ray(from, dir)
+	if h.is_empty():
+		return {}
+	var f := m.get_faces()
+	var i: int = h["face_index"] * 3
+	return {"position": h["position"], "normal": (f[i + 2] - f[i]).cross(f[i + 1] - f[i]).normalized(), "triangle": h["face_index"], "face": pick_face(b, h["face_index"])}
 
 func pick_edge_ray(b: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary:
 	var out := {"edge": 0, "point": Vector3.ZERO, "angle": angle}
