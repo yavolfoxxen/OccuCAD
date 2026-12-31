@@ -173,6 +173,55 @@ static gp_Ax3 sketchPlane(const Document& d, const Feature& f, const std::map<st
     if (f.p.contains("offset")) a.Translate(gp_Vec(a.Direction()) * value(f.p, "offset", vars));
     return a;
 }
+// Screw-size holes (#13). All dimensions are millimetres.
+// Clearance holes, fine / medium / coarse: ISO 273, as tabulated at
+// https://rapidmanufacturing.com.au/tools/metric-tap-drill-chart
+// Tap drill for ISO metric coarse threads (about 75-80% thread): major diameter minus pitch, same page.
+// Counterbore diameter: DIN 974-1:2008-02, Tabelle 1, Reihe 1, which applies to ISO 4762 socket head cap screws.
+// Counterbore depth: DIN 974-1 recommends the maximum head height plus the allowance of Tabelle 2.
+// ISO 4762 maximum head height equals the nominal diameter (RoyMech, https://www.roymech.co.uk/Useful_Tables/Screws/cap_screws.htm).
+// Allowance: 0.4 mm for 1.4 < d <= 6, and 0.6 mm for 6 < d <= 20.
+// Countersink: ISO 15065:2005, Table 1, for countersunk heads in accordance with ISO 7721, which includes ISO 10642.
+// Dc max is the countersink diameter, and t is the approximate depth. The clearance hole of that table is ISO 273 medium.
+struct ScrewSize {
+    const char* name;
+    double fine, medium, coarse, tap;
+    double cbore, cboreDepth;
+    double csink, csinkDepth;
+};
+const ScrewSize kScrews[] = {
+    {"M2",   2.2, 2.4, 2.6, 1.6,  4.4, 2.4,  4.5, 1.05},
+    {"M2.5", 2.7, 2.9, 3.1, 2.05, 5.5, 2.9,  5.6, 1.35},
+    {"M3",   3.2, 3.4, 3.6, 2.5,  6.5, 3.4,  6.5, 1.55},
+    {"M4",   4.3, 4.5, 4.8, 3.3,  8.0, 4.4,  9.6, 2.55},
+    {"M5",   5.3, 5.5, 5.8, 4.2, 10.0, 5.4, 10.65, 2.58},
+    {"M6",   6.4, 6.6, 7.0, 5.0, 11.0, 6.4, 12.85, 3.13},
+    {"M8",   8.4, 9.0, 10.0, 6.8, 15.0, 8.6, 17.55, 4.28},
+    {"M10", 10.5, 11.0, 12.0, 8.5, 18.0, 10.6, 20.3, 4.65},
+};
+const ScrewSize* findScrew(const std::string& name) {
+    std::string n = name;
+    for (char& c : n) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+    if (!n.empty() && n[0] != 'M') n = "M" + n;
+    for (auto& s : kScrews) if (n == s.name) return &s;
+    return nullptr;
+}
+std::string screwDiameter(const ScrewSize& s, const json& p) {
+    std::string fit = text(p, "fit", "clearance");
+    char b[40];
+    double d = 0;
+    if (fit == "thread" || fit == "tap") d = s.tap;
+    else if (fit == "clearance" || fit == "normal" || fit == "medium") {
+        std::string c = text(p, "clearance", "normal");
+        if (c == "fine") d = s.fine;
+        else if (c == "coarse") d = s.coarse;
+        else if (c == "normal" || c == "medium") d = s.medium;
+        else bad("Unknown clearance: " + c);
+    } else bad("Unknown fit: " + fit);
+    std::snprintf(b, sizeof b, "%.10g", d);
+    return b;
+}
+
 void Evaluator::apply(const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved) {
     const json& p = f.p;
     auto plane = [&](const char* k) -> const gp_Ax3& { auto it = planes.find(num(p, k)); if (it == planes.end()) bad("The sketch does not exist"); return it->second; };
@@ -254,7 +303,18 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
         const Sketch& k = sk("sketch"); std::vector<V2> at;
         for (auto& g : k.geos) if (g.type == Geo::Point || (g.type == Geo::Circle && !g.construction)) at.push_back(g.at(Center));
         double L = flag(p, "through") ? 2 * diagonal(s.bodies.at(body)) + 1 : value(p, "length", vars);
-        t = holes(at, plane("sketch"), value(p, "diameter", vars), L, p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, p.contains("head_depth") ? value(p, "head_depth", vars) : 0, flag(p, "countersink"));
+        double dia = 0, hd = p.contains("head_diameter") ? value(p, "head_diameter", vars) : 0, hh = p.contains("head_depth") ? value(p, "head_depth", vars) : 0;
+        bool cone = flag(p, "countersink");
+        if (p.contains("screw")) {   // The diameters come from the screw table, so a later change of the size changes the hole.
+            const ScrewSize* sc = findScrew(text(p, "screw")); if (!sc) bad("Unknown screw size: " + text(p, "screw"));
+            dia = std::stod(screwDiameter(*sc, p));
+            std::string head = text(p, "head");
+            if (head == "counterbore") { hd = sc->cbore; hh = sc->cboreDepth; cone = false; }
+            else if (head == "countersink") { hd = sc->csink; hh = sc->csinkDepth; cone = true; }
+            else if (!head.empty() && head != "none" && head != "plain") bad("Unknown head: " + head);
+            else if (head == "none" || head == "plain") { hd = 0; hh = 0; }
+        } else dia = value(p, "diameter", vars);
+        t = holes(at, plane("sketch"), dia, L, hd, hh, cone);
     } else if (f.type == "revolve" || f.type == "groove") {
         const gp_Ax3& a = plane("sketch"); const Sketch& k = sk("sketch"); int ax = p.contains("axis") && p["axis"].is_object() ? num(p["axis"], "geo") : num(p, "axis", kAxisY);
         V2 q{0, 0}, r{1, 0}; if (ax == kAxisY) r = {0, 1};
@@ -411,6 +471,7 @@ const SolveResult& Session::solved(const Feature& f, const std::map<std::string,
     if (q.sketch != f.sketch) { Sketch t = *f.sketch; q = {f.sketch, t.solve(vars)}; }
     return q.r;
 }
+
 json Session::exec(const json& c) {
     absorb();
     std::optional<Document> before; const int active = active_;
@@ -429,7 +490,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "screw_sizes", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -488,6 +549,12 @@ json Session::dispatch(const json& c) {
         TopoDS_Compound all; BRep_Builder bb; bb.MakeCompound(all); for (auto& x : v) bb.Add(all, x.second);
         if (!writeStl(all, text(c, "path"), 0.02)) bad("The app cannot write the file");
         return json::object();
+    }
+
+    if (cmd == "screw_sizes") {   // The screw sizes that a hole can use (#13).
+        json a = json::array();
+        for (auto& s : kScrews) a.push_back({{"size", s.name}, {"fine", s.fine}, {"normal", s.medium}, {"coarse", s.coarse}, {"tap", s.tap}, {"counterbore", s.cbore}, {"counterbore_depth", s.cboreDepth}, {"countersink", s.csink}, {"countersink_depth", s.csinkDepth}});
+        return {{"sizes", a}};
     }
     if (cmd == "measure") {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
@@ -705,7 +772,7 @@ void Session::checkFeature(const Feature& f) {
     auto want = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) if (!f.p.contains(k)) bad(std::string("The value is missing: ") + k); };
     if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig")) want({"length"}); if (f.type == "pad" && flag(f.p, "through")) bad("A pad must have a length"); }
     if (f.type == "revolve" || f.type == "groove") want({"sketch"});
-    if (f.type == "hole") { want({"sketch", "diameter"}); if (!flag(f.p, "through")) want({"length"}); }
+    if (f.type == "hole") { want({"sketch"}); if (!f.p.contains("screw")) want({"diameter"}); else { if (!findScrew(text(f.p, "screw"))) bad("Unknown screw size: " + text(f.p, "screw")); screwDiameter(*findScrew(text(f.p, "screw")), f.p); std::string head = text(f.p, "head"); if (!head.empty() && head != "counterbore" && head != "countersink" && head != "none" && head != "plain") bad("Unknown head: " + head); } if (!flag(f.p, "through")) want({"length"}); }
     if (f.type == "shell" && !f.p.contains("faces") && !f.p.contains("face_sigs")) bad("Select one face or more");
     if (f.type == "sweep") want({"sketch", "path"});
     if (f.type == "loft") want({"sketch", "sketch2"});
