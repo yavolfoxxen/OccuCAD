@@ -131,6 +131,20 @@ EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
+// Gears (gear.cpp). Sizes in mm and degrees. backlash: how much thinner each tooth is. rim: the width of the ring outside an internal gear, or 0 for the default.
+struct GearShape { double module = 1; int teeth = 20; double pressure = 20, height = 5, backlash = 0, bore = 0, rim = 0, angle = 0; bool internal = false; };
+struct GearSize { double pitch = 0, tip = 0, root = 0; };             // Diameters
+GearSize gearSize(const GearShape& g);
+TopoDS_Shape makeGear(const gp_Ax3& ax, const GearShape& g);          // The middle of a tooth is on the X axis, or on "angle".
+// Sketch planes (planes.cpp)
+gp_Ax3 roundFrame(const TopoDS_Shape& s, int face, const Vec3* at);   // Of a cylinder or a cone: a point of the axis, the axis, and the direction for the angle 0. The height is that of "at", or the middle.
+double angleOn(const gp_Ax3& frame, Vec3 at);                         // The angle of a point around this axis, in degrees
+gp_Ax3 tangentPlane(const TopoDS_Shape& s, int face, const gp_Ax3& frame, double angle, bool upright);   // The normal points out of the material. upright: Y goes along the axis. If not, X does.
+struct CurveEnd { gp_Pnt at; gp_Vec in, chord; };                     // One end of an edge: the point, the direction into the edge, and the vector to the other end (0 if the edge is closed)
+CurveEnd curveEnd(const TopoDS_Shape& edge, bool last);
+TopoDS_Shape sketchCurve(const Sketch& s, int id, const gp_Ax3& plane);   // One curve of a sketch as an edge
+TopoDS_Shape subFace(const TopoDS_Shape& s, int i);
+TopoDS_Shape subEdge(const TopoDS_Shape& s, int i);
 bool axisOf(const TopoDS_Shape& s, const Item& i, gp_Ax1& axis);   // The line of a straight edge, or the axis of a round edge or a round face. False: the item has no axis.
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };

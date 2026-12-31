@@ -1029,13 +1029,15 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if _shown != int(state["features"][-1]["id"]) or int(state.get("marker", 0)) != 0:
 				var here := int(state.get("marker", 0)) == _shown
 				rows.append([{"text": "Later features", "w": 0.5}, {"id": "mark_end" if here else "mark_here", "text": "Hidden" if here else "Hide", "w": 0.5}])
-			if f.get("type") in ["mirror", "polar", "linear", "path_pattern"]:
+			if f.get("type") in ["mirror", "polar", "linear", "path_pattern", "point_pattern"]:
 				var from: Array = f.get("sources", [f["source"]] if int(f.get("source", 0)) != 0 else [])
 				rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(_feature(int(i)).get("name", "")))), "w": 0.5}])
 				var new_: bool = f.get("op", "add") == "new"
 				rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
 			if f.get("type") == "split":
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
+			if f.get("type") == "point_pattern":
+				rows.append([{"text": "The first shape is at", "w": 0.5}, {"id": "base_point", "text": "Select a different point", "w": 0.5}])
 			if f.get("type") == "scale":
 				if f.has("factor"):
 					rows.append([{"text": "In percent", "w": 0.5}, {"id": "percent", "text": "%s %%" % U.num(_factor(f) * 100.0), "w": 0.5}])
@@ -1057,8 +1059,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if PartEditor.EDITS.has(f.get("type")):
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
 			if PartEditor.can_copy(f):
-				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
-					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
+				foot.append_array([{"text": "Copy:", "w": 0.12, "align": 1}, {"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round", "w": 0.15, "align": 1},
+					{"id": "copy:linear3d", "text": "Line", "w": 0.13, "align": 1}, {"id": "copy:path3d", "text": "Path", "w": 0.13, "align": 1}, {"id": "copy:points3d", "text": "Points", "w": 0.15, "align": 1}])
 		"solids":
 			title = "Solids"
 			var chosen: Array[int] = part.selected_solids()
@@ -2027,6 +2029,9 @@ func _on_table(id: String) -> void:
 		"shapes":
 			table.visible = false
 			part.change_areas(_shown)
+		"base_point":
+			table.visible = false
+			part.change_base(_shown)
 		"elements":
 			table.visible = false
 			part.change_elements(_shown)

@@ -19,6 +19,7 @@ find_package(OpenCASCADE REQUIRED CONFIG PATHS "${OCCT_DIR}/lib/cmake/opencascad
 find_package(Threads REQUIRED)
 add_library(vrcad_core STATIC   # One file on each line. This prevents git conflicts.
     core/src/direct.cpp
+    core/src/gear.cpp
     core/src/expr.cpp
     core/src/sketch.cpp
     core/src/spline.cpp
@@ -29,6 +30,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/output.cpp
     core/src/pick.cpp
     core/src/place.cpp
+    core/src/planes.cpp
     core/src/split.cpp
     core/src/scale.cpp
     core/src/refs.cpp

@@ -530,6 +530,13 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax, std::vector<AreaRef>&
         ShapeUpgrade_UnifySameDomain u(r, true, false, false); u.Build(); return BRepCheck_Analyzer(u.Shape()).IsValid() ? u.Shape() : r;   // The parts of one line become one line again.
     });
 }
+TopoDS_Shape sketchCurve(const Sketch& s, int id, const gp_Ax3& ax) {
+    return guard("The line", [&]() -> TopoDS_Shape {
+        const Geometry* g = s.geo(id); if (!g || g->type == Geo::Point || !g->text.empty()) fail("Select a line or a curve of the sketch");
+        Sketch one; one.geos = {*g}; one.geos[0].construction = false; std::vector<std::pair<int, TopoDS_Shape>> c; connect(one, ax, &c); if (c.empty()) fail("Select a line or a curve of the sketch");
+        return c[0].second;
+    });
+}
 TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& ax) {
     return guard("The path", [&]() -> TopoDS_Shape {
         auto w = connect(s, ax);
@@ -1415,6 +1422,9 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
     if (i < 1 || i > m.Extent()) fail("The face does not exist");
     return infoOf(TopoDS::Face(m(i)));
 }
+static TopoDS_Shape subShape(const TopoDS_Shape& s, TopAbs_ShapeEnum kind, int i, const char* text) { TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, kind, m); if (i < 1 || i > m.Extent()) fail(text); return m(i); }
+TopoDS_Shape subFace(const TopoDS_Shape& s, int i) { return subShape(s, TopAbs_FACE, i, "The face does not exist"); }
+TopoDS_Shape subEdge(const TopoDS_Shape& s, int i) { return subShape(s, TopAbs_EDGE, i, "The edge does not exist"); }
 // The normal of a face at the middle of one of its edges
 static gp_Vec normalAt(const TopoDS_Edge& e, const TopoDS_Face& f) {
     double a, b; Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(e, f, a, b); if (c.IsNull()) return {};

@@ -284,10 +284,14 @@ func open_text() -> String:
 
 ## Positions of the holes: each point and each centre of a circle.
 func hole_points() -> PackedVector2Array:
-	var out := PackedVector2Array()
+	return PackedVector2Array(hole_places().values())
+
+## The same positions. The key is the id of the point or the circle.
+func hole_places() -> Dictionary:
+	var out := {}
 	for p in points:
 		if types[p["geo"]] == "point" or (types[p["geo"]] == "circle" and not guides.has(p["geo"])):
-			out.append(p["p"])
+			out[int(p["geo"])] = p["p"]
 	return out
 
 ## True if the point is inside a closed profile.
