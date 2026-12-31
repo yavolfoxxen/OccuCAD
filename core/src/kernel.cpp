@@ -36,6 +36,8 @@
 #include <Bnd_Box.hxx>
 #include <Geom_Plane.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
+#include <Geom_TrimmedCurve.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <TColStd_HArray1OfReal.hxx>
@@ -290,6 +292,49 @@ TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& ax) {
         if (w->Length() != 1) fail("The path must be one connected line");
         return w->Value(1);
     });
+}
+std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed) {
+    if (step < 0) fail("The step must not be negative");
+    std::vector<gp_Trsf> out;
+    guard("The path", [&]() -> TopoDS_Shape {
+        struct Part { BRepAdaptor_Curve c; double from, length; bool back; };
+        std::vector<Part> parts; double L = 0; const TopoDS_Wire w = TopoDS::Wire(path);
+        for (BRepTools_WireExplorer e(w); e.More(); e.Next()) { BRepAdaptor_Curve c(e.Current()); double l = GCPnts_AbscissaPoint::Length(c, 1e-7); parts.push_back({c, L, l, e.Current().Orientation() == TopAbs_REVERSED}); L += l; }
+        int edges = 0; for (TopExp_Explorer e(w, TopAbs_EDGE); e.More(); e.Next()) ++edges;
+        if (parts.empty() || (int)parts.size() != edges || L < 1e-6) fail("The path must be one connected line");
+        // The point and the direction at a distance from the start. At a corner, it is the direction after the corner.
+        auto at = [&](double s) {
+            size_t i = 0; while (i + 1 < parts.size() && s > parts[i + 1].from - 1e-6) ++i;
+            auto& p = parts[i]; double d = std::clamp(s - p.from, 0.0, p.length), a = p.c.FirstParameter(), b = p.c.LastParameter();
+            double t = d < 1e-9 ? (p.back ? b : a) : d > p.length - 1e-9 ? (p.back ? a : b) : GCPnts_AbscissaPoint(1e-7, p.c, p.back ? -d : d, p.back ? b : a).Parameter();
+            gp_Pnt q; gp_Vec v; p.c.D1(t, q, v); if (p.back) v.Reverse();
+            if (v.Magnitude() < 1e-9) fail("The path has no direction at one point");
+            return std::pair{q, v};
+        };
+        Bnd_Box box; BRepBndLib::Add(from, box); double x0, y0, z0, x1, y1, z1; box.Get(x0, y0, z0, x1, y1, z1); const gp_Pnt m((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        const bool closed = at(0).first.Distance(at(L).first) < 1e-4;
+        double start = 0; bool back = reversed;
+        if (closed) {
+            double low = 1e300;
+            for (auto& p : parts) {
+                Handle(Geom_Curve) c = new Geom_TrimmedCurve(Handle(Geom_Curve)::DownCast(BRep_Tool::Curve(p.c.Edge(), x0, x1)), p.c.FirstParameter(), p.c.LastParameter());
+                auto take = [&](double t, double d) { if (d < low - 1e-9) { low = d; double l = GCPnts_AbscissaPoint::Length(p.c, p.c.FirstParameter(), t, 1e-7); start = p.from + (p.back ? p.length - l : l); } };
+                for (double t : {p.c.FirstParameter(), p.c.LastParameter()}) take(t, p.c.Value(t).Distance(m));
+                GeomAPI_ProjectPointOnCurve q(m, c); if (q.NbPoints()) take(q.LowerDistanceParameter(), q.LowerDistance());
+            }
+        } else { if (at(L).first.Distance(m) < at(0).first.Distance(m) - 1e-9) back = !back; start = back ? L : 0; }
+        if (step == 0) step = closed ? L / n : L / (n - 1);
+        else if (step * (closed ? n : n - 1) > L + 1e-6) fail("The path is too short for this count and step");
+        auto frame = [&](int i) {
+            double s = start + (back ? -step : step) * i;
+            if (closed) { s = std::fmod(s, L); if (s < 0) s += L; if (s > L - 1e-6) s = 0; }
+            auto [p, v] = at(std::clamp(s, 0.0, L)); return gp_Ax3(p, normal, gp_Dir(v));
+        };
+        const gp_Ax3 a = frame(0);
+        for (int i = 1; i < n; ++i) { const gp_Ax3 b = frame(i); gp_Trsf t; if (turn) t.SetDisplacement(a, b); else t.SetTranslation(a.Location(), b.Location()); out.push_back(t); }
+        return path;
+    });
+    return out;
 }
 TopoDS_Shape extrude(const TopoDS_Shape& f, const gp_Dir& d, double a, double b) {
     if (std::fabs(b - a) < 1e-6) fail("The length must not be zero");

@@ -2,6 +2,14 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
+- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
+- Core: a corner of the solid can be a point in a sketch. The point follows the solid.
+- Core: a sketch plane can have an angle, or go through three points.
+- Core: pattern along a path. The interface does not have it yet.
+
 ## 0.4.0 (2026-12-31)
 
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".

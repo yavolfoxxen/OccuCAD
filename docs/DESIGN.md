@@ -67,6 +67,7 @@ If the core does not find an item, the feature shows an error. After each calcul
 
 - **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane.
 - **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.
+- **Corner:** the core keeps two edges that end at the corner, and finds them again. Thus a corner needs no search of its own. If two edges have two common ends, the core uses the end that is nearest to the last position. The seam of a cylinder is not a corner, because the user does not see it.
 - **Fillet, chamfer, shell, projected edges, and a pad up to a face** use the search.
 - A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
 
@@ -75,6 +76,12 @@ If the core does not find an item, the feature shows an error. After each calcul
 Each snap hit gives a possible constraint. The core adds it, runs the solver, and removes it if it is not necessary or if it causes a conflict.
 
 A tangent line that ends on a curve uses the angle at the common point. The usual tangent constraint is not stable there, because its derivative is zero. FreeCAD uses the same method.
+
+## Pattern along a path
+
+A path is flat, because it is one sketch. Thus the direction of the path and the normal of the sketch give a full position for each copy, and the copies do not twist. Each copy keeps its position relative to the path, so the source does not have to be on the path. At a corner, the copy uses the direction after the corner.
+
+The start is the end that is nearest to the source, not the first point that the user drew. The user does not have to know the direction of the path.
 
 ## Closed shapes of a sketch
 
