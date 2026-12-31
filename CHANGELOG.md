@@ -5,6 +5,9 @@ The newest version is first. No version has had a test in a headset.
 ## 0.6.0 (2026-12-31)
 
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
+- New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
+- New in the core: `part_info` gives the full size of the part and the number of separate solids (#189).
+- A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
 - "Set as front" turns a scan, so that a surface is parallel to a main plane. "Set as zero" puts a hole, a pin or the selection at X = 0 and Y = 0.
 - "Fit to scan" in a sketch finds a line, a circle or an arc in the points of the scan, and proposes a round size.
 - The wheel for scans: the tools that move a scan are now in the group "Scan". "Compare with part" and "Color range" are in the group "Measure".
