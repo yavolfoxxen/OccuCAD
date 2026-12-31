@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRep_Tool.hxx>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <BRep_Builder.hxx>
 #include <OSD_ThreadPool.hxx>
 #include <TopoDS_Compound.hxx>
@@ -429,7 +437,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = dragging_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between", "feature.handle"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "face_snap", "measure", "measure_between", "feature.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -488,6 +496,85 @@ json Session::dispatch(const json& c) {
         TopoDS_Compound all; BRep_Builder bb; bb.MakeCompound(all); for (auto& x : v) bb.Add(all, x.second);
         if (!writeStl(all, text(c, "path"), 0.02)) bad("The app cannot write the file");
         return json::object();
+    }
+
+    if (cmd == "face_snap" || cmd == "hole_on_face") {   // Hole directly on a flat face (#44).
+        auto r = result();
+        int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+        auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
+        int fi = num(c, "face");
+        FaceInfo info = faceInfo(it->second.shape, fi);
+        if (!info.planar) bad("Select a flat face");
+        gp_Ax3 ax(gp_Pnt(info.origin.x, info.origin.y, info.origin.z), gp_Dir(info.normal.x, info.normal.y, info.normal.z), gp_Dir(info.xdir.x, info.xdir.y, info.xdir.z));
+        auto to3 = [&](double u, double v) { gp_Pnt q = ax.Location().Translated(gp_Vec(ax.XDirection()) * u + gp_Vec(ax.YDirection()) * v); return Vec3{q.X(), q.Y(), q.Z()}; };
+        auto toUv = [&](Vec3 p) { gp_Vec w(ax.Location(), gp_Pnt(p.x, p.y, p.z)); return V2{w.Dot(gp_Vec(ax.XDirection())), w.Dot(gp_Vec(ax.YDirection()))}; };
+        Vec3 centre{info.origin.x, info.origin.y, info.origin.z};
+        std::vector<Vec3> rounds;
+        {
+            TopTools_IndexedMapOfShape faces; TopExp::MapShapes(it->second.shape, TopAbs_FACE, faces);
+            if (fi >= 1 && fi <= faces.Extent()) {
+                TopoDS_Face face = TopoDS::Face(faces(fi));
+                for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+                    TopoDS_Edge edge = TopoDS::Edge(e.Current());
+                    if (BRep_Tool::Degenerated(edge)) continue;
+                    BRepAdaptor_Curve curve(edge);
+                    if (curve.GetType() != GeomAbs_Circle) continue;
+                    gp_Dir axis = curve.Circle().Axis().Direction();
+                    if (std::fabs(std::fabs(gp_Vec(axis).Dot(gp_Vec(ax.Direction()))) - 1) > 1e-6) continue;
+                    gp_Pnt ctr = curve.Circle().Location();
+                    gp_Vec w(ax.Location(), ctr); ctr.Translate(gp_Vec(ax.Direction()) * -w.Dot(gp_Vec(ax.Direction())));
+                    rounds.push_back({ctr.X(), ctr.Y(), ctr.Z()});
+                }
+            }
+        }
+        Vec3 placed = centre; std::string kind = "face_center"; V2 uv{0, 0};
+        bool hasUv = c.contains("u") || c.contains("v");
+        bool hasPt = c.contains("point");
+        if (hasUv) {
+            auto varsNow = vars();
+            uv = {c.contains("u") ? value(c, "u", varsNow) : 0, c.contains("v") ? value(c, "v", varsNow) : 0};
+            placed = to3(uv.x, uv.y); kind = "point";
+        } else if (hasPt) {
+            if (!c["point"].is_array() || c["point"].size() != 3) bad("A point must have three numbers");
+            placed = {c["point"][0].get<double>(), c["point"][1].get<double>(), c["point"][2].get<double>()};
+            uv = toUv(placed); placed = to3(uv.x, uv.y); kind = "point";
+        }
+        bool doSnap = cmd == "face_snap" ? !c.contains("snap") || flag(c, "snap") || !c["snap"].is_boolean() : flag(c, "snap");
+        if (cmd == "face_snap" && c.contains("snap") && c["snap"].is_boolean() && !c["snap"].get<bool>()) doSnap = false;
+        if (doSnap && !hasUv) {
+            double radius = c.contains("radius") ? value(c, "radius", vars()) : 3.0;
+            if (radius < 0) radius = 0;
+            double best = radius; std::string bestKind = kind; Vec3 bestP = placed; bool hit = false;
+            auto consider = [&](Vec3 q, const char* k) {
+                V2 a = toUv(placed), bq = toUv(q);
+                double d = std::hypot(a.x - bq.x, a.y - bq.y);
+                if (d <= best + 1e-9) { best = d; bestP = q; bestKind = k; hit = true; }
+            };
+            if (!hasPt && !hasUv) { bestP = centre; bestKind = "face_center"; hit = true; }
+            else {
+                consider(centre, "face_center");
+                for (auto& q : rounds) consider(q, "edge_center");
+            }
+            if (hit) { placed = bestP; kind = bestKind; uv = toUv(placed); }
+        }
+        if (cmd == "face_snap") {
+            json cands = json::array();
+            cands.push_back({{"kind", "face_center"}, {"point", {centre.x, centre.y, centre.z}}});
+            for (auto& q : rounds) cands.push_back({{"kind", "edge_center"}, {"point", {q.x, q.y, q.z}}});
+            return {{"body", b}, {"face", fi}, {"kind", kind}, {"point", {placed.x, placed.y, placed.z}}, {"uv", {uv.x, uv.y}}, {"candidates", cands}};
+        }
+        if (!c.contains("diameter")) bad("The value is missing: diameter");
+        if (!flag(c, "through") && !c.contains("length")) bad("The value is missing: length");
+        json begin = {{"face", fi}, {"body", b}};
+        int sketch = sketchCmd("begin", begin)["sketch"];
+        sketchCmd("add", {{"kind", "point"}, {"points", {{uv.x, uv.y}}}});
+        sketchCmd("close", json::object());
+        json hole = {{"type", "hole"}, {"sketch", sketch}, {"body", b}, {"diameter", c["diameter"]}};
+        if (flag(c, "through")) hole["through"] = true; else hole["length"] = c["length"];
+        for (auto* k : {"head_diameter", "head_depth"}) if (c.contains(k)) hole[k] = c[k];
+        if (c.contains("countersink")) hole["countersink"] = c["countersink"];
+        int feature = featureCmd("add", hole)["feature"];
+        return {{"sketch", sketch}, {"feature", feature}, {"body", b}, {"kind", kind}, {"point", {placed.x, placed.y, placed.z}}, {"uv", {uv.x, uv.y}}};
     }
     if (cmd == "measure") {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
