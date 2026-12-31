@@ -87,7 +87,7 @@ Before the first point, move the thumbstick left or right to change between simi
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Chamfer, Shell |
 | Combine | Join, Subtract, Keep common |
-| Copy | Mirror, Round pattern, Line pattern |
+| Copy | Mirror, Round pattern, Path pattern, Line pattern |
 | Data | Variables, History, Files, Sketch at distance, Edit sketch, Delete, Help. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.

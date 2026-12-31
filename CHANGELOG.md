@@ -24,6 +24,7 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: a red ring shows each open end. "Connect ends" on the hand panel connects the ends that are almost at the same position. A message gives the number of open ends when you complete the sketch.
 - Sketch: Ellipse. It is on the wheel in "Circle", and you can say "ellipse" or "oval". You can type its two radii. The 3-point circle keeps its direction on the wheel.
 - Sketch: give a name to a dimension, and use the name in other sizes. Select the dimension and push "Make variable".
+- Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
 - Correction: Trim does not give a script error when it removes a full line.
 - Select an item that is behind other items: move the thumbstick left or right in the part.
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
