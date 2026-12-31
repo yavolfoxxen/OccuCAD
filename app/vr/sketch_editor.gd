@@ -46,6 +46,7 @@ const DRAW := {
 const COPIES := ["linear2d", "copy2d", "turn2d"]
 ## Similar tools. The thumbstick changes between them before the first point.
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot"], ["arc3", "arc_center", "spline"]]
+const CORNERS := ["corner", "cut_corner"]   # They use one corner, or all corners of the selection.
 const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
 ## Selection patterns. P: point, L: line, C: circle or arc, S: spline, E: ellipse.
 const FITS := {
@@ -53,7 +54,7 @@ const FITS := {
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
 	"tangent": ["LC", "CC", "PP", "LE", "PE"], "equal": ["LL", "CC", "EE"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS", "PE"],
 	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
-	"corner": ["LL"], "distance_x": ["PP"], "distance_y": ["PP"],
+	"corner": ["LL", "LC", "CC", "P"], "cut_corner": ["LL", "LC", "CC", "P"], "distance_x": ["PP"], "distance_y": ["PP"],
 }
 const HOW := {
 	"dimension": "Select a line, a circle, or two elements. Then pull the trigger on an empty area.",
@@ -61,7 +62,8 @@ const HOW := {
 	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
 	"tangent": "Select a line and a circle or an ellipse, two circles, or two end points.", "equal": "Select two lines, two circles or two ellipses.",
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
-	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
+	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
+	"cut_corner": "Select a corner, or two lines or arcs that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend.",
@@ -487,11 +489,31 @@ func order(refs: Array, pattern: String, partial: bool = false) -> Array:
 	return out if left.is_empty() else []
 
 func fit(t: String) -> Array:
+	if t in CORNERS and selection.size() > 1 and _has_corner():
+		return selection.duplicate()
 	for f: String in FITS.get(t, []):
 		var o := order(selection, f)
 		if not o.is_empty():
 			return o
 	return []
+
+## True if two lines or arcs of `ids` make a corner at p. A line that continues smoothly makes no corner.
+func _corner_at(p: Variant, ids: Array) -> bool:
+	var dirs: Array[Vector2] = []
+	for id: int in ids:
+		if p != null and view.types.get(id) in ["line", "arc"] and not view.texts.has(id):
+			var l: PackedVector2Array = view.lines[id]
+			if l[0].distance_to(p) < 0.001:
+				dirs.append((l[1] - l[0]).normalized())
+			if l[-1].distance_to(p) < 0.001:
+				dirs.append((l[-2] - l[-1]).normalized())
+	return dirs.size() > 2 or (dirs.size() == 2 and dirs[0].dot(dirs[1]) > -0.99)
+
+## True if the selection has a corner: at a selected point, or between two selected lines or arcs.
+func _has_corner() -> bool:
+	var g := _geos()
+	return selection.any(func(r: Dictionary) -> bool: return letter(r) == "P" and _corner_at(view.point_of(r), view.lines.keys())) \
+		or g.any(func(id: int) -> bool: return view.types.get(id) in ["line", "arc"] and (_corner_at(view.lines[id][0], g) or _corner_at(view.lines[id][-1], g)))
 
 ## The commands that agree with the selection. The hand panel shows them.
 func suggestions() -> Array[String]:
@@ -512,13 +534,18 @@ func suggestions() -> Array[String]:
 	tools.erase("distance_x")   # "Dimension" also gives these.
 	tools.erase("distance_y")
 	for t: String in tools:
+		if t in CORNERS and (not _has_corner() or (t == "cut_corner" and not _geos().is_empty())):
+			continue   # Lines have many tools. "Cut corner" is on the wheel.
 		if not fit(t).is_empty():
 			out.append(t)
 	if _geos().size() > 0:
-		out.append_array(["construction", "offset", "mirror2d", "copy2d", "linear2d", "turn2d"])
+		if _geos().size() < 3 or not "corner" in out:   # There is no place for all tools.
+			out.append("construction")
+		out.append_array(["offset", "mirror2d", "copy2d", "linear2d", "turn2d"])
 	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
 	if not _dimension_selected().is_empty():
 		out.append("make_variable")
+		out.append("reference")
 	out.append("delete")
 	return out
 
@@ -572,6 +599,8 @@ func action(t: String) -> void:
 				ui.toast("Select one text first.", true)
 			else:
 				_ask_text(view.texts[g]["text"], _change_text.bind(g))
+		"reference":
+			_reference()
 		"construction":
 			var g := _geos()
 			if not g.is_empty():
@@ -626,7 +655,7 @@ func _ask_text(words: String, done: Callable) -> void:
 ## The constraint that sets the height of the letters, or {}.
 func _height_of(geo: int) -> Dictionary:
 	for k: Dictionary in view.data.get("constraints", []):
-		if k["type"] == "distance" and int(k["a"]["geo"]) == geo and view.formula(k)["kind"] == "height":
+		if k["type"] == "distance" and not k.get("reference", false) and int(k["a"]["geo"]) == geo and view.formula(k)["kind"] == "height":
 			return k
 	return {}
 
@@ -785,6 +814,31 @@ func _ask_distance(t: String, r: Array) -> void:
 	selection.clear()
 	_dirty = true
 
+## Rounds or cuts all corners of the selected lines and points. One size sets all of them.
+func _ask_corner(cut: bool, r: Array) -> void:
+	if not _has_corner():
+		ui.toast("Two lines or arcs must touch at the corner.", true)
+		selection.clear()
+		_dirty = true
+		return
+	var c := {"cmd": "sketch.chamfer" if cut else "sketch.fillet",
+		"ids": r.filter(func(q: Dictionary) -> bool: return letter(q) in ["L", "C"] and int(q["geo"]) > 0).map(func(q: Dictionary) -> int: return int(q["geo"])),
+		"points": r.filter(func(q: Dictionary) -> bool: return letter(q) == "P" and (r.size() == 1 or _corner_at(view.point_of(q), view.lines.keys()))).map(func(q: Dictionary) -> Dictionary: return {"geo": int(q["geo"]), "pos": maxi(int(q["pos"]), 1)})}
+	var key := "distance" if cut else "radius"
+	selection.clear()
+	_dirty = true
+	if spoken != "":
+		c[key] = spoken
+		spoken = ""
+		ui.exec(c)
+		return
+	var title := "Distance from the corner" if cut else "Radius of the corner"
+	if r.size() > 2:
+		title = "Distance from each corner" if cut else "Radius of each corner"
+	ui.ask(title, U.start_value("5", "mm"), func(e: String) -> void:
+		c[key] = e
+		ui.exec(c))
+
 func _apply(t: String, r: Array) -> void:
 	if t in ["distance_x", "distance_y"]:
 		_ask_distance(t, r)
@@ -802,16 +856,8 @@ func _apply(t: String, r: Array) -> void:
 	if t == "dimension":
 		_ask_dimension(r)
 		return
-	if t == "corner":
-		var a := r.duplicate()
-		if spoken != "":
-			ui.exec({"cmd": "sketch.fillet", "a": a[0]["geo"], "b": a[1]["geo"], "radius": spoken})
-			spoken = ""
-			selection.clear()
-			return
-		ui.ask("Radius of the corner", U.start_value("5", "mm"), func(e: String) -> void:
-			ui.exec({"cmd": "sketch.fillet", "a": a[0]["geo"], "b": a[1]["geo"], "radius": e}))
-		selection.clear()
+	if t in CORNERS:
+		_ask_corner(t == "cut_corner", r)
 		return
 	var cmd := {"cmd": "sketch.constrain", "type": t}
 	if t == "midpoint":
@@ -850,7 +896,7 @@ func _line(r: Dictionary) -> PackedVector2Array:
 	return view.lines[int(r["geo"])]
 
 ## start is the value in the number pad. Without it, the pad shows the present size.
-func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0) -> void:
+func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0, reference: bool = false) -> void:
 	var cmd := {"cmd": "sketch.constrain", "type": "distance", "a": r[0]}
 	var value := 0.0
 	var title := "Distance"
@@ -888,9 +934,18 @@ func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0) -> voi
 			cmd["b"] = r[1]
 			var l := _line(r[1])
 			value = absf((view.point_of(r[0]) as Vector2 - l[0]).cross((l[1] - l[0]).normalized()))
+	if reference:
+		cmd["reference"] = true
+		if ui.exec(cmd).get("ok", false):
+			ui.toast("The size is a reference. It shows the result.")
+		selection.clear()
+		_dirty = true
+		return
 	var done := func(e: String) -> void:
 		cmd["expr"] = SketchView.INNER + e + ")" if inner else e
-		ui.exec(cmd)
+		cmd["or_reference"] = true
+		if ui.exec(cmd).get("reference", false):
+			ui.toast("The sketch already sets this size. The app shows it as a reference, in parentheses.")
 	if start > 0.0:
 		value = start
 	if optional:
@@ -920,9 +975,26 @@ func _ask_ellipse(geo: int, optional: bool) -> void:
 	selection.clear()
 	_dirty = true
 
+## Changes a dimension to a reference, or back. With selected elements, adds a reference for them.
+func _reference() -> void:
+	var k := _dimension_selected()
+	if k.is_empty():
+		var r := fit("dimension")
+		if r.is_empty() or letter(r[0]) == "E" or view.texts.has(int(r[0]["geo"])):
+			ui.toast("Select a dimension, a line, a circle or two elements first.", true)
+		else:
+			_ask_dimension(r, false, 0.0, true)
+		return
+	var on: bool = not k.get("reference", false)
+	if ui.exec({"cmd": "sketch.reference", "constraint": k["id"], "on": on}).get("ok", false):
+		ui.toast("The size is a reference. It shows the result." if on else "The size controls the sketch again.")
+
 func edit_constraint(cid: int) -> bool:
 	for k: Dictionary in view.data.get("constraints", []):
 		if int(k["id"]) == cid and k["type"] in SketchView.DIMS:
+			if k.get("reference", false):
+				ui.toast("This size is a result. To change it, select it and push \"Reference\".")
+				return true
 			var form := view.formula(k)
 			var e: String = form["value"]
 			if _variable(e) != null:   # The dimension has a name: a new value changes the variable, so all sizes with it follow.
@@ -958,18 +1030,21 @@ func name_dimension(start: String = "") -> void:
 		return
 	var cid := int(k["id"])
 	var form := view.formula(k)
-	var e: String = form["value"]
-	var old: bool = _variable(e) != null
+	var result: bool = k.get("reference", false)
+	var e: String = str(k.get("name", "")) if result else str(form["value"])
+	var old: bool = e != "" if result else _variable(e) != null
 	var first: String = start if start != "" else e if old else ui._free_variable("angle" if k["type"] == "angle" else "size")
-	ui.ask("New name for %s" % e if old else "Name for the dimension %s" % e, first, func(n: String) -> void:
+	ui.ask("New name for %s" % e if old else "Name for the dimension %s" % (U.num(float(k["value"])) if result else e), first, func(n: String) -> void:
 		if n == e:
 			return
-		if _variable(n) != null:
+		if _variable(n) != null or ui.state.get("sizes", []).any(func(s: Dictionary) -> bool: return s["name"] == n):
 			name_dimension(n)
 			ui.toast("The name %s is in use. Type a different name." % n, true)
 			return
 		var ok: bool
-		if old:
+		if result:
+			ok = ui.exec({"cmd": "sketch.name_size", "constraint": cid, "name": n}).get("ok", false)
+		elif old:
 			ok = ui.exec({"cmd": "var.rename", "name": e, "new_name": n}).get("ok", false)
 		else:
 			ui.exec({"cmd": "group.begin", "name": "Name a dimension"}, true)
@@ -977,7 +1052,7 @@ func name_dimension(start: String = "") -> void:
 				and ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": form["pre"] + n + form["post"]}).get("ok", false)
 			ui.exec({"cmd": "group.end"}, true)
 		if ok:
-			ui.toast("The name is %s. Other sizes can use it." % n)
+			ui.toast("The name is %s. Later sketches and features can use it." % n if result else "The name is %s. Other sizes can use it." % n)
 			selection.clear()
 			_dirty = true, "", Callable(), true)
 

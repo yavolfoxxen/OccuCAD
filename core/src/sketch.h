@@ -65,6 +65,8 @@ struct Constraint {
     Ref a, b, c;          // c is the mirror line or the center point of Symmetric.
     std::string expr;     // Value of a dimension. It can use variables.
     double value = 0;     // Last result of expr.
+    bool reference = false;  // The dimension only shows its value. "expr" is empty, and the solver ignores it.
+    std::string name;     // Only for a reference: later sketches and features can use its value with this name.
     int side = 0;         // Only during solve(): the side of the line for a point or a circle. 1 left, -1 right, 0 the side in the geometry now.
 };
 struct SolveResult { bool ok = false; int dof = -1; std::vector<int> freeGeos; std::vector<int> conflicting, redundant; std::string error; };
@@ -80,6 +82,8 @@ struct Sketch {
     std::vector<Constraint> cons;
     int nextId = 1;
 
+    std::string control(Constraint& k) const;   // The expression that makes a reference control its size of now. Can exchange a and b.
+    void measureReferences();             // Calculates the value of each reference dimension from the geometry.
     int addPoint(V2 p);
     int addLine(V2 a, V2 b);
     int addCircle(V2 c, double r);
@@ -94,8 +98,11 @@ struct Sketch {
     std::vector<int> addSlot(V2 a, V2 b, double r);
     // "wish" gets constraints that are good, but that can be redundant. The caller examines each one with addWishes().
     using Wish = std::vector<Constraint>;
-    // Rounds the corner of two lines. Returns the arc. A point at the old corner keeps the constraints of the corner.
-    int addFillet(int lineA, int lineB, double r, const std::string& text = "");
+    // Rounds the corner of two lines or arcs. If they have two common ends, "place" selects one. Returns the new arc. A point at the old corner keeps the constraints of the corner.
+    // With "guide", the corner becomes a straight line with the distance r from the corner. "guide" gets the line that has the dimension.
+    int addFillet(int lineA, int lineB, double r, const std::string& text = "", int* guide = nullptr, const V2* place = nullptr);
+    // Rounds or cuts each corner between two of the lines, and the corners at the points. One dimension sets all of them. Returns {} if one corner is not possible.
+    std::vector<int> addCorners(const std::vector<int>& lines, const std::vector<Ref>& points, double r, const std::string& text, bool cut);
     bool trim(int id, V2 p, Wish* wish = nullptr);                 // Removes the part of the curve that is near p.
     bool trimOnGuide(int id, V2 p, Wish* wish);
     std::vector<int> copiesOf(int id) const;                       // The curves that mirror() or polar() connected to this curve

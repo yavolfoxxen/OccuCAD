@@ -288,6 +288,29 @@ static bool measured(const Sketch& s, const Constraint& k, double& out) {
         default: return false;
     }
 }
+// The angle that the user sees: between the two lines at their intersection. "x" is the angle between their directions.
+static double shownAngle(const Sketch& s, const Constraint& k, double x) {
+    x = std::fabs(std::remainder(x, 360)); if (!k.b.geo) return x;
+    V2 p[2], d[2], m[2]; int n = 0;
+    for (Ref r : {k.a, k.b}) {
+        const Geometry* g = s.geo(r.geo); V2 a{0, 0}, b = r.geo == kAxisY ? V2{0, 1} : V2{1, 0}; if (g) { a = g->at(Start); b = g->at(End); }
+        p[n] = a; d[n] = {b.x - a.x, b.y - a.y}; m[n++] = {(a.x + b.x) / 2, (a.y + b.y) / 2};
+    }
+    const double c = d[0].x * d[1].y - d[0].y * d[1].x; if (std::fabs(c) < 1e-9 * std::hypot(d[0].x, d[0].y) * std::hypot(d[1].x, d[1].y)) return x;
+    const double t = ((p[1].x - p[0].x) * d[1].y - (p[1].y - p[0].y) * d[1].x) / c; const V2 q{p[0].x + d[0].x * t, p[0].y + d[0].y * t};
+    auto front = [&](int i) { return (m[i].x - q.x) * d[i].x + (m[i].y - q.y) * d[i].y >= 0; };
+    return front(0) == front(1) ? x : 180 - x;
+}
+void Sketch::measureReferences() {
+    for (auto& k : cons) if (double x; k.reference && measured(*this, k, x)) k.value = k.type == Con::Angle ? shownAngle(*this, k, x) : std::fabs(x);
+}
+std::string Sketch::control(Constraint& k) const {
+    double x = 0; if (!measured(*this, k, x)) return "";
+    if (k.type == Con::Angle) x = std::remainder(x, 360);
+    if (x < 0 && k.b.geo) { std::swap(k.a, k.b); x = -x; }   // Angles and horizontal distances have a direction.
+    char b[48]; const double shown = k.type == Con::Angle ? shownAngle(*this, k, x) : x;
+    std::snprintf(b, sizeof b, std::fabs(shown - std::fabs(x)) > 1e-6 ? "180 - (%.12g)" : "%.12g", shown); return b;
+}
 // Gives true if a line points in the opposite direction, or if a corner of two lines turns to the other side.
 static bool turnedOver(const Sketch& before, const Sketch& now) {
     auto dir = [](const Sketch& s, int id, V2& d) {
@@ -707,6 +730,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         auto& k = cons[i]; const int tag = k.id;
         double val = 0;
         newValue[i] = k.value;
+        if (k.reference) continue;
         if (!k.expr.empty()) {
             if (!evalExpr(k.expr, vars, val, res.error)) return res;
             if (fixed) if (auto it = fixed->find(k.id); it != fixed->end()) val = it->second;
@@ -739,6 +763,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
             case Con::Parallel: if ((ok = la && lb)) sys.addConstraintParallel(*la, *lb, tag); break;
             case Con::Perpendicular: if ((ok = la && lb)) sys.addConstraintPerpendicular(*la, *lb, tag); break;
             case Con::Tangent:
+                if (k.a.pos == Center || k.b.pos == Center) { ok = false; break; }   // A curve has no direction at its center.
                 if (pa && pb && k.a.pos != Edge && k.b.pos != Edge) {
                     // The curves touch at their end points. An angle at that point is stable for the solver.
                     GCS::Curve *u = curve(k.a), *w = curve(k.b);
@@ -932,6 +957,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         for (int e : {0, 1}) if (!slot[b->id].turns[e]) b->tan[e] = {a->tan[e].x * co - a->tan[e].y * si, a->tan[e].x * si + a->tan[e].y * co};
     }
     for (size_t i = 0; i < cons.size(); ++i) cons[i].value = newValue[i];
+    measureReferences();
     res.ok = true;
     return res;
 }
@@ -1134,22 +1160,69 @@ std::vector<int> Sketch::addSlot(V2 a, V2 b, double r) {
     addConstraint(Con::Equal, {a1, Edge}, {a2, Edge});
     return {l1, a1, l2, a2};
 }
-int Sketch::addFillet(int ia, int ib, double r, const std::string& text) {
+namespace {
+// A line or an arc that ends at a corner. The parameter t is the distance from the corner. For an arc, it is an angle.
+struct Side {
+    bool line; int end; V2 k, u, c; double r = 0, from = 0, len;
+    Side(const Geometry& g, int e) : line(g.type == Geo::Line), end(e), k(g.at(e)) {
+        if (line) { const V2 p = g.at(3 - e); len = std::max(dist(k, p), 1e-12); u = {(p.x - k.x) / len, (p.y - k.y) / len}; }
+        else { c = {g.v[0], g.v[1]}; r = g.v[2]; from = g.v[e == Start ? 3 : 4]; len = g.v[4] - g.v[3]; u = away(k); }
+    }
+    double turn() const { return end == Start ? 1 : -1; }
+    V2 away(V2 p) const { return line ? u : V2{-(p.y - c.y) / r * turn(), (p.x - c.x) / r * turn()}; }   // The direction from the corner at the point p
+    double param(V2 p) const { return line ? (p.x - k.x) * u.x + (p.y - k.y) * u.y : norm2pi((std::atan2(p.y - c.y, p.x - c.x) - from) * turn()); }
+    V2 at(double t) const { return line ? V2{k.x + u.x * t, k.y + u.y * t} : V2{c.x + r * std::cos(from + t * turn()), c.y + r * std::sin(from + t * turn())}; }
+    bool in(double t) const { const double e = line ? 1e-6 : 1e-6 / r; return t > e && t < len - e; }
+    void cut(Geometry& g, double t) const { const V2 p = at(t); if (line) { g.v[end == Start ? 0 : 2] = p.x; g.v[end == Start ? 1 : 3] = p.y; } else g.v[end == Start ? 3 : 4] += t * turn(); }
+};
+// The points that have the distance r from the two curves
+std::vector<V2> centers(const Side& a, const Side& b, double r) {
+    std::vector<V2> out;
+    for (double i : {-r, r}) for (double j : {-r, r}) {
+        if ((!a.line && a.r + i < 1e-9) || (!b.line && b.r + j < 1e-9)) continue;
+        auto on = [](const Side& s, double d) { return V2{s.k.x - s.u.y * d, s.k.y + s.u.x * d}; };
+        if (a.line && b.line) {
+            const V2 p = on(a, i), q = on(b, j); const double n = a.u.x * b.u.y - a.u.y * b.u.x; if (std::abs(n) < 1e-9) continue;
+            const double t = ((q.x - p.x) * b.u.y - (q.y - p.y) * b.u.x) / n; out.push_back({p.x + a.u.x * t, p.y + a.u.y * t});
+        } else if (a.line || b.line) {
+            const Side &l = a.line ? a : b, &c = a.line ? b : a; const V2 p = on(l, a.line ? i : j); const double R = c.r + (a.line ? j : i);
+            const double t = (c.c.x - p.x) * l.u.x + (c.c.y - p.y) * l.u.y; const V2 f{p.x + l.u.x * t, p.y + l.u.y * t}; const double h = R * R - dist(f, c.c) * dist(f, c.c); if (h < 0) continue;
+            for (double e : {-std::sqrt(h), std::sqrt(h)}) out.push_back({f.x + l.u.x * e, f.y + l.u.y * e});
+        } else {
+            const double R = a.r + i, S = b.r + j, d = dist(a.c, b.c); if (d < 1e-9) continue;
+            const double t = (d * d + R * R - S * S) / (2 * d), h = R * R - t * t; if (h < 0) continue;
+            const V2 n{(b.c.x - a.c.x) / d, (b.c.y - a.c.y) / d}; for (double e : {-std::sqrt(h), std::sqrt(h)}) out.push_back({a.c.x + n.x * t - n.y * e, a.c.y + n.y * t + n.x * e});
+        }
+    }
+    return out;
+}
+}
+int Sketch::addFillet(int ia, int ib, double r, const std::string& text, int* cut, const V2* place) {
     Geometry *a = geo(ia), *b = geo(ib);
-    if (!a || !b || ia == ib || a->type != Geo::Line || b->type != Geo::Line || r < 1e-6 || !a->outline.empty() || !b->outline.empty()) return 0;
+    auto usable = [](const Geometry* g) { return g && ((g->type == Geo::Line && g->outline.empty()) || g->type == Geo::Arc); };
+    if (!usable(a) || !usable(b) || ia == ib || r < 1e-6) return 0;
+    for (auto& c : cons) if (c.type == Con::Rotated || c.type == Con::Shifted) for (const Geometry* g : {a, b}) if (g->type == Geo::Arc && (c.a.geo == g->id || c.b.geo == g->id)) return 0;   // The copy must have the same arc.
     int ea = 0, eb = 0;
-    for (int i : {Start, End}) for (int j : {Start, End}) if (dist(a->at(i), b->at(j)) < 1e-5) { ea = i; eb = j; }
+    for (int i : {Start, End}) for (int j : {Start, End}) if (dist(a->at(i), b->at(j)) < 1e-5 && (!place || dist(*place, a->at(i)) < 1e-5)) { ea = i; eb = j; }
     if (!ea) return 0;
-    V2 k = a->at(ea), pa = a->at(3 - ea), pb = b->at(3 - eb);
-    double la = dist(k, pa), lb = dist(k, pb);
-    V2 u{(pa.x - k.x) / la, (pa.y - k.y) / la}, w{(pb.x - k.x) / lb, (pb.y - k.y) / lb};
-    double ang = std::acos(std::clamp(u.x * w.x + u.y * w.y, -1.0, 1.0));
-    if (ang < 1e-3 || kPi - ang < 1e-3) return 0;
-    double t = r / std::tan(ang / 2);
-    if (t >= la - 1e-6 || t >= lb - 1e-6) return 0;
-    V2 ta{k.x + u.x * t, k.y + u.y * t}, tb{k.x + w.x * t, k.y + w.y * t};
-    double h = r / std::sin(ang / 2), bx = u.x + w.x, by = u.y + w.y, bl = std::hypot(bx, by);
-    V2 o{k.x + bx / bl * h, k.y + by / bl * h};
+    const Side sa(*a, ea), sb(*b, eb); const V2 k = sa.k, pa = a->at(3 - ea), pb = b->at(3 - eb);
+    if (std::abs(sa.u.x * sb.u.y - sa.u.y * sb.u.x) < 1e-3 && (sa.line == sb.line || sa.u.x * sb.u.x + sa.u.y * sb.u.y < 0)) return 0;   // No corner
+    double qa = 0, qb = 0; V2 o{}; bool fwd = true, found = false;   // qa, qb: the new ends. fwd: the new arc goes from curve a to curve b.
+    if (cut) {
+        auto chord = [&](const Side& s) { return s.line ? r : r < 2 * s.r ? 2 * std::asin(r / 2 / s.r) : 1e9; };
+        qa = chord(sa); qb = chord(sb); found = sa.in(qa) && sb.in(qb) && dist(sa.at(qa), sb.at(qb)) > 1e-6;
+    } else for (V2 c : centers(sa, sb, r)) {
+        double t[2]; int side[2], n = 0;
+        for (const Side* s : {&sa, &sb}) {
+            t[n] = s->param(s->line || dist(c, s->c) < 1e-9 ? c : V2{s->c.x + (c.x - s->c.x) / dist(c, s->c) * s->r, s->c.y + (c.y - s->c.y) / dist(c, s->c) * s->r});
+            const V2 f = s->at(t[n]), d = s->away(f); side[n] = (f.x - c.x) * d.y - (f.y - c.y) * d.x > 0 ? 1 : -1; ++n;
+        }
+        if (!sa.in(t[0]) || !sb.in(t[1]) || side[0] == side[1]) continue;   // The new arc arrives on curve a and goes away on curve b.
+        if (found && dist(k, sa.at(t[0])) + dist(k, sb.at(t[1])) >= dist(k, sa.at(qa)) + dist(k, sb.at(qb))) continue;
+        qa = t[0]; qb = t[1]; o = c; fwd = side[1] > 0; found = true;
+    }
+    if (!found) return 0;
+    const V2 ta = sa.at(qa), tb = sb.at(qb);
     // The ends of the lines go away from the corner. Thus a point stays there. It gets the constraints of the corner and the lengths of the lines.
     const int corner = addPoint(k); geo(corner)->construction = true;
     const Ref K{corner, Start};
@@ -1184,21 +1257,58 @@ int Sketch::addFillet(int ia, int ib, double r, const std::string& text) {
     }
     cons.insert(cons.end(), later.begin(), later.end());
     for (int id : {ia, ib}) addConstraint(Con::PointOnObject, K, {id, Edge});
-    auto set = [&](int id, int e, V2 p) { Geometry* g = geo(id); g->v[e == Start ? 0 : 2] = p.x; g->v[e == Start ? 1 : 3] = p.y; if (g->extBody) { g->cut |= e; lockEdge(id); } };
-    for (Geometry* g : {geo(ia), geo(ib)}) if (g->extBody && !g->cut) g->pts = {g->at(Start), g->at(End)};
-    set(ia, ea, ta); set(ib, eb, tb);
+    auto set = [&](int id, const Side& s, double t) { Geometry* g = geo(id); s.cut(*g, t); if (g->extBody) { g->cut |= s.end; lockEdge(id); } };
+    for (Geometry* g : {geo(ia), geo(ib)}) if (g->type == Geo::Line && g->extBody && !g->cut) g->pts = {g->at(Start), g->at(End)};
+    set(ia, sa, qa); set(ib, sb, qb);
+    char n[40]; std::snprintf(n, sizeof n, "%.12g", r);
+    const std::string size = text.empty() ? n : text;
+    if (cut) {   // Two guide lines go from the corner to the ends of the new line. They have the same length.
+        const int id = addLine(ta, tb), ga = addLine(k, ta), gb = addLine(k, tb);
+        for (int g : {ga, gb}) { geo(g)->construction = true; addConstraint(Con::Coincident, {g, Start}, K); }
+        for (auto [p, g, i] : {std::tuple{Ref{ia, ea}, ga, Start}, {Ref{ib, eb}, gb, End}}) { addConstraint(Con::Coincident, p, {id, i}); addConstraint(Con::Coincident, {g, End}, p); }
+        addConstraint(Con::Equal, {ga, Edge}, {gb, Edge});
+        addConstraint(Con::Distance, {ga, Edge}, {}, {}, size);
+        *cut = ga;
+        return id;
+    }
     double aa = std::atan2(ta.y - o.y, ta.x - o.x), ab = std::atan2(tb.y - o.y, tb.x - o.x);
-    bool fwd = norm2pi(ab - aa) < kPi;
     int id = fwd ? addArc(o, r, aa, ab) : addArc(o, r, ab, aa);
     addConstraint(Con::Tangent, {ia, ea}, {id, fwd ? Start : End});
     addConstraint(Con::Tangent, {ib, eb}, {id, fwd ? End : Start});
-    char n[40]; std::snprintf(n, sizeof n, "%.12g", r);
-    addConstraint(Con::Radius, {id, Edge}, {}, {}, text.empty() ? n : text);
+    addConstraint(Con::Radius, {id, Edge}, {}, {}, size);
     return id;
+}
+std::vector<int> Sketch::addCorners(const std::vector<int>& lines, const std::vector<Ref>& points, double r, const std::string& text, bool cut) {
+    struct Corner { V2 p; std::vector<int> lines; bool all; };   // lines: also arcs. all: find them in the full sketch.
+    std::vector<Corner> found;
+    auto at = [&](V2 p) { return std::find_if(found.begin(), found.end(), [&](const Corner& c) { return dist(c.p, p) < 1e-5; }); };
+    for (Ref q : points) if (const Geometry* g = geo(q.geo); g || q.geo < 0) { const V2 p = g ? g->at(q.pos) : V2{0, 0}; if (at(p) == found.end()) found.push_back({p, {}, true}); }
+    for (int id : lines) if (const Geometry* g = geo(id); g && (g->type == Geo::Line || g->type == Geo::Arc)) for (int e : {Start, End}) if (at(g->at(e)) == found.end()) found.push_back({g->at(e), {}, false});
+    for (auto& g : geos) if ((g.type == Geo::Line && g.outline.empty()) || g.type == Geo::Arc) for (int e : {Start, End})
+        if (auto c = at(g.at(e)); c != found.end() && (c->all || std::count(lines.begin(), lines.end(), g.id))) c->lines.push_back(g.id);
+    std::vector<int> out; int first = 0;
+    for (auto& c : found) {
+        if (c.lines.size() > 2) std::erase_if(c.lines, [&](int id) { return geo(id)->construction; });
+        if (c.lines.size() < 2 && !c.all) continue;   // The free end of a chain
+        if (c.lines.size() != 2) return {};
+        const Geometry *ga = geo(c.lines[0]), *gb = geo(c.lines[1]); auto end = [&](const Geometry* g) { return dist(g->at(Start), c.p) < 1e-5 ? Start : End; };
+        const V2 u = Side(*ga, end(ga)).u, w = Side(*gb, end(gb)).u;
+        if (std::abs(u.x * w.y - u.y * w.x) < 1e-3 && u.x * w.x + u.y * w.y < 0 && !c.all && lines.size() > 2) continue;   // The curves continue smoothly, for example at a round corner.
+        int guide = 0; const int id = addFillet(c.lines[0], c.lines[1], r, text, cut ? &guide : nullptr, &c.p);
+        if (!id) return {};
+        const int sized = cut ? guide : id;
+        if (!first) first = sized;
+        else {   // The same size as the first corner
+            std::erase_if(cons, [&](const Constraint& k) { return k.a.geo == sized && !k.b.geo && k.a.pos == Edge && !k.reference && (k.type == Con::Radius || k.type == Con::Distance); });
+            addConstraint(Con::Equal, {first, Edge}, {sized, Edge});
+        }
+        out.push_back(id);
+    }
+    return out;
 }
 void Sketch::lockEdge(int id) {
     Geometry* g = geo(id); if (!g || !g->extBody) return;
-    cons.erase(std::remove_if(cons.begin(), cons.end(), [&](const Constraint& c) { return c.a.geo == id && !c.b.geo && (c.type == Con::Lock || c.type == Con::Radius); }), cons.end());
+    cons.erase(std::remove_if(cons.begin(), cons.end(), [&](const Constraint& c) { return c.a.geo == id && !c.b.geo && !c.reference && (c.type == Con::Lock || c.type == Con::Radius); }), cons.end());
     if (g->type == Geo::Arc) addConstraint(Con::Lock, {id, Center});
     for (int e : {Start, End}) if (!(g->cut & e)) addConstraint(Con::Lock, {id, e});
     if (g->type == Geo::Arc && g->cut == 3) { char b[40]; std::snprintf(b, sizeof b, "%.12g", g->v[2]); addConstraint(Con::Radius, {id, Edge}, {}, {}, b); }
@@ -1575,7 +1685,7 @@ std::vector<int> Sketch::copy(const std::vector<int>& ids, V2 d, std::map<int, i
         if (c.type == Con::Lock || !to.count(c.a.geo) || (c.type == Con::Radius && fixed.count(c.a.geo))) continue;   // A copy can move, also the copy of a projected edge.
         if ((c.b.geo && !to.count(c.b.geo)) || (c.c.geo && !to.count(c.c.geo))) continue;
         auto m = [&](Ref r) { return r.geo ? Ref{to[r.geo], r.pos} : r; };
-        addConstraint(c.type, m(c.a), m(c.b), m(c.c), c.expr); cons.back().value = c.value;
+        addConstraint(c.type, m(c.a), m(c.b), m(c.c), c.expr); cons.back().value = c.value; cons.back().reference = c.reference;
     }
     if (made) *made = to;
     return out;
@@ -1778,7 +1888,7 @@ bool Sketch::updateExternal(int id, const Geometry& edge, const EdgeSig& sig) {
     }
     for (int i = 0; i < 5; ++i) g->v[i] = now.v[i];
     g->pts = g->cut ? full : now.pts; g->ext = sig; g->corner = now.corner;
-    for (auto& c : cons) if (c.a.geo == id && c.type == Con::Radius && !c.b.geo) { char b[40]; std::snprintf(b, sizeof b, "%.12g", now.v[2]); c.expr = b; }
+    for (auto& c : cons) if (c.a.geo == id && c.type == Con::Radius && !c.b.geo && !c.reference) { char b[40]; std::snprintf(b, sizeof b, "%.12g", now.v[2]); c.expr = b; }
     return true;
 }
 }

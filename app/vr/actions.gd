@@ -39,6 +39,7 @@ const LIST := {
 	"linear2d": {"label": "Line pattern", "icon": [["c", 1.6,5,1], ["c", 4,5,1], ["c", 6.4,5,1], ["l", 1,2, 7,2], ["l", 5.8,1, 7,2, 5.8,3]]},
 	"turn2d": {"label": "Turn", "icon": [["d", 1.4,6.6], ["l", 1.4,6.6, 7,6.6], ["l", 1.4,6.6, 5.2,2.4], ["a", 1.4,6.6,4, -44,0]]},
 	"corner": {"label": "Round corner", "icon": [["l", 1,1, 1,4], ["a", 4,4,3, 90,180], ["l", 4,7, 7,7]]},
+	"cut_corner": {"label": "Cut corner", "icon": [["l", 1,1, 1,3.6, 4.4,7, 7,7], ["l", 1,5.4, 1,7, 2.6,7]]},
 	"offset": {"label": "Offset", "icon": [["l", 1,7, 1,1, 7,1], ["l", 3.4,7, 3.4,3.4, 7,3.4]]},
 	"project": {"label": "Model edges", "icon": [["l", 1,2.4, 4,0.8, 7,2.4, 4,4, 1,2.4], ["l", 1,6, 4,4.6, 7,6, 4,7.4, 1,6]]},
 	"mirror2d": {"label": "Mirror", "icon": [["l", 4,0.8, 4,7.2], ["l", 3,2, 0.8,6, 3,6, 3,2], ["l", 5,2, 7.2,6, 5,6, 5,2]]},
@@ -128,6 +129,7 @@ const LIST := {
 	"import": {"label": "Import", "icon": [["l", 1,4.6, 1,7, 7,7, 7,4.6], ["l", 4,0.8, 4,5.2], ["l", 2.4,3.6, 4,5.2, 5.6,3.6]]},
 	"again": {"label": "Repeat last tool", "icon": [["a", 4,4,2.8, -60,210], ["l", 5.4,3.6, 5.4,1.6, 7.4,1.6]]},
 	"make_variable": {"label": "Make variable", "icon": [["l", 0.8,2, 3.4,6.5], ["l", 3.4,2, 0.8,6.5], ["l", 6,2.4, 6,6], ["l", 4.2,4.2, 7.8,4.2]]},
+	"reference": {"label": "Reference", "icon": [["a", 4,4,3.4, 130,230], ["a", 4,4,3.4, -50,50], ["l", 2.6,4, 5.4,4], ["l", 2.6,2.8, 2.6,5.2], ["l", 5.4,2.8, 5.4,5.2]]},
 	"save": {"label": "Save", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"save_as": {"label": "Save as", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,3.4, 5.6,3.4], ["l", 2.4,5.2, 5.6,5.2]]},
 	"files": {"label": "Files", "icon": [["l", 1,2, 3,2, 3.8,3, 7,3, 7,6.8, 1,6.8, 1,2]]},
@@ -143,7 +145,7 @@ const WHEEL_SKETCH := [
 		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock", "distance_x", "distance_y", "select_all"]]]],
 	"dimension",
 	"finish_sketch",
-	["Change", "trim", ["trim", "corner", "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], ["Model", "project", ["project", "sketch_cut"]], "construction", "delete"]],
+	["Change", "trim", ["trim", ["Corner", "corner", ["corner", "cut_corner"]], "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], ["Model", "project", ["project", "sketch_cut"]], "construction", "delete"]],
 	["Box", "rect", ["rect", "rect_center", "polygon", "slot"]],
 	["Curve", "arc3", ["arc3", "extend", "spline", "", "arc_center", "fit_scan", "point", "text"]],
 ]
@@ -184,12 +186,13 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "save", "save file": "save", "save part": "save", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "angled sketch": "angle_sketch", "inclined sketch": "angle_sketch", "sketch through three points": "points_sketch", "three point sketch": "points_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer tool": "select",
-	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "support": "supports", "overhang": "supports", "show overhangs": "supports", "overhang angle": "support_limit", "cut model": "sketch_cut", "cut at plane": "sketch_cut", "make larger": "magnifier", "magnify": "magnifier", "show larger": "magnifier", "save measurement": "make_variable", "name dimension": "make_variable",
+	"again": "again", "do it again": "again", "repeat last command": "again", "cut view": "section", "support": "supports", "overhang": "supports", "show overhangs": "supports", "overhang angle": "support_limit", "cut model": "sketch_cut", "cut at plane": "sketch_cut", "make larger": "magnifier", "magnify": "magnifier", "show larger": "magnifier", "save measurement": "make_variable", "reference dimension": "reference", "show size": "reference", "name dimension": "make_variable",
 	"make a thread": "thread", "select areas": "areas", "choose shapes": "areas", "screw thread": "thread", "make a spring": "helix", "spring": "helix", "draft angle": "draft", "tilt faces": "draft",
 	"passthrough": "real_room", "pass through": "real_room", "show the room": "real_room", "show my room": "real_room", "real size": "true_size", "life size": "true_size"}
 
 ## Words that have this function only in a sketch.
-const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d"}
+const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d",
+	"fillet": "corner", "round edge": "corner", "chamfer": "cut_corner", "bevel": "cut_corner"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:
