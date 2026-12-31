@@ -5,6 +5,7 @@
 Usage: python3 scripts/check_docs.py
 It needs no build. The exit code is 1 if there is a problem.
 """
+import ast
 import pathlib
 import re
 import sys
@@ -60,6 +61,46 @@ guide = read("docs/USER_GUIDE.md")
 for name in sorted({labels[i] for i in re.findall(r'"(\w+)"', wheels) if i in labels}):
     if not re.search(r"\b" + re.escape(name) + r"\b", guide):
         problems.append(f"docs/USER_GUIDE.md: the tool \"{name}\" is missing")
+
+
+# List of tools: the way on the wheel and the spoken words of each tool
+def leaves(items, way=()):
+    for item in items:
+        if isinstance(item, str):
+            yield item, " > ".join(way + (labels[item],))
+        else:
+            yield from leaves(item[2], way + (item[0],))
+
+
+spoken = dict(re.findall(r'"([^"]+)": "(\w+)"', block(actions, "const SPOKEN", "## Spoken words")))
+tools = read("docs/TOOLS.md")
+for name, start, end, other in (("WHEEL_SKETCH", "## Tools in a sketch", "## Tools in the part", "3d"),
+                                ("WHEEL_PART", "## Tools in the part", "## Controls and functions", "2d")):
+    words = {v.lower().replace("3-", "three "): k for k, v in labels.items() if not k.endswith(other)}
+    words.update(spoken)
+    # These words are different in a sketch and in the part. See phrases() in actions.gd.
+    words["box"] = words["make a box"] = "rect" if other == "3d" else "box"
+    for w in ("rotational symmetry", "circular pattern", "round pattern", "pattern"):
+        words[w] = "polar2d" if other == "3d" else "polar3d"
+    want = {}
+    for tool, way in leaves(ast.literal_eval(block(actions, f"const {name} := ", "\n]")[len(f"const {name} := "):] + "]")):
+        want.setdefault(tool, set()).add(way)
+    rows = {}
+    for row in re.findall(r"^\| (.+) \|$", block(tools, start, end), re.M):
+        cells = row.split(" | ")
+        if len(cells) == 5 and cells[0] != "Tool":
+            rows[cells[0]] = (set(cells[3].split(" or ")), set(re.findall(r'"([^"]+)"', cells[4])))
+    for tool, ways in want.items():
+        found = rows.pop(labels[tool], None)
+        if found is None:
+            problems.append(f"docs/TOOLS.md: the tool \"{labels[tool]}\" is missing ({start[3:]})")
+            continue
+        if found[0] != ways:
+            problems.append(f"docs/TOOLS.md: the way to \"{labels[tool]}\" on the wheel is {' or '.join(sorted(ways))}")
+        say = {w for w, k in words.items() if k == tool}
+        if found[1] != say:
+            problems.append(f"docs/TOOLS.md: the words for \"{labels[tool]}\" are {', '.join(sorted(say))}")
+    problems += [f"docs/TOOLS.md: the tool \"{t}\" is not on the wheel ({start[3:]})" for t in rows]
 
 # Files of the VR interface
 vr = read("app/vr/README.md")
