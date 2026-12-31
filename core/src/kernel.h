@@ -87,6 +87,7 @@ struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, 
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
+TriMesh weld(const TriMesh& m);                                 // Joins the corners that have the same position.
 TriMesh weldedMesh(const TopoDS_Shape& s, double deflection);   // Triangles share their corners.
 bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, double deflection);
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);

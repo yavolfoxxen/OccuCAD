@@ -77,13 +77,13 @@ const json& refs(const json& p, const char* k) { return p.contains("now") && p["
 int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now, bool face = true) { std::vector<EdgeSig> e{sig(refs(p, k))}; if (!findItems(s, e, face)) return 0; now[k] = sig(e[0]); return e[0].index; }
 // The fields that contain the id of an earlier feature
 const char* const kUses[] = {"sketch", "path", "sketch2", "source", "body", "body2", "cap", "plane_sketch", "to_body", "face_body", "edge_body", "corner_body"};
-const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "helix", "hole", "box", "cylinder", "sphere", "cone", "torus"};
+const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "helix", "hole", "box", "cylinder", "sphere", "cone", "torus", "import"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z"}},
     {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
-    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"sketch", {"offset", "angle"}}};
+    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
 const std::map<std::string, std::string> kNames = {{"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
-    {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"},
+    {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"}, {"import", "Import"},
     {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"helix", "Helix"}, {"thread", "Thread"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"sketch", "Sketch"}};
 // The outline of a text: contours of pieces. A piece is [x, y] for a line, or [control x, control y, x, y] for a curve.
 json outlineJson(const Geometry& g) {
@@ -170,7 +170,7 @@ void Document::insert(const Feature& f) { const size_t n = visible(); features.i
 // Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) {
-        if (f.type == "path_pattern" || f.type == "draft" || f.type == "helix" || f.type == "thread" || flag(f.p, "down")) return 3;
+        if (f.type == "path_pattern" || f.type == "draft" || f.type == "helix" || f.type == "thread" || f.type == "import" || flag(f.p, "down")) return 3;
         if (f.sketch) { if (f.p.contains("angle") || f.p.contains("points") || f.p.contains("corners")) return 3; for (auto& g : f.sketch->geos) if (g.isCorner() || !g.outline.empty()) return 3; }
     }
     for (auto& f : d.features) if (flag(f.p, "auto_body")) return 2;
@@ -183,7 +183,7 @@ static int fileVersion(const Document& d) {
 json documentToJson(const Document& d) {
     json v = json::array(), f = json::array();
     for (auto& x : d.vars) v.push_back({x.name, x.expr});
-    for (auto& x : d.features) { json o = {{"id", x.id}, {"type", x.type}, {"name", x.name}, {"off", x.suppressed}, {"p", x.p}}; if (x.sketch) o["sketch"] = sketchJson(*x.sketch); f.push_back(o); }
+    for (auto& x : d.features) { json o = {{"id", x.id}, {"type", x.type}, {"name", x.name}, {"off", x.suppressed}, {"p", x.p}}; if (x.sketch) o["sketch"] = sketchJson(*x.sketch); if (x.solid) o["brep"] = x.solid->brep(); f.push_back(o); }
     json out = {{"format", "vrcad"}, {"version", fileVersion(d)}, {"vars", v}, {"features", f}, {"next", d.nextId}}; if (d.marker) out["marker"] = d.marker;
     return out;
 }
@@ -199,6 +199,7 @@ Document documentFromJson(const json& j) {
         if ((f.p.contains("face_sig") || f.p.contains("edge_sig") || f.p.contains("corners")) && !f.p.contains("frame") && !f.p.contains("start")) bad("The file is damaged");
         for (auto* k : {"frame", "start"}) if (f.p.contains(k)) try { fromFrame(f.p[k]); } catch (...) { bad("The file is damaged"); }
         if (f.type == "sketch") f.sketch = std::make_shared<Sketch>(sketchFrom(o.at("sketch")));
+        if (f.type == "import") f.solid = std::make_shared<Imported>("", o.at("brep").get<std::string>());
         d.features.push_back(f);
     }
     d.marker = j.value("marker", 0); d.show(d.visible());
@@ -405,6 +406,10 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         else if (f.type == "sphere") t = makeSphere(a, value(p, "radius", vars));
         else if (f.type == "cone") t = makeCone(a, value(p, "radius", vars), value(p, "radius2", vars), value(p, "height", vars));
         else if (f.type == "torus") t = makeTorus(a, value(p, "radius", vars), value(p, "radius2", vars));
+        else if (f.type == "import") {
+            if (!f.solid) bad("The import has no solid");
+            const double k = kPi / 180; t = placed(f.solid->shape(), value(p, "scale", vars, "1"), value(p, "rx", vars, "0") * k, value(p, "ry", vars, "0") * k, value(p, "rz", vars, "0") * k, a.Location());
+        }
         else bad("Unknown feature: " + f.type);
     }
     if (find) {
@@ -435,7 +440,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     std::map<int, gp_Ax3> planes;
     bool same = true; size_t n = 0; Step cur;
     auto resolved = [&](const Feature& f) -> json {   // The key has the calculated values. A changed variable thus changes the key.
-        json k = f.p; k.erase("now"); k["#"] = {f.type, f.id, f.suppressed};
+        json k = f.p; k.erase("now"); k["#"] = {f.type, f.id, f.suppressed, f.solid ? f.solid->id : 0};
         if (auto it = kExprs.find(f.type); it != kExprs.end()) for (auto* e : it->second) if (k.contains(e)) { double v; std::string er; k[e] = evalExpr(text(k, e), vars, v, er) ? json(v) : json(er); }
         return k;
     };
@@ -616,7 +621,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -760,15 +765,28 @@ json Session::dispatch(const json& c) {
         try { doc_ = documentFromJson(j); } catch (const std::exception&) { bad("The file is damaged"); }
         active_ = 0; solve_.clear(); return json::object();
     }
-    if (cmd == "export_stl" || cmd == "export_step" || cmd == "export_3mf") {
-        auto r = wait(); std::vector<std::pair<std::string, TopoDS_Shape>> v; int b = num(c, "body");
+    if (cmd == "export" || cmd == "export_stl" || cmd == "export_step" || cmd == "export_3mf") {
+        const std::string path = text(c, "path"), format = cmd == "export" ? extensionOf(path) : cmd.substr(7);
+        if (format == "dxf") { auto* f = doc_.find(num(c, "sketch", active_)); if (!f || !f->sketch) bad("Select a sketch. A DXF file contains one sketch"); writeDxf(*f->sketch, path); return json::object(); }
+        auto r = wait(); Named v; int b = num(c, "body");
         for (auto& [id, x] : r->bodies) if (!b || b == id) v.push_back({"Body" + std::to_string(id), x.shape});
         if (v.empty()) bad("There is no body to export");
-        if (cmd == "export_step") { if (!writeStep(v, text(c, "path"))) bad("The app cannot write the file"); return json::object(); }
-        if (cmd == "export_3mf") { if (!write3mf(v, text(c, "path"), 0.02)) bad("The app cannot write the file"); return json::object(); }
-        TopoDS_Compound all; BRep_Builder bb; bb.MakeCompound(all); for (auto& x : v) bb.Add(all, x.second);
-        if (!writeStl(all, text(c, "path"), 0.02)) bad("The app cannot write the file");
-        return json::object();
+        writeSolids(v, format, path); return json::object();
+    }
+    if (cmd == "import") {
+        const std::string path = text(c, "path"), format = extensionOf(path);
+        if (format == "dxf") {   // Curves for the open sketch, or for a new sketch
+            json r = json::object(); if (!active_) { json b = c; b["cmd"] = "sketch.begin"; r = dispatch(b); }
+            dispatch({{"cmd", "sketch.import"}, {"path", path}}); r["sketch"] = active_; return r;
+        }
+        if (!canImport(format)) bad("The app cannot import this type of file");
+        if (!std::ifstream(path, std::ios::binary)) bad("The app cannot read the file");
+        Feature f; f.type = "import"; f.id = doc_.nextId++; f.solid = std::make_shared<Imported>(path, "");   // The worker reads the file.
+        size_t s = path.find_last_of('/') + 1, e = path.find_last_of('.'); f.name = text(c, "name", path.substr(s, e - s)); if (f.name.empty()) f.name = "Import";
+        f.p["op"] = text(c, "op", "new"); f.p["scale"] = text(c, "scale", "1"); for (auto* k : {"rx", "ry", "rz"}) f.p[k] = text(c, k, "0");
+        if (c.contains("at")) f.p["at"] = c["at"];
+        if (num(c, "body")) f.p["body"] = num(c, "body"); else if (f.p["op"] != "new") f.p["auto_body"] = true;
+        checkFeature(f); doc_.insert(f); return {{"feature", f.id}, {"name", f.name}};
     }
     if (cmd == "measure") {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
@@ -969,6 +987,9 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         Geometry* g = s.geo(num(c, "geo")); if (!g || g->outline.empty()) bad("Select a text");
         g->outline = outlineFrom(c.value("outline", json::array())); g->text = text(c, "text");
     }
+    else if (op == "import") {
+        auto n = readDxf(text(c, "path"), s); out["ids"] = n;
+    }
     else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
     else if (op == "trim") { if (!s.trim(num(c, "geo"), pt(c.at("point")))) bad("Trim cannot use this curve"); }
     else if (op == "fillet") { int id = s.addFillet(num(c, "a"), num(c, "b"), value(c, "radius", v)); if (!id) bad("Select two lines with one common corner. Use a smaller radius"); out["ids"] = {id}; }
@@ -1075,7 +1096,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         }
     };
     if (op == "add") {
-        Feature f; f.type = text(c, "type"); if (!kNames.count(f.type) || f.type == "sketch") bad("Unknown feature: " + f.type);
+        Feature f; f.type = text(c, "type"); if (!kNames.count(f.type) || f.type == "sketch" || f.type == "import") bad("Unknown feature: " + f.type);
         f.id = doc_.nextId++; int n = 1; for (auto& x : doc_.features) n += x.type == f.type; f.name = kNames.at(f.type) + " " + std::to_string(n);
         fields(f); if ((f.type == "fillet" || f.type == "chamfer") && !f.p.contains("edge_sigs")) bad("Select one edge or more");
         if (kSolid.count(f.type) && !num(f.p, "body") && text(f.p, "op") != "new") { f.p.erase("body"); f.p["auto_body"] = true; }

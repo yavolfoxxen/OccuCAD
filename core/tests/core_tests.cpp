@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include "spline.h"
 #include <BRepBndLib.hxx>
@@ -16,6 +17,7 @@
 #include <filesystem>
 #include <random>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <fstream>
 #include <functional>
@@ -942,6 +944,66 @@ static void noArea() {
     ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{5, -20}, {-35 - e, -10}, {-35 - h, -10}, {-35 - e, -10}, {5, -20}}}});
     s.state(); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; CHECK(s.wait()->errors.count(p));
 }
+// Files of other programs. Each format must give the same solid after an export and an import.
+static void formats() {
+    auto put = [](const std::string& p, const std::string& d) { std::ofstream f(p, std::ios::binary); f << d; };
+    auto get = [](const std::string& p) { std::ifstream f(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), {}); };
+    Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"];
+    ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "50"}, {"at", {3, 0, -5}}, {"op", "cut"}}); int c = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "6"}, {"at", {60, 0, 0}}, {"op", "new"}})["feature"]; noErrors(s);
+    const double all = vol(s, b) + vol(s, c);
+    for (std::string e : {"step", "stp", "iges", "igs", "brep", "stl", "3mf", "obj", "ply"}) {
+        const std::string path = "/tmp/format." + e; const bool mesh = e == "stl" || e == "3mf" || e == "obj" || e == "ply"; std::remove(path.c_str());
+        ok(s, {{"cmd", "export"}, {"path", path}}); Session z; json r = ok(z, {{"cmd", "import"}, {"path", path}}); CHECK(r["name"] == "format"); noErrors(z); NEAR(vol(z), all, all * (mesh ? 0.006 : 1e-6));
+        Vec3 lo, hi; bounds(z.wait()->bodies.begin()->second.shape, lo, hi); NEAR(lo.x, -15, 0.2); NEAR(hi.x, 66, 0.2);
+        // A damaged file gives an error. It does not stop the app.
+        const std::string good = get(path); uint32_t seed = 7; auto any = [&](size_t n) { seed = seed * 1664525u + 1013904223u; return (size_t)(seed >> 8) % n; };
+        for (int i = 0; i < (mesh ? 40 : 5); ++i) {   // OpenCASCADE can stop the app if a STEP, IGES or BREP file is complete but has incorrect data.
+            std::string d = good; if (i < 5) d = d.substr(0, d.size() * i / 5); else for (int k = 0; k < 3; ++k) { const size_t at = any(d.size()); d[at] = (char)(d[at] ^ 1 << any(8)); }
+            put(path, d); Session y; if (y.exec({{"cmd", "import"}, {"path", path}})["ok"].get<bool>()) { auto q = y.wait(); ++checks; if (i < 3 && e != "obj" && q->errors.empty()) { ++failed; std::printf("  FAIL a damaged %s file gives no error (%d)\n", e.c_str(), i); } }
+        }
+        std::remove(path.c_str());
+    }
+    ok(s, {{"cmd", "export"}, {"path", "/tmp/format.glb"}}); { std::string g = get("/tmp/format.glb"); uint32_t n = 0, j = 0; CHECK(g.size() > 40); std::memcpy(&n, g.data() + 8, 4); std::memcpy(&j, g.data() + 12, 4); CHECK(g.compare(0, 4, "glTF") == 0 && n == g.size() && n % 4 == 0); json h = json::parse(g.substr(20, j)); CHECK(h["meshes"].size() == 2 && h["buffers"][0]["byteLength"] == n - 28 - j); }
+    err(s, {{"cmd", "export"}, {"path", "/tmp/format.doc"}}); err(s, {{"cmd", "import"}, {"path", "/tmp/format.doc"}}); err(s, {{"cmd", "import"}, {"path", "/tmp/not_here.step"}}); err(s, {{"cmd", "export"}, {"path", "/no_folder/a.step"}}); err(s, {{"cmd", "feature.add"}, {"type", "import"}});
+    // A compressed 3MF file in inches with components: two cubes of 1 inch, with a scale of 2 in the X direction.
+    const char* hex =
+        "504b03041400000008000000210021977e0b4a0100001a0400001000000033442f33646d6f64656c2e6d6f64656c8593018e83201000bf4278405750dbe4a2f62d1669e522d00036edbdfe10daab56c9c50430c332bbba54c7bb"
+        "1cd08d1b2bb4aa31d965f8d85452777c40a312aec642b11e23bf4bd91af7ce5dbf002cebb96ced4e0a66b4d567b7635a42dec9568de796b9d1087501a60d079a9112328a9bca70ab47c3b86d2a7dfae6cc21d1792346ee71e535"
+        "0e4ebf4d72db3795cfc889b0775af13bbad738c3e811c69f698414225b88a4a3c8561449bb48da45d22ef2e9827789ce88565d86f912dd4870dc688da99ff21aefa7a82dbe8fbc5871127919f921c50f91e7a9f38bc8cb147f9e"
+        "4f569c469ea7fc74e14fd647fec9ef793e5df162f17dd6fe62e10ff5c1ec5f406c4588ddbae85afad9b5beffaf5a71e5ec6c8d62c4abcd4dabec591be9df50169ef75c4ef394c076f094d95cf19713cc6ed5691443d754c27139"
+        "0ba60b335d99b397199ef1106a6a7e01504b010214031400000008000000210021977e0b4a0100001a04000010000000000000000000000080010000000033442f33646d6f64656c2e6d6f64656c504b05060000000001000100"
+        "3e000000780100000000";
+    std::string zip; for (const char* q = hex; *q; q += 2) zip += (char)std::stoi(std::string(q, 2), nullptr, 16); put("/tmp/cubes.3mf", zip);
+    Session t; int m = ok(t, {{"cmd", "import"}, {"path", "/tmp/cubes.3mf"}, {"name", "Cubes"}})["feature"]; noErrors(t); const double inch = 25.4 * 25.4 * 25.4; NEAR(vol(t), 4 * inch, 1e-3);
+    CHECK([&] { TopTools_IndexedMapOfShape f; TopExp::MapShapes(t.wait()->bodies.at(m).shape, TopAbs_FACE, f); return f.Extent(); }() == 12);   // Triangles on one plane become one face.
+    // The size, the position, other features, undo, and the file of the app
+    ok(t, {{"cmd", "var.set"}, {"name", "k"}, {"expr", "0.5"}}); ok(t, {{"cmd", "feature.edit"}, {"feature", m}, {"scale", "k"}, {"rz", "90"}, {"at", {0, 0, 10}}}); NEAR(vol(t), 4 * inch / 8, 1e-3); noErrors(t);
+    { Vec3 lo, hi; bounds(t.wait()->bodies.at(m).shape, lo, hi); NEAR(lo.x, -12.7, 1e-3); NEAR(hi.y, 12.7 * 12, 1e-2); NEAR(lo.z, 10, 1e-3); }
+    ok(t, {{"cmd", "save"}, {"path", "/tmp/imp.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/imp.vrcad"}}); noErrors(z); NEAR(vol(z), vol(t), 1e-6); ok(z, {{"cmd", "var.set"}, {"name", "k"}, {"expr", "1"}}); NEAR(vol(z), 4 * inch, 1e-3); z.state(); }
+    ok(t, {{"cmd", "feature.edit"}, {"feature", m}, {"scale", "0"}}); CHECK(t.wait()->errors.count(m)); ok(t, {{"cmd", "undo"}}); noErrors(t); ok(t, {{"cmd", "undo"}}); NEAR(vol(t), 4 * inch, 1e-3);
+    ok(t, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", m}, {"edges", {1}}, {"radius", "2"}}); noErrors(t); CHECK(vol(t) < 4 * inch - 1);
+    { Session z; int q = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "200"}, {"y", "200"}, {"z", "20"}, {"op", "new"}})["feature"]; ok(z, {{"cmd", "import"}, {"path", "/tmp/cubes.3mf"}, {"op", "cut"}}); noErrors(z); CHECK(z.wait()->bodies.size() == 1); NEAR(vol(z, q), 800000 - 4 * inch * 20 / 25.4 / 1 * 1, 60000); }
+    // Meshes that are not solids, a mesh with a cavity, and a mesh that is inside out
+    auto cube = [](double a, double r, bool turn) { std::string o; char w[100]; for (int i = 0; i < 8; ++i) { std::snprintf(w, sizeof w, "v %g %g %g\n", a + (i & 4 ? r : 0), a + (i & 2 ? r : 0), a + (i & 1 ? r : 0)); o += w; } for (auto& f : std::vector<std::array<int, 4>>{{0, 2, 6, 4}, {1, 5, 7, 3}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 6, 7, 5}}) { if (turn) std::snprintf(w, sizeof w, "f %d %d %d %d\n", f[3] - 8, f[2] - 8, f[1] - 8, f[0] - 8); else std::snprintf(w, sizeof w, "f %d %d %d %d\n", f[0] - 8, f[1] - 8, f[2] - 8, f[3] - 8); o += w; } return o; };
+    auto obj = [&](const std::string& d) { put("/tmp/m.obj", d); Session z; ok(z, {{"cmd", "import"}, {"path", "/tmp/m.obj"}}); auto r = z.wait(); return r->errors.empty() ? volume(r->bodies.begin()->second.shape) : -1; };
+    NEAR(obj(cube(0, 10, false)), 1000, 1e-6); NEAR(obj(cube(0, 10, true)), 1000, 1e-6); NEAR(obj(cube(0, 10, false) + cube(2, 5, true)), 1000 - 125, 1e-6); NEAR(obj(cube(0, 10, false) + cube(20, 5, false)), 1125, 1e-6);
+    { std::string o = cube(0, 10, false); CHECK(obj(o.substr(0, o.rfind("f "))) == -1); CHECK(obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n") == -1); }
+    for (auto* f : {"/tmp/format.glb", "/tmp/cubes.3mf", "/tmp/imp.vrcad", "/tmp/m.obj"}) std::remove(f);
+}
+// Drawings for a sketch
+static void drawings() {
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{0, 0}, {40, 0}}}, {"radius", 10}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{20, 0}, {25, 0}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 50}, {5, 50}}}, {"construction", true}});
+    ok(s, {{"cmd", "export"}, {"path", "/tmp/d.dxf"}, {"sketch", k}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "2"}}); const double v = vol(s); NEAR(v, 2 * (800 + PI * 100 - PI * 25), 1e-6);
+    Session z; int q = ok(z, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}})["sketch"]; json t = sk(z, q); CHECK(t["geos"].size() == 5 && t["closed"] == true); ok(z, {{"cmd", "sketch.close"}}); ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q}, {"length", "2"}}); NEAR(vol(z), v, 1e-4); noErrors(z);
+    ok(z, {{"cmd", "undo"}}); ok(z, {{"cmd", "undo"}}); CHECK(z.state()["features"].empty());   // The import is one undo step.
+    auto draw = [&](const std::string& d) { std::ofstream f("/tmp/d.dxf"); f << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" << d << "0\nENDSEC\n0\nEOF\n"; f.close(); Session y; if (!y.exec({{"cmd", "import"}, {"path", "/tmp/d.dxf"}})["ok"].get<bool>()) return -1.0; int i = y.state()["features"][0]["id"]; ok(y, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", i}, {"length", "1"}}); return y.wait()->errors.empty() ? vol(y) : -2.0; };
+    // Inches. A square of 2 x 2 with one round side
+    NEAR(draw("0\nLWPOLYLINE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n42\n1\n10\n2\n20\n2\n10\n0\n20\n2\n"), (4 + PI / 2) * 25.4 * 25.4, 1e-3);
+    // A spline of degree 1 is a line through its points.
+    NEAR(draw("0\nCIRCLE\n10\n1\n20\n1\n40\n0.5\n0\nTEXT\n10\n0\n20\n0\n1\nABC\n"), PI / 4 * 25.4 * 25.4, 1e-3); CHECK(draw("0\nTEXT\n10\n0\n20\n0\n1\nABC\n") == -1); CHECK(draw("") == -1); CHECK(draw("0\nCIRCLE\n10\n1e30\n20\n1\n40\n0.5\n") == -1); CHECK(draw("0\nLINE\n10\n0\n") < 0);
+    err(z, {{"cmd", "export"}, {"path", "/tmp/d.dxf"}}); std::remove("/tmp/d.dxf");
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -984,6 +1046,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"tight sweeps", tightSweeps},
         {"large radius", largeRadius},
         {"open pocket", openPocket},
+        {"formats", formats},
+        {"drawings", drawings},
         {"speed", speed},
     };
     for (auto& [name, f] : t) { if (n > 1 && std::string(args[1]) != name) continue; std::printf("%s\n", name); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }

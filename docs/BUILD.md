@@ -24,7 +24,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 
 ## Build and test on a PC
 
-1. Run `EXTRA_TK=";TKDESTEP" scripts/build_occt.sh host`. This step takes 15 to 30 minutes with 4 processors.
+1. Run `EXTRA_TK=";TKDESTEP;TKDEIGES" scripts/build_occt.sh host`. This step takes 15 to 30 minutes with 4 processors.
 2. Run `scripts/build_core.sh host`. It also runs the core tests.
 3. Run `godot --headless --path app --import` one time after you get the source. Without this step, Godot does not find the core library, and the tests do not work. Godot 4.8 can stop with "Segmentation fault" at the end of the first import. This is an error in Godot. Run the command again.
 4. Run `godot --headless --path app -s tests/cad_node_test.gd`. Then run `tests/part_test.gd` in the same way. It makes complete parts and compares their volumes with calculated values.
@@ -51,7 +51,7 @@ It does not build the APK, and it cannot do a test in the headset. It runs `rand
 
 ## Build for the headset
 
-1. Run `EXTRA_TK=";TKDESTEP" scripts/build_occt.sh arm64`.
+1. Run `EXTRA_TK=";TKDESTEP;TKDEIGES" scripts/build_occt.sh arm64`.
 2. Run `scripts/build_core.sh arm64`.
 3. Optional: run the ARM tests on a PC with `qemu-aarch64-static ../build/core-arm64/core_tests`.
 4. Set `ANDROID_NDK`. Then run `app/voice/build.sh arm64` for the voice library.

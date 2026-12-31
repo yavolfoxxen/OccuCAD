@@ -2,6 +2,7 @@
 // The document and the command interface. See docs/INTERFACE.md.
 #pragma once
 #include "expr.h"
+#include "formats.h"
 #include "kernel.h"
 #include "nlohmann/json.hpp"
 #include <atomic>
@@ -21,6 +22,8 @@ struct Feature {
     json p = json::object();      // Fields from the interface document.
     // Only for sketches:
     std::shared_ptr<const Sketch> sketch;
+    // Only for "import":
+    std::shared_ptr<Imported> solid;
 };
 struct Document {
     std::vector<Variable> vars;

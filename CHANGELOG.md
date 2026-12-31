@@ -4,6 +4,8 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
+- Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
 - Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
 - `3/8 in` and `1 1/2 in` give the correct size. Before, the unit belonged only to the last number.
@@ -37,6 +39,8 @@ The newest version is first. No version has had a test in a headset.
 ## 0.4.0 (2026-12-31)
 ## Not released
 
+- Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
+- Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
 - The app shows a changed solid sooner. A solid with many holes needs half of the time.
 - The picture does not stop when a new solid arrives.
 - A sketch command is faster when the sketch is open or when its curves do not change.

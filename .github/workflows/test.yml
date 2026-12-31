@@ -54,7 +54,7 @@ jobs:
           key: occt-${{ steps.key.outputs.occt }}
       - name: Build OpenCASCADE
         if: steps.occt.outputs.cache-hit != 'true'
-        env: {EXTRA_TK: ;TKDESTEP, CCACHE_DISABLE: 1}
+        env: {EXTRA_TK: ;TKDESTEP;TKDEIGES, CCACHE_DISABLE: 1}
         run: scripts/build_occt.sh host > /tmp/occt.log 2>&1 || { tail -50 /tmp/occt.log; exit 1; }
       - name: Keep the OpenCASCADE build
         if: steps.occt.outputs.cache-hit != 'true'

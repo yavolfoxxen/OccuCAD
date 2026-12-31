@@ -57,11 +57,15 @@ TopoDS_Shape sub(const TopoDS_Shape& s, const Item& i) {
     return m(k);
 }
 }
-TriMesh weldedMesh(const TopoDS_Shape& s, double defl) {
-    Mesh m = tessellate(s, defl); Weld w; TriMesh r; std::vector<int> n;
-    for (size_t i = 0; i + 2 < m.pos.size(); i += 3) n.push_back(w.add({m.pos[i], m.pos[i + 1], m.pos[i + 2]}));
+TriMesh weld(const TriMesh& m) {
+    Weld w; TriMesh r; std::vector<int> n; for (auto& p : m.pos) n.push_back(w.add(p));
     for (size_t i = 0; i + 2 < m.tri.size(); i += 3) { int a = n[m.tri[i]], b = n[m.tri[i + 1]], c = n[m.tri[i + 2]]; if (a != b && b != c && a != c) r.tri.insert(r.tri.end(), {a, b, c}); }
     r.pos = std::move(w.p); return r;
+}
+TriMesh weldedMesh(const TopoDS_Shape& s, double defl) {
+    Mesh m = tessellate(s, defl); TriMesh r;
+    for (size_t i = 0; i + 2 < m.pos.size(); i += 3) r.pos.push_back({m.pos[i], m.pos[i + 1], m.pos[i + 2]});
+    r.tri.assign(m.tri.begin(), m.tri.end()); return weld(r);
 }
 bool write3mf(const std::vector<std::pair<std::string, TopoDS_Shape>>& v, const std::string& path, double defl) {
     std::string x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">OccuCAD</metadata>\n<resources>\n", items; char b[160]; int id = 0;

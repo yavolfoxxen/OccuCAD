@@ -21,6 +21,8 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/expr.cpp
     core/src/sketch.cpp
     core/src/spline.cpp
+    core/src/formats_cad.cpp
+    core/src/formats_mesh.cpp
     core/src/kernel.cpp
     core/src/output.cpp
     core/src/pick.cpp
@@ -33,6 +35,10 @@ set(TK TKFillet TKOffset TKFeat TKBool TKBO TKMesh TKPrim TKShHealing TKTopAlgo 
 if(TARGET TKDESTEP)
   target_compile_definitions(vrcad_core PUBLIC VRCAD_STEP)
   list(PREPEND TK TKDESTEP TKXSBase TKDE)
+endif()
+if(TARGET TKDEIGES)
+  target_compile_definitions(vrcad_core PUBLIC VRCAD_IGES)
+  list(PREPEND TK TKDEIGES)
 endif()
 target_link_libraries(vrcad_core PUBLIC planegcs -Wl,--start-group ${TK} -Wl,--end-group Threads::Threads)
 target_compile_options(vrcad_core PRIVATE -Wall -Wextra)

@@ -75,7 +75,9 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 |---|---|---|
 | `new`, `undo`, `redo` | | |
 | `save`, `load` | `path` | |
-| `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | A 3MF file contains the unit, and one object for each body. |
+| `export` | `path`, `body` (optional, for one solid), `sketch` (for DXF) | The end of `path` selects the format. See "Files of other programs". |
+| `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
+| `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`. |
 | `group.begin`, `group.end` | | All commands between them are one undo step. `undo` closes an open group. |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
@@ -179,6 +181,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `sphere` | `radius`, `at` |
 | `cone` | `plane`, `radius`, `radius2`, `height`, `at`, `down` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
+| `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers), `radius` |
 | `shell` | `body`, `faces`, `thickness` |
@@ -193,6 +196,26 @@ All sizes are `expr` texts. `at` is `[x, y, z]` as numbers. With `down` (true), 
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
+
+**Files of other programs.**
+
+| End of the path | `export` | `import` | Contents |
+|---|---|---|---|
+| `step`, `stp` | yes | yes | Exact solids |
+| `iges`, `igs` | yes | yes | Exact solids. For old programs. |
+| `brep`, `brp` | yes | yes | Exact solids, for FreeCAD and OpenCASCADE |
+| `3mf` | yes | yes | Triangles with a unit, one object for each solid |
+| `stl`, `obj`, `ply` | yes | yes | Triangles. They have no unit, and the core uses millimetres. |
+| `glb` | yes | no | Triangles for a viewer. The unit is the metre. |
+| `dxf` | yes | yes | The curves of one sketch |
+
+`import` makes a feature of the type `import`. The command itself only makes sure that the file exists and that this build can read its type. The worker thread then reads the file, and a problem becomes the error of the feature. The document keeps the solid, so the original file is not necessary after that. All solids of a file are one body.
+
+The triangles of a mesh become a solid only if the mesh is closed. The maximum is 20,000 triangles. Triangles on one plane become one face. If a mesh has holes or too many triangles, the error tells it. A PLY file that has only points belongs to the [point cloud module](POINT_CLOUDS.md).
+
+`import` of a DXF file adds its curves to the open sketch. If no sketch is open, it makes a new sketch, and `plane` selects the plane. It reads lines, circles, arcs, points, polylines and splines, and connects the ends that touch. The maximum is 500 curves. It ignores text and dimensions.
+
+A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE can stop the app if a complete file has incorrect data. Thus the interface must save the part before it sends `import`.
 
 **Change the edges of a feature.** `feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell, draft, thread). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
 
