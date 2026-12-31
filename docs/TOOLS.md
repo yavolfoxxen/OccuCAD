@@ -97,7 +97,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. | Add > Pad | "pad", "extrude" |
+| Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. For two sides or two lengths, move the thumbstick left or right first. | Add > Pad | "pad", "extrude" |
 | Revolve | Turns a closed sketch around an axis to make a solid. | Select a sketch. Select the axis: a line of the sketch, or the red or green axis. Type the angle. | Add > Revolve | "revolve" |
 | Sweep | Moves a closed sketch along a path to make a solid. | Select the shape. Then select the sketch of the path. | Add > Sweep | "sweep", "trace", "follow path", "sweep along path" |
 | Helix | Moves a closed sketch along a helix to make a solid, for example a spring. | Select a sketch. Select the axis. Type the pitch and the number of turns. The history can make it left-hand. | Add > Helix | "helix", "spring", "make a spring" |
@@ -107,8 +107,8 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Pocket | Cuts the shape of a closed sketch out of the solid. | Select a sketch. Pull to the depth, or move the thumbstick left or right for through all. Pull the trigger. | Cut > Pocket | "pocket", "cut", "extrude cut" |
-| Hole | Cuts a hole at a point of a flat face, or at each point or circle of a sketch. | Point to a flat face and pull the trigger, or select a sketch. The pointer finds the centre of the face and the centres of round edges. Type the diameter, or push "Screw size" and select a screw. Move the thumbstick up or down for plain, counterbore or countersink. Pull the trigger. | Cut > Hole | "hole", "drill", "make a hole", "drill a hole" |
+| Pocket | Cuts the shape of a closed sketch out of the solid. | Select a sketch. Pull to the depth, or move the thumbstick left or right for two sides, two lengths or through all. Pull the trigger. | Cut > Pocket | "pocket", "cut", "extrude cut" |
+| Hole | Cuts a hole at a point of a flat face, or at each point or circle of a sketch. | Point to a flat face and pull the trigger, or select a sketch. The pointer finds the centre of the face and the centres of round edges. Type the diameter, or push "Screw size" and select a screw. Move the thumbstick up or down for plain, counterbore, countersink or a nut. Pull the trigger. For a heat-set insert, push "Insert" in the table of the screw sizes. | Cut > Hole | "hole", "drill", "make a hole", "drill a hole", "nut", "insert", "heat set insert" |
 | Revolve cut | Turns a closed sketch around an axis to cut the solid. | The same steps as for Revolve. | Cut > Revolve cut | "revolve cut", "groove" |
 | Sweep cut | Moves a closed sketch along a path to cut the solid. | The same steps as for Sweep. | Cut > Sweep cut | "sweep cut" |
 
@@ -128,7 +128,9 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Fillet | Makes edges round. | Select the edges, or a face for all its edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
 | Chamfer | Cuts edges at an angle. | Select the edges, or a face for all its edges. Push A. Type the size. | Edges > Chamfer | "chamfer", "bevel" |
-| Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Shell | "shell", "hollow" |
+| Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. | Edges > Faces > Shell | "shell", "hollow" |
+| Move faces | Moves flat faces, or gives round faces a new radius. It also operates on an imported solid. | Select the faces. Push A. Pull the arrow, or push the thumbstick in to type the size. | Edges > Faces > Move faces | "move faces", "move face", "push pull", "change radius" |
+| Remove faces | Removes a hole, a round edge or a text, and closes the solid. It also operates on an imported solid. | Select all faces of the hole, the edge or the text. Push A. | Edges > Faces > Remove faces | "remove faces", "delete faces", "remove hole", "remove fillet", "fill hole" |
 | Draft | Tilts faces, for example so that a part comes out of a mold. A positive angle makes the solid narrower away from the face that keeps its size. | Select the faces to tilt. Push A. Select the flat face that keeps its size, or push A for the bottom. Type the angle. | Edges > Draft | "draft", "draft angle", "tilt faces" |
 | Thread | Cuts an ISO thread into a cylinder or a round hole. | Select the round face. Push A. Type the pitch. The app proposes the standard pitch. The history can set a length, start at the other end, or make a left-hand thread. | Edges > Thread | "thread", "screw thread", "make a thread" |
 
@@ -138,7 +140,8 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Join | Makes one solid from two. | Select the two solids. | Combine > Join | "join", "union", "add" |
 | Subtract | Removes the second solid from the first. | Select the solid to keep. Then select the solid to remove. | Combine > Subtract | "subtract", "remove" |
-| Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move solid | "move solid", "move", "rotate", "turn solid", "rotate solid" |
+| Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move > Move solid | "move solid", "move", "rotate", "turn solid", "rotate solid" |
+| Put on solid | Turns and moves a solid until its face or its axis agrees with that of a different solid. This is a step in the history. | Select a face, a hole or a round edge of the solid that moves. Then select one of the other solid. Move the thumbstick up or down to turn it over, and left or right to turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes. Push A. | Combine > Move > Put on solid | "put on solid", "put on", "put on a solid", "place solid", "assemble", "align solids" |
 | Keep common | Keeps only the volume that is in the two solids. | Select the two solids. | Combine > Keep common | "keep common", "intersect" |
 | Solids | Shows a list of all solids. It hides a solid, shows only one solid, and changes the name and the color. It also sets the print side. | Push the name to change it. Push "Color", "Hide" or "Only". "Show all" shows all solids again. | Combine > Solids | "solids", "list solids", "color" |
 | Hide solid | Hides the solids of the selected faces. The part and its features do not change. | Select a face. Then use the wheel: Combine > Hide solid. The table "Solids" also has this button. | Combine > Hide solid | "hide solid" |
@@ -217,7 +220,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Or select a face of the feature and say "select solid". Point to the solid and pull the trigger. | "select solid" |
 | Smooth edges | Adds the edges that continue smoothly from the selected edges. | Select an edge in Fillet, Chamfer or "Change edges". Push "Smooth edges" on the hand panel. | "smooth edges", "tangent edges", "edge chain" |
 | All edges | Selects all sharp edges of the solid. | Start Fillet or Chamfer. Push "All edges" on the hand panel. Pull the trigger on an edge to remove it. | "all edges", "select all edges" |
-| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft or a thread. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
+| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft, a thread, "Remove faces" or "Move faces". The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
 | Select shapes | A pad, a cut, a revolve, a helix or a sweep then uses only the selected closed shapes of the sketch. A second tool can use other shapes of the same sketch. | Select a sketch, a face of the finished feature, or start the tool and select the sketch. Push "Select shapes" on the hand panel. Pull the trigger on each shape. Push A, or select a tool. With no shape selected, the feature uses all shapes. | "select shapes", "select areas", "choose shapes" |
 | Copy feature | Copies the features that made the selected faces with a mirror or a pattern. | Select one face or more. Push "Copy feature" on the hand panel. Select the type of copy. | "copy feature" |
 | Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | "hide feature" |
