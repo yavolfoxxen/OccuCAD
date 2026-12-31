@@ -444,6 +444,28 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+// Replaces each value of a file with an incorrect value. The app must refuse the file, or open it and continue (issue 71).
+static void damaged() {
+    const std::string path = "/tmp/damaged.vrcad"; Session s;
+    int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"];
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"op", "add"}}); noErrors(s); s.state();
+    ok(s, {{"cmd", "save"}, {"path", path}}); json good; { std::ifstream f(path); good = json::parse(f); } const json flat = good.flatten(); const double v = vol(s);
+    std::vector<std::string> places{"/features/0/p", "/features/1/p", "/features/1/p/frame", "/features/1/p/now", "/features/2/p", "/features/1/sketch", "/features", "/vars"};
+    for (auto& [q, x] : flat.items()) places.push_back(q);
+    int opened = 0;
+    for (auto& q : places) for (auto& x : {json(nullptr), json("x"), json(-1), json::array(), json{{"o", {0, 0, 0}}}}) {
+        json j = good; json::json_pointer at(q); if (!j.contains(at)) continue; j[at] = x; { std::ofstream f(path); f << j.dump(); }
+        Session z; ok(z, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "1"}}); bool r = z.exec({{"cmd", "load"}, {"path", path}})["ok"]; opened += r;
+        z.wait(); json t = z.state(); ++checks; if (!r && t["variables"].size() != 1) { ++failed; std::printf("  FAIL %s: the open part changed\n", q.c_str()); }
+    }
+    for (auto* q : {"/features/0/p", "/features/1/p/frame"}) for (auto& x : {json(nullptr), json{{"o", {0, 0, 0}}}, json{{"o", {0, 0, 0}}, {"n", {0, 0, 0}}, {"x", {1, 0, 0}}}}) {
+        if (q[10] == '0' && x.is_object()) continue;
+        json j = good; j[json::json_pointer(q)] = x; { std::ofstream f(path); f << j.dump(); } err(s, {{"cmd", "load"}, {"path", path}}); NEAR(vol(s), v, 1e-9);
+    }
+    std::printf("  %zu places, %d files opened\n", places.size(), opened); std::remove(path.c_str());
+}
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -466,6 +488,7 @@ int main() {
         {"ellipses", ellipses},
         {"select a solid", selectSolid},
         {"shapes", shapes},
+        {"damaged", damaged},
         {"speed", speed},
     };
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }

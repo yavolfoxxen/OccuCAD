@@ -5,7 +5,7 @@ extends SceneTree
 
 const DIR := "user://part_test"
 ## Bugs that have an open issue. They do not stop the test. Remove the number here when the bug is corrected.
-const KNOWN := [67, 68, 69, 70, 71, 72, 75]
+const KNOWN := []
 
 var cad: Node
 var fails := 0
@@ -481,7 +481,7 @@ func t_damaged_file() -> void:
 		var f := FileAccess.open(path("bad.vrcad"), FileAccess.WRITE)
 		f.store_string(t)
 		f.close()
-		var issue := 71 if t.contains('"p":null') else 0
+		var issue := 0
 		var r := ex("load", {"path": path("bad.vrcad")})
 		check(not r.ok, "a damaged file gives an error: " + t.left(40), issue)
 		if r.ok:   # Do not call get_state(). It stops the program.

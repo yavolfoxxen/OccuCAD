@@ -153,6 +153,9 @@ Document documentFromJson(const json& j) {
     for (auto& o : j.at("features")) {
         Feature f; f.id = o.at("id"); f.type = o.at("type"); f.name = o.at("name"); f.suppressed = o.at("off"); f.p = o.at("p");
         if (!kNames.count(f.type)) bad("Unknown feature: " + f.type);
+        if (!f.p.is_object() || (f.p.contains("now") && !f.p["now"].is_object())) bad("The file is damaged");
+        if (f.p.contains("face_sig") && !f.p.contains("frame")) bad("The file is damaged");
+        if (f.p.contains("frame")) try { fromFrame(f.p["frame"]); } catch (...) { bad("The file is damaged"); }
         if (f.type == "sketch") f.sketch = std::make_shared<Sketch>(sketchFrom(o.at("sketch")));
         d.features.push_back(f);
     }
@@ -328,7 +331,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     std::map<int, std::shared_ptr<const Sketch>> solved;
     std::map<int, gp_Ax3> planes;
     bool same = true; size_t n = 0; Step cur;
-    auto resolved = [&](const Feature& f) {   // The key has the calculated values. A changed variable thus changes the key.
+    auto resolved = [&](const Feature& f) -> json {   // The key has the calculated values. A changed variable thus changes the key.
         json k = f.p; k.erase("now"); k["#"] = {f.type, f.id, f.suppressed};
         if (auto it = kExprs.find(f.type); it != kExprs.end()) for (auto* e : it->second) if (k.contains(e)) { double v; std::string er; k[e] = evalExpr(text(k, e), vars, v, er) ? json(v) : json(er); }
         return k;
@@ -336,12 +339,11 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     auto sketchKey = [&](const Sketch& s) { json g = sketchJson(s)["geos"]; return g.dump(); };
     for (auto& f : d.features) {
         if (newest && newest->load() != mine) break;       // A newer document is ready.
-        json k = resolved(f);
-        std::string key = k.dump();
-        std::string stepErr; json now = json::object();
+        std::string key, stepErr; json now = json::object();
+        try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
         if (f.type == "sketch" && !f.suppressed) {
             solved[f.id] = f.sketch;
-            try { planes[f.id] = sketchPlane(d, f, vars, planes, cur.bodies, now); } catch (const KernelError& e) { stepErr = e.text; } catch (const std::exception&) { stepErr = "The sketch plane is not correct"; }
+            try { planes[f.id] = sketchPlane(d, f, vars, planes, cur.bodies, now); } catch (const KernelError& e) { stepErr = e.text; } catch (...) { stepErr = "The sketch plane is not correct"; }
             bool ext = false; for (auto& g : f.sketch->geos) ext |= g.extBody != 0;
             if (ext && planes.count(f.id)) {   // Projected edges follow the body. "cur" is the state before this sketch.
                 Sketch t = *f.sketch; bool change = false;
