@@ -4,11 +4,12 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
 - History: a marker shows an earlier state of the part, and new features go there. The app asks before an export if the marker hides some features.
 - Core: a corner of the solid can be a point in a sketch. The point follows the solid.
 - Core: a sketch plane can have an angle, or go through three points.
-- Core: pattern along a path. The interface does not have it yet.
+- Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".
+- Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
+- Scans: open a point cloud from the Files panel, clean it, measure it and save it. The app reads LAS, LAZ, PLY, PCD, XYZ, and the files from COLMAP and Meshroom.
 
 ## 0.4.0 (2026-12-31)
 
@@ -24,12 +25,6 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: give a name to a dimension, and use the name in other sizes. Select the dimension and push "Make variable".
 - Correction: Trim does not give a script error when it removes a full line.
 - Select an item that is behind other items: move the thumbstick left or right in the part.
-- "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
-- Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
-- Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
-
-## 0.4.0 (2026-12-31)
-
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Sketch: pull a box to select many elements. Pull the trigger two times fast on a line to select the full chain. "Select all" is on the wheel.
 - Dimension: two points can have a direct, a horizontal or a vertical distance. The position of the pointer selects it.
@@ -53,7 +48,6 @@ The newest version is first. No version has had a test in a headset.
 - "Point on line" also keeps a point on a spline.
 - A pocket, a hole or a pad changes the solid of its sketch, not the last solid. If the shape touches more than one solid, or if a cut removes no material, the feature shows an error.
 - A move in the history does not change the solid that a feature uses.
-- Core: ellipse in a sketch. The interface does not have it yet.
 - Snap finds points on a spline, and its intersections with other curves.
 - Closed shapes that overlap in a sketch make one solid. Before, the solid cut itself.
 - A loft makes holes, and it uses all closed shapes. If the two sketches do not agree, it shows an error.

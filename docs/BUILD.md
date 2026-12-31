@@ -19,6 +19,8 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 | Eigen | 3.4.0 |
 | Boost (headers) | 1.83 |
 | Android NDK | 29.0.14206865 |
+| laz-perf, Alembic, Imath | 3.4.0, 1.8.13, 3.2.2. `cloud/build.sh` gets them. |
+| nanoflann | 1.10.0. It is in `cloud/third_party/`. |
 
 ## Build and test on a PC
 
@@ -30,8 +32,9 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 5. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.
 6. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. Compare the times before and after a change on the same PC.
 7. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
-8. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.
-9. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
+8. For the point cloud library, run `cloud/build.sh tests` and `cloud/build.sh host`. Then run `godot --headless --path app -s res://cloud/test/cloud_node_test.gd` and `res://cloud/test/scan_editor_test.gd`. To examine one file, run `../build/cloud-tests/cloud_tests <file>`.
+9. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.
+10. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
 
 ## Automatic tests on GitHub
 
@@ -51,7 +54,10 @@ It does not build the APK, and it cannot do a test in the headset. It does not r
 2. Run `scripts/build_core.sh arm64`.
 3. Optional: run the ARM tests on a PC with `qemu-aarch64-static ../build/core-arm64/core_tests`.
 4. Set `ANDROID_NDK`. Then run `app/voice/build.sh arm64` for the voice library.
-5. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.
+5. Run `cloud/build.sh arm64` for the point cloud library.
+6. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.
+
+To make the separate app that measures the display of points, run `cloud/build_test_apk.sh <output.apk>`. It makes its own key.
 
 The APK script also downloads the speech model. Before each release, change the version in `app/project.godot` and in `app/export_presets.cfg` (`version/code` and `version/name`). Also change it in `README.md`, `CHANGELOG.md` and `docs/USER_GUIDE.md`. The script `scripts/check_docs.py` examines this.
 

@@ -1,0 +1,3 @@
+{
+  "enabled_classes": ["Node3D", "World3D", "Camera3D", "Viewport", "RenderingServer", "Shader", "OS", "Engine", "ClassDBSingleton", "WorkerThreadPool", "FileAccess", "Image", "XMLParser", "Semaphore"]
+}

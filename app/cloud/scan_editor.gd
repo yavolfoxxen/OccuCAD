@@ -1,0 +1,566 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# The scan mode: opens a point cloud, cleans it and measures it. The VR interface calls this file in the same way as part_editor.gd.
+# The scan is a child of the model, in millimetres. All slow work is in the VrCloud node (cloud/gdext).
+extends RefCounted
+
+const LIST := {
+	"scan_sphere": {"label": "Sphere tool", "icon": [["c", 4,4,3], ["d", 4,4], ["d", 1.6,2.2], ["d", 6.2,5.6]]},
+	"scan_box": {"label": "Box select", "icon": [["l", 1,1, 2.4,1], ["l", 5.6,1, 7,1, 7,2.4], ["l", 7,5.6, 7,7, 5.6,7], ["l", 2.4,7, 1,7, 1,5.6], ["l", 1,2.4, 1,1], ["d", 4,4], ["d", 3,5.2]]},
+	"scan_grow": {"label": "Touching points", "icon": [["d", 4,4], ["d", 2.4,3.2], ["d", 5.5,3], ["d", 4.8,5.6], ["d", 2.8,5.6], ["c", 4,4.2,3.4]]},
+	"scan_cut": {"label": "Cut plane", "icon": [["l", 1,6.4, 7,1.6], ["d", 5.4,5.4], ["d", 3.6,6.4], ["d", 6.6,4]]},
+	"scan_clean": {"label": "Clean", "icon": [["l", 6.8,1, 4.2,4], ["l", 2.6,3.4, 5.2,5.4], ["l", 2.6,3.4, 1,6.6], ["l", 5.2,5.4, 3.6,7.4], ["l", 1,6.6, 3.6,7.4]]},
+	"scan_groups": {"label": "Small groups", "icon": [["c", 2.8,4.6,2.2], ["d", 6.4,1.6], ["d", 6.9,2.4]]},
+	"scan_outliers": {"label": "Single points", "icon": [["l", 1,6.6, 7,6.6], ["l", 1,5.4, 7,5.4], ["d", 2.2,2], ["d", 5.6,3]]},
+	"scan_table": {"label": "Find table", "icon": [["l", 0.8,5, 4,3.6, 7.2,5, 4,6.6, 0.8,5], ["l", 4,3.4, 4,1.2]]},
+	"scan_thin": {"label": "Fewer points", "icon": [["d", 1.4,1.4], ["d", 4,1.4], ["d", 6.6,1.4], ["d", 1.4,6.6], ["d", 6.6,6.6], ["d", 4,4]]},
+	"scan_smooth": {"label": "Smooth", "icon": [["l", 0.8,5, 2,3.6, 3.4,3.2, 4.8,4, 6,4.6, 7.2,3.6], ["d", 2,2], ["d", 5,6]]},
+	"scan_delete": {"label": "Delete points", "icon": [["l", 1.5,2, 6.5,2], ["l", 2.2,2, 2.7,7.2, 5.3,7.2, 5.8,2], ["l", 3.2,2, 3.2,1, 4.8,1, 4.8,2]]},
+	"scan_keep": {"label": "Keep only these", "icon": [["c", 4,4,2], ["l", 0.8,0.8, 1.8,1.8], ["l", 7.2,0.8, 6.2,1.8], ["l", 0.8,7.2, 1.8,6.2], ["l", 7.2,7.2, 6.2,6.2]]},
+	"scan_invert": {"label": "Invert selection", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,7, 7,1], ["d", 5.4,5.4]]},
+	"scan_clear": {"label": "Clear selection", "icon": [["c", 4,4,3.2], ["l", 2.6,2.6, 5.4,5.4], ["l", 5.4,2.6, 2.6,5.4]]},
+	"scan_plane": {"label": "Fit plane", "icon": [["l", 0.8,4.4, 4,2.4, 7.2,4.4, 4,6.4, 0.8,4.4], ["d", 3,4.2], ["d", 5,4.6]]},
+	"scan_cylinder": {"label": "Fit cylinder", "icon": [["l", 1.5,2, 2.6,1.2, 5.4,1.2, 6.5,2, 5.4,2.8, 2.6,2.8, 1.5,2, 1.5,6.2, 2.6,7, 5.4,7, 6.5,6.2, 6.5,2], ["d", 4,5]]},
+	"scan_ball": {"label": "Fit sphere", "icon": [["c", 4,4,3.2], ["d", 2.4,3], ["d", 5.4,3.4], ["d", 4,6]]},
+	"scan_level": {"label": "Set as bottom", "icon": [["l", 0.8,6.6, 7.2,6.6], ["l", 4,1, 4,5.2], ["l", 2.8,4, 4,5.2, 5.2,4]]},
+	"scan_scale": {"label": "Set true size", "icon": [["l", 1,2, 1,6], ["l", 7,2, 7,6], ["l", 1,4, 7,4], ["d", 1,4], ["d", 7,4]]},
+	"scan_unit": {"label": "Change unit", "icon": [["l", 0.8,2.8, 7.2,2.8, 7.2,5.6, 0.8,5.6, 0.8,2.8], ["l", 2.4,2.8, 2.4,4.2], ["l", 4,2.8, 4,4.8], ["l", 5.6,2.8, 5.6,4.2]]},
+	"scan_variable": {"label": "Make variable", "icon": [["l", 1,2, 4,6.5], ["l", 4,2, 1,6.5], ["l", 5.4,3.6, 7.2,3.6], ["l", 5.4,5.2, 7.2,5.2]]},
+	"scan_ground": {"label": "Ground points", "icon": [["l", 0.8,6, 2.4,4.6, 4,5.6, 5.6,4, 7.2,5.2], ["l", 0.8,7.2, 7.2,7.2]]},
+	"scan_save": {"label": "Save scan", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
+	"scan_close": {"label": "Close scan", "icon": [["l", 1,1, 1,7, 4.4,7], ["l", 1,1, 4.4,1], ["l", 3,4, 7,4], ["l", 5.6,2.6, 7,4, 5.6,5.4]]},
+}
+const WHEEL_SCAN := [
+	"scan_sphere",
+	["Clean", "scan_clean", ["scan_clean", "scan_groups", "scan_outliers", "scan_table", "scan_thin", "scan_smooth"]],
+	"scan_keep",
+	["Measure", "scan_cylinder", ["scan_plane", "scan_cylinder", "scan_ball", "scan_level", "scan_scale", "scan_unit", "scan_variable"]],
+	["Scan", "scan_save", ["scan_save", "scan_close"]],
+	"scan_cut",
+	"scan_delete",
+	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground"]],
+]
+## More words that a user can say in the scan mode.
+const SPOKEN := {"sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
+	"keep selection": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level",
+	"true size": "scan_scale", "unit": "scan_unit", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
+const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
+	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan"}
+const UNITS := ["mm", "cm", "m", "in", "ft"]
+const C_ADD := Color("ffb22e")
+const C_REMOVE := Color("6db6ff")
+
+var ui: Node
+var active := false
+var tool := "scan_sphere"
+var remove := false            # The sphere removes points from the selection.
+var radius := 0.03             # Size and distance of the sphere, in metres in the room
+var reach := 0.12
+var node: Node3D               # VrCloud
+var state := {}
+var file := ""
+var can_undo := false
+var can_redo := false
+var extensions: PackedStringArray = []
+
+var _stroke := false
+var _last := Vector3.ZERO      # Last position of the sphere, in the scan
+var _count := 0
+var _tick_t := 0.0
+var _slow_from: Variant = null # Position of the hand at the start of the slow movement
+var _from: Variant = null      # First corner of the box, or first point of a distance
+var _helper: MeshInstance3D    # Box, plane, cylinder or ball
+var _fit := {}
+var _saved := true
+var _sure := false             # The user pushed "Close scan" one time.
+
+static func available() -> bool:
+	return ClassDB.class_exists("VrCloud")
+
+func setup() -> void:
+	if not available() or node != null:
+		return
+	node = ClassDB.instantiate("VrCloud")
+	node.name = "Scan"
+	node.set("shader", load("res://cloud/points.gdshader"))
+	ui.model.add_child(node)
+	node.connect("finished", _on_finished)
+	node.connect("changed", _read)
+	extensions = node.call("get_extensions")
+	_helper = MeshInstance3D.new()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.38, 0.85, 0.58, 0.3)
+	_helper.material_override = m
+	_helper.visible = false
+	node.add_child(_helper)
+	node.visible = false
+
+## Opens a file and starts the scan mode. Gives false if this is not possible.
+func open(path: String) -> bool:
+	setup()
+	if node == null:
+		ui.toast("This version of the app cannot open scans.", true)
+		return false
+	if not _saved and file != "" and not _sure:
+		_sure = true
+		ui.toast("The scan has changes. Save it, or open the file again to lose them.", true)
+		return false
+	if not _exec({"cmd": "load", "path": path}).get("ok", false):
+		return false
+	_sure = false
+	file = path
+	active = true
+	node.visible = true
+	_reset()
+	return true
+
+func close() -> void:
+	if state.get("busy", false):
+		node.call("exec", {"cmd": "cancel"})
+	active = false
+	_end_stroke()
+	_reset()
+	if node != null:
+		node.visible = false
+		node.call("set_brush", Vector3.ZERO, 0.0, C_ADD)
+	ui.show_info(null, "", "")
+
+func _reset() -> void:
+	tool = "scan_sphere"
+	remove = false
+	_from = null
+	_fit = {}
+	if _helper != null:
+		_helper.visible = false
+
+## Box around the visible points, in millimetres. The function "Fit view" uses it.
+func bounds() -> AABB:
+	var r: Dictionary = node.call("exec", {"cmd": "bounds"}) if node != null else {}
+	return r.get("box", AABB(Vector3(-50, -50, -50), Vector3(100, 100, 100)))
+
+func undo() -> bool:
+	return _step("undo")
+func redo() -> bool:
+	return _step("redo")
+func _step(cmd: String) -> bool:
+	_end_stroke()
+	_fit = {}
+	_helper.visible = false
+	return _exec({"cmd": cmd}).get("ok", false)
+
+static func phrases() -> Dictionary:
+	var out := {}
+	for id: String in LIST:
+		out[(LIST[id]["label"] as String).to_lower()] = id
+	out.merge(SPOKEN, true)
+	return out
+
+func _exec(cmd: Dictionary) -> Dictionary:
+	var r: Dictionary = node.call("exec", cmd)
+	if not r.get("ok", false):
+		ui.toast(str(r.get("error", "The command did not work.")), true)
+		ui.tick(0.9, 0.12)
+	_read()
+	if r.get("ok", false) and cmd["cmd"] in ["delete", "keep", "downsample", "smooth", "level", "transform", "unit", "undo", "redo"]:
+		_saved = false
+	return r
+
+func _read() -> void:
+	state = node.call("get_state")
+	if not state.get("busy", false):
+		can_undo = state["can_undo"]
+		can_redo = state["can_redo"]
+
+func can(id: String) -> bool:
+	if state.get("busy", false):
+		return id == "scan_close"
+	var n: int = state.get("selected", 0)
+	match id:
+		"scan_delete", "scan_keep", "scan_clear":
+			return n > 0
+		"scan_ground":
+			return state.get("has_classes", false)
+		"scan_variable":
+			return _fit.get("radius", 0.0) > 0.0
+	return LIST.has(id)
+
+func action(id: String) -> void:
+	_end_stroke()
+	if state.get("busy", false) and id != "scan_close":
+		ui.toast("Wait until this step is complete, or push B to stop it.", true)
+		return
+	if id != "scan_close":
+		_sure = false
+	if id != "scan_variable":
+		_fit = {}
+		_helper.visible = false
+	match id:
+		"scan_sphere", "scan_box", "scan_grow", "scan_scale":
+			tool = id
+			_from = null
+		"scan_cut":
+			if state.get("clip", false):
+				_exec({"cmd": "clip", "on": false})
+				tool = "scan_sphere"
+			else:
+				tool = id
+		"scan_clean":
+			_exec({"cmd": "mark.clean"})
+		"scan_groups":
+			_exec({"cmd": "mark.small_groups"})
+		"scan_outliers":
+			_ask("Strength of the filter: 1 (many points) to 10 (few points)", "6", func(v: float) -> void: _exec({"cmd": "mark.outliers", "n": clampf(v, 0.5, 30.0)}), "")
+		"scan_table":
+			_exec({"cmd": "mark.plane"})
+		"scan_thin":
+			_ask("Smallest distance between points", _text(float(state["spacing"]) * 2.0), func(v: float) -> void: _exec({"cmd": "downsample", "cell": v}))
+		"scan_smooth":
+			_ask("Radius for the smooth function", _text(float(state["spacing"]) * 3.0), func(v: float) -> void: _exec({"cmd": "smooth", "radius": v}))
+		"scan_delete":
+			var r := _exec({"cmd": "delete"})
+			if r.get("ok", false):
+				ui.toast("%s points deleted. Push X to undo." % _many(r["count"]))
+		"scan_keep":
+			var r := _exec({"cmd": "keep"})
+			if r.get("ok", false):
+				ui.toast("%s points deleted. Push X to undo." % _many(r["count"]))
+		"scan_invert":
+			_exec({"cmd": "select.invert"})
+		"scan_clear":
+			_exec({"cmd": "select.clear"})
+		"scan_ground":
+			_exec({"cmd": "select.class", "classes": [2]})
+		"scan_plane":
+			_exec({"cmd": "fit", "shape": "plane"})
+		"scan_cylinder":
+			_exec({"cmd": "fit", "shape": "cylinder"})
+		"scan_ball":
+			_exec({"cmd": "fit", "shape": "sphere"})
+		"scan_level":
+			_exec({"cmd": "level"})
+		"scan_unit":
+			var u: String = UNITS[(UNITS.find(state.get("unit", "mm")) + 1) % UNITS.size()]
+			if _exec({"cmd": "unit", "unit": u}).get("ok", false):
+				_fit_view()
+				ui.toast("Unit of the file: %s. Size: %s" % [u, _size()])
+		"scan_variable":
+			var v := _text(_fit["radius"] * 2.0)
+			ui.ask("Name for the diameter %s" % v, "diameter_1", func(n: String) -> void:
+				var r: Dictionary = ui.exec({"cmd": "var.set", "name": n, "expr": v})
+				ui.toast("%s = %s" % [n, v] if r.get("ok", false) else str(r.get("error", "")), not r.get("ok", false)), "", Callable(), true)
+		"scan_save":
+			_exec({"cmd": "save", "path": ProjectSettings.globalize_path(_free_name())})
+		"scan_close":
+			if not _saved and not _sure:
+				_sure = true
+				ui.toast("The scan has changes. Save it, or select Close scan again.", true)
+			else:
+				_saved = true
+				_sure = false
+				close()
+
+## Never changes the original file: part.ply, part_clean.ply, part_clean_2.ply
+func _free_name() -> String:
+	var base := file.get_file().get_basename().trim_suffix("_clean")
+	var out: String = ui.files_dir.path_join(base + "_clean.ply")
+	var i := 2
+	while FileAccess.file_exists(out):
+		out = ui.files_dir.path_join("%s_clean_%d.ply" % [base, i])
+		i += 1
+	return out
+
+## Asks for a size. The user can type an expression with variables.
+func _ask(title: String, value: String, done: Callable, unit: String = "mm") -> void:
+	ui.ask(title, value, func(e: String) -> void:
+		var r: Dictionary = ui.cad.exec({"cmd": "eval", "expr": e})
+		if r.get("ok", false) and float(r.get("value", 0.0)) > 0.0:
+			done.call(float(r["value"]))
+		else:
+			ui.toast("The value must be more than 0.", true), unit)
+
+func _on_finished(cmd: String, r: Dictionary) -> void:
+	_read()
+	if not r.get("ok", false):
+		ui.toast(str(r.get("error", "")), true)
+		ui.tick(0.9, 0.12)
+		if cmd == "load" and state.get("points", 0) == 0:
+			file = ""
+			close()
+		return
+	ui.tick(0.5, 0.05)
+	match cmd:
+		"load":
+			_saved = true
+			_fit_view()
+			var t := "%s points. Size: %s." % [_many(r["count"]), _size()]
+			if r.get("step", 1) > 1:
+				t = "The file has %s points. The app uses 1 of %d." % [_many(r["in_file"]), r["step"]]
+			elif not r.get("unit_known", true):
+				t += " If the size is wrong, select Change unit."
+			ui.toast(t)
+		"save":
+			_saved = true
+			ui.toast("The scan is saved: %s points." % _many(r["count"]))
+		"mark.clean", "mark.small_groups", "mark.outliers", "mark.plane":
+			ui.toast("Red points: %s. Examine them. Then select Delete points." % _many(r["count"]) if r["count"] > 0 else "There are no such points.")
+		"downsample":
+			ui.toast("%s points removed." % _many(r["count"]))
+		"level":
+			_fit_view()
+			ui.toast("The bottom of the scan is now at Z = 0.")
+		"fit":
+			_show_fit(r)
+
+func _show_fit(r: Dictionary) -> void:
+	_fit = r
+	var n: Vector3 = r["direction"]
+	var size := maxf(10.0, bounds().get_longest_axis_size())
+	var x := (Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.UP).cross(n).normalized()
+	var b := Basis(x, n, x.cross(n)) if r["shape"] != "sphere" else Basis.IDENTITY   # The axis of the mesh is Y.
+	match r["shape"]:
+		"plane":
+			var m := PlaneMesh.new()
+			m.size = Vector2.ONE * size * 0.6
+			_helper.mesh = m
+		"cylinder":
+			var m := CylinderMesh.new()
+			m.top_radius = r["radius"]
+			m.bottom_radius = r["radius"]
+			m.height = r["length"] * 1.1
+			_helper.mesh = m
+		"sphere":
+			var m := SphereMesh.new()
+			m.radius = r["radius"]
+			m.height = r["radius"] * 2.0
+			_helper.mesh = m
+	_helper.transform = Transform3D(b, r["point"])
+	_helper.visible = true
+
+func _fit_view() -> void:
+	var b := bounds()
+	ui.view.fit(b.get_center(), b.get_longest_axis_size(), ui.head)
+
+# --- Each frame ---
+
+func update(main: Variant, free: bool, dt: float) -> void:
+	if not active or node == null:
+		return
+	if state.get("busy", false):
+		state["progress"] = node.call("get_state")["progress"]
+		free = false
+	var o: Vector3 = main.aim.origin
+	# The grip makes the pointer slow: 5 to 1.
+	if main.squeeze_held:
+		if _slow_from == null:
+			_slow_from = o
+		o = (_slow_from as Vector3).lerp(o, 0.2)
+	else:
+		_slow_from = null
+	var d: Vector3 = -main.aim.basis.z.normalized()
+	if free and not _stroke:
+		if absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
+			radius = clampf(radius * exp(main.stick.y * dt * 1.6), 0.003, 0.3)
+		elif absf(main.stick.x) > 0.3:
+			reach = clampf(reach + main.stick.x * dt * 0.3, 0.03, 1.0)
+	var tip := o + d * reach
+	var at: Vector3 = node.to_local(tip)
+	var mm: float = 1.0 / node.global_basis.x.length()   # Millimetres in the scan for each metre in the room
+	var show_ball: bool = tool == "scan_sphere" and not state.get("busy", false) and (free or _stroke)
+	node.call("set_brush", at, radius * mm if show_ball else 0.0, C_REMOVE if remove else C_ADD)
+	if main.low_down and free and tool == "scan_sphere":
+		remove = not remove
+		ui.tick(0.4)
+	match tool:
+		"scan_sphere":
+			_sphere(main, free, at, radius * mm, dt)
+		"scan_box":
+			_box(main, free, at)
+		"scan_cut":
+			_cut(main, free, o, d)
+		"scan_grow":
+			if free and main.trigger_down:
+				var hit: Variant = _pick(o, d)
+				if hit != null:
+					_exec({"cmd": "select.grow", "point": hit})
+		"scan_scale":
+			if free and main.trigger_down:
+				_distance(_pick(o, d))
+	_info(tip)
+
+func _sphere(main: Variant, free: bool, at: Vector3, r: float, dt: float) -> void:
+	if not _stroke:
+		if not free or not main.trigger_down:
+			return
+		_stroke = true
+		_last = at
+		_count = state["selected"]
+		node.call("exec", {"cmd": "group.begin"})
+	elif not free or not main.trigger_held:
+		_end_stroke()
+		return
+	var res: Dictionary = node.call("exec", {"cmd": "select.sphere", "center": _last, "to": at, "radius": r, "mode": "remove" if remove else "add"})
+	_last = at
+	_tick_t -= dt
+	if res.get("ok", false) and res["count"] != _count:
+		_count = res["count"]
+		state["selected"] = _count
+		if _tick_t <= 0.0:
+			ui.tick(0.2)
+			_tick_t = 0.06
+
+func _end_stroke() -> void:
+	if _stroke:
+		_stroke = false
+		node.call("exec", {"cmd": "group.end"})
+		_read()
+
+func _box(main: Variant, free: bool, at: Vector3) -> void:
+	if _from == null:
+		if free and main.trigger_down:
+			_from = at
+			_helper.mesh = BoxMesh.new()
+		return
+	var box := AABB(_from, Vector3.ZERO).expand(at)
+	_helper.visible = true
+	_helper.transform = Transform3D(Basis.from_scale(box.size.max(Vector3.ONE * 0.001)), box.get_center())
+	if not free:
+		_from = null
+		_helper.visible = false
+	elif not main.trigger_held:
+		_from = null
+		_helper.visible = false
+		if box.size.x * box.size.y * box.size.z > 0.0:
+			_exec({"cmd": "select.box", "transform": Transform3D(Basis.IDENTITY, box.get_center()), "size": box.size, "mode": "replace"})
+			tool = "scan_sphere"
+
+## The plane follows the hand. It hides the points between the plane and the user.
+func _cut(main: Variant, free: bool, o: Vector3, d: Vector3) -> void:
+	if state.get("busy", false):
+		return
+	var inv := node.global_transform.affine_inverse()
+	node.call("exec", {"cmd": "clip", "on": true, "point": inv * (o + d * reach), "normal": (inv.basis * -d).normalized()})
+	if free and main.trigger_down:
+		tool = "scan_sphere"
+		_read()
+		ui.tick(0.5)
+		ui.toast("The tools do not change hidden points. Select Cut plane to show them again.")
+
+func _pick(o: Vector3, d: Vector3) -> Variant:
+	var inv := node.global_transform.affine_inverse()
+	var r: Dictionary = node.call("exec", {"cmd": "pick", "from": inv * o, "direction": (inv.basis * d).normalized(), "angle": 0.02})
+	if not r.get("ok", false):
+		ui.toast("Point to the scan.", true)
+		return null
+	ui.tick(0.4)
+	return r["point"]
+
+func _distance(p: Variant) -> void:
+	if p == null:
+		return
+	if _from == null:
+		_from = p
+		return
+	var a: Vector3 = _from
+	var l := a.distance_to(p)
+	_from = null
+	if l <= 0.0:
+		return
+	_ask("True distance between the two points", _text(l), func(v: float) -> void:
+		var k := v / l
+		if _exec({"cmd": "transform", "transform": Transform3D(Basis.from_scale(Vector3.ONE * k), Vector3.ZERO)}).get("ok", false):
+			_fit_view()
+			tool = "scan_sphere"
+			ui.toast("New size: %s." % _size()))
+
+func _info(tip: Vector3) -> void:
+	var t := ""
+	if _stroke:
+		t = _many(_count)
+	elif tool == "scan_sphere" and remove:
+		t = "Remove"
+	elif tool == "scan_scale" and _from != null:
+		t = "Second point"
+	ui.show_info(tip if t != "" else null, t, "")
+
+## Push of the thumbstick: type the size of the sphere.
+func next() -> void:
+	if tool == "scan_sphere" and not state.get("busy", false):
+		var mm: float = 1.0 / node.global_basis.x.length()
+		_ask("Radius of the sphere", _text(radius * mm), func(v: float) -> void:
+			radius = clampf(v * node.global_basis.x.length(), 0.003, 0.3))
+
+## Gives true if it stopped something. If not, the wheel opens.
+func back() -> bool:
+	if state.get("busy", false):
+		node.call("exec", {"cmd": "cancel"})
+		return true
+	if _stroke:
+		_end_stroke()
+		return true
+	if _helper != null and _helper.visible:
+		_fit = {}
+		_from = null
+		_helper.visible = false
+		return true
+	if _from != null:
+		_from = null
+		return true
+	if tool != "scan_sphere":
+		if tool == "scan_cut":
+			_exec({"cmd": "clip", "on": false})
+		tool = "scan_sphere"
+		return true
+	return false
+
+func prompt() -> String:
+	if state.get("busy", false):
+		return "%s: %d %%. Push B to stop." % [BUSY.get(state["command"], "Wait"), int(float(state["progress"]) * 100.0)]
+	if not _fit.is_empty():
+		var e := "Usual error %s mm." % _text(_fit["rms"])
+		match _fit["shape"]:
+			"plane":
+				var n: Vector3 = _fit["direction"]
+				return "Plane. Angle to horizontal: %s\u00b0. %s" % [_text(rad_to_deg(acos(clampf(absf(n.z), 0.0, 1.0)))), e]
+			"cylinder":
+				return "Cylinder. Diameter %s mm, length %s mm. %s" % [_text(_fit["radius"] * 2.0), _text(_fit["length"]), e]
+			_:
+				return "Sphere. Diameter %s mm. %s" % [_text(_fit["radius"] * 2.0), e]
+	match tool:
+		"scan_box":
+			return "Hold the trigger at one corner. Move to the opposite corner. Release."
+		"scan_cut":
+			return "Move the plane with your hand. Pull the trigger to keep it."
+		"scan_grow":
+			return "Point to a group of points. Pull the trigger."
+		"scan_scale":
+			return "Select the first point of a known distance." if _from == null else "Select the second point."
+	var n: int = state.get("selected", 0)
+	if n > 0:
+		return "%s of %s points selected. A: %s." % [_many(n), _many(state["alive"]), "add" if remove else "remove"]
+	return "Hold the trigger and move the sphere through bad points. Or select Clean."
+
+func suggestions() -> Array[String]:
+	var out: Array[String] = []
+	if state.get("busy", false) or state.is_empty():
+		return out
+	if not _fit.is_empty():
+		out.append_array(["scan_variable", "scan_level"] if _fit["shape"] != "plane" else ["scan_level"])
+	elif state.get("selected", 0) > 0:
+		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder"])
+	else:
+		out.append_array(["scan_clean", "scan_table", "scan_box", "scan_cut", "scan_level", "scan_save", "scan_close"])
+	return out.filter(func(t: String) -> bool: return can(t))
+
+func _size() -> String:
+	var s := bounds().size
+	var k := 0.001 if s[s.max_axis_index()] > 5000.0 else 1.0
+	return "%s x %s x %s %s" % [_text(s.x * k), _text(s.y * k), _text(s.z * k), "m" if k < 1.0 else "mm"]
+
+## Three important digits are sufficient for a scan.
+static func _text(v: float) -> String:
+	return String.num(v, 0 if absf(v) >= 1000.0 else 1 if absf(v) >= 100.0 else 2 if absf(v) >= 1.0 else 4)
+
+static func _many(n: int) -> String:
+	return "%.1f million" % (n / 1000000.0) if n >= 1000000 else str(n) if n < 10000 else "%d %03d" % [n / 1000, n % 1000]

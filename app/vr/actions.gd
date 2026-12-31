@@ -4,6 +4,7 @@ extends RefCounted
 
 ## Icon parts on a field of 0 to 8, with y down: ["l", x,y, x,y, ...] line, ["c", x,y,r] circle,
 ## ["a", x,y,r, start degrees, end degrees] arc, ["d", x,y] point.
+const ScanEditor := preload("res://cloud/scan_editor.gd")
 const LIST := {
 	# Sketch: draw
 	"line": {"label": "Line", "icon": [["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]]},
@@ -67,6 +68,7 @@ const LIST := {
 	"common": {"label": "Keep common", "icon": [["c", 2.8,4,2.2], ["c", 5.2,4,2.2], ["d", 4,4]]},
 	"mirror3d": {"label": "Mirror", "icon": [["l", 4,0.8, 4,7.2], ["l", 3,2, 0.8,6, 3,6, 3,2], ["l", 5,2, 7.2,6, 5,6, 5,2]]},
 	"polar3d": {"label": "Round pattern", "icon": [["c", 4,1.5,0.9], ["c", 6.3,5.4,0.9], ["c", 1.7,5.4,0.9], ["d", 4,4]]},
+	"path3d": {"label": "Path pattern", "icon": [["l", 1.4,6.4, 2.4,4.2, 4,3.6, 5.6,3, 6.6,1.4], ["c", 1.4,6.4,0.9], ["c", 4,3.6,0.9], ["c", 6.6,1.4,0.9]]},
 	"linear3d": {"label": "Line pattern", "icon": [["c", 1.4,4,0.9], ["c", 4,4,0.9], ["c", 6.6,4,0.9]]},
 	# Panels and view
 	"variables": {"label": "Variables", "icon": [["l", 1,2, 4,6.5], ["l", 4,2, 1,6.5], ["l", 5.4,3.6, 7.2,3.6], ["l", 5.4,5.2, 7.2,5.2]]},
@@ -120,18 +122,25 @@ const WHEEL_PART := [
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", "torus"]],
 	["Edges", "fillet", ["fillet", "chamfer", "shell"]],
 	["Combine", "join", ["join", "subtract", "common"]],
-	["Copy", "polar3d", ["mirror3d", "polar3d", "linear3d"]],
+	["Copy", "polar3d", ["mirror3d", "polar3d", "path3d", "linear3d"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], "far_sketch", "edit_sketch", "delete", "help"]],
 ]
 
+## The tools of the scan mode are in their own file.
+static func _entry(id: String) -> Dictionary:
+	return LIST[id] if LIST.has(id) else ScanEditor.LIST.get(id, {})
+
 static func label(id: String) -> String:
-	return LIST[id]["label"] if LIST.has(id) else id
+	return _entry(id).get("label", id)
+
+static func icon(id: String) -> Array:
+	return _entry(id).get("icon", [])
 
 static func item_label(it: Variant) -> String:
 	return label(it) if it is String else it[0]
 
 static func item_icon(it: Variant) -> Array:
-	return LIST[it if it is String else it[1]]["icon"]
+	return icon(it if it is String else it[1])
 
 ## More words that a user can say. The labels of the commands are also in the list.
 const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "oval": "ellipse", "centre rectangle": "rect_center",
@@ -139,7 +148,7 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
 	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
-	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "unlock view": "unlock_view", "snap": "auto_snap",
+	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
 	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",

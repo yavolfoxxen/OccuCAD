@@ -16,7 +16,7 @@ const STEPS := {
 	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "far_sketch": ["plane", "offset"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
-	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"],
+	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"],
 	"new_sketch": ["plane"],
 	"edit_edges": ["edge?"], "edit_faces": ["face?"],
 }
@@ -196,7 +196,10 @@ func load_state(st: Dictionary) -> void:
 	if changing() and int(st.get("show_before", 0)) != int(data["feature"]):   # Undo or a new part stopped the change.
 		cancel()
 
+## active: the open sketch, 0 for the part, or -1 to hide the full part.
 func show_mode(active: int) -> void:
+	for id: int in bodies:
+		bodies[id]["node"].visible = active != -1
 	for id: int in sketches:
 		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id))
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if active != 0 else BaseMaterial3D.TRANSPARENCY_DISABLED
@@ -276,7 +279,7 @@ func action(t: String) -> void:
 	# Use the selection for the first steps.
 	head = 0
 	var first := want()
-	if first in ["sketch", "points"] and _selected_sketch() != 0:
+	if first in ["sketch", "points", "path"] and _selected_sketch() != 0:
 		_take({"kind": "sketch", "id": _selected_sketch()})
 	elif first == "edge?" or first == "face?":
 		for s in _group():
@@ -297,7 +300,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"sweep", "sweep_cut", "loft":
 			return sketches.size() > 1
-		"section", "fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d":
+		"section", "fillet", "chamfer", "shell", "mirror3d", "polar3d", "linear3d", "path3d":
 			return not bodies.is_empty()
 		"join", "subtract", "common":
 			return bodies.size() > 1
@@ -535,8 +538,8 @@ func _finish() -> void:
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
-		"mirror3d", "polar3d", "linear3d":
-			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear"}[t]
+		"mirror3d", "polar3d", "linear3d", "path3d":   # Without "step", the copies divide the full path.
+			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear", "path3d": "path_pattern"}[t]
 			d["source"] = from
 		_:
 			d["type"] = t

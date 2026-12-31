@@ -15,6 +15,8 @@ app/main.gd            |                              |-- expr:    expressions a
 
 `core/` does not use Godot. Thus the tests can run on a PC in less than one second.
 
+The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its own node and its own undo steps. [Point clouds](POINT_CLOUDS.md) describes it.
+
 ## Decisions
 
 | Decision | Reason |
@@ -25,6 +27,7 @@ app/main.gd            |                              |-- expr:    expressions a
 | C++ for the core | planegcs and OpenCASCADE are C++ libraries. |
 | planegcs and OpenCASCADE, not all of FreeCAD | The other FreeCAD code depends on Qt and Python. |
 | Commands are JSON data | One interface for the app, the tests and the random test |
+| Point clouds are not in the document | One undo step is a copy of the document, and a scan has millions of points. An error in the cloud library cannot change the CAD core. |
 | One undo step is a copy of the document | A document is small. Solids are not in it, because the core can calculate them again. |
 
 ## Calculation of the solids
