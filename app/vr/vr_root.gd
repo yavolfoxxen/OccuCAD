@@ -119,6 +119,7 @@ var _shown := 0            # Feature in the table of sizes.
 var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
 var _scan_on := false      # The scan mode was active in the last frame.
+var _with_unit := RegEx.create_from_string("[0-9.] *(mm|cm|m|in)\\b")   # A variable with a unit is a length.
 var _live := {}            # The number pad shows its value in the model before OK.
 var _last := {"part": "", "sketch": ""}   # Last tool, for "again".
 
@@ -144,6 +145,8 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	part.load_bodies(state.get("bodies", []))
 	var c := ConfigFile.new()
 	var first := c.load(SETTINGS) != OK
+	U.inches = bool(c.get_value("units", "inches", false))
+	help.inches = U.inches
 	if not simulated:
 		if c.get_value("hand", "left", false):
 			_swap()
@@ -320,7 +323,7 @@ func ask_live(title: String, value: String, make: Callable, unit: String = "mm")
 		else:
 			_live_cancel(), unit, _live_cancel)
 	exec({"cmd": "group.begin", "name": title}, true)
-	_live = {"dirty": _dirty, "make": make, "sent": value, "seen": value, "t": 0.0, "count": unit == "" and not title.begins_with("Value")}
+	_live = {"dirty": _dirty, "make": make, "sent": value, "seen": keypad.text, "t": 0.0, "count": unit == ""}
 
 func _live_cancel() -> void:
 	var was: bool = _live.get("dirty", true)
@@ -347,10 +350,11 @@ func _live_update(dt: float, steps: bool) -> void:
 		_live["t"] = 0.0
 		return
 	_live["t"] += dt
-	if _live["t"] < 0.3 or text == _live["sent"] or text == "" or not _check(text, false).get("ok", false):
+	var e: String = keypad.value()
+	if _live["t"] < 0.3 or e == _live["sent"] or text == "" or not _check(e, false).get("ok", false):
 		return
-	_live["sent"] = text
-	var c: Dictionary = _live["make"].call(text)
+	_live["sent"] = e
+	var c: Dictionary = _live["make"].call(e)
 	c["live"] = true
 	exec(c, true)
 
@@ -368,11 +372,11 @@ func _variable_for_pad(name_: String) -> void:
 		keypad.variables = state.get("variables", [])
 		keypad.open_again(pad)
 	if name_ != "":
-		ask("Value of %s" % name_, "10", func(e: String) -> void:
+		ask("Value of %s" % name_, U.start_value("10", pad["unit"]), func(e: String) -> void:
 			exec({"cmd": "var.set", "name": name_, "expr": e})
 			again.call(), pad["unit"], again)
 		return
-	_ask_new_name(_free_variable("size"), pad["text"].strip_edges(), again, func(n: String) -> void:
+	_ask_new_name(_free_variable("size"), keypad.value(), again, func(n: String) -> void:
 		pad["text"] = n
 		again.call())
 
@@ -563,7 +567,7 @@ func _make_variable() -> void:
 	if m.is_empty():
 		toast("Select a face or an edge first. You can also select two elements.", true)
 		return
-	_ask_new_name(_free_variable(m[0]), U.num(m[1], 6))
+	_ask_new_name(_free_variable(m[0]), U.num(m[1], 6) + ("" if m[0] in ["angle", "area"] or not U.inches else " mm"))
 
 func _free_variable(start: String) -> String:
 	var used: Array = state.get("variables", []).map(func(v: Dictionary) -> String: return v["name"])
@@ -573,7 +577,7 @@ func _free_variable(start: String) -> String:
 	return "%s_%d" % [start, i]
 
 func _ask_new_name(name_: String, value: String, cancel: Callable = Callable(), done: Callable = Callable()) -> void:
-	ask("Name for the value %s" % value, name_, func(n: String) -> void:
+	ask("Name for the value %s" % U.size_text(value.trim_suffix(" mm")), name_, func(n: String) -> void:
 		if state.get("variables", []).any(func(v: Dictionary) -> bool: return v["name"] == n):
 			_ask_new_name(n, value, cancel, done)
 			toast("The name %s is in use. Type a different name." % n, true)
@@ -752,6 +756,20 @@ func _on_help(id: String) -> void:
 			help.labels = hand_labels.on
 			_save_settings()
 			help.show_page()
+		"units":
+			if keypad.visible:   # The open pad shows the last unit.
+				keypad.cancel()
+			U.inches = not U.inches
+			help.inches = U.inches
+			_save_settings()
+			for s: Dictionary in part.sel:
+				s.erase("facts")
+			if active != 0:
+				sketch.view._marks.clear()
+				sketch._dirty = true
+			if table.visible:
+				_show_table(_table_kind, false)
+			help.show_page()
 		_:
 			if id.begins_with("file:"):
 				help.go(id.substr(5))
@@ -768,6 +786,7 @@ func _save_settings() -> void:
 	var c := ConfigFile.new()
 	c.set_value("hand", "left", main == left)
 	c.set_value("hand", "labels", hand_labels.on)
+	c.set_value("units", "inches", U.inches)
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
@@ -782,6 +801,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var n: String = v["name"]
 				var e := str(v["expr"])
 				var val := U.num(float(v["value"]))
+				if U.inches and _with_unit.search(e) != null:
+					val = U.length(float(v["value"]))
 				rows.append([{"id": "name:" + n, "text": n, "w": 0.4}, {"id": "value:" + n, "text": e if e == val else "%s = %s" % [e, val], "w": 0.42},
 					{"id": "drop:" + n, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
 			foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
@@ -833,7 +854,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": SIZES[s], "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.5}])
 			if f.has("at") or f.get("type") == "import":
 				for i in 3:
-					rows.append([{"text": "Position %s" % "XYZ"[i], "w": 0.5}, {"id": "place:%d" % i, "text": U.num(float(f.get("at", [0, 0, 0])[i])), "w": 0.5}])
+					rows.append([{"text": "Position %s" % "XYZ"[i], "w": 0.5}, {"id": "place:%d" % i, "text": U.size_text(U.num(float(f.get("at", [0, 0, 0])[i]))), "w": 0.5}])
 			if PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import":
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
@@ -1283,7 +1304,10 @@ static func _feature_sizes(f: Dictionary) -> Array:
 
 ## A pad or a pocket that stops at a face has no length.
 static func _size_text(f: Dictionary, k: String) -> String:
-	return "Up to a face" if k == "length" and f.get("to_face", false) else str(f.get(k, "1" if k == "scale" else "0"))
+	return "Up to a face" if k == "length" and f.get("to_face", false) else U.size_text(str(f[k])) if _unit(k) == "mm" else str(f.get(k, "1" if k == "scale" else "0"))
+
+static func _unit(size: String) -> String:
+	return "\u00b0" if size in ["angle", "rx", "ry", "rz"] else "" if size in ["count", "turns", "scale"] else "mm"
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
@@ -1304,20 +1328,20 @@ func _on_table(id: String) -> void:
 			table.visible = false
 		"new":
 			ask("Name of the variable", "", func(n: String) -> void:
-				ask("Value of %s" % n, "10", func(e: String) -> void: exec({"cmd": "var.set", "name": n, "expr": e})), "", Callable(), true)
+				ask("Value of %s" % n, "10", func(e: String) -> void: exec({"cmd": "var.set", "name": n, "expr": e}), Keypad.VARIABLE), "", Callable(), true)
 		"name":
 			ask("New name", a, func(n: String) -> void: exec({"cmd": "var.rename", "name": a, "new_name": n}), "", Callable(), true)
 		"value":
 			for v: Dictionary in state.get("variables", []):
 				if v["name"] == a:
-					ask_live("Value of %s" % a, str(v["expr"]), func(e: String) -> Dictionary: return {"cmd": "var.set", "name": a, "expr": e}, "")
+					ask_live("Value of %s" % a, str(v["expr"]), func(e: String) -> Dictionary: return {"cmd": "var.set", "name": a, "expr": e}, Keypad.VARIABLE)
 		"drop":
 			exec({"cmd": "var.delete", "name": a})
 		"fname":
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask_live(SIZES[a], str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] else "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, "\u00b0" if a in ["angle", "rx", "ry", "rz"] else "" if a in ["count", "turns", "scale"] else "mm")
+			ask_live(SIZES[a], str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] else "10")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a))
 		"place":
 			var pid := _shown
 			var i := int(a)
@@ -1333,18 +1357,18 @@ func _on_table(id: String) -> void:
 			if str(_feature(tid).get("length", "")) != "":
 				exec({"cmd": "feature.edit", "feature": tid, "length": ""})
 			else:
-				ask(SIZES["length"], "10", func(e: String) -> void: exec({"cmd": "feature.edit", "feature": tid, "length": e}))
+				ask(SIZES["length"], U.start_value("10", "mm"), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": tid, "length": e}))
 		"full_path":   # With a distance, the copies do not use the full path.
 			var pid := _shown
 			if str(_feature(pid).get("step", "")) != "":
 				exec({"cmd": "feature.edit", "feature": pid, "step": ""})
 			else:
-				ask(SIZES["step"], "10", func(e: String) -> void: exec({"cmd": "feature.edit", "feature": pid, "step": e}))
+				ask(SIZES["step"], U.start_value("10", "mm"), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": pid, "step": e}))
 		"option":
 			var now: bool = _feature(_shown).get(a, false)
 			var cmd := {"cmd": "feature.edit", "feature": _shown, a: not now}
 			if a == "through" and now and str(_feature(_shown).get("length", "")) == "":
-				ask("Length", "10", func(e: String) -> void:
+				ask("Length", U.start_value("10", "mm"), func(e: String) -> void:
 					cmd["length"] = e
 					exec(cmd))
 			else:
@@ -1513,7 +1537,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 		"var.set":   # The module can hear a wrong value. Thus the user must accept it.
 			offer("Set %s? Say \"okay\", or push OK." % name_, expr, func(e: String) -> void:
 				if exec({"cmd": "var.set", "name": name_, "expr": e}).get("ok", false):
-					toast("%s = %s" % [name_, e]), "", true)
+					toast("%s = %s" % [name_, e]), Keypad.VARIABLE, true)
 			return
 		"ok":
 			if active != 0:
@@ -1550,8 +1574,8 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 					keypad.enter(expr, true)
 					keypad.key("ok")
 				elif sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id == "corner"):
-					sketch.spoken = expr
-					sketch.spoken2 = expr2
+					sketch.spoken = U.pad_input(expr, "mm")
+					sketch.spoken2 = U.pad_input(expr2, "mm")
 				else:
 					uses = false
 			if expr != "" and not uses:

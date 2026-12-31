@@ -230,6 +230,9 @@ Each size can be a number or an expression.
 | Variables | `width / 2 + 3 mm` |
 
 - A number without a unit is in millimetres, or in degrees for an angle.
+- To work in inches, open the help panel and push "Show sizes in inches". Then a typed or spoken number without a unit is in inches. The grid uses parts of an inch, and the number pad has the keys "in" and "mm". The part file does not change.
+- With inches, an expression with a variable stays in millimetres, for example `width + 3`. Write `width + 3 in` to add 3 inches. The pad shows the result in inches.
+- A variable can also be an angle or a number of copies. Thus the app does not add a unit to its value. Push the key "in" for a length in inches.
 - Put a unit only after a number. `(2 + 3) mm` is not correct.
 - You can type a fraction before a unit: `3/8 in` or `1 1/2 in`.
 - A name can contain letters, numbers and `_`. It cannot start with a number. `Width` and `width` are different names.

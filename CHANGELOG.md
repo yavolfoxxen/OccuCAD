@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Sizes in inches: a button in the help panel selects millimetres or inches. The number pad, the voice entry, the dimensions, the measurements and the grid use the unit. The part file does not change.
+
 ## 0.5.1 (2026-12-31)
 
 - Correction: if you open a different part during an import, the app does not ask for the unit of the file.

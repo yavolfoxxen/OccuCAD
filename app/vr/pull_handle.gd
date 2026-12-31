@@ -116,7 +116,7 @@ func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool
 		_good = value
 		_busy = false
 		ui.tick(0.5)
-		if not _expr.trim_suffix("mm").strip_edges().is_valid_float():
+		if not _expr.trim_suffix("mm").trim_suffix("in").strip_edges().is_valid_float():
 			ui.toast("This replaces the expression %s. Undo puts it back." % _expr)
 		elif _edit["cmd"] == "var.set":
 			ui.toast("This changes the variable %s." % _name)
@@ -158,7 +158,7 @@ func _send(v: float) -> void:
 	_time = Time.get_ticks_msec()
 	_sent = v
 	var c := _edit.duplicate()
-	c[_field] = U.num(v)
+	c[_field] = U.expr(v)
 	c["live"] = true
 	if not ui.exec(c, true).get("ok", false):   # The sketch cannot have this size. Thus there is no new solid.
 		_busy = false
@@ -194,7 +194,7 @@ func draw(r: U.Ribbons3, d: Vector3) -> String:
 	r.seg3(t, t + _dir * l * 0.7, 0.006, c)
 	for i in 5:   # The point of the arrow.
 		r.seg3(t + _dir * l * (0.7 + i * 0.08), t + _dir * l * (0.78 + i * 0.08), 0.024 - i * 0.0045, c)
-	return "%s %s mm" % [_name, U.num(value, 2)]
+	return "%s %s" % [_name, U.length(value, 2)]
 
 func label_at() -> Vector3:
 	return _tip() + _dir * _eye.distance_to(_tip()) * REACH

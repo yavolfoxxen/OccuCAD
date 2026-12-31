@@ -443,7 +443,7 @@ func next() -> void:
 		"neutral":   # Without a face, the core uses the bottom.
 			_advance()
 		"pull":
-			ui.ask("Length", U.num(absf(length)), func(e: String) -> void:
+			ui.ask("Length", U.expr(absf(length)), func(e: String) -> void:
 				if side == 2:   # The typed length has priority over "Through all".
 					side = 0
 				data["length"] = e
@@ -519,7 +519,7 @@ func _advance() -> void:
 		_finish()
 	elif spoken != "" and (w == "pull" or ASK.has(w)):
 		length = 1.0
-		data["length" if w == "pull" else w] = spoken
+		data["length" if w == "pull" else w] = U.pad_input(spoken, "mm" if w == "pull" else ASK[w][2])
 		spoken = spoken2
 		spoken2 = ""
 		_advance()
@@ -541,7 +541,7 @@ func _advance() -> void:
 		elif tool == "thread":
 			v = U.num(_pitch(data["body"], data["faces"][0]), 3)
 		var t: String = "Size of the chamfer" if tool == "chamfer" else "Radius of the tube" if tool == "torus" and w == "radius2" else a[0]
-		ui.ask(t, v, func(e: String) -> void:
+		ui.ask(t, v if tool == "thread" else U.start_value(v, a[2]), func(e: String) -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
 
@@ -796,7 +796,7 @@ func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 		if absf(length) < 1e-6 and side != 2:
 			ui.toast("The length must be more than 0.", true)
 			return
-		data["length"] = U.num(maxf(absf(length), 0.001))
+		data["length"] = U.expr(maxf(absf(length), 0.001))
 		_advance()
 
 ## The length follows the face below the pointer. The trigger accepts the face.
@@ -1078,7 +1078,7 @@ func facts() -> String:
 		var m := _between()
 		if m.is_empty():
 			return ""
-		var t := "Distance %s mm" % U.num(m["distance"], 2)
+		var t := "Distance %s" % U.length(m["distance"], 2)
 		if m.has("angle"):
 			t += ", parallel" if absf(m["angle"]) < 0.005 else ", angle %s\u00b0" % U.num(m["angle"], 2)
 		return t
@@ -1090,18 +1090,21 @@ func facts() -> String:
 		var out := ""
 		if r.get("ok", false):
 			var radius := float(r.get("radius", 0.0))
-			out = "Diameter %s mm, " % U.num(radius * 2.0, 2) if radius > 0.0 else ""
+			out = "Diameter %s, " % U.length(radius * 2.0, 2) if radius > 0.0 else ""
 			s["feature"] = int(r.get("feature", 0))
 			s["round"] = s["kind"] == "face" and str(r.get("kind", "")) == "cylinder"
 			s["value"] = ["diameter", radius * 2.0] if radius > 0.0 else ["length", float(r["length"])] if s["kind"] == "edge" else ["area", float(r["area"])]
 			if s["kind"] == "edge":
-				out += "length %s mm" % U.num(r["length"], 2)
+				out += "length %s" % U.length(r["length"], 2)
 			else:
-				out += "area %s mm\u00b2" % U.num(r["area"], 1)
+				out += "area %s in\u00b2" % U.num(float(r["area"]) / (U.INCH * U.INCH), 3) if U.inches else "area %s mm\u00b2" % U.num(r["area"], 1)
 				var b: Dictionary = ui.cad.exec({"cmd": "measure", "body": s["body"]})
 				if b.get("ok", false):
 					var v := float(b["volume"])
-					out += ", volume of the solid %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
+					if U.inches:
+						out += ", volume of the solid %s in\u00b3" % U.num(v / (U.INCH * U.INCH * U.INCH), 3)
+					else:
+						out += ", volume of the solid %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
 			out = out.left(1).to_upper() + out.substr(1)
 		s["facts"] = out
 	return s["facts"]
@@ -1339,13 +1342,13 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var p1: Vector3 = v.transform * Vector3(m.x, m.y, length * n)
 		r.seg3(p0, p1, w * 1.2, Color.WHITE)
 		r.dot3(p1, w * 4.0, Color.WHITE)
-		info = ("Up to this face" if hover != null else "Point to a flat face") if _to_face else _option() if side == 2 else "%s mm   %s" % [U.num(absf(length)), _option()]
+		info = ("Up to this face" if hover != null else "Point to a flat face") if _to_face else _option() if side == 2 else "%s   %s" % [U.length(absf(length)), _option()]
 		at = p1
 	elif w_ == "at" and hover != null:
 		var p: Vector3 = hover["p"]
 		r.dot3(p, w * 3.0, U.C_BAD if op == "cut" else U.C_ACCENT)
 		r.seg3(Vector3.ZERO, p, w * 0.6, Color(U.C_ACCENT, 0.5))
-		info = "%s, %s, %s" % [U.num(p.x), U.num(p.y), U.num(p.z)]
+		info = "%s, %s, %s" % [U.length(p.x), U.length(p.y), U.length(p.z)] if U.inches else "%s, %s, %s" % [U.num(p.x), U.num(p.y), U.num(p.z)]
 		if not bodies.is_empty():
 			info += "\n" + OP_NAME[op]
 		at = p
@@ -1369,7 +1372,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		r.seg3(a, b, w * 1.4, U.C_SNAP)
 		r.dot3(a, w * 3.0, U.C_SNAP)
 		r.dot3(b, w * 3.0, U.C_SNAP)
-		info = "%s mm" % U.num(m["distance"], 2)
+		info = U.length(m["distance"], 2)
 		at = (a + b) * 0.5
 	if not _deep.is_empty() and hover != null:
 		info = _deep["text"]

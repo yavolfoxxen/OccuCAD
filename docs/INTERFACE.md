@@ -33,6 +33,7 @@ Each module must run without the other modules. Use a fake `VrCad` object for te
 ## Units and axes
 
 - The core uses millimetres and degrees. Z is up.
+- The VR interface can show and read lengths in inches. It converts them before it sends an expression to the core. The core and the files stay in millimetres.
 - Sketch points are `[x, y]` on the sketch plane, in millimetres.
 - Put all model nodes below one `Node3D` with the name `ModelRoot`.
 - `ModelRoot` changes the axes: `basis = Basis(Vector3.RIGHT, -PI/2).scaled(Vector3.ONE * 0.001 * zoom)`.
