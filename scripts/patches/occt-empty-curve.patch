@@ -6,7 +6,7 @@ index 274c5b09..659cbadd 100644
        break;
  
      default:
-+      if (myCurve.IsNull()) // OccuCAD: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
++      if (myCurve.IsNull()) // Changed by the OccuCAD contributors on 2026-12-31: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
 +        throw Standard_NoSuchObject("Geom2dAdaptor_Curve: no curve");
        myCurve->D0(U, P);
    }
@@ -15,7 +15,7 @@ index 274c5b09..659cbadd 100644
        break;
  
      default:
-+      if (myCurve.IsNull()) // OccuCAD: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
++      if (myCurve.IsNull()) // Changed by the OccuCAD contributors on 2026-12-31: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
 +        throw Standard_NoSuchObject("Geom2dAdaptor_Curve: no curve");
        myCurve->D1(U, P, V);
    }
@@ -24,7 +24,7 @@ index 274c5b09..659cbadd 100644
        break;
  
      default:
-+      if (myCurve.IsNull()) // OccuCAD: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
++      if (myCurve.IsNull()) // Changed by the OccuCAD contributors on 2026-12-31: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
 +        throw Standard_NoSuchObject("Geom2dAdaptor_Curve: no curve");
        myCurve->D2(U, P, V1, V2);
    }
@@ -33,7 +33,7 @@ index 274c5b09..659cbadd 100644
        break;
  
      default:
-+      if (myCurve.IsNull()) // OccuCAD: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
++      if (myCurve.IsNull()) // Changed by the OccuCAD contributors on 2026-12-31: an empty curve stopped the program in BRepBlend_SurfRstConstRad.
 +        throw Standard_NoSuchObject("Geom2dAdaptor_Curve: no curve");
        myCurve->D3(U, P, V1, V2, V3);
    }
