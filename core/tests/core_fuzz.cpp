@@ -52,7 +52,7 @@ int main(int n, char** a) {
             else if (k == 28) c = {{"cmd", "feature.add"}, {"type", R(2) ? "fillet" : "chamfer"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}, {"radius", ex()}};
             else if (k == 29) { const char* t[] = {"mirror", "polar", "path_pattern"}; c = {{"cmd", "feature.add"}, {"type", t[R(3)]}, {"source", R(2) ? pick(fe) : 0}, {"path", pick(sk)}, {"reversed", !R(3)}, {"keep_direction", !R(3)}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}}; }
             else if (k == 30) c = {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", R(2) ? "cut" : "add"}, {"body", pick(bo)}, {"body2", pick(bo)}};
-            else if (k == 31) c = {{"cmd", "feature.add"}, {"type", R(3) ? R(2) ? "shell" : "draft" : "thread"}, {"pitch", "2"}, {"left", !R(2)}, {"body", pick(bo)}, {"faces", {1 + R(6)}}, {"thickness", "1"}, {"angle", ex()}, {"neutral_face", R(6)}};
+            else if (k == 31) c = {{"cmd", "feature.add"}, {"type", R(5) < 2 ? R(2) ? "remove_faces" : "move_faces" : R(3) ? R(2) ? "shell" : "draft" : "thread"}, {"distance", ex()}, {"pitch", "2"}, {"left", !R(2)}, {"body", pick(bo)}, {"faces", {1 + R(6)}}, {"thickness", "1"}, {"angle", ex()}, {"neutral_face", R(6)}};
             else if (k == 32) c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(5 + R(30))}};
             else if (k == 33) { c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"length", ex()}, {"radius", ex()}}; if (!bo.empty() && !R(3)) c = {{"cmd", "feature.edit"}, {"feature", pick(fe)}, {"to_body", pick(bo)}, {"to_face", 1 + R(8)}}; }
             else if (k == 38) { const int f = pick(fe); s.exec({{"cmd", "feature.show_before"}, {"feature", f}}); if (R(2)) s.wait(); c = {{"cmd", "feature.edit"}, {"feature", f}, {R(3) ? "edges" : "faces", {1 + R(12), 1 + R(12)}}}; }
@@ -69,6 +69,12 @@ int main(int n, char** a) {
             }
             if (k == 29 && R(2)) c["op"] = "new";
             if (k == 30 && R(2)) c = {{"cmd", "feature.add"}, {"type", "copy"}, {"body", pick(bo)}, {"dx", ex()}, {"dz", ex()}, {"ry", ex()}};
+            if (k >= 23 && k < 26 && R(2)) { for (auto* n : {"length2", "angle2", "gap", "gap2"}) if (R(2)) c[n] = ex(); if (!bo.empty() && !R(4)) { c["to_body2"] = pick(bo); c["to_face2"] = 1 + R(8); } }
+            if (k == 35 && R(2)) { c["screw"] = R(2) ? "M3" : "M5"; if (R(2)) c["fit"] = R(2) ? "insert" : "fine"; if (R(2)) { c["nut"] = R(2) ? "end" : "start"; if (R(2)) c["nut_slot"] = ex(); if (R(2)) c["nut_offset"] = ex(); } c.erase("diameter"); }
+            if (k == 27 && !bo.empty() && R(2)) {   // A solid on a solid
+                json l = json::array(); for (int j = R(3); j >= 0; --j) l.push_back({{R(3) ? "face" : "edge", 1 + R(9)}, {R(3) ? "to_face" : "to_edge", 1 + R(9)}, {"flip", !R(3)}});
+                c = {{"cmd", "feature.add"}, {"type", "place"}, {"body", pick(bo)}, {"to_body", pick(bo)}, {"pairs", l}}; for (auto* n : {"distance", "angle", "x"}) if (!R(3)) c[n] = ex();
+            }
             if (!bo.empty() && !R(6)) { json q = {{"cmd", "solid.set"}, {"body", pick(bo)}, {"color", R(2) ? "#ff0000" : ""}, {"hidden", !R(2)}}; if (R(2)) q["print_face"] = R(9); s.exec(q); s.wait(); if (!R(3)) s.exec({{"cmd", "export"}, {"path", "/tmp/fuzz" + std::to_string(getpid()) + (R(2) ? ".obj" : ".stl")}}); if (R(2)) s.exec({{"cmd", "export"}, {"path", "/tmp/fuzz" + std::to_string(getpid()) + ".dxf"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); }
             if (!R(8)) s.exec({{"cmd", "part_info"}, {"body", R(2) ? pick(bo) : 0}});
             if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});

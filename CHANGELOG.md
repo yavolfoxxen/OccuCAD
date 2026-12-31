@@ -5,17 +5,29 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
-- "Thin wall" makes a wall along the lines of a sketch, so it is not necessary to draw the two sides. "Pad" and "Pocket" offer it if a sketch has open ends. "Rib" goes from a line to the nearest faces of the solid. On the wheel, the two tools are with "Shell" in the group "Walls". An older app cannot open such a part (#233).
+- New shapes in a sketch: "Box at an angle" and "Curved slot". A spline can close at its first point, and it is smooth there. "Spline points" adds or removes a point of a finished spline. The angle of "Centre arc" can now be more than 180 degrees. While you draw a slot, push the thumbstick in to type its sizes (#244).
+- "Thin wall" makes a wall along the lines of a sketch, so it is not necessary to draw the two sides. "Pad" and "Pocket" offer it if a sketch has open ends. "Rib" goes from a line to the nearest faces of the solid. On the wheel, the two tools are with "Pad" in the group "Add". An older app cannot open such a part (#233).
 - "Change plane" puts a finished sketch on a different plane, also if its face is lost. The features that use the sketch follow it. You can turn the sketch by 90 degrees and turn it over. "Copy sketch" makes a second sketch on a different plane. The copy is independent, or it follows the first sketch. An older app cannot open such a part (#232).
 - Correction: a sketch on the end of a pad did not turn with the pad if the angle of the first sketch changed.
 - Correction: "Sweep" of a selected shape stopped the app if a line with a free end was inside the shape.
 - Correction: "Tangent" between the end of a spline and the center of a circle stopped the app. It now shows an error.
 - Correction: a dimension between a point and a line showed no text if the constraints made the line very short.
 - "Reference" in a sketch shows a size in parentheses, and does not control it. If the sketch already sets a size, the app adds a reference and does not refuse the dimension. A reference can have a name, and later sketches and features can use it. An older app cannot open a part with a reference.
+- New in the core: "Remove faces" removes a hole, a round edge or a text, and closes the solid. "Move faces" moves flat faces, or gives a round face a new radius. The two also operate on imported solids (#234). The interface for them comes later. An older app cannot open a part that has them.
+- "Two lengths": a pad or a pocket goes in the two directions of the sketch with different sizes. A finished pad or pocket has a second arrow, and a revolve can have a second angle.
+- A shape that stops at a face can keep a distance from it, for example 0.2 mm for a printed part.
+- A hole for a screw can have a pocket or a slot for a nut. "Insert" makes a hole for a heat-set insert.
+- "Put on solid" turns and moves a solid until its face or its axis agrees with that of a different solid. A second pair stops the free rotation.
+- Correction: some fillets on a solid with inclined sides stopped the app. Now they give an error.
 - "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
 - "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
 - Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
 - Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
+- "Remove faces" removes a hole, a round edge or a text, and closes the solid. "Move faces" moves flat faces, or gives a round face a new radius. Pull the arrow or type the size. The two also operate on imported solids (#234). An older app cannot open a part that has them.
+- Correction: a pull on a face of an imported solid does not change the scale of the full solid now.
+- Correction: rarely, the join of coplanar faces also changed an edge of an adjacent face, and the solid was not correct after that.
+- Correction: a sweep that gives an open shell shows an error. Before, it made a solid that is not correct.
+- New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 
 ## 0.7.0 (2026-12-31)
 
