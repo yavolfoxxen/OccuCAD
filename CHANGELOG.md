@@ -4,6 +4,9 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Voice: spoken inches can have more forms, for example "an inch and a half", "five sixty fourths" and "two feet three and a half inches". In "box two by three inches", the unit is now for the two sizes. Before, the first size had no unit.
+- Voice: a sound after the name of a tool without a size, such as "move solid", cannot become a number. A short word that is not clear starts the wrong tool less frequently.
+- Voice: more words for tools, for example "magnify", "fit a sphere", "keep these points" and "smooth points". Say "pointer tool" for "Select", because "pointer" sounded like "point".
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
 - "Solids" on the wheel "Combine" shows a list of all solids. You can hide a solid, show only one solid, and change the name and the color. A hidden solid does not stop the pointer. 3MF, GLB and STEP files keep the colors.

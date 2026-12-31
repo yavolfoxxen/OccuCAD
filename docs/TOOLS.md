@@ -33,7 +33,7 @@ To stop a tool, push B or say "cancel".
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
 | Text | Draws letters. A pad makes them solid, and a pocket engraves them. | Type the text and push OK. Set the start and the end of the text. Then type the height of the letters, or ignore the pad. | Curve > Text | "text", "letters", "engrave" |
-| Fit to scan | Finds a line, a circle or an arc in the points of the scan below the sketch. A line that is almost horizontal or vertical becomes exactly horizontal or vertical. | Point to the points. Move the thumbstick left or right to change the shape. Pull the trigger to add it. Then type the size, or ignore the pad. The pad proposes a round value. | Curve > Fit to scan | "fit to scan", "fit scan", "find shape" |
+| Fit to scan | Finds a line, a circle or an arc in the points of the scan below the sketch. A line that is almost horizontal or vertical becomes exactly horizontal or vertical. | Point to the points. Move the thumbstick left or right to change the shape. Pull the trigger to add it. Then type the size, or ignore the pad. The pad proposes a round value. | Curve > Fit to scan | "fit to scan", "fit to the scan", "fit scan", "find shape" |
 
 ### Constrain
 
@@ -134,7 +134,7 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Join | Makes one solid from two. | Select the two solids. | Combine > Join | "join", "union", "add" |
 | Subtract | Removes the second solid from the first. | Select the solid to keep. Then select the solid to remove. | Combine > Subtract | "subtract", "remove" |
-| Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move solid | "move solid", "move", "turn solid", "rotate solid" |
+| Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move solid | "move solid", "move", "rotate", "turn solid", "rotate solid" |
 | Keep common | Keeps only the volume that is in the two solids. | Select the two solids. | Combine > Keep common | "keep common", "intersect" |
 | Solids | Shows a list of all solids. It hides a solid, shows only one solid, and changes the name and the color. It also sets the print side. | Push the name to change it. Push "Color", "Hide" or "Only". "Show all" shows all solids again. | Combine > Solids | "solids", "list solids", "color" |
 
@@ -156,10 +156,10 @@ To stop a tool, push B or say "cancel".
 | History | Shows all features. You can change, move, hide and delete them. A marker shows an earlier state of the part. The model shows the feature of the row below the pointer. | Select a cell in the list. | Data > History | "history" |
 | Files | Saves, opens, renames, copies and deletes parts. Shows a picture and the date of each part. Imports STEP, IGES, BREP, 3MF, STL, OBJ, PLY and DXF files. Exports the same types and GLB: all solids, the selected solid, or one file for each solid. | Push a button of the panel. | Data > Files | "files", "open files" |
 | Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
-| Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "make larger" |
+| Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "magnify", "make larger", "show larger" |
 | Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
 | True size | Shows the part in its real size. The centre of the part stays in its position. | Start the tool. Then hold the grip of the second hand to put the part on a table. | Data > View > True size | "true size", "real size", "life size" |
-| Real room | Shows the real room behind the part. The app does not get the pictures of the cameras. | Start the tool. To hide the room, start the tool again. | Data > View > Real room | "real room", "passthrough", "show my room" |
+| Real room | Shows the real room behind the part. The app does not get the pictures of the cameras. | Start the tool. To hide the room, start the tool again. | Data > View > Real room | "real room", "passthrough", "pass through", "show my room", "show the room" |
 | Delete | Removes the selected sketch, or the feature that made the selected face or edge. | Select the sketch, one face or one edge first. Start the tool. If you selected a face or an edge, and other features use its feature, start the tool again to remove all of them. If other features use the sketch, delete it in the history. | Data > Delete | "delete", "delete selection" |
 | Help | Shows the controls, examples for voice, and the licenses. It also starts the lesson for the first part. | Start the tool. | Data > Help | "help" |
 
@@ -180,7 +180,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
 | Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel (on or off) | "solid snap" |
 | Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
-| Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer" |
+| Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer tool" |
 | Continue | Goes to the next step of a tool in the part. In a sketch, it completes a spline or opens the number pad for a size. | A in the part. Push the thumbstick in, in the part or in a sketch. | "okay", "accept", "next" |
 | Repeat last tool | Starts the last tool again. The part and the sketch each keep their last tool. | First stop the tool with B. In the part, push A. In a sketch, push the thumbstick in. | "again", "do it again", "repeat last tool", "repeat last command" |
 | Go back | Stops one step. | Push B | "cancel", "stop", "back" |
@@ -230,7 +230,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 
 | Tool | Function | On the wheel | Spoken words |
 |---|---|---|---|
-| Sphere tool | Selects the points in a sphere. Push A to change between add and remove. The thumbstick changes the size and the distance. | Sphere tool | "sphere tool", "sphere" |
+| Sphere tool | Selects the points in a sphere. Push A to change between add and remove. The thumbstick changes the size and the distance. | Sphere tool | "sphere tool", "sphere", "select with sphere" |
 | Box select | Selects the points in a box. Hold the trigger at one corner, and release it at the opposite corner. | Select > Box select | "box select", "box" |
 | Touching points | Selects all points that touch the point below the pointer. | Select > Touching points | "touching points" |
 | Cut plane | Hides the points on one side of a plane. The other tools do not change hidden points. The plane moves with the scan. Select it again to show all points. | Cut plane | "cut plane", "cut", "section" |
@@ -239,16 +239,16 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Single points | Selects points that are far from the other points. | Clean > Single points | "single points" |
 | Find table | Selects the largest plane, such as a table. | Clean > Find table | "find table", "remove table", "find the table" |
 | Fewer points | Keeps one point in each small cube, so that the scan has fewer points. | Clean > Fewer points | "fewer points" |
-| Smooth | Moves the points to a smooth surface. | Clean > Smooth | "smooth" |
+| Smooth | Moves the points to a smooth surface. | Clean > Smooth | "smooth", "smooth points", "smooth the scan" |
 | Delete points | Deletes the selected points. | Delete points | "delete points", "delete" |
-| Keep only these | Deletes all visible points that are not selected. Hidden points do not change. | Keep only these | "keep only these", "keep", "keep selection" |
+| Keep only these | Deletes all visible points that are not selected. Hidden points do not change. | Keep only these | "keep only these", "keep", "keep selection", "keep these", "keep these points" |
 | Invert selection | Selects the points that are not selected. | Select > Invert selection | "invert selection", "invert" |
 | Clear selection | Removes the selection. | Select > Clear selection | "clear selection", "select nothing" |
 | Fit plane | Finds a plane. Point to its surface and pull the trigger. If points are selected, the tool uses them immediately. To use all points, push the thumbstick in. It shows the angle. | Measure > Fit plane | "fit plane" |
 | Fit cylinder | Finds a cylinder. Point to its surface and pull the trigger. If points are selected, the tool uses them immediately. To use all points, push the thumbstick in. It shows the diameter and the length. | Measure > Fit cylinder | "fit cylinder" |
-| Fit sphere | Finds a sphere. Point to its surface and pull the trigger. If points are selected, the tool uses them immediately. To use all points, push the thumbstick in. It shows the diameter. | Measure > Fit sphere | "fit sphere" |
+| Fit sphere | Finds a sphere. Point to its surface and pull the trigger. If points are selected, the tool uses them immediately. To use all points, push the thumbstick in. It shows the diameter. | Measure > Fit sphere | "fit sphere", "fit a sphere", "find sphere" |
 | Set as bottom | Turns the scan, so that the selected plane becomes the bottom. | Scan > Set as bottom | "set as bottom", "bottom" |
-| Set as front | Turns the scan around Z, so that the selected surface points to the front. It is then parallel to a main plane. | Scan > Set as front | "set as front", "front", "turn to front" |
+| Set as front | Turns the scan around Z, so that the selected surface points to the front. It is then parallel to a main plane. | Scan > Set as front | "set as front", "front", "front side", "turn to front", "make this the front" |
 | Set as zero | Moves the axis of a cylinder, the center of a sphere, or the center of the selection to X = 0 and Y = 0. | Scan > Set as zero | "set as zero", "zero", "set zero point" |
 | Set true size | Changes the size of the scan. Select two points and type their true distance. | Scan > Set true size | "set true size", "true size" |
 | Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Scan > Change unit | "change unit", "unit" |
