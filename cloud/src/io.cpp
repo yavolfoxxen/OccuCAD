@@ -219,7 +219,7 @@ void readPly(In& in, Sink& s, LoadInfo& info) {
                 for (double& d : v) if (!number(p, l.data() + l.size(), d)) d = NAN;
             } else {
                 in.bytes(b.data(), b.size());
-                if (s.seen % s.step) { ++s.seen; continue; }
+                if (!s.crop && s.seen % s.step) { ++s.seen; continue; }
                 for (int j : at) if (j >= 0) v[size_t(j)] = decode(&b[size_t(e.props[size_t(j)].offset)], e.props[size_t(j)].type, big);
             }
             if (!s.add(v[size_t(at[0])], v[size_t(at[1])], v[size_t(at[2])])) continue;
@@ -442,6 +442,7 @@ void readColmap(In& in, Sink& s, LoadInfo& info) {
 
 void readUsd(In& in, Sink& s, LoadInfo& info, const std::string& end) {
     if (end == "usdz" || end == "usdc" || in.peek() != '#') throw Error("This is a binary USD file. Make a .usda or .ply file in Meshroom with the node ConvertSfMFormat.");
+    if (s.crop) throw Error("OccuCAD cannot open one area of a USD file. Make a .ply file in Meshroom with the node ConvertSfMFormat.");
     info.format = "USD";
     std::string word;
     size_t base = 0, base_seen = 0;       // Start of the last group of points
@@ -561,10 +562,12 @@ const std::vector<std::string>& Cloud::extensions() {
 LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
     LoadInfo i;
     Sink s(o.max_points);
+    FileIndex index = index_;
+    if (o.has_area) { s.crop = true; s.lo = o.area_lo; s.hi = o.area_hi; i.area = true; }
     const std::string e = ending(path);
     t.range(0.f, 0.6f);
     try {
-        if (e == "las" || e == "laz") readLas(path, s, i, t);
+        if (e == "las" || e == "laz") readLas(path, s, i, index, t);
         else if (e == "abc") readAlembic(path, s, i, t);
         else {
             In in(path, t);
@@ -594,7 +597,7 @@ LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
         if (!s.state.empty()) s.state[n] = s.state[k];
         ++n;
     }
-    if (!n) throw Error("The file has no points.");
+    if (!n) throw Error(o.has_area ? "There are no points in this area." : "The file has no points.");
     s.pos.resize(n);
     if (!s.rgb.empty()) s.rgb.resize(n);
     if (!s.cls.empty()) s.cls.resize(n);
@@ -615,6 +618,9 @@ LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
     const bool near = std::max({std::fabs(a.x), std::fabs(a.y), std::fabs(a.z), std::fabs(b.x), std::fabs(b.y), std::fabs(b.z)}) < 20000;
     const D3 zero = o.has_origin ? o.origin : near ? D3() : s.first * k, move = s.first * k - zero;
     for (V3& p : s.pos) p = (D3(p) * k + move).f();
+    Affine to_file;
+    for (D3& r : to_file.m) r = r * (1 / k);
+    to_file.t = zero * (1 / k);
     // Change the scan only now. If the load stops, the last scan stays.
     t.range(0.6f, 1.f);
     t.at(0.f);
@@ -628,8 +634,31 @@ LoadInfo Cloud::load(const std::string& path, const LoadOptions& o, Task& t) {
     has_color = next.has_color; alive_ = next.alive_; selected_ = next.selected_; spacing_ = next.spacing_;
     steps_.clear(); at_ = 0; depth_ = 0; open_ = {}; clip_ = false; tree_.reset();
     origin = zero;
+    to_file_ = to_file;
+    index_ = std::move(index);
     info = i;
     return i;
+}
+
+LoadInfo Cloud::loadArea(const std::string& path, D3 lo, D3 hi, size_t max_points, Task& t) {
+    LoadOptions o;
+    o.max_points = max_points;
+    o.unit = info.unit;
+    o.has_area = true;
+    o.area_lo = {DBL_MAX, DBL_MAX, DBL_MAX};
+    o.area_hi = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
+    for (int c = 0; c < 8; ++c) {
+        const D3 p = to_file_(D3(c & 1 ? hi.x : lo.x, c & 2 ? hi.y : lo.y, c & 4 ? hi.z : lo.z));
+        o.area_lo = {std::min(o.area_lo.x, p.x), std::min(o.area_lo.y, p.y), std::min(o.area_lo.z, p.z)};
+        o.area_hi = {std::max(o.area_hi.x, p.x), std::max(o.area_hi.y, p.y), std::max(o.area_hi.z, p.z)};
+    }
+    // On a map, the new scan gets an origin in the area. If not, the points stay where the user sees them now, also after a movement.
+    const bool map = length(origin) > 0, known = info.unit_known;
+    const Affine was = to_file_;
+    load(path, o, t);
+    if (!map) { place(inverse(was) * to_file_); origin = {}; }
+    info.unit_known = known;
+    return info;
 }
 
 void Cloud::setUnit(const std::string& unit) {

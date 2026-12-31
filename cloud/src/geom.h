@@ -34,6 +34,23 @@ struct Affine {
     D3 m[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, t;
     D3 operator()(D3 p) const { return D3(dot(m[0], p), dot(m[1], p), dot(m[2], p)) + t; }
 };
+// The opposite movement: for equal scale k, the inverse matrix is the transposed matrix divided by k squared.
+inline Affine inverse(const Affine& a) {
+    const double k = 1 / dot(a.m[0], a.m[0]);
+    Affine o;
+    o.m[0] = D3(a.m[0].x, a.m[1].x, a.m[2].x) * k;
+    o.m[1] = D3(a.m[0].y, a.m[1].y, a.m[2].y) * k;
+    o.m[2] = D3(a.m[0].z, a.m[1].z, a.m[2].z) * k;
+    o.t = D3(dot(o.m[0], a.t), dot(o.m[1], a.t), dot(o.m[2], a.t)) * -1;
+    return o;
+}
+// First b, then a.
+inline Affine operator*(const Affine& a, const Affine& b) {
+    Affine o;
+    for (int i = 0; i < 3; ++i) o.m[i] = b.m[0] * a.m[i].x + b.m[1] * a.m[i].y + b.m[2] * a.m[i].z;
+    o.t = a(b.t);
+    return o;
+}
 // Mean and spread of a group of points.
 struct Moments {
     double n = 0, xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;

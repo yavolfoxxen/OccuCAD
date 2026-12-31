@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - "Set as front" turns a scan, so that a surface is parallel to a main plane. "Set as zero" puts a hole, a pin or the selection at X = 0 and Y = 0.
 - "Fit to scan" in a sketch finds a line, a circle or an arc in the points of the scan, and proposes a round size.
 - The wheel for scans: the tools that move a scan are now in the group "Scan". "Compare with part" and "Color range" are in the group "Measure".
