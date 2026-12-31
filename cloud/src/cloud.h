@@ -109,7 +109,7 @@ public:
     FitResult fitAt(const std::string& shape, D3 seed, double tolerance, Task& t) const;   // The shape that contains the point at the seed, and the points that touch.
     std::vector<V3> slice(D3 point, D3 normal, double thickness, size_t max_points) const;
     // Three corners for each triangle, counterclockwise from outside. The display shows the distances as colors until the points move.
-    Comparison compare(const std::vector<V3>& triangles, Task& t);
+    Comparison compare(const std::vector<V3>& triangles, Task& t, double range = 0);   // Range 0: automatic
     void compareRange(double range);                                      // The distance with the full color
     void compareOff();
     bool compared() const { return !away_.empty(); }
