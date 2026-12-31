@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Decides if the app can use the words, and changes them to the result for one mode.
+#pragma once
+#include "phrases.h"
+#include "recognizer.h"
+namespace occuvoice {
+enum class Mode { Number, Name, Command };
+struct Understood { bool ok = false; std::string words, text; Command command; };
+Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& variables, const Commands& commands);
+bool isAction(const std::string& commandId);  // True for commands that do something immediately, such as "undo".
+bool readCommands(const std::string& fileText, Commands& out);
+}
