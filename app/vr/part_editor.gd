@@ -259,6 +259,12 @@ func action(t: String) -> void:
 			else:
 				ui.toast("Select a face of a fillet, a chamfer, a shell, a draft or a thread first.", true)
 			return
+		"edit_body":
+			if can(t):
+				change_elements(selected_feature(), t)
+			else:
+				ui.toast("Select a face of a feature that adds to a solid or cuts it first.", true)
+			return
 		"select":
 			cancel()
 			return
@@ -327,6 +333,8 @@ func can(t: String) -> bool:
 			return selected_feature() != 0
 		"edit_edges", "edit_faces":
 			return selected_feature() != 0 and EDITS.get(ui._feature(selected_feature()).get("type")) == t
+		"edit_body":
+			return ui._uses_solid(ui._feature(selected_feature()))
 	return true
 
 func suggestions() -> Array[String]:
