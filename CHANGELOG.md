@@ -15,6 +15,7 @@ The newest version is first. No version has had a test in a headset.
 - Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
+- Core: a hole can use a screw size (`screw`, for example M3) and a fit (`fit`: clearance or thread, and `clearance`: fine, normal or coarse). The diameters come from ISO 273, the tap drill of the metric coarse thread, DIN 974-1 for an ISO 4762 counterbore, and ISO 15065 for a countersink. New command `screw_sizes`.
 
 ## 0.3.0 (2026-12-31)
 
