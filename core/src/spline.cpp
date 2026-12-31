@@ -25,7 +25,7 @@ SplineCurve::SplineCurve(const Geometry& g) : t{0}, p(g.pts) {
         V2 r; for (size_t a : id) if (a != e) r = r + w(a) / w(e) / (t[e] - t[a]) * (p[a] - p[e]);
         return r;
     };
-    const bool a = len(g.tan[0]) > 0, b = len(g.tan[1]) > 0;
+    const bool a = len(g.tan[0]) > 0, b = len(g.tan[1]) > 0, ring = g.ring && n > 3 && len(p[0] - p[n - 1]) < 0.01 * std::min(len(p[1] - p[0]), len(p[n - 1] - p[n - 2]));
     std::vector<V2> d(n);
     d[0] = a ? g.tan[0] : natural(0, 1); d[n - 1] = b ? g.tan[1] : natural(n - 1, -1);
     if (n == 2 && a != b) (a ? d[1] : d[0]) = 2 * s[0] - (a ? d[0] : d[1]);   // A parabola.
@@ -35,7 +35,25 @@ SplineCurve::SplineCurve(const Geometry& g) : t{0}, p(g.pts) {
             double q = 1 / (2 * (h[i - 1] + h[i]) - h[i] * c[i - 1]); c[i] = h[i - 1] * q;
             r[i] = q * (3 * h[i] * s[i - 1] + 3 * h[i - 1] * s[i] - h[i] * r[i - 1]);
         }
-        for (size_t i = n - 2; i > 0; --i) d[i] = r[i] - c[i] * d[i + 1];
+        auto back = [&] { for (size_t i = n - 2; i > 0; --i) d[i] = r[i] - c[i] * d[i + 1]; };
+        if (ring) {   // The two ends have the same derivative D. Each other derivative is d + e * D.
+            std::vector<double> q(n), e(n); q[0] = e[0] = e[n - 1] = 1;
+            for (size_t i = 1; i + 1 < n; ++i) q[i] = -h[i] * q[i - 1] / (2 * (h[i - 1] + h[i]) - h[i] * c[i - 1]);
+            for (size_t i = n - 2; i > 0; --i) e[i] = q[i] - c[i] * e[i + 1];
+            V2 D = a ? g.tan[0] : g.tan[1];
+            if (!a && !b) {   // The curvature is also the same at the start and at the end.
+                r[0] = d[0] = d[n - 1] = {};
+                for (size_t i = 1; i + 1 < n; ++i) r[i] = 1 / (2 * (h[i - 1] + h[i]) - h[i] * c[i - 1]) * (3 * h[i] * s[i - 1] + 3 * h[i - 1] * s[i] - h[i] * r[i - 1]);
+                back(); const double x = h[n - 2], y = h[0];
+                D = 1 / (2 * (x + y) + y * e[n - 2] + x * e[1]) * (3 * y * s[n - 2] + 3 * x * s[0] - y * d[n - 2] - x * d[1]);
+                for (size_t i = 1; i + 1 < n; ++i) d[i] = d[i] + e[i] * D;
+                d[0] = d[n - 1] = D;
+            } else {
+                r[0] = d[0] = d[n - 1] = D;
+                for (size_t i = 1; i + 1 < n; ++i) r[i] = 1 / (2 * (h[i - 1] + h[i]) - h[i] * c[i - 1]) * (3 * h[i] * s[i - 1] + 3 * h[i - 1] * s[i] - h[i] * r[i - 1]);
+                back();
+            }
+        } else back();
     }
     m = std::move(d);
 }
@@ -92,7 +110,7 @@ double SplineCurve::nearestFrom(V2 q, double u) const {
     return nearest(q, true);
 }
 Geometry splinePart(const Geometry& g, double u0, double u1, int& from, int& to) {
-    const SplineCurve c(g); Geometry r = g; const int n = (int)g.pts.size(); const double near = 1e-5;
+    const SplineCurve c(g); Geometry r = g; r.ring = false; const int n = (int)g.pts.size(); const double near = 1e-5;
     r.pts = {c.at(u0)}; r.pace.clear(); std::vector<double> u{u0};
     from = n; to = -1;
     auto keep = [&](int i) { from = std::min(from, i); to = std::max(to, i); };

@@ -5,6 +5,8 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
+- New shapes in a sketch: "Box at an angle" and "Curved slot". A spline can close at its first point, and it is smooth there. "Spline points" adds or removes a point of a finished spline. The angle of "Centre arc" can now be more than 180 degrees. While you draw a slot, push the thumbstick in to type its sizes (#244).
+- "Thin wall" makes a wall along the lines of a sketch, so it is not necessary to draw the two sides. "Pad" and "Pocket" offer it if a sketch has open ends. "Rib" goes from a line to the nearest faces of the solid. On the wheel, the two tools are with "Pad" in the group "Add". An older app cannot open such a part (#233).
 - "Change plane" puts a finished sketch on a different plane, also if its face is lost. The features that use the sketch follow it. You can turn the sketch by 90 degrees and turn it over. "Copy sketch" makes a second sketch on a different plane. The copy is independent, or it follows the first sketch. An older app cannot open such a part (#232).
 - Correction: a sketch on the end of a pad did not turn with the pad if the angle of the first sketch changed.
 - Correction: "Sweep" of a selected shape stopped the app if a line with a free end was inside the shape.

@@ -25,12 +25,15 @@ To stop a tool, push B or say "cancel".
 | Ellipse | Draws an ellipse from its centre. | Set the centre. Set the end of the first axis. Set the size of the second axis. Push the thumbstick in after this to type the two radii. | Circle > Ellipse | "ellipse", "oval" |
 | 3-point circle | Draws a circle through three points. | Set three points. | Circle > 3-point circle | "three point circle" |
 | Corner box | Draws a box from two corners. | Set two opposite corners, or push the thumbstick in to type the width and the height. | Box > Corner box | "corner box", "box", "rectangle", "square", "make a box" |
-| Centre box | Draws a box around its centre. | Set the centre and a corner. | Box > Centre box | "centre box", "centre rectangle" |
+| Centre box | Draws a box around its centre. | Set the centre and a corner. | Box > Centre box > Centre box | "centre box", "centre rectangle" |
+| Box at an angle | Draws a box that is not horizontal. | Set the two ends of the first side. Then set the width. Push the thumbstick in to type a size. | Box > Centre box > Box at an angle | "box at an angle", "three point box", "angled box", "rotated rectangle" |
 | Polygon | Draws a shape with 3 to 24 equal sides. | Move the thumbstick up or down for the number of sides. Set the centre and a corner. | Box > Polygon | "polygon" |
-| Slot | Draws a long hole with round ends. | Set the two centres. Then set the width. | Box > Slot | "slot" |
+| Slot | Draws a long hole with round ends. | Set the two centres. Then set the width. Push the thumbstick in to type a size. | Box > Slot > Slot | "slot" |
+| Curved slot | Draws a slot along an arc. | Set the centre of the curve, then the start and the end of the slot. The angle can be more than 180 degrees. Then set the width. Push the thumbstick in to type a size. | Box > Slot > Curved slot | "curved slot", "arc slot", "round slot" |
 | 3-point arc | Draws an arc through three points. | Set the start, the end and a point on the arc. | Curve > 3-point arc | "three point arc", "arc" |
-| Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. | Circle > Centre arc or Curve > Centre arc | "centre arc" |
-| Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. | Curve > Spline | "spline", "curve", "draw a curve", "draw a spline" |
+| Centre arc | Draws an arc around a centre. | Set the centre, the start and the end. The angle can be more than 180 degrees: move the pointer around the centre. | Circle > Centre arc or Curve > Centre arc | "centre arc" |
+| Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. To close it, set three points or more, and then select the first point. A closed spline is smooth there. | Curve > Spline > Spline | "spline", "curve", "draw a curve", "draw a spline" |
+| Spline points | Adds a point to a spline, or removes a point. The other points stay. | Point to the curve to add a point there. Point to a point to remove it. Pull the trigger. | Curve > Spline > Spline points | "spline points", "edit spline", "add a point", "remove a point" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
 | Text | Draws letters. A pad makes them solid, and a pocket engraves them. | Type the text and push OK. Set the start and the end of the text. Then type the height of the letters, or ignore the pad. | Curve > Text | "text", "letters", "engrave" |
 | Fit to scan | Finds a line, a circle or an arc in the points of the scan below the sketch. A line that is almost horizontal or vertical becomes exactly horizontal or vertical. | Point to the points. Move the thumbstick left or right to change the shape. Pull the trigger to add it. Then type the size, or ignore the pad. The pad proposes a round value. | Curve > Fit to scan | "fit to scan", "fit to the scan", "fit scan", "find shape" |
@@ -98,7 +101,9 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. For two sides or two lengths, move the thumbstick left or right first. | Add > Pad | "pad", "extrude" |
+| Pad | Makes a solid from a closed sketch (extrude). | Select a sketch. Pull to the length, or push the thumbstick in to type it. Pull the trigger. For two sides or two lengths, move the thumbstick left or right first. | Add > Pad > Pad | "pad", "extrude" |
+| Thin wall | Makes a wall along the lines of a sketch. The sketch can be open or closed. | Select a sketch. Type the thickness. Move the thumbstick left or right to select the side. Pull to the length. "Pad" and "Pocket" offer it if the sketch has open ends, and the hand panel has it during the pull. | Add > Pad > Thin wall | "thin wall", "wall", "thin pad", "thin extrude" |
+| Rib | Makes a rib from a line to the nearest faces of the solid. | Draw a line on a plane through the rib. Select the sketch. Type the thickness. | Add > Pad > Rib | "rib", "make a rib" |
 | Revolve | Turns a closed sketch around an axis to make a solid. | Select a sketch. Select the axis: a line of the sketch, or the red or green axis. Type the angle. | Add > Revolve | "revolve" |
 | Sweep | Moves a closed sketch along a path to make a solid. | Select the shape. Then select the sketch of the path. | Add > Sweep | "sweep", "trace", "follow path", "sweep along path" |
 | Helix | Moves a closed sketch along a helix to make a solid, for example a spring. | Select a sketch. Select the axis. Type the pitch and the number of turns. The history can make it left-hand. | Add > Helix | "helix", "spring", "make a spring" |

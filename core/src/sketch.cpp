@@ -1149,6 +1149,107 @@ std::vector<int> Sketch::addPolygon(V2 c, V2 k, int n) {
     id.push_back(circle);
     return id;
 }
+std::vector<int> Sketch::addRect3(V2 a, V2 b, V2 q) {
+    const double n = dist(a, b); if (n < 1e-6) return {};
+    const V2 u{(b.x - a.x) / n, (b.y - a.y) / n}; const double w = u.x * (q.y - a.y) - u.y * (q.x - a.x); if (std::fabs(w) < 1e-6) return {};
+    const V2 d{-u.y * w, u.x * w}, p[4] = {a, b, {b.x + d.x, b.y + d.y}, {a.x + d.x, a.y + d.y}};
+    std::vector<int> id; for (int i = 0; i < 4; ++i) id.push_back(addLine(p[i], p[(i + 1) % 4]));
+    for (int i = 0; i < 4; ++i) addConstraint(Con::Coincident, {id[i], End}, {id[(i + 1) % 4], Start});
+    for (int i = 0; i < 3; ++i) addConstraint(Con::Perpendicular, {id[i], Edge}, {id[i + 1], Edge});
+    return id;
+}
+std::vector<int> Sketch::addArcSlot(V2 c, V2 p, V2 q, double r) {
+    const double R = dist(c, p); if (R < 1e-6 || r < 1e-6 || r > R - 1e-6 || dist(c, q) < 1e-6) return {};
+    const double a = std::atan2(p.y - c.y, p.x - c.x); double s = norm2pi(std::atan2(q.y - c.y, q.x - c.x) - a);
+    if (s * R < 1e-6 || 2 * kPi - s < 1e-9 || (s > kPi && 2 * R * std::sin(s / 2) < 2 * r + 1e-6)) return {};   // The two ends touch.
+    const double b = a + s; const V2 e{c.x + R * std::cos(b), c.y + R * std::sin(b)};
+    const int out = addArc(c, R + r, a, b), cap = addArc(e, r, b, b + kPi), in = addArc(c, R - r, a, b), first = addArc(p, r, a + kPi, a + 2 * kPi);
+    addConstraint(Con::Tangent, {out, End}, {cap, Start}); addConstraint(Con::Tangent, {cap, End}, {in, End});
+    addConstraint(Con::Tangent, {in, Start}, {first, Start}); addConstraint(Con::Tangent, {first, End}, {out, Start});
+    addConstraint(Con::Coincident, {in, Center}, {out, Center});
+    return {out, cap, in, first};
+}
+namespace {
+// Position numbers of a spline with n points
+int knotOf(int pos, int n) { return pos == Start ? 0 : pos == End ? n - 1 : pos >= Knot ? pos - Knot : -1; }
+int posOf(int i, int n) { return i == 0 ? Start : i == n - 1 ? End : Knot + i; }
+}
+// Gives new position numbers to the constraints of a spline. "to" gives the new number of a point, or -1 if the point is gone.
+static void renumber(Sketch& s, int id, int was, int n, const std::function<int(int)>& to) {
+    std::erase_if(s.cons, [&](Constraint& k) {
+        for (Ref* r : {&k.a, &k.b, &k.c}) if (r->geo == id && r->pos != Edge) {
+            const int i = knotOf(r->pos, was); if (i < 0) continue;
+            const int j = to(i); if (j < 0) return true;
+            r->pos = posOf(j, n); if (k.type == Con::Tangent && r->pos >= Knot) return true;   // Only an end has a direction.
+        }
+        return false;
+    });
+}
+static std::vector<int> family(const Sketch& s, int id) {
+    std::vector<int> v{id}; for (size_t i = 0; i < v.size(); ++i) for (int k : s.copiesOf(v[i])) if (!std::count(v.begin(), v.end(), k)) v.push_back(k);
+    return v;
+}
+std::string Sketch::addKnot(int id, V2 p) {
+    const Geometry* g = geo(id); if (!g || g->type != Geo::Spline) return "Select a spline";
+    const SplineCurve c(*g); if (!c.ok()) return "The spline is not correct";
+    const double u = c.nearest(p, false, 64); const int n = (int)g->pts.size(), at = (int)(std::upper_bound(c.t.begin(), c.t.end(), u) - c.t.begin()); if (at < 1 || at >= n) return "Use a different position on the curve";
+    const auto all = family(*this, id); const size_t old = cons.size();
+    for (int i : all) if (geo(i)->extBody) return "This spline follows an edge of the solid, so its points cannot change";
+    if (dist(c.at(u), g->pts[at - 1]) < 1e-3 || dist(c.at(u), g->pts[at]) < 1e-3) return "There is a point at this position already";
+    for (int i : all) {
+        Geometry& k = *geo(i); if (k.type != Geo::Spline || (int)k.pts.size() != n) continue;
+        const SplineCurve o(k); if (!o.ok()) return "The spline is not correct"; const double part = (u - c.t[at - 1]) / (c.t[at] - c.t[at - 1]), v = o.t[at - 1] + part * (o.t[at] - o.t[at - 1]); const V2 q = o.at(v);
+        // The parameters of the curve stay, so the curve stays.
+        if (k.pace.empty()) k.pace.assign(n - 1, 1.0);
+        k.pace[at - 1] = (v - o.t[at - 1]) / dist(q, k.pts[at - 1]); k.pace.insert(k.pace.begin() + at, (o.t[at] - v) / dist(q, k.pts[at]));
+        k.pts.insert(k.pts.begin() + at, q);
+        renumber(*this, i, n, n + 1, [&](int j) { return j < at ? j : j + 1; });
+    }
+    std::set<std::pair<int, int>> done;
+    for (size_t j = 0; j < old && j < cons.size(); ++j) {   // The new point of a copy follows the new point of the first spline.
+        Constraint k = cons[j]; const bool copy = k.type == Con::Rotated || k.type == Con::Shifted || (k.type == Con::Symmetric && k.c.pos == Edge);
+        if (!copy || k.a.pos == Edge || k.b.pos == Edge || knotOf(k.a.pos, n + 1) != knotOf(k.b.pos, n + 1) || !std::count(all.begin(), all.end(), k.a.geo) || !std::count(all.begin(), all.end(), k.b.geo) || !done.insert({k.a.geo, k.b.geo}).second) continue;
+        k.id = nextId++; k.a.pos = k.b.pos = Knot + at; cons.push_back(k);
+    }
+    return "";
+}
+std::string Sketch::removeKnot(int id, int pos) {
+    const Geometry* g = geo(id); if (!g || g->type != Geo::Spline) return "Select a point of a spline";
+    const int n = (int)g->pts.size(), at = knotOf(pos, n); if (at < 0 || at >= n) return "Select a point of a spline";
+    const bool ring = g->ring; if (n <= (ring ? 4 : 2)) return ring ? "A closed spline needs 3 points" : "A spline needs 2 points";
+    const auto all = family(*this, id); for (int i : all) if (geo(i)->extBody) return "This spline follows an edge of the solid, so its points cannot change";
+    for (int i : all) {
+        Geometry& k = *geo(i); if (k.type != Geo::Spline || (int)k.pts.size() != n) continue;
+        const bool end = at == 0 || at == n - 1; const std::vector<V2> p = k.pts;
+        if (end && ring) {   // The next point becomes the start and the end.
+            k.pts.erase(k.pts.begin()); k.pts.back() = k.pts[0]; k.tan[0] = k.tan[1] = {};
+            if (!k.pace.empty()) k.pace.erase(k.pace.begin());
+            renumber(*this, i, n, n - 1, [&](int j) { return j == 0 || j == n - 1 ? -1 : j - 1; });
+            addConstraint(Con::Coincident, {i, Start}, {i, End});
+        } else {
+            k.pts.erase(k.pts.begin() + at); if (end) k.tan[at ? 1 : 0] = {};
+            if (!k.pace.empty()) {
+                if (!end) {   // One part gets the parameters of the two parts.
+                    const double t = k.pace[at - 1] * dist(p[at - 1], p[at]) + k.pace[at] * dist(p[at], p[at + 1]), d = dist(p[at - 1], p[at + 1]);
+                    k.pace[at - 1] = d > 1e-6 ? std::clamp(t / d, 0.1, 10.0) : 1;
+                }
+                k.pace.erase(k.pace.begin() + std::min<size_t>(at, k.pace.size() - 1));
+            }
+            renumber(*this, i, n, n - 1, [&](int j) { return j == at ? -1 : j > at ? j - 1 : j; });
+        }
+        for (size_t j = 1; j < k.pts.size(); ++j) if (dist(k.pts[j], k.pts[j - 1]) < 1e-6) return "Two points of the spline would have the same position";
+    }
+    return "";
+}
+bool Sketch::turnRing(int id, int m) {
+    Geometry* g = geo(id); if (!g || !g->ring || g->tan[0].x != 0 || g->tan[0].y != 0 || g->tan[1].x != 0 || g->tan[1].y != 0) return false;
+    const int n = (int)g->pts.size(), N = n - 1; if (m <= 0 || m >= N) return m == 0 || m == N;
+    std::vector<V2> p; for (int i = 0; i <= N; ++i) p.push_back(g->pts[(i + m) % N]);
+    if (!g->pace.empty()) std::rotate(g->pace.begin(), g->pace.begin() + m, g->pace.end());
+    g->pts = p; std::erase_if(cons, [&](const Constraint& k) { return k.type == Con::Coincident && k.a.geo == id && k.b.geo == id && knotOf(k.a.pos, n) % N == 0 && knotOf(k.b.pos, n) % N == 0; });
+    renumber(*this, id, n, n, [&](int j) { return (j % N - m + N) % N; });
+    addConstraint(Con::Coincident, {id, Start}, {id, End}); return true;
+}
 std::vector<int> Sketch::addSlot(V2 a, V2 b, double r) {
     double d = dist(a, b);
     if (d < 1e-6 || r < 1e-6) return {};
@@ -1313,7 +1414,16 @@ void Sketch::lockEdge(int id) {
     for (int e : {Start, End}) if (!(g->cut & e)) addConstraint(Con::Lock, {id, e});
     if (g->type == Geo::Arc && g->cut == 3) { char b[40]; std::snprintf(b, sizeof b, "%.12g", g->v[2]); addConstraint(Con::Radius, {id, Edge}, {}, {}, b); }
 }
-bool Sketch::trimSpline(const Geometry& o, V2 p) {
+bool Sketch::trimSpline(const Geometry& was, V2 p) {
+    Geometry o = was;
+    if (o.ring && !hasDir(o.tan[0]) && !hasDir(o.tan[1])) {   // The start goes to the part that goes away.
+        const SplineCurve c(o); if (!c.ok()) return false;
+        const V2 q = c.at(c.nearest(p, false, 64)); const auto near = [&](V2 k) { return dist(k, q) < 2e-3; };
+        if (std::none_of(o.pts.begin(), o.pts.end(), near)) addKnot(o.id, q);
+        const auto& k = geo(o.id)->pts; const auto at = std::find_if(k.begin(), k.end(), near);
+        if (at != k.end()) turnRing(o.id, int(at - k.begin()) % int(k.size() - 1));
+        o = *geo(o.id);
+    }
     SplineCurve c(o); if (!c.ok()) return false;
     std::vector<std::pair<double, int>> cut;
     for (auto& k : geos) if (k.id != o.id && !k.construction) {
@@ -1324,11 +1434,14 @@ bool Sketch::trimSpline(const Geometry& o, V2 p) {
     double u = c.nearest(p, false, 64); const std::pair<double, int>*lo = nullptr, *hi = nullptr;
     for (auto& k : cut) { if (k.first <= u) lo = &k; else if (!hi) hi = &k; }
     if (!lo && !hi) return removeGeo(o.id);
+    if (o.ring && (!lo || !hi)) { if (cut.size() < 2) return removeGeo(o.id); lo = &cut.back(); hi = &cut.front(); }   // One part stays, from the first cut to the last cut.
+    const bool one = o.ring && lo > hi;
     // The parts that stay. The first one keeps the id.
     struct Piece { Geometry g; double a, b; int from = 0, to = 0; };
     std::vector<Piece> keep;
-    if (lo) keep.push_back({{}, 0, lo->first});
-    if (hi) keep.push_back({{}, hi->first, c.end()});
+    if (one) keep.push_back({{}, hi->first, lo->first});
+    else if (lo) keep.push_back({{}, 0, lo->first});
+    if (hi && !one) keep.push_back({{}, hi->first, c.end()});
     for (auto& k : keep) { k.g = splinePart(o, k.a, k.b, k.from, k.to); if (&k != &keep[0]) k.g.id = nextId++; }
     // Moves each constraint to the part that has its point. Removes it if the point went away.
     std::vector<Constraint> stay;

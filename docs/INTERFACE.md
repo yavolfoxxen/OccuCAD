@@ -109,6 +109,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.add` | `kind`, `points`, `refs` (optional, one Ref or null for each point), `radius`, `sides`, `construction` | `ids` |
 | `sketch.delete` | `ids` | |
 | `sketch.construction` | `ids`, `on` | |
+| `sketch.add_point` | `geo`, `point` | Adds a point to a spline, at the nearest position on the curve. The other points and their constraints stay. The copies of the spline (mirror, pattern) also get the point. |
+| `sketch.remove_point` | `geo`, `pos` | Removes a point of a spline. `pos` is 1, 2 or 10+i. Two points must stay, or three for a closed spline. |
 | `sketch.trim` | `geo`, `point` | A circle becomes an arc with the same id. If the curve has copies (mirror, round pattern), the full curve stays as a guide line. A horizontal line keeps its `distance_y`, and a vertical line keeps its `distance_x`. |
 | `sketch.fillet` | `radius` (expr), and the corners: `a`, `b` (ids of lines or arcs), or `ids` (each corner between these lines and arcs), or `points` (Array of `{geo, pos}`: the corner at each point). `ids` and `points` can be together. | `ids`: the arcs. The first arc gets a `radius` constraint, and the other arcs are `equal` to it. A guide point at the old corner keeps the constraints and the dimensions. If one corner is not possible, nothing changes. |
 | `sketch.chamfer` | `distance` (expr), and the corners as in `sketch.fillet` | `ids`: the new lines. For an arc, the distance is the length of the straight line from the corner. Two guide lines of equal length go from the old corner to the ends of the new line. The first one has the `distance`. |
@@ -128,6 +130,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.reference` | `constraint`, `on` | Makes a dimension a reference (`on: true`), or makes it control its size of now. |
 | `sketch.name_size` | `constraint`, `name` | Gives a name to a reference dimension. Later sketches and features can use it in expressions. A sketch cannot use its own results or the results of later sketches. Thus there is no loop. A variable cannot use a named size. |
 | `sketch.unconstrain` | `constraint` | |
+| `sketch.wall` | `sketch`, `thin`, `thin_side` | `lines`: the outline of the wall, one Array `[x, y, x, y, ...]` for each edge. It changes nothing. |
 | `sketch.areas` | `sketch` (optional), `feature` (optional) | `areas` and `lost`. See "Selected areas of a sketch". |
 | `sketch.drag` | `geo`, `pos`, `to`, `ref` (optional). Or `refs`, `delta`. Also `live: true`. | Moves a point, a line, or the edge of a circle or an arc (its radius) to `to`. `ref` is the `ref` of a snap hit: the core then also adds the correct constraint. With `refs` (an array of `{geo, pos}`), all these points and curves move by the distance `delta`. A projected edge does not move. |
 | `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional), `exclude` (optional), `solid` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. `exclude` is a point `{geo, pos}` that moves. The result then does not contain its curve or the curves that are connected to it. With `solid: true`, the result also contains hits on the solids before the sketch: the edges on the sketch plane, or all edges if the plane has none. Such a hit has `line` (the points of the edge), and its `ref` has `body` and `edge` with `geo: 0`. An intersection can also have `body2` and `edge2`. |
@@ -145,7 +148,9 @@ Kinds for `sketch.add` and the points that they use:
 | `arc3` | start, point on the arc, end |
 | `arc_center` | center, start, end (counterclockwise) |
 | `arc_tangent` | start, end. `refs[0]` is the end point of the last line or arc, for example `{"geo": 3, "pos": 2}`. The arc starts there and is tangent to that line or arc. The core adds the tangent constraint. Error if the end is on the tangent line. |
-| `spline` | two points or more. A point that is less than 0.001 mm from the point before it is ignored |
+| `rect3` | the two ends of the first side, and a point that gives the width |
+| `arc_slot` | center of the curve, center of the start, center of the end, counterclockwise. `radius` is half of the width. The curves are the outer arc, the end, the inner arc and the start |
+| `spline` | two points or more. A point that is less than 0.001 mm from the point before it is ignored. With four points or more, and the last position equal to the first, the spline is closed and smooth |
 | `ellipse` | center, end of the first axis, end of the second axis. Only the distance of the third point from the first axis is important. As an alternative to the third point, `radius` gives half of the second axis. |
 | `polygon` | center, corner. `sides` gives the number of sides. |
 | `slot` | center 1, center 2. `radius` gives half of the width. |
@@ -200,6 +205,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 |---|---|
 | `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see "Up to a face"). For the second direction: `length2`, `through2`, `to_body2` and `to_face2` (see "Two directions"). |
 | `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed`, `angle2` (optional: an angle in the opposite direction; the two angles together are 360 or less) |
+| `pad`, `pocket` as a wall | Also `thin` (expr) and `thin_side` (`both`, `one` or `other`; `both` if you do not give it). `one` is to the left of the line. The sketch can have open ends, and all its lines become walls. `areas` does not operate with it. `thin` = "" makes a full shape again. |
+| `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, `path` (a second sketch). There is an error if the path turns too tightly for the shape. |
 | `loft` | `sketch`, `sketch2` |

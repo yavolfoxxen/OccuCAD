@@ -62,7 +62,7 @@ If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
 [TOOLS.md](TOOLS.md) lists each tool, what it does, and the words that start it.
 
-An item always has the same direction. After some practice, a fast flick is sufficient. To open a group, move the hand farther.
+An item always has the same direction. After some practice, a fast flick is sufficient. To open a group, move the hand farther. Some tools have variants, for example "Pad", "Spline" and "Slot". A flick starts the tool. For the variants, move the hand farther.
 
 ### In a sketch
 
@@ -70,8 +70,8 @@ An item always has the same direction. After some practice, a fast flick is suff
 |---|---|
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
-| Box | Corner box, Centre box, Polygon, Slot |
-| Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text |
+| Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
+| Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
@@ -88,7 +88,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Item | Tools |
 |---|---|
 | New sketch | Select a plane or a flat face |
-| Add | Pad, Revolve, Sweep, Helix, Loft |
+| Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
@@ -98,6 +98,8 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
+- **Thin wall:** draw one line, or some connected lines, and type a thickness. It is not necessary to draw the two sides of the wall. While you pull, move the thumbstick left or right: the thickness goes to the two sides of the line, to one side or to the other side. Walls that touch or cross become one shape. A closed shape becomes a tube. For a groove, start "Pocket" and then push "Thin wall" on the hand panel. The table of the feature can change the thickness and the side.
+- **Rib:** make a sketch on a plane through the middle of the rib. Draw a line between the two faces, for example from a wall to the plate. Start "Rib" and type the thickness. The rib fills the space between the line and the solid. The ends of the line continue to the solid, so they do not need to touch it. If the rib goes to the incorrect side, change "Opposite direction" in its table.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face". The row "Distance before the face" keeps a gap, for example 0.2 mm for a printed part.
 - **Add, cut or new solid:** Pad, Revolve, Sweep, Loft and all solids have this selection when there is a solid. Move the thumbstick up or down before you accept the shape. Red shows a cut. If you put a box, a cylinder or a cone that cuts on a top face, it goes down into the solid. The row "Operation" in the table of the feature changes this later.
 - **The solid that changes:** if a shape touches more than one solid, the feature shows an error. Open the table of the feature in the history. Push the button in the row "Solid that it changes", and select the solid.

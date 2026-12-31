@@ -91,6 +91,10 @@ If the core does not find an item, the feature shows an error. After each calcul
 
 A `transform` or a `place` can turn a solid, and then no item has its old direction. So the core also keeps the movement of each solid in `now`. Before the search, it moves the old data by the difference between the old and the new movement. The search for the feature that made a face goes in the opposite direction: it moves the solid back.
 
+**Walls.** `thinFace()` in `kernel.cpp` makes the two lines beside the sketch line, and closes the ends. It does not use the offset functions of OpenCASCADE, because the side of an open line is not certain there. Each curve moves alone. An outer corner stays sharp, up to a limit for a very sharp angle. At an inner corner, the curves end at their intersection. If there is no intersection, the thickness is too large, and the user gets this error. One operation joins all walls, because one operation for each wall is much slower.
+
+**Ribs.** `rib()` fills the sketch plane from the line in one direction, gives it the thickness, and removes the solid from it. Only the parts at the line stay. If such a part continues to the end of the filled area, the rib does not stop at the solid, and this direction is not possible.
+
 A sketch can also get a different plane (`sketch.set_plane`). Then the solid that a pad, a revolve or a helix makes from it moves. The core keeps the first plane (`home`), and records the difference as a movement of this solid. Thus the later features find their faces and edges with the same method. This does not operate for a feature that adds to a different solid. There, a later feature shows an error if its edge is gone.
 
 - **Line where the sketch plane cuts a face:** the core keeps the face, not the line. It finds the face again and cuts it again. If a face has more than one line, each copy uses the line that is nearest to its last position.
@@ -171,6 +175,8 @@ A spline goes through its points and has no jump in curvature. `core/src/spline.
 - **After you remove the constraint:** the end keeps its direction, so the shape does not jump. It turns with the curve when the points move.
 - **Trim:** the cut makes a new end point. The core keeps the direction at the cut and the parameter length of each part. Thus the part that stays has the same shape as before.
 - **Changed file in planegcs:** `System::solve` in `GCS.cpp` solves independent parts of a sketch one after the other. The FreeCAD version reports only the status of the last part. Thus a sketch with an incorrect part was accepted. Our version reports the worst status. FreeCAD had this fault on 2026-12-31. When you update planegcs, keep this change until FreeCAD corrects it. `System::solve_LM` has a second change, for the speed. See "Fewer steps for a large group without a solution".
+- **Closed spline:** the start and the end have the same direction and curvature, so the shape does not depend on the first point. A constraint keeps the two ends together. Trim first moves the start into the part that goes away. Thus one spline stays, and not two.
+- **New point:** the curve does not change when the user adds a point, because the new point gets the parameter of its position (`pace`). Only near an open end, the shape can change a little.
 - **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint. The search always starts at the same position: the solver repeats without an end if the same values give a different result. The data of the solver is in one block of memory, because it sorts by address. Thus a sketch gives the same result each time.
 
 ## Ellipses

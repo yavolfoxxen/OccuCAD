@@ -28,14 +28,16 @@ const DRAW := {
 	"line": ["Set the start of the line.", "Set the end of the line."],
 	"rect": ["Set the first corner.", "Set the opposite corner."],
 	"rect_center": ["Set the centre.", "Set a corner."],
+	"rect3": ["Set the first corner.", "Set the end of the first side.", "Set the width."],
 	"polygon": ["Set the centre.", "Set a corner. Thumbstick up or down: number of sides."],
 	"slot": ["Set the first centre.", "Set the second centre.", "Set the width."],
+	"arc_slot": ["Set the centre of the curve.", "Set the start of the slot.", "Set the end of the slot.", "Set the width."],
 	"circle": ["Set the centre.", "Set the radius."],
 	"circle3": ["Set the first point on the circle.", "Set the second point.", "Set the third point."],
 	"ellipse": ["Set the centre.", "Set the end of the first axis.", "Set the size of the second axis."],
 	"arc3": ["Set the start of the arc.", "Set the end of the arc.", "Set a point on the arc."],
 	"arc_center": ["Set the centre.", "Set the start of the arc.", "Set the end of the arc."],
-	"spline": ["Set the first point.", "Set the next point.", "Set the next point. Push the thumbstick in to complete."],
+	"spline": ["Set the first point.", "Set the next point.", "Set the next point. Push the thumbstick in to complete, or select the first point to close the curve."],
 	"point": ["Set the point."],
 	"text": ["Set the start of the text.", "Set the end of the text."],
 	"linear2d": ["Set the first point of the direction, for example a point of the elements.", "Set the position of the next copy. Thumbstick up or down: number of copies."],
@@ -45,9 +47,10 @@ const DRAW := {
 ## These tools use the selected elements and do not draw a new one.
 const COPIES := ["linear2d", "copy2d", "turn2d"]
 ## Similar tools. The thumbstick changes between them before the first point.
-const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot"], ["arc3", "arc_center", "spline"]]
+const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot", "rect3", "arc_slot"], ["arc3", "arc_center", "spline"]]
 const CORNERS := ["corner", "cut_corner"]   # They use one corner, or all corners of the selection.
 const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
+const TURNS := ["arc_center", "arc_slot"]   # The third point sets an angle. It can be more than 180 degrees.
 ## Selection patterns. P: point, L: line, C: circle or arc, S: spline, E: ellipse.
 const FITS := {
 	"dimension": ["L", "C", "E", "PP", "PL", "LL"],
@@ -68,6 +71,7 @@ const HOW := {
 	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend.",
 	"extend": "Point to a line or an arc, near its end. Pull the trigger. Thumbstick left or right: Trim.",
+	"spline_points": "Point to a spline to add a point there. Point to a point of a spline to remove it. Pull the trigger.",
 	"fit_scan": "Point to the points of the scan. Thumbstick left or right: line, circle or arc.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
 }
@@ -94,6 +98,7 @@ var spoken := ""          # Size from a voice command, such as "circle twenty". 
 
 var axis := 0             # Direction lock: 0 free, 1 horizontal, 2 vertical. The second thumbstick changes it.
 
+var _swept := 0.0        # The angle of the arc or the slot that the user draws. It can be more than 180 degrees.
 var _typed := false       # The user typed or said the size of this shape.
 var _pick := 0
 var _pinned := false
@@ -205,6 +210,12 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 	var at: Variant = _pointer(main) if can_point else null
 	if at != null:
 		_snap(at, main, step)
+		if tool in TURNS and placed.size() == 2:   # Follow the pointer, also through 180 degrees.
+			var c: Vector2 = placed[0]["p"]
+			var turn := (placed[1]["p"] - c as Vector2).angle_to(cursor["p"] - c)
+			_swept = turn + TAU * roundf((_swept - turn) / TAU)
+			if absf(_swept) >= TAU:
+				_swept = turn
 		if placed.is_empty() or tool == "select":
 			_find_hover(at)
 		else:
@@ -264,7 +275,7 @@ func _radius() -> float:
 func anchor() -> Variant:
 	if _arc:
 		return null
-	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot", "text", "linear2d", "copy2d"] and not (tool == "slot" and placed.size() > 1) else null
+	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot", "rect3", "text", "linear2d", "copy2d"] and not (tool in ["slot", "rect3"] and placed.size() > 1) else null
 
 func _snap(p: Vector2, main: Variant, step: float) -> void:
 	var held: bool = main.low
@@ -273,7 +284,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "project", "fit_scan"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -331,6 +342,10 @@ func _lock_axis() -> void:
 func _on_axis(p: Vector2, from: Vector2) -> Vector2:
 	return p if axis == 0 else Vector2(p.x, from.y) if axis == 1 else Vector2(from.x, p.y)
 
+## A spline with three points or more can go back to its first point.
+func _can_close() -> bool:
+	return tool == "spline" and placed.size() > 2
+
 func _same(k: Dictionary) -> int:
 	for i in hits.size():
 		if hits[i]["kind"] == k["kind"] and (hits[i]["p"] as Vector2).distance_to(k["p"]) < 1e-4:
@@ -360,6 +375,8 @@ func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 		if h.has("line"):   # An edge of the solid. The sketch gets a copy if the user sets a point here.
 			hit["line"] = h["line"]
 		(grid if k == GRID else curve if k == ON else exact).append(hit)
+	if _can_close() and p.distance_to(placed[0]["p"]) < r:
+		exact.push_front({"p": placed[0]["p"], "ref": null, "kind": 1, "closes": true})
 	var s: Variant = ui.scan.snap(p, r)
 	if s != null and (a == null or (s as Vector2).distance_to(a) > 1e-6):
 		grid.push_front({"p": s, "ref": null, "kind": SCAN})
@@ -432,11 +449,13 @@ func _find_hover(p: Vector2) -> void:
 	var r := _radius()
 	var best := r
 	for q in view.points:
+		if tool == "spline_points" and view.types.get(int(q["geo"])) != "spline":
+			continue
 		var d := (q["p"] as Vector2).distance_to(p)
 		if d < best:
 			best = d
 			hover = {"geo": q["geo"], "pos": q["pos"]}
-	if hover == null and p.length() < r and tool != "select":
+	if hover == null and p.length() < r and not tool in ["select", "spline_points"]:
 		hover = {"geo": -1, "pos": 1}
 	if hover != null:
 		return
@@ -453,13 +472,13 @@ func _find_hover(p: Vector2) -> void:
 			return
 	best = r
 	for g: int in view.lines:
-		if view.lines[g].size() < 2:
+		if view.lines[g].size() < 2 or (tool == "spline_points" and view.types[g] != "spline"):
 			continue
 		var d := view.distance(g, p, best)
 		if d < best:
 			best = d
 			hover = {"geo": g, "pos": 0}
-	if hover == null and tool != "select" and not tool in CUTS:
+	if hover == null and tool != "select" and not tool in CUTS and tool != "spline_points":
 		if absf(p.y) < r:
 			hover = {"geo": -1, "pos": 0}
 		elif absf(p.x) < r:
@@ -540,6 +559,8 @@ func suggestions() -> Array[String]:
 			continue   # Lines have many tools. "Cut corner" is on the wheel.
 		if not fit(t).is_empty():
 			out.append(t)
+	if selection.any(func(r: Dictionary) -> bool: return view.types.get(int(r.get("geo", 0))) == "spline"):
+		out.push_front("spline_points")
 	if _geos().size() > 0:
 		if _geos().size() < 3 or not "corner" in out:   # There is no place for all tools.
 			out.append("construction")
@@ -1140,6 +1161,13 @@ func _buttons(main: Variant, p: Vector2) -> void:
 	elif tool in CUTS:
 		if hover != null and int(hover["geo"]) > 0:
 			ui.exec({"cmd": "sketch." + tool, "geo": hover["geo"], "point": U.arr(p)})
+	elif tool == "spline_points":
+		if hover != null and view.types.get(int(hover.get("geo", 0))) == "spline":
+			ui.tick(0.5)
+			if int(hover["pos"]) > 0:
+				ui.exec({"cmd": "sketch.remove_point", "geo": hover["geo"], "pos": hover["pos"]})
+			else:
+				ui.exec({"cmd": "sketch.add_point", "geo": hover["geo"], "point": U.arr(p)})
 	elif tool == "mirror2d":
 		if hover != null and letter(hover) == "L":
 			if ui.exec({"cmd": "sketch.mirror", "ids": _geos().filter(func(g: int) -> bool: return g != int(hover["geo"])), "axis": hover}).get("ok", false):
@@ -1310,6 +1338,30 @@ func next() -> void:
 				return
 			var m: float = _text["ratio"]
 			ui.ask("Height of the letters", U.expr(a.distance_to(c) / m), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * m, [["distance", 0, _height("(" + e, m)]]))
+		"slot":
+			if placed.size() == 1:
+				ui.ask("Distance between the centres", U.expr(a.distance_to(c)), func(e: String) -> void: _typed_point(e, func(v: float) -> Vector2: return a + d * v, ["distance", 0, e]))
+			else:
+				var n := (a - placed[0]["p"] as Vector2).normalized().orthogonal()
+				ui.ask("Width of the slot", U.expr(U.seg_nearest(placed[0]["p"], a, c).distance_to(c) * 2.0), func(e: String) -> void: _typed_point(e, func(v: float) -> Vector2: return a + n * v * 0.5, ["radius", 1, "(%s)/2" % e]))
+		"rect3":
+			if placed.size() == 1:
+				ui.ask("Length of the first side", U.expr(a.distance_to(c)), func(e: String) -> void: _typed_point(e, func(v: float) -> Vector2: return a + d * v, ["distance", 0, e]))
+			else:
+				var n := (a - placed[0]["p"] as Vector2).normalized().orthogonal()
+				var w := n.dot(c - a)
+				ui.ask("Width", U.expr(absf(w)), func(e: String) -> void: _typed_point(e, func(v: float) -> Vector2: return a + n * v * (1.0 if w >= 0.0 else -1.0), ["distance", 1, e]))
+		"arc_slot":
+			var o: Vector2 = placed[0]["p"]
+			if placed.size() == 1:
+				ui.ask("Radius of the curve", U.expr(o.distance_to(c)), func(e: String) -> void: _typed_point(e, func(v: float) -> Vector2: return o + d * v, ["distance", 0, e, 3, 3]))
+			elif placed.size() == 2:
+				ui.ask("Angle. A positive value turns to the left.", U.num(rad_to_deg(_swept), 1) if absf(_swept) > 1e-3 else "90", _typed_turn, "\u00b0")
+			else:
+				ui.ask("Width of the slot", U.expr(_arc_slot_width(c) * 2.0), func(e: String) -> void: _typed_point(e, func(v: float) -> Vector2: return o + (placed[1]["p"] - o as Vector2) * (1.0 + v * 0.5 / (placed[1]["p"] - o as Vector2).length()), ["radius", 1, "(%s)/2" % e]))
+		"arc_center":
+			if placed.size() == 2:
+				ui.ask("Angle. A positive value turns to the left.", U.num(rad_to_deg(_swept), 1) if absf(_swept) > 1e-3 else "90", _typed_turn, "\u00b0")
 		"rect", "rect_center":
 			var k := 0.5 if tool == "rect_center" else 1.0
 			ui.ask("Width", U.expr(absf(c.x - a.x) / k), func(w: String) -> void:
@@ -1317,6 +1369,38 @@ func next() -> void:
 					var y := _value(h)
 					if y > 0.0:
 						_sized(w, func(v: float) -> Vector2: return a + Vector2(v * (1 if c.x >= a.x else -1), y * (1 if c.y >= a.y else -1)) * k, [["distance", 0], ["distance", 1, h]])))
+
+## Sets the next point of the shape from a typed size. dimension: type, number of the curve, text, and for a distance between two centres the position and the second curve.
+func _typed_point(e: String, at: Callable, dimension: Array) -> void:
+	var v := _value(e)
+	if v <= 0.0:
+		ui.toast("The size must be more than 0.", true)
+	elif not placed.is_empty():
+		_typed = true
+		_place({"p": at.call(v), "ref": null, "kind": 0, "sizes": [dimension]})
+		_typed = false
+
+## Sets the end of an arc or of a curved slot from an angle.
+func _typed_turn(e: String) -> void:
+	var r: Dictionary = ui.exec({"cmd": "eval", "expr": e})
+	if not r.get("ok", false) or placed.size() != 2 or not tool in TURNS:
+		return
+	var v := float(r["value"])
+	if absf(v) < 0.1 or absf(v) >= 360.0:
+		ui.toast("Use an angle between 0 and 360 degrees.", true)
+		return
+	_swept = deg_to_rad(v)
+	var o: Vector2 = placed[0]["p"]
+	_place({"p": o + (placed[1]["p"] - o as Vector2).rotated(_swept), "ref": null, "kind": 0})
+
+## Half of the width of the curved slot, if its edge goes through p.
+func _arc_slot_width(p: Vector2) -> float:
+	var o: Vector2 = placed[0]["p"]
+	var a: Vector2 = placed[1]["p"] - o
+	var turn := a.angle_to(p - o)
+	if fposmod(turn * signf(_swept), TAU) <= absf(_swept):
+		return absf(p.distance_to(o) - a.length())
+	return minf(p.distance_to(o + a), p.distance_to(o + a.rotated(_swept)))
 
 ## The user set the start of a shape and said its size before. Make the shape in the direction of +X.
 func _use_spoken() -> void:
@@ -1394,7 +1478,10 @@ func _offer_size() -> void:
 		_ask_height(int(_last_ids[0]), true)
 	elif _last_tool == "ellipse":
 		_ask_ellipse(int(_last_ids[0]), true)
-	elif _last_tool in ["rect", "rect_center"] and _last_ids.size() > 1:
+	elif _last_tool in ["slot", "arc_slot"] and _last_ids.size() > 1:
+		var end := {"geo": int(_last_ids[1]), "pos": 0}
+		ui.offer("Width of the slot", U.expr(view.radius_of(end["geo"]) * 2.0), func(e: String) -> void: ui.exec({"cmd": "sketch.constrain", "type": "radius", "a": end, "expr": "(%s)/2" % e}))
+	elif _last_tool in ["rect", "rect_center", "rect3"] and _last_ids.size() > 1:
 		var h := {"geo": int(_last_ids[1]), "pos": 0}
 		ui.offer("Width", U.expr(_length(g)), func(e: String) -> void:
 			ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": g, "expr": e})
@@ -1426,9 +1513,17 @@ func _place(c: Dictionary) -> void:
 		_copy(c["p"], c["ref"])
 		return
 	placed.append(c.duplicate())
+	if placed.size() == 2:
+		_swept = 0.0
+	elif placed.size() == 3 and tool in TURNS:   # The position can be a typed one.
+		var o: Vector2 = placed[0]["p"]
+		var turn := (placed[1]["p"] - o as Vector2).angle_to(c["p"] - o)
+		_swept = turn + TAU * roundf((_swept - turn) / TAU)
 	if tool != "spline" and placed.size() >= (DRAW[tool] as Array).size():
 		_commit()
-	elif tool == "spline" and placed.size() > 2 and c["ref"] != null and c["ref"] == placed[0]["ref"]:
+	elif tool == "spline" and placed.size() > 3 and (c["p"] as Vector2).distance_to(placed[0]["p"]) < 1e-3:
+		placed[-1]["p"] = placed[0]["p"]
+		placed[-1]["ref"] = null
 		_commit()
 
 ## Makes the copies for "Line pattern" and "Copy". to is the position of the first copy. typed is the distance that the user typed.
@@ -1492,14 +1587,16 @@ func _commit() -> void:
 	elif tool == "slot":
 		pts = [placed[0], placed[1]]
 		cmd["radius"] = U.num(maxf(0.01, U.seg_nearest(placed[0]["p"], placed[1]["p"], placed[2]["p"]).distance_to(placed[2]["p"])))
+	elif tool == "arc_slot":
+		pts = [placed[0], placed[1], placed[2]] if _swept >= 0.0 else [placed[0], placed[2], placed[1]]
+		cmd["radius"] = U.num(maxf(0.01, _arc_slot_width(placed[3]["p"])))
 	elif tool == "polygon":
 		cmd["sides"] = sides
 	elif tool == "text":
 		cmd["text"] = _text["text"]
 		cmd["outline"] = _text["outline"]
 	elif tool == "arc_center":   # The core draws counterclockwise. Change the sequence for a clockwise arc.
-		var a: Vector2 = placed[1]["p"] - placed[0]["p"]
-		if a.angle_to(placed[2]["p"] - placed[0]["p"]) < 0.0:
+		if _swept < 0.0:
 			pts = [placed[0], placed[2], placed[1]]
 	cmd["points"] = pts.map(func(q: Dictionary) -> Array: return U.arr(q["p"]))
 	cmd["refs"] = pts.map(func(q: Dictionary) -> Variant: return q["ref"])
@@ -1517,6 +1614,13 @@ func _commit() -> void:
 			ui.sync()
 			if not _has_constraint(t, int(_last_ids[0])):   # The core can add it too.
 				ui.exec({"cmd": "sketch.constrain", "type": t, "a": {"geo": int(_last_ids[0]), "pos": 0}}, true)
+	if ok:
+		for q in placed:   # The sizes that the user typed
+			for k: Array in q.get("sizes", []):
+				var c := {"cmd": "sketch.constrain", "type": k[0], "a": {"geo": int(_last_ids[k[1]]), "pos": k[3] if k.size() > 3 else 0}, "expr": k[2]}
+				if k.size() > 4:
+					c["b"] = {"geo": int(_last_ids[k[4]]), "pos": k[3]}
+				ui.exec(c)
 	ui.exec({"cmd": "group.end"}, true)
 	if not ok:
 		placed.pop_back()
@@ -1662,6 +1766,33 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(U.arc_points(a, a.distance_to(c), 0, TAU), _w, g)
 					r.seg(a, c, _w * 0.5, g)
 					info = "Dia %s" % U.length(a.distance_to(c) * 2.0, 2)
+				"rect3":
+					if pts.size() < 2:
+						r.seg(a, c, _w, g)
+						info = "%s   %s\u00b0" % [U.length(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
+					else:
+						var n := (b - a).normalized().orthogonal()
+						var w := n * n.dot(c - b)
+						r.path(PackedVector2Array([a, b, b + w, a + w, a]), _w, g)
+						info = "%s x %s" % [U.length(a.distance_to(b), 2), U.length(w.length(), 2)]
+				"arc_slot":
+					r.path(PackedVector2Array([a, b]), _w * 0.6, g, 0, true)
+					info = "R %s" % U.length(a.distance_to(b), 2)
+					if pts.size() > 1:
+						var from := (b - a).angle()
+						r.path(U.arc_points(a, a.distance_to(b), from, _swept), _w * 0.6 if pts.size() > 2 else _w, g, 0, pts.size() > 2)
+						info += "   %s\u00b0" % U.num(rad_to_deg(absf(_swept)), 1)
+					if pts.size() > 2:
+						var k := _arc_slot_width(c)
+						var way := signf(_swept)
+						var from := (b - a).angle()
+						var l := U.arc_points(a, a.distance_to(b) + k, from, _swept)
+						l.append_array(U.arc_points(a + (b - a).rotated(_swept), k, from + _swept, PI * way))
+						l.append_array(U.arc_points(a, maxf(a.distance_to(b) - k, 0.0), from + _swept, -_swept))
+						l.append_array(U.arc_points(b, k, from + PI, PI * way))
+						var fits := k < a.distance_to(b)
+						r.path(l, _w, g if fits else U.C_BAD)
+						info = "Width %s" % U.length(k * 2.0, 2) if fits else "The width is too large"
 				"polygon":
 					var l := PackedVector2Array()
 					for i in sides + 1:
@@ -1712,12 +1843,15 @@ func _draw_overlay(at: Variant) -> void:
 					var k := a.distance_to(b)
 					r.path(PackedVector2Array([a, b]), _w * 0.6, g, 0, true)
 					if pts.size() == 2:
-						var s := (b - a).angle_to(c - a)
+						var s := _swept
 						r.path(U.arc_points(a, k, (b - a).angle(), s), _w, g)
 						info = "R %s   %s\u00b0" % [U.length(k, 2), U.num(rad_to_deg(absf(s)), 1)]
 				"spline":
 					pts.append(c)
-					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
+					var closes: bool = _can_close() and c.distance_to(a) < 1e-3
+					r.path(U.spline_points(PackedVector2Array(pts), closes), _w, g)
+					if closes:
+						info = "Close the curve"
 				"linear2d", "copy2d":
 					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
 					info = U.length(a.distance_to(c), 2)
@@ -1780,13 +1914,18 @@ func _draw_overlay(at: Variant) -> void:
 			elif int(hover["pos"]) > 0:
 				var q: Variant = view.point_of(hover)
 				if q != null:
-					r.ring(q, _w * 4.5, _w * 1.2, U.C_ACCENT)
+					r.ring(q, _w * 4.5, _w * 1.2, U.C_BAD if tool == "spline_points" else U.C_ACCENT)
+				if tool == "spline_points":
+					info = "Remove this point"
 			elif int(hover["geo"]) < 0:
 				var d := Vector2.RIGHT if hover["geo"] == -1 else Vector2.DOWN
 				r.seg(d * -_w * 200, d * _w * 200, _w * 1.6, U.C_ACCENT)
 			elif view.lines.has(hover["geo"]):
 				for l: PackedVector2Array in [view.lines[hover["geo"]]] + (view.texts[hover["geo"]]["lines"] if view.texts.has(hover["geo"]) else []):
 					r.path(l, _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
+				if tool == "spline_points":
+					r.dot(U.poly_nearest(view.lines[hover["geo"]], at), _w * 2.6, U.C_SNAP)
+					info = "Add a point"
 			if tool == "extend" and int(hover.get("geo", 0)) > 0:   # The new part of the line
 				var l: Array = ui.cad.exec({"cmd": "sketch.extension", "geo": hover["geo"], "point": U.arr(at)}).get("line", [])
 				if l.size() > 1:

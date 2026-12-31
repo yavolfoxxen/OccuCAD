@@ -113,6 +113,8 @@ func release(hand: Vector3) -> void:
 		close()
 		return
 	var it: Variant = tree[sector]
+	if it is Array and not _parents.is_empty() and it[0] == Actions.label(it[1]):   # A tool and its variants, for example "Pad". Move farther for the variants.
+		it = it[1]
 	if it is Array:
 		sticky = true
 		_enter(it, hand)

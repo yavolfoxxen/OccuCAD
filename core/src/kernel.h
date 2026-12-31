@@ -47,6 +47,11 @@ TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connecte
 // The movements for the copies 2 to n along a flat path. The path starts at the end (or, if it is closed, at the point) that is nearest to "from".
 // step 0 divides the full path. turn: the copies turn with the path. reversed: use the other end or the other direction.
 std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed);
+// Walls along the lines of a sketch. side: 1 left of the line, -1 right, 0 the two sides.
+TopoDS_Shape thinFace(const Sketch& s, const gp_Ax3& plane, double thickness, int side);
+std::vector<std::vector<V2>> outlines(const TopoDS_Shape& face);   // Points on the edges of a shape on the XY plane
+// A rib: it goes from the line, along the sketch plane, to the nearest faces of the body. The thickness is normal to the plane. other: the opposite direction.
+TopoDS_Shape rib(const TopoDS_Shape& body, const Sketch& s, const gp_Ax3& plane, double thickness, int side, bool other);
 TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, double to);
 // Extrudes along +d or -d until the flat face "target" stops it. The plane of the face can be inclined.
 // The solid between the sketch and a flat face. "gap" is the distance that stays before the face. "end" gets the signed distance along d.

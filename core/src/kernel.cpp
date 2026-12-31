@@ -2,6 +2,14 @@
 #include "kernel.h"
 #include "spline.h"
 #include <BOPAlgo_ArgumentAnalyzer.hxx>
+#include <BRepIntCurveSurface_Inter.hxx>
+#include <ElCLib.hxx>
+#include <Geom2dAPI_InterCurveCurve.hxx>
+#include <Geom2dConvert_ApproxCurve.hxx>
+#include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_Circle.hxx>
+#include <Geom2d_OffsetCurve.hxx>
+#include <GeomAPI.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -525,6 +533,134 @@ TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& ax) {
         auto w = connect(s, ax);
         if (w->Length() != 1) fail("The path must be one connected line");
         return w->Value(1);
+    });
+}
+// ---------------------------------------------------------------- Walls and ribs
+// A wall from a line with a thickness. The calculation is on the plane of the sketch. "d" is a signed distance: positive is to the left of the line.
+namespace {
+struct Piece { Handle(Geom2d_Curve) c; double a = 0, b = 0; gp_Pnt2d at(double t) const { return c->Value(t); } gp_Vec2d dir(double t) const { gp_Pnt2d p; gp_Vec2d v; c->D1(t, p, v); if (v.Magnitude() < 1e-12) fail("A sketch curve is not correct"); return v.Normalized(); } };
+constexpr const char* kWide = "The thickness is too large for this shape. Decrease it";
+Piece straight(gp_Pnt2d p, gp_Pnt2d q) { return {new Geom2d_Line(p, gp_Dir2d(gp_Vec2d(p, q))), 0, p.Distance(q)}; }
+std::vector<Piece> piecesOf(const TopoDS_Wire& w, const gp_Ax3& ax) {
+    std::vector<Piece> out; const gp_Pln plane(ax); int edges = 0; for (TopExp_Explorer e(w, TopAbs_EDGE); e.More(); e.Next()) ++edges;
+    for (BRepTools_WireExplorer e(w); e.More(); e.Next()) {
+        TopLoc_Location l; double a, b; Handle(Geom_Curve) c = BRep_Tool::Curve(e.Current(), a, b); if (c.IsNull()) fail("A sketch curve is not correct");
+        while (c->IsKind(STANDARD_TYPE(Geom_TrimmedCurve))) c = Handle(Geom_TrimmedCurve)::DownCast(c)->BasisCurve();
+        Handle(Geom2d_Curve) k = GeomAPI::To2d(c, plane); if (k.IsNull()) fail("A sketch curve is not correct");
+        if (e.Current().Orientation() == TopAbs_REVERSED) { const double x = k->ReversedParameter(b), y = k->ReversedParameter(a); k = k->Reversed(); a = x; b = y; }
+        out.push_back({k, a, b});
+    }
+    if (out.empty() || (int)out.size() != edges) fail("The line must not have branches or cross itself");
+    return out;
+}
+Piece shifted(const Piece& p, double d) {
+    if (auto l = Handle(Geom2d_Line)::DownCast(p.c); !l.IsNull()) { const gp_Vec2d v(l->Direction()); return {new Geom2d_Line(l->Location().Translated(gp_Vec2d(-v.Y(), v.X()) * d), l->Direction()), p.a, p.b}; }
+    auto bend = [&](double t) { gp_Pnt2d q; gp_Vec2d u, v; p.c->D2(t, q, u, v); const double m = u.Magnitude(); return m < 1e-12 ? 0 : u.Crossed(v) / (m * m * m); };   // Positive: the line turns to the left.
+    if (auto k = Handle(Geom2d_Circle)::DownCast(p.c); !k.IsNull()) { const double r = k->Radius() * (1 - d * bend(p.a)); if (r < 1e-3) fail("The thickness is too large for an arc. Decrease it, or increase the radius"); gp_Circ2d c = k->Circ2d(); c.SetRadius(r); return {new Geom2d_Circle(c), p.a, p.b}; }
+    for (int i = 0; i <= 200; ++i) if (d * bend(p.a + (p.b - p.a) * i / 200) > 0.999) fail("The thickness is too large for a curve. Decrease it");
+    Handle(Geom2d_Curve) base = p.c; if (auto s = Handle(Geom2d_BSplineCurve)::DownCast(base); !s.IsNull() && s->Continuity() < GeomAbs_C1) fail("A sketch curve is not correct");
+    Geom2dConvert_ApproxCurve q(new Geom2d_TrimmedCurve(new Geom2d_OffsetCurve(base, -d), p.a, p.b), 1e-5, GeomAbs_C1, 400, 9); if (!q.HasResult() || q.MaxError() > 1e-3) fail("The wall of a curve is not correct");
+    return {q.Curve(), q.Curve()->FirstParameter(), q.Curve()->LastParameter()};
+}
+// The line at the distance d. Corners stay sharp.
+std::vector<Piece> besideLine(std::vector<Piece> in, double d, bool closed) {
+    if (std::fabs(d) < 1e-9) return in;
+    if (closed && in.size() == 1 && std::fabs(in[0].dir(in[0].a).Angle(in[0].dir(in[0].b))) > 1e-6) { Piece a = in[0], b = a; a.b = b.a = (a.a + a.b) / 2; in = {a, b}; }
+    const size_t n = in.size(); std::vector<Piece> s; for (auto& p : in) s.push_back(shifted(p, d));
+    std::vector<std::vector<Piece>> after(n);   // New lines at an outer corner
+    for (size_t i = 0; i + (closed ? 0 : 1) < n; ++i) {
+        const size_t j = (i + 1) % n; Piece &p = s[i], &q = s[j]; const gp_Pnt2d e = p.at(p.b), f = q.at(q.a); if (e.Distance(f) < 2e-5) continue;
+        const gp_Vec2d u = in[i].dir(in[i].b), w = in[j].dir(in[j].a); const double turn = std::atan2(u.Crossed(w), u.Dot(w));
+        if (turn * d < 0) {   // Outer corner
+            const double reach = std::fabs(d) * std::min(std::tan(std::fabs(turn) / 2), 4.0); const gp_Pnt2d x = e.Translated(u * reach), y = f.Translated(w * -reach);
+            if (Handle(Geom2d_Line)::DownCast(p.c).IsNull()) after[i].push_back(straight(e, x)); else p.b += reach;
+            if (x.Distance(y) > 2e-5) after[i].push_back(straight(x, y));
+            if (Handle(Geom2d_Line)::DownCast(q.c).IsNull()) after[i].push_back(straight(y, f)); else q.a -= reach;
+            continue;
+        }
+        if (p.b - p.a < 1e-7 || q.b - q.a < 1e-7) fail(kWide);
+        Handle(Geom2d_TrimmedCurve) g = new Geom2d_TrimmedCurve(p.c, p.a, p.b), h = new Geom2d_TrimmedCurve(q.c, q.a, q.b); Geom2dAPI_InterCurveCurve x(g, h, 1e-7); double best = -1e300, a = 0, b = 0;
+        for (int k = 1; k <= x.NbPoints(); ++k) {   // The intersection that is nearest to the corner
+            double t = x.Intersector().Point(k).ParamOnFirst(), v = x.Intersector().Point(k).ParamOnSecond(); if (g->BasisCurve()->IsPeriodic()) t = ElCLib::InPeriod(t, p.a - 1e-7, p.a - 1e-7 + g->BasisCurve()->Period()); if (h->BasisCurve()->IsPeriodic()) v = ElCLib::InPeriod(v, q.a - 1e-7, q.a - 1e-7 + h->BasisCurve()->Period());
+            if (t > best) { best = t; a = t; b = v; }
+        }
+        if (best < -1e299 || a <= p.a + 1e-7 || b >= q.b - 1e-7) fail(kWide);
+        p.b = a; q.a = b;
+    }
+    std::vector<Piece> out; for (size_t i = 0; i < n; ++i) { out.push_back(s[i]); for (auto& k : after[i]) out.push_back(k); } return out;
+}
+TopoDS_Face faceOf(const std::vector<Piece>& l, const gp_Ax3& ax) {   // l is a closed line.
+    const gp_Pln plane(ax); Handle(Geom_Plane) flat = new Geom_Plane(ax); BRepBuilderAPI_MakeWire w; std::vector<TopoDS_Vertex> v; BRep_Builder build; const size_t n = l.size();
+    for (size_t i = 0; i < n; ++i) { const gp_Pnt2d p = l[i].at(l[i].a), q = l[(i + n - 1) % n].at(l[(i + n - 1) % n].b); v.push_back(BRepBuilderAPI_MakeVertex(ElSLib::Value((p.X() + q.X()) / 2, (p.Y() + q.Y()) / 2, plane))); if (const double gap = p.Distance(q); gap > 1e-7) build.UpdateVertex(v.back(), gap); if (p.Distance(q) > 1e-4) fail(kWide); }
+    for (size_t i = 0; i < n; ++i) { BRepBuilderAPI_MakeEdge e(GeomAPI::To3d(l[i].c, plane), v[i], v[(i + 1) % n], l[i].a, l[i].b); if (!e.IsDone()) fail(kWide); w.Add(e.Edge()); if (!w.IsDone()) fail(kWide); }
+    BRepBuilderAPI_MakeFace f(flat, w.Wire(), true); if (!f.IsDone()) fail(kWide);
+    if (!isSimple(w.Wire(), ax) && !BRepCheck_Analyzer(f.Face()).IsValid()) fail("The wall crosses itself. Decrease the thickness or change the line");
+    return f.Face();
+}
+bool isClosed(const TopoDS_Wire& w) { TopoDS_Vertex a, b; TopExp::Vertices(w, a, b); return !a.IsNull() && a.IsSame(b); }
+}
+TopoDS_Shape thinFace(const Sketch& s, const gp_Ax3& ax, double t, int side) {
+    if (!(t > 1e-3)) fail("The thickness must be more than zero");
+    const double left = side > 0 ? t : side < 0 ? 0 : t / 2, right = left - t;
+    return guard("The wall", [&]() -> TopoDS_Shape {
+        auto wires = connect(s, ax); if (wires->IsEmpty()) fail("The sketch has no lines"); TopoDS_Shape all; TopTools_ListOfShape more;
+        for (int i = 1; i <= wires->Length(); ++i) {
+            const TopoDS_Wire w = TopoDS::Wire(wires->Value(i)); const auto line = piecesOf(w, ax); TopoDS_Shape one;
+            if (isClosed(w)) {
+                const TopoDS_Face a = faceOf(besideLine(line, left, true), ax), b = faceOf(besideLine(line, right, true), ax); const bool out = area(a) > area(b);
+                BRepAlgoAPI_Cut c(out ? a : b, out ? b : a); if (!c.IsDone()) fail(kWide); one = c.Shape();
+                if (std::fabs(std::fabs(area(a) - area(b)) - area(one)) > 1e-4 * (1 + area(one))) fail("The wall crosses itself. Decrease the thickness or change the line");
+            } else {
+                auto a = besideLine(line, right, false), b = besideLine(line, left, false); std::vector<Piece> l = a; l.push_back(straight(a.back().at(a.back().b), b.back().at(b.back().b)));
+                for (auto k = b.rbegin(); k != b.rend(); ++k) l.push_back({k->c->Reversed(), k->c->ReversedParameter(k->b), k->c->ReversedParameter(k->a)});
+                l.push_back(straight(b.front().at(b.front().a), a.front().at(a.front().a))); one = faceOf(l, ax);
+            }
+            if (all.IsNull()) all = one; else more.Append(one);
+        }
+        if (!more.IsEmpty()) {   // One operation for all walls. One operation for each wall is much slower.
+            BRepAlgoAPI_Fuse f; TopTools_ListOfShape first; first.Append(all); f.SetArguments(first); f.SetTools(more); f.SetRunParallel(true); f.Build(); if (!f.IsDone() || f.HasErrors()) fail("The walls do not join correctly"); all = f.Shape();
+        }
+        if (wires->Length() > 1) { ShapeUpgrade_UnifySameDomain u(all, true, true, false); u.Build(); if (BRepCheck_Analyzer(u.Shape()).IsValid()) all = u.Shape(); }
+        return all;
+    });
+}
+std::vector<std::vector<V2>> outlines(const TopoDS_Shape& face) {
+    std::vector<std::vector<V2>> out; TopTools_IndexedMapOfShape e; TopExp::MapShapes(face, TopAbs_EDGE, e);
+    for (int i = 1; i <= e.Extent(); ++i) { BRepAdaptor_Curve c(TopoDS::Edge(e(i))); GCPnts_TangentialDeflection p(c, 0.15, 0.05); std::vector<V2> l; for (int k = 1; k <= p.NbPoints(); ++k) l.push_back({p.Value(k).X(), p.Value(k).Y()}); out.push_back(l); }
+    return out;
+}
+TopoDS_Shape rib(const TopoDS_Shape& body, const Sketch& s, const gp_Ax3& ax, double t, int side, bool other) {
+    if (!(t > 1e-3)) fail("The thickness must be more than zero");
+    return guard("The rib", [&]() -> TopoDS_Shape {
+        auto wires = connect(s, ax); if (wires->Length() != 1) fail("A rib needs one line without branches"); const TopoDS_Wire w = TopoDS::Wire(wires->Value(1)); if (isClosed(w)) fail("A rib needs a line with two free ends");
+        auto line = piecesOf(w, ax); const gp_Pln plane(ax); const gp_Vec n(ax.Direction()); auto P = [&](gp_Pnt2d p) { return ElSLib::Value(p.X(), p.Y(), plane); }; auto V = [&](gp_Vec2d v) { return gp_Vec(ax.XDirection()) * v.X() + gp_Vec(ax.YDirection()) * v.Y(); };
+        const double low = side > 0 ? 0 : side < 0 ? -t : -t / 2; const gp_Vec mid = n * (low + t / 2);
+        std::vector<gp_Pnt2d> seen; for (auto& p : line) for (double k : {0.1, 0.3, 0.5, 0.7, 0.9}) seen.push_back(p.at(p.a + (p.b - p.a) * k));
+        const gp_Pnt2d A = line.front().at(line.front().a), B = line.back().at(line.back().b); if (A.Distance(B) < 1e-3) fail("A rib needs a line with two free ends");
+        Bnd_Box box; BRepBndLib::Add(body, box); box.Add(P(A)); box.Add(P(B)); const double L = 2 * std::sqrt(box.SquareExtent()) + 10 * t;
+        // The line continues to the solid at its two ends.
+        auto reach = [&](gp_Pnt2d p, gp_Vec2d d) {
+            const gp_Pnt q = P(p).Translated(mid); BRepClass3d_SolidClassifier in(body, q, 1e-6); if (in.State() == TopAbs_IN) return 0.0;
+            BRepIntCurveSurface_Inter x; double best = 1e300; for (x.Init(body, gp_Lin(q, gp_Dir(V(d))), 1e-6); x.More(); x.Next()) if (x.W() > -1e-5) best = std::min(best, x.W()); return best > L ? 0.0 : std::max(best, 0.0) + t;
+        };
+        if (const double e = reach(A, -line.front().dir(line.front().a)); e > 0) line.insert(line.begin(), straight(A.Translated(line.front().dir(line.front().a) * -e), A));
+        if (const double e = reach(B, line.back().dir(line.back().b)); e > 0) line.push_back(straight(B, B.Translated(line.back().dir(line.back().b) * e)));
+        const gp_Pnt2d a = line.front().at(line.front().a), b = line.back().at(line.back().b); const gp_Vec2d chord = gp_Vec2d(a, b).Normalized(), across(-chord.Y(), chord.X());
+        std::vector<std::pair<double, TopoDS_Shape>> found; std::string why;
+        for (int k : {1, -1}) try {
+            const gp_Vec2d d = across * k; auto l = line; l.push_back(straight(b, b.Translated(d * L))); l.push_back(straight(b.Translated(d * L), a.Translated(d * L))); l.push_back(straight(a.Translated(d * L), a));
+            gp_Trsf move; move.SetTranslation(n * low); BRepPrimAPI_MakePrism prism(faceOf(l, ax).Moved(TopLoc_Location(move)), n * t); BRepAlgoAPI_Cut cut(prism.Shape(), body); if (!cut.IsDone()) continue;
+            std::vector<TopoDS_Shape> keep; bool free = false; double size = 0;
+            for (TopExp_Explorer e(cut.Shape(), TopAbs_SOLID); e.More(); e.Next()) {
+                BRepClass3d_SolidClassifier in(e.Current()); bool on = false; for (auto& p : seen) { if (on) break; in.Perform(P(p.Translated(d * std::min(1e-2, t / 10))).Translated(mid), 1e-6); on = in.State() == TopAbs_IN; } if (!on) continue;
+                for (TopExp_Explorer v(e.Current(), TopAbs_VERTEX); v.More(); v.Next()) free |= gp_Vec(P(a), BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))).Dot(V(d)) > L - 1e-3;
+                keep.push_back(e.Current()); size += volume(e.Current());
+            }
+            if (!keep.empty() && !free) found.push_back({size, keep.size() == 1 ? keep[0] : TopoDS_Shape(compound(keep))});
+        } catch (const KernelError& e) { why = e.text; }
+        std::sort(found.begin(), found.end(), [](auto& x, auto& y) { return x.first < y.first; });
+        if (found.empty()) fail(why.empty() ? "The rib does not stop at the solid. Change the line" : why); if (other && found.size() < 2) fail("The rib does not stop at the solid in this direction");
+        return found[other ? 1 : 0].second;
     });
 }
 std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed) {
