@@ -27,6 +27,9 @@ The newest version is first. No version has had a test in a headset.
 - The app shows a changed solid sooner. A solid with many holes needs half of the time.
 - The picture does not stop when a new solid arrives.
 - A sketch command is faster when the sketch is open or when its curves do not change.
+- Correction: a shell can open the bottom of a pocket. Before, that face stayed closed, and sometimes the app said that the wall is too thick.
+- Correction: a fillet or a chamfer that is too large shows an error. Before, the solid could cut itself without an error, and some fillets stopped the app.
+- Correction: a sweep shows an error if its path turns too tightly for the shape. Before, the solid cut itself without an error.
 
 ## 0.4.0 (2026-12-31)
 

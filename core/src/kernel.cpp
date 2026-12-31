@@ -685,6 +685,16 @@ TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t
         BRepOffsetAPI_MakeThickSolid k; k.MakeThickSolidByJoin(s, l, -t, 1e-4);
         if (!k.IsDone()) fail("Shell did not work. Use a thinner wall");
         TopoDS_Shape r = needSolid(k.Shape(), "Shell");
+        // If the open face is at the bottom of a pocket, OpenCASCADE gives the hollow space as a separate shell: the face stays closed,
+        // and sometimes the direction of this shell is incorrect. Then cut the hollow space from the solid.
+        std::vector<TopoDS_Shape> body, hollow; bool closed = false;
+        for (TopExp_Explorer e(r, TopAbs_SHELL); e.More(); e.Next()) {
+            bool own = false, made = false; for (TopExp_Explorer f(e.Current(), TopAbs_FACE); f.More(); f.Next()) (m.Contains(f.Current()) ? own : made) = true;
+            TopoDS_Solid h; BRep_Builder().MakeSolid(h); BRep_Builder().Add(h, e.Current());
+            const bool space = !own || (!made && volume(h) < 0);   // The solid could have a closed space before.
+            BRepLib::OrientClosedSolid(h); (space ? hollow : body).push_back(h); closed |= !own;
+        }
+        if (closed && !body.empty()) r = boolean(body.size() == 1 ? body[0] : compound(body), compound(hollow), '-');
         // If the wall is too thick, OpenCASCADE gives an incorrect solid without an error. Thus measure the wall: each new
         // inner face must have the correct distance from the faces that stay.
         TopTools_IndexedMapOfShape inner; std::vector<TopoDS_Shape> stay;

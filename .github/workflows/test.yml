@@ -45,7 +45,7 @@ jobs:
         run: scripts/get_deps.sh host
       # The OpenCASCADE build takes approximately 20 minutes. It is new only after a change of its version or its build script.
       - id: key
-        run: echo "occt=$( (grep OCCT scripts/get_deps.sh; cat scripts/build_occt.sh) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "occt=$( (grep OCCT scripts/get_deps.sh; cat scripts/build_occt.sh scripts/patches/occt-*) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Find the OpenCASCADE build
         id: occt
         uses: actions/cache/restore@v6
