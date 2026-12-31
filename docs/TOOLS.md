@@ -8,7 +8,7 @@ The first hand draws. It is the right hand, unless you change this. If you draw 
 
 - **Wheel:** hold B on the first hand. Move the hand to the tool. Release B. The "Wheel" column shows the way. "Circle > Centre circle" means: open "Circle", then select "Centre circle".
 - **Voice:** hold the trigger of the second hand. Wait for "Speak now". Say one of the phrases in the "Say" column. Then release the trigger. You can also say "center" for "centre" and "make a" or "draw a" before a tool name.
-- **Hand panel:** select an element first. The panel above the second hand then shows the tools that fit.
+- **Hand panel:** select an element first. The panel above the second hand then shows the tools that fit. Without a selection, it shows the first steps: "New sketch", "Box", "Cylinder", "Open" and "Import" in an empty part, or "New sketch", "Files" and the commands for the last feature.
 
 You can say a size with some tools, for example "circle twenty" or "extrude ten millimeters".
 
@@ -195,7 +195,7 @@ To stop a tool, push B or say "cancel".
 | Add, cut or new solid | Changes the operation of Pad, Revolve, Sweep, Loft and the solids. | Move the thumbstick up or down before you accept the shape. Later, use the row "Operation" in the table of the feature. | |
 | Pull arrow | Moves a flat or round face. It changes the size, the dimension or the variable that controls the face. It also changes a fillet or a chamfer. The solid changes while you pull. | Select a face. Pull the arrow, or push the thumbstick in to type the size. | |
 | Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
-| Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | "edit sizes" |
+| Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. Without a selection, the button is for the last feature. | "edit sizes" |
 | Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Or select a face of the feature and say "select solid". Point to the solid and pull the trigger. | "select solid" |
 | Smooth edges | Adds the edges that continue smoothly from the selected edges. | Select an edge in Fillet, Chamfer or "Change edges". Push "Smooth edges" on the hand panel. | "smooth edges", "tangent edges", "edge chain" |
 | All edges | Selects all sharp edges of the solid. | Start Fillet or Chamfer. Push "All edges" on the hand panel. Pull the trigger on an edge to remove it. | "all edges", "select all edges" |
