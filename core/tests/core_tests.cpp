@@ -818,16 +818,16 @@ static void sharedValues() {   // In a large group, equal values become one unkn
                 case 6: a.addConstraint(Con::Perpendicular, {of(Geo::Line), Edge}, {of(Geo::Line), Edge}); break; case 7: a.addConstraint(Con::Coincident, {of(Geo::Circle), Center}, {of(Geo::Line), End}); break;
                 default: drag = true; d = {of(Geo::Line), End}; to = a.geo(d.geo)->at(End); to.x += n(5); to.y += n(5);
             }
-            Sketch b = a;
-            SolveResult x = timed(quick, [&] { return a.solveOnce({}, drag ? &d : nullptr, to); });
-            Sketch::shareValues = false; SolveResult y = timed(full, [&] { return b.solveOnce({}, drag ? &d : nullptr, to); }); Sketch::shareValues = true;
+            Sketch b = a; Sketch::Pulls pull; if (drag) pull.push_back({d, to});
+            SolveResult x = timed(quick, [&] { return a.solveOnce({}, pull); });
+            Sketch::shareValues = false; SolveResult y = timed(full, [&] { return b.solveOnce({}, pull); }); Sketch::shareValues = true;
             if (x.ok != y.ok) { ++other; if (x.ok) s = a; continue; }   // From an approximate start, the solver can find a solution in one of the two.
             CHECK(sorted(x.conflicting) == sorted(y.conflicting)); CHECK(sorted(x.redundant) == sorted(y.redundant)); redundant += !y.redundant.empty();
             if (!x.ok) { ++refused; continue; }
             ++solved; CHECK(x.dof == y.dof); CHECK(sorted(x.freeGeos) == sorted(y.freeGeos));
             for (size_t i = 0; i < a.geos.size(); ++i) for (int e : {Start, End}) far = std::max(far, std::hypot(a.geos[i].at(e).x - b.geos[i].at(e).x, a.geos[i].at(e).y - b.geos[i].at(e).y));
             for (const Sketch* k : {&a, &b}) {   // A second solve does not move the geometry. Before, the solver did not report a failure in all parts of a group.
-                Sketch c = *k; if (!c.solveOnce({}, nullptr, {}).ok) { ++other; continue; }
+                Sketch c = *k; if (!c.solveOnce({}, {}).ok) { ++other; continue; }
                 double m = 0; for (size_t i = 0; i < c.geos.size(); ++i) for (int e : {Start, End}) m = std::max(m, std::hypot(k->geos[i].at(e).x - c.geos[i].at(e).x, k->geos[i].at(e).y - c.geos[i].at(e).y));
                 CHECK(m < 1e-5);
             }
@@ -854,7 +854,7 @@ static void groups() {   // The solver divides a sketch into groups. The result 
             case 2: s.addConstraint(Con::Distance, {line(), Edge}, {}, {}, std::to_string(5 + n(20))); break; case 3: s.addConstraint(Con::Coincident, {line(), End}, {line(), Start}); break;
             case 4: s.addConstraint(Con::Coincident, {line(), Start}, {-1, Start}); break; case 5: s.addConstraint(Con::Parallel, {line(), Edge}, {line(), Edge}); break; default: s.addConstraint(Con::Lock, {line(), Start}); }
         Sketch a = s, b = s; Ref d{line(), End}; bool drag = n(2); V2 to{(double)n(99), (double)n(99)};
-        SolveResult x = a.solve({}, drag ? &d : nullptr, to), y = b.solveGroup({}, drag ? &d : nullptr, to);
+        SolveResult x = a.solve({}, drag ? &d : nullptr, to), y = b.solveGroup({}, drag ? Sketch::Pulls{{d, to}} : Sketch::Pulls{});
         for (auto* v : {&x, &y}) { std::sort(v->conflicting.begin(), v->conflicting.end()); std::sort(v->redundant.begin(), v->redundant.end()); }
         worse += !x.ok && y.ok; if (!x.ok || !y.ok) { conflicts++; continue; }
         solved++; CHECK(x.dof == y.dof); CHECK(x.redundant.size() == y.redundant.size()); CHECK(x.freeGeos == y.freeGeos);
@@ -1163,6 +1163,52 @@ static void largeRadius() {   // A fillet or a chamfer that is too large gives a
     Session z; int k = ok(z, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(z, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {16, 34}}}}); int p = ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10.5"}})["feature"];
     ok(z, {{"cmd", "feature.add"}, {"type", "polar"}, {"axis", "Z"}, {"count", "3"}, {"source", p}}); for (int x : {5, 22}) ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"height", "21"}, {"radius", "34/6"}, {"at", {x, x == 5 ? 14 : 10, -3}}, {"op", "cut"}});
     const double w = vol(z); for (int i = 1; i <= 6; ++i) { ok(z, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", p}, {"edges", {i}}, {"radius", "1.75"}}); CHECK(std::fabs(vol(z) - w) < 0.1 * w); ok(z, {{"cmd", "undo"}}); }
+}
+static void tangentArc() {   // A line chain continues with an arc that is tangent to the last part.
+    auto geo = [](const json& st, int id) { for (auto& g : st["geos"]) if (g["id"] == id) return g; return json(); };
+    auto pt = [&](const json& st, int id, int pos) { for (auto& q : json(geo(st, id)["points"])) if (q["pos"] == pos) return q["p"]; return json(); };
+    auto tangents = [](const json& st) { int n = 0; for (auto& c : st["constraints"]) if (c["type"] == "tangent") ++n; return n; };
+    auto arc = [](int from, int pos, json a, json b, json endRef = nullptr) { return json{{"cmd", "sketch.add"}, {"kind", "arc_tangent"}, {"points", {a, b}}, {"refs", json::array({json{{"geo", from}, {"pos", pos}}, endRef})}}; };
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 0}}}})["ids"][0];
+    // Counterclockwise arc to the left: centre (10, 10), radius 10. Its start is the end of the line.
+    int a1 = ok(s, arc(l, 2, {10, 0}, {20, 10}))["ids"][0];
+    json st = sk(s, k); NEAR(geo(st, a1)["radius"], 10, 1e-6); NEAR(pt(st, a1, 1)[0], 10, 1e-6); NEAR(pt(st, a1, 1)[1], 0, 1e-6); NEAR(pt(st, a1, 2)[0], 20, 1e-6); NEAR(pt(st, a1, 2)[1], 10, 1e-6);
+    CHECK(tangents(st) == 1 && st["redundant"].empty() && st["conflicts"].empty());
+    // Clockwise arc to the right. Its end is the start point of the arc.
+    int a2 = ok(s, arc(l, 2, {10, 0}, {20, -10}))["ids"][0];
+    st = sk(s, k); NEAR(geo(st, a2)["radius"], 10, 1e-6); NEAR(pt(st, a2, 2)[1], 0, 1e-6); NEAR(pt(st, a2, 1)[1], -10, 1e-6); CHECK(tangents(st) == 2 && st["redundant"].empty());
+    // From the start of the line, the arc continues the line backwards.
+    int a3 = ok(s, arc(l, 1, {0, 0}, {-5, 5}))["ids"][0];
+    st = sk(s, k); NEAR(geo(st, a3)["radius"], 5, 1e-6); NEAR(pt(st, a3, 2)[0], 0, 1e-6); NEAR(pt(st, a3, 1)[0], -5, 1e-6); CHECK(tangents(st) == 3);
+    // An arc can continue a tangent arc: from the end (20, 10) of a1, direction +Y, to (10, 20).
+    int a4 = ok(s, arc(a1, 2, {20, 10}, {10, 20}))["ids"][0];
+    st = sk(s, k); NEAR(geo(st, a4)["radius"], 10, 1e-6); NEAR(geo(st, a4)["points"][2]["p"][0], 10, 1e-6); NEAR(geo(st, a4)["points"][2]["p"][1], 10, 1e-6); CHECK(tangents(st) == 4 && st["conflicts"].empty());
+    // The end on the tangent line, no last part, and a circle as the last part are errors.
+    err(s, arc(l, 2, {10, 0}, {30, 0})); err(s, {{"cmd", "sketch.add"}, {"kind", "arc_tangent"}, {"points", {{10, 0}, {20, 10}}}});
+    int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{50, 50}}}, {"radius", 5}})["ids"][0]; err(s, arc(c, 3, {50, 50}, {60, 60}));
+    // The tangent stays when the line turns.
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", l}, {"pos", 1}, {"to", {-5, 5}}, {"live", true}});
+    st = sk(s, k); CHECK(st["conflicts"].empty());
+    json e = pt(st, l, 2), b = pt(st, l, 1), q = pt(st, a1, 1), ce = geo(st, a1)["points"][2]["p"];
+    NEAR(std::hypot(q[0].get<double>() - e[0].get<double>(), q[1].get<double>() - e[1].get<double>()), 0, 1e-6);
+    double lx = e[0].get<double>() - b[0].get<double>(), ly = e[1].get<double>() - b[1].get<double>(), rx = q[0].get<double>() - ce[0].get<double>(), ry = q[1].get<double>() - ce[1].get<double>();
+    NEAR((lx * rx + ly * ry) / std::hypot(lx, ly) / std::hypot(rx, ry), 0, 1e-6);   // The radius is perpendicular to the line.
+    ok(s, {{"cmd", "undo"}});
+    // Save and load keep the arc and its constraint.
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/tangent_arc.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/tangent_arc.vrcad"}}); CHECK(tangents(sk(z, k)) == 4); }
+
+    // A stadium: line, tangent arc, line, tangent arc back to the start. Area 20 * 10 + pi * 25.
+    Session t; int m = ok(t, {{"cmd", "sketch.begin"}})["sketch"];
+    int b1 = ok(t, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {20, 0}}}})["ids"][0];
+    int r1 = ok(t, arc(b1, 2, {20, 0}, {20, 10}))["ids"][0];
+    st = sk(t, m); int rp = pt(st, r1, 2)[1].get<double>() > 5 ? 2 : 1; CHECK(rp == 2);   // The far end of the arc is its end point.
+    int b2 = ok(t, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{20, 10}, {0, 10}}}, {"refs", json::array({json{{"geo", r1}, {"pos", rp}}, nullptr})}})["ids"][0];
+    int r2 = ok(t, arc(b2, 2, {0, 10}, {0, 0}, json{{"geo", b1}, {"pos", 1}}))["ids"][0];
+    st = sk(t, m); CHECK(tangents(st) == 2 && st["conflicts"].empty());
+    ok(t, {{"cmd", "sketch.close"}}); ok(t, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", m}, {"length", "1"}}); noErrors(t);
+    NEAR(vol(t), 200 + 25 * M_PI, 1e-3);
+    (void)r2;
 }
 static void speed() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; (void)k; int last = 0;
@@ -1633,6 +1679,148 @@ static void roundPattern() {   // Issue 114
     Sketch t; int o = t.addCircle({0, 0}, 5), d = t.addCircle({12, 0}, 2), e = t.addEllipse({30, 0}, {36, 1}, 3), f = t.addSpline({{40, 0}, {45, 3}, {50, 0}}), g = t.addPoint({60, 0}); auto v = t.polar({o, d, e, f, g}, {0, 0}, 3, 180, nullptr); CHECK(v.size() == 8); t.addConstraint(Con::Radius, {d, Edge}, {}, {}, "4");
     t.addConstraint(Con::Lock, {f, End}); CHECK(t.solve({}).ok); NEAR(t.geo(v[0])->v[2], 4, 1e-9); NEAR(t.geo(v[4])->v[0], -t.geo(d)->v[0], 1e-6); NEAR(t.geo(v[6])->pts[1].x, -t.geo(f)->pts[1].x, 1e-6); NEAR(std::fabs(t.geo(v[5])->v[4]), 3, 1e-6);
 }
+static void pulling() {   // Pull a line or a group, and connect a pulled point at the end of the movement.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"]; };
+    auto is = [&](int id, int pos, double x, double y) { const json p = pointOf(s, k, id, pos); NEAR(p[0], x, 1e-5); NEAR(p[1], y, 1e-5); };
+    auto count = [&](const char* type) { int n = 0; const json z = sk(s, k); for (auto& c : z["constraints"]) n += c["type"] == type; return n; };
+    const int l = add("line", {{0, 0}, {10, 3}})[0];
+    ok(s, {{"cmd", "sketch.drag"}, {"refs", {{{"geo", l}, {"pos", 0}}}}, {"delta", {3, 6}}}); is(l, 1, 3, 6); is(l, 2, 13, 9);
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", l}, {"pos", 0}, {"to", {8, 12.5}}}); { const json a = pointOf(s, k, l, 1), b = pointOf(s, k, l, 2); NEAR(b[0].get<double>() - a[0].get<double>(), 10, 1e-6); NEAR(b[1].get<double>() - a[1].get<double>(), 3, 1e-6); CHECK(a[1].get<double>() > 9); }
+    // All types move together and keep their shape.
+    ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "sketch.begin"}});
+    json refs = json::array(); std::vector<int> ids;
+    for (auto& [kind, p] : std::vector<std::pair<const char*, json>>{{"line", {{0, 0}, {10, 3}}}, {"circle", {{20, 0}, {24, 0}}}, {"arc3", {{30, 0}, {35, 5}, {40, 0}}}, {"ellipse", {{50, 0}, {56, 2}, {49, 3}}}, {"spline", {{60, 0}, {65, 6}, {70, -3}, {75, 0}}}, {"point", {{80, 0}}}, {"rect", {{0, 20}, {12, 30}}}})
+        for (auto& i : add(kind, p)) { ids.push_back(i); refs.push_back({{"geo", i}, {"pos", 0}}); }
+    const json before = sk(s, k); ok(s, {{"cmd", "group.begin"}});
+    for (double t : {1.0, 1.0, 1.0}) ok(s, {{"cmd", "sketch.drag"}, {"refs", refs}, {"delta", {4 * t, -7 * t}}, {"live", true}});
+    ok(s, {{"cmd", "group.end"}}); const json after = sk(s, k); CHECK(before["geos"].size() == after["geos"].size());
+    for (size_t i = 0; i < before["geos"].size(); ++i) {
+        const json &a = before["geos"][i], &b = after["geos"][i]; if (a.contains("radius")) NEAR(b["radius"], a["radius"].get<double>(), 1e-5);
+        for (size_t j = 0; j < a["points"].size(); ++j) { NEAR(b["points"][j]["p"][0], a["points"][j]["p"][0].get<double>() + 12, 1e-4); NEAR(b["points"][j]["p"][1], a["points"][j]["p"][1].get<double>() - 21, 1e-4); }
+    }
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["geos"] == before["geos"]);
+    // The constraints win: a locked point does not move, and the rectangle stays a rectangle.
+    const int side = ids[ids.size() - 3]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", ids[ids.size() - 4]}, {"pos", 1}}}});
+    ok(s, {{"cmd", "sketch.drag"}, {"refs", {{{"geo", side}, {"pos", 0}}}}, {"delta", {5, 0}}}); is(ids[ids.size() - 4], 1, 0, 20); is(side, 1, 17, 20); is(side, 2, 17, 30);
+    CHECK(s.exec({{"cmd", "sketch.drag"}, {"refs", {{{"geo", 999}, {"pos", 0}}}}, {"delta", {5, 0}}})["ok"] == false);
+    // Two different groups are two undo steps, also without group.begin.
+    for (int id : {ids[0], ids[1]}) ok(s, {{"cmd", "sketch.drag"}, {"refs", {{{"geo", id}, {"pos", 0}}}}, {"delta", {1, 1}}, {"live", true}});
+    ok(s, {{"cmd", "undo"}}); is(ids[0], 1, 1, 1); is(ids[1], 3, 20, 0);
+    // A pulled point connects. The movement and the constraint are one undo step.
+    ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "sketch.begin"}});
+    const int a = add("line", {{0, 0}, {10, 2}})[0], b = add("line", {{30, 0}, {20, 9}})[0], m = add("line", {{20, 9}, {25, 20}})[0], c = add("circle", {{60, 0}, {65, 0}})[0];
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", b}, {"pos", 2}}}, {"b", {{"geo", m}, {"pos", 1}}}});
+    const json start = sk(s, k); const int joints = count("coincident");
+    auto hits = [&](json p) { return ok(s, {{"cmd", "sketch.snap"}, {"point", p}, {"radius", 2}, {"exclude", {{"geo", b}, {"pos", 2}}}})["hits"]; };
+    ok(s, {{"cmd", "group.begin"}});
+    for (int i = 0; i < 2; ++i) {   // The point is already at the snap point the second time.
+        const json h = hits({10.5, 2.5}); CHECK(!h.empty() && h[0]["ref"]["geo"] == a && h[0]["ref"]["pos"] == 2); for (auto& x : h) CHECK(x["ref"]["geo"] != b && x["ref"]["geo"] != m);
+        json d = {{"cmd", "sketch.drag"}, {"geo", b}, {"pos", 2}, {"to", h[0]["point"]}}; if (i) d["ref"] = h[0]["ref"]; else d["live"] = true; ok(s, d);
+    }
+    ok(s, {{"cmd", "group.end"}}); is(b, 2, 10, 2); is(m, 1, 10, 2); CHECK(count("coincident") == joints + 1); CHECK(sk(s, k)["conflicts"].empty() && sk(s, k)["redundant"].empty());
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["geos"] == start["geos"] && count("coincident") == joints);
+    const json on = ok(s, {{"cmd", "sketch.snap"}, {"point", {64, 4}}, {"radius", 2}, {"mask", 128}, {"exclude", {{"geo", b}, {"pos", 2}}}})["hits"];
+    CHECK(!on.empty()); if (!on.empty()) ok(s, {{"cmd", "sketch.drag"}, {"geo", b}, {"pos", 2}, {"to", on[0]["point"]}, {"ref", on[0]["ref"]}}); CHECK(count("point_on") == 1);
+    // The edge of a circle: the center stays. If the radius cannot change, the circle moves.
+    const int e = add("circle", {{100, 0}, {105, 0}})[0]; auto pull = [&](double x) { ok(s, {{"cmd", "sketch.drag"}, {"geo", e}, {"pos", 0}, {"to", {x, 0}}}); return sk(s, k)["geos"][4]["radius"].get<double>(); };
+    NEAR(pull(112), 12, 1e-4); is(e, 3, 100, 0); ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", e}, {"pos", 0}}}, {"expr", "12"}}); NEAR(pull(115), 12, 1e-6); is(e, 3, 103, 0);
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", c}, {"pos", 3}, {"to", {60, 10}}}); { const json p = pointOf(s, k, b, 2); NEAR(std::hypot(p[0].get<double>() - 60, p[1].get<double>() - 10), sk(s, k)["geos"][3]["radius"].get<double>(), 1e-5); }
+}
+static void solidSnap() {   // Snapping directly to solid edges in a sketch on a solid.
+    Session s;
+    // A plate 40 x 20 x 10 with a hole of diameter 6 at (15, 8).
+    int k1 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {40, 20}}}});
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{15, 8}, {18, 8}}}});
+    int pad = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k1}, {"length", "10"}})["feature"]; noErrors(s);
+    int top = faceAt(s, pad, {0, 0, 1}, 10); CHECK(top > 0);
+    int k2 = ok(s, {{"cmd", "sketch.begin"}, {"body", pad}, {"face", top}})["sketch"]; s.wait();
+    // Find the top-face corner (40, 20) and hole centre (15, 8) in the sketch plane coordinates.
+    gp_Ax3 pl = s.wait()->planes.at(k2);
+    auto to2 = [&](gp_Pnt q) { gp_Vec v(pl.Location(), q); return std::pair<double, double>{v.Dot(gp_Vec(pl.XDirection())), v.Dot(gp_Vec(pl.YDirection()))}; };
+    auto [cx, cy] = to2(gp_Pnt(40, 20, 10)); auto [hx, hy] = to2(gp_Pnt(15, 8, 10)); auto [ex, ey] = to2(gp_Pnt(27, 20, 10));
+    // Without solid=true (and with solid=false), solid edges are not snapped.
+    auto h0 = ok(s, {{"cmd", "sketch.snap"}, {"point", {cx + 0.3, cy - 0.2}}, {"radius", 3}, {"mask", 1}, {"grid", 0}})["hits"];
+    CHECK(h0.empty());
+    auto h0f = ok(s, {{"cmd", "sketch.snap"}, {"point", {cx + 0.3, cy - 0.2}}, {"radius", 3}, {"mask", 1}, {"grid", 0}, {"solid", false}})["hits"];
+    CHECK(h0f.empty());
+    // With solid=true, snap finds the corner, the hole centre, and the edge.
+    auto hc = ok(s, {{"cmd", "sketch.snap"}, {"point", {cx + 0.3, cy - 0.2}}, {"radius", 3}, {"mask", 1}, {"grid", 0}, {"solid", true}})["hits"];
+    CHECK(!hc.empty() && hc[0]["kind"] == 1 && hc[0]["ref"]["body"] == pad && hc[0]["ref"]["edge"].get<int>() > 0);
+    NEAR(hc[0]["point"][0], cx, 1e-6); NEAR(hc[0]["point"][1], cy, 1e-6);
+    auto hh = ok(s, {{"cmd", "sketch.snap"}, {"point", {hx + 0.2, hy - 0.2}}, {"radius", 3}, {"mask", 4}, {"grid", 0}, {"solid", true}})["hits"];
+    CHECK(!hh.empty() && hh[0]["kind"] == 4 && hh[0]["ref"]["body"] == pad && hh[0]["ref"]["pos"] == 3);
+    NEAR(hh[0]["point"][0], hx, 1e-6); NEAR(hh[0]["point"][1], hy, 1e-6);
+    auto he = ok(s, {{"cmd", "sketch.snap"}, {"point", {ex, ey + 0.4}}, {"radius", 3}, {"mask", 128}, {"grid", 0}, {"solid", true}})["hits"];
+    CHECK(!he.empty() && he[0]["kind"] == 128 && he[0]["ref"]["body"] == pad && he[0]["ref"]["pos"] == 0);
+    // Hovering did not change the sketch.
+    CHECK(sk(s, k2)["geos"].empty());
+    // Drawing a line from the corner to the hole centre copies both edges as guide lines and constrains both ends in one undo step.
+    int ln = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {hc[0]["point"], hh[0]["point"]}}, {"refs", json::array({hc[0]["ref"], hh[0]["ref"]})}})["ids"][0];
+    auto st = sk(s, k2); CHECK(st["geos"].size() == 3);   // 1 line + 2 projected guide lines
+    int guides = 0, coinc = 0;
+    for (auto& g : st["geos"]) if (g["construction"].get<bool>()) ++guides;
+    for (auto& c : st["constraints"]) if (c["type"] == "coincident") ++coinc;
+    CHECK(guides == 2 && coinc == 2 && st["conflicts"].empty());
+    // Snapping again to the same solid edge reuses the existing guide line instead of adding a duplicate.
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {hh[0]["point"]}}, {"refs", json::array({hh[0]["ref"]})}});
+    st = sk(s, k2); CHECK(st["geos"].size() == 4);   // only the new point, not a second circle copy
+    // One undo removes the point; a second undo removes the line and both projected guide lines together.
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k2)["geos"].size() == 3);
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k2)["geos"].empty() && sk(s, k2)["constraints"].empty());
+    ok(s, {{"cmd", "redo"}}); CHECK(sk(s, k2)["geos"].size() == 3);
+    // Sketch snaps win over solid snaps at the same location.
+    auto hs = ok(s, {{"cmd", "sketch.snap"}, {"point", {hx + 0.1, hy}}, {"radius", 3}, {"mask", 5}, {"grid", 0}, {"solid", true}})["hits"];
+    CHECK(!hs.empty() && hs[0]["ref"].contains("geo") && hs[0]["ref"]["geo"].get<int>() > 0);
+    (void)ln;
+    // A pulled point also connects to an edge of the solid. Undo removes the copy.
+    ok(s, {{"cmd", "undo"}}); int w = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{cx - 15, cy - 9}, {cx - 12, cy - 5}}}})["ids"][0];
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", w}, {"pos", 2}, {"to", he[0]["point"]}, {"ref", he[0]["ref"]}}); st = sk(s, k2); CHECK(st["geos"].size() == 2 && st["conflicts"].empty());
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k2)["geos"].size() == 1);
+    // The intersection of a sketch line and an edge of the solid
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{ex, ey - 5}, {ex + 1, ey + 5}}}}); json hi = ok(s, {{"cmd", "sketch.snap"}, {"point", {ex + 0.4, ey + 0.1}}, {"radius", 1}, {"mask", 16}, {"solid", true}})["hits"];
+    CHECK(hi.size() == 1); if (!hi.empty()) { ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {hi[0]["point"], {ex, ey - 2}}}, {"refs", {hi[0]["ref"]}}}); st = sk(s, k2); int on = 0; for (auto& c : st["constraints"]) on += c["type"] == "point_on"; CHECK(on == 2 && st["geos"].size() == 4); }
+    // The copy follows the solid. A feature after the sketch gives no edges.
+    ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "5"}, {"y", "5"}, {"z", "10"}, {"at", {60, 0, 0}}, {"op", "new"}}); s.wait(); ok(s, {{"cmd", "sketch.open"}, {"sketch", k2}});
+    auto [bx, by] = to2(gp_Pnt(60, 0, 10)); CHECK(ok(s, {{"cmd", "sketch.snap"}, {"point", {bx, by}}, {"radius", 1}, {"mask", 1}, {"solid", true}})["hits"].empty());
+
+    // Speed check on a plate with 64 holes (140 edges).
+    Session sp; int skp = ok(sp, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    ok(sp, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {100, 100}}}});
+    for (int i = 0; i < 64; ++i) { double x = 8 + 12 * (i % 8), y = 8 + 12 * (i / 8); ok(sp, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}, {x + 3, y}}}}); }
+    int pb = ok(sp, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", skp}, {"length", "10"}})["feature"]; noErrors(sp);
+    int ptop = faceAt(sp, pb, {0, 0, 1}, 10); CHECK(ptop > 0);
+    ok(sp, {{"cmd", "sketch.begin"}, {"body", pb}, {"face", ptop}}); sp.wait();
+    auto t0 = std::chrono::steady_clock::now();
+    ok(sp, {{"cmd", "sketch.snap"}, {"point", {0.2, 0.2}}, {"radius", 5}, {"mask", 511}, {"grid", 0}, {"solid", true}});
+    auto t1 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 50; ++i) ok(sp, {{"cmd", "sketch.snap"}, {"point", {i * 0.5, i * 0.3}}, {"radius", 5}, {"mask", 511}, {"grid", 0}, {"solid", true}});
+    auto t2 = std::chrono::steady_clock::now();
+    std::printf("  solid snap (64 holes): first %.2f ms, cached %.3f ms\n", std::chrono::duration<double, std::milli>(t1 - t0).count(), std::chrono::duration<double, std::milli>(t2 - t1).count() / 50);
+}
+static void undoNames() {   // The state tells what the next Undo and the next Redo change.
+    Session s; auto un = [&] { return s.state()["undo_name"].get<std::string>(); }; auto rn = [&] { return s.state()["redo_name"].get<std::string>(); };
+    auto is = [&](const std::string& now, const char* want) { CHECK(now == want); if (now != want) std::printf("  \"%s\", expected \"%s\"\n", now.c_str(), want); };
+    is(un(), ""); is(rn(), "");
+    const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; is(un(), "Sketch 1");
+    ok(s, {{"cmd", "group.begin"}, {"name", "Slot"}}); const int r = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {40, 20}}}})["ids"][0]; ok(s, {{"cmd", "group.end"}}); is(un(), "Slot");
+    ok(s, {{"cmd", "group.begin"}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{5, 5}, {7, 5}}}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", r}, {"pos", 1}}}}); ok(s, {{"cmd", "group.end"}}); is(un(), "Circle");
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r}, {"pos", 0}}}, {"expr", "40"}}); is(un(), "Dimension = 40");
+    ok(s, {{"cmd", "var.set"}, {"name", "width"}, {"expr", "40"}}); is(un(), "width = 40");
+    const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; is(un(), "Pad 1");
+    // The last value of a movement counts, with a group and without it.
+    for (const char* l : {"12", "14", "20"}) ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", l}, {"live", true}}); is(un(), "Pad 1: length = 20");
+    ok(s, {{"cmd", "group.begin"}}); for (const char* l : {"21", "22"}) ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", l}, {"live", true}}); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "23"}}); ok(s, {{"cmd", "group.end"}}); is(un(), "Pad 1: length = 23");
+    ok(s, {{"cmd", "undo"}}); is(rn(), "Pad 1: length = 23"); is(un(), "Pad 1: length = 20");
+    ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); is(rn(), "Pad 1"); is(un(), "width = 40"); ok(s, {{"cmd", "redo"}}); is(un(), "Pad 1"); is(rn(), "Pad 1: length = 20");
+    // A new feature gives the name, not the tool. A cancelled group changes nothing.
+    ok(s, {{"cmd", "group.begin"}, {"name", "Box"}}); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "5"}, {"y", "5"}, {"z", "5"}, {"at", {0, 0, 0}}, {"op", "new"}}); is(un(), "Box 1"); ok(s, {{"cmd", "group.cancel"}}); is(un(), "Pad 1"); is(rn(), "Pad 1: length = 20");
+    ok(s, {{"cmd", "feature.rename"}, {"feature", p}, {"name", "Base"}}); is(un(), "Rename Pad 1"); is(rn(), "");
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", p}, {"on", true}}); is(un(), "Hide Base");
+    ok(s, {{"cmd", "feature.delete"}, {"feature", p}}); is(un(), "Delete Base"); ok(s, {{"cmd", "undo"}}); is(rn(), "Delete Base");
+    err(s, {{"cmd", "feature.delete"}, {"feature", 999}}); is(un(), "Hide Base"); ok(s, {{"cmd", "new"}}); is(un(), "New part");
+}
 // The evaluator reuses a feature after an earlier change. The result must be the same as that of a new session, also for a solid that a transform moved.
 static void reuseMoved() {
     Session s; const std::string path = "/tmp/reuse_moved.vrcad"; auto box = [&](const char* x) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", x}, {"y", "10"}, {"z", "10"}})["feature"]; };
@@ -1680,7 +1868,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"wishes", wishes},
         {"splines", splines},
         {"ellipses", ellipses},
-        {"texts", texts},
+        {"texts", texts}, {"pulling", pulling}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},

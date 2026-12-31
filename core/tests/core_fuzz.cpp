@@ -20,12 +20,13 @@ int main(int n, char** a) {
             json c; int k = act ? R(20) : 20 + R(20);
             const char* kinds[] = {"point", "line", "line", "line", "rect", "rect_center", "circle", "circle3", "arc3", "arc_center", "spline", "polygon", "slot", "ellipse", "text"};
             const char* cons[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock"};
-            if (k < 7) { json p = json::array(), q = json::array(); int m = 2 + R(3); for (int j = 0; j < m; ++j) { double x = X(), y = X(); json h = s.exec({{"cmd", "sketch.snap"}, {"point", {x, y}}, {"radius", 4}, {"grid", 5}}); if (h["ok"] == true && !h["hits"].empty()) { p.push_back(h["hits"][0]["point"]); q.push_back(h["hits"][0]["ref"]); } else { p.push_back({x, y}); q.push_back(nullptr); } } c = {{"cmd", "sketch.add"}, {"kind", kinds[R(15)]}, {"points", p}, {"refs", q}, {"radius", ex()}, {"sides", R(9)}, {"text", "D"}, {"outline", {{{0, 0}, {1, 0}, {1, 0.5}, {0, 0.5}}, {{0.25, 0.125}, {0.75, 0.125}, {0.5, 0.6, 0.25, 0.375}}}}}; }
+            if (k < 7) { json p = json::array(), q = json::array(); int m = 2 + R(3); for (int j = 0; j < m; ++j) { double x = X(), y = X(); json h = s.exec({{"cmd", "sketch.snap"}, {"point", {x, y}}, {"radius", 4}, {"grid", 5}, {"solid", R(2) == 0}}); if (h["ok"] == true && !h["hits"].empty()) { p.push_back(h["hits"][0]["point"]); q.push_back(h["hits"][0]["ref"]); } else { p.push_back({x, y}); q.push_back(nullptr); } } c = {{"cmd", "sketch.add"}, {"kind", kinds[R(15)]}, {"points", p}, {"refs", q}, {"radius", ex()}, {"sides", R(9)}, {"text", "D"}, {"outline", {{{0, 0}, {1, 0}, {1, 0.5}, {0, 0.5}}, {{0.25, 0.125}, {0.75, 0.125}, {0.5, 0.6, 0.25, 0.375}}}}}; }
             else if (k < 11) c = {{"cmd", "sketch.constrain"}, {"type", cons[R(16)]}, {"a", ref()}, {"b", R(3) ? ref() : json(nullptr)}, {"c", ref()}, {"expr", ex()}};
             else if (k == 11) c = {{"cmd", "sketch.trim"}, {"geo", pick(ge)}, {"point", {X(), X()}}};
             else if (k == 12) c = {{"cmd", "sketch.fillet"}, {"a", pick(ge)}, {"b", pick(ge)}, {"radius", ex()}};
             else if (k == 13) c = {{"cmd", R(2) ? "sketch.mirror" : "sketch.polar"}, {"ids", {pick(ge)}}, {"axis", ref()}, {"center", {0, 0}}, {"count", 4}, {"angle", 360}};
-            else if (k == 14) c = {{"cmd", "sketch.drag"}, {"geo", pick(ge)}, {"pos", R(4)}, {"to", {X(), X()}}, {"live", true}};
+            else if (k == 14 && R(2)) { c = {{"cmd", "sketch.drag"}, {"geo", pick(ge)}, {"pos", R(4)}, {"to", {X(), X()}}, {"live", R(2) == 0}}; if (R(2)) c["ref"] = ref(); }
+            else if (k == 14) { json r = json::array(); for (int j = R(4); j >= 0; --j) r.push_back(ref()); c = {{"cmd", "sketch.drag"}, {"refs", r}, {"delta", {X() / 4, X() / 4}}, {"live", R(2) == 0}}; }
             else if (k == 15) c = {{"cmd", "sketch.offset"}, {"ids", ge}, {"distance", ex()}};
             else if (k == 16) c = {{"cmd", "sketch.delete"}, {"ids", {pick(ge)}}};
             else if (k == 17) c = {{"cmd", "sketch.unconstrain"}, {"constraint", pick(co)}};
