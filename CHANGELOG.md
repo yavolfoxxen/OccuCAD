@@ -2,6 +2,11 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- The history can change the distance of a sketch from its plane.
+- A solid does not prevent the selection of a base plane for a mirror or for a sketch at a distance.
+
 ## 0.2.1 (2026-12-31)
 
 - Documents: a user guide, the file format, this list, and a script that finds old documentation.

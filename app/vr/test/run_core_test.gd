@@ -189,6 +189,25 @@ func run() -> void:
 	cad.exec({"cmd": "group.end"})
 	push("low", ui.left)
 	await solid("undo of the cone")
+	# A sketch at a distance: the history changes the distance.
+	ui.action("far_sketch")
+	side_view()
+	aim3(Vector3(20, -20, 0))
+	pull()
+	type("15")
+	check(ui.active != 0, "sketch at a distance")
+	var far: int = ui.active
+	ui.action("finish_sketch")
+	ui.action("history")
+	ui.table.scroll(20)
+	frames(2)
+	press_item(ui.table, "sizes:%d" % far)
+	press_item(ui.table, "size:offset")
+	type("25")
+	check(absf(U.v3(st()["sketches"][str(far)]["origin"]).length() - 25.0) < 0.01, "the history changes the distance: %s" % [st()["sketches"][str(far)]["origin"]])
+	ui.table.visible = false
+	cad.exec({"cmd": "feature.delete", "feature": far})
+	frames(2)
 	# Two holes at points, and a copy of a model edge.
 	v = volume()
 	side_view()
