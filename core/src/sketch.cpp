@@ -295,6 +295,73 @@ static Geometry between(const Geometry& a, const Geometry& b, double t) {
 // sketches. During a drag, the constraints do not change. Thus the result of the sparse method must agree with the last
 // result of the dense method. If it does not, the dense method does the work again.
 static thread_local int tQuick = 0;
+namespace {
+template<class F> void dragPoints(const Geometry& g, F f) {
+    switch (g.type) {
+        case Geo::Point: f(g.at(Start)); break;
+        case Geo::Line: f(g.at(Start)); f(g.at(End)); break;
+        case Geo::Circle: case Geo::Arc:
+            f({g.v[0], g.v[1]});
+            f({g.v[0] - g.v[2], g.v[1] - g.v[2]}); f({g.v[0] + g.v[2], g.v[1] + g.v[2]});
+            if (g.type == Geo::Arc) { f(g.at(Start)); f(g.at(End)); }
+            break;
+        case Geo::Spline: for (V2 p : g.pts) f(p); break;
+        case Geo::Ellipse: f(g.at(Center)); f(g.at(Start)); f(g.at(End)); break;
+    }
+}
+}
+SolveResult Sketch::drag(const std::map<std::string, double>& vars, const Ref& ref, V2 target, const SolveResult* last) {
+    const Sketch start = *this;
+    SolveResult direct = solve(vars, &ref, target, last);
+    if (!direct.ok) { *this = start; return direct; }
+    const Geometry* pulled = start.geo(ref.geo);
+    if (!pulled) return direct;
+    V2 from = pulled->at(pulled->type == Geo::Point ? Start : ref.pos);
+    if ((pulled->type == Geo::Circle || pulled->type == Geo::Arc) && ref.pos == Edge) {
+        const V2 center = pulled->at(Center); const double d = dist(center, target);
+        from = d > 0 ? V2{center.x + (target.x - center.x) / d * pulled->v[2], center.y + (target.y - center.y) / d * pulled->v[2]} : pulled->at(Start);
+    }
+    double x0 = from.x, x1 = from.x, y0 = from.y, y1 = from.y;
+    for (const auto& g : start.geos) dragPoints(g, [&](V2 p) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); });
+    // The constraints can move other points farther than the hand, but not to another solution far away.
+    const double limit = 10 * (std::hypot(x1 - x0, y1 - y0) + dist(from, target)) + 1e-6;
+    auto near = [&](const Sketch& now) {
+        if (now.geos.size() != start.geos.size()) return false;
+        bool good = true;
+        for (size_t i = 0; i < start.geos.size() && good; ++i) {
+            const Geometry &a = start.geos[i], &b = now.geos[i];
+            if (a.id != b.id || a.type != b.type || a.pts.size() != b.pts.size()) { good = false; break; }
+            auto check = [&](V2 p, V2 q) { if (!(dist(p, q) <= limit)) good = false; };
+            switch (a.type) {
+                case Geo::Point: check(a.at(Start), b.at(Start)); break;
+                case Geo::Line: check(a.at(Start), b.at(Start)); check(a.at(End), b.at(End)); break;
+                case Geo::Circle: case Geo::Arc:
+                    check(a.at(Center), b.at(Center));
+                    if (!(std::fabs(a.v[2] - b.v[2]) <= limit)) good = false;
+                    if (a.type == Geo::Arc) { check(a.at(Start), b.at(Start)); check(a.at(End), b.at(End)); }
+                    break;
+                case Geo::Spline: for (size_t j = 0; j < a.pts.size(); ++j) check(a.pts[j], b.pts[j]); break;
+                case Geo::Ellipse: for (int e : {Center, Start, End}) check(a.at(e), b.at(e)); break;
+            }
+        }
+        return good;
+    };
+    if (near(*this)) return direct;
+    for (int steps : {4, 16, 64}) {
+        *this = start;
+        bool good = true; SolveResult r;
+        for (int i = 1; i <= steps; ++i) {
+            const double t = (double)i / steps;
+            const V2 p = i == steps ? target : V2{from.x + (target.x - from.x) * t, from.y + (target.y - from.y) * t};
+            r = solve(vars, &ref, p, last);
+            if (!r.ok || !near(*this)) { good = false; break; }
+        }
+        if (good) return r;
+    }
+    *this = start;
+    SolveResult fail; fail.error = "The solver moved the sketch too far. Pull the point a smaller distance.";
+    return fail;
+}
 SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const SolveResult* last, const std::vector<EdgeMove>* moves) {
     if (drag && last && last->ok && last->conflicting.empty()) {
         constexpr int kQuick = 60;

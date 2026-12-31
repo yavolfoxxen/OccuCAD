@@ -111,7 +111,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
 | `sketch.unconstrain` | `constraint` | |
-| `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
+| `sketch.drag` | `geo`, `pos`, `to`, `live: true` | If the solver moves a point too far, the core goes to the target in smaller steps. If this does not help, the command gives an error and the sketch does not change. |
 | `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
 
 Kinds for `sketch.add` and the points that they use:

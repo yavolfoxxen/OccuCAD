@@ -115,6 +115,8 @@ struct Sketch {
     // last: the result for this sketch before the drag. With it, a drag in a large sketch is quicker.
     // "moves" gives new positions of projected edges. The geometry follows them, and each part keeps its side of the edges.
     SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {}, const SolveResult* last = nullptr, const std::vector<EdgeMove>* moves = nullptr);
+    // Pulls a point. If the solver moves the sketch too far, goes to the target in small steps. Changes nothing if this fails.
+    SolveResult drag(const std::map<std::string, double>& vars, const Ref& ref, V2 target, const SolveResult* last = nullptr);
     // The solver without the small steps. "fixed" replaces the results of the expressions (constraint id to value). Use solve().
     SolveResult solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
