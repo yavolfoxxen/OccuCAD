@@ -67,7 +67,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `select.half` | `point`, `normal`, `mode` | Selects one side of a plane |
 | `select.class` | `classes`, `mode` | Selects classes of a lidar file. 2 is the ground. |
 | `select.invert`, `select.clear` | | Changes the selection |
-| `delete`, `keep` | | Deletes the selection, or all other points |
+| `delete`, `keep` | | Deletes the selected visible points, or all other visible points. Hidden points do not change. |
 | `transform` | `transform` | Moves, turns or scales the scan |
 | `unit` | `unit` | Changes the unit of the file, and thus the size |
 | `clip` | `on`, `point`, `normal` | Hides one side of a plane. The tools do not change hidden points. |

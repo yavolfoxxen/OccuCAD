@@ -218,7 +218,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Fewer points | Keeps one point in each small cube, so that the scan has fewer points. | Clean > Fewer points | "fewer points" |
 | Smooth | Moves the points to a smooth surface. | Clean > Smooth | "smooth" |
 | Delete points | Deletes the selected points. | Delete points | "delete points", "delete" |
-| Keep only these | Deletes all points that are not selected. | Keep only these | "keep only these", "keep", "keep selection" |
+| Keep only these | Deletes all visible points that are not selected. Hidden points do not change. | Keep only these | "keep only these", "keep", "keep selection" |
 | Invert selection | Selects the points that are not selected. | Select > Invert selection | "invert selection", "invert" |
 | Clear selection | Removes the selection. | Select > Clear selection | "clear selection", "select nothing" |
 | Fit plane | Finds a plane in the selection. It shows the angle. | Measure > Fit plane | "fit plane" |

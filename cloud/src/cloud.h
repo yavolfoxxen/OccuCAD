@@ -122,6 +122,8 @@ private:
     template <class Test, class Near> void select(Mode m, Near near, Test test);
     void selectList(const std::vector<uint8_t>& found, Mode m);
     std::vector<uint32_t> living() const;
+    void removeHidden(std::vector<uint32_t>& list) const;
+    void clearEditedSelection();                                          // Keeps the selection of hidden points.
     const Tree& tree(Task& t) const;
     void estimateSpacing();
     std::vector<uint32_t> chosen() const;                                 // Selected points, or all if none is selected.
