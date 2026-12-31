@@ -88,10 +88,14 @@ std::vector<bool> hadItems(const TopoDS_Shape& old, const TopoDS_Shape& s, const
 Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.
 TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone);
+std::vector<int> sharpEdges(const TopoDS_Shape& s, int face = 0);   // The edges where the solid has an angle. face: only the edges of this face
+std::vector<int> smoothChain(const TopoDS_Shape& s, const std::vector<int>& edges);   // Adds the sharp edges that continue in the same direction
+std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int face);   // The centres of the round edges of a flat face
 EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
+bool axisOf(const TopoDS_Shape& s, const Item& i, gp_Ax1& axis);   // The line of a straight edge, or the axis of a round edge or a round face. False: the item has no axis.
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
 TriMesh weld(const TriMesh& m);                                 // Joins the corners that have the same position.

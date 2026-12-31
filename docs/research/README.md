@@ -6,6 +6,7 @@ Owner: the research and license thread. Date of the last check: 2026-12-31.
 |---|---|
 | `FEATURE_IDEAS.md` | Ideas from other programs, in order of value |
 | `POINT_CLOUDS.md` | Research and recommended design for a point cloud module |
+| `SCREW_SIZES.md` | The sizes of holes for screws, and their sources |
 | `SOURCE_PROJECTS.md` | Each source project: version, license, what the app uses, what we must do |
 | `LICENSE_RULES.md` | How the licenses work together, and the steps before you give the app to other persons |
 | `app/licenses/` | The license texts. Put this folder in the app package. |

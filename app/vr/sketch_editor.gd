@@ -547,7 +547,7 @@ func action(t: String) -> void:
 			if g.is_empty():
 				ui.toast("First, select the elements to copy.", true)
 			else:
-				ui.ask("Distance. A negative value goes in.", "3", func(e: String) -> void:
+				ui.ask("Distance. A negative value goes in.", U.start_value("3", "mm"), func(e: String) -> void:
 					if ui.exec({"cmd": "sketch.offset", "ids": g, "distance": e}).get("ok", false):
 						selection.clear()
 						_dirty = true)
@@ -634,7 +634,7 @@ func _ask_height(geo: int, optional: bool) -> void:
 		return
 	var done := func(e: String) -> void:
 		ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": geo, "pos": 0}, "expr": _height("(" + e, ratio)})
-	var now := U.num(_length({"geo": geo}) / ratio)
+	var now := U.expr(_length({"geo": geo}) / ratio)
 	if optional:
 		ui.offer("Height of the letters", now, done)
 	else:
@@ -744,7 +744,7 @@ func _ask_distance(t: String, r: Array) -> void:
 	if (t == "distance_x" and d.x < 0.0) or (t == "distance_y" and d.y < 0.0):   # The core measures from a to b.
 		a = r[1]
 		b = r[0]
-	ui.ask(Actions.label(t) if t != "distance" else "Distance", U.num(_dim_value(t, r)), func(e: String) -> void:
+	ui.ask(Actions.label(t) if t != "distance" else "Distance", U.expr(_dim_value(t, r)), func(e: String) -> void:
 		ui.exec({"cmd": "sketch.constrain", "type": t, "a": a, "b": b, "expr": e}))
 	_dim = []
 	_dim_type = ""
@@ -775,7 +775,7 @@ func _apply(t: String, r: Array) -> void:
 			spoken = ""
 			selection.clear()
 			return
-		ui.ask("Radius of the corner", "5", func(e: String) -> void:
+		ui.ask("Radius of the corner", U.start_value("5", "mm"), func(e: String) -> void:
 			ui.exec({"cmd": "sketch.fillet", "a": a[0]["geo"], "b": a[1]["geo"], "radius": e}))
 		selection.clear()
 		return
@@ -857,9 +857,9 @@ func _ask_dimension(r: Array, optional: bool = false) -> void:
 		cmd["expr"] = SketchView.INNER + e + ")" if inner else e
 		ui.exec(cmd)
 	if optional:
-		ui.offer(title, U.num(value), done, unit)
+		ui.offer(title, U.expr(value), done, unit)
 	else:
-		ui.ask(title, U.num(value), done, unit)
+		ui.ask(title, U.expr(value), done, unit)
 	selection.clear()
 	_dirty = true
 
@@ -871,7 +871,7 @@ func _ask_ellipse(geo: int, optional: bool) -> void:
 		if view.point_of(c) == null or view.point_of(e) == null:
 			return
 		var title := "First radius of the ellipse" if pos == 1 else "Second radius of the ellipse"
-		var value := U.num((view.point_of(c) as Vector2).distance_to(view.point_of(e)))
+		var value := U.expr((view.point_of(c) as Vector2).distance_to(view.point_of(e)))
 		var done := func(t: String) -> void:
 			ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": c, "b": e, "expr": t})
 			then.call()
@@ -1073,18 +1073,18 @@ func next() -> void:
 	var d := (c - a).normalized() if c.distance_to(a) > 1e-6 else Vector2.RIGHT
 	match tool:
 		"line":
-			ui.ask("Length of the line", U.num(a.distance_to(c)), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v, [["distance", 0]]))
+			ui.ask("Length of the line", U.expr(a.distance_to(c)), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v, [["distance", 0]]))
 		"circle":
-			ui.ask("Diameter", U.num(a.distance_to(c) * 2.0), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * 0.5, [["diameter", 0]]))
+			ui.ask("Diameter", U.expr(a.distance_to(c) * 2.0), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * 0.5, [["diameter", 0]]))
 		"text":
 			if _text.is_empty():
 				return
 			var m: float = _text["ratio"]
-			ui.ask("Height of the letters", U.num(a.distance_to(c) / m), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * m, [["distance", 0, _height("(" + e, m)]]))
+			ui.ask("Height of the letters", U.expr(a.distance_to(c) / m), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * m, [["distance", 0, _height("(" + e, m)]]))
 		"rect", "rect_center":
 			var k := 0.5 if tool == "rect_center" else 1.0
-			ui.ask("Width", U.num(absf(c.x - a.x) / k), func(w: String) -> void:
-				ui.ask("Height", U.num(absf(c.y - a.y) / k), func(h: String) -> void:
+			ui.ask("Width", U.expr(absf(c.x - a.x) / k), func(w: String) -> void:
+				ui.ask("Height", U.expr(absf(c.y - a.y) / k), func(h: String) -> void:
 					var y := _value(h)
 					if y > 0.0:
 						_sized(w, func(v: float) -> Vector2: return a + Vector2(v * (1 if c.x >= a.x else -1), y * (1 if c.y >= a.y else -1)) * k, [["distance", 0], ["distance", 1, h]])))
@@ -1118,7 +1118,7 @@ func _use_spoken() -> void:
 		if h != "":
 			make.call(h)
 		else:
-			ui.ask("Width of the slot" if t == "slot" else "Height", "10", make)
+			ui.ask("Width of the slot" if t == "slot" else "Height", U.start_value("10", "mm"), make)
 
 ## Makes a slot from its length between the centres and its full width.
 func _spoken_slot(a: Vector2, e: String, w: String, y: float) -> void:
@@ -1167,10 +1167,10 @@ func _offer_size() -> void:
 		_ask_ellipse(int(_last_ids[0]), true)
 	elif _last_tool in ["rect", "rect_center"] and _last_ids.size() > 1:
 		var h := {"geo": int(_last_ids[1]), "pos": 0}
-		ui.offer("Width", U.num(_length(g)), func(e: String) -> void:
+		ui.offer("Width", U.expr(_length(g)), func(e: String) -> void:
 			ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": g, "expr": e})
 			if view.lines.has(h["geo"]):
-				ui.offer("Height", U.num(_length(h)), func(t: String) -> void:
+				ui.offer("Height", U.expr(_length(h)), func(t: String) -> void:
 					ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": h, "expr": t})))
 
 func _length(r: Dictionary) -> float:
@@ -1316,27 +1316,27 @@ func _draw_overlay(at: Variant) -> void:
 			match tool:
 				"line":
 					r.seg(a, c, _w, g)
-					info = "%s mm   %s\u00b0" % [U.num(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
+					info = "%s   %s\u00b0" % [U.length(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
 				"text":
 					r.path(PackedVector2Array([a, c]), _w * 0.6, g, 0, true)
 					if not _text.is_empty():
 						for l in Letters.place(_text["polys"], a, c):
 							r.path(l, _w, g)
-						info = "Height %s mm" % U.num(a.distance_to(c) / _text["ratio"], 2)
+						info = "Height %s" % U.length(a.distance_to(c) / _text["ratio"], 2)
 				"rect", "rect_center":
 					var o := a if tool == "rect" else a * 2.0 - c
 					r.path(PackedVector2Array([o, Vector2(c.x, o.y), c, Vector2(o.x, c.y), o]), _w, g)
-					info = "%s x %s mm" % [U.num(absf(c.x - o.x), 2), U.num(absf(c.y - o.y), 2)]
+					info = "%s x %s" % [U.length(absf(c.x - o.x), 2), U.length(absf(c.y - o.y), 2)]
 				"circle":
 					r.path(U.arc_points(a, a.distance_to(c), 0, TAU), _w, g)
 					r.seg(a, c, _w * 0.5, g)
-					info = "Dia %s mm" % U.num(a.distance_to(c) * 2.0, 2)
+					info = "Dia %s" % U.length(a.distance_to(c) * 2.0, 2)
 				"polygon":
 					var l := PackedVector2Array()
 					for i in sides + 1:
 						l.append(a + (c - a).rotated(TAU * i / sides))
 					r.path(l, _w, g)
-					info = "%d sides   R %s mm" % [sides, U.num(a.distance_to(c), 2)]
+					info = "%d sides   R %s" % [sides, U.length(a.distance_to(c), 2)]
 				"slot":
 					var k := 0.0 if pts.size() < 2 else U.seg_nearest(a, b, c).distance_to(c)
 					var s := (b - a).angle()
@@ -1345,7 +1345,7 @@ func _draw_overlay(at: Variant) -> void:
 						l.append_array(U.arc_points(b, k, s - PI / 2, PI))
 						l.append(l[0])
 						r.path(l, _w, g)
-						info = "Width %s mm" % U.num(k * 2.0, 2)
+						info = "Width %s" % U.length(k * 2.0, 2)
 					r.path(PackedVector2Array([a, b]), _w * 0.6, g, 0, true)
 				"circle3":
 					var k := U.circle3(a, b, c) if pts.size() == 2 else {}
@@ -1353,10 +1353,10 @@ func _draw_overlay(at: Variant) -> void:
 						r.path(PackedVector2Array([a, c]), _w * 0.6, g, 0, true)
 					else:
 						r.path(U.arc_points(k["c"], k["r"], 0, TAU), _w, g)
-						info = "Dia %s mm" % U.num(k["r"] * 2.0, 2)
+						info = "Dia %s" % U.length(k["r"] * 2.0, 2)
 				"ellipse":
 					r.path(PackedVector2Array([a * 2.0 - b, b]), _w * 0.6, g, 0, true)
-					info = "Radius %s mm" % U.num(a.distance_to(b), 2)
+					info = "Radius %s" % U.length(a.distance_to(b), 2)
 					if pts.size() == 2 and a.distance_to(b) > 1e-6:
 						var x := b - a
 						var k := absf(x.normalized().cross(c - a))
@@ -1365,7 +1365,7 @@ func _draw_overlay(at: Variant) -> void:
 						for i in 65:
 							l.append(a + x * cos(TAU * i / 64.0) + y * sin(TAU * i / 64.0))
 						r.path(l, _w, g)
-						info = "Radius %s and %s mm" % [U.num(x.length(), 2), U.num(k, 2)]
+						info = "Radius %s and %s" % [U.length(x.length(), 2), U.length(k, 2)]
 				"arc3":
 					var k := U.circle3(a, c, b) if pts.size() == 2 else {}
 					if k.is_empty():
@@ -1376,14 +1376,14 @@ func _draw_overlay(at: Variant) -> void:
 						if fposmod((c - k["c"] as Vector2).angle() - a0, TAU) > s:
 							s -= TAU
 						r.path(U.arc_points(k["c"], k["r"], a0, s), _w, g)
-						info = "R %s mm" % U.num(k["r"], 2)
+						info = "R %s" % U.length(k["r"], 2)
 				"arc_center":
 					var k := a.distance_to(b)
 					r.path(PackedVector2Array([a, b]), _w * 0.6, g, 0, true)
 					if pts.size() == 2:
 						var s := (b - a).angle_to(c - a)
 						r.path(U.arc_points(a, k, (b - a).angle(), s), _w, g)
-						info = "R %s mm   %s\u00b0" % [U.num(k, 2), U.num(rad_to_deg(absf(s)), 1)]
+						info = "R %s   %s\u00b0" % [U.length(k, 2), U.num(rad_to_deg(absf(s)), 1)]
 				"spline":
 					pts.append(c)
 					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
@@ -1405,7 +1405,7 @@ func _draw_overlay(at: Variant) -> void:
 		var refs: Array[Dictionary] = []
 		refs.assign(_dim)
 		var c := view._dimension(r, k, refs, _w * 1.4, U.C_ACCENT)
-		info = "%s %s mm" % [Actions.label(k) if k != "distance" else "Distance", U.num(_dim_value(k, _dim), 2)]
+		info = "%s %s" % [Actions.label(k) if k != "distance" else "Distance", U.length(_dim_value(k, _dim), 2)]
 		r.dot(c, _w * 1.5, U.C_ACCENT)
 	elif at != null and _box != null:
 		var b := Rect2(_press_at, Vector2.ZERO).expand(at)
