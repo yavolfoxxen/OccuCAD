@@ -2,6 +2,7 @@
 #include "session.h"
 #include <iterator>
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include "spline.h"
@@ -990,6 +991,22 @@ static void areaTest() {
         auto z = size(areaList(s, k)); CHECK(z.size() == 4 && near(z[0], 36) && near(z[1], 64) && near(z[2] + z[3], 50 * M_PI)); if (z.size() != 4) for (double x : z) std::printf("  %g\n", x);
         int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", {{1, 1}}}})["feature"]; CHECK(near(vol(s, f), 64));
         int e = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; CHECK(!s.exec({{"cmd", "sketch.areas"}, {"sketch", e}})["ok"].get<bool>() || areaList(s, e)["areas"].empty()); add(s, "line", {{0, 0}, {5, 5}}); CHECK(areaList(s, e)["areas"].empty());
+    }
+    auto valid = [](Session& s) { auto r = s.wait(); for (auto& [id, b] : r->bodies) if (!BRepCheck_Analyzer(b.shape).IsValid()) return false; return !r->bodies.empty(); };
+    {   // A line with an open end in an area does not go into the solid
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; add(s, "circle", {{0, 0}, {20, 0}}); add(s, "line", {{0, 0}, {40, 3}});
+        int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", {{-10, 0}}}})["feature"]; CHECK(near(vol(s, f), 400 * M_PI)); CHECK(valid(s));
+    }
+    {   // Random curves and random areas always make a correct solid
+        std::mt19937 rnd(5); auto n = [&](int a, int b) { return a + (int)(rnd() % (unsigned)(b - a + 1)); };
+        for (int t = 0; t < 40; ++t) {
+            Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+            for (int i = 0; i < 9; ++i) { const int x = 5 * n(-8, 8), y = 5 * n(-8, 8); if (n(0, 1)) add(s, "circle", {{x, y}, {x + 5 * n(1, 7), y}}); else add(s, n(0, 1) ? "line" : "rect", {{x, y}, {x + 5 * n(1, 8), y + 5 * n(1, 8)}}); }
+            json some = json::array(); double sum = 0; const json l = areaList(s, k); for (auto& a : l["areas"]) if (n(0, 3)) { some.push_back(a["at"]); sum += a["size"].get<double>(); }
+            if (some.empty()) continue;
+            int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"areas", some}})["feature"]; CHECK(error(s, f).empty()); CHECK(near(vol(s, f), sum)); CHECK(valid(s));
+            f = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"at", {-10, -10, 0}}, {"x", "20"}, {"y", "20"}, {"z", "3"}, {"op", "add"}})["feature"]; if (error(s, f).empty()) CHECK(valid(s));
+        }
     }
     {   // Time for many curves
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; add(s, "rect", {{0, 0}, {120, 120}}); for (int i = 0; i < 100; ++i) add(s, "circle", {{7 + 11.7 * (i % 10), 7 + 11.7 * (i / 10)}, {10 + 11.7 * (i % 10), 7 + 11.7 * (i / 10)}});
