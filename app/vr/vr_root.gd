@@ -25,8 +25,8 @@ const HandLabels := preload("hand_labels.gd")
 const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane"}
-const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink"}
-const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"]}
+const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn"}
+const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const FILE_TYPES := ["vrcad", "stl", "step", "3mf"]
@@ -661,10 +661,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 				if f.get("to_face", false) and o != "through":   # The face gives the direction.
 					continue
 				rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
-			foot = [{"id": "history", "text": "History", "w": 0.2, "align": 1}]
-			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear"]:
-				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.2, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.31, "align": 1},
-					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.29, "align": 1}])
+			if f.get("type") == "path_pattern":
+				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
+			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
+			if not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern"]:
+				foot.append_array([{"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round pattern", "w": 0.24, "align": 1},
+					{"id": "copy:linear3d", "text": "Line pattern", "w": 0.22, "align": 1}, {"id": "copy:path3d", "text": "Path pattern", "w": 0.23, "align": 1}])
 		"files":
 			title = "Files" if _file == "" else "Files: " + _file
 			if _dirty and not state.get("features", []).is_empty():
@@ -959,6 +961,12 @@ func _on_table(id: String) -> void:
 		"op":   # Each push gives the next operation.
 			var ops := PartEditor.OPS
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
+		"full_path":   # With a distance, the copies do not use the full path.
+			var pid := _shown
+			if str(_feature(pid).get("step", "")) != "":
+				exec({"cmd": "feature.edit", "feature": pid, "step": ""})
+			else:
+				ask(SIZES["step"], "10", func(e: String) -> void: exec({"cmd": "feature.edit", "feature": pid, "step": e}))
 		"option":
 			var now: bool = _feature(_shown).get(a, false)
 			var cmd := {"cmd": "feature.edit", "feature": _shown, a: not now}
