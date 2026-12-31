@@ -15,6 +15,7 @@
 #include <TopoDS_Compound.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <TopExp.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 #include <TopExp_Explorer.hxx>
 #include "spline.h"
 #include <BRepBndLib.hxx>
@@ -604,6 +605,56 @@ static void newPlanes() {   // The middle plane, the plane on a round face, and 
         CHECK(s.exec({{"cmd", "sketch.set_plane"}, {"sketch", p}, {"across_sketch", g}, {"across", 1}})["error"] == "This plane is from a feature after the sketch. Move the sketch behind that feature in the history first");
         ok(s, {{"cmd", "sketch.open"}, {"sketch", p}}); ok(s, {{"cmd", "sketch.delete"}, {"ids", {l}}}); ok(s, {{"cmd", "sketch.close"}}); CHECK(error(s, g) == "The line of the sketch plane is lost"); ok(s, {{"cmd", "sketch.set_plane"}, {"sketch", g}, {"plane", "XY"}}); CHECK(error(s, g).empty());
     }
+}
+// The outlines of a gear at Z = 0, as short lines. A turn of the full picture prevents points that have exactly the same height.
+using Lines = std::vector<std::array<V2, 2>>;
+static Lines outlineAt0(const TopoDS_Shape& s) {
+    Lines o; TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m); auto T = [](const gp_Pnt& p) { return V2{p.X() * std::cos(0.1234) - p.Y() * std::sin(0.1234), p.X() * std::sin(0.1234) + p.Y() * std::cos(0.1234)}; };
+    for (int i = 1; i <= m.Extent(); ++i) {
+        BRepAdaptor_Curve c(TopoDS::Edge(m(i))); const double a = c.FirstParameter(), b = c.LastParameter(); if (std::fabs(c.Value(a).Z()) + std::fabs(c.Value((a + b) / 2).Z()) + std::fabs(c.Value(b).Z()) > 1e-6) continue;
+        for (int k = 0; k < 16; ++k) o.push_back({T(c.Value(a + (b - a) * k / 16)), T(c.Value(a + (b - a) * (k + 1) / 16))});
+    }
+    return o;
+}
+// How far the points of a go into b, in mm. Negative: the distance between them.
+static double deepest(const Lines& a, const Lines& b) {
+    double w = -1e9;
+    for (auto& s : a) {
+        const V2 p = s[0]; bool in = false; double d = 1e9;
+        for (auto& [u, v] : b) {
+            if ((u.y > p.y) != (v.y > p.y) && p.x < (v.x - u.x) * (p.y - u.y) / (v.y - u.y) + u.x) in = !in;
+            const double x = v.x - u.x, y = v.y - u.y, l = x * x + y * y, t = l > 0 ? std::clamp(((p.x - u.x) * x + (p.y - u.y) * y) / l, 0.0, 1.0) : 0; d = std::min(d, std::hypot(u.x + t * x - p.x, u.y + t * y - p.y));
+        }
+        w = std::max(w, in ? d : -d);
+    }
+    return w;
+}
+static void gears() {   // Gears turn together without an overlap (#248)
+    struct Pair { int a, b; double pressure; bool internal; double backlash; };
+    for (auto [a, b, pressure, internal, backlash] : {Pair{20, 40, 20, false, 0}, {6, 30, 20, false, 0}, {12, 17, 20, false, 0.2}, {10, 60, 14.5, false, 0}, {9, 20, 25, false, 0}, {17, 40, 20, true, 0}, {12, 24, 20, true, 0.2}, {20, 28, 20, true, 0}}) {
+        const double m = 2, away = m * (internal ? b - a : a + b) / 2;
+        for (int i = 0; i < 2; ++i) {
+            GearShape x; x.module = m; x.teeth = a; x.pressure = pressure; x.height = 1; x.backlash = backlash; GearShape y = x; y.teeth = b; y.internal = internal; const double turn = 360.0 / a * (i + 0.3) / 2;
+            y.angle = internal ? 180.0 / b + turn * a / b : 180 + 180.0 / b - turn * a / b;
+            auto first = [&](double extra) { x.angle = turn + extra; return outlineAt0(makeGear(gp_Ax3(gp_Pnt(internal ? away : 0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), x)); };
+            const Lines B = outlineAt0(makeGear(gp_Ax3(gp_Pnt(internal ? 0 : away, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), y)), A = first(0); const double deep = std::max(deepest(A, B), deepest(B, A));
+            // Without backlash, the teeth touch. A gear with an undercut can lose the contact for a short time. If each tooth is 0.2 mm thinner, there are 0.2 mm on each side of a tooth.
+            if (backlash == 0) CHECK(deep < 1.5e-3 && deep > (std::min(a, b) < 12 ? -0.02 : -1.5e-3)); else NEAR(-deep, 0.2 * std::cos(pressure * PI / 180), 2e-3);
+            for (double e : {-0.5, 0.5}) if (backlash == 0) { const Lines C = first(e); CHECK(std::max(deepest(C, B), deepest(B, C)) > 0.02); }
+        }
+    }
+    for (int n : {6, 11, 18, 100}) for (double p : {14.5, 20.0, 30.0}) for (bool in : {false, true}) {
+        GearShape g; g.teeth = n; g.pressure = p; g.internal = in; TopoDS_Shape s; try { s = makeGear(gp_Ax3(), g); } catch (const KernelError& e) { CHECK(in && (n < 12 || p > 25) && e.text.rfind("The teeth of this internal gear are too narrow", 0) == 0); continue; }
+        CHECK(BRepCheck_Analyzer(s).IsValid()); const double v = volume(s) / 5, r = n / 2.0; if (in) CHECK(v > PI * (std::pow(r + 3.75, 2) - std::pow(r + 1.25, 2)) && v < PI * (std::pow(r + 3.75, 2) - std::pow(r - 0.6, 2))); else CHECK(v > PI * std::pow(r - 1.25, 2) && v < PI * std::pow(r + 1, 2));
+    }
+    Session s; ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "12"}}); json c = {{"cmd", "feature.add"}, {"type", "gear"}, {"module", "1.5"}, {"teeth", "n"}, {"height", "6"}, {"bore", "5"}};
+    int f = ok(s, c)["feature"]; noErrors(s); auto one = [&](const char* k) { return s.state()["features"].back()[k].get<double>(); }; NEAR(one("pitch_diameter"), 18, 1e-9); NEAR(one("tip_diameter"), 21, 1e-9); NEAR(one("root_diameter"), 14.25, 1e-9); const double v = vol(s);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"bore", ""}}); NEAR(vol(s) - v, 6 * PI * 6.25, 1e-6); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"backlash", "0.2"}}); CHECK(vol(s) < v + 6 * PI * 6.25 - 10);
+    ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "24"}}); noErrors(s); NEAR(one("pitch_diameter"), 36, 1e-9); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"internal", true}, {"rim", "4"}}); noErrors(s); NEAR(one("root_diameter"), 39.75, 1e-9);
+    ok(s, {{"cmd", "save"}, {"path", "gear.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "gear.vrcad"}}); noErrors(z); NEAR(vol(z), vol(s), 1e-6); std::ifstream in("gear.vrcad"); CHECK(json::parse(in)["version"] == 7); }
+    auto bad = [&](const char* k, const char* x) { json q = c; q[k] = x; json r = s.exec(q); return r["ok"].get<bool>() ? std::string("ok") : r["error"].get<std::string>(); };
+    CHECK(bad("teeth", "12.5") == "The number of teeth must be a whole number"); CHECK(bad("teeth", "4") == "The number of teeth must be from 6 to 400"); CHECK(bad("module", "0") == "The module must be 0.05 mm or more"); CHECK(bad("pressure", "50") == "The pressure angle must be from 10 to 35 degrees");
+    CHECK(bad("backlash", "2") == "The backlash must be from zero to one module"); CHECK(bad("bore", "40") == "The hole is too large for this gear"); CHECK(bad("height", "") == "The value is missing: height");
 }
 static void pointPattern() {   // One copy at each point of a sketch (#243)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
@@ -1828,6 +1879,49 @@ static void openPocket() {   // The open face of a shell is the bottom of a pock
         noErrors(s); NEAR(vol(s), before - (20.8 * 30.8 * 14.3 - PI * 7.1 * 7.1 * 3.9), 1e-3); int shells = 0; for (TopExp_Explorer e(s.wait()->bodies.at(b).shape, TopAbs_SHELL); e.More(); e.Next()) ++shells; CHECK(shells == 1);
     }
 }
+static void twoSizeChamfer() {   // A chamfer with two sizes, or with a size and an angle (#242)
+    auto box = [](Session& s, const char* z = "10") { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", z}, {"op", "new"}})["feature"].get<int>(); };   // -10..10, -10..10, 0..z
+    auto cut = [](Session& s, int b, const json& e, json c) { c["cmd"] = "feature.add"; c["type"] = "chamfer"; c["body"] = b; c["edges"] = e; return ok(s, c)["feature"].get<int>(); };
+    auto area = [](Session& s, int b, Vec3 n, double h) { noErrors(s); const int f = faceAt(s, b, n, h); CHECK(f); return f ? faceInfo(s.wait()->bodies.at(b).shape, f).area : 0; };
+    auto edit = [](Session& s, int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); };
+    auto fails = [](Session& s, int f, const char* text) { auto r = s.wait(); CHECK(r->errors.count(f) && r->errors.at(f).find(text) != std::string::npos); };
+    const double deg = PI / 180;
+    {   // One edge. The first size is on the top face.
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "2"}}); const int b = box(s), e = edgeAt(s, b, {10, 0, 10}); CHECK(e); const int f = cut(s, b, {e}, {{"radius", "a"}, {"radius2", "3"}});
+        NEAR(vol(s), 4000 - 60, 1e-6); NEAR(area(s, b, {0, 0, 1}, 10), 18 * 20, 1e-6); NEAR(area(s, b, {1, 0, 0}, 10), 7 * 20, 1e-6);
+        json h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}), g = ok(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}}); CHECK(h["field"] == "radius" && g["field"] == "radius2");
+        NEAR(h["direction"][0].get<double>(), -1, 1e-9); NEAR(h["value"].get<double>(), 2, 1e-9); NEAR(g["direction"][2].get<double>(), -1, 1e-9); NEAR(g["value"].get<double>(), 3, 1e-9); NEAR(h["origin"][0].get<double>(), 10, 1e-9);
+        edit(s, f, {{"flip", true}}); NEAR(area(s, b, {0, 0, 1}, 10), 17 * 20, 1e-6); NEAR(vol(s), 4000 - 60, 1e-6); h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); NEAR(h["direction"][2].get<double>(), -1, 1e-9);
+        ok(s, {{"cmd", "var.set"}, {"name", "a"}, {"expr", "4"}}); NEAR(area(s, b, {1, 0, 0}, 10), 6 * 20, 1e-6); edit(s, b, {{"z", "14"}}); NEAR(area(s, b, {1, 0, 0}, 10), 10 * 20, 1e-6); NEAR(area(s, b, {0, 0, 1}, 14), 17 * 20, 1e-6);
+        ok(s, {{"cmd", "save"}, {"path", "chamfer.vrcad"}}); CHECK(json::parse(fileText("chamfer.vrcad"))["version"] == 7); { Session q; ok(q, {{"cmd", "load"}, {"path", "chamfer.vrcad"}}); NEAR(area(q, b, {0, 0, 1}, 14), 17 * 20, 1e-6); NEAR(vol(q), vol(s), 1e-6); }
+        // An angle replaces the second size. An empty text gives one size again.
+        edit(s, f, {{"flip", false}, {"angle", "30"}}); json k = s.state()["features"].back(); CHECK(!k.contains("radius2") && !k.contains("flip") && !k.contains("sides")); NEAR(area(s, b, {0, 0, 1}, 14), 16 * 20, 1e-6); NEAR(area(s, b, {1, 0, 0}, 10), (14 - 4 * std::tan(30 * deg)) * 20, 1e-6);
+        CHECK(!err(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}}).empty()); edit(s, f, {{"angle", "90"}}); fails(s, f, "The angle is too large"); edit(s, f, {{"angle", "0"}}); fails(s, f, "The angle must be");
+        edit(s, f, {{"radius2", "1"}}); CHECK(!s.state()["features"].back().contains("angle")); NEAR(vol(s), 5600 - 40, 1e-6); edit(s, f, {{"radius2", "0"}}); fails(s, f, "The distance must be"); edit(s, f, {{"radius2", "15"}}); s.wait(); CHECK(s.wait()->errors.count(f));
+        edit(s, f, {{"radius2", ""}}); NEAR(vol(s), 5600 - 160, 1e-6); ok(s, {{"cmd", "save"}, {"path", "chamfer.vrcad"}}); CHECK(json::parse(fileText("chamfer.vrcad"))["version"].get<int>() < 7); CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "nothing + 1"}}).empty());
+    }
+    {   // The four edges around the top: the same size on the top, also when the user adds the edges in a different order.
+        Session s; const int b = box(s); json e; for (Vec3 m : {Vec3{10, 0, 10}, {0, 10, 10}, {-10, 0, 10}, {0, -10, 10}}) e.push_back(edgeAt(s, b, m)); const int f = cut(s, b, e, {{"radius", "1"}, {"radius2", "3"}});
+        NEAR(area(s, b, {0, 0, 1}, 10), 18 * 18, 1e-6); for (Vec3 n : {Vec3{1, 0, 0}, {0, 1, 0}, {-1, 0, 0}, {0, -1, 0}}) NEAR(area(s, b, n, 10), 7 * 20, 1e-6);
+        ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); json l; for (Vec3 m : {Vec3{0, -10, 0}, {10, 0, 0}}) l.push_back(edgeAt(s, b, m)); ok(s, {{"cmd", "feature.show_before"}, {"feature", 0}});
+        edit(s, f, {{"edges", l}}); NEAR(area(s, b, {0, 0, -1}, 0), 19 * 19, 1e-6); NEAR(area(s, b, {0, 0, 1}, 10), 400, 1e-6);
+    }
+    {   // The end of a pin: the first size is on the flat face. A turn of the solid does not change this.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "8"}, {"height", "20"}})["feature"]; int e = 0; for (int i = 1; i <= 3; ++i) if (auto q = edgeSig(s.wait()->bodies.at(b).shape, i); q.length > 50 && std::fabs(q.mid.z - 20) < 1e-6) e = i;
+        CHECK(e); const int f = cut(s, b, {e}, {{"radius", "1"}, {"angle", "60"}}); NEAR(area(s, b, {0, 0, 1}, 20), PI * 49, 1e-6); const double v = vol(s), h = std::tan(60 * deg); NEAR(v, PI * 64 * (20 - h) + PI * h / 3 * (64 + 56 + 49), 1e-4);
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"rx", "180"}}); NEAR(vol(s), v, 1e-4); ok(s, {{"cmd", "feature.move"}, {"feature", f}, {"before", 0}}); NEAR(area(s, b, {0, 0, -1}, 0), PI * 49, 1e-6); NEAR(vol(s), v, 1e-4);
+    }
+    {   // An inner corner, where the chamfer adds material
+        Session s; const int b = box(s); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "20"}, {"z", "10"}, {"at", {-5, 0, 10}}, {"op", "add"}}); const double v = vol(s); const int e = edgeAt(s, b, {0, 0, 10}); CHECK(e);
+        const int f = cut(s, b, {e}, {{"radius", "2"}, {"radius2", "4"}}); NEAR(vol(s), v + 80, 1e-6); NEAR(area(s, b, {0, 0, 1}, 10), 8 * 20, 1e-6); json h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); NEAR(h["direction"][0].get<double>(), 1, 1e-9);
+        edit(s, f, {{"angle", "45"}}); NEAR(vol(s), v + 40, 1e-6);
+    }
+    {   // Edges that continue smoothly are one line. All of them get the same size on the top.
+        Session s; const int b = box(s); json v; for (Vec3 m : {Vec3{10, 10, 5}, {-10, 10, 5}, {-10, -10, 5}, {10, -10, 5}}) v.push_back(edgeAt(s, b, m)); ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", v}, {"radius", "4"}}); noErrors(s);
+        auto q = s.wait()->bodies.at(b).shape; json e; for (int i = 1; i <= 40; ++i) try { if (auto k = edgeSig(q, i); std::fabs(k.mid.z - 10) < 1e-6) e.push_back(i); } catch (KernelError&) { break; } CHECK(e.size() == 8);
+        cut(s, b, e, {{"radius", "1"}, {"radius2", "2"}}); NEAR(area(s, b, {0, 0, 1}, 10), 18 * 18 - (4 - PI) * 9, 1e-6);
+    }
+}
 static void largeRadius() {   // A fillet or a chamfer that is too large gives an error, not a solid that cuts itself.
     auto rims = [](Session& s, double r, double h, const char* type, const char* size) {
         int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", std::to_string(r)}, {"height", std::to_string(h)}})["feature"]; auto& x = s.wait()->bodies.at(b).shape; std::vector<int> e; for (int i = 1; i <= 3; ++i) if (edgeSig(x, i).length > 2 * PI * r - 1e-3) e.push_back(i);
@@ -2899,6 +2993,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"direct edits", directEdits},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
+        {"gears", gears},
         {"new planes", newPlanes},
         {"stop", stops},
         {"internal line", internalLine},
@@ -2914,7 +3009,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"chamfer with two sizes", twoSizeChamfer}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},

@@ -235,6 +235,7 @@ const std::vector<SizeRule>& sizeRules() {
         {{"rect", "rect_center", "box"}, {{"width", ""}, {"length", ""}}, {"height", "depth", "width"}},
         {{"slot"}, {{"length", ""}}, {"width"}},
         {{"cylinder"}, {{"radius", ""}, {"diameter", " / 2"}}, {"height", "length"}},
+        {{"chamfer"}, {{"size", ""}}, {"size"}},
         {{"sphere"}, {{"radius", ""}, {"diameter", " / 2"}}, {}},
         {{"circle", "hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {}}};
     return v;

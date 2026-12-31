@@ -48,7 +48,7 @@ int main() {
         {"make a point", "point,,"}, {"hello", "?"}, {"set width to", "?"},
         {"move solid", "move_solid,,"}, {"move solid eight", "?"}, {"fewer points two", "scan_thin,,2"}, {"delete points two", "?"}};
     for (const auto& t : c) { Command x; same(t[0], wordsToCommand(t[0], v, k, x) ? x.id + "," + x.name + "," + x.expr : "?", t[1]); }
-    const Commands t2 = {{"box", "rect"}, {"slot", "slot"}, {"cylinder", "cylinder"}, {"sphere", "sphere"}, {"circle", "circle"}, {"offset", "offset"}, {"center box", "rect_center"}};
+    const Commands t2 = {{"box", "rect"}, {"slot", "slot"}, {"cylinder", "cylinder"}, {"sphere", "sphere"}, {"chamfer", "chamfer"}, {"circle", "circle"}, {"offset", "offset"}, {"center box", "rect_center"}};
     const std::vector<std::string> v2 = {"width", "height", "radius"};
     const char* d[][2] = {{"box forty by twenty", "rect|40|20"}, {"draw a box forty by twenty millimeters", "rect|40 mm|20 mm"}, {"box two by three inches", "rect|2 in|3 in"},
         {"box width by three inches", "rect|width|3 in"}, {"box two millimeters by three inches", "rect|2 mm|3 in"}, {"box two by three inches plus one", "rect|2|3 in + 1"},
@@ -58,7 +58,7 @@ int main() {
         {"box length ten width five", "rect|10|5"}, {"slot thirty by eight", "slot|30|8"}, {"slot length thirty width eight", "slot|30|8"},
         {"cylinder radius ten height thirty", "cylinder|10|30"}, {"cylinder height thirty radius ten", "cylinder|10|30"},
         {"cylinder diameter twenty height thirty", "cylinder|20 / 2|30"}, {"cylinder diameter width plus one height two", "cylinder|(width + 1) / 2|2"},
-        {"cylinder radius", "cylinder|radius|"}, {"cylinder ten by thirty", "cylinder|10|30"}, {"circle radius ten", "circle|10 * 2|"},
+        {"cylinder radius", "cylinder|radius|"}, {"cylinder ten by thirty", "cylinder|10|30"}, {"chamfer two by three", "chamfer|2|3"}, {"chamfer two", "chamfer|2|"}, {"circle radius ten", "circle|10 * 2|"},
         {"circle diameter ten", "circle|10|"}, {"sphere diameter ten", "sphere|10 / 2|"}, {"offset three", "offset|3|"},
         {"offset three by four", "?"}, {"circle three by four", "?"}, {"box forty by", "?"}, {"box by forty", "?"}, {"box height five", "?"},
         {"box one by two by three", "?"}};
