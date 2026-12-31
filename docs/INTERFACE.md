@@ -84,6 +84,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`, and possibly `skipped`. |
 | `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
 | `group.cancel` | | Closes the group and brings back the part, the open sketch and the Redo steps from the time of `group.begin`. It is not an undo step. |
+| `mesh.get` | `feature` (of the type `mesh`) | `points`, `sizes`, `corners`, `sharp` and `smooth`. See "Meshes". This command does not change the part. |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |
@@ -231,6 +232,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `cone` | `plane`, `radius`, `radius2`, `height`, `at`, `down` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
 | `gear` | `plane`, `at`, `down`, `module`, `teeth`, `height`, and optionally `pressure`, `backlash`, `angle`, `internal`, `bore`, `rim`. See "Gears". |
+| `mesh` | `mesh` (Dictionary), and optionally `smooth` (0 to 3). `op` can also be `replace`. See "Meshes". |
 | `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet` | `body`, `edges` (Array of edge numbers), `radius` |
@@ -253,6 +255,16 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
+
+**Meshes.** The feature `mesh` makes a solid from points and flat faces that the user edits. `mesh` has these fields:
+
+- `points`: an Array of `[x, y, z]`, or an Array of numbers with 3 numbers for each point
+- `sizes`: the number of corners of each face
+- `corners`: the point numbers of all faces, one face after the other. The first point is 0. The corners of a face go counterclockwise when you look at it from the outside.
+- `sharp` (optional): pairs of point numbers. These edges stay sharp when the surface is smooth.
+
+`smooth` divides each face and makes the surface round (Catmull-Clark). Each level has 4 times more faces. The mesh must be closed. If not, the feature gets an error that tells the problem, and the core keeps the mesh. The solid can have a maximum of 20 000 triangles. It is an exact solid with flat faces, so all later features can use it.
+With `op` = `replace`, the mesh takes the place of the solid `body`. If the user stops the feature, the first solid comes back. To change a mesh, send `feature.edit` with a new `mesh`. The node `VrMesh` has the tools. See [MESH_EDITING.md](MESH_EDITING.md).
 
 **Join or new solids.** `mirror`, `polar`, `linear`, `path_pattern` and `point_pattern` join the copies to the same solid. With `op` = `new`, the copies make a new solid, and its id is the id of the feature. Copies that do not touch stay separate pieces of this one body. If all sources are cuts, there is an error. To join again, set `op` to `add`.
 

@@ -106,8 +106,9 @@ for name, start, end, other in (("WHEEL_SKETCH", "## Tools in a sketch", "## Too
             problems.append(f"docs/TOOLS.md: the words for \"{labels[tool]}\" are {', '.join(sorted(say))}")
     problems += [f"docs/TOOLS.md: the tool \"{t}\" is not on the wheel ({start[3:]})" for t in rows]
 
-# Tools and commands of the scans and of the sculptures
-for name, file, wheel in (("scan", "app/cloud/scan_editor.gd", "WHEEL_SCAN"), ("sculpture", "app/sculpt/sculpt_editor.gd", "WHEEL")):
+# Tools and commands of the scans, the sculptures and the meshes
+for name, file, wheel in (("scan", "app/cloud/scan_editor.gd", "WHEEL_SCAN"), ("sculpture", "app/sculpt/sculpt_editor.gd", "WHEEL"),
+                          ("mesh", "app/mesh/mesh_editor.gd", "WHEEL")):
     scan = read(file)
     labels = dict(re.findall(r'^\t"(\w+)": \{"label": "([^"]+)"', scan, re.M))
     words = {v.lower(): k for k, v in labels.items()}
@@ -125,6 +126,7 @@ for name, file, wheel in (("scan", "app/cloud/scan_editor.gd", "WHEEL_SCAN"), ("
             problems.append(f"docs/TOOLS.md: the words for the {name} tool \"{labels[tool]}\" are {', '.join(sorted(say))}")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("cloud/gdext/cloud_node.cpp")), "docs/POINT_CLOUDS.md", "command")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("sculpt/gdext/clay_node.cpp")), "docs/SCULPTING.md", "command")
+need(re.findall(r'\bcmd == "([\w.]+)"', read("mesh/gdext/mesh_node.cpp")), "docs/MESH_EDITING.md", "command")
 
 # Files of the VR interface
 vr = read("app/vr/README.md")

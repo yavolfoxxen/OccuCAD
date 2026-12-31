@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The document and the command interface. See docs/INTERFACE.md.
 #pragma once
+#include "cage.h"
 #include "expr.h"
 #include "formats.h"
 #include "fit.h"
@@ -27,6 +28,8 @@ struct Feature {
     std::shared_ptr<const Sketch> sketch;
     // Only for "import":
     std::shared_ptr<Imported> solid;
+    // Only for "mesh":
+    std::shared_ptr<const Cage> cage;
 };
 // A sculpture of digital clay. The library in sculpt/ makes the data, and the core only keeps it. All copies of the document share the data.
 struct Sculpture {

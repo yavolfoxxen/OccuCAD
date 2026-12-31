@@ -650,6 +650,8 @@ func can(t: String) -> bool:
 			return not bodies.is_empty()
 		"join", "subtract", "common", "place", "fit_check":
 			return bodies.size() > 1
+		"edit_mesh":
+			return true
 		"edit_sketch":
 			return _target_sketch() != 0
 		"delete":
@@ -723,6 +725,8 @@ func suggestions() -> Array[String]:
 				out.append("place")
 		"edge":
 			out.append_array(["fillet", "chamfer"])
+	if ui._feature(selected_feature()).get("type") == "mesh":
+		out.push_front("edit_mesh")
 	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
 		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
 	elif sel.size() > 1:
