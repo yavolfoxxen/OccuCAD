@@ -632,7 +632,7 @@ func run() -> void:
 	await shot("open_ends")
 	ui.action("connect_ends")
 	frames(2)
-	check(ui.sketch.view.closed and ui.sketch.view.open_ends().is_empty() and ui.sketch.suggestions().is_empty(), "Connect ends closes the box: %s" % ui._toast)
+	check(ui.sketch.view.closed and ui.sketch.view.open_ends().is_empty() and not ui.sketch.suggestions().has("connect_ends"), "Connect ends closes the box: %s" % ui._toast)
 	push("low", ui.left)
 	check(ui.sketch.view.open_ends().size() == 2, "one undo opens the box again")
 	var box_id: int = ui.active
@@ -693,6 +693,8 @@ func run() -> void:
 	await downloads()
 	await full_task()
 	await frame_cost()
+	await support_faces()
+	await cut_at_sketch()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -2569,6 +2571,111 @@ func frame_cost() -> void:
 	ui.help.visible = false
 	ui.frame_times.update(0.0139, 1.5)
 	check(not ui.frame_times._node.visible and ui.frame_times.text == "", "the frame times are off")
+
+## A table with a T shape: the faces below its top need support (#247).
+func support_faces() -> void:
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "20", "op": "new", "at": [0, 0, 0]})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "10", "z": "5", "op": "add", "at": [0, 0, 20]})
+	await solid("T")
+	side_view()
+	var part: RefCounted = ui.part
+	var body: int = part.bodies.keys()[0]
+	ui.action("supports")
+	check(not ui.supports.on or ui.supports.text().contains("Print side"), "a print side is necessary: %s" % ui.supports.text())
+	ui.supports.on = false
+	var face := func(z: float) -> int:
+		for f in range(1, 20):
+			var t: PackedVector3Array = ui.cad.face_triangles(body, f)
+			if not t.is_empty() and Array(t).all(func(p: Vector3) -> bool: return absf(p.z - z) < 1e-4):
+				return f
+		return 0
+	var bottom: int = face.call(0.0)
+	var top: int = face.call(25.0)
+	part.sel = [{"kind": "face", "body": body, "n": bottom, "p": Vector3.ZERO}] as Array[Dictionary]
+	ui.action("print_side")
+	frames()
+	check(part.is_print_side() and part.suggestions()[0] == "supports", "the panel has the tool: %s" % [part.suggestions()])
+	ui.action("supports")
+	frames()
+	check(absf(ui.supports.area - 300.0) < 0.01 and ui.supports._node.visible and ui.supports._mesh.get_surface_count() == 1, "300 mm2 below the top: %s" % ui.supports.area)
+	ui._toast_t = 0.0
+	frames()
+	check(ui.hand_panel._key.contains("Support: 300"), "the panel shows the area: %s" % ui.hand_panel._key.left(200))
+	part.sel = [{"kind": "face", "body": body, "n": top, "p": Vector3.ZERO}] as Array[Dictionary]
+	ui.action("print_side")
+	frames()
+	check(ui.supports.area == 0.0 and ui.supports.text().contains("not necessary"), "upside down, no support: %s" % ui.supports.text())
+	cad.exec({"cmd": "undo"})
+	await solid("undo of the print side")
+	check(absf(ui.supports.area - 300.0) < 0.01, "undo brings the colors back: %s" % ui.supports.area)
+	ui.head = Transform3D(Basis.looking_at(Vector3(0, 0.5, -0.6)), Vector3(0, 0.6, 0))
+	part.sel.clear()
+	frames()
+	await shot("supports")
+	ui.head = Transform3D(Basis.looking_at(Vector3(0, -0.28, -0.65)), Vector3(0, 1.5, 0))
+	# The colors change with the part.
+	ui.exec({"cmd": "feature.edit", "feature": int(st()["features"][-1]["id"]), "x": "50"})
+	await solid("a wider top")
+	check(absf(ui.supports.area - 400.0) < 0.01, "the area changes with the part: %s" % ui.supports.area)
+	# A chamfer of 45 degrees needs no support with the usual limit.
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "cone", "radius": "5", "radius2": "15", "height": "10", "op": "new"})
+	await solid("cone")
+	body = part.bodies.keys()[0]
+	ui.exec({"cmd": "solid.set", "body": body, "print_face": face.call(0.0)})
+	frames()
+	check(ui.supports.area < 0.01, "45 degrees is not flatter than 45 degrees: %s" % ui.supports.area)
+	part.sel.clear()
+	ui.action("support_limit")
+	ui.keypad.text = "50"
+	ui.keypad.key("ok")
+	frames()
+	check(ui.supports.limit == 50.0 and absf(ui.supports.area - PI * 20.0 * 10.0 * sqrt(2.0)) < 20.0, "a limit of 50 degrees: %s" % ui.supports.area)
+	ui.supports.limit = 45.0
+	ui.action("supports")
+	frames()
+	check(not ui.supports._node.visible and ui.supports._mesh.get_surface_count() == 0, "the colors are off")
+
+## A sketch in the middle of a box (#237).
+func cut_at_sketch() -> void:
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "20", "op": "new", "at": [0, 0, -10]})
+	ui.exec({"cmd": "feature.add", "type": "cylinder", "radius": "8", "height": "30", "op": "cut", "at": [0, 0, -15]})
+	await solid("a plate with a hole")
+	open_sketch()
+	await solid("open sketch")
+	check(ui.section.in_front() and ui.sketch.suggestions().has("sketch_cut"), "the panel can cut the model: %s" % [ui.sketch.suggestions()])
+	check(not ui.section.active(), "the full solid is visible first")
+	ui.action("sketch_cut")
+	frames()
+	var s: RefCounted = ui.section
+	check(s.active() and s.hides(Vector3(15, 15, 5)) and not s.hides(Vector3(15, 15, -5)) and not s.hides(Vector3(15, 15, 0)), "the material near the user is hidden")
+	check(ui.part._other[0] != null, "the solids have the material with the cut")
+	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-15, -15], [15, 15]]})
+	frames(2)
+	await shot("cut_at_sketch")
+	# From the other side, the other half goes away.
+	var old: Transform3D = ui.head
+	ui.head.origin = ui.model.global_transform * Vector3(0, 0, -300)
+	frames()
+	check(s.hides(Vector3(15, 15, -5)) and not s.hides(Vector3(15, 15, 5)), "the side of the eye is hidden")
+	ui.head = old
+	frames()
+	ui.action("project")
+	aim3(Vector3(20, 3, -10))
+	check(ui.sketch._edge == null or not s.hides(ui.sketch._edge["p"]), "Model edges finds only visible edges")
+	ui.action("finish_sketch")
+	frames()
+	check(not s.active() and not s.in_sketch and ui.part._other[0] == null, "the view is normal after the sketch")
+	open_sketch()
+	check(not s.active(), "a new sketch shows the full solid")
+	ui.action("section")
+	check(s.active() and s.in_sketch, "the words \"section view\" also operate in a sketch")
+	ui.action("sketch_cut")
+	check(not s.active(), "off")
+	ui.action("finish_sketch")
 
 func full_task() -> void:
 	var part: RefCounted = ui.part
