@@ -95,8 +95,8 @@ public:
     void setUnit(const std::string& unit);                                // The numbers of the file stay. The size changes.
     size_t downsample(double cell, Task& t);                              // Keeps one point in each cube.
     void smooth(double radius, Task& t);
-    FitResult level(Task& t);                                             // Turns the scan. The plane of the selection becomes Z = 0.
-    FitResult front(Task& t);                                             // Turns the scan around Z. The flat surface then points to -Y, the front.
+    FitResult level(Task& t, const D3* at = nullptr);                                   // Turns the scan. The plane of the selection becomes Z = 0.
+    FitResult front(Task& t, const D3* at = nullptr);                                   // Turns the scan around Z. The flat surface then points to -Y, the front.
 
     // Filters. Each one selects the points that it finds, and gives their number.
     size_t markOutliers(int k, double n, Mode m, Task& t);
@@ -106,9 +106,10 @@ public:
 
     // Measurement
     FitResult fit(const std::string& shape, double tolerance, Task& t) const;
+    FitResult fitAt(const std::string& shape, D3 seed, double tolerance, Task& t) const;   // The shape that contains the point at the seed, and the points that touch.
     std::vector<V3> slice(D3 point, D3 normal, double thickness, size_t max_points) const;
     // Three corners for each triangle, counterclockwise from outside. The display shows the distances as colors until the points move.
-    Comparison compare(const std::vector<V3>& triangles, Task& t);
+    Comparison compare(const std::vector<V3>& triangles, Task& t, double range = 0);   // Range 0: automatic
     void compareRange(double range);                                      // The distance with the full color
     void compareOff();
     bool compared() const { return !away_.empty(); }
@@ -166,6 +167,7 @@ private:
     void removeHidden(std::vector<uint32_t>& list) const;
     void clearEditedSelection();                                          // Keeps the selection of hidden points.
     const Tree& tree(Task& t) const;
+    FitResult fitList(const std::vector<uint32_t>& ids, const std::string& shape, double tolerance, Task& t, const D3* seed, const FitResult* start) const;
     void estimateSpacing();
     void recolor();
     std::vector<uint32_t> chosen() const;                                 // Selected points, or all if none is selected.

@@ -25,6 +25,7 @@ const STEPS := {
 }
 ## These tools can use only some of the areas between the lines of a sketch.
 const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix"]
+const COPIES := ["mirror3d", "polar3d", "linear3d", "path3d"]
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
 const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces"}
 const HOW := {
@@ -80,7 +81,7 @@ var tool := "select"
 var step := 0
 var data := {}               # Values of the command that is in work.
 var picks: Array[Dictionary] = []
-var _chosen := {}             # {sketch, areas, seen}: the selected areas of the selected sketch, for the next tool. Empty: all shapes.
+var _shapes := {}             # {sketch, areas, seen}: the selected areas of the selected sketch, for the next tool. Empty: all shapes.
 var hover: Variant = null
 var length := 10.0
 var side := 0
@@ -97,7 +98,8 @@ var spoken := ""             # Size from a voice command, such as "extrude ten".
 var spoken2 := ""            # Second spoken size.
 var op := "new"              # Add, cut or new solid.
 var head := 0                # Type of hole.
-var source := 0              # Feature to copy with a mirror or a pattern. 0: the full solid.
+var sources: Array[int] = []  # Features to copy with a mirror or a pattern. Empty: the full solid.
+var _chosen := false          # The user already selected what the next pattern copies.
 var handle := PullHandle.new()   # The arrow on a finished feature.
 var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
@@ -239,7 +241,7 @@ func load_state(st: Dictionary) -> void:
 	if data.has("sketch") and (not sketches.has(int(data["sketch"])) or _later.has(int(data["sketch"]))):
 		cancel()
 	if (tool == "areas" and not (sketches.has(int(data["sketch"])) and is_same(data["seen"], sketches[int(data["sketch"])].data))) \
-			or (not _chosen.is_empty() and not (sketches.has(_chosen["sketch"]) and is_same(_chosen["seen"], sketches[_chosen["sketch"]].data))):
+			or (not _shapes.is_empty() and not (sketches.has(_shapes["sketch"]) and is_same(_shapes["seen"], sketches[_shapes["sketch"]].data))):
 		cancel()   # The sketch changed, and thus its areas too.
 	if changing() and int(st.get("show_before", 0)) != int(data["feature"]):   # Undo or a new part stopped the change.
 		cancel()
@@ -250,8 +252,9 @@ func show_mode(active: int) -> void:
 		bodies[id]["node"].visible = active != -1
 	for id: int in sketches:
 		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if active != 0 else BaseMaterial3D.TRANSPARENCY_DISABLED
-	_mat.albedo_color.a = 0.35 if active != 0 else 1.0
+	var clear: bool = active != 0 or ui.scan.colored()   # The points in the solid must be visible.
+	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
+	_mat.albedo_color.a = 0.35 if clear else 1.0
 	if active != 0:
 		_over.clear_surfaces()
 		_ghost.visible = false
@@ -284,7 +287,7 @@ func want() -> String:
 
 func action(t: String) -> void:
 	ui.section.moving = false
-	var sketch := int(data["sketch"]) if tool == "areas" and not data.has("feature") else _selected_sketch()
+	var sketch := _sketch_now()
 	if tool == "areas" and not data.has("feature") and t in AREA_TOOLS:   # The tool uses the areas that the user selected.
 		_choose(sketch, _points_of(picks))
 	if changing():
@@ -296,7 +299,7 @@ func action(t: String) -> void:
 			elif selected_feature() != 0 and can(t):
 				change_areas(selected_feature())
 			elif sketch != 0 and tool == "select" and can(t):
-				_open_areas(sketch, _chosen.get("areas", []))
+				_open_areas(sketch, _shapes.get("areas", []))
 			elif tool != "areas":
 				ui.toast("Select a sketch with two or more shapes first.", true)
 			return
@@ -316,13 +319,13 @@ func action(t: String) -> void:
 			cancel()
 			return
 		"edit_sketch":
-			var id := _selected_sketch() if _selected_sketch() != 0 else _feature_sketch()
+			var id := _target_sketch()
 			if id != 0:
 				ui.exec({"cmd": "sketch.open", "sketch": id})
 			return
 		"edit_feature":
-			if selected_feature() != 0:
-				ui._shown = selected_feature()
+			if target() != 0:
+				ui._shown = target()
 				ui._show_table("feature")
 			return
 		"smooth_edges", "all_edges":
@@ -341,9 +344,70 @@ func action(t: String) -> void:
 			else:
 				ui.toast("Select a sketch or a face of the feature first.", true)
 			return
+		"copy_feature":
+			var l := _copied()
+			if l.is_empty():
+				ui.toast("Select a face of a feature that adds or cuts material first.", true)
+				return
+			ui.message("Copy: %s" % _names(l), "Select how to copy %s." % ("the feature" if l.size() == 1 else "the features"),
+				COPIES.map(func(c: String) -> Array: return [Actions.label(c), copy.bind(c, l)]))
+			return
+	if t in COPIES and not _chosen:
+		var l := _copied()
+		if not l.is_empty() and _more_than(l):
+			var full := {"body": int(sel[-1]["body"])}
+			ui.message(Actions.label(t), "What do you want to copy? The selected %s: %s." % ["feature is" if l.size() == 1 else "features are", _names(l)],
+				[["This feature" if l.size() == 1 else "These features", copy.bind(t, l), Color("20734a")],
+				["Full solid", func() -> void:
+					ui.table.visible = false
+					sources.clear()
+					_begin(t, full)], ["Cancel", func() -> void: ui.table.visible = false]])
+			return
+	if not _chosen:
+		sources.clear()
+	_begin(t)
+
+## Starts a mirror or a pattern of these features.
+func copy(t: String, l: Array[int]) -> void:
+	ui.table.visible = false
+	sources = l.duplicate()
+	_chosen = true
+	ui.action(t)
+	_chosen = false
+
+## The features of the selected faces that a pattern can copy.
+func _copied() -> Array[int]:
+	var out: Array[int] = []
+	if tool != "select":
+		return out
+	for s: Dictionary in sel:
+		var id := _made(s) if s["kind"] == "face" else 0
+		if id != 0 and not id in out and can_copy(ui._feature(id)):
+			out.append(id)
+	return out
+
+static func can_copy(f: Dictionary) -> bool:
+	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform"]
+
+## The feature that made a face or an edge, or 0.
+func _made(s: Dictionary) -> int:
+	if not s.has("feature"):
+		s["feature"] = int(ui.cad.exec({"cmd": s["kind"] + "_info", "body": s["body"], s["kind"]: s["n"]}).get("feature", 0))
+	return s["feature"]
+
+func _names(l: Array[int]) -> String:
+	return ", ".join(l.map(func(id: int) -> String: return str(ui._feature(id).get("name", ""))))
+
+## True if the part has other features. Without them, the features are the same as the full solid.
+func _more_than(l: Array[int]) -> bool:
+	return ui.state.get("features", []).any(func(f: Dictionary) -> bool: return f.get("type") != "sketch" and not int(f["id"]) in l)
+
+## start: values that are known before the first step.
+func _begin(t: String, start := {}) -> void:
+	var sketch := _sketch_now()
 	tool = t
 	step = 0
-	data = {}
+	data = start.duplicate()
 	side = 0
 	op = "add" if t in ["pad", "revolve", "sweep", "loft", "helix"] and not bodies.is_empty() else "new"
 	picks.clear()
@@ -364,12 +428,14 @@ func action(t: String) -> void:
 			next()
 	elif first == "plane":
 		for s in _group():
+			if not sources.is_empty() and _made(s) in sources:   # A feature is not its own mirror plane.
+				continue
 			if s["kind"] == "face" and (tool != "mirror3d" or _is_flat(s["body"], s["n"])):
 				_take(s)
 				break
 	elif first == "axis":
 		for s in _group():
-			if _has_axis(s):
+			if _has_axis(s) and (sources.is_empty() or not _made(s) in sources):
 				_take(s)
 				break
 	sel.clear()
@@ -392,11 +458,15 @@ func can(t: String) -> bool:
 		"join", "subtract", "common":
 			return bodies.size() > 1
 		"edit_sketch":
-			return _selected_sketch() != 0 or _feature_sketch() != 0
+			return _target_sketch() != 0
 		"delete":
 			return _selected_sketch() != 0 or selected_feature() != 0
-		"edit_feature", "hide_feature":
+		"edit_feature":
+			return target() != 0
+		"hide_feature":
 			return selected_feature() != 0
+		"copy_feature":
+			return not _copied().is_empty()
 		"edit_edges", "edit_faces":
 			return selected_feature() != 0 and EDITS.get(ui._feature(selected_feature()).get("type")) == t
 		"smooth_edges":
@@ -415,7 +485,15 @@ func suggestions() -> Array[String]:
 		out.append_array(["pad", "pocket", "revolve", "groove"])
 	if want() in ["pull", "line"] and can("areas"):
 		out.append("areas")
-	if tool != "select" or sel.is_empty():
+	if tool != "select":
+		return out
+	if sel.is_empty():   # The first steps, and the last feature.
+		if last_feature() == 0:
+			return out + (["new_sketch", "box", "cylinder", "open_part", "import"] as Array[String])
+		out.append_array(["new_sketch", "files"])
+		for t: String in ["edit_feature", "edit_sketch"]:
+			if can(t):
+				out.append(t)
 		return out
 	match sel[-1]["kind"]:
 		"sketch":
@@ -426,12 +504,15 @@ func suggestions() -> Array[String]:
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
-		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sketch", "areas", "hide_feature", "delete"])
+		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete"])
+	elif sel.size() > 1:
+		out.append("copy_feature")
 	if not measured().is_empty():
 		out.append("make_variable")
 	out = out.filter(func(t: String) -> bool: return can(t))
-	if out.size() > 7:   # The panel has 7 places. The wheel also has this tool.
-		out.erase("shell")
+	for t: String in ["shell", "hole", "make_variable"]:   # The panel has 7 places. The wheel or the voice also has these tools.
+		if out.size() > 7:
+			out.erase(t)
 	return out
 
 ## The feature that made the selected face or edge, or 0.
@@ -441,9 +522,34 @@ func selected_feature() -> int:
 	facts()   # This also reads the feature.
 	return int(sel[0].get("feature", 0))
 
-func _feature_sketch() -> int:
-	var id := selected_feature()
-	return int(ui._feature(id).get("sketch", 0)) if id != 0 else 0
+## No tool operates, and nothing is selected.
+func is_free() -> bool:
+	return tool == "select" and sel.is_empty()
+
+## The last feature that the model shows, or 0.
+func last_feature() -> int:
+	var out := 0
+	for f: Dictionary in ui.state.get("features", []):
+		if not f.get("suppressed", false):
+			out = int(f["id"])
+		if int(f["id"]) == int(ui.state.get("marker", 0)):
+			break
+	return out
+
+## The feature for "Edit sizes": the feature of the selection. Without a selection, the last feature.
+func target() -> int:
+	var id := last_feature() if is_free() else selected_feature()
+	return id if ui._feature(id).get("type", "sketch") != "sketch" else 0
+
+func _target_sketch() -> int:
+	if _selected_sketch() != 0:
+		return _selected_sketch()
+	var id := last_feature() if is_free() else selected_feature()
+	return _sketch_of(id) if id != 0 else 0
+
+## The sketch for the next tool: the selected one, or the one with the selected shapes.
+func _sketch_now() -> int:
+	return int(data["sketch"]) if tool == "areas" and not data.has("feature") else _selected_sketch()
 
 func _selected_sketch() -> int:
 	return sel[0]["id"] if not sel.is_empty() and sel[0]["kind"] == "sketch" else 0
@@ -498,7 +604,7 @@ func _points_of(list: Array) -> Array:
 
 ## Keeps the selected areas for the next tool. An empty list means all shapes.
 func _choose(id: int, areas: Array) -> void:
-	_chosen = {} if areas.is_empty() else {"sketch": id, "areas": areas, "seen": sketches[id].data}
+	_shapes = {} if areas.is_empty() else {"sketch": id, "areas": areas, "seen": sketches[id].data}
 
 ## Starts the selection of areas. feature: the finished feature that gets them. then: the tool that continues after it.
 func _open_areas(id: int, areas: Array, feature: int = 0, then: String = "") -> void:
@@ -622,8 +728,8 @@ func select_sketch(id: int) -> void:
 
 func cancel() -> void:
 	var stop: bool = changing() and int(ui.state.get("show_before", 0)) != 0
-	source = 0
-	_chosen = {}
+	_shapes = {}
+	sources.clear()
 	spoken = ""
 	spoken2 = ""
 	tool = "select"
@@ -647,7 +753,7 @@ func back() -> bool:
 		cancel()
 		return true
 	if not sel.is_empty() or handle.valid:
-		_chosen = {}
+		_shapes = {}
 		sel.clear()
 		handle.clear()
 		return true
@@ -726,8 +832,8 @@ func _take(h: Dictionary) -> void:
 				return
 			data["sketch"] = h["id"]
 		"sketch", "sketch2", "path":
-			var some: Array = _chosen["areas"] if want() == "sketch" and tool in AREA_TOOLS and _chosen.get("sketch", 0) == h["id"] else []
-			_chosen = {}
+			var some: Array = _shapes["areas"] if want() == "sketch" and tool in AREA_TOOLS and _shapes.get("sketch", 0) == h["id"] else []
+			_shapes = {}
 			if not some.is_empty():
 				data["areas"] = some
 			elif want() == "sketch" and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not _areas(h["id"]).is_empty():
@@ -871,7 +977,7 @@ func _finish() -> void:
 	var t := tool
 	var d := data
 	var one := side
-	var from := source
+	var from := sources.duplicate()
 	var back_side := length < 0.0
 	var op_ := op
 	var on := int(d.get("on", 0))
@@ -932,7 +1038,10 @@ func _finish() -> void:
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
 		"mirror3d", "polar3d", "linear3d", "path3d":   # Without "step", the copies divide the full path.
 			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear", "path3d": "path_pattern"}[t]
-			d["source"] = from
+			if from.size() > 1:
+				d["sources"] = from
+			else:
+				d["source"] = from[0] if from.size() == 1 else 0
 		"move_solid":
 			d["type"] = "transform"
 			var by: Vector3 = d["to"] - d["from"]
@@ -977,7 +1086,8 @@ func prompt() -> String:
 		if sel.is_empty() and handle.valid:
 			return "Pull the arrow to change the size, or push the thumbstick in to type it."
 		if sel.is_empty():
-			return "Select a sketch, a face or an edge. Hold B for the tools."
+			var id := last_feature()
+			return "Start with a sketch or a solid, or open a part. Hold B for more tools." if id == 0 else "Select an item, or hold B for the tools. The last feature is %s." % ui._feature(id).get("name", "")
 		return "%d selected. The hand panel shows the commands that fit." % sel.size()
 	var h: String = HOW.get(want(), "Type the value.")
 	if want() == "face?":
@@ -1078,7 +1188,7 @@ func _select_handle() -> void:
 
 func _click() -> void:
 	if tool == "select":
-		_chosen = {}
+		_shapes = {}
 		if hover == null:
 			sel.clear()
 			handle.clear()
@@ -1782,9 +1892,9 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			for g: int in v.lines:
 				if not v.guides.has(g):
 					r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_ACCENT)
-	if w_ == "area?" or not _chosen.is_empty() or (w_ == "line" and data.has("areas")):
-		var id := int(_chosen["sketch"]) if not _chosen.is_empty() else act
-		var on: Array = picks.map(func(p: Dictionary) -> int: return p["n"]) if w_ == "area?" else (_chosen["areas"] if not _chosen.is_empty() else data["areas"]).map(func(a: Array) -> int: return _area_at(id, U.v2(a)))
+	if w_ == "area?" or not _shapes.is_empty() or (w_ == "line" and data.has("areas")):
+		var id := int(_shapes["sketch"]) if not _shapes.is_empty() else act
+		var on: Array = picks.map(func(p: Dictionary) -> int: return p["n"]) if w_ == "area?" else (_shapes["areas"] if not _shapes.is_empty() else data["areas"]).map(func(a: Array) -> int: return _area_at(id, U.v2(a)))
 		for i in _areas(id).size():
 			var near: bool = w_ == "area?" and hover != null and hover.get("n", -1) == i
 			if near or on.has(i):
@@ -1945,8 +2055,8 @@ func _highlight() -> void:
 		list.append([data["body"], 0, Color(U.C_ACCENT, 0.4)])
 	if hover != null and hover["kind"] in ["face", "body"]:
 		list.append([hover["body"], hover.get("n", 0), Color(1, 1, 1, 0.3)])
-	if marked != 0:
-		for f: Array in _faces_of(marked):
+	for id: int in ([marked] if marked != 0 else []) + (sources if tool in COPIES else []):
+		for f: Array in _faces_of(id):
 			list.append([f[0], f[1], Color(U.C_SNAP, 0.35)])
 	var key := str(list)
 	if key == _face_key:

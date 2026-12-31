@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, a text in `at`, or a `shifted` constraint. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror or a pattern with `sources`, a mirror with `plane_sig`, a text in `at`, a feature with `areas`, or a `shifted` constraint. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -36,6 +36,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `face_sigs` | The open faces of a shell, or the faces of a draft or a thread |
 | `neutral_sig` | The face that does not change in a draft |
 | `plane_sig`, `plane_body` | The flat face of a mirror, and its body |
+| `sources` | The ids of the features that a mirror or a pattern copies, if there is more than one. With one feature, the file has `source` |
 | `axis_sig`, `axis_body`, `axis_is_face` | The edge or the round face (`axis_is_face` is `true`) of a pattern, and its body |
 | `face_sig`, `face_body` | The face of a sketch, and its body |
 | `auto_body` | `true`: the core selects the solid (`body`). See [INTERFACE.md](INTERFACE.md#feature-commands). A file from version 0.3.0 or before does not have it. Then the core uses the last solid. |
