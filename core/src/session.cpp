@@ -456,7 +456,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     if (fresh) s.bodies[body] = t;
     else {
         TopoDS_Shape old = s.bodies.at(body); combine(t, op, body);
-        double v = volume(old); if (op == '-' && v - volume(s.bodies.at(body)) < 1e-5 * v && !overlaps(old, t)) bad("The cut removes no material. Change the direction or the solid");
+        if (op == '-' && !removes(old, s.bodies.at(body)) && !overlaps(old, t)) bad("The cut removes no material. Change the direction or the solid");
     }
     s.tools[f.id] = {{t}, op, body};
 }

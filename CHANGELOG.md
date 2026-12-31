@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- A change of an early feature is quicker. A box with 20 cylinders needs 150 ms, not 210 ms on a PC. The core measures only the changed faces after a cut, and it uses threads only for large solids.
 - A parallel copy, a mirror copy or a polar copy of many curves is much quicker. In one very large sketch, the time went from 158 seconds to 5 seconds on a PC.
 - A change to one solid does not calculate independent booleans and body operations again.
 - Correction: text files of scans with an intensity get the correct colors. The app reads the names of the columns in the header line.

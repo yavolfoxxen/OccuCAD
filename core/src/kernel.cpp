@@ -85,6 +85,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_HSequenceOfShape.hxx>
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <TopTools_IndexedMapOfOrientedShape.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListOfShape.hxx>
 #include <TopoDS.hxx>
@@ -718,6 +719,13 @@ bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     if (!boxesMeet(a, b)) return false;
     return guard("Search for the solid", [&] { BRepExtrema_DistShapeShape d(a, b); return d.IsDone() && d.Value() < 1e-4; });
 }
+// For a small solid with simple faces, the start of the threads needs more time than the threads save.
+static bool manyFaces(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    int n = 0;
+    for (auto* s : {&a, &b}) for (TopExp_Explorer f(*s, TopAbs_FACE); f.More(); f.Next())
+        if (++n > 60 || BRepAdaptor_Surface(TopoDS::Face(f.Current()), false).GetType() > GeomAbs_Torus) return true;   // The types after the torus are splines and other free surfaces.
+    return false;
+}
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
         TopTools_ListOfShape args, tools; args.Append(a);
@@ -725,7 +733,7 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         BRepAlgoAPI_BooleanOperation* o;
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
         o = op == '+' ? (BRepAlgoAPI_BooleanOperation*)&f : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&c : &m;
-        o->SetArguments(args); o->SetTools(tools); o->SetRunParallel(true); o->SetNonDestructive(true); o->SetFuzzyValue(1e-5);
+        o->SetArguments(args); o->SetTools(tools); o->SetRunParallel(manyFaces(a, b)); o->SetNonDestructive(true); o->SetFuzzyValue(1e-5);
         o->Build();
         if (o->HasErrors()) fail("Boolean did not work");
         ShapeUpgrade_UnifySameDomain u(o->Shape(), true, true, false); u.Build();
@@ -883,6 +891,15 @@ void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi) {
 }
 double diagonal(const TopoDS_Shape& s) { Vec3 a, b; bounds(s, a, b); return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z); }
 double volume(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); }
+bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after) {
+    Vec3 lo, hi; bounds(before, lo, hi); const double box = (hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z);
+    const gp_Pnt at((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // Each face gives the volume between it and this point. Equal faces give no difference.
+    TopTools_IndexedMapOfOrientedShape a, b;
+    for (TopExp_Explorer f(before, TopAbs_FACE); f.More(); f.Next()) a.Add(f.Current());
+    for (TopExp_Explorer f(after, TopAbs_FACE); f.More(); f.Next()) b.Add(f.Current());
+    auto sum = [&](const auto& m, const auto& other) { double v = 0; for (int i = 1; i <= m.Extent(); ++i) if (!other.Contains(m(i))) { GProp_GProps g(at); BRepGProp::VolumeProperties(m(i), g); v += g.Mass(); } return v; };
+    return sum(a, b) - sum(b, a) > 1e-5 * box;
+}
 double exactVolume(const TopoDS_Shape& s) {
     const double v = volume(s); double sum = 0; bool any = false; Vec3 lo, hi; bounds(s, lo, hi);
     const gp_Pnt at((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // Each face gives the volume between it and this point.
