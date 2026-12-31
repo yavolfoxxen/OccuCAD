@@ -665,14 +665,18 @@ func pointed(main: Variant) -> Variant:
 ## When the solid changes, the selection becomes empty, but the arrow stays.
 func _select_handle() -> void:
 	var id := handle.feature
+	var face: Array = handle.face
 	if tool != "select":
 		id = 0
+		face = []
 	elif ui.table.visible and ui._table_kind == "feature":
 		id = ui._shown
+		face = []
 	elif not sel.is_empty():
 		facts()   # This also reads the feature.
 		id = int(sel[0].get("feature", 0)) if sel.size() == 1 else 0
-	handle.show_feature(id)
+		face = [sel[0]["body"], sel[0]["n"]] if id != 0 and sel[0]["kind"] == "face" else []
+	handle.show_feature(id, face)
 
 func _click() -> void:
 	if tool == "select":
