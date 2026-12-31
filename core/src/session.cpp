@@ -461,7 +461,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                     if (change) { SolveResult q = t.solve(vars); if (q.ok) { solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
                 } catch (const KernelError&) { stepErr = "A projected edge is lost"; }
             }
-            key += sketchKey(*solved[f.id]);
+            { auto& k = keys_[f.id]; if (k.first != solved[f.id]) k = {solved[f.id], sketchKey(*solved[f.id])}; key += k.second; }   // The pointer of a sketch is its version.
             if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
         }
         if (same && n < steps_.size() && steps_[n].key == key) { cur = steps_[n]; ++r.cached; }
@@ -488,6 +488,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     }
     // The steps after the marker stay correct if no step before them changed.
     if (n < steps_.size() && !(same && visible < d.features.size()) && (!newest || newest->load() == mine)) steps_.resize(n);
+    if (!newest || newest->load() == mine) std::erase_if(keys_, [&](auto& k) { return !solved.count(k.first); });   // Deleted sketches.
     r.planes = planes;
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> keep;
     r.shown = r.steps.size();
@@ -1005,7 +1006,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     } else if (op == "unconstrain") { if (!s.removeConstraint(num(c, "constraint"))) bad("The constraint does not exist"); }
     else if (op == "drag") {
         Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
-        SolveResult q = s.solve(v, &r, pt(c.at("to"))); if (!q.ok) bad(q.error);
+        const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{};
+        SolveResult q = s.solve(v, &r, pt(c.at("to")), flag(c, "live") ? &last : nullptr); if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); solve_[f->id] = {f->sketch, q}; return out;
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.solve(v); if (!r.ok) bad(r.error);
