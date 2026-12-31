@@ -31,7 +31,7 @@ const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"length": "Length", "length2": "Second length", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
@@ -40,15 +40,15 @@ const SIZES := {"length": "Length", "length2": "Second length", "gap": "Distance
 ## The name is different for these features.
 const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
+const OPTIONS := {"smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -577,8 +577,8 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "reference"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "areas"]:
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "areas"]:
 					_last["part"] = id
 				part.action(id)
 			else:
@@ -1021,7 +1021,15 @@ func _show_table(kind: String, place: bool = true) -> void:
 						rows.append([{"text": "Nut", "w": 0.5}, {"id": "nut", "text": NUTS[f.get("nut", "")], "w": 0.5}])
 					rows.append([{"text": "Head", "w": 0.5}, {"id": "head", "text": PartEditor.HEADS[PartEditor.SCREW_HEADS.find(f.get("head", "none"))], "w": 0.5}])
 				rows.append_array(more_rows)
+			var parts := PartEditor.sections(f)
+			if not parts.is_empty():   # The buttons of the copies use the place at the bottom.
+				rows.append([{"text": "Sections, in sequence", "w": 0.5}, {"id": "elements", "text": Actions.label("edit_sections"), "w": 0.5, "align": 1, "bg": Color("20734a")}])
+			for i in parts.size():
+				rows.append([{"text": "Section %d: %s" % [i + 1, _feature(parts[i]).get("name", "")], "w": 0.5}, {"id": "section_up:%d" % i, "text": "Up", "w": 0.2, "align": 1, "off": i == 0},
+					{"id": "section_off:%d" % i, "text": "Remove", "w": 0.3, "align": 1, "off": parts.size() < (4 if f.get("closed", false) else 3)}])
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
+				if o == "closed" and parts.size() < 3:
+					continue
 				if o == "flip" and not f.has("radius2") and not f.has("angle"):
 					continue
 				if o == "countersink" and str(f.get("screw", "")) != "":
@@ -1063,7 +1071,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				if int(f.get("follows", 0)) != 0:
 					rows.append([{"text": "It follows %s" % _feature(int(f["follows"])).get("name", ""), "w": 0.5}, {"id": "release", "text": "Make independent", "w": 0.5}])
 				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
-			if PartEditor.EDITS.has(f.get("type")):
+			if PartEditor.EDITS.has(f.get("type")) and parts.is_empty():
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
 			if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
 				foot.append({"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
@@ -1803,7 +1811,7 @@ static func _feature_sizes(f: Dictionary) -> Array:
 static func _more_sizes(f: Dictionary) -> Array:
 	match f.get("type"):
 		"pad", "pocket":
-			return (["length2"] if not f.get("symmetric", false) and not f.get("through2", false) else []) + (["gap"] if f.get("to_face", false) else []) + (["gap2"] if f.get("to_face2", false) else [])
+			return (["length2"] if not f.get("symmetric", false) and not f.get("through2", false) else []) + ["taper"] + (["gap"] if f.get("to_face", false) else []) + (["gap2"] if f.get("to_face2", false) else [])
 		"revolve", "groove":
 			return ["angle2"]
 		"place":
@@ -1846,7 +1854,7 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["angle", "angle2", "nut_angle", "pressure", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pressure", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor"] else "mm"
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
@@ -2078,6 +2086,12 @@ func _on_table(id: String) -> void:
 		"chamfer_type":   # The shape stays the same until the user changes the new value.
 			var bevel := _feature(_shown)
 			exec([{"cmd": "feature.edit", "feature": _shown, "radius2": str(bevel.get("radius", "2"))}, {"cmd": "feature.edit", "feature": _shown, "angle": "45"}, {"cmd": "feature.edit", "feature": _shown, "angle": ""}][_chamfer_type(bevel)])
+		"section_up", "section_off":
+			var parts := PartEditor.sections(_feature(_shown))
+			var part_: int = parts.pop_at(int(a))
+			if k == "section_up":
+				parts.insert(int(a) - 1, part_)
+			exec({"cmd": "feature.edit", "feature": _shown, "sketches": parts})
 		"wall_side":
 			var sides := ["both", "one", "other"]
 			exec({"cmd": "feature.edit", "feature": _shown, "thin_side": sides[(sides.find(_feature(_shown).get("thin_side", "both")) + 1) % 3]})
@@ -2270,7 +2284,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			_toast_t = 0.0
 			var uses := true
 			if active == 0:
-				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split"]
+				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper"]
 				part.spoken = expr if uses else ""
 				part.spoken2 = expr2 if uses else ""
 				action(id)

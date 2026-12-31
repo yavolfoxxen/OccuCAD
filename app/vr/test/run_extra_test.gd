@@ -712,6 +712,7 @@ func t_marker() -> void:
 	press_item(ui.table, "mark_down")
 	check(last("history.marker").get("feature") == 0 and ui.table.rows.size() == 4 and ui.table.rows[3][0]["text"] == "New features go here", "the last position is the end")
 	press_item(ui.table, "sizes:%d" % ids[1])
+	ui.table.scroll(1)   # The row is below the first seven rows.
 	press_item(ui.table, "mark_here")
 	check(last("history.marker").get("feature") == ids[1], "hide the features after this feature")
 	ui.table.visible = false
