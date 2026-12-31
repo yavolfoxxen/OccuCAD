@@ -15,6 +15,7 @@ export/android/java_sdk_path = "$JAVA"
 export/android/android_sdk_path = "$R/tools/sdk"
 S
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEY" GODOT_ANDROID_KEYSTORE_RELEASE_USER=occucad GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PASS"
+[ -x "$REPO/app/voice/get_model.sh" ] || [ -f "$REPO/app/voice/get_model.sh" ] && bash "$REPO/app/voice/get_model.sh"
 cd "$REPO/app"
 "$G" --headless --import >/dev/null 2>&1 || true
 mkdir -p "$(dirname "$OUT")"

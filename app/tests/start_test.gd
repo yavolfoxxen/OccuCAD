@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+## Starts the full app and examines the modules. Run: godot --headless --path app -s res://tests/start_test.gd
+extends SceneTree
+
+
+func _initialize() -> void:
+	change_scene_to_file("res://main.tscn")
+	await create_timer(6.0).timeout
+	var voice := root.get_node_or_null("Main/Voice")
+	var ok: bool = root.has_node("Main/Cad") and voice != null and voice.is_available()
+	print("start_test: ", "OK" if ok else "failure")
+	quit(0 if ok else 1)
