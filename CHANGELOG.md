@@ -23,6 +23,7 @@ The newest version is first. No version has had a test in a headset.
 - "Show the frame times" in the help panel shows how smooth the picture is: frames per second, late frames, and the time of the interface and the graphics. Use it to tell us what is slow in the headset (#225).
 - The picture needs less work. A sketch with 60 dimensions needs 8 draw calls, not 128. A part with 40 solids needs 51, not 90. The hand panel needs less than half of the time.
 - The picture does not stop at the first use of the section view or the magnifier, and it stops less when you change the size of a large sketch.
+- Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
 - New app icon: an octopus in a gear, with 4 soft arms and 4 mechanical arms.
 - Voice: spoken inches can have more forms, for example "an inch and a half", "five sixty fourths" and "two feet three and a half inches". In "box two by three inches", the unit is now for the two sizes. Before, the first size had no unit.
 - Voice: a sound after the name of a tool without a size, such as "move solid", cannot become a number. A short word that is not clear starts the wrong tool less frequently.
