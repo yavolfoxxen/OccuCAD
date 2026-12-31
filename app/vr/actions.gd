@@ -74,6 +74,8 @@ const LIST := {
 	"undo": {"label": "Undo", "icon": [["a", 4,4.4,2.6, -150,90], ["l", 1.2,1.2, 1.7,3.3, 3.9,2.9]]},
 	"redo": {"label": "Redo", "icon": [["a", 4,4.4,2.6, 90,330], ["l", 6.8,1.2, 6.3,3.3, 4.1,2.9]]},
 	"select": {"label": "Select", "icon": [["l", 2,1, 2,6.4, 3.5,5.2, 4.6,7.4, 5.5,6.9, 4.5,4.8, 6.3,4.6, 2,1]]},
+	"again": {"label": "Repeat last tool", "icon": [["a", 4,4,2.8, -60,210], ["l", 5.4,3.6, 5.4,1.6, 7.4,1.6]]},
+	"make_variable": {"label": "Make variable", "icon": [["l", 0.8,2, 3.4,6.5], ["l", 3.4,2, 0.8,6.5], ["l", 6,2.4, 6,6], ["l", 4.2,4.2, 7.8,4.2]]},
 	"files": {"label": "Files", "icon": [["l", 1,2, 3,2, 3.8,3, 7,3, 7,6.8, 1,6.8, 1,2]]},
 	"help": {"label": "Help", "icon": [["c", 4,4,3.3], ["a", 4,3.2,1.2, 180,400], ["l", 4.6,4.2, 4,5], ["d", 4,6]]},
 }
@@ -119,7 +121,8 @@ const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square
 	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "unlock view": "unlock_view", "snap": "auto_snap",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",
 	"sweep along path": "sweep", "make a sphere": "sphere", "make a box": "box", "make a cylinder": "cylinder", "delete selection": "delete",
-	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select"}
+	"loft between sketches": "loft", "draw a curve": "spline", "draw a spline": "spline", "torus": "torus", "make a cone": "cone", "make a ring": "torus", "offset sketch": "far_sketch", "make a hole": "hole", "drill a hole": "hole", "pointer": "select",
+	"again": "again", "do it again": "again", "repeat last command": "again", "save measurement": "make_variable"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:
