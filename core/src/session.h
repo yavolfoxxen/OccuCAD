@@ -37,6 +37,7 @@ struct Result {
     std::map<int, json> now;               // feature id to the newest data of its faces and edges
     // Sketches that moved because a projected edge moved: the old sketch and the new sketch.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
+    std::vector<std::pair<int, std::map<int, TopoDS_Shape>>> steps;   // The bodies after each feature
     double ms = 0;
     uint64_t serial = 0;
     int cached = 0;                        // number of features that the evaluator did not calculate again

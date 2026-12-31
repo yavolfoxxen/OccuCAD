@@ -6,6 +6,9 @@
 #include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
 #include <BRep_Tool.hxx>
+#include <Geom2d_Curve.hxx>
+#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <TopTools_ListOfShape.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
@@ -14,6 +17,7 @@
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 #include <cmath>
+#include <map>
 namespace vrcad {
 namespace {
 constexpr double kNear = 1e-4;
@@ -23,7 +27,7 @@ Vec3 sub(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 double len(Vec3 a) { return std::sqrt(dot(a, a)); }
 Vec3 v3(const gp_XYZ& p) { return {p.X(), p.Y(), p.Z()}; }
 struct Body {
-    TopTools_IndexedMapOfShape faces, edges; Vec3 lo, size; bool face;
+    TopTools_IndexedMapOfShape faces, edges; Vec3 lo, size; bool face; mutable std::map<int, EdgeSig> known;
     Body(const TopoDS_Shape& s, bool f) : face(f) {
         TopExp::MapShapes(s, TopAbs_FACE, faces); TopExp::MapShapes(s, TopAbs_EDGE, edges);
         Bnd_Box b; BRepBndLib::Add(s, b, false); b.SetGap(0); if (b.IsVoid()) return;
@@ -31,7 +35,8 @@ struct Body {
     }
     int count() const { return face ? faces.Extent() : edges.Extent(); }
     bool skip(int i) const { return !face && BRep_Tool::Degenerated(TopoDS::Edge(edges(i))); }
-    EdgeSig at(int i) const {
+    const EdgeSig& at(int i) const { auto& k = known[i]; if (!k.index) k = read(i); return k; }   // Reads each item one time.
+    EdgeSig read(int i) const {
         EdgeSig r; r.index = i; r.count = count(); r.other = face ? edges.Extent() : faces.Extent();
         if (face) {
             TopoDS_Face f = TopoDS::Face(faces(i)); BRepAdaptor_Surface a(f); GProp_GProps g; BRepGProp::SurfaceProperties(f, g);
@@ -74,40 +79,65 @@ bool samePlace(const EdgeSig& a, const EdgeSig& b) {
     return len(d) < kNear;
 }
 bool identical(const EdgeSig& a, const EdgeSig& b) { return sameGeometry(a, b) && len(sub(a.mid, b.mid)) < kNear && std::fabs(a.length - b.length) < 1e-3 * (1 + a.length); }
-int find(const TopoDS_Shape& s, const EdgeSig& e, bool face) {
-    try {
-        Body b(s, face); int n = b.count(); bool same = e.count == n && (!e.other || e.other == (face ? b.edges : b.faces).Extent()) && e.index >= 1 && e.index <= n;
-        auto far = [&](const EdgeSig& k) { return len(sub(k.mid, e.mid)); };
-        if (e.kind == Old) {   // From a file that has only the number, the middle and the length
-            if (same) return e.index;
-            int best = 0; double bd = 1e300;
-            for (int i = 1; i <= n; ++i) if (!b.skip(i)) { EdgeSig k = b.at(i); double d = far(k) + 0.5 * std::fabs(k.length - e.length); if (d < bd) { bd = d; best = i; } }
-            return best;
-        }
-        // If the numbers of faces and edges did not change, a size changed. The item then keeps its number.
-        bool byNumber = false;
-        if (same && !b.skip(e.index)) { EdgeSig k = b.at(e.index); if (identical(k, e)) return e.index; byNumber = alike(k, e, 0.5); if (byNumber && samePlace(k, e)) return e.index; }
-        int geo = 0, place = 0; double gd = 1e300, pd = 1e300;
-        for (int i = 1; i <= n; ++i) {
-            if (b.skip(i)) continue;
-            EdgeSig k = b.at(i); if (identical(k, e)) return i;
-            double d = far(k); if (sameGeometry(e, k) && d < gd) { gd = d; geo = i; }
-            double p = len(sub(k.rel, e.rel)); if (samePlace(e, k) && p < pd) { pd = p; place = i; }
-        }
-        return byNumber ? e.index : geo ? geo : place;
-    } catch (const Standard_Failure&) { return 0; }
+int find(const Body& b, const EdgeSig& e) {
+    const bool face = b.face; int n = b.count(); bool same = e.count == n && (!e.other || e.other == (face ? b.edges : b.faces).Extent()) && e.index >= 1 && e.index <= n;
+    auto far = [&](const EdgeSig& k) { return len(sub(k.mid, e.mid)); };
+    if (e.kind == Old) {   // From a file that has only the number, the middle and the length
+        if (same) return e.index;
+        int best = 0; double bd = 1e300;
+        for (int i = 1; i <= n; ++i) if (!b.skip(i)) { EdgeSig k = b.at(i); double d = far(k) + 0.5 * std::fabs(k.length - e.length); if (d < bd) { bd = d; best = i; } }
+        return best;
+    }
+    // If the numbers of faces and edges did not change, a size changed. The item then keeps its number.
+    bool byNumber = false;
+    if (same && !b.skip(e.index)) { EdgeSig k = b.at(e.index); if (identical(k, e)) return e.index; byNumber = alike(k, e, 0.5); if (byNumber && samePlace(k, e)) return e.index; }
+    int geo = 0, place = 0; double gd = 1e300, pd = 1e300;
+    for (int i = 1; i <= n; ++i) {
+        if (b.skip(i)) continue;
+        EdgeSig k = b.at(i); if (identical(k, e)) return i;
+        double d = far(k); if (sameGeometry(e, k) && d < gd) { gd = d; geo = i; }
+        double p = len(sub(k.rel, e.rel)); if (samePlace(e, k) && p < pd) { pd = p; place = i; }
+    }
+    return byNumber ? e.index : geo ? geo : place;
 }
-std::vector<EdgeSig> make(const TopoDS_Shape& s, const std::vector<int>& items, bool face) {
+}
+EdgeSig edgeSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, false)[0]; }
+EdgeSig faceSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, true)[0]; }
+bool findItems(const TopoDS_Shape& s, std::vector<EdgeSig>& e, bool face) {
+    try {
+        Body b(s, face); std::vector<EdgeSig> r;
+        for (auto& k : e) { int i = find(b, k); if (!i) return false; r.push_back(b.at(i)); }
+        e = r; return true;
+    } catch (const Standard_Failure&) { return false; }
+}
+int findEdge(const TopoDS_Shape& s, const EdgeSig& e) { std::vector<EdgeSig> v{e}; return findItems(s, v, false) ? v[0].index : 0; }
+int findFace(const TopoDS_Shape& s, const EdgeSig& e) { std::vector<EdgeSig> v{e}; return findItems(s, v, true) ? v[0].index : 0; }
+std::vector<EdgeSig> itemSigs(const TopoDS_Shape& s, const std::vector<int>& items, bool face) {
     try {
         Body b(s, face); std::vector<EdgeSig> r;
         for (int i : items) { if (i < 1 || i > b.count() || b.skip(i)) throw KernelError{face ? "The face does not exist" : "The edge does not exist"}; r.push_back(b.at(i)); }
         return r;
     } catch (const Standard_Failure&) { throw KernelError{"The app cannot use this item"}; }
 }
+bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i) {
+    try {
+        Body a(old, i.face), b(s, i.face); int n = i.face ? i.face : i.edge; if (n < 1 || n > b.count()) throw KernelError{"The item does not exist"};
+        if ((i.face ? a.faces : a.edges).Contains((i.face ? b.faces : b.edges)(n))) return true;
+        EdgeSig e = b.at(n); for (int k = 1; k <= a.count(); ++k) if (!a.skip(k) && sameGeometry(a.at(k), e)) return true;
+    } catch (const Standard_Failure&) {}
+    return false;
 }
-EdgeSig edgeSig(const TopoDS_Shape& s, int i) { return make(s, {i}, false)[0]; }
-EdgeSig faceSig(const TopoDS_Shape& s, int i) { return make(s, {i}, true)[0]; }
-std::vector<EdgeSig> edgeSigs(const TopoDS_Shape& s, const std::vector<int>& edges) { return make(s, edges, false); }
-int findEdge(const TopoDS_Shape& s, const EdgeSig& e) { return find(s, e, false); }
-int findFace(const TopoDS_Shape& s, const EdgeSig& e) { return find(s, e, true); }
+Vec3 edgeOut(const TopoDS_Shape& s, int edge) {
+    try {
+        Body b(s, false); if (edge < 1 || edge > b.count()) throw KernelError{"The edge does not exist"};
+        TopTools_IndexedDataMapOfShapeListOfShape m; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, m); TopoDS_Edge e = TopoDS::Edge(b.edges(edge)); gp_Vec sum;
+        for (auto& x : m.FindFromKey(e)) {   // The mean of the normals of the two faces
+            TopoDS_Face f = TopoDS::Face(x); double t0, t1; Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(e, f, t0, t1); if (c.IsNull()) continue;
+            gp_Pnt2d uv = c->Value((t0 + t1) / 2); gp_Pnt p; gp_Vec u, v; BRepAdaptor_Surface(f).D1(uv.X(), uv.Y(), p, u, v); gp_Vec n = u.Crossed(v); if (n.Magnitude() < 1e-12) continue;
+            sum += n.Normalized() * (f.Orientation() == TopAbs_REVERSED ? -1 : 1);
+        }
+        if (sum.Magnitude() > 1e-6) return v3(sum.Normalized().XYZ());
+    } catch (const Standard_Failure&) {}
+    return {0, 0, 1};
+}
 }

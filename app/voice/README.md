@@ -9,7 +9,7 @@ This module changes speech to numbers, variable names and commands. All the work
 3. A speech model (28 MB) calculates the probability of each word part. ONNX Runtime runs the model.
 4. A grammar permits only phrases that the app can use (`src/grammar.cpp`). Thus "for" cannot replace "four".
 5. The library compares the permitted phrase with the free phrase. If the difference is large, the module refuses the phrase.
-6. For a command, the grammar permits a short sound after the last word. The model frequently hears "sweeper" for "sweep".
+6. For a command, the grammar permits a short sound after the last word (`Grammar::noise()`). The model frequently hears "sweeper" for "sweep".
 7. `src/phrases.cpp` changes the words to text for the CAD core.
 
 The library uses one worker thread. ONNX Runtime uses two threads for the model (`threads`). All of them have a low priority, so that the headset keeps its frame rate.
@@ -55,7 +55,7 @@ Show the result to the user before you use it. Short words can sound almost the 
 | "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
 
 `model/commands.txt` has the initial command list. In the app, the VR interface replaces it with the list in `app/vr/actions.gd`.
-A new name in a command must use the words in `nameWords()` in `src/phrases.cpp`. The `name` mode also accepts other words.
+A new name can use all words after "set" or "new variable", for example "set antenna to forty". The words in `nameWords()` in `src/phrases.cpp` are the most reliable.
 
 ## Build
 
@@ -77,12 +77,13 @@ Results on 2026-12-31. The sound came from text to speech, with added noise. The
 |---|---|---|---|---|
 | Numbers, names and commands, clear voices (Kokoro), 132 clips | low | 129 | 2 | 1 |
 | Numbers, names and commands, clear voices (Kokoro), 132 clips | high | 125 | 2 | 5 |
-| Numbers, names and commands, unclear voices (VCTK, LibriTTS), 176 clips | low | 122 | 41 | 13 |
-| All 113 phrases in the list of the VR interface for parts, clear voices, 226 clips | low | 207 | 15 | 4 |
-| All 112 phrases in the list of the VR interface for sketches, clear voices, 224 clips | low | 205 | 15 | 4 |
+| Numbers, names and commands, unclear voices (VCTK, LibriTTS), 176 clips | low | 124 | 38 | 14 |
+| New variable names in commands, clear voices, 36 clips | low | 34 | 0 | 2 |
+| All 132 phrases of the VR interface for parts, clear voices, 264 clips | low | 252 | 10 | 2 |
+| All 131 phrases of the VR interface for sketches, clear voices, 262 clips | low | 250 | 10 | 2 |
 
 We adjusted the limits in `src/understand.cpp` with the same phrases. Thus the results for a person can be worse.
-These words were the most difficult: "sweep", "sphere", "loft", "delete", "save" and "curve".
+These words were the most difficult: "arc", "cut", "delete", "loft", "sweep" and "torus".
 A phrase with two words or more is usually better than a short word. Prefer long phrases when you add a command.
 
 One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. Measure the time on the Quest 2. `take_result()` gives it as `ms`.

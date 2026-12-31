@@ -234,6 +234,8 @@ func suggestions() -> Array[String]:
 			out.append_array(["new_sketch", "shell"])
 		"edge":
 			out.append_array(["fillet", "chamfer"])
+	if not measured().is_empty():
+		out.append("make_variable")
 	return out.filter(func(t: String) -> bool: return can(t))
 
 func _selected_sketch() -> int:
@@ -658,6 +660,7 @@ func facts() -> String:
 		if r.get("ok", false):
 			var radius := float(r.get("radius", 0.0))
 			out = "Diameter %s mm, " % U.num(radius * 2.0, 2) if radius > 0.0 else ""
+			s["value"] = ["diameter", radius * 2.0] if radius > 0.0 else ["length", float(r["length"])] if s["kind"] == "edge" else ["area", float(r["area"])]
 			if s["kind"] == "edge":
 				out += "length %s mm" % U.num(r["length"], 2)
 			else:
@@ -669,6 +672,17 @@ func facts() -> String:
 			out = out.left(1).to_upper() + out.substr(1)
 		s["facts"] = out
 	return s["facts"]
+
+## Name and value of the measurement, for a variable. Two elements that touch give the angle. Gives [] if there is no measurement.
+func measured() -> Array:
+	if facts() == "":
+		return []
+	if sel.size() == 1:
+		return sel[0].get("value", [])
+	var m := _between()
+	if float(m["distance"]) < 1e-6:
+		return ["angle", float(m["angle"])] if m.has("angle") else []
+	return ["distance", float(m["distance"])]
 
 ## The core measures only one time for each pair.
 func _between() -> Dictionary:

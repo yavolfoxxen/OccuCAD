@@ -81,8 +81,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `var.delete` | `name` | |
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
-| `face_info` | `body`, `face` | `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
-| `edge_info` | `body`, `edge` | `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
+| `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
+| `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
 
 ### Sketch commands
@@ -136,6 +136,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 |---|---|---|
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | It cannot change `edges`. Delete the feature and add it again. |
+| `feature.handle` | `feature` | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length` or `radius`). It gives the arrow that changes a pad, a pocket, a fillet or a chamfer. A symmetric pad extends half of `value` in each direction. Other features give an error, also a feature with `through` or `to_face`. |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
 | `feature.suppress` | `feature`, `on` | |
@@ -181,7 +182,7 @@ If you do not give `body`, the core uses the last body.
   "sketches": {"<id>": {
       "origin": [x,y,z], "xdir": [x,y,z], "normal": [x,y,z],
       "dof": int,                            # 0 = fully constrained
-      "closed": bool,                        # The sketch can make a solid.
+      "closed": bool,                        # The sketch can make a solid. During a `live` drag, this is the value from before the drag.
       "conflicts": [int], "redundant": [int],
       "geos": [{"id", "type": "point|line|circle|arc|spline", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc

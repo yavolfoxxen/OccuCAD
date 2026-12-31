@@ -17,6 +17,7 @@ struct Mesh {
 struct FaceInfo { bool planar = false; Vec3 origin, normal, xdir; double area = 0; std::string kind; };
 
 
+struct Item { int face = 0, edge = 0; };                   // One face or one edge of a body
 struct KernelError { std::string text; };        // All functions below throw this error.
 
 gp_Ax3 basePlane(const std::string& name);       // "XY", "XZ" or "YZ"
@@ -45,12 +46,17 @@ FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
 int findEdge(const TopoDS_Shape& s, const EdgeSig& e);     // Gives 0 if the edge does not exist.
+// These two do the same work for many items, and are faster. findItems replaces the data with the new data. It gives false if an item is gone.
+bool findItems(const TopoDS_Shape& s, std::vector<EdgeSig>& items, bool faces);
+std::vector<EdgeSig> itemSigs(const TopoDS_Shape& s, const std::vector<int>& items, bool faces);
 EdgeSig faceSig(const TopoDS_Shape& s, int face);
+// True if "old" contains this item, or a larger or smaller part of the same item.
+bool hadItem(const TopoDS_Shape& old, const TopoDS_Shape& s, const Item& i);
+// Direction out of the solid at the middle of an edge.
+Vec3 edgeOut(const TopoDS_Shape& s, int edge);
 int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the face does not exist.
 TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone);
 EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
-std::vector<EdgeSig> edgeSigs(const TopoDS_Shape& s, const std::vector<int>& edges);   // Faster than edgeSig for many edges.
-struct Item { int face = 0, edge = 0; };                   // One face or one edge of a body
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
