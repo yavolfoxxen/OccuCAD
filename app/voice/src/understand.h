@@ -8,5 +8,6 @@ enum class Mode { Number, Name, Command };
 struct Understood { bool ok = false; std::string words, text; Command command; };
 Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& variables, const Commands& commands);
 bool isAction(const std::string& commandId);  // True for commands that do something immediately, such as "undo".
+bool takesValue(const std::string& commandId); // True for tools that can use a spoken value, such as "extrude ten".
 bool readCommands(const std::string& fileText, Commands& out);
 }

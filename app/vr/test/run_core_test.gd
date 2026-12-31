@@ -697,6 +697,9 @@ func run() -> void:
 	await pattern_axes()
 	await solid_looks()
 	await saved_part()
+	await downloads()
+	await full_task()
+	await frame_cost()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -1981,7 +1984,7 @@ func marks() -> void:
 	v = ui.sketch.view
 	v.rebuild(0.3, [])
 	tag = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0]
-	check(tag["p"].y > 0.0 and v._labels[0].position.y > 0.0, "the dimension goes to the other side: %s" % tag["p"])
+	check(tag["p"].y > 0.0 and v._marks[int(tag["id"])].icons[0].y > 0.0, "the dimension goes to the other side: %s" % tag["p"])
 
 ## A sketch on an inclined plane of a scan (issue 129). It needs the point cloud library.
 func sketch_on_scan() -> void:
@@ -2558,3 +2561,196 @@ func saved_part() -> void:
 	ui._show_table("imports")
 	check(ui.table.find("import:open_one.vrcad").is_empty(), "the open part is not in the list")
 	ui.table.visible = false
+
+## Files to and from the folder Download, with a normal folder and a false file selector.
+func downloads() -> void:
+	ui.table.visible = false
+	ui._show_table("imports")
+	check(ui.table.find("pick").is_empty(), "a device without Download has no button")
+	var down := OS.get_user_data_dir().path_join("download_%d" % OS.get_process_id())
+	ui.transfer.folder = down.path_join("OccuCAD")
+	ui.exec({"cmd": "new"})
+	ui._file = "peg"
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "4", "op": "new"})
+	await solid("a part for the download")
+	ui._show_table("exports")
+	press_item(ui.table, "export:stl")
+	check(ui._table_kind == "message", "the export asks about Download")
+	await shot("to_download")
+	press_item(ui.table, "answer:0")
+	check(await copied(), "the copy has an end")
+	check(FileAccess.get_md5(down.path_join("OccuCAD/peg.stl")) == FileAccess.get_md5(ui.files_dir.path_join("peg.stl")) and ui._message["title"] == "The copy is complete", "the file is in Download")
+	# A file that is there from the browser. The selector gives an address with special characters.
+	var got := down.path_join("my knob.stl")
+	DirAccess.copy_absolute(ui.files_dir.path_join("peg.stl"), got)
+	ui.transfer.show_selector = func(back: Callable) -> int:
+		back.call_deferred(true, PackedStringArray([got]), 0)
+		return OK
+	ui.exec({"cmd": "new"})
+	ui._show_table("imports")
+	await shot("from_download")
+	press_item(ui.table, "pick")
+	check(ui.transfer.picking, "the selector is open")
+	await process_frame
+	check(await copied(), "the file arrives")
+	await solid("an import from Download")
+	check(FileAccess.file_exists(ui.files_dir.path_join("my knob.stl")) and st()["features"].size() == 1 and st()["features"][0]["type"] == "import", "the import: %s" % [st()["features"]])
+	# No file, a different type, no selector, no answer
+	ui._receive_file("")
+	check(ui._toast == "No file is selected.", "no file")
+	FileAccess.open(down.path_join("a.pdf"), FileAccess.WRITE).store_string("text")
+	ui._receive_file(down.path_join("a.pdf"))
+	check(ui._message["title"] == "The app cannot read this file", "a type that the app cannot read")
+	ui._receive_file(down.path_join("lost.stl"))
+	check(await copied(), "the end of a bad copy")
+	check(ui._message["title"] == "The copy did not work" and not FileAccess.file_exists(ui.files_dir.path_join("lost.stl")), "a lost file")
+	ui.transfer.show_selector = func(_b: Callable) -> int: return ERR_UNAVAILABLE
+	ui._pick_file()
+	check(ui._message["title"] == "The file selector does not open" and not ui.transfer.picking, "no selector")
+	ui.transfer.show_selector = func(_b: Callable) -> int: return OK
+	ui._pick_file()
+	ui.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	ui.frame(5.0)
+	check(ui.table.visible and ui._message["title"] == "There is no file from the selector", "no answer from the selector")
+	ui.transfer._picked(false, PackedStringArray(), 0)
+	check(not ui.transfer.picking and ui._toast == "No file is selected.", "a late answer")
+	var T: GDScript = ui.transfer.get_script()
+	check(T.name_of("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fbig%20part.step") == "big part.step", "the name in an address")
+	check(T.name_of("content://x/document/primary%3Acube.stl") == "cube.stl", "a name without a folder")
+	check(T.type_of(ui.files_dir.path_join("peg.stl")) == "stl" and T.type_of(ui.files_dir.path_join("plate.dxf")) == "dxf" and T.type_of(ui.files_dir.path_join("open_one.vrcad")) == "vrcad", "the types without a name")
+	ui.transfer.folder = ""
+	ui.table.visible = false
+
+func copied() -> bool:
+	for i in 200:
+		if not ui.transfer.busy:
+			return true
+		await create_timer(0.01).timeout
+	return false
+
+## One full task with the hands only: a plate and a copy, hide, print side, export and save.
+## Many solids and many dimensions must not need more drawings for each frame.
+func frame_cost() -> void:
+	ui.table.visible = false
+	ui.action("select")
+	ui.exec({"cmd": "new"})
+	for i in 3:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": "8", "y": "8", "z": "8", "op": "new", "at": [12 * i, 0, 0]})
+	await solid("three boxes")
+	var part: RefCounted = ui.part
+	var lines := func() -> int: return part._edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() if part._edges.mesh.get_surface_count() > 0 else 0
+	check(lines.call() == 3 * 24, "one mesh has the edges of all solids: %d" % lines.call())
+	check(part.is_edges(part._edges) and part._edges.get_parent() == ui.model, "the edges move with the model")
+	var one: int = part.bodies.keys()[1]
+	ui.exec({"cmd": "solid.set", "body": one, "hidden": true})
+	frames()
+	check(lines.call() == 2 * 24, "without the edges of a hidden solid: %d" % lines.call())
+	ui.exec({"cmd": "solid.set", "body": one, "hidden": false})
+	frames()
+	check(lines.call() == 3 * 24, "the edges are there again")
+	ui.exec({"cmd": "new"})
+	await solid("empty part")
+	check(lines.call() == 0, "no edges without a solid")
+	open_sketch()
+	for i in 6:
+		var id: int = cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[i * 10, 0], [i * 10, 20 + i]]})["ids"][0]
+		cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": id, "pos": 0}, "expr": str(20 + i)})
+	frames(2)
+	var v: Node3D = ui.sketch.view
+	var texts: Array = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance").map(func(t: Dictionary) -> String: return t["text"])
+	check(texts.has("25") and texts.size() == 6 and v.find_children("*", "Label3D", true, false).is_empty() and v._chars.has("5"), "the texts of the dimensions are one mesh: %s" % [texts])
+	# The lines stay the same while the size changes.
+	ui.sketch._drawn_w = 0.0   # New lines for the present size: the tests before this one can change it.
+	frames(2)
+	var w: float = ui.sketch._drawn_w
+	ui.left.stick = Vector2(0, 1)
+	frames(20)   # 1.5 times larger. The limit is 1.6.
+	check(ui.sketch._drawn_w == w and ui.view._sizing, "no new lines during a change of the size")
+	ui.left.stick = Vector2.ZERO
+	frames(2)
+	check(ui.sketch._drawn_w != w, "new lines after it")
+	ui.action("finish_sketch")
+	# The display of the frame times
+	ui._on_help("times")
+	for i in 40:
+		ui.frame_times.update(0.02 if i == 3 else 0.0139, 1.5)
+	var t: String = ui.frame_times.text
+	check(ui.frame_times._node.visible and t.contains("71 frames per second") and t.contains("1 slow") and t.contains("Interface 1.5 ms") and t.contains("0 solids"), "the frame times: %s" % t)
+	await shot("frame_times")
+	ui._on_help("times")
+	ui.help.visible = false
+	ui.frame_times.update(0.0139, 1.5)
+	check(not ui.frame_times._node.visible and ui.frame_times.text == "", "the frame times are off")
+
+func full_task() -> void:
+	var part: RefCounted = ui.part
+	ui.files_dir = OS.get_user_data_dir().path_join("task_files_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(ui.files_dir)
+	ui.transfer.folder = ui.files_dir.path_join("Download")
+	ui._new_part()
+	ui.action("select")
+	await solid("an empty part")
+	side_view()
+	press_item(ui.hand_panel, "new_sketch")
+	ui._toast_t = 0.0
+	aim3(Vector3(20, -20, 0))
+	pull()
+	check(ui.active != 0, "a sketch on the plane")
+	ui.view.finish()
+	flick([[6, 8], [0, 4]])
+	check(ui.sketch.tool == "rect", "the box tool: %s" % ui.sketch.tool)
+	for p: Vector2 in [Vector2(-20, -15), Vector2(20, 15)]:
+		click2(p)
+	flick([[4, 8]])
+	check(ui.active == 0, "the sketch is complete")
+	side_view()
+	press_item(ui.hand_panel, "pad")
+	push("click")
+	type("10")
+	await solid("the plate")
+	# Copy solid
+	flick([[6, 8], [7, 8]])
+	check(part.tool == "copy_solid", "the wheel has Copy solid: %s" % part.tool)
+	aim3(Vector3(20, -15, 10))
+	check(part.hover != null and part.hover.get("text", "") == "Corner", "a corner of the plate: %s" % [part.hover])
+	pull()
+	aim3(Vector3(20, -15, 10))
+	pull()
+	await solid("a copy at the same place")
+	press_item(ui.table, "size:dz")
+	type("30")
+	await solid("the copy above")
+	press_item(ui.table, "close")
+	check(part.bodies.size() == 2, "two solids")
+	# The copy hides the plate, so hide the copy.
+	aim3(Vector3(5, -5, 40))
+	pull()
+	check(part.sel.size() == 1 and part.sel[0]["kind"] == "face", "the top of the copy: %s" % [part.sel])
+	flick([[5, 8], [3, 8]])
+	check(part.hidden_solids() == 1, "the wheel hides the solid")
+	press_item(ui.hand_panel, "show_solids")
+	check(part.hidden_solids() == 0, "the panel shows it")
+	# Print side at the export
+	aim3(Vector3(10, -15, 5))
+	pull()
+	check(part.can("print_side"), "the front face: %s" % [part.sel])
+	ui._show_table("files")
+	press_item(ui.table, "exports")
+	await shot("task_export")
+	press_item(ui.table, "bside")
+	await solid("the print side")
+	check(ui._table_kind == "exports" and part.is_print_side() and ui.table.find("bside")["text"] == "Yes", "the export shows the print side")
+	press_item(ui.table, "which")
+	press_item(ui.table, "export:stl")
+	await shot("task_ready")
+	press_item(ui.table, "answer:0")
+	check(await copied(), "the copy to Download")
+	press_item(ui.table, "answer:0")
+	flick([[7, 8], [2, 8]])
+	press_item(ui.table, "save")
+	check(ui.keypad.visible, "the name of the part")
+	ui.keypad.key("ok")
+	frames()
+	check(ui._files().size() == 1 and not ui._changed(), "the part is saved")
+	ui.table.visible = false
+	ui.transfer.folder = ""

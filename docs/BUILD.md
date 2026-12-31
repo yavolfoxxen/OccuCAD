@@ -19,7 +19,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 | Eigen | 3.4.0 |
 | Boost (headers) | 1.83 |
 | Android NDK | 29.0.14206865 |
-| laz-perf, Alembic, Imath | 3.4.0, 1.8.13, 3.2.2. `cloud/build.sh` gets them. |
+| laz-perf, Alembic, Imath | 3.4.0, 1.8.13, 3.2.2. `cloud/build.sh` gets them and adds the corrections in `scripts/patches/`. |
 | nanoflann | 1.10.0. It is in `cloud/third_party/`. |
 
 ## Build and test on a PC
@@ -30,8 +30,8 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 4. Run `godot --headless --path app -s tests/cad_node_test.gd`. Then run `tests/part_test.gd` in the same way. It makes complete parts and compares their volumes with calculated values.
    For a test with random hand movements, run `godot --headless --path app -s res://tests/random_hand_test.gd -- 1`. The number selects the movements. Examine the output for `SCRIPT ERROR`.
    `tests/number_pad_test.gd` changes each size with the number pad. Cancel must bring back the same part, and OK must make one undo step.
-5. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command.
-6. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. Compare the times before and after a change on the same PC.
+5. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command. Set `DEEP=1` to examine each solid, and to compare it after a load and after undo and redo. It also writes each solid to each file format and reads it again. This is slower.
+6. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. To see the number of draw calls also, use `xvfb-run` and no `--headless`. Compare the times before and after a change on the same PC.
 7. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
 8. For the point cloud library, run `cloud/build.sh tests` and `cloud/build.sh host`. Then run `godot --headless --path app -s res://cloud/test/cloud_node_test.gd` and `res://cloud/test/scan_editor_test.gd`. To examine one file, run `../build/cloud-tests/cloud_tests <file>`.
 9. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.

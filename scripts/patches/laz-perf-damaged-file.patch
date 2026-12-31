@@ -1,0 +1,74 @@
+diff --git a/cpp/lazperf/readers.cpp b/cpp/lazperf/readers.cpp
+index cab4769..8c0f209 100644
+--- a/cpp/lazperf/readers.cpp
++++ b/cpp/lazperf/readers.cpp
+@@ -1,3 +1,4 @@
++// Changed by the OccuCAD contributors on 2026-12-31: a damaged file gives an error. Before, it could stop the program.
+ /*
+ ===============================================================================
+ 
+@@ -263,6 +264,10 @@ std::vector<char> basic_file::Private::vlrData(const std::string& user_id, uint1
+         if (rec.user_id == user_id && rec.record_id == record_id)
+         {
+             auto position = f->tellg();
++            f->seekg(0, std::ios::end);   // OccuCAD: a damaged file can give any length.
++            const uint64_t end = (uint64_t) f->tellg();
++            if (rec.byte_offset > end || rec.data_length > end - rec.byte_offset)
++                throw error("Bad VLR. It is longer than the file.");
+             f->seekg(rec.byte_offset);
+             data.resize(rec.data_length);
+             f->read(data.data(), rec.data_length);
+@@ -314,6 +319,10 @@ void basic_file::Private::parseChunkTable()
+         return;
+     }
+ 
++    // OccuCAD: a damaged file can give any number. Each chunk contains one full point of 20 bytes or more.
++    if (chunk_table_header.chunk_count > (uint64_t) chunkoffset / 20)
++        throw error("Bad chunk table. Too many chunks.");
++
+     // Allocate enough room for the chunk table plus one because of the crazy way that
+     // the chunk table is written. Once it is fixed up, we resize back to the correct size.
+     chunks.resize(chunk_table_header.chunk_count + 1);
+diff --git a/cpp/lazperf/streams.hpp b/cpp/lazperf/streams.hpp
+index 6c097a5..69d6653 100644
+--- a/cpp/lazperf/streams.hpp
++++ b/cpp/lazperf/streams.hpp
+@@ -1,3 +1,4 @@
++// Changed by the OccuCAD contributors on 2026-12-31: a damaged file gives an error. Before, it could stop the program.
+ /*
+ ===============================================================================
+ 
+@@ -29,6 +30,7 @@
+ #ifndef __streams_hpp__
+ #define __streams_hpp__
+ 
++#include <algorithm>
+ #include <vector>
+ #include <iostream>
+ 
+@@ -103,7 +105,7 @@ struct MemoryStream
+ 
+     unsigned char getByte()
+     {
+-        return buf[idx++];
++        return idx < buf.size() ? buf[idx++] : 0;   // OccuCAD: a damaged file must not read after the end.
+     }
+ 
+     void getBytes(unsigned char *b, int len)
+@@ -128,8 +130,14 @@ struct MemoryStream
+     template <typename TSrc>
+     void copy(TSrc& in, size_t bytes)
+     {
+-        buf.resize(bytes);
+-        in.getBytes(buf.data(), bytes);
++        // OccuCAD: a damaged file can give any number. The source stops with an error before this uses too much memory.
++        buf.clear();
++        while (buf.size() < bytes)
++        {
++            const size_t at = buf.size(), part = (std::min)(bytes - at, size_t(1) << 20);
++            buf.resize(at + part);
++            in.getBytes(buf.data() + at, part);
++        }
+     }
+ 
+     const uint8_t *data() const

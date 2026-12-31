@@ -4,8 +4,10 @@ extends Node3D
 
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
-const CELL := 64
-const COLS := 8
+const CELL := 72         # Pixels of one icon or one character in the picture for all marks.
+const COLS := 14
+const FONT := 40         # Size of the characters in that picture.
+const OUTLINE := 14
 const TOUCH := 2e-4      # Two ends with a smaller distance touch. The core uses almost the same value.
 const INNER := "180 - ("
 const DIMS := ["distance", "distance_x", "distance_y", "radius", "diameter", "angle"]
@@ -32,10 +34,9 @@ var _ends: Variant = null     # Result of open_ends() for this sketch.
 var _tips := PackedVector3Array()   # x, y and index in `points` of each end point of a curve that is not a guide line.
 var _moved := {}              # Geometry id -> true if it changed after the last _tags()
 var _marks := {}              # Constraint id -> Mark of the last picture
-var _shown: Array[Mark] = []  # The mark of each label
 var _bounds: Variant = null   # Result of bounds() for this sketch.
-var _labels: Array[Label3D] = []
 static var _atlas: SubViewport
+static var _chars := {}       # Character -> [position in the picture, width]
 
 ## The picture of one constraint. It stays the same until the constraint or its geometry changes.
 class Mark:
@@ -66,7 +67,7 @@ func _init() -> void:
 func _ready() -> void:
 	if _atlas == null or not is_instance_valid(_atlas):
 		_atlas = SubViewport.new()
-		_atlas.size = Vector2i(CELL * COLS, CELL * 2)
+		_atlas.size = Vector2i(CELL * COLS, CELL * COLS)
 		_atlas.transparent_bg = true
 		_atlas.disable_3d = true
 		_atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -74,7 +75,14 @@ func _ready() -> void:
 		c.size = _atlas.size
 		c.draw.connect(func() -> void:
 			for i in ICONS.size():
-				Actions.draw_icon(c, Vector2(i % COLS + 0.5, floori(float(i) / COLS) + 0.5) * CELL, CELL * 0.8, Actions.LIST[ICONS[i]]["icon"], Color.WHITE))
+				Actions.draw_icon(c, Vector2(i % COLS + 0.5, floori(float(i) / COLS) + 0.5) * CELL, CELL * 0.8, Actions.LIST[ICONS[i]]["icon"], Color.WHITE)
+			var f := ThemeDB.fallback_font
+			var up := (f.get_ascent(FONT) - f.get_descent(FONT)) * 0.5
+			for ch: String in _chars:
+				var g: Array = _chars[ch]
+				var p := (Vector2(g[0]) + Vector2(0.5, 0.5)) * CELL + Vector2(-g[1] * 0.5, up)
+				c.draw_char_outline(f, p, ch, FONT, OUTLINE, Color.BLACK)
+				c.draw_char(f, p, ch, FONT))
 		_atlas.add_child(c)
 		get_tree().root.add_child.call_deferred(_atlas)
 	(get_node("Icons") as MeshInstance3D).material_override.albedo_texture = _atlas.get_texture()
@@ -351,7 +359,6 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = 
 
 func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 	tags.clear()
-	var used := 0
 	var stack := {}
 	var now := {}
 	var icons: Array[Mark] = []
@@ -375,23 +382,17 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 		var m: Mark = _marks.get(id)
 		if m == null or m.w != w or m.c != c or m.k != k or _stale(m):
 			m = _new_mark(k, id, t, dim, w, c)
-			same = same and dim
+			same = false
 		if m.refs.is_empty():
 			continue
 		now[id] = m
 		if dim:
 			r.v.append_array(m.lines.v)
 			r.c.append_array(m.lines.c)
-			_label(used, m)
-			used += 1
-		else:
-			if not _place(m, stack):
-				same = false
-			icons.append(m)
+		elif not _place(m, stack):
+			same = false
+		icons.append(m)
 		tags.append_array(m.tags)
-	for i in range(used, _labels.size()):
-		_labels[i].visible = false
-		_shown[i] = null
 	for id: int in _marks:
 		same = same and now.has(id)
 	_marks = now
@@ -436,9 +437,10 @@ func _new_mark(k: Dictionary, id: int, t: String, dim: bool, w: float, c: Color)
 		m.lines = U.Ribbons.new()
 		var at := _dimension(m.lines, t, m.refs, w, c, m)
 		m.tags.append({"id": id, "type": t, "p": at, "text": _dimension_text(k, t)})
+		_write(m)
 		return m
 	var n := ICONS.find(t)
-	var d := Vector2(1.0 / COLS, 0.5)
+	var d := Vector2.ONE / COLS
 	var one := Transform2D(0.0, d, 0.0, Vector2(n % COLS, floori(float(n) / COLS)) * d) * _quad_uv
 	for i in mini(m.refs.size(), 1 if t in ["tangent", "symmetric", "point_on"] else 2):
 		var p := middle_of(m.refs[i])
@@ -557,27 +559,40 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 	r.seg(a + o, b + o, thin, c)
 	return mid + o + s * w * 9
 
-func _label(i: int, m: Mark) -> void:
-	while _labels.size() <= i:
-		var l := Label3D.new()
-		l.no_depth_test = true
-		l.render_priority = 3
-		l.outline_render_priority = 2
-		l.font_size = 40
-		l.outline_size = 14
-		l.double_sided = true
-		add_child(l)
-		_labels.append(l)
-		_shown.append(null)
-	if _shown[i] == m:
-		return
-	_shown[i] = m
-	var l := _labels[i]
-	l.visible = true
-	l.text = m.tags[0]["text"]
-	l.modulate = m.c
-	l.pixel_size = m.w * 0.3
-	l.position = Vector3(m.tags[0]["p"].x, m.tags[0]["p"].y, 0)
+## The place of a character in the picture for all marks, and its width.
+static func _char(ch: String) -> Array:
+	if not _chars.has(ch):
+		var n := ICONS.size() + _chars.size()
+		if n >= COLS * COLS:   # No more room. The parameters use a small number of different characters.
+			return _chars.values()[0]
+		_chars[ch] = [Vector2i(n % COLS, floori(float(n) / COLS)), ThemeDB.fallback_font.get_char_size(ch.unicode_at(0), FONT).x]
+		if is_instance_valid(_atlas):
+			(_atlas.get_child(0) as Control).queue_redraw()
+			_atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return _chars[ch]
+
+## Makes the rectangles for the text of a dimension. All texts and icons are one mesh, so the sketch needs one draw call for them.
+## A Label3D needs two draw calls for each text.
+func _write(m: Mark) -> void:
+	var t: String = m.tags[0]["text"]
+	var size := m.w * 0.3   # Millimetres for each pixel
+	var all: Array = []
+	var x := 0.0
+	for ch in t:
+		all.append(_char(ch))
+		x -= all[-1][1] * 0.5
+	for i in all.size():
+		var wide: float = all[i][1]
+		var a := -OUTLINE * 0.5 if i == 0 else 0.0   # Only the ends show the outline at the side.
+		var b := wide + (OUTLINE * 0.5 if i == all.size() - 1 else 0.0)
+		var at: Vector2 = m.tags[0]["p"] + Vector2(x + (a + b) * 0.5, 0) * size
+		var left: float = (all[i][0].x + 0.5) * CELL - wide * 0.5
+		var place := Transform2D(0.0, Vector2(b - a, CELL) / (CELL * COLS), 0.0, Vector2(left + a, all[i][0].y * CELL) / (CELL * COLS))
+		m.icons.append_array(Transform3D(Basis.from_scale(Vector3((b - a) * 0.5 * size, CELL * 0.5 * size, 1)), Vector3(at.x, at.y, 0)) * _quad)
+		m.uv.append_array(place * _quad_uv)
+		x += wide
+	m.col.resize(m.uv.size())
+	m.col.fill(m.c)
 
 func overlay(r: U.Ribbons) -> void:
 	r.commit(_over)

@@ -344,6 +344,7 @@ static Geometry between(const Geometry& a, const Geometry& b, double t) {
 // sketches. During a drag, the constraints do not change. Thus the result of the sparse method must agree with the last
 // result of the dense method. If it does not, the dense method does the work again.
 static thread_local int tQuick = 0;
+static thread_local bool tStep = false;   // One small step of solve(). It does not need the message of a failure.
 // One step of a drag
 SolveResult Sketch::dragOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last) {
     if (last && last->ok && last->conflicting.empty()) {
@@ -449,7 +450,7 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     for (int n = 0; n < 100 && t < 1; ++n) {
         const double next = std::min(1.0, t + step); const Sketch here = *this;
         std::map<int, double> values; for (auto& d : dims) values[d.id] = next >= 1 ? d.to : d.from + (d.to - d.from) * next;
-        put(next); r = solveOnce(vars, {}, &values);
+        put(next); { struct Mark { Mark() { tStep = true; } ~Mark() { tStep = false; } } mark; r = solveOnce(vars, {}, &values); }
         // A line can turn over in a correct movement, when its length goes through zero. Then its points move only a small distance.
         const bool smooth = r.ok && (!turnedOver(here, *this) || (step <= kSmallest && moved(here, *this) < 8 * change * step));
         if (smooth) { t = next; step = std::min(0.5, step * 2); continue; }
@@ -588,7 +589,7 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
             const auto start = geos;
             SolveResult r = solveValues(vars, pulls, fixed, &s);
             if (r.ok) return r;
-            if (tQuick && !s.loop) { geos = start; return r; }   // A live pull must be quick. The hand moves on, and the sketch stays here.
+            if ((tQuick || tStep) && !s.loop) { geos = start; return r; }   // A live pull must be quick. The hand moves on, and the sketch stays here.
             geos = start;   // The full examination finds the constraints for the message.
         }
     }
@@ -907,8 +908,10 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     // If a large group has a solution, the solver finds it in a few steps. If it has none, 100 steps of 700 values are some seconds.
     { const double n = (double)unknown.size(); steps = (int)std::clamp(1e9 / (n * n * n), 20.0, 100.0); }
     // In a live pull, only the first method is quick. In a random test, the others also found nothing in this case.
+    // LevenbergMarquardt is slow, and in a random test it found no solution that the others did not find. Thus only the full examination uses it.
     for (auto alg : {GCS::DogLeg, GCS::LevenbergMarquardt, GCS::BFGS}) {
         sys.maxIter = alg == GCS::BFGS ? 100 : steps;   // One step of BFGS is quick.
+        if (shared && alg == GCS::LevenbergMarquardt) continue;
         st = sys.solve(alg);
         if (st == GCS::SolveStatus::Success || st == GCS::SolveStatus::Converged || tQuick) break;
     }
