@@ -273,6 +273,8 @@ func t_text() -> void:
 	open_sketch()
 	flick([[7, 8], [2, 8]])
 	check(ui.sketch.tool == "spline", "the tools of the group Curve keep their directions: %s" % ui.sketch.tool)
+	flick([[7, 8], [2, 8], [1, 2]])
+	check(ui.sketch.tool == "spline_points", "a variant is farther in the same direction: %s" % ui.sketch.tool)
 	push("high")
 	flick([[7, 8], [7, 8]])
 	check(ui.sketch.tool == "text" and ui.keypad.visible and ui.keypad.free, "the text tool opens the letter pad: %s" % ui.sketch.tool)

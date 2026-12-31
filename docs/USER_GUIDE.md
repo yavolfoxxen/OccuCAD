@@ -62,7 +62,7 @@ If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
 [TOOLS.md](TOOLS.md) lists each tool, what it does, and the words that start it.
 
-An item always has the same direction. After some practice, a fast flick is sufficient. To open a group, move the hand farther.
+An item always has the same direction. After some practice, a fast flick is sufficient. To open a group, move the hand farther. Some tools have variants, for example "Pad", "Spline" and "Slot". A flick starts the tool. For the variants, move the hand farther.
 
 ### In a sketch
 
@@ -70,8 +70,8 @@ An item always has the same direction. After some practice, a fast flick is suff
 |---|---|
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
-| Box | Corner box, Centre box, Polygon, Slot |
-| Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text |
+| Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
+| Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
@@ -88,22 +88,25 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Item | Tools |
 |---|---|
 | New sketch | Select a plane or a flat face |
-| Add | Pad, Revolve, Sweep, Helix, Loft |
+| Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
-| Edges | Fillet, Thread, Chamfer, Walls, Draft. In "Walls": Shell, Thin wall, Rib |
-| Combine | Join, Subtract, Hide solid, Move solid, Solids, Keep common, Print. In "Print": Print side, Support faces |
+| Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
+| Combine | Join, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Put on solid. In "Print": Print side, Support faces |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
-- **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
+- **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
+- **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
 - **Thin wall:** draw one line, or some connected lines, and type a thickness. It is not necessary to draw the two sides of the wall. While you pull, move the thumbstick left or right: the thickness goes to the two sides of the line, to one side or to the other side. Walls that touch or cross become one shape. A closed shape becomes a tube. For a groove, start "Pocket" and then push "Thin wall" on the hand panel. The table of the feature can change the thickness and the side.
 - **Rib:** make a sketch on a plane through the middle of the rib. Draw a line between the two faces, for example from a wall to the plate. Start "Rib" and type the thickness. The rib fills the space between the line and the solid. The ends of the line continue to the solid, so they do not need to touch it. If the rib goes to the incorrect side, change "Opposite direction" in its table.
-- **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
+- **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face". The row "Distance before the face" keeps a gap, for example 0.2 mm for a printed part.
 - **Add, cut or new solid:** Pad, Revolve, Sweep, Loft and all solids have this selection when there is a solid. Move the thumbstick up or down before you accept the shape. Red shows a cut. If you put a box, a cylinder or a cone that cuts on a top face, it goes down into the solid. The row "Operation" in the table of the feature changes this later.
 - **The solid that changes:** if a shape touches more than one solid, the feature shows an error. Open the table of the feature in the history. Push the button in the row "Solid that it changes", and select the solid.
 - **Hole:** point to a flat face and pull the trigger. A sketch is not necessary. The pointer finds the centre of the face and the centres of round edges, such as an existing hole. As an alternative, select a sketch with points or circles. Then move the thumbstick up or down for plain, counterbore or countersink. The app makes a sketch for the hole. Open it later to give exact distances.
-- **Hole for a screw:** push "Screw size" on the number pad. "Clearance" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
+- **Hole for a screw:** push "Screw size" on the number pad. "Screw" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
+- **Hole for a nut:** select a screw size. Then move the thumbstick up or down until you see "Nut at the end". The hole gets a pocket with six sides for the nut. In the table of the hole, the row "Nut" moves it to the start of the hole. Other rows give the gap for the printer, the angle, and a slot to push the nut in from the side. "Distance of the nut" puts the pocket in the solid.
+- **Hole for a heat-set insert:** in the table of the screw sizes, push "Insert". The app then sets the diameter and the depth, and the hole is complete. Manufacturers have different sizes, so compare the diameter with the data of your inserts. The table of the hole changes it, and selects a long or a short insert.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
@@ -114,6 +117,12 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Subtract:** the first solid stays. The app removes the second solid from it.
 - **Position of a solid:** the pointer finds corners, the middle of an edge, and the centre of a face or of a round edge. A text shows which one. At all other places, the solid goes to the grid. The table of the solid in the history has the position X, Y and Z. You can type variables there.
 - **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, push A and do not select a new position. Holes and fillets that you add later stay on the solid.
+- **Put on solid:** this tool turns and moves a solid until it sits on a different solid. Select a flat face of the solid that moves. Then select a flat face of the other solid. The solid moves immediately. For a bolt or a hole, select two round faces or round edges, and the two axes agree. Then:
+  - Move the thumbstick up or down to turn the solid over. Move it left or right to turn it by 90 degrees.
+  - Push the thumbstick in to type a distance between the faces.
+  - Select a second pair, for example a second hole of each solid. This stops the free rotation. You can also select a third pair.
+  - Push A to accept. Push B to put the solid back.
+  - The table of the feature changes the distance, the angle and the position along the face. The solid follows when one of the two solids changes.
 - **Copy solid:** it operates as "Move solid", but the first solid stays and the copy is a new solid. If you change the first solid, the copy also changes. Features that you add later to one of them do not change the other.
 - **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
 - **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it. The copies join the solid. To make a new solid from them, move the thumbstick up or down until you see "New solid". You can change this later in the row "Copies" of the table. The copies of one pattern are one solid, also if they do not touch.
@@ -196,13 +205,23 @@ You can also change all other features from the model:
 
 To add or remove an edge of a finished fillet or chamfer:
 
-1. Select a face of the feature. Push "Change edges" on the hand panel. For a shell, a draft or a thread, push "Change faces". The table of the feature has the same button.
+1. Select a face of the feature. Push "Change edges" on the hand panel. For a shell, a draft, a thread, "Move faces" or "Remove faces", push "Change faces". The table of the feature has the same button.
 2. The model shows the solid before the feature. The elements in use have a color. Pull the trigger on an element to add or remove it.
 3. Push A. To stop without a change, push B.
 
 To select an item that is behind other items, point to it and move the thumbstick left or right. The text shows the position, for example "2 of 5". Pull the trigger to select the item. If you move the pointer away, the nearest item comes back. This also operates in tools that ask for faces, edges or solids.
 
 When you type a new size or the value of a variable, the model shows the result before you push OK. Move the thumbstick up or down to change the value in steps. If you cancel, the old value comes back.
+
+### Change an imported solid
+
+An imported solid has no sizes. You can change its faces directly. The two tools also operate on all other solids.
+
+1. Select a flat face. Push "Move faces" on the hand panel. An arrow shows on the face.
+2. Pull the arrow, or push the thumbstick in to type the distance. The adjacent faces become longer or shorter. For a hole or a cylinder, the arrow changes the radius.
+3. Push B to stop. If you did not move the face, the app removes the step.
+
+To remove a hole, a round edge or a text, select all its faces and push "Remove faces". The app closes the solid. If this is not possible, the solid does not change, and the panel shows the reason.
 
 ## Size after a shape
 

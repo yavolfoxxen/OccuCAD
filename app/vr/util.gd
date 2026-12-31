@@ -133,16 +133,45 @@ static func arc_points(c: Vector2, r: float, a0: float, sweep: float) -> PackedV
 		out.append(c + Vector2.from_angle(a0 + sweep * i / n) * r)
 	return out
 
-static func spline_points(p: PackedVector2Array) -> PackedVector2Array:
-	if p.size() < 3:
+static func spline_points(p: PackedVector2Array, closed: bool = false) -> PackedVector2Array:
+	var n := p.size()
+	if n < 3:
 		return p
+	var h := PackedFloat64Array()
+	var s := PackedVector2Array()   # The slope of each part
+	for i in n - 1:
+		h.append(maxf(p[i].distance_to(p[i + 1]), 1e-6))
+		s.append((p[i + 1] - p[i]) / h[i])
+	var d := PackedVector2Array()   # The derivative at each point
+	d.append(_end_slope(p, h, 0, 1))
+	for i in range(1, n - 1):
+		d.append((s[i - 1] * h[i] + s[i] * h[i - 1]) / (h[i - 1] + h[i]))
+	d.append(_end_slope(p, h, n - 1, -1))
+	for k in 12:   # The curvature becomes the same on the two sides of each point. Each step makes the error approximately four times smaller.
+		if closed:
+			d[0] = (3.0 * (s[n - 2] * h[0] + s[0] * h[n - 2]) - d[n - 2] * h[0] - d[1] * h[n - 2]) / (2.0 * (h[n - 2] + h[0]))
+			d[n - 1] = d[0]
+		for i in range(1, n - 1):
+			d[i] = (3.0 * (s[i - 1] * h[i] + s[i] * h[i - 1]) - d[i - 1] * h[i] - d[i + 1] * h[i - 1]) / (2.0 * (h[i - 1] + h[i]))
 	var out := PackedVector2Array()
-	for i in p.size() - 1:
-		var a := p[i - 1] if i > 0 else p[0] * 2.0 - p[1]
-		var d := p[i + 2] if i + 2 < p.size() else p[i + 1] * 2.0 - p[i]
+	for i in n - 1:
 		for k in 12:
-			out.append(p[i].cubic_interpolate(p[i + 1], a, d, k / 12.0))
-	out.append(p[p.size() - 1])
+			out.append(p[i].bezier_interpolate(p[i] + d[i] * h[i] / 3.0, p[i + 1] - d[i + 1] * h[i] / 3.0, p[i + 1], k / 12.0))
+	out.append(p[n - 1])
+	return out
+
+## The slope at an end of a spline: the polynomial through the last 4 points. The core uses the same rule.
+static func _end_slope(p: PackedVector2Array, h: PackedFloat64Array, end: int, dir: int) -> Vector2:
+	var t := PackedFloat64Array([0.0])   # The parameter from the end
+	for i in mini(3, p.size() - 1):
+		t.append(t[i] + dir * h[end + i if dir > 0 else end - 1 - i])
+	var out := Vector2.ZERO
+	for a in range(1, t.size()):
+		var w := 1.0 / t[a]
+		for b in range(1, t.size()):
+			if b != a:
+				w *= -t[b] / (t[a] - t[b])
+		out += (p[end + dir * a] - p[end]) * w
 	return out
 
 ## Grid step in millimetres: 1, 2 or 5 times a power of 10. mm is the length of 1 mm in the world, in metres.
