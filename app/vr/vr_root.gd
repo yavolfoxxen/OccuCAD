@@ -319,7 +319,7 @@ func ask_live(title: String, value: String, make: Callable, unit: String = "mm")
 			exec({"cmd": "group.end"}, true)
 		else:
 			_live_cancel(), unit, _live_cancel)
-	exec({"cmd": "group.begin", "name": title}, true)
+	exec({"cmd": "group.begin"}, true)   # The core makes the name from the last value.
 	_live = {"dirty": _dirty, "make": make, "sent": value, "seen": value, "t": 0.0, "count": unit == "" and not title.begins_with("Value")}
 
 func _live_cancel() -> void:
@@ -362,7 +362,7 @@ func _variable_for_pad(name_: String) -> void:
 		_live_cancel()
 	var again := func() -> void:
 		if not live.is_empty():
-			exec({"cmd": "group.begin", "name": pad["title"]}, true)
+			exec({"cmd": "group.begin"}, true)
 			_live = live
 			_live.merge({"sent": "", "seen": "", "dirty": _dirty}, true)
 		keypad.variables = state.get("variables", [])
@@ -414,7 +414,9 @@ func action(id: String) -> void:
 		"undo", "redo":
 			var was := _signature()
 			if exec({"cmd": id}).get("ok", false):
-				toast("%s: complete." % Actions.label(id))
+				# After Undo, the removed step is the next Redo step. After Redo, it is the next Undo step.
+				var what := str(cad.get_state().get("redo_name" if id == "undo" else "undo_name", ""))
+				toast("%s: %s" % [Actions.label(id), what if what != "" else "complete."])
 				_follow_switch(id == "undo", was)
 		"lock_view":
 			_toggle_lock()

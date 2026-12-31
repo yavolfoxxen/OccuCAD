@@ -1560,6 +1560,28 @@ static void solidSnap() {   // Snapping directly to solid edges in a sketch on a
     auto t2 = std::chrono::steady_clock::now();
     std::printf("  solid snap (64 holes): first %.2f ms, cached %.3f ms\n", std::chrono::duration<double, std::milli>(t1 - t0).count(), std::chrono::duration<double, std::milli>(t2 - t1).count() / 50);
 }
+static void undoNames() {   // The state tells what the next Undo and the next Redo change.
+    Session s; auto un = [&] { return s.state()["undo_name"].get<std::string>(); }; auto rn = [&] { return s.state()["redo_name"].get<std::string>(); };
+    auto is = [&](const std::string& now, const char* want) { CHECK(now == want); if (now != want) std::printf("  \"%s\", expected \"%s\"\n", now.c_str(), want); };
+    is(un(), ""); is(rn(), "");
+    const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; is(un(), "Sketch 1");
+    ok(s, {{"cmd", "group.begin"}, {"name", "Slot"}}); const int r = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {40, 20}}}})["ids"][0]; ok(s, {{"cmd", "group.end"}}); is(un(), "Slot");
+    ok(s, {{"cmd", "group.begin"}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{5, 5}, {7, 5}}}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", r}, {"pos", 1}}}}); ok(s, {{"cmd", "group.end"}}); is(un(), "Circle");
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r}, {"pos", 0}}}, {"expr", "40"}}); is(un(), "Dimension = 40");
+    ok(s, {{"cmd", "var.set"}, {"name", "width"}, {"expr", "40"}}); is(un(), "width = 40");
+    const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; is(un(), "Pad 1");
+    // The last value of a movement counts, with a group and without it.
+    for (const char* l : {"12", "14", "20"}) ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", l}, {"live", true}}); is(un(), "Pad 1: length = 20");
+    ok(s, {{"cmd", "group.begin"}}); for (const char* l : {"21", "22"}) ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", l}, {"live", true}}); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "23"}}); ok(s, {{"cmd", "group.end"}}); is(un(), "Pad 1: length = 23");
+    ok(s, {{"cmd", "undo"}}); is(rn(), "Pad 1: length = 23"); is(un(), "Pad 1: length = 20");
+    ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); is(rn(), "Pad 1"); is(un(), "width = 40"); ok(s, {{"cmd", "redo"}}); is(un(), "Pad 1"); is(rn(), "Pad 1: length = 20");
+    // A new feature gives the name, not the tool. A cancelled group changes nothing.
+    ok(s, {{"cmd", "group.begin"}, {"name", "Box"}}); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "5"}, {"y", "5"}, {"z", "5"}, {"at", {0, 0, 0}}, {"op", "new"}}); is(un(), "Box 1"); ok(s, {{"cmd", "group.cancel"}}); is(un(), "Pad 1"); is(rn(), "Pad 1: length = 20");
+    ok(s, {{"cmd", "feature.rename"}, {"feature", p}, {"name", "Base"}}); is(un(), "Rename Pad 1"); is(rn(), "");
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", p}, {"on", true}}); is(un(), "Hide Base");
+    ok(s, {{"cmd", "feature.delete"}, {"feature", p}}); is(un(), "Delete Base"); ok(s, {{"cmd", "undo"}}); is(rn(), "Delete Base");
+    err(s, {{"cmd", "feature.delete"}, {"feature", 999}}); is(un(), "Hide Base"); ok(s, {{"cmd", "new"}}); is(un(), "New part");
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -1592,7 +1614,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"cache", cache},
         {"splines", splines},
         {"ellipses", ellipses},
-        {"texts", texts}, {"pulling", pulling}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
+        {"texts", texts}, {"pulling", pulling}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},

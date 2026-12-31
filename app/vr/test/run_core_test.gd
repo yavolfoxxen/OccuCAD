@@ -781,6 +781,7 @@ func pull_elements() -> void:
 	check((at.call(b, 1) as Vector2).distance_to(start["b"]) < 1e-6 and sk.selection.is_empty(), "the other lines stay")
 	ui.action("undo")
 	check((at.call(a, 1) as Vector2).distance_to(start["a"]) < 1e-6, "the movement is one undo step")
+	check(ui.sketch.prompt() != "" and ui._toast == "Undo: Move", "the text tells what Undo changed: %s" % ui._toast)
 	# All selected elements move. The radius stays.
 	sk._select([a, b, c])
 	drag2(Vector2(50, 5), Vector2(45, 25))

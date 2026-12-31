@@ -120,7 +120,7 @@ func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool
 			ui.toast("This replaces the expression %s. Undo puts it back." % _expr)
 		elif _edit["cmd"] == "var.set":
 			ui.toast("This changes the variable %s." % _name)
-		ui.exec({"cmd": "group.begin", "name": "Pull"}, true)
+		ui.exec({"cmd": "group.begin"}, true)   # The core makes the name from the last size.
 	return hover
 
 func _drag(o: Vector3, d: Vector3, main: Variant) -> void:

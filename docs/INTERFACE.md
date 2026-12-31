@@ -78,7 +78,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `export` | `path`, `body` (optional, for one solid), `sketch` (for DXF) | The end of `path` selects the format. See "Files of other programs". |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
 | `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`, and possibly `skipped`. |
-| `group.begin`, `group.end` | | All commands between them are one undo step. `undo` closes an open group. |
+| `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
 | `group.cancel` | | Closes the group and brings back the part, the open sketch and the Redo steps from the time of `group.begin`. It is not an undo step. |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
@@ -251,6 +251,7 @@ A cut that removes no material shows an error.
 ```
 {
   "can_undo": bool, "can_redo": bool,
+  "undo_name": string, "redo_name": string,  # What the next step changed, for example "Fillet 2" or "width = 40". Empty: there is no step.
   "active_sketch": int,                      # 0 if no sketch is open
   "marker": int,                             # the last visible feature, or 0 if all features are visible
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary

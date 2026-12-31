@@ -162,7 +162,7 @@ To stop a tool, push B or say "cancel".
 | Function | What it does | How to start it | Say |
 |---|---|---|---|
 | Pad or Pocket up to a face | Stops the shape at a flat face. The shape follows the face when the part changes. | While you pull a pad or a pocket, hold A and point to the face. Pull the trigger. | |
-| Undo | Removes the last step. | X on the second hand, or the hand panel | "undo" |
+| Undo | Removes the last step. The text tells what the step changed, for example "Undo: Fillet 2". | X on the second hand, or the hand panel | "undo" |
 | Redo | Does the removed step again. | Y on the second hand, or the hand panel | "redo" |
 | Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
 | Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
