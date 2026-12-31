@@ -17,6 +17,11 @@ The newest version is first. No version has had a test in a headset.
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - "Open area" in the scan mode: the app reads all points of one area of a large lidar file. Before, it showed only one point of many.
 - New in the core: Pad, Pocket, Revolve, Groove, Helix and Sweep can use only some areas of a sketch (`sketch.areas`, #187). The interface for it comes later.
+- Correction: a line with an open end in a selected area of a sketch made a solid that is not correct. The full join of some areas also made such a solid.
+- Correction: a boolean uses the divided faces if the join of these faces gives a face that is not correct.
+- Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
+- The areas of a very complex sketch need approximately 3 seconds, not 10 seconds on a PC.
+- In a very large sketch, a pull or a constraint that is not possible does not stop the app for some seconds. The slowest command of the random test needs 1.3 seconds, not 3.7 seconds on a PC.
 - "Solids" on the wheel "Combine" shows a list of all solids. You can hide a solid, show only one solid, and change the name and the color. A hidden solid does not stop the pointer. 3MF, GLB and STEP files keep the colors.
 - "Copy solid" makes a new solid at a position that you select. The copy follows the first solid. The copies of a mirror or a pattern can also be a new solid.
 - "Print side": select the face that goes on the 3D printer. STL, 3MF and OBJ files have this face at the bottom. The model does not move.

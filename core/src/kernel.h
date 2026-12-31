@@ -2,6 +2,7 @@
 // Solid modeling functions. This file hides OpenCASCADE from the document code.
 #pragma once
 #include "sketch.h"
+#include <Bnd_Box.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax3.hxx>
 #include <set>
@@ -33,7 +34,7 @@ TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& plane);   // Closed regio
 // One area of a sketch. The curves divide the plane into areas. "edges" has the ids of the curves around the area: + if the area
 // is to the left of the curve, - if it is to the right. "at" is a point in the area. It selects between areas with the same curves.
 struct AreaRef { std::set<int> edges; V2 at; };
-struct Area { AreaRef ref; TopoDS_Shape face; double size = 0; };
+struct Area { AreaRef ref; TopoDS_Shape face; double size = 0; Bnd_Box box; };
 std::vector<Area> sketchAreas(const Sketch& s, const gp_Ax3& plane);
 int areaAt(const std::vector<Area>& all, const gp_Ax3& plane, V2 p);   // Gives -1 if no area contains the point.
 // Finds the areas again after a change of the sketch, and replaces their data. It gives false if one is gone.
