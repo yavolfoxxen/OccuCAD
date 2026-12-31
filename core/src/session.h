@@ -5,6 +5,7 @@
 #include "formats.h"
 #include "kernel.h"
 #include "nlohmann/json.hpp"
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -51,6 +52,7 @@ struct Result {
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
     std::vector<std::pair<int, std::map<int, TopoDS_Shape>>> steps;   // The bodies after each feature
     std::vector<Moves> moves;              // The movements after each feature. The sequence is the same as in "steps".
+    std::map<int, std::array<double, 6>> stretched;   // A scale with different factors: the feature, its factors and the point that stays
     std::map<int, int> partOf;             // A solid that a split made: the solid before the split
     size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;

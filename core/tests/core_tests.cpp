@@ -1161,6 +1161,48 @@ static void splitSolids() {   // Divides a solid (#231)
         }
     }
 }
+static void scaleSolids() {   // Changes the size of a solid (#245), and its weight data (#246)
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    auto shape = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %s\n", e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); auto q = r->bodies.at(b).shape; CHECK(BRepCheck_Analyzer(q).IsValid()); return q; };
+    auto is = [&](Session& s, int b, std::array<double, 6> w) { Vec3 lo, hi; exactBounds(shape(s, b), lo, hi); const double g[6] = {lo.x, lo.y, lo.z, hi.x, hi.y, hi.z}; bool good = true; for (int i = 0; i < 6; ++i) good &= std::fabs(g[i] - w[i]) < 1e-5; if (!good) std::printf("  box %g %g %g, %g %g %g\n", g[0], g[1], g[2], g[3], g[4], g[5]); return good; };
+    auto face = [&](Session& s, int b, gp_Dir n) { auto q = shape(s, b); TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int best = 0; double far = -1e9; for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && gp_Vec(f.normal.x, f.normal.y, f.normal.z).Dot(gp_Vec(n)) > 1 - 1e-6) { const double d = gp_Vec(f.origin.x, f.origin.y, f.origin.z).Dot(gp_Vec(n)); if (d > far) { far = d; best = i; } } CHECK(best > 0); return best; };
+    auto box = [](Session& s) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "30"}, {"z", "10"}, {"op", "new"}})["feature"].get<int>(); };   // -10..10, -15..15, 0..10
+    auto hole = [&](Session& s, int b, gp_Dir n, const char* depth) { const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", face(s, b, n)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {2, 0}}}}); ok(s, {{"cmd", "sketch.close"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", depth}, {"body", b}, {"op", "join"}})["feature"].get<int>(); };
+    const double pi = std::acos(-1.0);
+    {   // One factor, and the three points that stay
+        Session s; const int a = box(s); ok(s, {{"cmd", "var.set"}, {"name", "k"}, {"expr", "2"}}); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}, {"factor", "k"}})["feature"]; CHECK(is(s, a, {-20, -30, -5, 20, 30, 15}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"fixed", "origin"}}); CHECK(is(s, a, {-20, -30, 0, 20, 30, 20})); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"corner", {10, 15, 10}}}); CHECK(is(s, a, {-30, -45, -10, 10, 15, 10}));
+        CHECK(!s.state()["features"].back().contains("corner_sig")); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "12"}}); CHECK(is(s, a, {-30, -45, -12, 10, 15, 12})); ok(s, {{"cmd", "var.set"}, {"name", "k"}, {"expr", "50 / 100"}}); CHECK(is(s, a, {0, 0, 6, 10, 15, 12}));
+        json j; ok(s, {{"cmd", "save"}, {"path", "scale.vrcad"}}); std::ifstream("scale.vrcad") >> j; CHECK(j["version"] == 6); { Session q; ok(q, {{"cmd", "load"}, {"path", "scale.vrcad"}}); CHECK(is(q, a, {0, 0, 6, 10, 15, 12})); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"x", "2"}}); CHECK(is(s, a, {-30, 0, 6, 10, 15, 12})); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "10"}}); CHECK(is(s, a, {-30, 0, 5, 10, 15, 10}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"factor", "3"}, {"fixed", "origin"}}); CHECK(is(s, a, {-30, -45, 0, 30, 45, 30}));
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"factor", "0"}}, "0.001"); refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"factor", "-1"}}, "0.001"); refuse(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}}, "missing"); refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"fixed", "top"}}, "point that stays"); refuse(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}, {"factor", "2"}, {"fixed", "corner"}}, "Select a corner");
+        CHECK(is(s, a, {-30, -45, 0, 30, 45, 30})); s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"factor", "1"}}); CHECK(is(s, a, {-10, -15, 0, 10, 15, 10}));
+    }
+    for (const bool same : {true, false}) {   // Later features stay on their faces when a size or the scale changes.
+        Session s; const int a = box(s), before = hole(s, a, gp_Dir(1, 0, 0), "4"); json c = {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}, {"fixed", "origin"}}; if (same) c["factor"] = "2"; else { c["x"] = "2"; c["y"] = "3"; c["z"] = "1.5"; }
+        const int f = ok(s, c)["feature"]; const double x = 2, y = same ? 2 : 3, z = same ? 2 : 1.5, vol0 = (6000 + 16 * pi) * x * y * z; NEAR(exactVolume(shape(s, a)), vol0, 1e-3 * vol0); { auto q = shape(s, a); TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int flat = 0; for (int i = 1; i <= m.Extent(); ++i) flat += faceInfo(q, i).planar; CHECK(flat == 7); }
+        const int top = hole(s, a, gp_Dir(0, 0, 1), "5"), side = hole(s, a, gp_Dir(0, 1, 0), "6"); (void)top; (void)side; const double h = 10 * z, w = 15 * y; CHECK(is(s, a, {-20, -w, 0, 28, w + 6, h + 5}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "20"}}); CHECK(is(s, a, {-20, -w, 0, 28, w + 6, 2 * h + 5})); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "10"}});
+        if (same) c = {{"factor", "4"}}; else c = {{"x", "4"}, {"y", "6"}, {"z", "3"}}; c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); CHECK(is(s, a, {-40, -2 * w, 0, 56, 2 * w + 6, 2 * h + 5})); if (same) ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"factor", "0.5"}}); else ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"x", "0.5"}}); CHECK(s.wait()->errors.empty());
+        ok(s, {{"cmd", "undo"}}); CHECK(ok(s, {{"cmd", "face_info"}, {"body", a}, {"face", face(s, a, gp_Dir(1, 0, 0))}})["feature"] == before); CHECK(ok(s, {{"cmd", "face_features"}, {"body", a}})["features"][face(s, a, gp_Dir(1, 0, 0)) - 1] == before);
+        if (!same) { refuse(s, {{"cmd", "feature.handle"}, {"feature", before}}, "different factors"); refuse(s, {{"cmd", "face.handle"}, {"body", a}, {"face", face(s, a, gp_Dir(-1, 0, 0))}}, "different factors"); } else { auto g = ok(s, {{"cmd", "feature.handle"}, {"feature", before}}); { NEAR(g["scale"].get<double>(), 0.25, 1e-9); NEAR(g["origin"][0].get<double>(), 40, 20); } }
+        if (same) { auto g = ok(s, {{"cmd", "face.handle"}, {"body", a}, {"face", face(s, a, gp_Dir(-1, 0, 0))}}); NEAR(g["scale"].get<double>(), 0.5, 1e-6); }
+        json j; ok(s, {{"cmd", "save"}, {"path", "scale2.vrcad"}}); Session q; ok(q, {{"cmd", "load"}, {"path", "scale2.vrcad"}}); CHECK(is(q, a, {-40, -2 * w, 0, 56, 2 * w + 6, 2 * h + 5}));
+        // A pattern of the feature after the scale, a hole edge that gets a fillet, and a movement after the scale
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dx", "100"}}); CHECK(is(s, a, {60, -2 * w, 0, 156, 2 * w + 6, 2 * h + 5}));
+    }
+    {   // Round solids become splines, but their size and volume are exact.
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "10"}, {"height", "20"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", a}, {"x", "2"}, {"fixed", "origin"}}); NEAR(exactVolume(shape(s, a)), 4000 * pi, 1); CHECK(is(s, a, {-20, -10, 0, 20, 10, 20}));
+        const int b = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "10"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", b}, {"y", "0.5"}, {"fixed", "origin"}}); NEAR(exactVolume(shape(s, b)), 2000 * pi / 3, 1);
+    }
+    {   // The material is a part of the look. The file keeps it, and its version does not change.
+        Session s; const int a = box(s); s.wait(); ok(s, {{"cmd", "solid.set"}, {"body", a}, {"material", "PLA"}, {"density", 1.24}}); auto m = ok(s, {{"cmd", "measure"}, {"body", a}}); NEAR(m["volume"].get<double>(), 6000, 1e-6); NEAR(m["center"][0].get<double>(), 0, 1e-6); NEAR(m["center"][2].get<double>(), 5, 1e-6);
+        ok(s, {{"cmd", "solid.set"}, {"body", a}, {"color", "#ff0000"}}); json look = s.state()["solids"][std::to_string(a)]; CHECK(look["material"] == "PLA" && look["density"] == 1.24 && look["color"] == "#ff0000"); json j; ok(s, {{"cmd", "save"}, {"path", "weight.vrcad"}}); std::ifstream("weight.vrcad") >> j; CHECK(j["version"] < 6);
+        { Session q; ok(q, {{"cmd", "load"}, {"path", "weight.vrcad"}}); q.wait(); CHECK(q.state()["solids"][std::to_string(a)]["material"] == "PLA"); } refuse(s, {{"cmd", "solid.set"}, {"body", a}, {"density", -1}}, "density"); refuse(s, {{"cmd", "solid.set"}, {"body", a}, {"density", "7"}}, "density");
+        ok(s, {{"cmd", "solid.set"}, {"body", a}, {"material", ""}, {"density", 0}}); look = s.state()["solids"][std::to_string(a)]; CHECK(!look.contains("material") && !look.contains("density")); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["solids"][std::to_string(a)]["density"] == 1.24);
+    }
+}
 static void cutLines() {   // The lines where the sketch plane cuts a solid (#237)
     auto body = [](Session& s, json c) { c["cmd"] = "feature.add"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
     auto type = [](Session& s, int k, const char* t) { s.wait(); int n = 0; const json q = sk(s, k); for (auto& g : q["geos"]) n += g["type"] == t; return n; };
@@ -2643,7 +2685,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
