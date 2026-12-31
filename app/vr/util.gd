@@ -28,6 +28,51 @@ static func num(v: float, decimals: int = 3) -> String:
 		s = s.rstrip("0").rstrip(".")
 	return "0" if s == "-0" or s == "" else s
 
+## True if the interface shows and reads lengths in inches. The core and the saved part stay in millimetres.
+static var inches := false
+const INCH := 25.4
+
+## True if the text has a unit, a variable or a function name. A text without them is a number or a calculation in the selected unit.
+static func has_name(t: String) -> bool:
+	for c in t:
+		var o := c.unicode_at(0)
+		if (o >= 65 and o <= 90) or (o >= 97 and o <= 122) or c == "_" or c == "°":
+			return true
+	return false
+
+## A length in millimetres, as a number in the selected unit.
+static func length_num(mm: float, decimals: int = 3) -> String:
+	return num(mm / INCH, decimals + 2) if inches else num(mm, decimals)
+
+## The unit of a length in the selected unit.
+static func length_unit() -> String:
+	return "in" if inches else "mm"
+
+## A length in millimetres, with its unit.
+static func length(mm: float, decimals: int = 3) -> String:
+	return length_num(mm, decimals) + " " + length_unit()
+
+## The text of a stored size. A number without a unit is in millimetres. Other expressions stay as they are.
+static func size_text(e: String) -> String:
+	var t := e.strip_edges()
+	if inches and t.is_valid_float():
+		return num(t.to_float() / INCH, 5) + " in"
+	return e
+
+## The value that the number pad shows first for a length. unit is the unit of the pad.
+static func pad_value(e: String, unit: String) -> String:
+	var t := e.strip_edges()
+	if inches and unit == "mm" and t.is_valid_float():
+		return num(t.to_float() / INCH, 6)
+	return e
+
+## A value from the number pad or from the voice, for the core. In inches, a length without a unit or a name is in inches.
+static func pad_input(e: String, unit: String) -> String:
+	var t := e.strip_edges()
+	if not inches or unit != "mm" or t == "" or has_name(t):
+		return e
+	return t + " in" if t.is_valid_float() else "(" + t + ") * 1 in"
+
 ## Hit of a ray on a plane. Gives null if there is no hit in front of the ray.
 static func ray_plane(o: Vector3, d: Vector3, at: Vector3, n: Vector3) -> Variant:
 	var k := d.dot(n)

@@ -157,7 +157,7 @@ func draw(r: U.Ribbons3, d: Vector3) -> String:
 	r.seg3(t, t + _dir * l * 0.7, 0.006, c)
 	for i in 5:   # The point of the arrow.
 		r.seg3(t + _dir * l * (0.7 + i * 0.08), t + _dir * l * (0.78 + i * 0.08), 0.024 - i * 0.0045, c)
-	return "%s %s mm" % [ui.SIZES[_field], U.num(value, 2)]
+	return "%s %s" % [ui.SIZES[_field], U.length(value, 2)]
 
 func label_at() -> Vector3:
 	return _tip() + _dir * _eye.distance_to(_tip()) * REACH

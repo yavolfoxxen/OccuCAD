@@ -173,6 +173,7 @@ Each size can be a number or an expression.
 | Variables | `width / 2 + 3 mm` |
 
 - A number without a unit is in millimetres, or in degrees for an angle.
+- The help panel has a button that shows sizes in inches. A number without a unit is then in inches, also a spoken number. A number with a unit keeps that unit. An expression with a variable stays in millimetres, unless a number in it has a unit. Angles and counts do not change. The saved part stays in millimetres.
 - Put a unit only after a number. `(2 + 3) mm` is not correct.
 - A name can contain letters, numbers and `_`. It cannot start with a number. `Width` and `width` are different names.
 
