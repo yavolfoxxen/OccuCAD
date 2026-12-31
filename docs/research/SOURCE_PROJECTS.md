@@ -31,30 +31,40 @@ The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Ske
 
 ## 2. Speech parts for the voice module
 
-The voice thread adds these parts. The versions come from the sherpa-onnx 2.0.4 build files. Correct this table if the voice build uses different versions.
+The voice module has its own decoder. It does not contain code from sherpa-onnx.
 
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
-| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | 2.0.4 | Apache-2.0 | Offline speech to text | Include `Apache-2.0.txt`. |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 1.28.2 (the default of the Android build script) | MIT. It contains parts with other licenses. | Runs the speech model | Include `ONNX-Runtime-MIT.txt` and `ONNX-Runtime-ThirdPartyNotices.txt`. |
-| [zipformer-small-en-2023-06-26](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) | 2023-06-26 | Apache-2.0. See note B. | English speech model | Include `Apache-2.0.txt`. Name the model and its source. |
-| kaldifst, kaldi-decoder, kaldi-native-fbank, kaldi-native-io, kaldi-hmm-gmm | 1.9.2, 0.6.5, 1.23.3, 1.23.2, 1.4.0 | Apache-2.0 | Parts of sherpa-onnx | Include `Kaldi-libraries-Apache-2.0.txt` and `Apache-2.0.txt`. |
-| OpenFST (copy for sherpa-onnx) | 1.8.5-2026-11-21 | Apache-2.0 | Part of sherpa-onnx | Include `OpenFST-notice.txt`. |
-| simple-sentencepiece | 0.7 | Apache-2.0 | Part of sherpa-onnx | Include `Apache-2.0.txt`. |
-| kissfft | commit febd4cae | BSD-3-Clause | Part of sherpa-onnx | Include `kissfft-BSD.txt`. |
-| utf8proc | 2.12.0 | MIT and the Unicode data license | Part of sherpa-onnx | Include `utf8proc-MIT.txt`. |
-| hclust-cpp | 2026-02-25 | BSD-2-Clause | Speaker separation in sherpa-onnx | Include `hclust-cpp-BSD.txt`, or set `SHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION=OFF`. |
-| JSON for Modern C++ | 3.12.0 | MIT | Part of sherpa-onnx | Include `nlohmann-json-3.12.0-MIT.txt`. |
-| Eigen | 5.0.1 | MPL-2.0 (this version not read) | Part of sherpa-onnx | Include the Eigen files. |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 1.28.2 | MIT. It contains parts with other licenses. | `libonnxruntime.so` for arm64, from the sherpa-onnx 2.0.4 Android package | Include `ONNX-Runtime-MIT.txt` and `ONNX-Runtime-ThirdPartyNotices.txt`. |
+| Speech model: one model from the table below | see below | Apache-2.0 | English speech to text | Include `Apache-2.0.txt`. Name the model and its training data in the "About" panel. |
 
-**Result:** we found no GPL part in the sherpa-onnx 2.0.4 build files. Earlier versions contained espeak-ng for text to speech, and its license is the GPL. The change list of sherpa-onnx records that espeak-ng was removed. Do not use an earlier version with text to speech.
+If a person copies code from sherpa-onnx or its libraries into the decoder, add that project to this record first. The license is Apache-2.0.
 
-**Note B: the speech model.** The file `README.md` in the model package says `license: apache-2.0`. The page of the [original model](https://huggingface.co/Zengwei/icefall-asr-librispeech-zipformer-small-2023-05-16) does not show a license. The model name shows that the training data was LibriSpeech, which has the license [CC BY 4.0](https://openslr.org/12). We recommend that the app names LibriSpeech in the "About" panel.
+### Speech models
+
+All models come from the [asr-models release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) of sherpa-onnx. "Size" is the size of the int8 encoder.
+
+| Model | Size | License of the model | Training data | Result |
+|---|---|---|---|---|
+| `sherpa-onnx-zipformer-en-libriheavy-20230926-medium` | 69 MB | Apache-2.0, on the page of the [original model](https://huggingface.co/pkufool/icefall-asr-zipformer-libriheavy-20230926/commits/main). The package has no license file. | [Libriheavy](https://github.com/k2-fsa/libriheavy) (Apache-2.0), from LibriVox audio books | **Permitted** |
+| `sherpa-onnx-zipformer-en-2023-06-26` | 69 MB | Apache-2.0, in the package | LibriSpeech ([CC BY 4.0](https://openslr.org/12)) | **Permitted** |
+| `sherpa-onnx-zipformer-small-en-2023-06-26` | 26 MB | Apache-2.0, in the package | LibriSpeech (CC BY 4.0) | **Permitted** |
+| `sherpa-onnx-zipformer-gigaspeech-2023-12-12` | 73 MB | Apache-2.0, in the package and on the page of the [original model](https://huggingface.co/yfyeung/icefall-asr-gigaspeech-zipformer-2023-10-17) | [GigaSpeech](https://huggingface.co/datasets/speechcolab/gigaspeech) | **Do not put it in the repository or in the app.** See note B. |
+
+The training data in this table comes from the names of the models.
+
+**Note B: GigaSpeech.** The published license of this model lets us distribute it. But the terms of the training data are not clear:
+- The terms of access permit only non-commercial research and educational use of the data.
+- The owner of the data set does not own the copyright of the audio.
+- The owner says that a trained model "may be eligible for commercial license", if it obeys the terms of the audio. The owner accepts no responsibility for the license of a model.
+
+Our license, LGPL-2.1-or-later, permits commercial use. We cannot make sure that this model permits the same. Models without this problem are available, so use one of them.
 
 ## 3. Permitted, not in use
 
 | Project | License | Possible use |
 |---|---|---|
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 | Apache-2.0 | Speech to text. Do not use an old version with text to speech: it contained espeak-ng, and that license is the GPL. |
 | [Vosk](https://github.com/alphacep/vosk-api) | Apache-2.0 | Offline speech to text. Its Android build also contains Kaldi and OpenFST (Apache-2.0), OpenBLAS (BSD-3-Clause) and CLAPACK (license not read). JNA is LGPL-2.1-or-later or Apache-2.0: select Apache-2.0. |
 | [Vosk model `small-en-us-0.15`](https://alphacephei.com/vosk/models) | Apache-2.0 | English speech model, 40 MB |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and the Whisper models | MIT | Offline speech to text |
