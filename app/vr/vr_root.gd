@@ -36,7 +36,7 @@ const SIZES := {"length": "Length", "length2": "Second length", "gap": "Distance
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "scale": "Scale", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
 ## The name is different for these features.
-const SIZES_OF := {"place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+const SIZES_OF := {"split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
 const MORE := {"length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0"}
@@ -510,6 +510,11 @@ func action(id: String) -> void:
 			else:
 				section.toggle_sketch()
 				toast("The material in front of the sketch is hidden." if section.in_sketch else "The full solid is visible.")
+		"cut_lines":
+			if active == 0:
+				toast("This command is for a sketch. Open a sketch first.", true)
+			else:
+				_cut_lines()
 		"magnifier":
 			magnifier.toggle()
 			toast("The magnifier is on. Point to the model." if magnifier.on else "The magnifier is off.")
@@ -1000,6 +1005,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(_feature(int(i)).get("name", "")))), "w": 0.5}])
 				var new_: bool = f.get("op", "add") == "new"
 				rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
+			if f.get("type") == "split":
+				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
 			if f.get("type") == "thread":
@@ -1157,6 +1164,23 @@ func _move_feature(id: int, up: bool) -> void:
 # --- Files ---
 
 ## A panel with a text that stays until the user pushes a button. Each button: [text, function, color].
+## Copies the lines where the sketch plane cuts the visible solids. This is one undo step.
+func _cut_lines() -> void:
+	var n := 0
+	var error := "There is no solid."
+	exec({"cmd": "group.begin", "name": Actions.label("cut_lines")}, true)
+	for id: int in part.bodies:
+		if part.bodies[id].get("full", false) and not part.is_hidden(id):
+			var r := exec({"cmd": "sketch.project", "body": id, "cut": true}, true)
+			n += r.get("ids", []).size()
+			error = str(r.get("error", error))
+	exec({"cmd": "group.end" if n > 0 else "group.cancel"}, true)
+	if n == 0:
+		toast(error, true)
+	else:
+		toast("%d lines from the solid. They follow it when it changes." % n)
+		tick(0.6)
+
 ## The fields for a new type of hole. An insert has its own depth, so the hole then needs a new one.
 static func _fit(f: Dictionary, fit: String) -> Dictionary:
 	var out := {"fit": fit}
@@ -1825,6 +1849,9 @@ func _on_table(id: String) -> void:
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
 		"join_copies":
 			exec({"cmd": "feature.edit", "feature": _shown, "op": "add" if _feature(_shown).get("op", "add") == "new" else "new"})
+		"keep":
+			var sides := PartEditor.KEEP.keys()
+			exec({"cmd": "feature.edit", "feature": _shown, "keep": sides[(sides.find(_feature(_shown).get("keep", "both")) + 1) % 3]})
 		"reload":
 			_read_again(_shown)
 		"bname":
@@ -2080,7 +2107,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			_toast_t = 0.0
 			var uses := true
 			if active == 0:
-				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id == "move_faces"
+				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split"]
 				part.spoken = expr if uses else ""
 				part.spoken2 = expr2 if uses else ""
 				action(id)

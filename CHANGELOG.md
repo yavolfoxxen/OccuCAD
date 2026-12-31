@@ -12,6 +12,8 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a dimension between a point and a line showed no text if the constraints made the line very short.
 - "Reference" in a sketch shows a size in parentheses, and does not control it. If the sketch already sets a size, the app adds a reference and does not refuse the dimension. A reference can have a name, and later sketches and features can use it. An older app cannot open a part with a reference.
 - New in the core: "Remove faces" removes a hole, a round edge or a text, and closes the solid. "Move faces" moves flat faces, or gives a round face a new radius. The two also operate on imported solids (#234). The interface for them comes later. An older app cannot open a part that has them.
+- "Split solid" divides a solid at a plane, at a flat face or at a sketch. Pull the arrow to move the plane. You can keep the two sides or only one.
+- "Cut lines" copies the lines where the sketch plane cuts the solids into the sketch.
 - "Two lengths": a pad or a pocket goes in the two directions of the sketch with different sizes. A finished pad or pocket has a second arrow, and a revolve can have a second angle.
 - A shape that stops at a face can keep a distance from it, for example 0.2 mm for a printed part.
 - A hole for a screw can have a pocket or a slot for a nut. "Insert" makes a hole for a heat-set insert.
