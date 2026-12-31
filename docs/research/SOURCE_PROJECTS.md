@@ -31,12 +31,12 @@ The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Ske
 
 ## 2. Speech parts for the voice module
 
-The voice module has its own decoder. It does not contain code from sherpa-onnx.
+The voice module has its own sound feature code and its own decoder. The voice thread wrote them and did not copy code from other projects. The methods come from the published descriptions of [Kaldi](https://github.com/kaldi-asr/kaldi) (sound features) and [icefall](https://github.com/k2-fsa/icefall) (modified beam search). These two projects are sources of ideas only.
 
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 1.28.2 | MIT. It contains parts with other licenses. | `libonnxruntime.so` for arm64, from the sherpa-onnx 2.0.4 Android package | Include `ONNX-Runtime-MIT.txt` and `ONNX-Runtime-ThirdPartyNotices.txt`. |
-| Speech model: one model from the table below | see below | Apache-2.0 | English speech to text | Include `Apache-2.0.txt`. Name the model and its training data in the "About" panel. |
+| Speech model `sherpa-onnx-zipformer-small-en-2023-06-26` | 2023-06-26 | Apache-2.0 | English speech to text | Include `Apache-2.0.txt`. Name the model and its training data in the "About" panel. |
 
 If a person copies code from sherpa-onnx or its libraries into the decoder, add that project to this record first. The license is Apache-2.0.
 
@@ -48,10 +48,12 @@ All models come from the [asr-models release](https://github.com/k2-fsa/sherpa-o
 |---|---|---|---|---|
 | `sherpa-onnx-zipformer-en-libriheavy-20230926-medium` | 69 MB | Apache-2.0, on the page of the [original model](https://huggingface.co/pkufool/icefall-asr-zipformer-libriheavy-20230926/commits/main). The package has no license file. | [Libriheavy](https://github.com/k2-fsa/libriheavy) (Apache-2.0), from LibriVox audio books | **Permitted** |
 | `sherpa-onnx-zipformer-en-2023-06-26` | 69 MB | Apache-2.0, in the package | LibriSpeech ([CC BY 4.0](https://openslr.org/12)) | **Permitted** |
-| `sherpa-onnx-zipformer-small-en-2023-06-26` | 26 MB | Apache-2.0, in the package | LibriSpeech (CC BY 4.0) | **Permitted** |
+| `sherpa-onnx-zipformer-small-en-2023-06-26` | 26 MB | Apache-2.0, in the package | LibriSpeech (CC BY 4.0) | **In use** |
 | `sherpa-onnx-zipformer-gigaspeech-2023-12-12` | 73 MB | Apache-2.0, in the package and on the page of the [original model](https://huggingface.co/yfyeung/icefall-asr-gigaspeech-zipformer-2023-10-17) | [GigaSpeech](https://huggingface.co/datasets/speechcolab/gigaspeech) | **Do not put it in the repository or in the app.** See note B. |
 
 The training data in this table comes from the names of the models.
+
+The voice thread did a test of the three permitted models and the small Libriheavy model with number and command phrases. No model was better than the small LibriSpeech model.
 
 **Note B: GigaSpeech.** The published license of this model lets us distribute it. But the terms of the training data are not clear:
 - The terms of access permit only non-commercial research and educational use of the data.
