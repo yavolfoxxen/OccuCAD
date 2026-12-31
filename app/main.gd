@@ -53,7 +53,7 @@ func _ready() -> void:
 		if not _lost.is_empty():
 			vr.call("recover", _lost[0], _lost[1])
 		elif FileAccess.file_exists(AUTOSAVE) and FileAccess.file_exists(AUTOSAVE_NAME):
-			vr.call("restored", FileAccess.get_file_as_string(AUTOSAVE_NAME))
+			vr.call("restored", FileAccess.get_file_as_string(AUTOSAVE_NAME), AUTOSAVE)
 	else:
 		push_error("The VR interface is not in this build")
 

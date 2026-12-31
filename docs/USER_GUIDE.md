@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.3.1 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.4.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -65,7 +65,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Box | Corner box, Centre box, Polygon, Slot |
 | Curve | 3-point arc, Spline, Centre arc, Point |
 | Dimension | Length, distance, diameter, radius or angle |
-| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position. |
+| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Round corner, Offset, Mirror, Round pattern, Model edges, Guide line, Delete |
 | Finish sketch | Closes the sketch |
 
@@ -86,6 +86,7 @@ Before the first point, move the thumbstick left or right to change between simi
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
+- **Add, cut or new solid:** Pad, Revolve, Sweep, Loft and all solids have this selection when there is a solid. Move the thumbstick up or down before you accept the shape. Red shows a cut. If you put a box, a cylinder or a cone that cuts on a top face, it goes down into the solid. The row "Operation" in the table of the feature changes this later.
 - **Hole:** move the thumbstick up or down for plain, counterbore or countersink.
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
@@ -110,6 +111,10 @@ The variable is a number. It does not change when the part changes. The two elem
 4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
+
+## Look from the front, the top or a corner
+
+A small cube is above the hand panel. It turns with the model. Point to a side or a corner of the cube and pull the trigger. The model turns so that you see this side. You can also say "front view", "top view" or "corner view". The cube is not there while a sketch is open.
 
 ## See small items
 
@@ -159,6 +164,9 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - To move a point, pull it with the trigger.
 - To change a dimension, select it. Then select it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
+- To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
+- To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
+- To select a full chain of lines, pull the trigger two times fast on one of them.
 
 ## Values and variables
 
@@ -178,6 +186,11 @@ Each size can be a number or an expression.
 
 To make a variable, push "Variables" on the hand panel, then "New variable". The number pad has buttons for the variables. If there are more than four, push "More" to see the next ones.
 
+You can also make a variable while the number pad is open:
+
+- Type a name that does not exist, for example `wall * 2`. Push "Make "wall"" and type its value. Then the first pad opens again.
+- Type a number. Push "Name this value" and type a name. The size then uses the variable.
+
 When you change a variable, all sizes that use it change.
 
 ## Voice
@@ -194,6 +207,7 @@ The headset asks for permission to use the microphone the first time. If voice d
 | The letter pad is open | A name: "wall thickness" |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
+| No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. |
 | No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
 | No pad is open | "again" to start the last tool again |
 | The pad for the size of a new shape is open | A size: "size twenty". Also all commands. |
@@ -211,14 +225,18 @@ Push "History" on the hand panel. The list shows each feature of the part.
 - "Up" and "Down" change the sequence.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
-- A red name shows that the feature has an error.
+- When you point to a row, the model shows this feature in pink.
+- A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it. The hand panel tells you how many features have an error.
 
 ## Files
 
 Open the wheel. Select "Data", then "Files".
 
+The list shows a picture and the date of each part. The newest part is first. Select a name to open the part. The title tells you if the current part has changes that are not saved.
+
 | Button | Function |
 |---|---|
+| More | Renames, copies or deletes the file. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file |
 | Make STL | Makes a file for a 3D printer. It contains all solids. |
 | Make 3MF | Makes a file for a 3D printer. It contains all solids and the unit. |
