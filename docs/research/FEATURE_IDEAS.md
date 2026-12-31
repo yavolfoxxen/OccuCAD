@@ -2,6 +2,7 @@
 
 Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFACE.md`).
 
+- We changed the state of ideas 3, 5, 9, 10, 12 and 13 after the update of the core on 2026-12-31. We read the documents and the source, and we did no test of the app.
 - **State.** New: the interface does not have it. Part: the core has a part of it. UI: the core has the data, and only the VR interface must change.
 - **Work.** S, M, L: small, medium, large. These are estimates.
 - **Source.** A link shows a page that we read. "GK" is general knowledge of the program, which we did not verify.
@@ -13,22 +14,22 @@ Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFAC
 |---|---|---|---|---|---|---|
 | 1 | **Show only the tools that fit the selection.** Select a closed shape: show Pad, Pocket, Revolve. Select an edge: show Fillet, Chamfer. Put all other tools behind "More". | The user does not search in menus. | [Shapr3D](https://support.shapr3d.com/hc/en-us/articles/7873882619548) | UI | M | VR |
 | 2 | **Flick selection on the wheel.** Open the wheel, look and select. Or make a fast flick without a look. Keep each tool in the same direction. | The hand learns the direction. | [Inventor](https://help.autodesk.com/cloudhelp/2026/ENU/Inventor-Help/files/GUID-4B081B74-45EA-451E-84BE-9FFE0E2ACAE3.htm) | UI | S | VR |
-| 3 | **Automatic constraints with a visible guide.** Show a dotted line for horizontal, vertical, parallel and perpendicular. Highlight the reference line. Hold a button to stop them. | A sketch becomes correct while you draw. | [Onshape](https://cad.onshape.com/help/Content/Sketch/automatic_inferencing.htm), [SolveSpace](https://solvespace.com/ref.pl) | Part: snap adds point constraints, but not horizontal or vertical | M | Core, VR |
+| 3 | **Automatic constraints with a visible guide.** Show a dotted line for horizontal, vertical, parallel and perpendicular. Highlight the reference line. Hold a button to stop them. | A sketch becomes correct while you draw. | [Onshape](https://cad.onshape.com/help/Content/Sketch/automatic_inferencing.htm), [SolveSpace](https://solvespace.com/ref.pl) | UI: `sketch.guide` | S | VR |
 | 4 | **Ask for the size immediately after a shape.** Open the number pad and voice entry. The user can also ignore them. | Fewer steps for exact parts | [SolveSpace](https://solvespace.com/ref.pl) | UI | S | VR, Voice |
-| 5 | **Use model edges in a sketch.** Project an edge, a corner or a hole center from the solid. | You can put a hole relative to an existing edge. | [FreeCAD 1.1](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/Release_notes_1.1.html) | New | L | Core |
+| 5 | **Use model edges in a sketch.** Project an edge, a corner or a hole center from the solid. | You can put a hole relative to an existing edge. | [FreeCAD 1.1](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/Release_notes_1.1.html) | Part: `sketch.project` copies edges. The copy does not follow later changes of the model. | L | Core, VR |
 | 6 | **Pull handles with a transparent preview.** Pull an arrow on a pad or a fillet. Show red for a cut. Touch the number to type a value. | You see the result before you accept it. | [FreeCAD 1.1](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/Release_notes_1.1.html), [Rhino](https://www.rhino3d.com/features/gumball/) | Part: `feature.edit` with `live` | M | VR |
 | 7 | **Help with bad constraints.** Name the constraints that conflict. Highlight each one. Let the user remove it with one press. | This is a difficult problem for new users. | [SolveSpace](https://solvespace.com/ref.pl) | UI: `conflicts` and `redundant` | S | VR |
 | 8 | **Steady hand.** Lock an axis or a plane with the second hand. Snap rotation to 15°. Add a smoothing filter near a target. | Hands move in the air. A test user said that snap helped with this. | [TinkerXR](https://arxiv.org/html/2410.06113v4) | UI | M | VR |
-| 9 | **Color for free and fixed geometry.** Show the number of free movements. Let the user pull free points to see what moves. | The user knows when the sketch is complete. | GK: most sketchers | UI: `dof`. Core must give the state of each geometry. | S | VR, Core |
-| 10 | **Autosave and restore.** Save after each command. Offer the last model at the start. | The headset can go to sleep or lose power. | GK | Part: `save`, `load` | S | Core |
+| 9 | **Color for free and fixed geometry.** Show the number of free movements. Let the user pull free points to see what moves. | The user knows when the sketch is complete. | GK: most sketchers | UI: `dof` and `free` | S | VR |
+| 10 | **Autosave and restore.** Save after each command. Offer the last model at the start. | The headset can go to sleep or lose power. | GK | In the app: `app/main.gd` | S | Core |
 
 ## Level 2: do these next
 
 | # | Idea | Why it helps | Source | State | Work | Owner |
 |---|---|---|---|---|---|---|
 | 11 | **Pad or pocket up to a face.** | The part stays correct when a size changes. | GK: FreeCAD | New | M | Core |
-| 12 | **History strip.** Show the features in a row. Select one to edit it. Move a marker to see an earlier state. Change the order. | This is the center of parametric work. | [Shapr3D](https://www.shapr3d.com/content-library/shapr3d-history-based-parametric-modeling) | Part: no marker, no order change | M | Core, VR |
-| 13 | **Offset a sketch curve.** | Walls and clearances | GK | New | M | Core |
+| 12 | **History strip.** Show the features in a row. Select one to edit it. Move a marker to see an earlier state. Change the order. | This is the center of parametric work. | [Shapr3D](https://www.shapr3d.com/content-library/shapr3d-history-based-parametric-modeling) | Part: `feature.move` changes the order. There is no marker. | M | Core, VR |
+| 13 | **Offset a sketch curve.** | Walls and clearances | GK | UI: `sketch.offset` | S | VR |
 | 14 | **Hole feature.** Clearance, thread, counterbore and countersink from a table of screw sizes. | Most printed parts have screw holes. | [FreeCAD 1.1](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/Release_notes_1.1.html) | New | M | Core |
 | 15 | **Measure.** Distance, angle, diameter, volume. Make a variable from a result. | The user can examine the part in the headset. | FreeCAD 1.1 "Quick Measure" (same page as #5), [Onshape](https://cad.onshape.com/help/Content/Primer/mass_properties_measure.htm) (page not read) | New | M | Core, VR |
 | 16 | **List of near items.** When items overlap, use the thumbstick to go through them. | You can select small or hidden edges. | FreeCAD 1.1 "Clarify Selection" (same page as #5) | Part: `sketch.snap` gives a list, `pick_edge` gives one item | S | Core, VR |
