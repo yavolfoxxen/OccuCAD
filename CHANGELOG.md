@@ -11,6 +11,11 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.8.0 (2026-12-31)
 
+- "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
+- "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
+- Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
+- Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
+- Correction: "From Download" keeps each scan that is already in the app. Before, a new scan with the name of two scans of the same type (for example `.las`) replaced the second scan.
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
 - New shapes in a sketch: "Box at an angle" and "Curved slot". A spline can close at its first point, and it is smooth there. "Spline points" adds or removes a point of a finished spline. The angle of "Centre arc" can now be more than 180 degrees. While you draw a slot, push the thumbstick in to type its sizes (#244).
 - "Thin wall" makes a wall along the lines of a sketch, so it is not necessary to draw the two sides. "Pad" and "Pocket" offer it if a sketch has open ends. "Rib" goes from a line to the nearest faces of the solid. On the wheel, the two tools are with "Pad" in the group "Add". An older app cannot open such a part (#233).
@@ -27,10 +32,6 @@ The newest version is first. No version has had a test in a headset.
 - A hole for a screw can have a pocket or a slot for a nut. "Insert" makes a hole for a heat-set insert.
 - "Put on solid" turns and moves a solid until its face or its axis agrees with that of a different solid. A second pair stops the free rotation.
 - Correction: some fillets on a solid with inclined sides stopped the app. Now they give an error.
-- "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
-- "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
-- Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
-- Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
 - "Remove faces" removes a hole, a round edge or a text, and closes the solid. "Move faces" moves flat faces, or gives a round face a new radius. Pull the arrow or type the size. The two also operate on imported solids (#234). An older app cannot open a part that has them.
 - Correction: a pull on a face of an imported solid does not change the scale of the full solid now.
 - Correction: rarely, the join of coplanar faces also changed an edge of an adjacent face, and the solid was not correct after that.
