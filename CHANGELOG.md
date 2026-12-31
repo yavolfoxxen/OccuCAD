@@ -6,6 +6,9 @@ The newest version is first. No version has had a test in a headset.
 
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.
+- Correction: the app asks before Save replaces a different part. It proposes a name that is not in use, and knows the name of the part after a start.
+- Correction: if the last part does not open at the start, a panel tells the reason. The file is in the Files panel.
+- Correction: the hand panel shows "Same point" for two points and "Round corner" for two lines.
 - "Fit view" is now in the group "Data > View". It has the same direction as before.
 
 ## 0.3.0 (2026-12-31)

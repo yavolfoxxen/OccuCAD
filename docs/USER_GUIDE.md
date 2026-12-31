@@ -214,6 +214,8 @@ Open the wheel. Select "Data", then "Files".
 | Make STEP | Makes a file for other CAD programs. It contains all solids. |
 | New part | Removes the current part. Undo brings it back. |
 
+If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
+
 The app also saves the current part automatically and opens it at the next start.
 
 To copy the files to a PC, connect the USB cable. Open the folder `Android/data/io.github.occucad/files/parts` on the headset. You can also use `adb`:
@@ -232,4 +234,4 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |
-| The last part does not open at the start | The part stopped the app before. Open the last file that you saved. |
+| The last part does not open at the start | The part stopped the app before, or the file is damaged. A panel tells you the reason. The file is in the Files panel with a name such as `recovered_1`. Try to open it there, or open the last file that you saved. |
