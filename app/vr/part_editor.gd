@@ -19,7 +19,7 @@ const STEPS := {
 	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"],
-	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
+	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
 	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"],
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 	"areas": ["area?"],
@@ -39,6 +39,7 @@ const HOW := {
 	"body": "Select the first solid.", "body2": "Select the second solid.",
 	"plane": "Select a plane or a flat face.", "axis": "Select the X, Y or Z axis, a straight or round edge, or a round face.",
 	"from": "Select a point of the solid to move, for example a corner.", "to": "Select the new position of this point. To type the distances, push A.",
+	"knife": "Select a plane, a flat face, or a line of a sketch. It divides the solid.",
 	"own": "Select a face, a hole or a round edge of the solid that moves.", "other": "Select the face or the hole of the other solid.",
 	"place?": "Push A to accept. Thumbstick up or down: turn it over. Left or right: turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes.",
 	"hinge": "Select the line that the new plane turns about: an axis or a straight edge.",
@@ -68,6 +69,7 @@ const LINK_NAME := {"new": "Independent copy", "follow": "The copy follows the f
 const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirror or a pattern.
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
+const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": "Keep the back"}
 const SHAPES := ["pad", "revolve", "sweep", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus"]
 const HEADS := ["Plain", "Counterbore", "Countersink", "Nut at the end"]
 const NUT := 3               # Only for a screw.
@@ -333,7 +335,7 @@ func show_mode(active: int) -> void:
 		bodies[id]["node"].visible = active != -1 and (looks.is_empty() or not is_hidden(id))
 	_edges.visible = active != -1
 	for id: int in sketches:
-		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
+		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points", "knife"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
 	var clear: bool = active != 0 or ui.scan.colored()   # The points in the solid must be visible.
 	if clear != _clear:
 		_clear = clear
@@ -529,7 +531,7 @@ func _copied() -> Array[int]:
 	return out
 
 static func can_copy(f: Dictionary) -> bool:
-	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform", "place", "remove_faces", "move_faces"]
+	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "draft", "thread", "transform", "place", "split", "remove_faces", "move_faces"]
 
 ## The feature that made a face or an edge, or 0.
 func _made(s: Dictionary) -> int:
@@ -551,7 +553,7 @@ func _begin(t: String, start := {}) -> void:
 	step = 0
 	data = start.duplicate()
 	side = 0
-	op = "add" if t in COPIES or t in ["pad", "revolve", "sweep", "loft", "helix"] and not bodies.is_empty() else "new"
+	op = "add" if t in COPIES or t in ["pad", "revolve", "sweep", "loft", "helix"] and not bodies.is_empty() else "both" if t == "split" else "new"
 	picks.clear()
 	# Use the selection for the first steps.
 	head = 0
@@ -573,6 +575,13 @@ func _begin(t: String, start := {}) -> void:
 				_add_edges(s["body"], {"face": s["n"]})
 		if not picks.is_empty():
 			next()
+	elif tool == "split":
+		var of := selected_solids()
+		if of.is_empty():
+			of.assign(bodies.keys().filter(func(id: int) -> bool: return bodies[id]["solid"]))
+		if of.size() == 1:
+			data["body"] = of[0]
+			step = 1
 	elif first == "own":
 		for s in _group():
 			if s["kind"] in ["face", "edge"]:
@@ -607,7 +616,7 @@ func can(t: String) -> bool:
 			return sketches.size() > 1
 		"change_plane", "copy_sketch":
 			return not sketches.is_empty()
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "move_solid", "copy_solid", "solids":
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "move_solid", "copy_solid", "solids", "split":
 			return not bodies.is_empty()
 		"join", "subtract", "common", "place":
 			return bodies.size() > 1
@@ -970,7 +979,8 @@ func back() -> bool:
 	if tool != "select":
 		cancel()
 		return true
-	if _pulled != 0 and str(ui._feature(_pulled).get("distance", "")) == "0":   # The user does not want the movement.
+	var moved: Dictionary = ui._feature(_pulled) if _pulled != 0 else {}
+	if str(moved.get("error", "")) != "" or (moved.get("type") == "move_faces" and str(moved.get("distance", "")) == "0"):   # The user does not want the movement.
 		_pulled = 0
 		_no_arrows()
 		ui.exec({"cmd": "undo"})
@@ -1114,6 +1124,20 @@ func _take(h: Dictionary) -> void:
 			else:
 				data["body"] = h["body"]
 				data["face"] = h["n"]
+		"knife":
+			match h["kind"]:
+				"plane":
+					data["plane"] = h["plane"]
+				"sketch":
+					data["sketch"] = h["id"]
+				_:
+					data["plane_body"] = h["body"]
+					data["plane_face"] = h["n"]
+					if h["body"] == data["body"]:   # A plane at the outer side does not divide the solid. Start in the middle.
+						var box: AABB = bodies[h["body"]]["mesh"].get_aabb()
+						var q: Dictionary = ui.cad.exec({"cmd": "face_info", "body": h["body"], "face": h["n"]})
+						var n := U.v3(q["normal"])
+						data["distance"] = U.expr(-snappedf((U.v3(q["origin"]) - box.get_support(-n)).dot(n) * 0.5, 0.5))
 		"hinge":
 			if h["kind"] == "axis":
 				data["axis"] = PLANE_AXES[data["plane"]][h["axis"]]
@@ -1344,6 +1368,11 @@ func _finish() -> void:
 			for i in 3:
 				d["dx dy dz".get_slice(" ", i)] = U.num(by[i], 5)
 				d["rx ry rz".get_slice(" ", i)] = "0"
+		"split":   # With a plane, the user then pulls the arrow of the feature.
+			d["type"] = t
+			d["keep"] = op_
+			if not d.has("sketch"):
+				d["distance"] = typed if typed != "" else d.get("distance", "0")
 		"move_faces":   # The user then pulls the arrow of the feature.
 			d["type"] = t
 			var radius := _one_radius(d["body"], d["faces"])
@@ -1351,7 +1380,7 @@ func _finish() -> void:
 		_:
 			d["type"] = t
 	var r: Dictionary = ui.exec(d)
-	if r.get("ok", false) and t == "move_faces":
+	if r.get("ok", false) and (t == "move_faces" or t == "split" and not d.has("sketch")):
 		_pulled = int(r["feature"])
 		ui.tick(0.6)
 	elif r.get("ok", false):
@@ -1465,16 +1494,18 @@ func _option() -> String:
 
 ## The operations that the thumbstick can select for this tool.
 func _ops() -> Array:
-	return LINK_NAME.keys() if tool == "copy_sketch" else OPS if tool in SHAPES else COPY_NAME.keys() if tool in COPIES else []
+	return KEEP.keys() if tool == "split" else LINK_NAME.keys() if tool == "copy_sketch" else OPS if tool in SHAPES else COPY_NAME.keys() if tool in COPIES else []
 
 func _op_names() -> Dictionary:
-	return LINK_NAME if tool == "copy_sketch" else COPY_NAME if tool in COPIES else OP_NAME
+	return KEEP if tool == "split" else LINK_NAME if tool == "copy_sketch" else COPY_NAME if tool in COPIES else OP_NAME
 
 func prompt() -> String:
 	if ui.section.moving:
 		return "Section view: move and turn the second hand. Pull the trigger to stop the plane. Push B to remove it."
 	if tool == "select":
 		if sel.is_empty() and handle.valid and _pulled != 0:
+			if ui._feature(_pulled).get("type") == "split":
+				return "Split solid: pull the arrow to move the plane, or push the thumbstick in to type the distance. Push B to stop."
 			return "Move faces: pull the arrow, or push the thumbstick in to type the %s. Push B to stop." % ("radius" if ui._feature(_pulled).has("radius") else "distance")
 		if sel.is_empty() and handle.valid:
 			return "Pull the arrow to change the size, or push the thumbstick in to type it."
@@ -1840,6 +1871,16 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 				return null
 			var f := _face_of(h)
 			return f if tool != "mirror3d" or (f["n"] > 0 and _is_flat(f["body"], f["n"])) else null
+		"knife":
+			var s: Variant = _find_sketch(o, d, INF, false)
+			if s != null:
+				return s
+			var h := _find_body(o, d)
+			var q: Variant = _find_plane(o, d, INF)   # The base planes are visible through the solid.
+			if q != null:
+				return q
+			var f := _face_of(h) if not h.is_empty() else {}
+			return f if not f.is_empty() and f["n"] > 0 and _is_flat(f["body"], f["n"]) else null
 		"body", "body2":
 			var h := _find_body(o, d)
 			return null if h.is_empty() else {"kind": "body", "body": h["body"], "p": h["p"]}
@@ -2352,7 +2393,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			r.seg3(-AXES[a] * al, AXES[a] * al, w * (4.0 if h else 2.2), U.C_ACCENT if h else c)
 		else:
 			r.seg3(Vector3.ZERO, AXES[a] * al * 0.35, w, Color(c, 0.75))
-	if w_ == "plane":
+	if w_ in ["plane", "knife"]:
 		for n: String in PLANES:
 			var h: bool = hover != null and hover["kind"] == "plane" and hover["plane"] == n
 			var c := _plane_corners(n)

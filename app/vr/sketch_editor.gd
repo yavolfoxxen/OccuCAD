@@ -527,6 +527,8 @@ func suggestions() -> Array[String]:
 			out.append("fit_scan")
 		if placed.is_empty() and (ui.section.in_sketch or ((tool == "select" or view.lines.is_empty()) and ui.section.in_front())):
 			out.append("sketch_cut")
+			if ui.section.in_sketch:
+				out.append("cut_lines")
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -550,7 +552,7 @@ func suggestions() -> Array[String]:
 	return out
 
 func can(t: String) -> bool:
-	if t in ["project", "sketch_cut"]:
+	if t in ["project", "sketch_cut", "cut_lines"]:
 		return not ui.part.bodies.is_empty()
 	if t in ["construction", "polar2d", "mirror2d", "offset"] or t in COPIES:
 		return not _geos().is_empty()
