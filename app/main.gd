@@ -122,6 +122,8 @@ func _measure(delta: float) -> void:
 	if _log_time >= LOG_TIME:
 		note("%d frames per second, %d slow frames of %d, longest %d ms, %d draw calls, %d MB" % [roundi(_frames / _log_time), _slow, _frames, int(_longest * 1000.0),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)])
+		if _vr != null and _vr.frame_times.on and _vr.frame_times.text != "":   # The user wants to measure. The log then has the details also.
+			note("  " + _vr.frame_times.text.replace("\n", ". "))
 		_frames = 0
 		_slow = 0
 		_log_time = 0.0
