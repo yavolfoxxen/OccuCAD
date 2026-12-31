@@ -42,6 +42,7 @@ const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 const SHAPES := ["pad", "revolve", "sweep", "loft", "box", "cylinder", "sphere", "cone", "torus"]
 const HEADS := ["Plain", "Counterbore", "Countersink"]
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
+const DEEP_ANGLE := 0.035    # The pointer can move this angle (2 degrees) before it releases an element behind others.
 const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
 const SOLID_COLOR := Color("9fb4c8")
 const EDGE_COLOR := Color("16202c")
@@ -71,6 +72,7 @@ var handle := PullHandle.new()   # The arrow on a finished feature.
 var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var _hit := {}               # The solid below the pointer.
+var _deep := {}              # The element that the thumbstick selected, also behind other elements.
 var _over := ArrayMesh.new()
 var _face_mesh := ArrayMesh.new()
 var _face_key := ""
@@ -131,6 +133,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 	_face_key = ""
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch")   # Face numbers can change.
 	picks.clear()
+	_deep = {}
 	handle.refresh()
 
 ## The section view gives its materials. null: the normal materials.
@@ -524,6 +527,8 @@ func update(main: Variant, can_point: bool) -> void:
 	if before and not _to_face:
 		_pull_from = null   # The pull continues from the length of the last face.
 	hover = _find(o, d) if can_point else null
+	if can_point:
+		_go_behind(o, d, main.step.x)
 	reach = 0.3 if hover == null else 0.6
 	if hover != null and _hit.has("t"):
 		reach = _hit["t"] * ui.view.mm()
@@ -605,7 +610,7 @@ func _click() -> void:
 
 func _flip(list: Array[Dictionary], h: Dictionary) -> void:
 	for i in list.size():
-		if list[i]["kind"] == h["kind"] and list[i].get("body") == h.get("body") and list[i].get("n") == h.get("n"):
+		if _same(list[i], h):
 			list.remove_at(i)
 			return
 	if is_same(list, sel) and not list.is_empty() and list[0]["kind"] != "sketch":
@@ -733,7 +738,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return _face_of(h)
 		"body", "body2":
 			var h := _find_body(o, d)
-			return null if h.is_empty() else {"kind": "body", "body": h["body"]}
+			return null if h.is_empty() else {"kind": "body", "body": h["body"], "p": h["p"]}
 		"pull":
 			return _find_end(o, d) if _to_face else null
 		"":
@@ -757,6 +762,75 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		if s != null:
 			return s
 	return null if hit.is_empty() else _face_of(hit)
+
+## The thumbstick goes through all elements on the ray, also through the elements that the solid hides.
+## The element stays below the pointer until the pointer moves away from it.
+func _go_behind(o: Vector3, d: Vector3, move: int) -> void:
+	var w := want()
+	if not _deep.is_empty() and (_deep["want"] != w or d.angle_to((_deep["item"]["p"] as Vector3) - o) > DEEP_ANGLE):
+		_deep = {}
+	if move != 0 and w in ["", "face?", "edge?", "body", "body2"]:
+		var list := _all_on_ray(o, d, w)
+		if list.size() > 1:
+			var i := 0
+			var now: Variant = hover if _deep.is_empty() else _deep["item"]
+			for k in list.size():
+				if now != null and _same(list[k], now):
+					i = k
+			i = posmod(i + move, list.size())
+			_deep = {"item": list[i], "want": w, "text": "%d of %d" % [i + 1, list.size()]}
+			ui.tick(0.3)
+	if not _deep.is_empty():
+		hover = _deep["item"]
+		_hit = {}   # The pointer ends at the element, not at the surface before it.
+
+## All elements on the ray that the current step can use. The nearest element is the first one.
+func _all_on_ray(o: Vector3, d: Vector3, w: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if hover != null and hover.has("p") and (hover["kind"] != "body" or w.begins_with("body")):
+		out.append(hover)   # This is possibly an edge at the outer line, which the ray does not hit.
+	var add := func(e: Dictionary) -> void:
+		if not out.any(func(x: Dictionary) -> bool: return _same(x, e)):
+			out.append(e)
+	for h: Dictionary in _all_hits(o, d):
+		if w.begins_with("body"):
+			add.call({"kind": "body", "body": h["body"], "p": h["p"]})
+			continue
+		if w != "face?":
+			var e := int(ui.cad.pick_edge(h["body"], h["p"], h["t"] * 0.018))
+			if e > 0:
+				add.call({"kind": "edge", "body": h["body"], "n": e, "p": h["p"]})
+		if w != "edge?":
+			var f := _face_of(h)
+			if f["n"] > 0:
+				add.call(f)
+	return out
+
+## All points where the ray goes through a visible surface, in sequence.
+func _all_hits(o: Vector3, d: Vector3) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var from: Variant = ui.section.enter(o, d)
+	if from == null:
+		return out
+	for id: int in bodies:
+		if bodies[id]["tri"] == null:
+			continue
+		var at: Vector3 = from
+		for i in 64:
+			var h: Dictionary = (bodies[id]["tri"] as TriangleMesh).intersect_ray(at, d)
+			if h.is_empty():
+				break
+			var q: Vector3 = h["position"]
+			if ui.section.hides(q):
+				break
+			var t := q.distance_to(o)
+			out.append({"body": id, "t": t, "p": q, "normal": h["normal"], "tri": int(h["face_index"])})
+			at = q + d * maxf(1e-3, t * 1e-5)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["t"] < b["t"])
+	return out
+
+static func _same(a: Dictionary, b: Dictionary) -> bool:
+	return a["kind"] == b["kind"] and a.get("body") == b.get("body") and a.get("n") == b.get("n")
 
 ## Finds an edge at the outer line of a solid, where the ray goes immediately past the solid.
 func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
@@ -1078,6 +1152,9 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		r.dot3(b, w * 3.0, U.C_SNAP)
 		info = "%s mm" % U.num(m["distance"], 2)
 		at = (a + b) * 0.5
+	if not _deep.is_empty() and hover != null:
+		info = _deep["text"]
+		at = hover["p"]
 	var size := handle.draw(r, d)
 	if size != "" and at == null:
 		info = size

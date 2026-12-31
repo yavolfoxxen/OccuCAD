@@ -11,6 +11,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: Pad, Pocket, Revolve, Sweep and Loft accept only a closed sketch for the shape. A message tells the reason. The path of a sweep can be open.
 - Sketch: a red ring shows each open end. "Connect ends" on the hand panel connects the ends that are almost at the same position. A message gives the number of open ends when you complete the sketch.
 - Correction: Trim does not give a script error when it removes a full line.
+- Select an item that is behind other items: move the thumbstick left or right in the part.
 
 ## 0.4.0 (2026-12-31)
 

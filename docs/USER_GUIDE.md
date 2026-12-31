@@ -139,6 +139,8 @@ You can also change all other features from the model:
 2. Select a face or an edge. The hand panel shows the name of the feature that made it.
 3. Push "Edit sizes", "Edit sketch", "Hide feature" or "Delete" on the hand panel.
 
+To select an item that is behind other items, point to it and move the thumbstick left or right. The text shows the position, for example "2 of 5". Pull the trigger to select the item. If you move the pointer away, the nearest item comes back. This also operates in tools that ask for faces, edges or solids.
+
 When you type a new size or the value of a variable, the model shows the result before you push OK. Move the thumbstick up or down to change the value in steps. If you cancel, the old value comes back.
 
 ## Size after a shape

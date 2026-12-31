@@ -84,6 +84,8 @@ func main_lines() -> PackedStringArray:
 		var w := p.want()
 		if p.tool == "select":
 			l.append("Trigger: select" + (", or pull the arrow" if p.handle.valid else ""))
+			if not p.bodies.is_empty():
+				l.append("Thumbstick left or right: items behind")
 			if p.handle.valid:
 				l.append("Thumbstick, push in: type the size")
 			if ui._last["part"] != "":
@@ -98,6 +100,8 @@ func main_lines() -> PackedStringArray:
 				l.append("%s, hold: stop at a face" % a)
 		else:
 			l.append("Trigger: select")
+			if w in ["face?", "edge?", "body", "body2"]:
+				l.append("Thumbstick left or right: items behind")
 			if w.ends_with("?"):
 				l.append("%s: continue" % a)
 		if p.tool in PartEditor.SHAPES and not p.bodies.is_empty():
