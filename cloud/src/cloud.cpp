@@ -279,7 +279,7 @@ void Cloud::change(std::vector<uint32_t> list, uint8_t bits) {
 void Cloud::begin() { ++depth_; }
 void Cloud::end() {
     if (depth_ == 0 || --depth_ > 0) return;
-    if (open_.flips.empty() && open_.moved.empty() && !open_.turned) return;
+    if (open_.flips.empty() && open_.moved.empty() && !open_.turned && !open_.has_spacing) return;
     push(std::move(open_));
     open_ = {};
 }
@@ -322,6 +322,8 @@ void Cloud::swapStep(Step& s) {
         s.back = o;
         place(a);
     }
+    // Restore or re-apply the spacing change from downsample.
+    if (s.has_spacing) std::swap(spacing_, s.old_spacing);
 }
 
 bool Cloud::undo() {
