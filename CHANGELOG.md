@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: text files of scans with an intensity get the correct colors. The app reads the names of the columns in the header line.
 - "Compare with part" colors the points of a scan by their distance from the part. It shows the usual and the largest difference.
 - Correction: a sketch command does not put a part of the sketch at an incorrect position. Before, the solver could report success when only one of two independent parts had a solution.
 - Commands in a sketch with many connected lines or equal circles are quicker. With 300 equal circles, the solver needs 1 ms and not 127 ms on a PC.

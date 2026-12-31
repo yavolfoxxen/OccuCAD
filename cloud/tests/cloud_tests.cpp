@@ -473,6 +473,25 @@ static void test_files() {
     CHECK(i.unit_known); CHECK(i.unit == "mm");
     load("n.xyz", "# header\nx,y,z\n1,2,3\n4,5,6\n7,8,9\n", c, mm);
     CHECK(c.size() == 3); CHECK(!c.has_color);
+    // The color of text files with an intensity from 0 to 255 (#151). The correct color is 250 10 20.
+    const auto color = [&](const std::string& name, const std::string& header, const std::string& after) {
+        std::string s = header;
+        for (int k = 0; k < 50; ++k) s += std::to_string(k) + " 0 0 " + after + "\n";
+        load(name, s, c, mm);
+        CHECK(c.size() == 50);
+        return c.has_color && c.rgb[0].r == 250 && c.rgb[0].g == 10 && c.rgb[0].b == 20;
+    };
+    CHECK(color("a.xyz", "", "250 10 20"));
+    CHECK(color("a.pts", "50\n", "250 10 20"));
+    CHECK(color("a.pts", "50\n", "40 250 10 20"));
+    CHECK(color("a.pts", "50\n", "-40 250 10 20"));
+    CHECK(color("a.xyz", "", "250 10 20 40"));
+    CHECK(color("a.txt", "//X Y Z R G B Intensity\n", "250 10 20 40"));
+    CHECK(color("a.txt", "//X Y Z Intensity R G B\n", "40 250 10 20"));
+    CHECK(color("a.csv", "x,y,z,scalar_intensity,red,green,blue\n", "40 250 10 20"));
+    CHECK(color("a.pts", "//X Y Z R G B Intensity\n", "250 10 20 40"));
+    CHECK(color("a.xyz", "", "0 0 1 250 10 20"));
+    CHECK(color("a.txt", "X Y Z Nx Ny Nz R G B\n", "0 0 1 250 10 20"));
     i = load("p.pts", "2\n1 2 3 -500 10 20 30\n4 5 6 -400 40 50 60\n", c, mm);
     CHECK(c.size() == 2); CHECK(c.has_color); CHECK(c.rgb[0].b + c.rgb[1].b == 90);
     load("normal.xyz", "0 0 0 0 0 1\n1 0 0 0 0 1\n0 1 0 1 0 0\n", c, mm);
