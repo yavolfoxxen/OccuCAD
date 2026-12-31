@@ -102,9 +102,69 @@ void refine(FitResult& f, const std::vector<D3>& pts, const std::vector<uint32_t
 }
 
 FitResult Cloud::fit(const std::string& shape, double tol, Task& t) const {
-    if (shape != "plane" && shape != "cylinder" && shape != "sphere") throw Error("Use plane, cylinder or sphere.");
     std::vector<uint32_t> ids;
     for (uint32_t i : chosen()) if (!hidden(pos[i])) ids.push_back(i);
+    return fitList(ids, shape, tol, t, nullptr, nullptr);
+}
+
+FitResult Cloud::fitAt(const std::string& shape, D3 seed, double tol, Task& t) const {
+    if (tol <= 0) tol = spacing_ * 0.5;
+    const Tree& all = tree(t);
+    std::vector<uint32_t> near(std::min<size_t>(all.data.ids.size(), 20000));
+    std::vector<float> d(near.size());
+    near.resize(all.nearest(seed.f(), near.size(), near.data(), d.data()));
+    size_t n = 0;
+    for (uint32_t k : near) if (const uint32_t i = all.data.ids[k]; !hidden(pos[i])) near[n++] = i;
+    near.resize(n);
+    if (n < 10) throw Error("There are not sufficient points here.");
+    seed = pos[near[0]];
+    // The direction of the surface at the seed. At a corner, there is no such direction.
+    Moments m;
+    for (size_t i = 0; i < std::min<size_t>(n, 16); ++i) m.add(D3(pos[near[i]]) - seed);
+    D3 a[3];
+    double v[3];
+    m.axes(a, v);
+    const bool smooth = v[0] < 0.1 * v[1];
+    std::vector<uint32_t> open;
+    for (uint32_t i : all.data.ids) if (!hidden(pos[i])) open.push_back(i);
+    FitResult best;
+    double score = 0;
+    // The size of the surface is not known: start with a small area, then use larger areas.
+    for (size_t k : {120, 400, 1500, 5000, 20000}) {
+        if (best.used && k / 4 > n) break;
+        FitResult f;
+        try {
+            f = fitList({near.begin(), near.begin() + ptrdiff_t(std::min(k, n))}, shape, tol, t, &seed, nullptr);
+            for (int round = 0; round < 3; ++round) {   // Add the points that agree and touch.
+                std::vector<uint32_t> on;
+                for (uint32_t i : open) if (std::fabs(away(f, pos[i])) <= tol * 1.5) on.push_back(i);
+                size_t first = 0;
+                double least = 1e300;
+                for (size_t i = 0; i < on.size(); ++i) if (const double q = length(D3(pos[on[i]]) - seed); q < least) { least = q; first = i; }
+                if (least > spacing_ * 4) throw Error("");
+                const Grid g(pos, on, spacing_ * 2, t);
+                std::vector<uint8_t> in(g.keys.size());
+                std::vector<uint32_t> todo = {g.cell[first]}, list;
+                in[g.cell[first]] = 1;
+                while (!todo.empty()) { const uint32_t c = todo.back(); todo.pop_back(); g.around(c, [&](uint32_t o) { if (!in[o]) { in[o] = 1; todo.push_back(o); } }); }
+                for (size_t i = 0; i < on.size(); ++i) if (in[g.cell[i]]) list.push_back(on[i]);
+                f = fitList(list, shape, tol, t, &seed, &f);
+            }
+        } catch (const Stopped&) { throw; } catch (const Error&) { continue; }
+        D3 side = f.dir;
+        if (shape != "plane") { const D3 q = seed - f.point; side = shape == "sphere" ? q : q - f.dir * dot(q, f.dir); }
+        if (std::fabs(away(f, seed)) > tol * 2 || (smooth && std::fabs(dot(unit(side), a[0])) < 0.8)) continue;
+        // Many points and a small error. For example, a cylinder between the two sides of a plate also touches many points, but its error is large.
+        const double q = double(f.used) / (f.rms * f.rms + tol * tol * 0.04);
+        if (q > score) { score = q; best = f; }
+    }
+    if (!best.used) throw Error(shape == "plane" ? "There is no flat surface here." : "There is no " + shape + " here. Point to a different place.");
+    return best;
+}
+
+// seed: the surface must contain this point. start: the shape is known, and only its size and position change.
+FitResult Cloud::fitList(const std::vector<uint32_t>& ids, const std::string& shape, double tol, Task& t, const D3* seed, const FitResult* start) const {
+    if (shape != "plane" && shape != "cylinder" && shape != "sphere") throw Error("Use plane, cylinder or sphere.");
     FitResult best;
     best.shape = shape;
     best.given = ids.size();
@@ -118,6 +178,8 @@ FitResult Cloud::fit(const std::string& shape, double tol, Task& t) const {
         for (size_t i = 0; i < kPart; ++i) std::swap(part[i], part[i + pickOne(rnd, part.size() - i)]);
         part.resize(kPart);
     }
+    constexpr size_t kNear = 12;   // The first points of the list are near the seed. Each try uses one of them.
+    if (seed && !start) for (size_t i = kNear; i < part.size(); ++i) std::swap(part[i], part[i + pickOne(rnd, part.size() - i)]);
     D3 mid;
     for (uint32_t i : part) mid = mid + D3(pos[i]) * (1.0 / double(part.size()));
     std::vector<D3> pts;
@@ -125,7 +187,7 @@ FitResult Cloud::fit(const std::string& shape, double tol, Task& t) const {
     // A cylinder needs the direction of the surface. With it, two points are sufficient.
     std::vector<D3> dir;
     const size_t test = std::min<size_t>(pts.size(), 4000);
-    if (shape == "cylinder") {
+    if (shape == "cylinder" && !start) {
         const Tree s(pos, part, 1);
         dir.resize(test);
         for (size_t i = 0; i < test; ++i) {
@@ -144,11 +206,12 @@ FitResult Cloud::fit(const std::string& shape, double tol, Task& t) const {
     double size2 = 0;
     for (const D3& p : pts) size2 = std::max(size2, dot(p, p));
     const int tries = shape == "sphere" ? 1500 : 800;
-    for (int k = 0; k < tries; ++k) {
+    if (start) { best.point = start->point - mid; best.dir = start->dir; best.radius = start->radius; }
+    else for (int k = 0; k < tries; ++k) {
         if (k % 32 == 0) t.at(0.9f * float(k) / float(tries));
         FitResult f;
         f.shape = shape;
-        const size_t i0 = pickOne(rnd, test), i1 = pickOne(rnd, test), i2 = pickOne(rnd, test), i3 = pickOne(rnd, test);
+        const size_t i0 = pickOne(rnd, seed ? std::min(test, kNear) : test), i1 = pickOne(rnd, test), i2 = pickOne(rnd, test), i3 = pickOne(rnd, test);
         const D3 a = pts[i0], b = pts[i1], c = pts[i2];
         if (shape == "plane") {
             const D3 n = cross(b - a, c - a);
@@ -173,6 +236,7 @@ FitResult Cloud::fit(const std::string& shape, double tol, Task& t) const {
             f.radius = length(D3(r[0], r[1], r[2]));
         }
         if (f.radius * f.radius > 400 * size2) continue;   // This is almost a plane.
+        if (seed && std::fabs(away(f, *seed - mid)) > tol * 2) continue;
         size_t n = 0;
         for (size_t i = 0; i < test; ++i) {
             if (std::fabs(away(f, pts[i])) > tol) continue;
@@ -184,7 +248,7 @@ FitResult Cloud::fit(const std::string& shape, double tol, Task& t) const {
         }
         if (n > most) { most = n; f.given = best.given; best = f; }
     }
-    if (most < 10 || most * 20 < test) throw Error("No " + shape + " agrees with these points.");
+    if (!start && (most < 10 || most * 20 < test)) throw Error("No " + shape + " agrees with these points.");
     std::vector<uint32_t> use;
     double limit = tol * 1.5;
     for (int round = 0; round < 6; ++round) {
@@ -207,6 +271,14 @@ FitResult Cloud::fit(const std::string& shape, double tol, Task& t) const {
     }
     if (shape != "plane" && best.radius * best.radius > 400 * size2) throw Error("These points are almost flat. Use a plane.");
     if (use.size() < 6 || !(best.radius >= 0) || !std::isfinite(best.point.x + best.dir.x + best.radius)) throw Error("No " + shape + " agrees with these points.");
+    if (seed && start && shape != "plane") {   // The user points to a flat surface: a very large cylinder or sphere also agrees with it.
+        Moments m;
+        for (uint32_t i : use) m.add(pts[i]);
+        D3 a[3];
+        double v[3];
+        m.axes(a, v);
+        if (std::sqrt(std::max(0.0, v[0])) < tol * 1.2) throw Error("These points are almost flat. Use a plane.");
+    }
     double sum = 0, lo = 1e300, hi = -1e300;
     for (uint32_t i : use) {
         const double e = away(best, pts[i]), h = dot(pts[i] - best.point, best.dir);
@@ -229,8 +301,8 @@ double Cloud::sideOf(const FitResult& f) const {
     return side;
 }
 
-FitResult Cloud::level(Task& t) {
-    FitResult f = fit("plane", spacing_, t);
+FitResult Cloud::level(Task& t, const D3* at) {
+    FitResult f = at ? fitAt("plane", *at, 0, t) : fit("plane", spacing_, t);
     if (sideOf(f) < 0) f.dir = f.dir * -1;    // The part is on the side with more points. This side goes up.
     // The X axis of the scan keeps its direction, if this is possible.
     const D3 n = f.dir;
@@ -244,8 +316,8 @@ FitResult Cloud::level(Task& t) {
     return f;
 }
 
-FitResult Cloud::front(Task& t) {
-    FitResult f = fit("plane", spacing_, t);
+FitResult Cloud::front(Task& t, const D3* at) {
+    FitResult f = at ? fitAt("plane", *at, 0, t) : fit("plane", spacing_, t);
     if (sideOf(f) > 0) f.dir = f.dir * -1;    // The direction points away from the part.
     const double k = std::hypot(f.dir.x, f.dir.y);
     if (k < 0.5) throw Error("This surface is horizontal. Select points on a vertical surface.");

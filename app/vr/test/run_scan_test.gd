@@ -171,6 +171,7 @@ func under_sketch() -> void:
 	ui.action("scan_sketch")
 	check(ui.scan.active and ui._toast.contains("Fit plane"), "a sketch needs a plane: " + ui._toast)
 	ui.action("scan_plane")
+	ui.scan.next()
 	await finish()
 	check(ui.scan.suggestions().has("scan_sketch"), "the hand panel gives Sketch on plane")
 	ui.voice_command("sketch", "scan_sketch", "", "")
@@ -213,6 +214,7 @@ func under_sketch() -> void:
 	ui.exec({"cmd": "undo"})
 	ui.action("files")
 	press_item(ui.table, "clear")
+	press_item(ui.table, "answer:1")   # Do not save.
 	frames()
 	check(not ui.scan.node.visible, "a new part hides the scan")
 	await linked()
@@ -297,6 +299,7 @@ func linked() -> void:
 	await finish()
 	ui.action("scan_delete")
 	ui.action("scan_plane")
+	ui.scan.next()
 	await finish()
 	ui.action("scan_sketch")
 	frames(2)
@@ -353,6 +356,12 @@ func compare() -> void:
 	check(ui.scan.state["compared"] and absf(r["outside"] - 5.0) < 0.001 and absf(r["inside"]) < 0.001 and r["usual"] < 0.001, "distance from the plate to the box: " + str(r))
 	check(ui.scan.prompt().contains("Pink"), "the colors have a description: " + ui.scan.prompt())
 	check(ui.scan.suggestions().has("scan_range"), "the hand panel has the range")
+	check(ui.scan.can("scan_mark") and ui.scan.suggestions()[0] == "scan_mark", "the hand panel has the largest difference")
+	frames(2)
+	check(ui.scan._marks[0]["label"].visible and ui.scan._marks[0]["label"].text == "5.0 mm outside" and not ui.scan._marks[1]["label"].visible, "the mark: " + ui.scan._marks[0]["label"].text)
+	ui.action("scan_mark")
+	frames(60)
+	check((ui.view.pos + ui.view.turn * (r["outside_at"] as Vector3) * ui.view.zoom * 0.001).distance_to(ui.head.origin) < 0.9, "the view shows the mark")
 	await shot("scan_compare")
 	ui.action("scan_range")
 	type("2")
@@ -363,6 +372,53 @@ func compare() -> void:
 	await finish()
 	check(absf(ui.scan._diff["inside"] + 4.0) < 0.001 and absf(ui.scan._diff["outside"] - 5.0) < 0.001, "points in the box are inside: " + str(ui.scan._diff))
 	await shot("scan_compare_inside")
+	ui.action("scan_mark")
+	check(ui._toast.contains("outside"), "the first mark: " + ui._toast)
+	ui.action("scan_mark")
+	check(ui._toast.contains("inside"), "the next mark: " + ui._toast)
+	# The colors stay with the part. The app calculates them again after a change.
+	ui.action("scan_range")
+	type("3")
+	ui.scan._saved = true
+	ui.action("scan_close")
+	frames(3)
+	check(not ui.scan.active and ui.scan.colored() and ui.scan.node.visible and ui.scan.state["compared"], "the colors stay with the part")
+	check(ui.part._mat.albedo_color.a < 0.5 and ui.scan._marks[1]["label"].visible and ui._phrases().has("largest difference"), "the points in the solid and the marks are visible")
+	await shot("scan_follow")
+	var body: Dictionary = ui.part.bodies.values()[0]
+	var moved := BoxMesh.new()
+	moved.size = Vector3(80, 60, 20)
+	var solid := ArrayMesh.new()
+	solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, moved.get_mesh_arrays())
+	var first: Variant = body["mesh"]
+	body["mesh"] = solid
+	frames(2)
+	check(not ui.scan._marks[1]["label"].visible, "an old value is not visible")
+	var seen := 0
+	var t := Time.get_ticks_msec()
+	while (ui.scan._old or ui.scan._auto) and Time.get_ticks_msec() - t < 10000:
+		await process_frame
+		frames(1)
+		seen += 1 if ui.scan.node.visible else -1000
+	check(seen > 0 and not ui.scan._old, "the scan stays visible during the calculation")
+	check(absf(ui.scan._diff["inside"] + 6.0) < 0.001 and is_equal_approx(ui.scan.state["range"], 3.0), "the new difference and the same range: %s" % ui.scan._diff)
+	# A second change during the calculation, and a sketch: only the last result counts.
+	body["mesh"] = first
+	await create_timer(0.4).timeout
+	frames(1)
+	body["mesh"] = solid
+	frames(1)
+	body["mesh"] = first
+	t = Time.get_ticks_msec()
+	while (ui.scan._old or ui.scan._auto) and Time.get_ticks_msec() - t < 10000:
+		await process_frame
+		frames(1)
+	check(absf(ui.scan._diff["inside"] + 4.0) < 0.001, "the last change counts: %s" % ui.scan._diff)
+	ui.scan.resume()
+	frames(2)
+	check(ui.scan.state["compared"], "the scan tools open with the colors")
 	ui.action("scan_compare")
-	check(not ui.scan.state["compared"], "the same command shows the normal colors")
+	check(not ui.scan.state["compared"] and not ui.scan.live, "the same command shows the normal colors")
+	frames(1)
+	check(not ui.scan._marks[1]["label"].visible, "no marks without a comparison")
 	ui.action("undo")
