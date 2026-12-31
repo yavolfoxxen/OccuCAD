@@ -56,4 +56,4 @@ A user can sign a changed APK with a different key and install it. Tell the user
 >
 > This app uses Godot Engine: © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.
 >
-> This app also uses Eigen, Boost, JSON for Modern C++, Delabella, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Open "Licenses" to read all license texts. Eigen source: https://gitlab.com/libeigen/eigen
+> This app also uses Eigen, Boost, JSON for Modern C++, Delabella, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Point clouds use laz-perf and nanoflann. Open "Licenses" to read all license texts. Eigen source: https://gitlab.com/libeigen/eigen
