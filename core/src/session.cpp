@@ -436,13 +436,13 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     if (f.type == "mirror" || f.type == "polar" || f.type == "linear" || f.type == "path_pattern") {
         std::vector<Tool> tools; std::vector<int> src = p.contains("sources") ? ints(p, "sources") : std::vector<int>{};
         if (int i = num(p, "source")) src.push_back(i);
+        for (int i : src) if (!s.tools.count(i)) bad("Select a feature that adds or cuts material");
         // The order of the history: a hole cuts the copies of its boss.
         for (auto& q : d.features) if (std::find(src.begin(), src.end(), q.id) != src.end()) {
-            auto it = s.tools.find(q.id); if (it == s.tools.end()) bad("Select a feature that adds or cuts material");
+            auto it = s.tools.find(q.id);
             tools.push_back({it->second.shapes, it->second.op, it->second.body}); tools.insert(tools.end(), it->second.more.begin(), it->second.more.end());
         }
         if (src.empty()) { int b = bodyOf("body"); tools.push_back({{s.bodies.at(b)}, '+', b}); }
-        if (tools.empty()) bad("The source feature does not exist");
         for (auto& k : tools) if (!s.bodies.count(k.body)) bad("The body does not exist");
         std::vector<gp_Trsf> ts;
         if (f.type == "mirror") {
