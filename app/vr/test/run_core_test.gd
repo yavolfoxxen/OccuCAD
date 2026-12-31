@@ -695,6 +695,7 @@ func run() -> void:
 	await frame_cost()
 	await support_faces()
 	await cut_at_sketch()
+	await direct_faces()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -2676,6 +2677,70 @@ func cut_at_sketch() -> void:
 	ui.action("sketch_cut")
 	check(not s.active(), "off")
 	ui.action("finish_sketch")
+
+## Remove and move faces of an imported solid (#234).
+func direct_faces() -> void:
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "30", "z": "10", "op": "new", "at": [0, 0, 0]})
+	ui.exec({"cmd": "feature.add", "type": "cylinder", "radius": "4", "height": "30", "op": "cut", "at": [0, 0, -5]})
+	await solid("a plate with a hole")
+	var file := OS.get_user_data_dir().path_join("direct_%d.step" % OS.get_process_id())
+	cad.exec({"cmd": "export", "format": "step", "path": file})
+	ui.exec({"cmd": "new"})
+	ui.exec({"cmd": "import", "path": file})
+	await solid("import")
+	DirAccess.remove_absolute(file)
+	side_view()
+	var part: RefCounted = ui.part
+	var body: int = part.bodies.keys()[0]
+	var face := func(kind: String, z: float) -> int:
+		for f in range(1, 20):
+			var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": body, "face": f})
+			var t: PackedVector3Array = ui.cad.face_triangles(body, f)
+			if r.get("ok", false) and r["kind"] == kind and (kind != "plane" or Array(t).all(func(p: Vector3) -> bool: return absf(p.z - z) < 1e-4)):
+				return f
+		return 0
+	var pick := func(n: int) -> void:
+		part.sel = [{"kind": "face", "body": body, "n": n, "p": ui.cad.face_triangles(body, n)[0]}] as Array[Dictionary]
+		frames(2)
+	pick.call(face.call("plane", 10.0))
+	check(not part.handle.valid and part.suggestions().has("move_faces") and part.suggestions().has("remove_faces"), "no size controls the face, so the panel has the tools: %s" % [part.suggestions()])
+	var was := volume()
+	ui.action("move_faces")
+	await solid("move faces")
+	check(part.tool == "select" and part.handle.valid and part.handle.value == 0.0 and part.prompt().contains("distance"), "the arrow of the new feature: %s" % part.prompt())
+	push("click")
+	check(ui.keypad.visible, "the thumbstick opens the number pad")
+	ui.keypad.text = "5"
+	ui.keypad.key("ok")
+	await solid("the top moves")
+	check(absf(volume() - was * 1.5) < 0.5, "the plate is 15 mm high: %s" % volume())
+	push("high")
+	check(part._pulled == 0 and str(st()["features"][-1]["distance"]) == "5", "B keeps the movement")
+	# Without a movement, B removes the feature.
+	var n: int = st()["features"].size()
+	pick.call(face.call("plane", 0.0))
+	ui.action("move_faces")
+	await solid("move the bottom")
+	check(st()["features"].size() == n + 1, "a new feature")
+	push("high")
+	await solid("stop")
+	check(st()["features"].size() == n, "B removes a movement of 0")
+	# A new radius for the hole, then no hole.
+	was = volume()
+	pick.call(face.call("cylinder", 0.0))
+	ui.action("move_faces")
+	await solid("radius of the hole")
+	check(part.handle.valid and absf(part.handle.value - 4.0) < 1e-3 and st()["features"][-1].has("radius"), "the arrow has the radius: %s" % part.handle.value)
+	ui.exec({"cmd": "feature.edit", "feature": part._pulled, "radius": "6"})
+	await solid("a larger hole")
+	check(volume() < was - 100.0, "less material")
+	pick.call(face.call("cylinder", 0.0))
+	ui.action("remove_faces")
+	await solid("no hole")
+	check(absf(volume() - 40.0 * 30.0 * 15.0) < 0.5, "the plate has no hole: %s" % volume())
+	check(st()["features"][-1]["type"] == "remove_faces", "one step in the history")
+	ui.action("select")
 
 func full_task() -> void:
 	var part: RefCounted = ui.part

@@ -60,7 +60,9 @@ func show_feature(id: int, face_: Array = []) -> void:
 	var r := {}
 	if not face.is_empty() and not f.get("type", "") in ["fillet", "chamfer"]:
 		r = ui.cad.exec({"cmd": "face.handle", "body": face[0], "face": face[1]})
-		if r.get("ok", false) and r["edit"]["cmd"] == "feature.edit" and r["field"] == "length" and int(r["edit"]["feature"]) == id:
+		if r.get("ok", false) and r["field"] == "scale":
+			r = {}   # An import: a pull of one face must not change the size of the full solid. The user can move the face.
+		elif r.get("ok", false) and r["edit"]["cmd"] == "feature.edit" and r["field"] == "length" and int(r["edit"]["feature"]) == id:
 			r = {}   # The arrow of the feature shows its full length.
 	var own: bool = not r.get("ok", false)
 	if own:
@@ -127,7 +129,7 @@ func _drag(o: Vector3, d: Vector3, main: Variant) -> void:
 	if main.trigger_held:
 		if not _along(d):
 			var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
-			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, s), -5000.0 if _field == "offset" else s, 5000.0)
+			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, s), -5000.0 if _field in ["offset", "distance"] else s, 5000.0)
 			if v != value:
 				value = v
 				ui.tick(0.08)
