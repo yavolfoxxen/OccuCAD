@@ -132,7 +132,9 @@ To stop a tool, push B or say "cancel".
 | Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
 | History | Shows all features. You can change, move, hide and delete them. | Select a cell in the list. | Data > History | "history" |
 | Files | Saves and opens parts. Makes STL, STEP and 3MF files. | Push a button of the panel. | Data > Files | "files", "save", "save file", "open files" |
-| Fit view | Shows the full model in front of you. | Start the tool. | Data > Fit view | "fit view" |
+| Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
+| Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "make larger" |
+| Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
 | Delete | Removes the selected sketch. To remove a different feature, use the history. | Select the sketch first. Start the tool. | Data > Delete | "delete", "delete selection" |
 | Help | Shows the controls, examples for voice, and the licenses. | Start the tool. | Data > Help | "help" |
 

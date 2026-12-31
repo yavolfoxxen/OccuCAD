@@ -4,6 +4,9 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Section view: a plane in the second hand shows the inside of a solid.
+- Magnifier: a round field shows the area near the pointer three times larger.
+- "Fit view" is now in the group "Data > View". It has the same direction as before.
 - Repeat the last tool: push A in the part, or push in the thumbstick in a sketch. You can also say "again".
 - "Make variable" on the hand panel makes a variable from a measurement.
 - A shell, a fillet and a sketch find their faces and edges again after a change of the model. If the item is gone, the feature shows an error.

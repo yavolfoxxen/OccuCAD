@@ -82,7 +82,7 @@ Before the first point, move the thumbstick left or right to change between simi
 | Edges | Fillet, Chamfer, Shell |
 | Combine | Join, Subtract, Keep common |
 | Copy | Mirror, Round pattern, Line pattern |
-| Data | Variables, History, Files, Fit view, Sketch at distance, Edit sketch, Delete, Help |
+| Data | Variables, History, Files, Sketch at distance, Edit sketch, Delete, Help. In "View": Section view, Fit view, Magnifier. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides and through all. Two sides is not available for a hole. Through all is not available for a pad.
 - **Pad or Pocket up to a face:** while you pull, hold A and point to a flat face. Pull the trigger. The shape stops at the face, and follows it when the part changes. The face can be inclined, but it cannot be parallel to the pull direction. To use a length again, open the sizes of the feature in the history, and select "Up to a face".
@@ -101,6 +101,19 @@ Before the first point, move the thumbstick left or right to change between simi
 4. To use the value again, push "Make variable". The app gives a name. Change it if necessary, and push OK. If the two elements touch, the variable contains the angle.
 
 The variable is a number. It does not change when the part changes. The two elements can be on different solids. The tools on the hand panel use the last element.
+
+## See the inside of a solid
+
+1. Open the wheel. Select "Data", then "View", then "Section view". The app cuts the part through the middle and hides the near half.
+2. Move and turn the second hand to move the plane. Near an axis of the model, the plane goes to the axis.
+3. Pull the trigger of the first hand. The plane stops, and you can select the faces and edges that you see. Push B to remove the plane.
+4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
+
+The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
+
+## See small items
+
+Push "Magnifier" on the hand panel. A round field around the pointer shows the area three times larger. The rest of the view does not change. Dimension texts are not in the field. In a sketch, also hold the grip of the first hand to move the pointer slowly.
 
 ## Size after a shape
 
@@ -214,7 +227,7 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 | Problem | What to do |
 |---|---|
 | "Pad" and "Pocket" are not on the hand panel after you select a sketch | The shape is not closed, or lines cross. Select "Edit sketch" and connect the ends. |
-| You cannot find the model | Open the wheel. Select "Data", then "Fit view". |
+| You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |

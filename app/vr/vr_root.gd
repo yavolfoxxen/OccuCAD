@@ -14,6 +14,8 @@ const Wheel := preload("wheel.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
+const Section := preload("section.gd")
+const Magnifier := preload("magnifier.gd")
 const HelpPanel := preload("help_panel.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
@@ -42,6 +44,8 @@ var main: Hand = right     # The hand that draws.
 var off: Hand = left       # The hand that holds the model.
 var sketch := SketchEditor.new()
 var part := PartEditor.new()
+var section := Section.new()
+var magnifier := Magnifier.new()
 var wheel := Wheel.new()
 var keypad := Keypad.new()
 var table := Table.new()
@@ -111,6 +115,10 @@ func _build() -> void:
 	sketch.ui = self
 	part.ui = self
 	part.setup()
+	section.ui = self
+	section.setup()
+	magnifier.ui = self
+	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
 	for s: String in ["left", "right"]:
 		_nodes[s] = [get_node("XROrigin3D/%sAim" % s.capitalize()), get_node("XROrigin3D/%sGrip" % s.capitalize())]
@@ -257,7 +265,7 @@ func can(id: String) -> bool:
 func action(id: String) -> void:
 	tick(0.5)
 	# A new command stops the number pad, because its value is for the last command.
-	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view"]:
+	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view", "magnifier"]:
 		keypad.cancel()
 	match id:
 		"undo", "redo":
@@ -283,6 +291,17 @@ func action(id: String) -> void:
 			else:
 				action(t)
 				toast(Actions.label(t))
+		"section":
+			if active != 0:
+				toast("The section view operates in the part only. Complete the sketch first.", true)
+			elif part.bodies.is_empty():
+				toast("Make a solid first.", true)
+			else:
+				part.cancel()
+				section.toggle()
+		"magnifier":
+			magnifier.toggle()
+			toast("The magnifier is on. Point to the model." if magnifier.on else "The magnifier is off.")
 		"make_variable":
 			_make_variable()
 		"fit_view":
@@ -324,9 +343,16 @@ func _ask_new_name(name_: String, value: String) -> void:
 		elif exec({"cmd": "var.set", "name": n, "expr": value}).get("ok", false):
 			toast("%s = %s" % [n, value]), "", Callable(), true)
 
+## The pointer on the model or on the sketch plane, in the world. Gives null if the pointer is not there.
+func _focus() -> Variant:
+	if active != 0:
+		var p: Variant = sketch._pointer(main)
+		return sketch.view.to_global(Vector3(p.x, p.y, 0)) if p != null else null
+	return part.pointed(main)
+
 ## True if the user pushes the button that starts the last tool again.
 func _repeats() -> bool:
-	if main.trigger_held or _last["sketch" if active != 0 else "part"] == "":
+	if main.trigger_held or section.moving or _last["sketch" if active != 0 else "part"] == "":
 		return false
 	return main.click_down and sketch.tool == "select" if active != 0 else main.low_down and part.tool == "select"
 
@@ -770,6 +796,8 @@ func frame(dt: float) -> void:
 	else:
 		part.update(main, free)
 	part.show_mode(active)
+	section.update()
+	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:
 		_capture = false
 	_draw_pointer(o, d, over, hit_at)
@@ -876,5 +904,5 @@ func _show_prompt(dt: float) -> void:
 	var fact: String = part.facts() if active == 0 else ""
 	if fact != "":
 		t = fact if _toast_t <= 0.0 else t
-	hand_panel.show_state(t, bad, s, {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap,
+	hand_panel.show_state(t, bad, s, {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "magnifier": magnifier.on,
 		"no_undo": not state.get("can_undo", false), "no_redo": not state.get("can_redo", false)})
