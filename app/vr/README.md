@@ -30,7 +30,9 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Locked view.** The sketch plane turns to the user and stays in the room. It does not follow the head, because that can make the user feel sick.
 - **Snap.** The core gives the snap points. This folder adds horizontal, vertical and all tangent points of the circle below the pointer. When the user selects a snap with the thumbstick, a small movement of the hand does not change it. Each used snap makes a constraint.
 - **Wheel.** An item always has the same direction, so the hand learns it. A fast flick is sufficient. Move farther to open a sub-wheel. If a group in a group has the name of its first tool, for example "Pad", a flick starts this tool, and the variants are farther.
-- **Hand panel.** It shows the next step and only the commands that fit the selection.
+- **Hand panel.** It shows the next step, the commands that fit the selection, and the row "My tools" (`my_tools.gd`) with the favorites and the last used tools. A tool keeps its place in the row.
+- **Hints.** `hints.gd` has one sentence for each tool, and the reason why a tool is dim. `advice.gd` adds the next step to the errors of the core. `toast(text, true)` uses it automatically.
+- **Modes.** The part, a sketch and each added mode use the same controls. [INTERFACE.md](../../docs/INTERFACE.md#modes-of-the-vr-interface) has the rules.
 - **History.** Push the size of a feature to see all its sizes and options, for example the height of a box, or "Through all". The same table can copy only this feature with a mirror or a pattern.
 - **Sketch at distance.** This tool makes a sketch parallel to a base plane. The history can change the distance.
 - **Guides.** While the user draws a line, the interface shows horizontal, vertical, parallel and perpendicular guides. It also highlights the reference line.
@@ -43,9 +45,9 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Optional number pad.** `ui.offer()` opens the pad at the side after a shape. It does not stop the other tools, and the next pull of the trigger closes it. `ui.ask()` opens a pad that stops the other tools. A spoken variable also uses an optional pad, so the user can examine it.
 - **Preview of a value.** `ui.ask_live()` opens a number pad for a value that the model shows before OK. It opens a group, sends the command with `live`, and closes the group. Cancel uses one undo. Use it for a size of a finished feature and for a variable.
 - **Edges of a finished feature.** `change_elements()` in `part_editor.gd` sends `feature.show_before`. While `changing()` is true, the core refuses other changes, and `load_bodies()` keeps the picks. When the state has `show_before` = 0, `load_state()` stops the tool.
-- **Scan mode.** `scan` in `vr_root.gd` is `res://cloud/scan_editor.gd`. While `scan.active` is true, it gets the wheel, undo, redo, the spoken words and the hand panel. `IN_SCAN` has the commands of the app that also operate. If the library is not in the app, `scan.extensions` is empty and the Files panel shows no scans.
-- **Sculpt mode.** `clay` in `vr_root.gd` is `res://sculpt/sculpt_editor.gd`. It has the same functions as the scan mode. `_mode()` gives the mode that is active, or `null`. `clay.viewing` is true while the user sees the final part. `clay.replaced` has the solids that are hidden, because a visible sculpture is a copy of them. `IN_CLAY` has more commands that also operate.
-- **Mesh mode.** `mesh` in `vr_root.gd` is `res://mesh/mesh_editor.gd`. It has the same functions as the other modes. X and Y are undo and redo of the part, because a mesh is a feature. `load_state()` reads the mesh again if `mesh_id` is different. `IN_MESH` has the commands of the app that also operate. `_ask_mesh()` opens the table "Mesh".
+- **Scan mode.** `scan` in `vr_root.gd` is `res://cloud/scan_editor.gd`. It is an added mode. `IN_MODES` has the commands of the app that also operate. If the library is not in the app, `scan.extensions` is empty and the Files panel shows no scans.
+- **Sculpt mode.** `clay` in `vr_root.gd` is `res://sculpt/sculpt_editor.gd`. It is also an added mode. `_mode()` also gives it while `clay.viewing` is true, but `added_mode()` does not. `clay.viewing` is true while the user sees the final part. `clay.replaced` has the solids that are hidden, because a visible sculpture is a copy of them. `ALSO` has more commands of the app that also operate.
+- **Mesh mode.** `mesh` in `vr_root.gd` is `res://mesh/mesh_editor.gd`. It is also an added mode. X and Y are undo and redo of the part, because a mesh is a feature. `load_state()` reads the mesh again if `mesh_id` is different. `ALSO` has more commands of the app that also operate. `_ask_mesh()` opens the table "Mesh".
 - **Exact points.** `_snap_point()` in `part_editor.gd` finds a corner, the middle of an edge or a centre in 0.015 radians of the ray. The last flat face stays in `_spots`, so the centre of a hole is available when the ray goes into the hole. `_ghost` shows the lines of a solid at its new position.
 - **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
 - **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
@@ -85,6 +87,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
 | `part_editor.gd` | Display and selection of solids, commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
+| `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
+| `my_tools.gd` | The favorites and the last used tools of each mode |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
 | `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |
@@ -103,7 +107,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `transfer.gd` | Files from and to the folder Download |
 | `util.gd` | Geometry and line drawing |
 
-To add a tool: add it to `LIST` and to a wheel in `actions.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_editor.gd`.
+To add a tool: add it to `LIST` and to a wheel in `actions.gd`, and add its sentence to `hints.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_editor.gd`.
 
 ## Tests
 

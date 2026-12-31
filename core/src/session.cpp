@@ -915,8 +915,9 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     };
     auto sketchKey = [&](const Sketch& s) { json g = sketchJson(s)["geos"]; return g.dump(); };
     const size_t visible = d.visible();
+    const auto newer = [&] { return newest && newest->load() != mine; };
     for (auto& f : d.features) {
-        if (newest && newest->load() != mine) break;       // A newer document is ready.
+        if (newer()) break;                                // A newer document is ready.
         if (r.steps.size() == visible) break;              // The marker is here.
         std::string key, stepErr; json now = json::object();
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
@@ -1011,11 +1012,15 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         else {
             same = false; cur.key = key; cur.error = stepErr; cur.now = now; cur.inputNow = f.p.value("now", json()); cur.sketchDeps = sketchDeps;
             if (!f.suppressed && stepErr.empty()) {
-                Step before = cur;
+                Step before = cur; Stop stop(newer, limits); StopScope scope(stop);
                 try { apply(d, f, vars, cur, planes, solved); }
                 catch (const KernelError& e) { cur = before; cur.error = e.text; }
                 catch (const std::exception&) { cur = before; cur.error = "The feature data is not correct"; }
                 catch (...) { cur = before; cur.error = "The feature did not work"; }
+                if (stop.why() != Stop::No) freeMemory();
+                // After a stop, the result can look correct and have an error. Thus do not use it.
+                if (stop.why() == Stop::Newer) break;
+                if (stop.why() != Stop::No) { cur = before; cur.error = stop.why() == Stop::Time ? "This feature needs too much time. Use a simpler shape" : "This feature needs too much memory. Use a simpler shape"; }
             }
         }
         if (gp_Trsf t; cur.error.empty() && !f.suppressed && f.id != 0 && cur.bodies.count(f.id) && homeMove(d, f.id, planes, t)) cur.moves[f.id] = t;
@@ -1050,8 +1055,10 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         std::shared_ptr<const Mesh> m;
         if (it != meshes_.end() && it->second.first.IsSame(s)) m = it->second.second;
         else {
+            Stop stop(newer, {1e9, 1e9}); StopScope scope(stop);
             try { m = std::make_shared<Mesh>(tessellate(s, displayAccuracy(diagonal(s)))); }
             catch (const KernelError& e) { r.errors[id] = e.text; m = std::make_shared<Mesh>(); }
+            if (stop.why() != Stop::No) break;   // The mesh is not complete, or it is empty. The next run must not use it.
         }
         keep[id] = {s, m}; r.bodies[id] = {s, m};
     }
@@ -1163,7 +1170,7 @@ void Session::loop() {
             if (stop_) return;
             d = std::move(*job_); job_.reset(); id = newest_;
         }
-        auto r = std::make_shared<Result>(ev.run(d.first, &newest_, id, d.second));
+        ev.limits = limits; auto r = std::make_shared<Result>(ev.run(d.first, &newest_, id, d.second));
         { std::lock_guard<std::mutex> l(m_); if (newest_ == id) result_ = r; }
         done_.notify_all();
     }
@@ -1193,8 +1200,18 @@ TopoDS_Shape readPart(const std::string& path) {
     if (v.empty()) throw KernelError{"The saved part has no solid"}; if (v.size() == 1) return v[0];
     TopoDS_Compound c; BRep_Builder b; b.MakeCompound(c); for (auto& s : v) b.Add(c, s); return c;
 }
-void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = {doc_, view_}; ++newest_; } cv_.notify_one(); }
+void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = {doc_, view_}; ++newest_; changed_ = std::chrono::steady_clock::now(); } cv_.notify_one(); }
 std::shared_ptr<const Result> Session::result() { std::lock_guard<std::mutex> l(m_); return result_; }
+// Waits only a short time, because the picture of the headset stops during this time.
+std::shared_ptr<const Result> Session::waitShort(double seconds) {
+    std::unique_lock<std::mutex> l(m_);
+    if (!done_.wait_for(l, std::chrono::duration<double>(seconds), [&] { return !job_ && result_->serial == newest_; })) bad("The app calculates the solid. Try again when it is ready");
+    return result_;
+}
+double Session::calculating() {
+    std::lock_guard<std::mutex> l(m_); if (!job_ && result_->serial == newest_) return 0;
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - changed_).count();
+}
 std::shared_ptr<const Result> Session::wait() { std::unique_lock<std::mutex> l(m_); done_.wait(l, [&] { return !job_ && result_->serial == newest_; }); return result_; }
 std::map<std::string, double> Session::vars(int before) {
     std::map<std::string, double> v; std::string e; if (!evalVariables(doc_.vars, v, e)) bad(e);
@@ -1532,11 +1549,11 @@ json Session::dispatch(const json& c) {
     if (cmd == "export" || cmd == "export_stl" || cmd == "export_step" || cmd == "export_3mf") {
         const std::string path = text(c, "path"), format = cmd == "export" ? extensionOf(path) : cmd.substr(7);
         if (format == "dxf" && num(c, "face")) {   // The outline and the holes of a flat face
-            auto r = wait(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
+            auto r = waitShort(5); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
             writeDxf(faceDrawing(it->second.shape, num(c, "face")), path); return json::object();
         }
         if (format == "dxf") { auto* f = doc_.find(num(c, "sketch", active_)); if (!f || !f->sketch) bad("Select a sketch. A DXF file contains one sketch"); writeDxf(*f->sketch, path); return json::object(); }
-        auto r = wait(); Named v; int b = num(c, "body");
+        auto r = waitShort(5); Named v; int b = num(c, "body");
         absorb(); Colors colors; bool turn = false; std::vector<int> ids;
         const std::vector<int> skip = c.contains("skip") ? c["skip"].get<std::vector<int>>() : std::vector<int>();   // Solids that are a part of an object in "meshes"
         for (auto& [id, x] : r->bodies) if ((!b || b == id) && std::find(skip.begin(), skip.end(), id) == skip.end()) {
@@ -2053,7 +2070,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "extend") { if (!s.extend(num(c, "geo"), pt(c.at("point")))) bad("There is no curve in this direction, or this curve cannot be longer"); }
     else if (op == "offset") { auto r = s.offset(ints(c, "ids"), value(c, "distance", v), text(c, "distance"), &wish); if (r.empty()) bad("The offset does not work with these curves. Use a smaller distance"); out["ids"] = r; }
     else if (op == "project") {
-        auto r = result(); if (!r->planes.count(active_)) r = wait();   // The sketch is new.
+        auto r = result(); if (!r->planes.count(active_)) r = waitShort(2);   // The sketch is new.
         auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end() || !r->planes.count(active_)) bad("The body does not exist");
         // The calculation of the sketch uses the solid before the sketch. Thus find the edge there.
         auto at = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; }); if (at == r->steps.end()) bad("The solid is not ready. Try again");

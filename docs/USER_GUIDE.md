@@ -74,6 +74,14 @@ If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
 An item always has the same direction. After some practice, a fast flick is sufficient. To open a group, move the hand farther. Some tools have variants, for example "Pad", "Spline" and "Slot". A flick starts the tool. For the variants, move the hand farther.
 
+**Hints:** point to a tool on the wheel. The text below the wheel tells what the tool does. For a group, it tells the names of the tools in the group. A dim tool cannot start now, and the text tells you what to do first. Tools with a green color fit your selection.
+
+**My tools:** the hand panel has a row with 7 tools. One push starts a tool. At the start, the row has the usual tools. Each tool that you use goes into the row, to the place of the tool that you did not use for the longest time. The other tools keep their places. Sketches, parts and scans each have their own row.
+
+**Favorites:** a favorite always stays in the row. Point to a tool on the wheel or in the row, and push the thumbstick in. Do the same again to remove it. A favorite has a yellow color.
+
+**List of all tools:** push "Help" on the hand panel, then "Tools". Select a group. The list shows what each tool does and its way on the wheel. Push the name to start the tool, or push "Favorite".
+
 ### In a sketch
 
 | Item | Tools |
@@ -104,7 +112,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
@@ -608,12 +616,14 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | A message tells that a sketch has open ends | Select "Edit sketch". A red ring shows each open end. If two ends are almost at the same position, select "Connect ends" on the hand panel. Only the path of a sweep can be open. |
 | A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
-| A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
+| A tool is dim on the wheel | The tool needs something first. Point to it, and the text below the wheel tells you what. |
+| You cannot find a tool | Push "Help", then "Tools". You can also say the name of the tool. |
 | A mesh has an error in the history | Edit the mesh. The hand panel shows the problem. Usually, "Close holes" or "Outside" corrects it. |
 | "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
 | The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
 | A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Push the menu button, then "Show the frame times", and work for one minute. The numbers then go into the log also. Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
+| The hand panel shows "The app calculates the solid" | The last feature is slow. Wait, or push "Undo" to stop it. After 2 minutes, the app stops it and shows an error. Use a simpler shape. |
 | The headset refuses an update | The new APK has a different key. Copy your parts to a PC. Then remove the app and install it again. |
 | The last part does not open at the start | The part stopped the app before, or the file is damaged. A panel tells you the reason. The file is in the Files panel with a name such as `recovered_1`. Try to open it there, or open the last file that you saved. |

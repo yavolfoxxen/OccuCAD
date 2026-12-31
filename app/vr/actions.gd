@@ -5,6 +5,7 @@ extends RefCounted
 ## Icon parts on a field of 0 to 8, with y down: ["l", x,y, x,y, ...] line, ["c", x,y,r] circle,
 ## ["a", x,y,r, start degrees, end degrees] arc, ["d", x,y] point.
 const ScanEditor := preload("res://cloud/scan_editor.gd")
+const Hints := preload("hints.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const LIST := {
@@ -76,6 +77,7 @@ const LIST := {
 	"final_part": {"label": "Final part", "icon": [["l", 0.8,3.4, 4.2,3.4, 4.2,6.8, 0.8,6.8, 0.8,3.4], ["a", 5,3.2,2.2, 170,440], ["l", 5.6,6.2, 6.4,7, 7.6,5.4]]},
 	"torus": {"label": "Ring", "icon": [["c", 4,4,3.3], ["c", 4,4,1.4]]},
 	"angle_sketch": {"label": "Sketch at angle", "icon": [["l", 1,6.8, 7,6.8], ["l", 1,6.8, 6,1.6], ["a", 1,6.8,3.4, -46,0]]},
+	"model_plane": {"label": "Sketch on shape", "icon": [["l", 0.8,2.2, 0.8,7.2], ["l", 7.2,0.8, 7.2,5.8], ["l", 2.6,3, 5.4,1.6, 5.4,5, 2.6,6.4, 2.6,3]]},
 	"points_sketch": {"label": "Sketch through points", "icon": [["l", 1,6, 3.6,1.4, 7,5, 1,6], ["d", 1,6], ["d", 3.6,1.4], ["d", 7,5]]},
 	"wall": {"label": "Thin wall", "icon": [["l", 1,6.8, 1,3, 5,3, 5,1.2, 7,1.2, 7,5, 3,5, 3,6.8, 1,6.8]]},
 	"rib": {"label": "Rib", "icon": [["l", 1,1, 1,7, 7,7], ["l", 1,2.6, 5.4,7], ["l", 1,4.4, 3.6,7]]},
@@ -182,18 +184,44 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", ""]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "", "supports", "", "fit_check", ""]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ""]], "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
 
-## The tools of the scan mode are in their own file.
+## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
+static var more: Array[Dictionary] = []
+
+## The tools of the scan mode and the sculpt mode are in their own files.
 static func _entry(id: String) -> Dictionary:
-	return LIST[id] if LIST.has(id) else ScanEditor.LIST[id] if ScanEditor.LIST.has(id) else SculptEditor.LIST[id] if SculptEditor.LIST.has(id) else MeshEditor.LIST.get(id, {})
+	if LIST.has(id):
+		return LIST[id]
+	for l: Dictionary in [ScanEditor.LIST, SculptEditor.LIST, MeshEditor.LIST] + more:
+		if l.has(id):
+			return l[id]
+	return {}
 
 static func label(id: String) -> String:
 	return _entry(id).get("label", id)
 
 static func icon(id: String) -> Array:
 	return _entry(id).get("icon", [])
+
+## One short sentence that tells what the tool does.
+static func hint(id: String) -> String:
+	return _entry(id).get("hint", Hints.TEXT.get(id, ""))
+
+## The names of the tools in a group of the wheel.
+static func inside(group: Array) -> String:
+	return ", ".join(group[2].filter(func(it: Variant) -> bool: return it is Array or it != "").map(item_label))
+
+## All tools of a wheel or a group, without the empty places.
+static func leaves(items: Array) -> Array:
+	var out: Array = []
+	for it: Variant in items:
+		if it is Array:
+			out.append_array(leaves(it[2]))
+		elif it != "":
+			out.append(it)
+	return out
 
 static func item_label(it: Variant) -> String:
 	return label(it) if it is String else it[0]
@@ -349,6 +377,9 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"offset sketch": "far_sketch",
 	"angled sketch": "angle_sketch",
 	"inclined sketch": "angle_sketch",
+	"middle plane": "model_plane",
+	"tangent plane": "model_plane",
+	"plane across line": "model_plane",
 	"sketch through three points": "points_sketch",
 	"three point sketch": "points_sketch",
 	"make a hole": "hole",

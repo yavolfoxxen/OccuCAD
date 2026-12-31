@@ -55,6 +55,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `support_faces(body: int, print_face: int, limit: float) -> Dictionary` | Finds the triangles that need support on a 3D printer, with `print_face` at the bottom. `limit` is the angle to the printer in degrees. Gives `triangles` (PackedVector3Array, 0.02 mm in front of the face) and `area`. A triangle that is less than 1 degree flatter than the limit is not in the result, because the triangles of a round face are not exact. |
 | `pick_ray(body: int, from: Vector3, dir: Vector3) -> Dictionary` | Finds the nearest triangle of a solid on a ray. Gives an empty dictionary if there is none. If not, it gives `position`, `normal` (it points out of the solid), `triangle` and `face`. Use this, and do not make a `TriangleMesh` from `body_mesh`: that stops the picture for some frames. |
 | `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
+| `calculating() -> float` | The seconds since the last change of the solids, or 0 if the result is ready. A new command stops the calculation. An export waits 5 seconds or less for the solids, and `sketch.project` 2 seconds. Then they give an error, and the user can try again. |
 | `fit_triangles(pair: int) -> PackedVector3Array` | The triangles of one pair of `fit.state`: the surface of the overlap, or the parts of the faces with a gap that is too small. |
 | `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
@@ -489,3 +490,39 @@ Voice: `app/voice/voice_input.tscn`, root script with:
 `app/voice/README.md` has the other functions, for example `set_variables` and `set_commands`.
 
 If the voice module needs a native library, supply the arm64 `.so` files, the `.gdextension` file, the source code and the license.
+
+### Modes of the VR interface
+
+The app is always in exactly one mode: the part, a sketch, or an added mode such as the scan mode. **The mode that is open gets all inputs.** The wheel, the hand panel, Undo and Redo (X and Y), B and the voice always operate in the same way, but the tools are the tools of the mode. A new mode must obey these rules, so that the user learns the controls one time:
+
+1. The wheel has 8 items or less. A group has 8 items or less, and there are at most three steps to a tool. Put the usual tools in the first step.
+2. The tool that ends the mode is at the bottom of the wheel, directly or in the group there. The hand panel always shows it as a favorite.
+3. An item keeps its direction in all later versions. Use `""` for an empty place, and put a new tool in a group.
+4. `suggestions()` gives only the tools that fit the present selection, 7 or less. `can()` gives false for a tool that cannot start now. The wheel then shows it dim, with the reason.
+5. Each tool has a hint: one sentence with 75 characters or less.
+6. B goes back one step. `back()` gives false if there is nothing to stop. The wheel then opens.
+7. The trigger draws or selects. A holds the snap or accepts. A push of the thumbstick opens the number pad or completes a step.
+
+An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `app/cloud/scan_editor.gd`, `app/sculpt/sculpt_editor.gd` and `app/mesh/mesh_editor.gd` are the examples, and `app/vr/test/mock_mode.gd` is the smallest one.
+
+| Name | Description |
+|---|---|
+| `NAME` | The name in small letters, for example "scan". It is the title of the wheel and the key for the favorites. |
+| `LIST` | The tools: id, and then `label`, `icon` and `hint`. Start each id with the name of the mode, for example `scan_clean`. |
+| `WHEEL` | The wheel. The form is in `actions.gd`. |
+| `END` | The id of the tool that ends the mode. If there are changes that are not saved, this tool tells the user, and it ends the mode at the second push. |
+| `ALSO` | Optional: more commands of the app that operate in this mode, for example `["save"]`. |
+| `active` | True while the mode is open. |
+| `reach` | The length of the pointer in metres. |
+| `can(id)`, `action(id)` | Tells if a tool can start. Starts it. |
+| `back()`, `next()` | B. A push of the thumbstick. |
+| `prompt()`, `suggestions()` | The text and the tools on the hand panel. |
+| `phrases()` | The spoken words: words to id. |
+| `undo()`, `redo()`, `can_undo`, `can_redo` | The changes of the mode. They are not changes of the part. |
+| `need(id)` | Optional: the reason why a tool is dim. Without it, the text comes from `hints.gd`. |
+| `hint()` | Optional: the text on the hand panel if there are no tools to show. |
+| `viewing` | Optional: true while the mode only shows a result. The mode then gets the trigger and B, but the wheel has the tools of the part. |
+| `bounds()` | The size of the data, for "Fit view". |
+| `update(main, free, dt)` | Each frame. `free` is false while the user points to a panel or uses the wheel. |
+
+The commands in `IN_MODES` (`vr_root.gd`), for example "Files" and "Fit view", operate in each mode. `added_mode()` gives the open added mode or null, `_mode()` also gives a mode with `viewing`, `mode_name()` gives its name, and `editor()` gives the object that gets the tools now.

@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# The panel on the second hand. It shows the next step and the commands that fit the selection.
+# The panel on the second hand. It shows the next step, the commands that fit the selection, and "My tools": the favorites and the last used tools.
 extends "panel.gd"
 
 const FIXED := ["undo", "redo", "lock_view", "auto_snap", "solid_snap", "variables", "history", "help", "magnifier"]
+const TOGGLES := {"auto_snap": "Auto snap", "solid_snap": "Solid snap"}
 const MOST := 7   # Commands for the selection.
+const KEY := 72.0  # Height of the row "My tools"
 var _key := ""
 
-func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary, marks: Array = []) -> void:
-	var key := "%s %s %s %s %s" % [prompt, bad, fits, flags, marks]
+func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary, marks: Array = [], mine: Array = []) -> void:
+	var key := "%s %s %s %s %s %s" % [prompt, bad, fits, flags, marks, mine]
 	if key == _key:
 		return
 	_key = key
@@ -28,6 +30,13 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	elif fits.is_empty():
 		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
+	for i in mine.size():   # Each tool: {id, dim, favorite}. It keeps its place.
+		var m: Dictionary = mine[i]
+		var each := 574.0 / MOST
+		items.append({"id": m["id"], "rect": Rect2(16 + i * each, y, each - 4.7, KEY), "text": Actions.label(m["id"]), "icon": Actions.icon(m["id"]), "size": 15,
+			"bg": Color("5a4a1c") if m["favorite"] else Color("26313f"), "dim": m["dim"]})
+	if not mine.is_empty():
+		y += KEY + 8
 	var fixed := []
 	for i in FIXED.size():
 		var id: String = FIXED[i]
@@ -47,15 +56,6 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 		it["mark"] = it.get("id", "") in marks
 	setup(Vector2(600, y + 98))
 
-func _wrap(t: String, w: float, fs: int) -> PackedStringArray:
-	var out := PackedStringArray()
-	var l := ""
-	for k in t.split(" ", false):
-		var n := k if l == "" else l + " " + k
-		if ThemeDB.fallback_font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w and l != "":
-			out.append(l)
-			l = k
-		else:
-			l = n
-	out.append(l)
-	return out
+## The tool below the pointer, or "".
+func pointed() -> String:
+	return items[hover].get("id", "") if hover >= 0 and hover < items.size() else ""

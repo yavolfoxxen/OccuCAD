@@ -4,6 +4,11 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.
+- The wheel shows a short hint for each tool, and the names of the tools in a group. A dim tool tells you what to do first. Tools that fit the selection are green.
+- "Help" has a list of all tools, with a hint and the way on the wheel.
+- Approximately 90 errors now also tell you what to do next.
+- "Gear" makes an external or an internal gear from the module and the number of teeth. The table shows the pitch diameter, and adds a second gear that fits (#248). An older app cannot open a part that has it.
 - "Sculpture" makes organic shapes from digital clay, with brushes such as "Clay", "Smooth clay", "Move clay" and "Crease". It starts with a ball or with a copy of a solid, and it is an object in the part. An older app cannot open such a part.
 - "Final part" shows the solids and the sculptures together: joined, cut or intersected. STL, 3MF, OBJ, PLY and GLB files contain this result. The objects stay separate in the part, and the edges of the solids stay exact.
 - "Mesh" lets you change a shape directly: select, move, add and remove points, edges and faces. It has 43 tools, for example "Extrude", "Inset", "Bevel", "Loop cut", "Bridge", "Fill", "Soft movement", "Mirror edits" and "Smooth surface". You can start with a simple shape or change a solid into a mesh. A mesh is a feature in the history, so it can join, cut or intersect the other solids. Red lines show open edges, and "Close holes" closes them. An older app cannot open a part that has a mesh.
@@ -17,10 +22,11 @@ The newest version is first. No version has had a test in a headset.
 - "Scale" changes the size of a solid by a factor or a percentage. The factor can be different for X, Y and Z. You select the point that does not move: the center, the origin or a corner (#245). An older app cannot open a part that has it.
 - Weight: select a material for each solid in the table "Solids". The table and the hand panel show the weight. "Weight" puts a mark at the common centre of gravity (#246).
 - "Examine fit" shows where solids overlap, and where the gap between them is smaller than you permit (#236).
-- New in the core: a sketch plane in the middle of two faces, on a round face, or across the end of an edge or a line (#241). "Mirror" and "Split solid" can also use the middle plane. The interface for them comes later. An older app cannot open a part that has them.
+- "Sketch on shape" makes a sketch on a plane across a line or an edge, on a round face, or in the middle of two faces (#241). "New sketch" also accepts a round face. In "Change plane", "Copy sketch", "Mirror" and "Split solid", push A to use these planes. An older app cannot open a part that has them.
 - Correction: a hole through a solid that is not correct could use all the memory and stop the app. Now it is quick (#249).
 - A pattern of many copies that touch each other uses less than half of the memory.
 - Correction: rarely, a fillet stopped the app. Now it gives an error.
+- A new command, for example "Undo", stops a slow calculation of a solid. Before, the app waited for the end of the feature. The hand panel tells you when a calculation needs more than 1.5 seconds. An export does not wait more than 5 seconds for a solid. A feature that needs more than 2 minutes or too much memory gives an error (#257, #258).
 - "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
 - A pad or a pocket can have inclined sides, for example for a part that must come out of a mold. Push "Inclined sides" while you pull. It operates with arcs, splines and text. If the sides touch, the message gives the largest possible length (#238).
 - A loft can go through more than two sketches. It can end at a point, it can be smooth, and it can close to a ring. The table of the loft moves and removes sections (#239).

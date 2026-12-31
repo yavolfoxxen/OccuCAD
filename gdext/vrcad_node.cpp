@@ -47,6 +47,7 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("support_faces", "body", "print_face", "limit"), &VrCad::support_faces);
     ClassDB::bind_method(D_METHOD("pick_ray", "body", "from", "dir"), &VrCad::pick_ray);
     ClassDB::bind_method(D_METHOD("pick_edge_ray", "body", "from", "dir", "angle"), &VrCad::pick_edge_ray);
+    ClassDB::bind_method(D_METHOD("calculating"), &VrCad::calculating);
     ClassDB::bind_method(D_METHOD("fit_triangles", "pair"), &VrCad::fit_triangles);
     ClassDB::bind_method(D_METHOD("face_triangles", "body", "face"), &VrCad::face_triangles);
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::DICTIONARY, "state")));
@@ -160,6 +161,7 @@ static PackedVector3Array points(const std::vector<float>& v) {
     return p;
 }
 PackedVector3Array VrCad::edge_points(int body, int edge) { return points(session_->edgePoints(body, edge)); }
+double VrCad::calculating() { return session_->calculating(); }
 PackedVector3Array VrCad::fit_triangles(int pair) { return points(session_->fitTriangles(pair)); }
 PackedVector3Array VrCad::face_triangles(int body, int face) { return points(session_->faceTriangles(body, face)); }
 // The triangles that hang in the air on a 3D printer. The print face is at the bottom. "limit" is the angle between a face and the printer, in degrees.

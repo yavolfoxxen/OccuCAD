@@ -5,51 +5,54 @@ extends RefCounted
 
 const U := preload("res://vr/util.gd")
 const LIST := {
-	"mesh_point": {"label": "Points", "icon": [["l", 1.2,6.6, 4,1.4, 6.8,6.6, 1.2,6.6], ["d", 1.2,6.6], ["d", 4,1.4], ["d", 6.8,6.6]]},
-	"mesh_edge": {"label": "Edges", "icon": [["l", 1.2,6.6, 4,1.4], ["l", 1.6,6.8, 4.2,1.8], ["l", 4,1.4, 6.8,6.6, 1.2,6.6]]},
-	"mesh_face": {"label": "Faces", "icon": [["l", 1.2,6.6, 4,1.4, 6.8,6.6, 1.2,6.6], ["l", 2.6,5.6, 4,3, 5.4,5.6, 2.6,5.6], ["d", 4,4.8]]},
-	"mesh_all": {"label": "Select all", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,4, 7,4], ["l", 4,1, 4,7], ["d", 2.5,2.5], ["d", 5.5,2.5], ["d", 2.5,5.5], ["d", 5.5,5.5]]},
-	"mesh_loop": {"label": "Select loop", "icon": [["l", 0.8,2, 7.2,2], ["l", 0.8,6, 7.2,6], ["l", 0.8,4, 7.2,4], ["d", 0.8,4], ["d", 4,4], ["d", 7.2,4]]},
-	"mesh_ring": {"label": "Select ring", "icon": [["l", 0.8,2, 7.2,2], ["l", 0.8,6, 7.2,6], ["l", 1.6,2, 1.6,6], ["l", 4,2, 4,6], ["l", 6.4,2, 6.4,6]]},
-	"mesh_grow": {"label": "Select more", "icon": [["c", 4,4,1.4], ["c", 4,4,3.2], ["l", 4,3.2, 4,4.8], ["l", 3.2,4, 4.8,4]]},
-	"mesh_shrink": {"label": "Select less", "icon": [["c", 4,4,1.4], ["c", 4,4,3.2], ["l", 3.2,4, 4.8,4]]},
-	"mesh_linked": {"label": "Select connected", "icon": [["c", 2.6,4,1.8], ["c", 5.4,4,1.8]]},
-	"mesh_invert": {"label": "Invert selection", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,7, 7,1], ["d", 5.4,5.4]]},
-	"mesh_extrude": {"label": "Extrude", "icon": [["l", 1,5.4, 4,4, 7,5.4, 4,6.8, 1,5.4], ["l", 4,5.4, 4,0.8], ["l", 2.8,2, 4,0.8, 5.2,2]]},
-	"mesh_inset": {"label": "Inset", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 2.6,2.6, 5.4,2.6, 5.4,5.4, 2.6,5.4, 2.6,2.6], ["l", 1,1, 2.6,2.6], ["l", 7,7, 5.4,5.4]]},
-	"mesh_bevel": {"label": "Bevel", "icon": [["l", 1,7, 1,3.6, 3.6,1, 7,1], ["l", 2.6,7, 2.6,4.4, 4.4,2.6, 7,2.6]]},
-	"mesh_divide": {"label": "Divide", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1, 4,7], ["l", 1,4, 7,4]]},
-	"mesh_loop_cut": {"label": "Loop cut", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,4.2, 4,5.8, 7,4.2], ["d", 1,4.2], ["d", 4,5.8], ["d", 7,4.2]]},
-	"mesh_plane": {"label": "Cut with plane", "icon": [["l", 1.6,2, 6.4,2, 6.4,7, 1.6,7, 1.6,2], ["l", 0.6,6, 7.4,2.8]]},
-	"mesh_connect": {"label": "Connect points", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]]},
-	"mesh_add_point": {"label": "Add points", "icon": [["l", 1,6.6, 4,5, 7,6.6], ["d", 4,5], ["l", 4,0.8, 4,3.2], ["l", 2.8,2, 5.2,2]]},
-	"mesh_fill": {"label": "Fill", "icon": [["l", 1,1.6, 7,1.6, 6,6.6, 2,6.6, 1,1.6], ["l", 2.4,3, 3.6,5.4], ["l", 4,2.6, 5,5.4]]},
-	"mesh_bridge": {"label": "Bridge", "icon": [["l", 1,1.4, 1,6.6], ["l", 7,1.4, 7,6.6], ["l", 1,2.4, 7,2.4], ["l", 1,5.6, 7,5.6]]},
-	"mesh_merge": {"label": "Merge", "icon": [["d", 4,4], ["l", 1,1, 3,3], ["l", 7,1, 5,3], ["l", 1,7, 3,5], ["l", 7,7, 5,5]]},
-	"mesh_dissolve": {"label": "Dissolve", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1.6, 4,2.4], ["l", 4,3.6, 4,4.4], ["l", 4,5.6, 4,6.4]]},
-	"mesh_delete": {"label": "Delete elements", "icon": [["l", 1.5,2, 6.5,2], ["l", 2.2,2, 2.7,7.2, 5.3,7.2, 5.8,2], ["l", 3.2,2, 3.2,1, 4.8,1, 4.8,2]]},
-	"mesh_turn": {"label": "Turn elements", "icon": [["a", 4,4,3, -60,210], ["l", 5.6,3, 5.4,1.2, 7.2,1.2], ["d", 4,4]]},
-	"mesh_scale": {"label": "Scale elements", "icon": [["l", 1,4.4, 3.6,4.4, 3.6,7, 1,7, 1,4.4], ["l", 1,3, 1,1, 7,1, 7,7, 5,7], ["l", 3.8,4.2, 6,2]]},
-	"mesh_move": {"label": "Move by distance", "icon": [["d", 1.4,4], ["l", 1.4,4, 7.2,4], ["l", 6,2.8, 7.2,4, 6,5.2], ["l", 1.4,1.4, 1.4,2.6], ["l", 7.2,1.4, 7.2,2.6]]},
-	"mesh_copy": {"label": "Copy elements", "icon": [["l", 1,3.4, 4.6,3.4, 4.6,7, 1,7, 1,3.4], ["l", 3.2,2.2, 3.2,1, 7,1, 7,4.8, 5.8,4.8]]},
-	"mesh_flatten": {"label": "Make flat", "icon": [["l", 0.8,5, 7.2,5], ["l", 1.4,2.6, 1.4,4], ["l", 4,1, 4,4], ["l", 6.6,2, 6.6,4]]},
-	"mesh_relax": {"label": "Relax", "icon": [["l", 0.8,3, 2.4,1.4, 4,3, 5.6,1.4, 7.2,3], ["l", 0.8,6.2, 2.4,5.6, 4,6.2, 5.6,5.6, 7.2,6.2]]},
-	"mesh_soft": {"label": "Soft movement", "icon": [["l", 0.8,6.6, 2,6.2, 3,4, 4,1.6, 5,4, 6,6.2, 7.2,6.6], ["d", 4,1.6]]},
-	"mesh_mirror": {"label": "Mirror edits", "icon": [["l", 4,0.8, 4,2], ["l", 4,3, 4,5], ["l", 4,6, 4,7.2], ["l", 2.8,2, 0.8,6, 2.8,6, 2.8,2], ["l", 5.2,2, 7.2,6, 5.2,6, 5.2,2]]},
-	"mesh_symmetry": {"label": "Copy to other side", "icon": [["l", 4,0.8, 4,7.2], ["l", 3,2, 0.8,6, 3,6, 3,2], ["l", 5,4, 7,4], ["l", 6.2,3.2, 7,4, 6.2,4.8]]},
-	"mesh_smooth": {"label": "Smooth surface", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["c", 4,4,2.7]]},
-	"mesh_sharp": {"label": "Sharp edge", "icon": [["l", 1,7, 1,1, 7,1], ["a", 7,7,4, 180,270], ["d", 1,1]]},
-	"mesh_close": {"label": "Close holes", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["c", 4,4,1.8], ["l", 2.8,5.2, 5.2,2.8]]},
-	"mesh_open": {"label": "Show open edges", "icon": [["l", 1,5, 1,7, 7,7, 7,1, 5,1], ["l", 1,5, 5,1], ["d", 1,5], ["d", 5,1]]},
-	"mesh_outside": {"label": "Outside", "icon": [["c", 4,4,1.6], ["l", 4,1.6, 4,0.6], ["l", 4,6.4, 4,7.4], ["l", 1.6,4, 0.6,4], ["l", 6.4,4, 7.4,4]]},
-	"mesh_flip": {"label": "Turn faces over", "icon": [["l", 0.8,4, 7.2,4], ["l", 2.4,3, 2.4,0.8], ["l", 1.6,1.6, 2.4,0.8, 3.2,1.6], ["l", 5.6,5, 5.6,7.2], ["l", 4.8,6.4, 5.6,7.2, 6.4,6.4]]},
-	"mesh_weld": {"label": "Join near points", "icon": [["d", 3.2,4], ["d", 4.8,4], ["l", 0.8,4, 2.2,4], ["l", 5.8,4, 7.2,4], ["c", 4,4,2.2]]},
-	"mesh_quads": {"label": "Join triangles", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1.8,6.2, 2.8,5.2], ["l", 3.6,4.4, 4.4,3.6], ["l", 5.2,2.8, 6.2,1.8]]},
-	"mesh_reduce": {"label": "Fewer faces", "icon": [["l", 0.8,1, 3.4,1, 3.4,3.6, 0.8,3.6, 0.8,1], ["l", 2.1,1, 2.1,3.6], ["l", 0.8,2.3, 3.4,2.3], ["l", 4.4,4.4, 7.2,4.4, 7.2,7.2, 4.4,7.2, 4.4,4.4]]},
-	"mesh_part": {"label": "Show other solids", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,2.6, 4,4.2, 7,2.6], ["l", 4,4.2, 4,7.4]]},
-	"mesh_done": {"label": "Finish mesh", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]]},
+	"mesh_point": {"label": "Points", "icon": [["l", 1.2,6.6, 4,1.4, 6.8,6.6, 1.2,6.6], ["d", 1.2,6.6], ["d", 4,1.4], ["d", 6.8,6.6]], "hint": "Selects points."},
+	"mesh_edge": {"label": "Edges", "icon": [["l", 1.2,6.6, 4,1.4], ["l", 1.6,6.8, 4.2,1.8], ["l", 4,1.4, 6.8,6.6, 1.2,6.6]], "hint": "Selects edges."},
+	"mesh_face": {"label": "Faces", "icon": [["l", 1.2,6.6, 4,1.4, 6.8,6.6, 1.2,6.6], ["l", 2.6,5.6, 4,3, 5.4,5.6, 2.6,5.6], ["d", 4,4.8]], "hint": "Selects faces."},
+	"mesh_all": {"label": "Select all", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,4, 7,4], ["l", 4,1, 4,7], ["d", 2.5,2.5], ["d", 5.5,2.5], ["d", 2.5,5.5], ["d", 5.5,5.5]], "hint": "Selects all elements of the mesh."},
+	"mesh_loop": {"label": "Select loop", "icon": [["l", 0.8,2, 7.2,2], ["l", 0.8,6, 7.2,6], ["l", 0.8,4, 7.2,4], ["d", 0.8,4], ["d", 4,4], ["d", 7.2,4]], "hint": "Selects the line of edges or the band of faces around the mesh."},
+	"mesh_ring": {"label": "Select ring", "icon": [["l", 0.8,2, 7.2,2], ["l", 0.8,6, 7.2,6], ["l", 1.6,2, 1.6,6], ["l", 4,2, 4,6], ["l", 6.4,2, 6.4,6]], "hint": "Selects the edges that are opposite each other around the mesh."},
+	"mesh_grow": {"label": "Select more", "icon": [["c", 4,4,1.4], ["c", 4,4,3.2], ["l", 4,3.2, 4,4.8], ["l", 3.2,4, 4.8,4]], "hint": "Adds the adjacent elements to the selection."},
+	"mesh_shrink": {"label": "Select less", "icon": [["c", 4,4,1.4], ["c", 4,4,3.2], ["l", 3.2,4, 4.8,4]], "hint": "Removes the elements at the limit of the selection."},
+	"mesh_linked": {"label": "Select connected", "icon": [["c", 2.6,4,1.8], ["c", 5.4,4,1.8]], "hint": "Selects all elements that connect to the selection."},
+	"mesh_invert": {"label": "Invert selection", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,7, 7,1], ["d", 5.4,5.4]], "hint": "Selects the other elements in place of the selected ones."},
+	"mesh_extrude": {"label": "Extrude", "icon": [["l", 1,5.4, 4,4, 7,5.4, 4,6.8, 1,5.4], ["l", 4,5.4, 4,0.8], ["l", 2.8,2, 4,0.8, 5.2,2]], "hint": "Pulls the selected faces or edges out of the mesh."},
+	"mesh_inset": {"label": "Inset", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 2.6,2.6, 5.4,2.6, 5.4,5.4, 2.6,5.4, 2.6,2.6], ["l", 1,1, 2.6,2.6], ["l", 7,7, 5.4,5.4]], "hint": "Makes a smaller face in each selected face."},
+	"mesh_bevel": {"label": "Bevel", "icon": [["l", 1,7, 1,3.6, 3.6,1, 7,1], ["l", 2.6,7, 2.6,4.4, 4.4,2.6, 7,2.6]], "hint": "Makes flat faces at the selected edges."},
+	"mesh_divide": {"label": "Divide", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1, 4,7], ["l", 1,4, 7,4]], "hint": "Divides each selected edge and face into smaller ones."},
+	"mesh_loop_cut": {"label": "Loop cut", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,4.2, 4,5.8, 7,4.2], ["d", 1,4.2], ["d", 4,5.8], ["d", 7,4.2]], "hint": "Cuts a band of faces around the mesh."},
+	"mesh_plane": {"label": "Cut with plane", "icon": [["l", 1.6,2, 6.4,2, 6.4,7, 1.6,7, 1.6,2], ["l", 0.6,6, 7.4,2.8]], "hint": "Cuts the mesh along a plane."},
+	"mesh_connect": {"label": "Connect points", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,7, 7,1], ["d", 1,7], ["d", 7,1]], "hint": "Makes edges between the selected points."},
+	"mesh_add_point": {"label": "Add points", "icon": [["l", 1,6.6, 4,5, 7,6.6], ["d", 4,5], ["l", 4,0.8, 4,3.2], ["l", 2.8,2, 5.2,2]], "hint": "Adds a point on an edge or a face."},
+	"mesh_fill": {"label": "Fill", "icon": [["l", 1,1.6, 7,1.6, 6,6.6, 2,6.6, 1,1.6], ["l", 2.4,3, 3.6,5.4], ["l", 4,2.6, 5,5.4]], "hint": "Makes a face between the selected points or edges."},
+	"mesh_bridge": {"label": "Bridge", "icon": [["l", 1,1.4, 1,6.6], ["l", 7,1.4, 7,6.6], ["l", 1,2.4, 7,2.4], ["l", 1,5.6, 7,5.6]], "hint": "Connects two faces or two holes with new faces."},
+	"mesh_merge": {"label": "Merge", "icon": [["d", 4,4], ["l", 1,1, 3,3], ["l", 7,1, 5,3], ["l", 1,7, 3,5], ["l", 7,7, 5,5]], "hint": "Joins the selected elements into one point."},
+	"mesh_dissolve": {"label": "Dissolve", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1.6, 4,2.4], ["l", 4,3.6, 4,4.4], ["l", 4,5.6, 4,6.4]], "hint": "Removes the selected elements, but keeps the surface."},
+	"mesh_delete": {"label": "Delete elements", "icon": [["l", 1.5,2, 6.5,2], ["l", 2.2,2, 2.7,7.2, 5.3,7.2, 5.8,2], ["l", 3.2,2, 3.2,1, 4.8,1, 4.8,2]], "hint": "Removes the selected elements and leaves a hole."},
+	"mesh_turn": {"label": "Turn elements", "icon": [["a", 4,4,3, -60,210], ["l", 5.6,3, 5.4,1.2, 7.2,1.2], ["d", 4,4]], "hint": "Turns the selected elements."},
+	"mesh_scale": {"label": "Scale elements", "icon": [["l", 1,4.4, 3.6,4.4, 3.6,7, 1,7, 1,4.4], ["l", 1,3, 1,1, 7,1, 7,7, 5,7], ["l", 3.8,4.2, 6,2]], "hint": "Makes the selected elements larger or smaller."},
+	"mesh_move": {"label": "Move by distance", "icon": [["d", 1.4,4], ["l", 1.4,4, 7.2,4], ["l", 6,2.8, 7.2,4, 6,5.2], ["l", 1.4,1.4, 1.4,2.6], ["l", 7.2,1.4, 7.2,2.6]], "hint": "Moves the selected elements by a distance that you type."},
+	"mesh_copy": {"label": "Copy elements", "icon": [["l", 1,3.4, 4.6,3.4, 4.6,7, 1,7, 1,3.4], ["l", 3.2,2.2, 3.2,1, 7,1, 7,4.8, 5.8,4.8]], "hint": "Makes a copy of the selected elements."},
+	"mesh_flatten": {"label": "Make flat", "icon": [["l", 0.8,5, 7.2,5], ["l", 1.4,2.6, 1.4,4], ["l", 4,1, 4,4], ["l", 6.6,2, 6.6,4]], "hint": "Moves the selected points to one flat plane."},
+	"mesh_relax": {"label": "Relax", "icon": [["l", 0.8,3, 2.4,1.4, 4,3, 5.6,1.4, 7.2,3], ["l", 0.8,6.2, 2.4,5.6, 4,6.2, 5.6,5.6, 7.2,6.2]], "hint": "Makes the distances between the selected points more equal."},
+	"mesh_soft": {"label": "Soft movement", "icon": [["l", 0.8,6.6, 2,6.2, 3,4, 4,1.6, 5,4, 6,6.2, 7.2,6.6], ["d", 4,1.6]], "hint": "Also moves the points near the selection, but less."},
+	"mesh_mirror": {"label": "Mirror edits", "icon": [["l", 4,0.8, 4,2], ["l", 4,3, 4,5], ["l", 4,6, 4,7.2], ["l", 2.8,2, 0.8,6, 2.8,6, 2.8,2], ["l", 5.2,2, 7.2,6, 5.2,6, 5.2,2]], "hint": "Makes each change on the two sides at the same time."},
+	"mesh_symmetry": {"label": "Copy to other side", "icon": [["l", 4,0.8, 4,7.2], ["l", 3,2, 0.8,6, 3,6, 3,2], ["l", 5,4, 7,4], ["l", 6.2,3.2, 7,4, 6.2,4.8]], "hint": "Copies one side of the mesh to the other side."},
+	"mesh_smooth": {"label": "Smooth surface", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["c", 4,4,2.7]], "hint": "Calculates a round surface from the points of the mesh."},
+	"mesh_sharp": {"label": "Sharp edge", "icon": [["l", 1,7, 1,1, 7,1], ["a", 7,7,4, 180,270], ["d", 1,1]], "hint": "Keeps the selected edges sharp in the smooth surface."},
+	"mesh_close": {"label": "Close holes", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["c", 4,4,1.8], ["l", 2.8,5.2, 5.2,2.8]], "hint": "Fills the holes of the mesh with faces."},
+	"mesh_open": {"label": "Show open edges", "icon": [["l", 1,5, 1,7, 7,7, 7,1, 5,1], ["l", 1,5, 5,1], ["d", 1,5], ["d", 5,1]], "hint": "Selects the edges that prevent a solid."},
+	"mesh_outside": {"label": "Outside", "icon": [["c", 4,4,1.6], ["l", 4,1.6, 4,0.6], ["l", 4,6.4, 4,7.4], ["l", 1.6,4, 0.6,4], ["l", 6.4,4, 7.4,4]], "hint": "Turns all faces to the correct side."},
+	"mesh_flip": {"label": "Turn faces over", "icon": [["l", 0.8,4, 7.2,4], ["l", 2.4,3, 2.4,0.8], ["l", 1.6,1.6, 2.4,0.8, 3.2,1.6], ["l", 5.6,5, 5.6,7.2], ["l", 4.8,6.4, 5.6,7.2, 6.4,6.4]], "hint": "Turns the selected faces over."},
+	"mesh_weld": {"label": "Join near points", "icon": [["d", 3.2,4], ["d", 4.8,4], ["l", 0.8,4, 2.2,4], ["l", 5.8,4, 7.2,4], ["c", 4,4,2.2]], "hint": "Joins the points that are very near each other."},
+	"mesh_quads": {"label": "Join triangles", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1.8,6.2, 2.8,5.2], ["l", 3.6,4.4, 4.4,3.6], ["l", 5.2,2.8, 6.2,1.8]], "hint": "Joins triangles in pairs, so that the mesh has fewer edges."},
+	"mesh_reduce": {"label": "Fewer faces", "icon": [["l", 0.8,1, 3.4,1, 3.4,3.6, 0.8,3.6, 0.8,1], ["l", 2.1,1, 2.1,3.6], ["l", 0.8,2.3, 3.4,2.3], ["l", 4.4,4.4, 7.2,4.4, 7.2,7.2, 4.4,7.2, 4.4,4.4]], "hint": "Makes the same shape with fewer faces."},
+	"mesh_part": {"label": "Show other solids", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,2.6, 4,4.2, 7,2.6], ["l", 4,4.2, 4,7.4]], "hint": "Hides or shows the solids of the part while you edit."},
+	"mesh_done": {"label": "Finish mesh", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]], "hint": "Ends the mesh mode. The part keeps the mesh."},
 }
-const NAME := "Mesh"
+const NAME := "mesh"
+const END := "mesh_done"
+## More commands of the app that operate in this mode. A mesh is a feature, so its changes are steps of the part.
+const ALSO := ["save", "save_as", "undo", "redo", "history"]
 const WHEEL := [
 	"mesh_extrude",
 	["Shape", "mesh_inset", ["mesh_inset", "mesh_bevel", "mesh_divide", "mesh_bridge", "mesh_fill", "mesh_merge", "mesh_dissolve", "mesh_connect"]],
@@ -383,7 +386,7 @@ func action(id: String) -> void:
 	var was := tool
 	stop()
 	if not can(id):
-		ui.toast(_need(id), true)
+		ui.toast(need(id), true)
 		return
 	if id in PULL or id in ["mesh_divide", "mesh_dissolve", "mesh_merge", "mesh_connect", "mesh_loop_cut"]:
 		again = id
@@ -479,7 +482,8 @@ static func set_smooth(ui_: Node, id: int, level: int) -> void:
 	ui_.exec({"cmd": "feature.edit", "feature": id, "smooth": level})
 	ui_.exec({"cmd": "group.end"}, true)
 
-func _need(id: String) -> String:
+## The reason why a tool is dim.
+func need(id: String) -> String:
 	if id in ["mesh_close", "mesh_open"]:
 		return "The mesh has no open edges."
 	if id == "mesh_part":
