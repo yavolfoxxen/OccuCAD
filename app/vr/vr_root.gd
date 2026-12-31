@@ -780,7 +780,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				title += " (changes not saved)"
 			for f in _files():
 				if f["type"] == "scan":
-					rows.append([{"text": "Scan", "w": 0.09, "col": U.C_DIM}, {"id": "scan:" + f["name"], "text": f["name"], "w": 0.65}, {"text": _date(f["time"]), "w": 0.26, "col": U.C_DIM}])
+					rows.append([{"text": "Scan", "w": 0.09, "col": U.C_DIM}, {"id": "scan:" + f["name"], "text": f["name"], "w": 0.5},
+						{"text": _date(f["time"]), "w": 0.26, "col": U.C_DIM}, {"id": "scan_file:" + f["name"], "text": "More", "w": 0.15, "align": 1}])
 					continue
 				rows.append([{"picture": f["path"], "w": 0.09}, {"id": "open:" + f["name"], "text": f["name"], "w": 0.5},
 					{"text": _date(f["time"]), "w": 0.26, "col": U.C_DIM}, {"id": "file:" + f["name"], "text": "More", "w": 0.15, "align": 1}])
@@ -790,6 +791,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 			title = _shown_file
 			rows = [[{"id": "open:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "frename", "text": "Rename", "w": 1.0}],
 				[{"id": "fcopy", "text": "Copy", "w": 1.0}], [{"id": "fdelete", "text": "Delete", "w": 1.0, "bg": Color("4a3340")}]]
+			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
+		"scan_file":
+			title = _shown_file
+			rows = [[{"id": "scan:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "srename", "text": "Rename", "w": 1.0}],
+				[{"id": "sdelete", "text": "Delete", "w": 1.0, "bg": Color("4a3340")}]]
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 		"message":
 			title = _message["title"]
@@ -918,6 +924,36 @@ func _copy_file(from: String, to: String) -> void:
 	if FileAccess.file_exists(_picture_path(from)):
 		DirAccess.copy_absolute(_picture_path(from), _picture_path(to))
 	toast("The copy is %s." % to)
+	_show_table("files", false)
+
+## The type of a scan file does not change, so the user types only the name.
+func _ask_scan_name(from: String, start: String) -> void:
+	# Files from a PC can have spaces and other characters. The number pad does not accept them.
+	start = RegEx.create_from_string("[^A-Za-z0-9_]").sub(start, "_", true)
+	if not start.is_valid_ascii_identifier():
+		start = "scan_" + start
+	ask("New name", start, func(n: String) -> void:
+		var to := n + "." + from.get_extension()
+		if to == from:
+			return
+		for f in DirAccess.get_files_at(files_dir):
+			if f.to_lower() == to.to_lower() and f != from:
+				_ask_scan_name(from, n)
+				toast("The name %s is in use. Type a different name." % to, true)
+				return
+		if DirAccess.rename_absolute(_path(from), _path(to)) != OK:
+			toast("The app cannot rename the file.", true)
+			return
+		scan.file_moved(_path(from), _path(to))
+		toast("The new name is %s." % to)
+		_show_table("files", false), "", Callable(), true)
+
+func _delete_scan(n: String) -> void:
+	if DirAccess.remove_absolute(_path(n)) != OK:
+		toast("The app cannot delete the file.", true)
+		return
+	scan.file_moved(_path(n), "")
+	toast("The file is deleted.")
 	_show_table("files", false)
 
 func _delete_file(n: String) -> void:
@@ -1144,6 +1180,15 @@ func _on_table(id: String) -> void:
 			var n := _shown_file
 			message("Delete the file", "The app deletes the part \"%s\" from the headset. Undo cannot bring it back." % n,
 				[["Do not delete", func() -> void: _show_table("files", false)], ["Delete", func() -> void: _delete_file(n), Color("7a2f3a")]])
+		"scan_file":
+			_shown_file = a
+			_show_table("scan_file", false)
+		"srename":
+			_ask_scan_name(_shown_file, _shown_file.get_basename())
+		"sdelete":
+			var n := _shown_file
+			message("Delete the file", "The app deletes the scan \"%s\" from the headset. Undo cannot bring it back." % n,
+				[["Do not delete", func() -> void: _show_table("files", false)], ["Delete", func() -> void: _delete_scan(n), Color("7a2f3a")]])
 		"answer":
 			table.visible = false
 			(_message["buttons"][int(a)][1] as Callable).call()

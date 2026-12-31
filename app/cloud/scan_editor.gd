@@ -271,6 +271,15 @@ func _free_name() -> String:
 		i += 1
 	return out
 
+## The user renamed or deleted a file. An open scan stays open. If its file is not there, the scan has changes to save.
+func file_moved(from: String, to: String) -> void:
+	if not active or file != from:
+		return
+	if to == "":
+		_saved = false
+	else:
+		file = to
+
 ## Asks for a size. The user can type an expression with variables.
 func _ask(title: String, value: String, done: Callable, unit: String = "mm") -> void:
 	ui.ask(title, value, func(e: String) -> void:
