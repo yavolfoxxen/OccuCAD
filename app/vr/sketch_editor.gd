@@ -85,6 +85,8 @@ var _precise_from := Vector2.ZERO
 var _press: Variant = null
 var _press_at := Vector2.ZERO
 var _drag := false
+var _drag_at := Vector2.ZERO
+var _drag_ids: Array[int] = []   # Geometry ids moved together when pulling a line or a group.
 var _edge: Variant = null       # Edge of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
 var _last_key := ""
@@ -105,6 +107,7 @@ func set_tool(t: String) -> void:
 	_first = null
 	_press = null
 	_drag = false
+	_drag_ids.clear()
 	_dirty = true
 
 func changed() -> void:
@@ -198,6 +201,9 @@ func _focus() -> Vector2:
 func _radius() -> float:
 	return _w * 9.0
 
+func _dragging_point() -> bool:
+	return _drag and _drag_ids.is_empty() and _press != null and (int(_press["pos"]) > 0 or view.types.get(_press["geo"]) == "point")
+
 func anchor() -> Variant:
 	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot"] and not (tool == "slot" and placed.size() > 1) else null
 
@@ -208,7 +214,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or _drag or tool in ["trim", "project"]:
+	if (not auto_snap and not held) or (_drag and not _dragging_point()) or tool in ["trim", "project"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -278,6 +284,8 @@ func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step}
 	if a != null:
 		cmd["anchor"] = U.arr(a)
+	if _dragging_point():
+		cmd["exclude"] = [{"geo": int(_press["geo"]), "pos": 1 if view.types.get(_press["geo"]) == "point" else int(_press["pos"])}]
 	var exact: Array[Dictionary] = []
 	var curve: Array[Dictionary] = []
 	var grid: Array[Dictionary] = []
@@ -660,12 +668,26 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			_press = hover
 			_press_at = p
 		if main.trigger_held and _press != null and _press.has("geo") and int(_press["geo"]) > 0:
-			var movable: bool = int(_press["pos"]) > 0 or view.types.get(_press["geo"]) == "circle" or view.types.get(_press["geo"]) == "point"
-			if not _drag and movable and p.distance_to(_press_at) > _radius() * 0.8:
+			if not _drag and p.distance_to(_press_at) > _radius() * 0.8:
 				_drag = true
+				_drag_at = _press_at
+				_drag_ids.clear()
+				var gid := int(_press["geo"])
+				if selection.size() > 1 and selection.any(func(s: Dictionary) -> bool: return s.has("geo") and int(s["geo"]) == gid):
+					for s in selection:
+						if s.has("geo") and int(s["geo"]) > 0 and not _drag_ids.has(int(s["geo"])):
+							_drag_ids.append(int(s["geo"]))
+				elif int(_press["pos"]) == 0 and view.types.get(gid) in ["line", "arc", "spline"]:
+					_drag_ids = [gid]
 				ui.exec({"cmd": "group.begin", "name": "Move"}, true)
 			if _drag:
-				ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": 1 if view.types.get(_press["geo"]) == "point" else _press["pos"], "to": U.arr(_on_axis(p, _press_at)), "live": true}, true)
+				var target := _on_axis(cursor["p"] if _dragging_point() else p, _press_at)
+				if not _drag_ids.is_empty():
+					var delta := target - _drag_at
+					if delta.length() > 1e-6 and ui.exec({"cmd": "sketch.drag", "ids": _drag_ids, "delta": U.arr(delta), "live": true}, true).get("ok", false):
+						_drag_at = target
+				else:
+					ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": 1 if view.types.get(_press["geo"]) == "point" else _press["pos"], "to": U.arr(target), "live": true}, true)
 		if main.trigger_up:
 			_end_press()
 		return
@@ -710,7 +732,11 @@ func _buttons(main: Variant, p: Vector2) -> void:
 
 func _end_press() -> void:
 	if _drag:
+		if _dragging_point() and cursor["ref"] != null:
+			var pos := 1 if view.types.get(_press["geo"]) == "point" else int(_press["pos"])
+			ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": pos, "to": U.arr(_on_axis(cursor["p"], _press_at)), "ref": cursor["ref"]}, true)
 		ui.exec({"cmd": "group.end"}, true)
+		_drag_ids.clear()
 	elif tool == "select":
 		if _press == null:
 			if not selection.is_empty():
@@ -898,7 +924,7 @@ func prompt() -> String:
 	if tool == "select":
 		if not selection.is_empty():
 			return "%d selected. The hand panel shows the commands that fit." % selection.size()
-		return "Select an element, or pull a point to move it. Hold B for the tools."
+		return "Select an element, or pull a point, a line or a selected group to move it. Hold B for the tools."
 	return "%s: %s" % [Actions.label(tool), HOW.get(tool, "")]
 
 # --- Preview ---
@@ -972,6 +998,8 @@ func _draw_overlay(at: Variant) -> void:
 					pts.append(c)
 					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
 		_draw_snaps(r, at)
+	elif at != null and _dragging_point():
+		_draw_snaps(r, at)
 	elif at != null and tool == "project":
 		if _edge != null:
 			var l := PackedVector2Array()
@@ -999,7 +1027,7 @@ func _draw_overlay(at: Variant) -> void:
 				r.path(view.lines[hover["geo"]], _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
 	view.overlay(r)
 	var name := ""
-	if cursor["kind"] != 0 and at != null and DRAW.has(tool):
+	if cursor["kind"] != 0 and at != null and (DRAW.has(tool) or _dragging_point()):
 		name = KIND_NAME.get(cursor["kind"], "") if cursor["kind"] != GRID or ui.main.low else ""
 		if ui.main.low and hits.size() > 0:
 			name = "%s  %d of %d  [%s]" % [name, _pick + 1, hits.size(), group]

@@ -4,7 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.3.1 (2026-12-31)
 
-- Core: `sketch.drag` moves a line or a group of curves (`ids` + `delta` or `from`/`to`), and accepts an optional snap `ref` on a point drag to add the constraint in the same undo step. `sketch.snap` accepts `exclude`.
+- Sketch drag: pull a line or a selected group to move them together. A pulled point snaps to other points and lines and adds the constraint when released, in one undo step.
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.
