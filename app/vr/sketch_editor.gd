@@ -183,7 +183,7 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 	if _dirty or absf(_w / maxf(_drawn_w, 1e-9) - 1.0) > 0.15:
 		_dirty = false
 		_drawn_w = _w
-		view.rebuild(_w, selection)
+		view.rebuild(_w, selection, false, placed.is_empty())   # No marks while the user draws.
 	view.show_grid(_focus(), step, _w, true)
 	_draw_overlay(at)
 
@@ -451,6 +451,8 @@ func fit(t: String) -> Array:
 func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if selection.is_empty():
+		if tool == "select" and not view.gaps().is_empty():
+			out.append("connect_ends")
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -500,6 +502,8 @@ func action(t: String) -> void:
 		"select_all":
 			set_tool("select")
 			_select(view.lines.keys())
+		"connect_ends":
+			_connect_ends()
 		"construction":
 			var g := _geos()
 			if not g.is_empty():
@@ -533,6 +537,24 @@ func action(t: String) -> void:
 				if t != "select":
 					selection.clear()
 				set_tool(t)
+
+## Connects the open ends that are almost at the same position.
+func _connect_ends() -> void:
+	var pairs := view.gaps()
+	if pairs.is_empty():
+		var n := view.open_ends().size()
+		ui.toast("There are no open ends." if n == 0 else "The %d open ends are too far apart. Pull them together, or draw a line." % n, true)
+		return
+	var done := 0
+	ui.exec({"cmd": "group.begin", "name": "Connect ends"}, true)
+	for q: Array in pairs:
+		if ui.exec({"cmd": "sketch.constrain", "type": "coincident", "a": {"geo": q[0]["geo"], "pos": q[0]["pos"]}, "b": {"geo": q[1]["geo"], "pos": q[1]["pos"]}}).get("ok", false):
+			done += 1
+	ui.exec({"cmd": "group.end"}, true)
+	_dirty = true
+	if done > 0:
+		var left := view.open_ends().size()
+		ui.toast("Connected: %d. %s" % [done, "The shape is closed." if view.closed else "Open ends: %d." % left])
 
 func _can_grow(t: String) -> bool:
 	if selection.is_empty():
@@ -1046,6 +1068,7 @@ func back() -> bool:
 		if chain:
 			placed.clear()
 			_first = null
+		_dirty = true
 		return true
 	if tool != "select":
 		set_tool("select")

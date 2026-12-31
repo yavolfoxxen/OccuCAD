@@ -34,7 +34,7 @@ const ASK := {
 	"diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
-const NOT_CLOSED := "This sketch is not closed. Select a closed sketch, or connect the open ends."
+const NOT_CLOSED := "This sketch has no closed shape, or its lines cross. Select a closed sketch."
 const SIDES := ["One side", "Two sides", "Through all"]
 const OPS := ["new", "add", "cut"]
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
@@ -331,7 +331,8 @@ func _take(h: Dictionary) -> void:
 			data["sketch"] = h["id"]
 		"sketch", "sketch2", "path":
 			if want() != "path" and not (sketches[h["id"]] as SketchView).closed:
-				ui.toast(NOT_CLOSED, true)
+				var n := (sketches[h["id"]] as SketchView).open_ends().size()
+				ui.toast(NOT_CLOSED if n == 0 else "This sketch has %d open ends. Select a closed sketch, or select \"Edit sketch\" and connect them." % n, true)
 				return
 			data[want()] = h["id"]
 		"line":

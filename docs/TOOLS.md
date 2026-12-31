@@ -52,6 +52,8 @@ To stop a tool, push B or say "cancel".
 | Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |
 | Select all | Selects all elements of the sketch. | Automatic | Constrain > More > Select all | "select all" |
 
+**Connect ends** is only on the hand panel. It connects the open ends that are almost at the same position. Go to "Select", with no element selected. The hand panel shows this command when it finds such ends. You can also say "connect ends", "join ends" or "close the gaps".
+
 ### Change
 
 | Tool | What it does | How to use it | Wheel | Say |
