@@ -173,7 +173,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
 | `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
-| `feature.handle` | `feature` | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length` or `radius`). It gives the arrow that changes a pad, a pocket, a fillet or a chamfer. A symmetric pad extends half of `value` in each direction. Other features give an error, also a feature with `through` or `to_face`. |
+| `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length` or `radius`). It gives the arrow that changes a pad, a pocket, a fillet or a chamfer. A symmetric pad extends half of `value` in each direction. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. Other features give an error, also a feature with `through` or `to_face`. |
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
 | `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
@@ -187,8 +187,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 
 | `type` | Fields |
 |---|---|
-| `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see below). |
-| `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed` |
+| `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see "Up to a face"). For the second direction: `length2`, `through2`, `to_body2` and `to_face2` (see "Two directions"). |
+| `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed`, `angle2` (optional: an angle in the opposite direction; the two angles together are 360 or less) |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse` or `thread`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. |
 | `sweep` | `sketch`, `path` (a second sketch). There is an error if the path turns too tightly for the shape. |
 | `loft` | `sketch`, `sketch2` |
@@ -283,7 +283,15 @@ For all other features, the core uses the last body if there is no `body`. It th
 The state gives the body that the core selected in `body`.
 A cut that removes no material shows an error.
 
-**Up to a face.** `to_face` is the number of a flat face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`.
+**Up to a face.** `to_face` is the number of a flat face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`. `gap` is an `expr` for the distance that stays before the face, for example 0.2. A negative value goes into the face.
+
+**Two directions.** A pad or a pocket can have a second end on the other side of the sketch. Give one of these fields:
+
+- `length2`: an `expr`. A negative value moves the start away from the sketch. The two lengths together must be more than 0.
+- `through2` (true): only for a pocket.
+- `to_body2` and `to_face2`: a flat face, as in "Up to a face". `gap2` is its distance.
+
+`reversed` turns the two directions over. A new field replaces the one before. `length2` = "" removes the second direction, and `symmetric` = true removes it too. In the state, `to_face2` is `true`.
 
 ### State
 

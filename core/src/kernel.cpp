@@ -572,7 +572,7 @@ TopoDS_Shape extrude(const TopoDS_Shape& f, const gp_Dir& d, double a, double b)
         return needSolid(p.Shape(), "Extrude");
     });
 }
-TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t) {
+TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t, double gap, double* end) {
     if (!t.planar) fail("Select a flat face");
     gp_Dir n(t.normal.x, t.normal.y, t.normal.z); gp_Pnt o(t.origin.x, t.origin.y, t.origin.z);
     double c = n.Dot(d); if (std::fabs(c) < 0.02) fail("The face must be in front of the sketch, not at its side");
@@ -580,6 +580,8 @@ TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t
         GProp_GProps g; BRepGProp::SurfaceProperties(f, g); gp_Pnt m = g.CentreOfMass();
         double h = gp_Vec(m, o).Dot(gp_Vec(n)) / c;                     // Distance from the middle of the sketch to the plane
         if (std::fabs(h) < 1e-6) fail("The sketch is on the selected face");
+        if (gap != 0) { const double g = h - (h * c > 0 ? gap : -gap) / c; if (g * h <= 1e-9) fail("The distance from the face is too large"); h = g; }
+        if (end) *end = h;
         if (std::fabs(std::fabs(c) - 1) < 1e-9) return extrude(f, d, 0, h);
         // The face is inclined. Make a solid that is too long. Then keep the part before the plane.
         double size = diagonal(f), over = size / std::fabs(c) + 1, w = 4 * (size + over);
@@ -590,7 +592,13 @@ TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t
         return needSolid(boolean(tool, slab, '-'), "Extrude");
     });
 }
-TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double deg) {
+TopoDS_Shape revolve(const TopoDS_Shape& f0, const gp_Ax1& ax, double deg, double back) {
+    TopoDS_Shape f = f0;
+    if (back != 0) {
+        const double sum = std::fabs(deg) + back; if (sum > 360 + 1e-9) fail("The two angles must not be more than 360 degrees");
+        if (sum < 1e-6) fail("The angle must not be zero");
+        gp_Trsf r; r.SetRotation(ax, (deg < 0 ? back : -back) * kPi / 180); f = BRepBuilderAPI_Transform(f0, r).Shape(); deg = deg < 0 ? -sum : sum;
+    }
     if (std::fabs(deg) < 1e-6) fail("The angle must not be zero");
     return guard("Revolve", [&] {
         // A profile on two sides of the axis makes a solid that cuts itself.

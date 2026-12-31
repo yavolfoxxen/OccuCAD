@@ -904,6 +904,64 @@ static void touchingMesh() {   // Two boxes that touch only along one edge, and 
         "f 1 3 2\nf 1 4 3\nf 5 9 8\nf 9 6 7\nf 9 7 8\nf 1 2 6\nf 1 6 5\nf 5 6 9\nf 2 3 7\nf 2 7 6\nf 3 4 8\nf 3 8 7\nf 4 1 5\nf 4 5 8\n";
     Session q; ok(q, {{"cmd", "import"}, {"path", "/tmp/thin.obj"}}); noErrors(q); CHECK(about(vol(q), 1000)); CHECK(ok(q, {{"cmd", "part_info"}})["solids"] == 1); for (auto& [id, b] : q.wait()->bodies) CHECK(BRepCheck_Analyzer(b.shape).IsValid());
 }
+static void twoDirections() {   // A pad, a pocket and a revolve with a second size (#228)
+    auto rect = [](Session& s, double x, double y, double w, double h, json at = {{"plane", "XY"}}) { at["cmd"] = "sketch.begin"; const int k = ok(s, at)["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{x, y}, {x + w, y + h}}}}); ok(s, {{"cmd", "sketch.close"}}); return k; };
+    auto zs = [](Session& s, int b) { s.wait(); auto m = ok(s, {{"cmd", "measure"}, {"body", b}}); return std::array<double, 2>{m["min"][2], m["max"][2]}; };
+    auto size = [&](Session& s, int b, double lo, double hi) { auto z = zs(s, b); noErrors(s); return std::fabs(z[0] - lo) < 1e-3 && std::fabs(z[1] - hi) < 1e-3; };
+    auto version = [](Session& s) { ok(s, {{"cmd", "save"}, {"path", "/tmp/two.vrcad"}}); json j; std::ifstream("/tmp/two.vrcad") >> j; return j["version"].get<int>(); };
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); CHECK(r->errors.count(f) && r->errors.at(f).find(text) != std::string::npos); };
+    auto face = [](Session& s, int b, double z) { auto r = s.wait(); auto& q = r->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && std::fabs(std::fabs(f.normal.z) - 1) < 1e-9 && std::fabs(f.origin.z - z) < 1e-6) return i; CHECK(false); return 0; };
+    {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "low"}, {"expr", "4"}}); const int k = rect(s, 0, 0, 10, 10);
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "6"}})["feature"]; CHECK(version(s) < 5); CHECK(size(s, f, 0, 6));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length2", "low"}}); CHECK(size(s, f, -4, 6)); CHECK(about(vol(s, f), 1000)); CHECK(version(s) == 5);
+        ok(s, {{"cmd", "var.set"}, {"name", "low"}, {"expr", "5"}}); CHECK(size(s, f, -5, 6));
+        auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); CHECK(h["direction"][2] == 1.0 && h["value"] == 6.0 && h["field"] == "length");
+        h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}}); CHECK(h["direction"][2] == -1.0 && h["value"] == 5.0 && h["field"] == "length2");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"reversed", true}}); CHECK(size(s, f, -6, 5)); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"reversed", false}});
+        // A sketch on each end follows its size.
+        const int low = rect(s, 2, 2, 2, 2, {{"body", f}, {"face", face(s, f, -5)}}), top = rect(s, 2, 2, 2, 2, {{"body", f}, {"face", face(s, f, 6)}});
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length", "8"}, {"length2", "3"}}); noErrors(s); auto r = s.wait(); CHECK(std::fabs(r->planes.at(low).Location().Z() + 3) < 1e-6); CHECK(std::fabs(r->planes.at(top).Location().Z() - 8) < 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length2", ""}}); CHECK(size(s, f, 0, 8)); CHECK(ok(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}})["value"] == 0.0);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"symmetric", true}}); CHECK(size(s, f, -4, 4)); refuse(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}}, "second direction");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length2", "1"}}); CHECK(size(s, f, -1, 8));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length2", "-3"}}); CHECK(size(s, f, 3, 8));   // A distance from the sketch
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length2", "-8"}}); error(s, f, "together");
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"through2", true}}, "must have a length");
+    }
+    {   // Pockets, and ends at faces with a distance
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"]; const int k = rect(s, -5, -5, 10, 10, {{"plane", "XY"}, {"offset", "8"}});
+        const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "3"}, {"length2", "2"}})["feature"]; noErrors(s); CHECK(about(vol(s, a), 8000 - 500));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"through2", true}}); noErrors(s); CHECK(about(vol(s, a), 8000 - 1500));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"through", true}}); noErrors(s); CHECK(about(vol(s, a), 6000));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length2", "2"}}); noErrors(s); CHECK(about(vol(s, a), 7000)); CHECK(!s.state()["features"][2].contains("through2"));
+        ok(s, {{"cmd", "feature.delete"}, {"feature", p}});
+        const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "5"}, {"at", {0, 0, 40}}, {"op", "new"}})["feature"]; const int m = rect(s, 5, 5, 10, 10, {{"plane", "XY"}, {"offset", "30"}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", m}, {"to_body", b}, {"to_face", face(s, b, 40)}, {"gap", "0.2"}, {"to_body2", a}, {"to_face2", face(s, a, 20)}, {"gap2", "0.5"}, {"op", "new"}})["feature"]; CHECK(size(s, f, 20.5, 39.8)); CHECK(s.state()["features"].back()["to_face2"] == true);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "22"}}); CHECK(size(s, f, 22.5, 39.8));
+        { ok(s, {{"cmd", "save"}, {"path", "/tmp/two.vrcad"}}); Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/two.vrcad"}}); CHECK(size(q, f, 22.5, 39.8)); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"gap", "-1"}}); CHECK(size(s, f, 22.5, 41)); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"gap", "11"}}); error(s, f, "too large");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"length", "4"}}); CHECK(size(s, f, 22.5, 34)); CHECK(!s.state()["features"].back().contains("gap"));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"to_body", b}, {"to_face", face(s, b, 40)}, {"length2", "1"}}); CHECK(size(s, f, 29, 40)); auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", 2}}); CHECK(h["direction"][2] == -1.0 && h["value"] == 1.0);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"to_body2", b}, {"to_face2", face(s, b, 45)}}); error(s, f, "different sides");
+        refuse(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "1"}, {"y", "1"}, {"z", "1"}, {"length2", "3"}}, "second direction");
+    }
+    {   // An inclined face at one end
+        Session s; const int k0 = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; for (auto& l : std::vector<std::array<double, 4>>{{-20, 20, 20, 30}, {20, 30, 20, 40}, {20, 40, -20, 40}, {-20, 40, -20, 20}}) ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{l[0], l[1]}, {l[2], l[3]}}}}); ok(s, {{"cmd", "sketch.close"}});
+        const int w = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k0}, {"length", "40"}, {"symmetric", true}})["feature"]; noErrors(s); auto r = s.wait(); TopTools_IndexedMapOfShape m; TopExp::MapShapes(r->bodies.at(w).shape, TopAbs_FACE, m); int i = 0; for (int q = 1; q <= m.Extent(); ++q) if (faceInfo(r->bodies.at(w).shape, q).normal.z < -0.5) i = q;
+        const int k = rect(s, -5, -5, 10, 10); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"to_body", w}, {"to_face", i}, {"length2", "3"}, {"op", "new"}})["feature"]; noErrors(s); CHECK(about(vol(s, f), 100 * 28)); CHECK(std::fabs(zs(s, f)[0] + 3) < 1e-3);
+        TopTools_IndexedMapOfShape n; TopExp::MapShapes(s.wait()->bodies.at(f).shape, TopAbs_FACE, n); CHECK(n.Extent() == 6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"gap", "1"}}); noErrors(s); CHECK(about(vol(s, f), 100 * (28 - std::sqrt(1 + 1.0 / 16))));
+    }
+    {   // Revolve
+        Session s; const int k = rect(s, 5, 0, 5, 10); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", k}, {"angle", "60"}, {"angle2", "30"}})["feature"]; noErrors(s); CHECK(about(vol(s, f), M_PI * 750 / 4));
+        s.wait(); auto m = ok(s, {{"cmd", "measure"}, {"body", f}}); const double a = m["min"][2], b = m["max"][2]; CHECK(std::fabs(std::max(-a, b) - 10 * std::sin(M_PI / 3)) < 1e-3 && std::fabs(std::min(-a, b) - 5) < 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"reversed", true}}); s.wait(); auto q = ok(s, {{"cmd", "measure"}, {"body", f}}); CHECK(std::fabs(q["min"][2].get<double>() + b) < 1e-3 && std::fabs(q["max"][2].get<double>() + a) < 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "330"}}); noErrors(s); CHECK(about(vol(s, f), M_PI * 750)); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "331"}}); error(s, f, "360");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle2", ""}, {"angle", "90"}}); noErrors(s); CHECK(about(vol(s, f), M_PI * 750 / 4)); CHECK(version(s) < 5);
+    }
+}
 static void thinShell() {   // The quick volume of this shell is 9% too small. "Measure" must give the correct one.
     Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {78.1, 0}, {0, 8.9626}}}}); ok(s, {{"cmd", "sketch.close"}});
     const int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; const double full = M_PI * 78.1 * 8.9626 * 5; noErrors(s); CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - full) < 1);
@@ -2092,7 +2150,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"touching mesh", touchingMesh},
+        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
