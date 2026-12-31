@@ -2,7 +2,7 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## 0.3.1 (2026-12-31)
+## 0.4.0 (2026-12-31)
 
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Sketch: pull a box to select many elements. Pull the trigger two times fast on a line to select the full chain. "Select all" is on the wheel.
