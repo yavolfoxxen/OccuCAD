@@ -19,7 +19,7 @@ const Magnifier := preload("magnifier.gd")
 const HelpPanel := preload("help_panel.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
+const SIZES := {"length": "Length", "diameter": "Diameter", "screw": "Screw size", "fit": "Fit", "clearance": "Clearance", "head": "Head", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane"}
 const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink"}
