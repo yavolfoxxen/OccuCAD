@@ -318,6 +318,11 @@ TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, doubl
 }
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t) {
     if (t <= 0) fail("The wall must be more than zero");
+    // Walls from opposite sides meet when the thickness reaches half the smallest dimension.
+    // OpenCASCADE can still return a solid, but the result is wrong or unchanged.
+    Vec3 lo, hi; bounds(s, lo, hi);
+    double minSide = std::min({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
+    if (t >= minSide / 2 - 1e-6) fail("Use a thinner wall");
     return guard("Shell", [&] {
         TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
         TopTools_ListOfShape l;
@@ -325,7 +330,10 @@ TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t
         if (l.IsEmpty()) fail("Select a face to open");
         BRepOffsetAPI_MakeThickSolid k; k.MakeThickSolidByJoin(s, l, -t, 1e-4);
         if (!k.IsDone()) fail("Shell did not work. Use a thinner wall");
-        return needSolid(k.Shape(), "Shell");
+        TopoDS_Shape result = k.Shape();
+        // If the volume is almost the same, the shell did nothing.
+        if (std::fabs(volume(result) - volume(s)) < 1e-3 * volume(s)) fail("Use a thinner wall");
+        return needSolid(result, "Shell");
     });
 }
 static void positive(std::initializer_list<double> v) { for (double x : v) if (!(x > 1e-6)) fail("The size must be more than zero"); }
