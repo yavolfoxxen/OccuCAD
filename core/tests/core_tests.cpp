@@ -1705,6 +1705,50 @@ static void lineInArea() {   // A free line in an area: it stopped the program i
     }
 }
 static json conOf(Session& s, int k, int id) { const json z = sk(s, k)["constraints"]; for (auto& c : z) if (c["id"] == id) return c; return {}; }
+static void walls() {   // Issue 233
+    auto line = [](json p) { return json{{"kind", "line"}, {"points", p}}; };
+    auto thin = [](Session& s, std::vector<json> l, const char* t, const char* side = "both") { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; for (auto c : l) { c["cmd"] = "sketch.add"; ok(s, c); } ok(s, {{"cmd", "sketch.close"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}, {"op", "new"}, {"thin", t}, {"thin_side", side}})["feature"].get<int>(); };
+    auto edit = [](Session& s, int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; return c; (void)s; };
+    auto why = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    {   // An L with a sharp corner
+        Session s; int f = thin(s, {line({{0, 0}, {30, 0}}), line({{30, 0}, {30, 20}})}, "2"); noErrors(s); NEAR(vol(s, f), 1000, 1e-6); Vec3 a, b; exactBounds(s.wait()->bodies.at(f).shape, a, b); NEAR(a.y, -1, 1e-6); NEAR(b.x, 31, 1e-6);
+        ok(s, edit(s, f, {{"thin_side", "one"}})); noErrors(s); NEAR(vol(s, f), 960, 1e-6); ok(s, edit(s, f, {{"thin_side", "other"}})); noErrors(s); NEAR(vol(s, f), 1040, 1e-6);
+        setVar(s, "t", "3"); ok(s, edit(s, f, {{"thin", "t"}})); noErrors(s); NEAR(vol(s, f), 10 * (50 * 3 + 9), 1e-6); setVar(s, "t", "1"); noErrors(s); NEAR(vol(s, f), 510, 1e-6); CHECK(err(s, edit(s, f, {{"thin", "0"}})) == "The thickness must be more than zero"); CHECK(err(s, edit(s, f, {{"thin_side", "left"}})) == "The side must be one, other or both");
+        ok(s, edit(s, f, {{"thin", "25"}, {"thin_side", "one"}})); CHECK(s.wait()->errors.count(f)); ok(s, {{"cmd", "undo"}}); noErrors(s); ok(s, edit(s, f, {{"thin", ""}})); CHECK(why(s, f) != ""); ok(s, {{"cmd", "undo"}});
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/wall.vrcad"}}); json j; std::ifstream("/tmp/wall.vrcad") >> j; CHECK(j["version"] == 6); Session t; ok(t, {{"cmd", "load"}, {"path", "/tmp/wall.vrcad"}}); noErrors(t); NEAR(vol(t, f), 510, 1e-6);
+    }
+    {   // An acute corner, a T, a cross, a straight line, and closed shapes
+        Session s; int f = thin(s, {line({{0, 0}, {40, 0}}), line({{40, 0}, {10, 30}})}, "2", "one"); noErrors(s); const double len = 40 + std::hypot(30, 30), m = std::tan(3 * PI / 8); NEAR(vol(s, f), 10 * (2 * len - 4 * m), 1e-5); ok(s, edit(s, f, {{"thin_side", "other"}})); noErrors(s); NEAR(vol(s, f), 10 * (2 * len + 4 * m), 1e-5);
+        Session q; f = thin(q, {line({{0, 0}, {40, 0}}), line({{20, 0}, {20, 30}})}, "2"); noErrors(q); NEAR(vol(q, f), 10 * (80 + 58), 1e-5); Session x; f = thin(x, {line({{-20, 0}, {20, 0}}), line({{0, -20}, {0, 20}})}, "2"); noErrors(x); NEAR(vol(x, f), 10 * (160 - 4), 1e-5);
+        Session o; f = thin(o, {line({{0, 0}, {15, 0}})}, "2"); noErrors(o); NEAR(vol(o, f), 300, 1e-6); Session r; f = thin(r, {{{"kind", "rect"}, {"points", {{0, 0}, {30, 20}}}}}, "2"); noErrors(r); NEAR(vol(r, f), 2000, 1e-5); for (auto* side : {"one", "other"}) { ok(r, edit(r, f, {{"thin_side", side}})); noErrors(r); const double v = vol(r, f); CHECK(std::fabs(v - 1840) < 1e-4 || std::fabs(v - 2160) < 1e-4); }
+        Session c; f = thin(c, {{{"kind", "circle"}, {"points", {{0, 0}, {10, 0}}}}}, "2"); noErrors(c); NEAR(vol(c, f), 10 * PI * (121 - 81), 1e-5); double sum = 0; for (auto* side : {"one", "other"}) { ok(c, edit(c, f, {{"thin_side", side}})); noErrors(c); sum += vol(c, f); } NEAR(sum, 10 * PI * (144 - 64), 1e-4); std::string e; for (auto* side : {"one", "other"}) { ok(c, edit(c, f, {{"thin", "12"}, {"thin_side", side}})); auto w = c.wait(); if (w->errors.count(f)) e = w->errors.at(f); } CHECK(e.find("too large for an arc") != std::string::npos);
+    }
+    {   // Curves: a line with a tangent arc, an arc with corners, a spline, an ellipse
+        Session s; int f = thin(s, {line({{0, 0}, {20, 0}}), {{"kind", "arc3"}, {"points", {{20, 0}, {20 + 10 * std::sin(PI / 4), 10 - 10 * std::cos(PI / 4)}, {30, 10}}}}, line({{30, 10}, {30, 40}})}, "3"); noErrors(s); NEAR(vol(s, f), 30 * (50 + 5 * PI), 1e-3); for (auto* side : {"one", "other"}) { ok(s, edit(s, f, {{"thin_side", side}})); noErrors(s); NEAR(vol(s, f), 10 * (150 + PI / 4 * std::fabs(100 - std::pow(side[1] == 'n' ? 7 : 13, 2))), 1e-3); }
+        ok(s, edit(s, f, {{"thin", "11"}, {"thin_side", "one"}})); CHECK(why(s, f).find("too large for an arc") != std::string::npos);
+        Session a; f = thin(a, {{{"kind", "arc3"}, {"points", {{-10, 0}, {0, 10}, {10, 0}}}}, line({{10, 0}, {-10, 0}})}, "2"); noErrors(a); { const double R = 11, x = std::sqrt(120), out = 11 * 11 * (PI / 2) + 2 * (0.5 * (x + 11) * 1), in = 81 * std::acos(1 / 9.0) - std::sqrt(80); CHECK(vol(a, f) > 10 * (out - in) * 0.9 && vol(a, f) < 10 * (out - in) * 1.1); (void)R; }
+        Session p; f = thin(p, {{{"kind", "spline"}, {"points", {{0, 0}, {15, 8}, {30, 0}, {45, 6}}}}}, "2"); noErrors(p); { auto g = p.state()["features"]; (void)g; CHECK(vol(p, f) > 900 && vol(p, f) < 1200); const double both = vol(p, f); ok(p, edit(p, f, {{"thin_side", "one"}})); noErrors(p); const double one = vol(p, f); ok(p, edit(p, f, {{"thin_side", "other"}})); noErrors(p); NEAR(one + vol(p, f), 2 * both, 2 * both * 1e-3); }
+        Session l; f = thin(l, {{{"kind", "ellipse"}, {"points", {{0, 0}, {20, 0}, {0, 10}}}}}, "2"); noErrors(l); { const double h = 100.0 / 900, per = PI * 30 * (1 + 3 * h / (10 + std::sqrt(4 - 3 * h))); NEAR(exactVolume(l.wait()->bodies.at(f).shape), 20 * per, 0.2); }
+        Session z; f = thin(z, {line({{0, 0}, {30, 0}}), line({{30, 0}, {30, 5}}), line({{30, 5}, {0, 5}})}, "8"); CHECK(z.wait()->errors.count(f));
+    }
+    {   // A grid of 20 walls with 100 crossings
+        std::vector<json> l; for (int i = 0; i < 10; ++i) { l.push_back(line({{0, 5 + 10 * i}, {100, 5 + 10 * i}})); l.push_back(line({{5 + 10 * i, 0}, {5 + 10 * i, 100}})); }
+        Session s; int f = thin(s, l, "1"); auto t0 = std::chrono::steady_clock::now(); noErrors(s); NEAR(vol(s, f), 10 * (2000 - 100), 1e-4); std::printf("  grid: %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    {   // A groove, and a wall on a plate
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}, {"op", "new"}})["feature"]; s.wait(); int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["sketch"]; json c = line({{-10, 0}, {10, 0}}); c["cmd"] = "sketch.add"; ok(s, c); ok(s, {{"cmd", "sketch.close"}});
+        int p = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "4"}, {"thin", "3"}})["feature"]; noErrors(s); NEAR(vol(s, b), 12000 - 240, 1e-5); ok(s, edit(s, p, {{"through", true}})); noErrors(s); NEAR(vol(s, b), 12000 - 600, 1e-5); auto h = ok(s, {{"cmd", "undo"}}); (void)h; s.wait(); ok(s, {{"cmd", "feature.handle"}, {"feature", p}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"thin", "1"}, {"op", "add"}}); s.wait();
+    }
+    {   // A rib between a plate and a wall. The line does not touch them.
+        Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "5"}, {"op", "new"}, {"at", {20, 15, 0}}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "5"}, {"y", "30"}, {"z", "40"}, {"op", "add"}, {"at", {2.5, 15, 0}}, {"body", b}}); s.wait(); const double V = vol(s, b); NEAR(V, 6000 + 5 * 30 * 35, 1e-6);
+        int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}, {"offset", "-15"}})["sketch"]; json c = line({{25, 10}, {10, 25}}); c["cmd"] = "sketch.add"; ok(s, c); ok(s, {{"cmd", "sketch.close"}}); s.wait(); const double n = s.wait()->planes.at(k).Direction().Y(); if (n * s.wait()->planes.at(k).Location().Y() < 0) {}
+        CHECK(std::fabs(s.wait()->planes.at(k).Location().Y() - 15) < 1e-9); int f = ok(s, {{"cmd", "feature.add"}, {"type", "rib"}, {"sketch", k}, {"thickness", "4"}})["feature"]; noErrors(s); NEAR(vol(s, b), V + 4 * 0.5 * 25 * 25, 1e-4);
+        ok(s, edit(s, f, {{"thickness", "6"}, {"thin_side", "one"}})); noErrors(s); NEAR(vol(s, b), V + 6 * 312.5, 1e-4); Vec3 lo, hi; exactBounds(s.wait()->bodies.at(b).shape, lo, hi); NEAR(hi.x, 40, 1e-5); ok(s, edit(s, f, {{"reversed", true}})); CHECK(why(s, f) == "The rib does not stop at the solid in this direction"); ok(s, {{"cmd", "undo"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", f}, {"axis", "Y"}, {"count", "2"}, {"step", "7"}}); noErrors(s); NEAR(vol(s, b), V + 12 * 312.5, 1e-3);
+        Session e; k = profile(e, "XY", line({{0, 0}, {10, 0}})); err(e, {{"cmd", "feature.add"}, {"type", "rib"}, {"sketch", k}}); f = ok(e, {{"cmd", "feature.add"}, {"type", "rib"}, {"sketch", k}, {"thickness", "2"}})["feature"]; CHECK(why(e, f) == "A rib needs a solid");
+    }
+}
 static void planeOfSketch() {   // Issue 232
     auto box = [](Session& s, int b, Vec3 lo, Vec3 hi) { Vec3 p, q; exactBounds(s.wait()->bodies.at(b).shape, p, q); NEAR(p.x, lo.x, 1e-4); NEAR(p.y, lo.y, 1e-4); NEAR(p.z, lo.z, 1e-4); NEAR(q.x, hi.x, 1e-4); NEAR(q.y, hi.y, 1e-4); NEAR(q.z, hi.z, 1e-4); };
     auto rect = [](double a, double b, double c, double d) { return json{{"kind", "rect"}, {"points", {{a, b}, {c, d}}}}; };
@@ -2300,6 +2344,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"free line in an area", lineInArea},
         {"reference dimensions", references},
         {"plane of a sketch", planeOfSketch},
+        {"walls and ribs", walls},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},
