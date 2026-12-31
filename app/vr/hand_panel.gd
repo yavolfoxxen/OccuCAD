@@ -2,7 +2,7 @@
 # The panel on the second hand. It shows the next step and the commands that fit the selection.
 extends "panel.gd"
 
-const FIXED := ["undo", "redo", "lock_view", "auto_snap", "variables", "history", "help"]
+const FIXED := ["undo", "redo", "lock_view", "auto_snap", "variables", "history", "help", "magnifier"]
 var _key := ""
 
 func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary) -> void:
@@ -23,7 +23,7 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	y += 92
 	for i in FIXED.size():
 		var id: String = FIXED[i]
-		var it := {"id": id, "rect": Rect2(16 + i * 82, y, 76, 84), "size": 17, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
+		var it := {"id": id, "rect": Rect2(16 + i * 71.7, y, 67, 84), "size": 16, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
 		if id == "auto_snap":
 			it["text"] = "Auto snap"
 			it["icon"] = Actions.LIST["coincident"]["icon"]
