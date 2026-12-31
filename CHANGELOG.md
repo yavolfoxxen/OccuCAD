@@ -2,7 +2,7 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.4.0 (2026-12-31)
 
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
 - Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
@@ -18,9 +18,6 @@ The newest version is first. No version has had a test in a headset.
 - Select an item that is behind other items: move the thumbstick left or right in the part.
 - "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
 - Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
-
-## 0.4.0 (2026-12-31)
-
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Sketch: pull a box to select many elements. Pull the trigger two times fast on a line to select the full chain. "Select all" is on the wheel.
 - Dimension: two points can have a direct, a horizontal or a vertical distance. The position of the pointer selects it.
