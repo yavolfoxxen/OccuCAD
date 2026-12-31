@@ -210,6 +210,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `path_pattern` | `source`, `path` (a sketch), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
 | `copy` | `body`, and the same fields as `transform`. It makes a new solid. Its id is the id of the feature. The copy follows the changes of the first solid, but not the features after the copy. |
 | `transform` | `body`, `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees). A field that is not there is 0. The solid turns about the centre of its box: around X, then Y, then Z. Then it moves. |
+| `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
@@ -221,7 +222,18 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 
 **The axis of a pattern.** `axis_edge` is a straight edge or a round edge. `axis_face` is a cylinder, a cone or a different round face. The core finds the edge or the face again when the part changes, so the copies follow it. In `get_state()`, `axis_edge`, `axis_face` and `plane_face` are only `true`, because the number can change. For `feature.edit`, the numbers are those of the solid before the feature. `axis` or `plane` replaces the edge or the face.
 
-**A solid that moved.** Later features and sketches on a face go with the solid when a `transform` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the `transform`.
+**A solid on a solid.** `place` moves `body` until its faces or axes agree with those of `to_body`. `pairs` has one to three items. Each item has `face` or `edge` of `body`, `to_face` or `to_edge` of `to_body`, and optionally `flip` (true). An item is two flat faces, or two axes. An axis comes from a round face, a round edge or a straight edge.
+
+- The first pair, flat faces: the two faces look at each other, and their middles agree. `x` and `y` (mm) then move the solid along the face.
+- The first pair, axes: the solid turns by the smallest angle. For two round edges, the centers also agree. If not, the solid does not move along the axis.
+- The subsequent pairs use only the movement that stays free, by the smallest angle. A second axis at the same direction, for example a second hole, turns the solid. If a pair is not possible, the feature shows an error.
+- `flip` turns a direction around. `flips` is an Array with one value for each pair. Use it in `feature.edit` to change the directions without a new selection.
+- `distance` (mm) is along the normal of `to_face` or along the axis of the first pair. `angle` (degrees) turns the solid around the same line. If the pairs already give the angle, there is an error.
+- An empty text removes `distance`, `angle`, `x` or `y`.
+
+The solid follows when a size of one of the two solids changes. In the state, `pair_count` is the number of pairs. `rest` (mm) is there if the pairs do not agree fully, for example if the distance between the holes is different.
+
+**A solid that moved.** Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
 
 **Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, the two sketches must have the same number of shapes and holes.
 

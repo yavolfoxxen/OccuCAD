@@ -2,6 +2,8 @@
 #include "session.h"
 #include <iterator>
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <TopoDS.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -995,6 +997,58 @@ static void nutsAndInserts() {   // Pockets for nuts, slots, and holes for heat-
         refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"screw", "M2"}}, "no short insert"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"screw", "M5"}, {"insert", "long"}, {"insert_diameter", ""}, {"through", true}}); noErrors(s); CHECK(about(vol(s, b), 16000 - disk(6.4) * 10));
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"fit", "normal"}}); noErrors(s); CHECK(about(vol(s, b), 16000 - disk(5.5) * 10)); CHECK(!last(s).contains("insert"));
         auto z = ok(s, {{"cmd", "screw_sizes"}})["sizes"]; for (auto& q : z) { CHECK(q["nut"].get<double>() > q["coarse"].get<double>()); CHECK(q["insert_outside"].get<double>() > q["insert"].get<double>()); CHECK(q["insert_long"].get<double>() > q["insert_short"].get<double>()); }
+    }
+}
+static void placeSolids() {   // A solid on a different solid: face on face, axis on axis (#230)
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); CHECK(r->errors.count(f) && r->errors.at(f).find(text) != std::string::npos); };
+    auto shape = [](Session& s, int b) { return s.wait()->bodies.at(b).shape; };
+    auto face = [&](Session& s, int b, gp_Dir n, double at) { auto q = shape(s, b); TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && gp_Vec(f.normal.x, f.normal.y, f.normal.z).Dot(gp_Vec(n)) > 1 - 1e-9 && std::fabs(gp_Vec(f.origin.x, f.origin.y, f.origin.z).Dot(gp_Vec(n)) - at) < 1e-6) return i; CHECK(false); return 0; };
+    auto round = [&](Session& s, int b, double x) { auto q = shape(s, b); TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.kind == "cylinder" && std::fabs(f.origin.x - x) < 0.1) return i; CHECK(false); return 0; };
+    auto box = [](Session& s, int b) { s.wait(); auto m = ok(s, {{"cmd", "measure"}, {"body", b}}); std::array<double, 6> r; for (int i = 0; i < 3; ++i) { r[(size_t)i] = m["min"][(size_t)i]; r[(size_t)i + 3] = m["max"][(size_t)i]; } return r; };
+    auto is = [&](Session& s, int b, std::array<double, 6> want) { noErrors(s); auto r = box(s, b); bool good = true; for (size_t i = 0; i < 6; ++i) good &= std::fabs(r[i] - want[i]) < 1e-4; if (!good) std::printf("  %g %g %g - %g %g %g\n", r[0], r[1], r[2], r[3], r[4], r[5]); return good; };
+    auto num = [](double x) { char t[40]; std::snprintf(t, sizeof t, "%.12g", x); return std::string(t); }; auto list = [](json a) { return json::array({a}); };
+    auto block = [=](Session& s, double x, double y, double z, json at) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", num(x)}, {"y", num(y)}, {"z", num(z)}, {"at", at}, {"op", "new"}})["feature"].get<int>(); };
+    auto drill = [=](Session& s, int b, double z, json points, double d) { const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", num(z)}})["sketch"]; for (auto& p : points) ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", json::array({p})}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", k}, {"diameter", num(d)}, {"through", true}, {"body", b}}); noErrors(s); };
+    {   // Face on face: the solid turns, touches, and follows the sizes.
+        Session s; const int a = block(s, 40, 40, 10, {0, 0, 0}), b = block(s, 4, 6, 20, {100, 0, 0});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", a}, {"pairs", list({{"face", face(s, b, gp_Dir(1, 0, 0), 102)}, {"to_face", face(s, a, gp_Dir(0, 0, 1), 10)}})}})["feature"];
+        CHECK(is(s, b, {-10, -3, 10, 10, 3, 14}) || is(s, b, {-10, -3, 10, 10, 3, 14}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "15"}}); CHECK(is(s, b, {-10, -3, 15, 10, 3, 19})); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "8"}}); CHECK(is(s, b, {-10, -3, 15, 10, 3, 23}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "0.5"}, {"x", "2"}, {"y", "-3"}}); CHECK(is(s, b, {-8, -6, 15.5, 12, 0, 23.5}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "90"}, {"x", ""}, {"y", ""}, {"distance", ""}}); CHECK(is(s, b, {-3, -10, 15, 3, 10, 23}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"flips", list(true)}, {"angle", ""}}); CHECK(is(s, b, {-10, -3, 7, 10, 3, 15}));   // The two faces now look in the same direction.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"flips", list(false)}}); CHECK(is(s, b, {-10, -3, 15, 10, 3, 23}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"at", {100, 50, 7}}}); CHECK(is(s, b, {-10, -3, 15, 10, 3, 23}));   // The first position does not matter.
+        // A later feature on the solid goes with it. A new selection uses the solid before this feature.
+        const int top = face(s, b, gp_Dir(0, 0, 1), 23), k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", top}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {1, 0}}}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"body", b}}); CHECK(is(s, b, {-10, -3, 15, 10, 3, 28}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "10"}}); CHECK(is(s, b, {-10, -3, 10, 10, 3, 23}));
+        json j; ok(s, {{"cmd", "save"}, {"path", "/tmp/place.vrcad"}}); std::ifstream("/tmp/place.vrcad") >> j; CHECK(j["version"] == 5); { Session q; ok(q, {{"cmd", "load"}, {"path", "/tmp/place.vrcad"}}); CHECK(is(q, b, {-10, -3, 10, 10, 3, 23})); ok(q, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "12"}}); CHECK(is(q, b, {-10, -3, 12, 10, 3, 25})); }
+        for (auto& x : j["features"]) if (x["type"] == "place") { x["p"]["to_sigs"] = json::array(); x["p"]["flips"] = 3; x["p"].erase("now"); } { std::ofstream("/tmp/place2.vrcad") << j; Session q; auto l = q.exec({{"cmd", "load"}, {"path", "/tmp/place2.vrcad"}}); CHECK(l["ok"] == false || q.wait()->errors.count(f)); }   // A damaged file does not stop the app.
+        auto st = s.state()["features"]; for (auto& x : st) if (x["type"] == "place") { CHECK(x["pair_count"] == 1); CHECK(!x.contains("own_sigs") && !x.contains("to_sigs") && !x.contains("rest")); }
+        refuse(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", b}, {"pairs", list({{"face", 1}, {"to_face", 1}})}}, "different solids"); refuse(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", a}}, "Select two faces");
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"flips", json::array({true, false})}}, "one value"); refuse(s, {{"cmd", "feature.delete"}, {"feature", a}}, "use it");
+    }
+    {   // A plate with two holes on a plate with two holes. The second plate is turned and is at a different place.
+        Session s; const int a = block(s, 60, 30, 10, {0, 0, 0}); drill(s, a, 10, {{-20, 0}, {15, 5}}, 5); const int b = block(s, 50, 20, 4, {0, 0, 50}); drill(s, b, 54, {{-20, 0}, {15, 5}}, 5.5); ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"dx", "200"}, {"rx", "20"}, {"ry", "30"}, {"rz", "70"}}); noErrors(s);
+        // The holes and the bottom of the turned plate
+        auto find = [&](int i, bool hole) { auto q = shape(s, b); TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); std::vector<std::pair<double, int>> v; gp_Trsf t = s.wait()->moves.back().at(b); for (int k = 1; k <= m.Extent(); ++k) { auto f = faceInfo(q, k); gp_Pnt c(f.origin.x, f.origin.y, f.origin.z); c.Transform(t.Inverted()); if (hole ? f.kind == "cylinder" : f.planar && std::fabs(c.Z() - 50) < 1e-6) v.push_back({c.X(), k}); } std::sort(v.begin(), v.end()); CHECK((int)v.size() > i); return v[(size_t)i].second; };
+        const int h1 = find(0, true), h2 = find(1, true), low = find(0, false), top = face(s, a, gp_Dir(0, 0, 1), 10), g1 = round(s, a, -20), g2 = round(s, a, 15);
+        const json p0 = {{"face", low}, {"to_face", top}}, p1 = {{"face", h1}, {"to_face", g1}}, p2 = {{"face", h2}, {"to_face", g2}};
+        for (auto& all : std::vector<json>{json::array({p0, p1, p2}), json::array({p1, p2, p0}), json::array({p1, p0, p2})}) {   // The sequence of the pairs does not matter.
+            const int f = ok(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", a}, {"pairs", all}})["feature"]; const bool up = is(s, b, {-25, -10, 10, 25, 10, 14}); CHECK(up);
+            ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "5"}}); error(s, f, "give the angle"); ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"z", "12"}}); noErrors(s); CHECK(std::fabs(box(s, b)[2] - 12) < 1e-4); ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); s.wait();
+        }
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", a}, {"pairs", list(p1)}})["feature"]; noErrors(s); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"angle", "40"}, {"distance", "3"}}); noErrors(s);
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"pairs", list({{"face", h1}, {"to_face", top}})}}, "two flat faces, or two round"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"x", "4"}}); error(s, f, "along the face");
+    }
+    {   // A round edge on a round edge: the centers agree. A box in a corner: three pairs of flat faces.
+        Session s; const int a = block(s, 30, 30, 10, {0, 0, 0}); drill(s, a, 10, {{5, 5}}, 8); const int c = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3"}, {"height", "20"}, {"at", {60, 0, 0}}, {"plane", "YZ"}, {"op", "new"}})["feature"]; noErrors(s);
+        auto edge = [&](int b, double r, gp_Pnt at) { auto q = shape(s, b); TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_EDGE, m); for (int i = 1; i <= m.Extent(); ++i) { gp_Ax1 l; BRepAdaptor_Curve k(TopoDS::Edge(m(i))); if (k.GetType() == GeomAbs_Circle && std::fabs(k.Circle().Radius() - r) < 1e-6 && k.Circle().Location().Distance(at) < 1e-6) return i; } CHECK(false); return 0; };
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", c}, {"to_body", a}, {"pairs", list({{"edge", edge(c, 3, gp_Pnt(60, 0, 0))}, {"to_edge", edge(a, 4, gp_Pnt(5, 5, 10))}})}})["feature"]; noErrors(s); auto r = box(s, c); const bool up = r[2] > 9; CHECK(is(s, c, {2, 2, up ? 10.0 : -10.0, 8, 8, up ? 30.0 : 10.0}));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"flips", list(true)}}); CHECK(is(s, c, {2, 2, up ? -10.0 : 10.0, 8, 8, up ? 10.0 : 30.0}));
+        const int b = block(s, 4, 6, 8, {80, 80, 80}); auto pair = [&](gp_Dir n, double x, gp_Dir m, double y) { return json{{"face", face(s, b, n, x)}, {"to_face", face(s, a, m, y)}}; };
+        ok(s, {{"cmd", "feature.add"}, {"type", "place"}, {"body", b}, {"to_body", a}, {"pairs", json::array({pair(gp_Dir(0, 0, -1), -80, gp_Dir(0, 0, 1), 10), pair(gp_Dir(1, 0, 0), 82, gp_Dir(1, 0, 0), 15), pair(gp_Dir(0, 1, 0), 83, gp_Dir(0, 1, 0), 15)})}}); CHECK(is(s, b, {11, 9, 10, 15, 15, 18}));
     }
 }
 static void thinShell() {   // The quick volume of this shell is 9% too small. "Measure" must give the correct one.
@@ -2185,7 +2239,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"closed", closedTest},
         {"areas", areaTest},
         {"face drawing", faceDxf},
-        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"part info", partInfo},
         {"quick drag", quickDrag},
