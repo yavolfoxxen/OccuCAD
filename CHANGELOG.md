@@ -5,9 +5,6 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
-- Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
-- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
-- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
 - History: a marker shows an earlier state of the part, and new features go there. The app asks before an export if the marker hides some features.
 - Core: a corner of the solid can be a point in a sketch. The point follows the solid.
 - "Sketch at angle" and "Sketch through points" make inclined sketch planes. They are on the wheel in "Data > Planes", with "Sketch at distance".
@@ -20,12 +17,9 @@ The newest version is first. No version has had a test in a headset.
 - If a shape touches more than one solid, the table of the feature has the row "Solid that it changes". Push it and select the solid.
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
 - Pull a face: select a flat or round face and pull its arrow. The app changes the size, the dimension or the variable that controls the face.
+- Correction: a cut with a box, a cylinder or a cone on a top face becomes deeper when its height changes.
 - Correction: the selection in a sketch stays after a command from the wheel or the hand panel.
 - Correction: a command during the pull of a point does not join the later steps into one undo step.
-
-## 0.4.0 (2026-12-31)
-## Not released
-
 - The app shows a changed solid sooner. A solid with many holes needs half of the time.
 - The picture does not stop when a new solid arrives.
 - A sketch command is faster when the sketch is open or when its curves do not change.
@@ -47,12 +41,6 @@ The newest version is first. No version has had a test in a headset.
 - Sketch: give a name to a dimension, and use the name in other sizes. Select the dimension and push "Make variable".
 - Correction: Trim does not give a script error when it removes a full line.
 - Select an item that is behind other items: move the thumbstick left or right in the part.
-- "Real room" shows the room around you behind the part. "True size" shows the part in its real size. The two tools are in the group "Data > View".
-- Lesson: the help panel can guide you through your first part, a plate with a hole. The app keeps your current part safe.
-- Change the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature while you select.
-
-## 0.4.0 (2026-12-31)
-
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Sketch: pull a box to select many elements. Pull the trigger two times fast on a line to select the full chain. "Select all" is on the wheel.
 - Dimension: two points can have a direct, a horizontal or a vertical distance. The position of the pointer selects it.
@@ -70,8 +58,6 @@ The newest version is first. No version has had a test in a headset.
 - "Fit view" is now in the group "Data > View". It has the same direction as before.
 - The log on the headset also contains the time of each voice answer. It does not contain the spoken words.
 - Select a face of a pad, a pocket, a fillet or a chamfer to see an arrow. Pull the arrow to change the size. The solid changes while you pull.
-- Correction: a fillet or a chamfer that is too large shows an error. Before, the solid could cut itself without an error, and some fillets stopped the app.
-- Correction: a sweep shows an error if its path turns too tightly for the shape. Before, the solid cut itself without an error.
 - Correction: a sketch keeps its shape after a large change of a dimension or a variable. Before, a line could go to the other side.
 - Tangent: the end of a spline can continue smoothly from a line, an arc or a different spline.
 - Trim can cut a spline. The part that stays keeps its shape. A spline can also cut other curves.
@@ -83,9 +69,6 @@ The newest version is first. No version has had a test in a headset.
 - A loft makes holes, and it uses all closed shapes. If the two sketches do not agree, it shows an error.
 - A shell shows an error if the wall is too thick.
 - Correction: a damaged file could stop the app. Now it shows an error, and the open part does not change.
-- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
-- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
-- Core: pattern along a path. The interface does not have it yet.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
 

@@ -397,6 +397,17 @@ func run() -> void:
 	await solid_any()
 	check(st()["features"][-1].get("op") == "cut" and absf(plain - volume() - PI * 160.0) < 6.0, "the cylinder cuts down into the solid: %f" % (plain - volume()))
 	var id_c: int = st()["features"][-1]["id"]
+	cad.exec({"cmd": "feature.edit", "feature": id_c, "height": "14"})
+	ui.sync()
+	await solid_any()
+	check(absf(plain - volume() - PI * 224.0) < 8.0, "a new height makes the cut deeper: %f" % (plain - volume()))
+	pick_face(Vector3(5, 5, 200), Vector3(0, 0, -1))
+	check(ui.part.handle.valid and ui.part.handle._field == "height" and ui.part.handle._dir.z * ui.part.handle._k < -0.9, "a pull down makes the cut deeper: %s %s %f" % [ui.part.handle._field, ui.part.handle._dir, ui.part.handle._k])
+	ui.part.sel.clear()
+	ui.part.handle.clear()
+	cad.exec({"cmd": "feature.edit", "feature": id_c, "height": "10"})
+	ui.sync()
+	await solid_any()
 	ui._shown = id_c
 	ui._show_table("feature")
 	frames(2)
