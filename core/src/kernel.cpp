@@ -1,1 +1,620 @@
-$(cat /tmp/kernel.cpp.new)
+// SPDX-License-Identifier: LGPL-2.1-or-later
+#include "kernel.h"
+#include "spline.h"
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepLib.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepClass_FaceClassifier.hxx>
+#include <BRepFilletAPI_MakeChamfer.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepGProp.hxx>
+#include <BRepLib.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepOffsetAPI_MakePipeShell.hxx>
+#include <BRepOffsetAPI_MakeThickSolid.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeRevol.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
+#include <BRepTools.hxx>
+#include <BRepTools_WireExplorer.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
+#include <Geom_Plane.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
+#include <GProp_GProps.hxx>
+#include <GeomAPI_Interpolate.hxx>
+#include <TColStd_HArray1OfReal.hxx>
+#include <GeomLib_IsPlanarSurface.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Poly_PolygonOnTriangulation.hxx>
+#include <Poly_Triangulation.hxx>
+#include <ShapeAnalysis_FreeBounds.hxx>
+#include <ShapeFix_Shape.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <Standard_Failure.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <TColgp_HArray1OfPnt.hxx>
+#include <gp_Elips.hxx>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopTools_HSequenceOfShape.hxx>
+#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#ifdef VRCAD_STEP
+#include <Interface_Static.hxx>
+#include <STEPControl_Writer.hxx>
+#endif
+namespace vrcad {
+namespace {
+constexpr double kPi = 3.14159265358979323846;
+[[noreturn]] void fail(const std::string& t) { throw KernelError{t}; }
+template<class F> auto guard(const char* what, F f) -> decltype(f()) {
+    try { return f(); }
+    catch (const Standard_Failure&) { fail(std::string(what) + " did not work"); }
+}
+Vec3 v3(const gp_XYZ& p) { return {p.X(), p.Y(), p.Z()}; }
+bool hasSolid(const TopoDS_Shape& s) { return TopExp_Explorer(s, TopAbs_SOLID).More(); }
+TopoDS_Shape needSolid(const TopoDS_Shape& s, const char* what) {
+    // A solid without volume can stop the fillet code of OpenCASCADE.
+    if (s.IsNull() || !hasSolid(s) || std::fabs(volume(s)) < 1e-9) fail(std::string(what) + " gave no solid");
+    return s;
+}
+Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
+    auto P = [&](V2 p) { return gp_Pnt(ax.Location().XYZ() + ax.XDirection().XYZ() * p.x + ax.YDirection().XYZ() * p.y); };
+    Handle(TopTools_HSequenceOfShape) wires = new TopTools_HSequenceOfShape;
+    // The two ends of each open curve. pair is the end that continues the line there.
+    struct Tip { V2 p; int pair = -1; };
+    std::vector<TopoDS_Edge> open; std::vector<int> ids; std::vector<Tip> ends; bool any = false;
+    for (auto& g : s.geos) {
+        if (g.construction || g.type == Geo::Point) continue;
+        BRepBuilderAPI_MakeEdge m;
+        if (g.type == Geo::Line) m = BRepBuilderAPI_MakeEdge(P(g.at(Start)), P(g.at(End)));
+        else if (g.type == Geo::Spline) {
+            SplineCurve c(g); if (!c.ok()) fail("The spline is not correct");
+            auto D = [&](V2 d) { return gp_Vec(ax.XDirection().XYZ() * d.x + ax.YDirection().XYZ() * d.y); };
+            if (g.pts.size() == 2 && std::hypot(c.m[0].x - c.m[1].x, c.m[0].y - c.m[1].y) < 1e-12) m = BRepBuilderAPI_MakeEdge(P(g.pts[0]), P(g.pts[1]));
+            else {
+                bool closed = std::hypot(g.pts.front().x - g.pts.back().x, g.pts.front().y - g.pts.back().y) < 1e-5;
+                int n = (int)g.pts.size();
+                Handle(TColgp_HArray1OfPnt) h = new TColgp_HArray1OfPnt(1, n);
+                for (int i = 0; i < n; ++i) h->SetValue(i + 1, closed && i == n - 1 ? P(g.pts[0]) : P(g.pts[i]));
+                Handle(TColStd_HArray1OfReal) t = new TColStd_HArray1OfReal(1, n); for (int i = 0; i < n; ++i) t->SetValue(i + 1, c.t[i]);
+                GeomAPI_Interpolate in(h, t, false, 1e-7); in.Load(D(c.m[0]), D(c.m.back()), false); in.Perform();
+                if (!in.IsDone()) fail("The spline is not correct");
+                m = BRepBuilderAPI_MakeEdge(in.Curve());
+            }
+        } else if (g.type == Geo::Ellipse) {   // OpenCASCADE wants the long axis first.
+            V2 o = g.at(Center), a = g.at(Start), b = g.at(End); if (std::hypot(b.x - o.x, b.y - o.y) > std::hypot(a.x - o.x, a.y - o.y)) std::swap(a, b);
+            double r = std::hypot(a.x - o.x, a.y - o.y), q = std::hypot(b.x - o.x, b.y - o.y); if (q < 1e-7) fail("A sketch curve is not correct");
+            m = BRepBuilderAPI_MakeEdge(gp_Elips(gp_Ax2(P(o), ax.Direction(), gp_Dir(gp_Vec(P(o), P(a)))), r, q));
+        } else {
+            gp_Circ c(gp_Ax2(P(g.at(Center)), ax.Direction(), ax.XDirection()), g.v[2]);
+            m = g.type == Geo::Circle ? BRepBuilderAPI_MakeEdge(c) : BRepBuilderAPI_MakeEdge(c, g.v[3], g.v[4]);
+        }
+        if (!m.IsDone()) fail("A sketch curve is not correct");
+        any = true; V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
+        if (g.type == Geo::Circle || g.type == Geo::Ellipse || std::hypot(p.x - q.x, p.y - q.y) < 1e-5) { wires->Append(BRepBuilderAPI_MakeWire(m.Edge()).Wire()); continue; }
+        open.push_back(m.Edge()); ids.push_back(g.id); ends.push_back({p}); ends.push_back({q});
+    }
+    if (!any) fail("The sketch has no curves");
+    // More than two curves can end at one point, for example at the common corner of two boxes. Then the constraints
+    // tell which curves continue. Without this, the closed shapes are not correct.
+    auto endOf = [&](Ref r) {
+        for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == r.geo) { int n = (int)s.geo(r.geo)->pts.size(); return r.pos == Start || r.pos == Knot ? (int)(2 * i) : r.pos == End || (n && r.pos == Knot + n - 1) ? (int)(2 * i + 1) : -1; }
+        return -1;
+    };
+    auto link = [&](int a, int b) {
+        if (a < 0 || b < 0 || a / 2 == b / 2 || ends[a].pair >= 0 || ends[b].pair >= 0 || std::hypot(ends[a].p.x - ends[b].p.x, ends[a].p.y - ends[b].p.y) > 1e-4) return;
+        ends[a].pair = b; ends[b].pair = a;
+    };
+    for (auto& k : s.cons) if (k.type == Con::Coincident || (k.type == Con::Tangent && k.a.pos != Edge && k.b.pos != Edge)) link(endOf(k.a), endOf(k.b));
+    for (size_t a = 0; a < ends.size(); ++a) for (size_t b = a + 1; b < ends.size() && ends[a].pair < 0; ++b) link((int)a, (int)b);
+    std::vector<bool> done(open.size());
+    for (size_t i = 0; i < open.size(); ++i) {
+        if (done[i]) continue;
+        Handle(TopTools_HSequenceOfShape) chain = new TopTools_HSequenceOfShape, out = new TopTools_HSequenceOfShape;
+        std::vector<size_t> todo{i}; done[i] = true;
+        while (!todo.empty()) { size_t e = todo.back(); todo.pop_back(); chain->Append(open[e]); for (int k : {0, 1}) if (int n = ends[2 * e + k].pair; n >= 0 && !done[n / 2]) { done[n / 2] = true; todo.push_back(n / 2); } }
+        ShapeAnalysis_FreeBounds::ConnectEdgesToWires(chain, 1e-4, false, out);
+        for (int k = 1; k <= out->Length(); ++k) wires->Append(out->Value(k));
+    }
+    return wires;
+}
+double area(const TopoDS_Shape& f) { GProp_GProps g; BRepGProp::SurfaceProperties(f, g); return std::fabs(g.Mass()); }
+bool contains(const TopoDS_Face& f, const TopoDS_Wire& w) {
+    // One point can be on the border. Three points on different edges give a safe result.
+    int in = 0, out = 0;
+    for (TopExp_Explorer e(w, TopAbs_EDGE); e.More() && in + out < 5; e.Next()) {
+        BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));
+        for (double t : {0.37, 0.71}) {
+            BRepClass_FaceClassifier k(f, c.Value(c.FirstParameter() + t * (c.LastParameter() - c.FirstParameter())), 1e-6);
+            if (k.State() == TopAbs_IN) ++in; else if (k.State() == TopAbs_OUT) ++out;
+        }
+    }
+    return in > out;
+}
+TopoDS_Shape compound(const std::vector<TopoDS_Shape>& v) {
+    if (v.size() == 1) return v[0];
+    TopoDS_Compound c; BRep_Builder b; b.MakeCompound(c);
+    for (auto& s : v) b.Add(c, s);
+    return c;
+}
+std::vector<TopoDS_Edge> findEdges(const TopoDS_Shape& s, const std::vector<EdgeSig>& sig) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+    std::vector<TopoDS_Edge> out; auto now = sig; if (!findItems(s, now, false)) fail("An edge was not found. Delete this feature and select the edges again");
+    for (auto& e : now) {
+        TopoDS_Edge t = TopoDS::Edge(m(e.index));
+        if (std::none_of(out.begin(), out.end(), [&](auto& o) { return o.IsSame(t); })) out.push_back(t);
+    }
+    if (out.empty()) fail("Select one edge or more");
+    return out;
+}
+}
+gp_Ax3 basePlane(const std::string& n) {
+    if (n == "XZ") return gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, -1, 0), gp_Dir(1, 0, 0));
+    if (n == "YZ") return gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0));
+    return gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0));
+}
+namespace {
+struct Loop {
+    TopoDS_Wire w; TopoDS_Face f; double a; Bnd_Box box; std::vector<gp_Pnt> p; double gap = 0; int depth = 0, parent = -1;
+    Loop(const TopoDS_Wire& wire, const TopoDS_Face& face) : w(wire), f(face), a(area(face)) {
+        for (TopExp_Explorer e(w, TopAbs_EDGE); e.More(); e.Next()) BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(e.Current()), f);
+        BRepBndLib::Add(w, box);
+    }
+    // Pairs of points on the border. gap is the largest distance between a curve and its straight pieces.
+    void sample() {
+        if (!p.empty()) return;
+        for (TopExp_Explorer e(w, TopAbs_EDGE); e.More(); e.Next()) {
+            BRepAdaptor_Curve c(TopoDS::Edge(e.Current())); const double t0 = c.FirstParameter(), t1 = c.LastParameter();
+            const int n = c.GetType() == GeomAbs_Line ? 1 : c.GetType() == GeomAbs_BSplineCurve ? 8 * std::max(3, c.NbKnots()) : 32;
+            gp_Pnt a = c.Value(t0);
+            for (int i = 1; i <= n; ++i) {
+                gp_Pnt b = c.Value(t0 + (t1 - t0) * i / n), m = c.Value(t0 + (t1 - t0) * (i - 0.5) / n);
+                gap = std::max(gap, 1.5 * m.Distance(gp_Pnt((a.XYZ() + b.XYZ()) / 2))); p.push_back(a); p.push_back(b); a = b;
+            }
+        }
+    }
+};
+// True if the borders of two closed shapes possibly touch. This is a fast test. It can also be true for borders that are very near.
+bool nearBorder(Loop& a, Loop& b, const gp_Ax3& ax) {
+    a.sample(); b.sample(); const double e = a.gap + b.gap + 1e-5;
+    auto flat = [&](const gp_Pnt& p) { gp_Vec v(ax.Location(), p); return V2{v.Dot(gp_Vec(ax.XDirection())), v.Dot(gp_Vec(ax.YDirection()))}; };
+    Bnd_Box box = b.box; box.Enlarge(e); std::vector<std::pair<V2, V2>> P, Q;
+    for (size_t i = 0; i < a.p.size(); i += 2) { Bnd_Box k; k.Add(a.p[i]); k.Add(a.p[i + 1]); if (!box.IsOut(k)) P.push_back({flat(a.p[i]), flat(a.p[i + 1])}); }
+    if (P.empty()) return false;
+    for (size_t i = 0; i < b.p.size(); i += 2) Q.push_back({flat(b.p[i]), flat(b.p[i + 1])});
+    auto dist = [](V2 p, V2 u, V2 w) { double x = w.x - u.x, y = w.y - u.y, L = x * x + y * y, t = L > 0 ? std::clamp(((p.x - u.x) * x + (p.y - u.y) * y) / L, 0.0, 1.0) : 0; return std::hypot(u.x + t * x - p.x, u.y + t * y - p.y); };
+    auto side = [](V2 a, V2 b, V2 p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0; };
+    for (auto& [p, q] : P) for (auto& [u, w] : Q) {
+        if (std::min(p.x, q.x) > std::max(u.x, w.x) + e || std::max(p.x, q.x) < std::min(u.x, w.x) - e || std::min(p.y, q.y) > std::max(u.y, w.y) + e || std::max(p.y, q.y) < std::min(u.y, w.y) - e) continue;
+        if (std::min({dist(p, u, w), dist(q, u, w), dist(u, p, q), dist(w, p, q)}) < e || (side(p, q, u) != side(p, q, w) && side(u, w, p) != side(u, w, q))) return true;
+    }
+    return false;
+}
+TopoDS_Shape flat(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {   // A boolean operation for two flat shapes
+    BRepAlgoAPI_Fuse f; BRepAlgoAPI_Common c; BRepAlgoAPI_Cut d; BRepAlgoAPI_BooleanOperation* o = op == '&' ? (BRepAlgoAPI_BooleanOperation*)&c : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&d : &f;
+    TopTools_ListOfShape x, y; x.Append(a); y.Append(b); o->SetArguments(x); o->SetTools(y); o->SetNonDestructive(true); o->SetFuzzyValue(1e-6); o->Build();
+    if (o->HasErrors()) fail("The closed shapes overlap. Trim them");
+    return o->Shape();
+}
+}
+TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& ax) {
+    return guard("The sketch profile", [&]() -> TopoDS_Shape {
+        auto wires = connect(s, ax);
+        // All faces have the same plane, and each edge keeps its 2D curve on that plane. If not, OpenCASCADE calculates that curve again for each test.
+        Handle(Geom_Plane) plane = new Geom_Plane(ax);
+        std::vector<Loop> loops; int open = 0;
+        for (int i = 1; i <= wires->Length(); ++i) {
+            TopoDS_Wire w = TopoDS::Wire(wires->Value(i));
+            TopoDS_Vertex a, b; TopExp::Vertices(w, a, b);
+            if (a.IsNull() || !a.IsSame(b)) { ++open; continue; }
+            BRepBuilderAPI_MakeFace m(plane, w, true);
+            if (!m.IsDone()) { ++open; continue; }
+            loops.push_back({w, m.Face()});
+        }
+        if (loops.empty()) fail("The sketch has no closed shape");
+        if (open) fail("The sketch has an open end");
+        // Shapes that overlap become one shape. The search starts again after each change, because the new shape can overlap a third one.
+        int joins = 0;
+        for (bool again = true; again;) {
+            again = false; std::sort(loops.begin(), loops.end(), [](auto& a, auto& b) { return a.a > b.a; });
+            for (auto& l : loops) { l.depth = 0; l.parent = -1; }
+            for (size_t i = 0; i < loops.size() && !again; ++i) for (size_t j = 0; j < i; ++j) {
+                Loop &a = loops[j], &b = loops[i]; if (a.box.IsOut(b.box)) continue;
+                bool in;
+                if (nearBorder(a, b, ax)) {
+                    for (auto* l : {&a, &b}) if (!BRepCheck_Analyzer(l->f).IsValid()) fail("The sketch curves cross each other");
+                    const double c = area(flat(a.f, b.f, '&')); in = c > (1 - 1e-6) * b.a;
+                    if (!in) {   // Shapes with a common area or a common edge become one shape. Shapes with only a common point stay.
+                        TopoDS_Shape u = flat(a.f, b.f, '+'); ShapeUpgrade_UnifySameDomain k(u, true, true, false); k.Build(); u = k.Shape();
+                        int faces = 0; for (TopExp_Explorer e(u, TopAbs_FACE); e.More(); e.Next()) ++faces;
+                        if (faces != 1) { if (c > 1e-6 * b.a) fail("The closed shapes overlap. Trim them"); continue; }
+                        if (++joins > 500) fail("The sketch has too many shapes that overlap");
+                        std::vector<Loop> made;
+                        for (TopExp_Explorer e(u, TopAbs_WIRE); e.More(); e.Next()) { BRepBuilderAPI_MakeFace m(plane, TopoDS::Wire(e.Current()), true); if (!m.IsDone()) fail("The closed shapes overlap. Trim them"); made.push_back({TopoDS::Wire(e.Current()), m.Face()}); }
+                        loops.erase(loops.begin() + i); loops.erase(loops.begin() + j); loops.insert(loops.end(), made.begin(), made.end());
+                        again = true; break;
+                    }
+                } else in = contains(a.f, b.w);
+                if (in) { b.depth++; b.parent = (int)j; }
+            }
+        }
+        std::vector<TopoDS_Shape> faces;
+        for (size_t i = 0; i < loops.size(); ++i) {
+            if (loops[i].depth % 2) continue;
+            BRepBuilderAPI_MakeFace m(loops[i].f);
+            for (size_t j = i + 1; j < loops.size(); ++j) if (loops[j].depth == loops[i].depth + 1 && loops[j].parent == (int)i) {
+                TopoDS_Wire h = BRepTools::OuterWire(loops[j].f);
+                m.Add(TopoDS::Wire(h.Reversed()));
+            }
+            TopoDS_Face f = m.Face();
+            if (BRepCheck_Analyzer(f).IsValid()) { faces.push_back(f); continue; }
+            // A hole possibly touches the border. Then the cut gives the correct shapes.
+            if (!BRepCheck_Analyzer(loops[i].f).IsValid()) fail("The sketch curves cross each other");
+            TopoDS_Shape r = loops[i].f;
+            for (size_t j = i + 1; j < loops.size(); ++j) if (loops[j].depth == loops[i].depth + 1 && loops[j].parent == (int)i) {
+                if (!BRepCheck_Analyzer(loops[j].f).IsValid()) fail("The sketch curves cross each other");
+                r = flat(r, loops[j].f, '-');
+            }
+            int n = 0; for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next(), ++n) faces.push_back(e.Current());
+            if (!n || !BRepCheck_Analyzer(r).IsValid()) fail("The sketch curves cross each other");
+        }
+        return compound(faces);
+    });
+}
+TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& ax) {
+    return guard("The path", [&]() -> TopoDS_Shape {
+        auto w = connect(s, ax);
+        if (w->Length() != 1) fail("The path must be one connected line");
+        return w->Value(1);
+    });
+}
+TopoDS_Shape extrude(const TopoDS_Shape& f, const gp_Dir& d, double a, double b) {
+    if (std::fabs(b - a) < 1e-6) fail("The length must not be zero");
+    return guard("Extrude", [&] {
+        gp_Trsf t; t.SetTranslation(gp_Vec(d) * a);
+        BRepPrimAPI_MakePrism p(BRepBuilderAPI_Transform(f, t).Shape(), gp_Vec(d) * (b - a));
+        return needSolid(p.Shape(), "Extrude");
+    });
+}
+TopoDS_Shape extrudeTo(const TopoDS_Shape& f, const gp_Dir& d, const FaceInfo& t) {
+    if (!t.planar) fail("Select a flat face");
+    gp_Dir n(t.normal.x, t.normal.y, t.normal.z); gp_Pnt o(t.origin.x, t.origin.y, t.origin.z);
+    double c = n.Dot(d); if (std::fabs(c) < 0.02) fail("The face must be in front of the sketch, not at its side");
+    return guard("Extrude", [&] {
+        GProp_GProps g; BRepGProp::SurfaceProperties(f, g); gp_Pnt m = g.CentreOfMass();
+        double h = gp_Vec(m, o).Dot(gp_Vec(n)) / c;                     // Distance from the middle of the sketch to the plane
+        if (std::fabs(h) < 1e-6) fail("The sketch is on the selected face");
+        if (std::fabs(std::fabs(c) - 1) < 1e-9) return extrude(f, d, 0, h);
+        // The face is inclined. Make a solid that is too long. Then keep the part before the plane.
+        double size = diagonal(f), over = size / std::fabs(c) + 1, w = 4 * (size + over);
+        TopoDS_Shape tool = extrude(f, d, 0, h + (h > 0 ? over : -over));
+        gp_Dir far = (c > 0) == (h > 0) ? n : n.Reversed();
+        gp_Pnt hit = m.Translated(gp_Vec(d) * h);
+        TopoDS_Shape slab = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(gp_Pln(hit, far), -w, w, -w, w).Face(), gp_Vec(far) * w).Shape();
+        return needSolid(boolean(tool, slab, '-'), "Extrude");
+    });
+}
+TopoDS_Shape revolve(const TopoDS_Shape& f, const gp_Ax1& ax, double deg) {
+    if (std::fabs(deg) < 1e-6) fail("The angle must not be zero");
+    return guard("Revolve", [&] {
+        // A profile on two sides of the axis makes a solid that cuts itself.
+        gp_Dir n = BRepAdaptor_Surface(TopoDS::Face(TopExp_Explorer(f, TopAbs_FACE).Current())).Plane().Axis().Direction();
+        gp_Vec side = gp_Vec(n).Crossed(gp_Vec(ax.Direction())); double lo = 0, hi = 0;
+        for (TopExp_Explorer e(f, TopAbs_EDGE); e.More(); e.Next()) {
+            BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));
+            for (int i = 0; i <= 8; ++i) { double k = gp_Vec(ax.Location(), c.Value(c.FirstParameter() + i / 8.0 * (c.LastParameter() - c.FirstParameter()))).Dot(side); lo = std::min(lo, k); hi = std::max(hi, k); }
+        }
+        if (lo < -1e-4 && hi > 1e-4) fail("The sketch must be on one side of the axis");
+        bool full = std::fabs(deg) >= 360 - 1e-9;
+        TopoDS_Shape r = full ? BRepPrimAPI_MakeRevol(f, ax).Shape() : BRepPrimAPI_MakeRevol(f, ax, deg * kPi / 180).Shape();
+        return needSolid(r, "Revolve");
+    });
+}
+TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path) {
+    return guard("Sweep", [&]() -> TopoDS_Shape {
+        std::vector<TopoDS_Shape> parts;
+        for (TopExp_Explorer fe(face, TopAbs_FACE); fe.More(); fe.Next()) {
+            TopoDS_Face f = TopoDS::Face(fe.Current());
+            TopoDS_Wire outer = BRepTools::OuterWire(f);
+            auto pipe = [&](const TopoDS_Wire& w) {
+                BRepOffsetAPI_MakePipeShell p(TopoDS::Wire(path));
+                p.SetMode(false); p.SetTransitionMode(BRepBuilderAPI_RightCorner);
+                p.Add(w); p.Build();
+                if (!p.IsDone() || !p.MakeSolid()) fail("Sweep did not work. Use a smaller profile or a smoother path");
+                TopoDS_Shape s = p.Shape();
+                if (volume(s) < 0) s.Reverse();
+                return s;
+            };
+            TopoDS_Shape s = pipe(outer);
+            for (TopExp_Explorer we(f, TopAbs_WIRE); we.More(); we.Next())
+                if (!we.Current().IsSame(outer)) s = boolean(s, pipe(TopoDS::Wire(we.Current())), '-');
+            parts.push_back(s);
+        }
+        return needSolid(compound(parts), "Sweep");
+    });
+}
+TopoDS_Shape loft(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    auto centre = [](const TopoDS_Shape& f) { GProp_GProps g; BRepGProp::SurfaceProperties(f, g); return g.CentreOfMass(); };
+    // Gives each item of the second sketch the nearest item of the first sketch.
+    auto pairs = [](const std::vector<gp_Pnt>& p, const std::vector<gp_Pnt>& q) {
+        std::vector<int> to(p.size(), -1); std::vector<bool> used(q.size());
+        for (size_t n = 0; n < p.size(); ++n) {
+            double low = 1e300; size_t x = 0, y = 0;
+            for (size_t i = 0; i < p.size(); ++i) if (to[i] < 0) for (size_t j = 0; j < q.size(); ++j) if (!used[j]) if (double d = p[i].Distance(q[j]); d < low) { low = d; x = i; y = j; }
+            to[x] = (int)y; used[y] = true;
+        }
+        return to;
+    };
+    return guard("Loft", [&] {
+        auto one = [](const TopoDS_Wire& u, const TopoDS_Wire& w) {
+            BRepOffsetAPI_ThruSections t(true, false); t.AddWire(u); t.AddWire(w); t.CheckCompatibility(true); t.Build();
+            TopoDS_Shape s = t.Shape(); if (volume(s) < 0) s.Reverse();
+            return needSolid(s, "Loft");
+        };
+        struct Part { TopoDS_Wire outer; std::vector<TopoDS_Wire> holes; std::vector<gp_Pnt> at; };
+        std::vector<Part> P[2]; std::vector<gp_Pnt> c[2];
+        for (int k : {0, 1}) for (TopExp_Explorer e(k ? b : a, TopAbs_FACE); e.More(); e.Next()) {
+            TopoDS_Face f = TopoDS::Face(e.Current()); Part q; q.outer = BRepTools::OuterWire(f);
+            c[k].push_back(centre(BRepBuilderAPI_MakeFace(BRep_Tool::Surface(f), q.outer, true).Face()));
+            for (TopExp_Explorer w(f, TopAbs_WIRE); w.More(); w.Next()) if (!w.Current().IsSame(q.outer)) {
+                TopoDS_Wire h = TopoDS::Wire(w.Current()); h.Reverse(); q.holes.push_back(h); q.at.push_back(centre(BRepBuilderAPI_MakeFace(BRep_Tool::Surface(f), h, true).Face()));
+            }
+            P[k].push_back(q);
+        }
+        if (P[0].size() != P[1].size()) fail("The two sketches must have the same number of closed shapes");
+        auto to = pairs(c[0], c[1]); std::vector<TopoDS_Shape> parts;
+        for (size_t i = 0; i < to.size(); ++i) {
+            const Part &u = P[0][i], &w = P[1][to[i]]; if (u.holes.size() != w.holes.size()) fail("The two shapes of a loft must have the same number of holes");
+            TopoDS_Shape s = one(u.outer, w.outer); auto h = pairs(u.at, w.at);
+            for (size_t k = 0; k < h.size(); ++k) s = boolean(s, one(u.holes[k], w.holes[h[k]]), '-');
+            parts.push_back(s);
+        }
+        TopoDS_Shape r = parts[0]; for (size_t i = 1; i < parts.size(); ++i) r = overlaps(r, parts[i]) ? boolean(r, parts[i], '+') : compound({r, parts[i]});
+        return r;
+    });
+}
+static bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    Vec3 l, h, m, k; bounds(a, l, h); bounds(b, m, k); const double e = 1e-4;
+    return l.x < k.x + e && m.x < h.x + e && l.y < k.y + e && m.y < h.y + e && l.z < k.z + e && m.z < h.z + e;
+}
+bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    if (!boxesMeet(a, b)) return false;
+    try { return volume(boolean(a, b, '&')) > 1e-7 * volume(b); } catch (const KernelError&) { return false; }
+}
+bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    if (!boxesMeet(a, b)) return false;
+    return guard("Search for the solid", [&] { BRepExtrema_DistShapeShape d(a, b); return d.IsDone() && d.Value() < 1e-4; });
+}
+TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
+    return guard("Boolean", [&]() -> TopoDS_Shape {
+        TopTools_ListOfShape args, tools; args.Append(a);
+        for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(e.Current());
+        BRepAlgoAPI_BooleanOperation* o;
+        BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
+        o = op == '+' ? (BRepAlgoAPI_BooleanOperation*)&f : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&c : &m;
+        o->SetArguments(args); o->SetTools(tools); o->SetRunParallel(true); o->SetNonDestructive(true); o->SetFuzzyValue(1e-5);
+        o->Build();
+        if (o->HasErrors()) fail("Boolean did not work");
+        ShapeUpgrade_UnifySameDomain u(o->Shape(), true, true, false); u.Build();
+        TopoDS_Shape r = u.Shape();
+        if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
+        return r;
+    });
+}
+TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r) {
+    if (r <= 0) fail("The radius must be more than zero");
+    return guard("Fillet", [&] {
+        BRepFilletAPI_MakeFillet f(s);
+        for (auto& k : findEdges(s, e)) f.Add(r, k);
+        f.Build();
+        if (!f.IsDone()) fail("Fillet did not work. Use a smaller radius");
+        return needSolid(f.Shape(), "Fillet");
+    });
+}
+TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d) {
+    if (d <= 0) fail("The distance must be more than zero");
+    return guard("Chamfer", [&] {
+        BRepFilletAPI_MakeChamfer f(s);
+        for (auto& k : findEdges(s, e)) f.Add(d, k);
+        f.Build();
+        if (!f.IsDone()) fail("Chamfer did not work. Use a smaller distance");
+        return needSolid(f.Shape(), "Chamfer");
+    });
+}
+TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t) {
+    if (t <= 0) fail("The wall must be more than zero");
+    return guard("Shell", [&] {
+        TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+        TopTools_ListOfShape l;
+        for (int i : open) if (i >= 1 && i <= m.Extent()) l.Append(m(i));
+        if (l.IsEmpty()) fail("Select a face to open");
+        BRepOffsetAPI_MakeThickSolid k; k.MakeThickSolidByJoin(s, l, -t, 1e-4);
+        if (!k.IsDone()) fail("Shell did not work. Use a thinner wall");
+        TopoDS_Shape r = needSolid(k.Shape(), "Shell");
+        // If the wall is too thick, OpenCASCADE gives an incorrect solid without an error. Thus measure the wall: each new
+        // inner face must have the correct distance from the faces that stay.
+        TopTools_IndexedMapOfShape inner; std::vector<TopoDS_Shape> stay;
+        for (int i = 1; i <= m.Extent(); ++i) {
+            if (l.Contains(m(i))) continue;
+            stay.push_back(m(i)); for (TopTools_ListOfShape n = k.Generated(m(i)); !n.IsEmpty(); n.RemoveFirst()) TopExp::MapShapes(n.First(), TopAbs_FACE, inner);
+        }
+        const char* thick = "The wall is too thick for this solid. Use a thinner wall";
+        if (inner.IsEmpty() || !BRepCheck_Analyzer(r).IsValid() || volume(r) > volume(s) * (1 - 1e-9)) fail(thick);
+        std::vector<TopoDS_Shape> in; for (int i = 1; i <= inner.Extent(); ++i) in.push_back(inner(i));
+        BRepExtrema_DistShapeShape d(compound(in), compound(stay)); if (!d.IsDone() || d.Value() < t * 0.999) fail(thick);
+        return r;
+    });
+}
+static void positive(std::initializer_list<double> v) { for (double x : v) if (!(x > 1e-6)) fail("The size must be more than zero"); }
+TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& ax, double d, double depth, double hd, double hh, bool cone) {
+    if (at.empty()) fail("The sketch has no points for the holes");
+    if (d <= 0 || depth <= 0) fail("The size must be more than zero");
+    if (hd > 0 && (hd <= d || hh <= 0)) fail("The head must be larger than the hole");
+    return guard("Hole", [&]() -> TopoDS_Shape {
+        std::vector<TopoDS_Shape> v;
+        for (V2 p : at) {
+            gp_Pnt o(ax.Location().XYZ() + ax.XDirection().XYZ() * p.x + ax.YDirection().XYZ() * p.y); gp_Ax2 a(o, ax.Direction().Reversed(), ax.XDirection());
+            TopoDS_Shape s = BRepPrimAPI_MakeCylinder(a, d / 2, depth).Solid();
+            if (hd > 0) s = boolean(s, cone ? BRepPrimAPI_MakeCone(a, hd / 2, d / 2, hh).Solid() : BRepPrimAPI_MakeCylinder(a, hd / 2, hh).Solid(), '+');
+            v.push_back(s);
+        }
+        return compound(v);
+    });
+}
+TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z) { positive({x, y, z}); return guard("Box", [&]() -> TopoDS_Shape { gp_Ax2 a = p.Ax2(); a.Translate(gp_Vec(p.XDirection()) * (-x / 2) + gp_Vec(p.YDirection()) * (-y / 2)); return BRepPrimAPI_MakeBox(a, x, y, z).Solid(); }); }
+TopoDS_Shape makeCylinder(const gp_Ax3& p, double r, double h) { positive({r, h}); return guard("Cylinder", [&]() -> TopoDS_Shape { return BRepPrimAPI_MakeCylinder(p.Ax2(), r, h).Solid(); }); }
+TopoDS_Shape makeSphere(const gp_Ax3& p, double r) { positive({r}); return guard("Sphere", [&]() -> TopoDS_Shape { return BRepPrimAPI_MakeSphere(p.Ax2(), r).Solid(); }); }
+TopoDS_Shape makeCone(const gp_Ax3& p, double a, double b, double h) {
+    positive({h}); if (a < 0 || b < 0 || std::fabs(a - b) < 1e-6) fail("The two radii must be different");
+    return guard("Cone", [&]() -> TopoDS_Shape { return BRepPrimAPI_MakeCone(p.Ax2(), a, b, h).Solid(); });
+}
+TopoDS_Shape makeTorus(const gp_Ax3& p, double a, double b) { positive({a, b}); if (b >= a) fail("The tube is too thick"); return guard("Torus", [&]() -> TopoDS_Shape { return BRepPrimAPI_MakeTorus(p.Ax2(), a, b).Solid(); }); }
+void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi, bool optimal) {
+    Bnd_Box b;
+    // Add uses the display mesh and its tolerance, which is slightly larger than the true solid for cylinders and spheres.
+    // AddOptimal with both flags false uses exact geometry. Measure needs the tighter result; other callers keep the fast path.
+    if (optimal) BRepBndLib::AddOptimal(s, b, false, false);
+    else BRepBndLib::Add(s, b);
+    if (b.IsVoid()) { lo = hi = {}; return; }
+    b.Get(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
+}
+double diagonal(const TopoDS_Shape& s) { Vec3 a, b; bounds(s, a, b); return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z); }
+double volume(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); }
+Mesh tessellate(const TopoDS_Shape& s, double defl) {
+    return guard("Display", [&] {
+        BRepMesh_IncrementalMesh(s, defl, false, 0.35, true);
+        Mesh m;
+        TopTools_IndexedMapOfShape faces; TopExp::MapShapes(s, TopAbs_FACE, faces);
+        TopTools_IndexedDataMapOfShapeListOfShape edges; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, edges);
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            TopoDS_Face f = TopoDS::Face(faces(i)); TopLoc_Location loc;
+            Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(f, loc);
+            if (t.IsNull()) continue;
+            t->ComputeNormals();
+            gp_Trsf tr = loc.Transformation(); bool rev = f.Orientation() == TopAbs_REVERSED;
+            int base = (int)m.pos.size() / 3;
+            for (int k = 1; k <= t->NbNodes(); ++k) {
+                gp_Pnt p = t->Node(k).Transformed(tr); gp_Dir n = t->Normal(k).Transformed(tr); if (rev) n.Reverse();
+                for (double v : {p.X(), p.Y(), p.Z()}) m.pos.push_back((float)v);
+                for (double v : {n.X(), n.Y(), n.Z()}) m.nrm.push_back((float)v);
+            }
+            for (int k = 1; k <= t->NbTriangles(); ++k) {
+                int a, b, c; t->Triangle(k).Get(a, b, c); if (rev) std::swap(b, c);
+                for (int v : {a, b, c}) m.tri.push_back(base + v - 1);
+                m.triFace.push_back(i);
+            }
+        }
+        for (int i = 1; i <= edges.Extent(); ++i) {
+            TopoDS_Edge e = TopoDS::Edge(edges.FindKey(i));
+            if (BRep_Tool::Degenerated(e) || edges(i).IsEmpty()) continue;
+            TopoDS_Face f = TopoDS::Face(edges(i).First()); TopLoc_Location loc;
+            if (BRep_Tool::IsClosed(e, f)) continue;  // The seam of a cylinder is not a real edge.
+            Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(f, loc);
+            if (t.IsNull()) continue;
+            Handle(Poly_PolygonOnTriangulation) p = BRep_Tool::PolygonOnTriangulation(e, t, loc);
+            if (p.IsNull()) continue;
+            std::vector<float> l;
+            for (int k = 1; k <= p->NbNodes(); ++k) { gp_Pnt q = t->Node(p->Node(k)).Transformed(loc.Transformation()); for (double v : {q.X(), q.Y(), q.Z()}) l.push_back((float)v); }
+            m.edges.push_back(std::move(l)); m.edgeIds.push_back(i);
+        }
+        return m;
+    });
+}
+static FaceInfo infoOf(const TopoDS_Face& f) {
+    return guard("Face", [&] {
+        FaceInfo r; BRepAdaptor_Surface a(f);
+        GProp_GProps g; BRepGProp::SurfaceProperties(f, g); r.area = g.Mass(); r.origin = v3(g.CentreOfMass().XYZ());
+        switch (a.GetType()) { case GeomAbs_Plane: r.kind = "plane"; break; case GeomAbs_Cylinder: r.kind = "cylinder"; break; case GeomAbs_Sphere: r.kind = "sphere"; break; case GeomAbs_Cone: r.kind = "cone"; break; default: r.kind = "surface"; }
+        if (a.GetType() == GeomAbs_Plane) {
+            r.planar = true; gp_Ax3 p = a.Plane().Position(); gp_Dir n = p.Direct() ? p.Direction() : p.Direction().Reversed();
+            if (f.Orientation() == TopAbs_REVERSED) n.Reverse();
+            // Point the sketch X direction to world X if possible. This makes the sketch easy to read.
+            gp_Dir x = std::fabs(n.X()) > 0.9 ? gp_Dir(0, 1, 0) : gp_Dir(1, 0, 0);
+            gp_Vec xv = gp_Vec(x) - gp_Vec(n) * gp_Vec(x).Dot(gp_Vec(n));
+            r.normal = v3(n.XYZ()); r.xdir = v3(gp_Dir(xv).XYZ());
+        }
+        return r;
+    });
+}
+FaceInfo faceInfo(const TopoDS_Shape& s, int i) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
+    if (i < 1 || i > m.Extent()) fail("The face does not exist");
+    return infoOf(TopoDS::Face(m(i)));
+}
+Geometry projectEdge(const TopoDS_Shape& s, int i, const gp_Ax3& ax) {
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+    if (i < 1 || i > m.Extent()) fail("The edge does not exist");
+    return guard("Project", [&] {
+        BRepAdaptor_Curve c(TopoDS::Edge(m(i))); double a = c.FirstParameter(), b = c.LastParameter();
+        auto P = [&](const gp_Pnt& q) { gp_Vec v(ax.Location(), q); return V2{v.Dot(gp_Vec(ax.XDirection())), v.Dot(gp_Vec(ax.YDirection()))}; };
+        Geometry g; V2 p = P(c.Value(a)), q = P(c.Value(b));
+        if (c.GetType() == GeomAbs_Line) {
+            g.type = std::hypot(p.x - q.x, p.y - q.y) < 1e-6 ? Geo::Point : Geo::Line; g.v[0] = p.x; g.v[1] = p.y; g.v[2] = q.x; g.v[3] = q.y;
+            return g;
+        }
+        if (c.GetType() == GeomAbs_Circle && std::fabs(gp_Vec(c.Circle().Axis().Direction()).Dot(gp_Vec(ax.Direction()))) > 1 - 1e-9) {
+            V2 o = P(c.Circle().Location()); g.v[0] = o.x; g.v[1] = o.y; g.v[2] = c.Circle().Radius();
+            if (b - a > 2 * kPi - 1e-9) { g.type = Geo::Circle; return g; }
+            bool same = gp_Vec(c.Circle().Axis().Direction()).Dot(gp_Vec(ax.Direction())) > 0; if (!same) std::swap(p, q);
+            g.type = Geo::Arc; g.v[3] = std::atan2(p.y - o.y, p.x - o.x); g.v[4] = g.v[3] + (b - a); return g;
+        }
+        g.type = Geo::Spline; for (int k = 0; k <= 12; ++k) g.pts.push_back(P(c.Value(a + (b - a) * k / 12)));
+        double L = 0; for (int k = 0; k < 12; ++k) L += std::hypot(g.pts[k + 1].x - g.pts[k].x, g.pts[k + 1].y - g.pts[k].y);
+        if (L < 1e-6) fail("The edge is only a point on this plane");
+        if (std::hypot(g.pts.front().x - g.pts.back().x, g.pts.front().y - g.pts.back().y) < L * 0.01 && c.GetType() == GeomAbs_Circle) {   // A circle from the side is a line.
+            double far = 0; V2 e = p; for (auto k : g.pts) if (std::hypot(k.x - p.x, k.y - p.y) > far) { far = std::hypot(k.x - p.x, k.y - p.y); e = k; }
+            if (std::fabs(L - 2 * far) < L * 0.02) { g.type = Geo::Line; g.pts.clear(); g.v[0] = p.x; g.v[1] = p.y; g.v[2] = e.x; g.v[3] = e.y; }
+        }
+        return g;
+    });
+}
+bool writeStl(const TopoDS_Shape& s, const std::string& path, double defl) {
+    Mesh m = tessellate(s, defl);
+    FILE* f = std::fopen(path.c_str(), "wb"); if (!f) return false;
+    char head[80] = "VR CAD binary STL. Units: millimetres"; uint32_t n = (uint32_t)m.triFace.size();
+    bool ok = std::fwrite(head, 1, 80, f) == 80 && std::fwrite(&n, 4, 1, f) == 1;
+    for (uint32_t i = 0; ok && i < n; ++i) {
+        float v[12]; for (int k = 0; k < 3; ++k) for (int j = 0; j < 3; ++j) v[3 + 3 * k + j] = m.pos[3 * m.tri[3 * i + k] + j];
+        gp_Vec a(v[6] - v[3], v[7] - v[4], v[8] - v[5]), b(v[9] - v[3], v[10] - v[4], v[11] - v[5]), c = a.Crossed(b);
+        if (c.Magnitude() > 0) c.Normalize();
+        v[0] = (float)c.X(); v[1] = (float)c.Y(); v[2] = (float)c.Z(); uint16_t z = 0;
+        ok = std::fwrite(v, 4, 12, f) == 12 && std::fwrite(&z, 2, 1, f) == 1;
+    }
+    return std::fclose(f) == 0 && ok;
+}
+bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& v, const std::string& path) {
+#ifdef VRCAD_STEP
+    return guard("STEP export", [&] {
+        STEPControl_Writer w; Interface_Static::SetCVal("write.step.unit", "MM");
+        for (auto& s : v) if (w.Transfer(s.second, STEPControl_AsIs) != IFSelect_RetDone) return false;
+        return w.Write(path.c_str()) == IFSelect_RetDone;
+    });
+#else
+    (void)v; (void)path; fail("This build has no STEP export");
+#endif
+}
+}
+

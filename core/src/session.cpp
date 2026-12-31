@@ -538,7 +538,7 @@ json Session::dispatch(const json& c) {
     if (cmd == "measure") {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
         auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
-        Vec3 a, z; bounds(it->second.shape, a, z);
+        Vec3 a, z; bounds(it->second.shape, a, z, true);  // exact bounds for cylinders/spheres (#121)
         return {{"volume", volume(it->second.shape)}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
     }
     if (cmd == "measure_between") {   // The shortest distance and the angle between two faces or edges
@@ -912,3 +912,4 @@ Session::RayHit Session::pickEdgeRay(int body, Vec3 o, Vec3 dir, double angle) {
     return h;
 }
 }
+
