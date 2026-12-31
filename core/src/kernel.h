@@ -42,7 +42,8 @@ TopoDS_Shape makeCone(const gp_Ax3& p, double r1, double r2, double h);
 TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
 double diagonal(const TopoDS_Shape& s);
 double volume(const TopoDS_Shape& s);
-void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);
+// When optimal is true, uses exact geometry for tighter bounds (needed by measure). Other callers keep the fast mesh-based bounds.
+void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi, bool optimal = false);
 Mesh tessellate(const TopoDS_Shape& s, double deflection);
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
