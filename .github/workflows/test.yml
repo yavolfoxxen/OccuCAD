@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Builds the core and the voice library for a PC, and runs all tests that need no headset.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: bash
+    working-directory: work/occucad
+
+jobs:
+  documents:
+    name: Documents
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: work/occucad}
+      - run: python3 scripts/check_docs.py
+
+  app:
+    name: Build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      GODOT: ${{ github.workspace }}/work/tools/godot/godot
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/ccache
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: work/occucad}
+      - name: Get the system packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache libboost-dev
+      - name: Get the tools and libraries
+        run: scripts/get_deps.sh host
+      # The OpenCASCADE build takes one hour or more. It is new only after a change of its version or its build script.
+      - id: key
+        run: echo "occt=$( (grep OCCT scripts/get_deps.sh; cat scripts/build_occt.sh) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Find the OpenCASCADE build
+        id: occt
+        uses: actions/cache/restore@v6
+        with:
+          path: work/build/occt-host-install
+          key: occt-${{ steps.key.outputs.occt }}
+      - name: Build OpenCASCADE
+        if: steps.occt.outputs.cache-hit != 'true'
+        env: {EXTRA_TK: ;TKDESTEP, CCACHE_DISABLE: 1}
+        run: scripts/build_occt.sh host > /tmp/occt.log 2>&1 || { tail -50 /tmp/occt.log; exit 1; }
+      - name: Keep the OpenCASCADE build
+        if: steps.occt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: work/build/occt-host-install
+          key: ${{ steps.occt.outputs.cache-primary-key }}
+      - name: Find the compiler results
+        uses: actions/cache@v6
+        with:
+          path: ccache
+          key: ccache-${{ github.run_id }}
+          restore-keys: ccache-
+      - name: Find the voice files
+        uses: actions/cache@v6
+        with:
+          path: |
+            work/occucad/app/voice/model/*.onnx
+            work/occucad/app/voice/model/tokens.txt
+          key: voice-${{ hashFiles('work/occucad/app/voice/model/SHA256SUMS') }}
+
+      - name: Build the core, and run its tests
+        run: scripts/build_core.sh host
+      - name: Random commands
+        run: |
+          ninja -C ../build/core-host core_fuzz
+          timeout 600 ../build/core-host/core_fuzz 1 20
+      - name: Build the voice library, and test its text rules
+        run: |
+          app/voice/get_model.sh
+          app/voice/build.sh host
+          ../voice-deps/build-host/test_phrases
+      - name: Load the project in Godot
+        run: timeout 300 "$GODOT" --headless --path app --import
+      - name: Tests in Godot
+        if: ${{ !cancelled() }}
+        run: |
+          # Each test runs, also after a failure. A script error is also a failure.
+          failed=0
+          for t in tests/cad_node_test tests/part_test tests/start_test vr/test/run_tests vr/test/run_extra_test vr/test/run_core_test; do
+            echo "::group::$t"
+            code=0; timeout 300 "$GODOT" --headless --path app -s "res://$t.gd" > log.tmp 2>&1 || code=$?
+            cat log.tmp; echo "::endgroup::"
+            if [ $code != 0 ] || grep -q "SCRIPT ERROR" log.tmp; then echo "::error::$t: failure, exit code $code"; grep -E "FAIL|SCRIPT ERROR" log.tmp || true; failed=1
+            else echo "$t: OK"; fi
+          done
+          exit $failed
