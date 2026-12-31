@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# The help panel: controls, left-hand option and the license notice.
+extends "panel.gd"
+
+var left_handed := false
+
+const CONTROLS := [
+	["Trigger", "Set a point. Select. Push a key."],
+	["A, hold", "Snap. Thumbstick left or right: next point."],
+	["", "Thumbstick up or down: point, tangent, line, grid."],
+	["B, push", "Go back one step."],
+	["B, hold", "Open the wheel. Move the hand. Release B."],
+	["Thumbstick, push in", "Type the size. Complete a spline."],
+	["Grip, hold", "Slow, accurate pointer."],
+	["Second hand: grip", "Move and turn the model."],
+	["Two grips", "Change the size of the model."],
+	["Second hand: thumbstick", "Change the size, or turn the model."],
+	["Second hand: push in", "Lock or unlock the view."],
+	["Second hand: X, Y", "Undo, redo."],
+	["Second hand: trigger", "Hold and speak a value or a command."],
+]
+const ABOUT := ["OccuCAD: \u00a9 2026 the OccuCAD contributors. The license is the GNU Lesser General Public License, version 2.1 or later.",
+	"This app uses Open CASCADE Technology and the planegcs solver from FreeCAD. The GNU Lesser General Public License, version 2.1, applies to these libraries. You can change these libraries and build the app again.",
+	"Open CASCADE Technology: \u00a9 Open CASCADE SAS. planegcs: \u00a9 2011 Konstantinos Poulios, \u00a9 2014 Victor Titov.",
+	"This app uses Godot Engine: \u00a9 2014-present Godot Engine contributors, \u00a9 2007-2014 Juan Linietsky, Ariel Manzur.",
+	"This app also uses Eigen, Boost, JSON for Modern C++, Delabella, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Eigen source: https://gitlab.com/libeigen/eigen",
+	"Push Licenses to read all license texts."]
+const LICENSES := "res://licenses"
+const LINES := 24          # Lines on one page of a license.
+const FILES := 9           # Files on one page of the list.
+
+## "controls", "about", "licenses", or the name of a license file.
+var view := "controls"
+var part := 0
+var _lines := PackedStringArray()
+
+func go(id: String) -> void:
+	match id:
+		"previous", "next":
+			part += -1 if id == "previous" else 1
+		_:
+			view = id
+			part = 0
+			if not id in ["controls", "about", "licenses"]:
+				_lines = _wrap(FileAccess.get_file_as_string(LICENSES.path_join(id)), 100)
+	show_page()
+
+func show_page() -> void:
+	visible = true
+	items.clear()
+	items.append({"rect": Rect2(20, 14, 300, 50), "text": {"controls": "Controls", "about": "About", "licenses": "Licenses"}.get(view, view.get_basename()), "size": 30, "align": 0})
+	var x := 330.0
+	for b: Array in [["controls", "Controls"], ["about", "About"], ["licenses", "Licenses"]]:
+		items.append({"id": b[0], "rect": Rect2(x, 14, 130, 50), "text": b[1], "size": 23, "bg": U.C_KEY, "on": b[0] == view})
+		x += 136
+	items.append({"id": "close", "rect": Rect2(x + 10, 14, 130, 50), "text": "Close", "size": 23, "bg": Color("4a3340")})
+	var y := 80.0
+	match view:
+		"controls":
+			for r: Array in CONTROLS:
+				items.append({"rect": Rect2(20, y, 310, 38), "text": r[0], "size": 24, "col": U.C_ACCENT, "align": 0})
+				items.append({"rect": Rect2(330, y, 550, 38), "text": r[1], "size": 24, "align": 0})
+				y += 40
+			items.append({"id": "swap", "rect": Rect2(20, y + 10, 420, 56), "text": "Draw with the right hand" if left_handed else "Draw with the left hand", "bg": U.C_KEY})
+			y += 76
+		"about":
+			for t: String in ABOUT:
+				for l in _wrap(t, 76):
+					items.append({"rect": Rect2(20, y, 860, 32), "text": l, "size": 23, "align": 0})
+					y += 32
+				y += 10
+		"licenses":
+			var f := files()
+			part = clampi(part, 0, maxi(0, ceili(f.size() / float(FILES)) - 1))
+			for n in f.slice(part * FILES, (part + 1) * FILES):
+				items.append({"id": "file:" + n, "rect": Rect2(20, y, 860, 48), "text": n.get_basename(), "size": 25, "bg": U.C_KEY, "align": 0})
+				y += 54
+			y = _pages(80.0 + 54 * FILES, ceili(f.size() / float(FILES)))
+		_:
+			var n := ceili(_lines.size() / float(LINES))
+			part = clampi(part, 0, maxi(0, n - 1))
+			for l in _lines.slice(part * LINES, (part + 1) * LINES):
+				if l != "":
+					items.append({"rect": Rect2(16, y, 868, 23), "text": l, "size": 17, "align": 0})
+				y += 23
+			y = _pages(80.0 + 23 * LINES, n)
+	setup(Vector2(900, y + 14))
+
+func _pages(y: float, n: int) -> float:
+	items.append({"id": "previous", "rect": Rect2(20, y + 8, 180, 50), "text": "Previous", "size": 24, "bg": U.C_KEY, "off": part == 0})
+	items.append({"rect": Rect2(220, y + 8, 460, 50), "text": "Page %d of %d" % [part + 1, maxi(1, n)], "size": 24, "col": U.C_DIM})
+	items.append({"id": "next", "rect": Rect2(700, y + 8, 180, 50), "text": "Next", "size": 24, "bg": U.C_KEY, "off": part >= n - 1})
+	return y + 64
+
+static func files() -> PackedStringArray:
+	var out := PackedStringArray()
+	for f in DirAccess.get_files_at(LICENSES):
+		if f.ends_with(".txt"):
+			out.append(f)
+	return out
+
+static func _wrap(t: String, w: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for l in t.replace("\r", "").replace("\t", "    ").split("\n"):
+		while l.length() > w:
+			var cut := l.rfind(" ", w)
+			if cut < w / 3:
+				cut = w
+			out.append(l.left(cut))
+			l = l.substr(cut).strip_edges(true, false)
+		out.append(l)
+	return out

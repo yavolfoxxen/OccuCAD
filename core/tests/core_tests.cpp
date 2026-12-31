@@ -88,6 +88,9 @@ static void parts() {
     err(s, {{"cmd", "feature.edit"}, {"feature", pad}, {"length", "nope"}}); NEAR(vol(s), 45000 - PI * 80, 1e-3);
     ok(s, {{"cmd", "save"}, {"path", "/tmp/t.vrcad"}}); Session b; ok(b, {{"cmd", "load"}, {"path", "/tmp/t.vrcad"}}); NEAR(vol(b), 45000 - PI * 80, 1e-3);
     ok(s, {{"cmd", "export_stl"}, {"path", "/tmp/t.stl"}});
+#ifdef VRCAD_STEP
+    ok(s, {{"cmd", "export_step"}, {"path", "/tmp/t.step"}}); { std::FILE* f = std::fopen("/tmp/t.step", "rb"); CHECK(f); if (f) { char b[14] = {}; CHECK(std::fread(b, 1, 13, f) == 13); CHECK(std::string(b) == "ISO-10303-21;"); std::fclose(f); } }
+#endif
     ok(s, {{"cmd", "feature.delete"}, {"feature", pad}, {"with_dependents", true}}); CHECK(s.wait()->bodies.empty());
 }
 static int profile(Session& s, const char* plane, json add) { int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", plane}})["sketch"]; add["cmd"] = "sketch.add"; ok(s, add); return k; }

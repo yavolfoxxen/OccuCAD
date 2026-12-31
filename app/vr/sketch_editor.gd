@@ -1,0 +1,969 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Draws and changes one sketch: snap, tools, selection, constraints and dimensions.
+extends RefCounted
+
+const U := preload("util.gd")
+const Actions := preload("actions.gd")
+const SketchView := preload("sketch_view.gd")
+
+const EXACT := 1 | 2 | 4 | 8 | 16
+const TANGENT := 32
+const PERP := 64
+const ON := 128
+const GRID := 256
+const HORIZONTAL := 512     # These two kinds are only in the interface.
+const VERTICAL := 1024
+const PARALLEL := 2048
+const SQUARE := 4096        # Perpendicular to the line that the guide shows.
+const KIND_NAME := {2048: "Parallel", 4096: "Perpendicular", 1: "Point", 2: "Middle", 4: "Centre", 8: "Quarter point", 16: "Intersection", 32: "Tangent", 64: "Perpendicular",
+	128: "On the line", 256: "Grid", 512: "Horizontal", 1024: "Vertical"}
+const GROUPS := {"All": 8191, "Point": EXACT, "Tangent": TANGENT, "Line": PERP | ON | HORIZONTAL | VERTICAL | PARALLEL | SQUARE, "Grid": GRID}
+
+## Number of points and the instruction for each point.
+const DRAW := {
+	"line": ["Set the start of the line.", "Set the end of the line."],
+	"rect": ["Set the first corner.", "Set the opposite corner."],
+	"rect_center": ["Set the centre.", "Set a corner."],
+	"polygon": ["Set the centre.", "Set a corner. Thumbstick up or down: number of sides."],
+	"slot": ["Set the first centre.", "Set the second centre.", "Set the width."],
+	"circle": ["Set the centre.", "Set the radius."],
+	"circle3": ["Set the first point on the circle.", "Set the second point.", "Set the third point."],
+	"arc3": ["Set the start of the arc.", "Set the end of the arc.", "Set a point on the arc."],
+	"arc_center": ["Set the centre.", "Set the start of the arc.", "Set the end of the arc."],
+	"spline": ["Set the first point.", "Set the next point.", "Set the next point. Push the thumbstick in to complete."],
+	"point": ["Set the point."],
+}
+## Similar tools. The thumbstick changes between them before the first point.
+const VARIANTS := [["circle", "circle3"], ["rect", "rect_center", "polygon", "slot"], ["arc3", "arc_center", "spline"]]
+## Selection patterns. P: point, L: line, C: circle or arc, S: spline.
+const FITS := {
+	"dimension": ["L", "C", "PP", "PL", "LL"],
+	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
+	"tangent": ["LC", "CC", "PP"], "equal": ["LL", "CC"], "coincident": ["PP"], "point_on": ["PL", "PC"],
+	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
+	"corner": ["LL"],
+}
+const HOW := {
+	"dimension": "Select a line, a circle, or two elements. Then pull the trigger on an empty area.",
+	"horizontal": "Select a line or two points.", "vertical": "Select a line or two points.",
+	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
+	"tangent": "Select a line and a circle, two circles, or two end points.", "equal": "Select two lines or two circles.",
+	"coincident": "Select two points.", "point_on": "Select a point and a line.", "midpoint": "Select a point and a line.",
+	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
+	"project": "Point to an edge of the solid. Pull the trigger to copy it.",
+	"trim": "Point to the part to remove. Pull the trigger.",
+	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
+}
+
+var ui: Node3D
+var view: SketchView
+var id := 0
+var tool := "line"
+var selection: Array[Dictionary] = []     # {geo, pos} or {constraint}
+var placed: Array[Dictionary] = []        # {p, ref, kind}
+var cursor := {"p": Vector2.ZERO, "ref": null, "kind": 0}
+var hits: Array[Dictionary] = []
+var hover: Variant = null
+var sides := 6
+var auto_snap := true
+var group := "All"
+
+var spoken := ""          # Size from a voice command, such as "circle twenty". The next shape uses it.
+
+var _pick := 0
+var _pinned := false
+var _w := 1.0
+var _drawn_w := 0.0
+var _dirty := true
+var _precise := false
+var _precise_from := Vector2.ZERO
+var _press: Variant = null
+var _press_at := Vector2.ZERO
+var _drag := false
+var _edge: Variant = null       # Edge of the solid below the pointer.
+var _first: Variant = null      # Start of the current chain of lines.
+var _last_key := ""
+var _last_ids: Array = []
+var _last_tool := ""
+
+func begin(sketch_id: int) -> void:
+	id = sketch_id
+	set_tool("line" if view.lines.is_empty() else "select")
+	selection.clear()
+	_last_ids = []
+
+func set_tool(t: String) -> void:
+	spoken = ""
+	tool = t
+	placed.clear()
+	_first = null
+	_press = null
+	_drag = false
+	_dirty = true
+
+func changed() -> void:
+	_dirty = true
+	var left: Array[Dictionary] = []
+	for s in selection:
+		if s.has("constraint"):
+			for k: Dictionary in view.data.get("constraints", []):
+				if int(k["id"]) == s["constraint"]:
+					left.append(s)
+		elif int(s["geo"]) < 0 or view.lines.has(s["geo"]):
+			left.append(s)
+	selection = left
+	for p in placed:
+		if p["ref"] != null and int(p["ref"]["geo"]) > 0 and not view.lines.has(int(p["ref"]["geo"])):
+			set_tool(tool)
+			break
+
+func mm() -> float:
+	return ui.view.mm()
+
+# --- Each frame ---
+
+func update(main: Variant, can_point: bool, dt: float) -> void:
+	var centre := view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0))
+	_w = clampf(ui.eye().distance_to(centre), 0.2, 3.0) * 0.0024 / mm()
+	var step := U.grid_step(mm())
+	var at: Variant = _pointer(main) if can_point else null
+	if at != null:
+		_snap(at, main, step)
+		if placed.is_empty() or tool == "select":
+			_find_hover(at)
+		else:
+			hover = null
+		_buttons(main, at)
+	else:
+		hover = null
+		hits.clear()
+		if main.trigger_up:
+			_end_press()
+	if _dirty or absf(_w / maxf(_drawn_w, 1e-9) - 1.0) > 0.15:
+		_dirty = false
+		_drawn_w = _w
+		view.rebuild(_w, selection)
+	view.show_grid(_focus(), step, _w, true)
+	_draw_overlay(at)
+
+## Pointer on the sketch plane. A hand near the plane touches it. A hand far from the plane uses the ray.
+func _pointer(main: Variant) -> Variant:
+	var o: Vector3 = main.aim.origin
+	var d: Vector3 = -main.aim.basis.z
+	var n := view.global_basis.z.normalized()
+	var tip := o + d * 0.05
+	var p: Vector2
+	if absf((tip - view.global_position).dot(n)) < 0.03:
+		var l := view.to_local(tip)
+		p = Vector2(l.x, l.y)
+	else:
+		var h: Variant = U.ray_plane(o, d, view.global_position, n)
+		if h == null or (h as Vector3).distance_to(o) > 6.0:
+			return null
+		var l := view.to_local(h)
+		p = Vector2(l.x, l.y)
+	# Hold the grip for slow, accurate movement.
+	if main.squeeze_held and not ui.off.squeeze_held:
+		if not _precise:
+			_precise = true
+			_precise_from = p
+		return _precise_from + (p - _precise_from) * 0.2
+	_precise = false
+	return p
+
+## The part of the plane in front of the user.
+func _focus() -> Vector2:
+	var h: Variant = U.ray_plane(ui.eye(), -ui.head.basis.z, view.global_position, view.global_basis.z)
+	if h == null or (h as Vector3).distance_to(ui.eye()) > 3.0:
+		return Vector2.ZERO
+	var l := view.to_local(h)
+	return Vector2(l.x, l.y)
+
+func _radius() -> float:
+	return _w * 9.0
+
+func anchor() -> Variant:
+	return placed[-1]["p"] if not placed.is_empty() and tool in ["line", "spline", "slot"] and not (tool == "slot" and placed.size() > 1) else null
+
+func _snap(p: Vector2, main: Variant, step: float) -> void:
+	var held: bool = main.low
+	cursor = {"p": p, "ref": null, "kind": 0}
+	if main.low_down:
+		_pick = 0
+		group = "All"
+		_pinned = false
+	if (not auto_snap and not held) or _drag or tool in ["trim", "project"]:
+		hits.clear()
+		return
+	var all := _find_hits(p, step, held)
+	if held:
+		if main.step.y != 0:
+			var names: Array = []
+			for g: String in GROUPS:
+				if all.any(func(h: Dictionary) -> bool: return h["kind"] & GROUPS[g] != 0):
+					names.append(g)
+			if not names.is_empty():
+				group = names[posmod(names.find(group) - main.step.y, names.size())]
+				_pick = 0
+				_pinned = false
+				ui.tick(0.3)
+		var keep: Variant = hits[_pick] if _pinned and _pick < hits.size() else null
+		hits = all.filter(func(h: Dictionary) -> bool: return h["kind"] & GROUPS[group] != 0)
+		if keep != null:   # The selected snap does not change when the hand moves a little.
+			var i := _same(keep)
+			if i < 0 and (keep["p"] as Vector2).distance_to(p) < _radius() * 8.0:
+				hits.push_front(keep)
+				i = 0
+			_pick = maxi(i, 0)
+			_pinned = i >= 0
+		if main.step.x != 0 and not hits.is_empty():
+			_pick = posmod(_pick + main.step.x, hits.size())
+			_pinned = true
+			ui.tick(0.3)
+	else:
+		hits = all
+		_pick = 0
+	_pick = clampi(_pick, 0, maxi(0, hits.size() - 1))
+	if not hits.is_empty():
+		cursor = hits[_pick]
+	var key := "%s %s" % [cursor["kind"], cursor["ref"]]
+	if key != _last_key:
+		_last_key = key
+		if cursor["kind"] != 0 and cursor["kind"] != GRID:
+			ui.tick(0.15)
+
+func _same(k: Dictionary) -> int:
+	for i in hits.size():
+		if hits[i]["kind"] == k["kind"] and (hits[i]["p"] as Vector2).distance_to(k["p"]) < 1e-4:
+			return i
+	return -1
+
+func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
+	var r := _radius() * (3.0 if wide else 1.0)
+	var a: Variant = anchor()
+	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step}
+	if a != null:
+		cmd["anchor"] = U.arr(a)
+	var exact: Array[Dictionary] = []
+	var curve: Array[Dictionary] = []
+	var grid: Array[Dictionary] = []
+	for h: Dictionary in ui.cad.exec(cmd).get("hits", []):
+		var k := int(h["kind"])
+		var q := U.v2(h["point"])
+		if a != null and q.distance_to(a) < 1e-6:
+			continue
+		var ref: Variant = h.get("ref")
+		if ref is Dictionary and int(ref.get("geo", 0)) == 0:
+			ref = null
+		(grid if k == GRID else curve if k == ON else exact).append({"p": q, "ref": ref, "kind": k})
+	if a == null:
+		return exact + curve + grid
+	var from: Vector2 = a
+	if wide:   # Give each tangent of the circle below the pointer, also if the tangent point is far away.
+		for t in _tangents(from, p, r):
+			if not exact.any(func(h: Dictionary) -> bool: return h["kind"] == TANGENT and (h["p"] as Vector2).distance_to(t["p"]) < 1e-3):
+				exact.append(t)
+	var level: Array[Dictionary] = []
+	var round_to := func(v: float) -> float: return snappedf(v, step)
+	if absf(p.y - from.y) < r * 0.6 and absf(p.x - from.x) > r:
+		level.append({"p": Vector2(round_to.call(p.x), from.y), "ref": null, "kind": HORIZONTAL})
+	if absf(p.x - from.x) < r * 0.6 and absf(p.y - from.y) > r:
+		level.append({"p": Vector2(from.x, round_to.call(p.y)), "ref": null, "kind": VERTICAL})
+	for h in level:
+		if (h["p"] as Vector2).distance_to(from) < 1e-6:
+			h["p"] = Vector2(p.x, from.y) if h["kind"] == HORIZONTAL else Vector2(from.x, p.y)
+	if level.is_empty() and tool == "line" and exact.is_empty():
+		level = _guide(from, p, step)
+	return exact + level + curve + grid
+
+## Parallel and perpendicular guides. The last line and the lines near the pointer are the references.
+func _guide(from: Vector2, p: Vector2, step: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var near: Array = []
+	if not _last_ids.is_empty() and view.types.get(int(_last_ids[0])) == "line":
+		near.append(int(_last_ids[0]))
+	for g: int in view.lines:
+		if near.size() < 6 and view.types[g] == "line" and not near.has(g) and U.poly_nearest(view.lines[g], p).distance_to(p) < _radius() * 6.0:
+			near.append(g)
+	if near.is_empty():
+		return out
+	var g: Dictionary = ui.cad.exec({"cmd": "sketch.guide", "from": U.arr(from), "to": U.arr(p), "tolerance": 3, "near": near})
+	var k: int = {"parallel": PARALLEL, "perpendicular": SQUARE}.get(g.get("type", ""), 0)
+	if k != 0:
+		var v := U.v2(g["point"]) - from
+		var l := maxf(step, snappedf(v.length(), step))
+		var q := from + v.normalized() * l
+		g["point"] = U.arr(q)
+		g.erase("ok")
+		out.append({"p": q, "ref": null, "kind": k, "guide": g})
+	return out
+
+func _tangents(from: Vector2, p: Vector2, r: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for g: int in view.lines:
+		if not view.types[g] in ["circle", "arc"] or U.poly_nearest(view.lines[g], p).distance_to(p) > r:
+			continue
+		var c: Variant = view.point_of({"geo": g, "pos": 3})
+		var k := view.radius_of(g)
+		if c == null or from.distance_to(c) <= k * 1.000001:
+			continue
+		var b := (from - c as Vector2).angle()
+		var h := acos(k / from.distance_to(c))
+		for s: float in [b + h, b - h]:
+			var t: Vector2 = c + Vector2.from_angle(s) * k
+			if U.poly_nearest(view.lines[g], t).distance_to(t) < maxf(k * 0.01, 1e-3):
+				out.append({"p": t, "ref": {"geo": g, "pos": 0, "kind": TANGENT}, "kind": TANGENT})
+	return out
+
+# --- Selection ---
+
+func _find_hover(p: Vector2) -> void:
+	hover = null
+	_edge = ui.part.edge_at(ui.main) if tool == "project" else null
+	if DRAW.has(tool):
+		return
+	var r := _radius()
+	var best := r
+	for q in view.points:
+		var d := (q["p"] as Vector2).distance_to(p)
+		if d < best:
+			best = d
+			hover = {"geo": q["geo"], "pos": q["pos"]}
+	if hover == null and p.length() < r and tool != "select":
+		hover = {"geo": -1, "pos": 1}
+	if hover != null:
+		return
+	if tool == "project":
+		return
+	if tool == "select":
+		best = r * 1.3
+		for t in view.tags:
+			var d := (t["p"] as Vector2).distance_to(p)
+			if d < best:
+				best = d
+				hover = {"constraint": t["id"]}
+		if hover != null:
+			return
+	best = r
+	for g: int in view.lines:
+		if view.lines[g].size() < 2:
+			continue
+		var d := U.poly_nearest(view.lines[g], p).distance_to(p)
+		if d < best:
+			best = d
+			hover = {"geo": g, "pos": 0}
+	if hover == null and tool != "select" and tool != "trim":
+		if absf(p.y) < r:
+			hover = {"geo": -1, "pos": 0}
+		elif absf(p.x) < r:
+			hover = {"geo": -2, "pos": 0}
+
+func letter(ref: Dictionary) -> String:
+	if ref.has("constraint"):
+		return "?"
+	if int(ref["pos"]) > 0:
+		return "P"
+	if int(ref["geo"]) < 0:
+		return "L"
+	return {"line": "L", "circle": "C", "arc": "C", "spline": "S", "point": "P"}.get(view.types.get(int(ref["geo"]), ""), "?")
+
+## Puts the selected elements in the sequence of the pattern. Gives [] if they do not fit.
+func order(refs: Array, pattern: String, partial: bool = false) -> Array:
+	if refs.size() > pattern.length() or (not partial and refs.size() != pattern.length()):
+		return []
+	var left := refs.duplicate()
+	var out: Array = []
+	for c in pattern:
+		for r: Dictionary in left:
+			if letter(r) == c:
+				out.append(r)
+				left.erase(r)
+				break
+	return out if left.is_empty() else []
+
+func fit(t: String) -> Array:
+	for f: String in FITS.get(t, []):
+		var o := order(selection, f)
+		if not o.is_empty():
+			return o
+	return []
+
+## The commands that agree with the selection. The hand panel shows them.
+func suggestions() -> Array[String]:
+	var out: Array[String] = []
+	if selection.is_empty():
+		return out
+	for t: String in FITS:
+		if not fit(t).is_empty() and out.size() < 4:
+			out.append(t)
+	if _geos().size() > 0:
+		if out.size() < 5:
+			out.append("construction")
+		if out.size() < 5:
+			out.append("offset")
+		if out.size() < 5:
+			out.append("mirror2d")
+	out.append("delete")
+	return out
+
+func can(t: String) -> bool:
+	if t == "project":
+		return not ui.part.bodies.is_empty()
+	if t in ["construction", "polar2d", "mirror2d", "offset"]:
+		return not _geos().is_empty()
+	if t == "delete":
+		return not selection.is_empty()
+	return true
+
+func _geos() -> Array:
+	var out: Array = []
+	for s in selection:
+		if s.has("geo") and int(s["geo"]) > 0 and not out.has(s["geo"]) and (s["pos"] == 0 or view.types.get(s["geo"]) == "point"):
+			out.append(s["geo"])
+	return out
+
+func _toggle(ref: Dictionary) -> void:
+	for i in selection.size():
+		if selection[i] == ref:
+			selection.remove_at(i)
+			_dirty = true
+			return
+	selection.append(ref)
+	_dirty = true
+
+# --- Commands ---
+
+func action(t: String) -> void:
+	match t:
+		"delete":
+			_delete()
+		"construction":
+			var g := _geos()
+			if not g.is_empty():
+				ui.exec({"cmd": "sketch.construction", "ids": g, "on": not view.guides.has(g[0])})
+		"offset":
+			var g := _geos()
+			if g.is_empty():
+				ui.toast("First, select the elements to copy.", true)
+			else:
+				ui.ask("Distance. A negative value goes in.", "3", func(e: String) -> void:
+					if ui.exec({"cmd": "sketch.offset", "ids": g, "distance": e}).get("ok", false):
+						selection.clear()
+						_dirty = true)
+		"mirror2d", "polar2d":
+			if _geos().is_empty():
+				ui.toast("First, select the elements to copy.", true)
+			else:
+				set_tool(t)
+		_:
+			if FITS.has(t):
+				var o := fit(t)
+				var keep := selection
+				set_tool(t)
+				if not o.is_empty():
+					_apply(t, o)
+				elif not _can_grow(t):
+					selection.clear()
+				else:
+					selection = keep
+			else:
+				if t != "select":
+					selection.clear()
+				set_tool(t)
+
+func _can_grow(t: String) -> bool:
+	if selection.is_empty():
+		return true
+	for f: String in FITS[t]:
+		if not order(selection, f, true).is_empty():
+			return true
+	return false
+
+func _delete() -> void:
+	if selection.is_empty():
+		return
+	ui.exec({"cmd": "group.begin", "name": "Delete"}, true)
+	for s in selection:
+		if s.has("constraint"):
+			ui.exec({"cmd": "sketch.unconstrain", "constraint": s["constraint"]})
+	var g: Array = []
+	for s in selection:
+		if s.has("geo") and int(s["geo"]) > 0 and not g.has(s["geo"]):
+			g.append(s["geo"])
+	if not g.is_empty():
+		ui.exec({"cmd": "sketch.delete", "ids": g})
+	ui.exec({"cmd": "group.end"}, true)
+	selection.clear()
+	_dirty = true
+
+func _apply(t: String, r: Array) -> void:
+	if t == "dimension":
+		_ask_dimension(r)
+		return
+	if t == "corner":
+		var a := r.duplicate()
+		ui.ask("Radius of the corner", "5", func(e: String) -> void:
+			ui.exec({"cmd": "sketch.fillet", "a": a[0]["geo"], "b": a[1]["geo"], "radius": e}))
+		selection.clear()
+		return
+	var cmd := {"cmd": "sketch.constrain", "type": t}
+	if t == "midpoint":
+		cmd["type"] = "symmetric"
+		cmd["a"] = {"geo": r[1]["geo"], "pos": 1}
+		cmd["b"] = {"geo": r[1]["geo"], "pos": 2}
+		cmd["c"] = r[0]
+	else:
+		for i in r.size():
+			cmd[["a", "b", "c"][i]] = r[i]
+	if ui.exec(cmd).get("ok", false):
+		ui.toast("%s: complete." % Actions.label(t))
+	selection.clear()
+	_dirty = true
+
+## The solver measures an angle between the directions of two lines. The user sees the angle between the
+## lines at their intersection. If the two angles are different, this function sends "180 - (value)".
+func angle_command(a: Dictionary, b: Dictionary) -> Dictionary:
+	var la := _line(a)
+	var lb := _line(b)
+	var da := la[1] - la[0]
+	var db := lb[1] - lb[0]
+	var x: Variant = Geometry2D.line_intersects_line(la[0], da, lb[0], db)
+	if x == null:
+		return {}
+	var oa := (la[0] + la[1]) * 0.5 - x as Vector2
+	var ob := (lb[0] + lb[1]) * 0.5 - x as Vector2
+	var same := (oa.dot(da) >= 0.0) == (ob.dot(db) >= 0.0)
+	var v := rad_to_deg(da.angle_to(db))
+	var cmd := {"cmd": "sketch.constrain", "type": "angle", "a": a if v >= 0.0 else b, "b": b if v >= 0.0 else a}
+	return {"cmd": cmd, "value": absf(v) if same else 180.0 - absf(v), "inner": not same}
+
+func _line(r: Dictionary) -> PackedVector2Array:
+	if int(r["geo"]) < 0:
+		return PackedVector2Array([Vector2.ZERO, Vector2.RIGHT if int(r["geo"]) == -1 else Vector2.DOWN])
+	return view.lines[int(r["geo"])]
+
+func _ask_dimension(r: Array) -> void:
+	var cmd := {"cmd": "sketch.constrain", "type": "distance", "a": r[0]}
+	var value := 0.0
+	var title := "Distance"
+	var unit := "mm"
+	var inner := false
+	var k := ""
+	for q: Dictionary in r:
+		k += letter(q)
+	match k:
+		"L":
+			title = "Length of the line"
+			value = _line(r[0])[0].distance_to(_line(r[0])[1])
+		"C":
+			var circle: bool = view.types[int(r[0]["geo"])] == "circle"
+			cmd["type"] = "diameter" if circle else "radius"
+			title = "Diameter" if circle else "Radius"
+			value = view.radius_of(int(r[0]["geo"])) * (2.0 if circle else 1.0)
+		"LL":
+			var a := angle_command(r[0], r[1])
+			if a.is_empty() or a["value"] < 0.01 or a["value"] > 179.99:
+				cmd["a"] = {"geo": r[0]["geo"], "pos": 1}
+				cmd["b"] = r[1]
+				var l := _line(r[1])
+				value = absf((_line(r[0])[0] - l[0]).cross((l[1] - l[0]).normalized()))
+			else:
+				cmd = a["cmd"]
+				value = a["value"]
+				inner = a["inner"]
+				title = "Angle"
+				unit = "\u00b0"
+		"PP":
+			cmd["b"] = r[1]
+			value = (view.point_of(r[0]) as Vector2).distance_to(view.point_of(r[1]))
+		"PL":
+			cmd["b"] = r[1]
+			var l := _line(r[1])
+			value = absf((view.point_of(r[0]) as Vector2 - l[0]).cross((l[1] - l[0]).normalized()))
+	ui.ask(title, U.num(value), func(e: String) -> void:
+		cmd["expr"] = SketchView.INNER + e + ")" if inner else e
+		ui.exec(cmd), unit)
+	selection.clear()
+	_dirty = true
+
+func edit_constraint(cid: int) -> bool:
+	for k: Dictionary in view.data.get("constraints", []):
+		if int(k["id"]) == cid and k["type"] in SketchView.DIMS:
+			var e := str(k.get("expr", ""))
+			var inner: bool = k["type"] == "angle" and e.begins_with(SketchView.INNER)
+			if inner:
+				e = e.trim_prefix(SketchView.INNER).left(-1)
+			ui.ask("New value", e, func(t: String) -> void:
+				ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": SketchView.INNER + t + ")" if inner else t}), "\u00b0" if k["type"] == "angle" else "mm")
+			return true
+	return false
+
+# --- Buttons ---
+
+func _buttons(main: Variant, p: Vector2) -> void:
+	if DRAW.has(tool):
+		if not main.low:
+			if tool == "polygon" and main.step.y != 0:
+				sides = clampi(sides + main.step.y, 3, 24)
+				ui.tick(0.3)
+			if main.step.x != 0 and placed.is_empty():
+				for v: Array in VARIANTS:
+					if v.has(tool):
+						set_tool(v[posmod(v.find(tool) + main.step.x, v.size())])
+						ui.toast(Actions.label(tool))
+						break
+		if main.trigger_down:
+			_place(cursor)
+			_use_spoken()
+		elif main.click_down:
+			next()
+		return
+	if tool == "select":
+		if main.trigger_down:
+			_press = hover
+			_press_at = p
+		if main.trigger_held and _press != null and _press.has("geo") and int(_press["geo"]) > 0:
+			var movable: bool = int(_press["pos"]) > 0 or view.types.get(_press["geo"]) == "circle" or view.types.get(_press["geo"]) == "point"
+			if not _drag and movable and p.distance_to(_press_at) > _radius() * 0.8:
+				_drag = true
+				ui.exec({"cmd": "group.begin", "name": "Move"}, true)
+			if _drag:
+				ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": 1 if view.types.get(_press["geo"]) == "point" else _press["pos"], "to": U.arr(p), "live": true}, true)
+		if main.trigger_up:
+			_end_press()
+		return
+	if not main.trigger_down:
+		return
+	if tool == "project":
+		if _edge != null:
+			ui.tick(0.5)
+			ui.exec({"cmd": "sketch.project", "body": _edge["body"], "edges": [_edge["n"]]})
+	elif tool == "trim":
+		if hover != null and int(hover["geo"]) > 0:
+			ui.exec({"cmd": "sketch.trim", "geo": hover["geo"], "point": U.arr(p)})
+	elif tool == "mirror2d":
+		if hover != null and letter(hover) == "L":
+			if ui.exec({"cmd": "sketch.mirror", "ids": _geos().filter(func(g: int) -> bool: return g != int(hover["geo"])), "axis": hover}).get("ok", false):
+				set_tool("select")
+				selection.clear()
+	elif tool == "polar2d":
+		if hover != null and letter(hover) == "P":
+			var c: Variant = view.point_of(hover)
+			var g := _geos()
+			ui.ask("Number of copies, with the first", "6", func(e: String) -> void:
+				var n: Dictionary = ui.exec({"cmd": "eval", "expr": e})
+				if n.get("ok", false):
+					ui.exec({"cmd": "sketch.polar", "ids": g, "center": U.arr(c), "count": roundi(n["value"]), "angle": 360}), "")
+			set_tool("select")
+			selection.clear()
+	elif FITS.has(tool):
+		if hover == null:
+			var o := fit(tool)
+			if not o.is_empty():
+				_apply(tool, o)
+			return
+		_toggle(hover)
+		if not _can_grow(tool):
+			selection = [hover]
+		var o := fit(tool)
+		if o.is_empty():
+			ui.tick(0.4)
+		elif tool != "dimension" or selection.size() == 2:   # One line can also start a pair.
+			_apply(tool, o)
+
+func _end_press() -> void:
+	if _drag:
+		ui.exec({"cmd": "group.end"}, true)
+	elif tool == "select":
+		if _press == null:
+			if not selection.is_empty():
+				selection.clear()
+				_dirty = true
+		elif _press.has("constraint") and selection.has(_press) and edit_constraint(_press["constraint"]):
+			pass   # The second selection of a dimension opens the number pad.
+		else:
+			_toggle(_press)
+			ui.tick(0.4)
+	_drag = false
+	_press = null
+
+## Thumbstick push. It completes a spline, or it opens the number pad for the size.
+func next() -> void:
+	if tool == "spline":
+		if placed.size() >= 2:
+			_commit()
+		return
+	if placed.is_empty():
+		_size_of_last()
+		return
+	var a: Vector2 = placed[-1]["p"]
+	var c: Vector2 = cursor["p"]
+	var d := (c - a).normalized() if c.distance_to(a) > 1e-6 else Vector2.RIGHT
+	match tool:
+		"line":
+			ui.ask("Length of the line", U.num(a.distance_to(c)), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v, [["distance", 0]]))
+		"circle":
+			ui.ask("Diameter", U.num(a.distance_to(c) * 2.0), func(e: String) -> void: _sized(e, func(v: float) -> Vector2: return a + d * v * 0.5, [["diameter", 0]]))
+		"rect", "rect_center":
+			var k := 0.5 if tool == "rect_center" else 1.0
+			ui.ask("Width", U.num(absf(c.x - a.x) / k), func(w: String) -> void:
+				ui.ask("Height", U.num(absf(c.y - a.y) / k), func(h: String) -> void:
+					var y := _value(h)
+					if y > 0.0:
+						_sized(w, func(v: float) -> Vector2: return a + Vector2(v * (1 if c.x >= a.x else -1), y * (1 if c.y >= a.y else -1)) * k, [["distance", 0], ["distance", 1, h]])))
+
+## The user set the start of a shape and said its size before. Make the shape in the direction of +X.
+func _use_spoken() -> void:
+	if spoken == "" or placed.size() != 1:
+		return
+	var e := spoken
+	var a: Vector2 = placed[0]["p"]
+	if tool == "circle":
+		spoken = ""
+		_sized(e, func(v: float) -> Vector2: return a + Vector2(v * 0.5, 0), [["diameter", 0]])
+	elif tool == "line":
+		spoken = ""
+		_sized(e, func(v: float) -> Vector2: return a + Vector2(v, 0), [["distance", 0]])
+
+func _value(e: String) -> float:
+	var r: Dictionary = ui.exec({"cmd": "eval", "expr": e})
+	return float(r.get("value", 0.0)) if r.get("ok", false) else 0.0
+
+func _sized(e: String, at: Callable, dims: Array) -> void:
+	var v := _value(e)
+	if v <= 0.0:
+		ui.toast("The size must be more than 0.", true)
+		return
+	ui.exec({"cmd": "group.begin", "name": Actions.label(tool)}, true)
+	var level: int = cursor["kind"] if cursor["kind"] in [HORIZONTAL, VERTICAL] else 0
+	_place({"p": at.call(v), "ref": null, "kind": level})
+	for k: Array in dims:
+		if _last_ids.size() > k[1]:
+			ui.exec({"cmd": "sketch.constrain", "type": k[0], "a": {"geo": int(_last_ids[k[1]]), "pos": 0}, "expr": k[2] if k.size() > 2 else e})
+	ui.exec({"cmd": "group.end"}, true)
+
+func _size_of_last() -> void:
+	if _last_ids.is_empty() or not view.lines.has(int(_last_ids[0])):
+		return
+	if letter({"geo": int(_last_ids[0]), "pos": 0}) in ["L", "C"]:
+		_ask_dimension([{"geo": int(_last_ids[0]), "pos": 0}])
+
+func _place(c: Dictionary) -> void:
+	if not placed.is_empty() and (c["p"] as Vector2).distance_to(placed[-1]["p"]) < 1e-6:
+		return
+	placed.append(c.duplicate())
+	ui.tick(0.5)
+	if tool != "spline" and placed.size() >= (DRAW[tool] as Array).size():
+		_commit()
+	elif tool == "spline" and placed.size() > 2 and c["ref"] != null and c["ref"] == placed[0]["ref"]:
+		_commit()
+
+func _has_constraint(t: String, geo: int) -> bool:
+	return view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] == t and int(k["a"]["geo"]) == geo)
+
+func _commit() -> void:
+	var pts := placed.duplicate()
+	var cmd := {"cmd": "sketch.add", "kind": tool}
+	if tool == "arc3":   # The user sets the end before the point on the arc.
+		pts = [placed[0], placed[2], placed[1]]
+	elif tool == "slot":
+		pts = [placed[0], placed[1]]
+		cmd["radius"] = U.num(maxf(0.01, U.seg_nearest(placed[0]["p"], placed[1]["p"], placed[2]["p"]).distance_to(placed[2]["p"])))
+	elif tool == "polygon":
+		cmd["sides"] = sides
+	elif tool == "arc_center":   # The core draws counterclockwise. Change the sequence for a clockwise arc.
+		var a: Vector2 = placed[1]["p"] - placed[0]["p"]
+		if a.angle_to(placed[2]["p"] - placed[0]["p"]) < 0.0:
+			pts = [placed[0], placed[2], placed[1]]
+	cmd["points"] = pts.map(func(q: Dictionary) -> Array: return U.arr(q["p"]))
+	cmd["refs"] = pts.map(func(q: Dictionary) -> Variant: return q["ref"])
+	var end: Dictionary = placed[-1]
+	if tool == "line" and end.has("guide"):
+		cmd["guide"] = end["guide"]
+	ui.exec({"cmd": "group.begin", "name": Actions.label(tool)}, true)
+	var r: Dictionary = ui.exec(cmd)
+	var ok: bool = r.get("ok", false)
+	if ok:
+		_last_ids = r.get("ids", [])
+		_last_tool = tool
+		if tool == "line" and end["kind"] in [HORIZONTAL, VERTICAL] and not _last_ids.is_empty():
+			var t := "horizontal" if end["kind"] == HORIZONTAL else "vertical"
+			ui.sync()
+			if not _has_constraint(t, int(_last_ids[0])):   # The core can add it too.
+				ui.exec({"cmd": "sketch.constrain", "type": t, "a": {"geo": int(_last_ids[0]), "pos": 0}}, true)
+	ui.exec({"cmd": "group.end"}, true)
+	if not ok:
+		placed.pop_back()
+		return
+	var chain := tool == "line" and not _last_ids.is_empty()
+	if chain and _first == null:
+		_first = {"geo": int(_last_ids[0]), "pos": 1}
+	placed.clear()
+	if chain:
+		# The chain stops when it comes back to its start.
+		var e: Variant = end["ref"]
+		var start: Variant = view.point_of(_first)
+		var tip_at: Variant = view.point_of({"geo": int(_last_ids[0]), "pos": 2})
+		if (e != null and int(e["geo"]) == _first["geo"] and int(e["pos"]) == _first["pos"]) \
+				or (start != null and tip_at != null and (start as Vector2).distance_to(tip_at) < 1e-5):
+			_first = null
+			ui.toast("The shape is closed.")
+		else:
+			var tip := {"geo": int(_last_ids[0]), "pos": 2, "kind": 1}
+			var q: Variant = view.point_of(tip)
+			placed.append({"p": q if q != null else end["p"], "ref": tip, "kind": 1})
+	_dirty = true
+
+## B: goes back one step. Gives false if there is nothing to stop.
+func back() -> bool:
+	if not placed.is_empty():
+		var chain := tool == "line"
+		placed.pop_back()
+		if chain:
+			placed.clear()
+			_first = null
+		return true
+	if tool != "select":
+		set_tool("select")
+		selection.clear()
+		return true
+	if not selection.is_empty():
+		selection.clear()
+		_dirty = true
+		return true
+	return false
+
+func prompt() -> String:
+	if DRAW.has(tool):
+		var d: Array = DRAW[tool]
+		return "%s: %s" % [Actions.label(tool), d[mini(placed.size(), d.size() - 1)]]
+	if tool == "select":
+		if not selection.is_empty():
+			return "%d selected. The hand panel shows the commands that fit." % selection.size()
+		return "Select an element, or pull a point to move it. Hold B for the tools."
+	return "%s: %s" % [Actions.label(tool), HOW.get(tool, "")]
+
+# --- Preview ---
+
+func _draw_overlay(at: Variant) -> void:
+	var r := U.Ribbons.new()
+	var info := ""
+	if at != null and DRAW.has(tool):
+		var c: Vector2 = cursor["p"]
+		var g := U.C_ACCENT
+		var pts := placed.map(func(q: Dictionary) -> Vector2: return q["p"])
+		for q: Vector2 in pts:
+			r.dot(q, _w * 2.0, g)
+		if not pts.is_empty():
+			var a: Vector2 = pts[0]
+			var b: Vector2 = pts[1] if pts.size() > 1 else c
+			match tool:
+				"line":
+					r.seg(a, c, _w, g)
+					info = "%s mm   %s\u00b0" % [U.num(a.distance_to(c), 2), U.num(rad_to_deg((c - a).angle()), 1)]
+				"rect", "rect_center":
+					var o := a if tool == "rect" else a * 2.0 - c
+					r.path(PackedVector2Array([o, Vector2(c.x, o.y), c, Vector2(o.x, c.y), o]), _w, g)
+					info = "%s x %s mm" % [U.num(absf(c.x - o.x), 2), U.num(absf(c.y - o.y), 2)]
+				"circle":
+					r.path(U.arc_points(a, a.distance_to(c), 0, TAU), _w, g)
+					r.seg(a, c, _w * 0.5, g)
+					info = "Dia %s mm" % U.num(a.distance_to(c) * 2.0, 2)
+				"polygon":
+					var l := PackedVector2Array()
+					for i in sides + 1:
+						l.append(a + (c - a).rotated(TAU * i / sides))
+					r.path(l, _w, g)
+					info = "%d sides   R %s mm" % [sides, U.num(a.distance_to(c), 2)]
+				"slot":
+					var k := 0.0 if pts.size() < 2 else U.seg_nearest(a, b, c).distance_to(c)
+					var s := (b - a).angle()
+					if k > 0.0:
+						var l := U.arc_points(a, k, s + PI / 2, PI)
+						l.append_array(U.arc_points(b, k, s - PI / 2, PI))
+						l.append(l[0])
+						r.path(l, _w, g)
+						info = "Width %s mm" % U.num(k * 2.0, 2)
+					r.path(PackedVector2Array([a, b]), _w * 0.6, g, 0, true)
+				"circle3":
+					var k := U.circle3(a, b, c) if pts.size() == 2 else {}
+					if k.is_empty():
+						r.path(PackedVector2Array([a, c]), _w * 0.6, g, 0, true)
+					else:
+						r.path(U.arc_points(k["c"], k["r"], 0, TAU), _w, g)
+						info = "Dia %s mm" % U.num(k["r"] * 2.0, 2)
+				"arc3":
+					var k := U.circle3(a, c, b) if pts.size() == 2 else {}
+					if k.is_empty():
+						r.path(PackedVector2Array([a, c]), _w * 0.6, g, 0, true)
+					else:
+						var a0 := (a - k["c"] as Vector2).angle()
+						var s := fposmod((b - k["c"] as Vector2).angle() - a0, TAU)
+						if fposmod((c - k["c"] as Vector2).angle() - a0, TAU) > s:
+							s -= TAU
+						r.path(U.arc_points(k["c"], k["r"], a0, s), _w, g)
+						info = "R %s mm" % U.num(k["r"], 2)
+				"arc_center":
+					var k := a.distance_to(b)
+					r.path(PackedVector2Array([a, b]), _w * 0.6, g, 0, true)
+					if pts.size() == 2:
+						var s := (b - a).angle_to(c - a)
+						r.path(U.arc_points(a, k, (b - a).angle(), s), _w, g)
+						info = "R %s mm   %s\u00b0" % [U.num(k, 2), U.num(rad_to_deg(absf(s)), 1)]
+				"spline":
+					pts.append(c)
+					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
+		_draw_snaps(r, at)
+	elif at != null and tool == "project":
+		if _edge != null:
+			var l := PackedVector2Array()
+			var inv := view.transform.affine_inverse()
+			for q: Vector3 in ui.cad.edge_points(_edge["body"], _edge["n"]):
+				var z := inv * q
+				l.append(Vector2(z.x, z.y))
+			r.path(l, _w * 2.0, U.C_ACCENT)
+	elif at != null:
+		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
+		if hover != null:
+			if hover.has("constraint"):
+				for t in view.tags:
+					if t["id"] == hover["constraint"]:
+						r.ring(t["p"], _w * 8.0, _w, U.C_ACCENT)
+						info = t["text"]
+			elif int(hover["pos"]) > 0:
+				var q: Variant = view.point_of(hover)
+				if q != null:
+					r.ring(q, _w * 4.5, _w * 1.2, U.C_ACCENT)
+			elif int(hover["geo"]) < 0:
+				var d := Vector2.RIGHT if hover["geo"] == -1 else Vector2.DOWN
+				r.seg(d * -_w * 200, d * _w * 200, _w * 1.6, U.C_ACCENT)
+			else:
+				r.path(view.lines[hover["geo"]], _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
+	view.overlay(r)
+	var name := ""
+	if cursor["kind"] != 0 and at != null and DRAW.has(tool):
+		name = KIND_NAME.get(cursor["kind"], "") if cursor["kind"] != GRID or ui.main.low else ""
+		if ui.main.low and hits.size() > 0:
+			name = "%s  %d of %d  [%s]" % [name, _pick + 1, hits.size(), group]
+	ui.show_info(view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0)) if at != null else null, info, name)
+
+func _draw_snaps(r: U.Ribbons, _at: Vector2) -> void:
+	var c: Vector2 = cursor["p"]
+	var k: int = cursor["kind"]
+	if ui.main.low:   # Show each possible snap.
+		for h in hits:
+			r.ring(h["p"], _w * 2.6, _w * 0.7, Color(U.C_SNAP, 0.6))
+	if c != null and cursor.has("guide") and view.lines.has(int(cursor["guide"].get("geo", 0))):
+		r.path(view.lines[int(cursor["guide"]["geo"])], _w * 1.6, Color(U.C_SNAP, 0.55))
+	if k in [HORIZONTAL, VERTICAL, PARALLEL, SQUARE] and anchor() != null:
+		var a: Vector2 = anchor()
+		var d := (c - a).normalized()
+		r.path(PackedVector2Array([a - d * _w * 40, c + d * _w * 60]), _w * 0.6, U.C_SNAP, 0, true)
+	if k & (TANGENT | PERP | ON) and cursor["ref"] != null and view.lines.has(int(cursor["ref"]["geo"])):
+		r.path(view.lines[int(cursor["ref"]["geo"])], _w * 1.6, Color(U.C_SNAP, 0.55))
+	if k == 0 or k == GRID:
+		r.seg(c - Vector2(_w * 6, 0), c + Vector2(_w * 6, 0), _w * 0.8, U.C_ACCENT)
+		r.seg(c - Vector2(0, _w * 6), c + Vector2(0, _w * 6), _w * 0.8, U.C_ACCENT)
+	else:
+		r.ring(c, _w * 5.0, _w * 1.3, U.C_SNAP)
+		r.dot(c, _w * 1.6, U.C_SNAP)

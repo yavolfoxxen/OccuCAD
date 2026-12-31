@@ -1,0 +1,197 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Shared geometry and drawing functions for the VR interface.
+extends RefCounted
+
+const C_TEXT := Color("e8edf4")
+const C_DIM := Color("8fa0b5")
+const C_PANEL := Color(0.075, 0.095, 0.13, 0.96)
+const C_KEY := Color("243044")
+const C_ACCENT := Color("ffb22e")   # The element below the pointer, and selected elements.
+const C_FREE := Color("6db6ff")     # Sketch lines that can move.
+const C_FULL := Color("62d995")     # Sketch lines that cannot move.
+const C_BAD := Color("ff6b5e")
+const C_SNAP := Color("ff5fd2")
+
+static func v2(a: Variant) -> Vector2:
+	return a if a is Vector2 else Vector2(a[0], a[1])
+
+static func v3(a: Variant) -> Vector3:
+	return a if a is Vector3 else Vector3(a[0], a[1], a[2])
+
+static func arr(p: Vector2) -> Array:
+	return [p.x, p.y]
+
+## Text for a number: no more than 3 decimals and no zeros at the end.
+static func num(v: float, decimals: int = 3) -> String:
+	var s := String.num(v, decimals)
+	if s.contains("."):
+		s = s.rstrip("0").rstrip(".")
+	return "0" if s == "-0" or s == "" else s
+
+## Hit of a ray on a plane. Gives null if there is no hit in front of the ray.
+static func ray_plane(o: Vector3, d: Vector3, at: Vector3, n: Vector3) -> Variant:
+	var k := d.dot(n)
+	if absf(k) < 1e-6:
+		return null
+	var t := (at - o).dot(n) / k
+	return o + d * t if t > 0.0 else null
+
+## Position along the axis (at, dir) that is nearest to the ray. dir must have a length of 1.
+static func ray_axis(o: Vector3, d: Vector3, at: Vector3, dir: Vector3) -> float:
+	var w := at - o
+	var b := dir.dot(d)
+	var k := 1.0 - b * b
+	if k < 1e-4:
+		return 0.0
+	return (b * d.dot(w) - dir.dot(w)) / k
+
+static func seg_nearest(a: Vector2, b: Vector2, p: Vector2) -> Vector2:
+	var d := b - a
+	var l := d.length_squared()
+	return a if l < 1e-18 else a + d * clampf((p - a).dot(d) / l, 0.0, 1.0)
+
+static func poly_nearest(line: PackedVector2Array, p: Vector2) -> Vector2:
+	var best := Vector2.INF
+	var bd := INF
+	for i in range(1, line.size()):
+		var q := seg_nearest(line[i - 1], line[i], p)
+		var d := q.distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = q
+	return best
+
+## Circle through 3 points. Gives {} if the points are on one line.
+static func circle3(a: Vector2, b: Vector2, c: Vector2) -> Dictionary:
+	var u := b - a
+	var v := c - a
+	var d := 2.0 * u.cross(v)
+	if absf(d) < 1e-6 * maxf(1e-6, u.length() * v.length()):
+		return {}
+	var k := Vector2(v.y * u.length_squared() - u.y * v.length_squared(), u.x * v.length_squared() - v.x * u.length_squared()) / d
+	return {"c": a + k, "r": k.length()}
+
+static func arc_points(c: Vector2, r: float, a0: float, sweep: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := maxi(6, ceili(absf(sweep) / TAU * 64.0))
+	for i in n + 1:
+		out.append(c + Vector2.from_angle(a0 + sweep * i / n) * r)
+	return out
+
+static func spline_points(p: PackedVector2Array) -> PackedVector2Array:
+	if p.size() < 3:
+		return p
+	var out := PackedVector2Array()
+	for i in p.size() - 1:
+		var a := p[i - 1] if i > 0 else p[0] * 2.0 - p[1]
+		var d := p[i + 2] if i + 2 < p.size() else p[i + 1] * 2.0 - p[i]
+		for k in 12:
+			out.append(p[i].cubic_interpolate(p[i + 1], a, d, k / 12.0))
+	out.append(p[p.size() - 1])
+	return out
+
+## Grid step in millimetres: 1, 2 or 5 times a power of 10. mm is the length of 1 mm in the world, in metres.
+static func grid_step(mm: float) -> float:
+	var want := 0.008 / mm
+	var p := pow(10.0, floorf(log(want) / log(10.0)))
+	for k: float in [1.0, 2.0, 5.0]:
+		if p * k >= want * 0.999:
+			return p * k
+	return p * 10.0
+
+## A basis at a point that faces the eye. +Z goes to the eye.
+static func facing(at: Vector3, eye: Vector3) -> Basis:
+	var z := (eye - at).normalized()
+	if z.length_squared() < 0.5:
+		z = Vector3.BACK
+	var up := Vector3.UP if absf(z.y) < 0.98 else Vector3.FORWARD
+	var x := up.cross(z).normalized()
+	return Basis(x, z.cross(x), z)
+
+static func flat_material(on_top: bool = true, priority: int = 0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	m.no_depth_test = on_top
+	m.render_priority = priority
+	return m
+
+## Collects flat lines on the XY plane and makes one mesh from them.
+class Ribbons:
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+
+	func quad(a: Vector2, b: Vector2, d: Vector2, e: Vector2, col: Color, z: float) -> void:
+		for p: Vector2 in [a, b, d, a, d, e]:
+			v.append(Vector3(p.x, p.y, z))
+			c.append(col)
+
+	func seg(a: Vector2, b: Vector2, w: float, col: Color, z: float = 0.0) -> void:
+		var d := (b - a).normalized() * w * 0.5
+		var s := Vector2(-d.y, d.x)
+		quad(a - s - d * 0.5, b - s + d * 0.5, b + s + d * 0.5, a + s - d * 0.5, col, z)
+
+	func path(p: PackedVector2Array, w: float, col: Color, z: float = 0.0, dashed: bool = false) -> void:
+		for i in range(1, p.size()):
+			if not dashed:
+				seg(p[i - 1], p[i], w, col, z)
+				continue
+			var l := p[i - 1].distance_to(p[i])
+			var n := clampi(ceili(l / (w * 7.0)), 1, 400)
+			for k in n:
+				seg(p[i - 1].lerp(p[i], (k + 0.2) / n), p[i - 1].lerp(p[i], (k + 0.8) / n), w, col, z)
+
+	func dot(p: Vector2, r: float, col: Color, z: float = 0.0, sides: int = 10) -> void:
+		for i in sides:
+			for q: Vector2 in [p, p + Vector2.from_angle(TAU * i / sides) * r, p + Vector2.from_angle(TAU * (i + 1) / sides) * r]:
+				v.append(Vector3(q.x, q.y, z))
+				c.append(col)
+
+	func ring(p: Vector2, r: float, w: float, col: Color, z: float = 0.0) -> void:
+		var q := PackedVector2Array()
+		for i in 21:
+			q.append(p + Vector2.from_angle(TAU * i / 20) * r)
+		path(q, w, col, z)
+
+	func commit(m: ArrayMesh) -> void:
+		m.clear_surfaces()
+		if v.is_empty():
+			return
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_COLOR] = c
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+
+## Collects lines in 3D. Each line faces the eye, and its width is an angle.
+class Ribbons3 extends Ribbons:
+	var eye := Vector3.ZERO
+
+	func seg3(a: Vector3, b: Vector3, w: float, col: Color) -> void:
+		var s := (b - a).cross(eye - (a + b) * 0.5).normalized()
+		var sa := s * (eye.distance_to(a) * w * 0.5)
+		var sb := s * (eye.distance_to(b) * w * 0.5)
+		for p: Vector3 in [a - sa, b - sb, b + sb, a - sa, b + sb, a + sa]:
+			v.append(p)
+			c.append(col)
+
+	func path3(p: PackedVector3Array, w: float, col: Color) -> void:
+		for i in range(1, p.size()):
+			seg3(p[i - 1], p[i], w, col)
+
+	func quad3(a: Vector3, b: Vector3, d: Vector3, e: Vector3, col: Color) -> void:
+		for p: Vector3 in [a, b, d, a, d, e]:
+			v.append(p)
+			c.append(col)
+
+	func dot3(p: Vector3, w: float, col: Color) -> void:
+		var z := (eye - p).normalized()
+		var x := (Vector3.UP if absf(z.y) < 0.98 else Vector3.FORWARD).cross(z).normalized()
+		var f := Basis(x, z.cross(x), z)
+		var r := eye.distance_to(p) * w
+		for i in 12:
+			for q: Vector3 in [p, p + (f.x * cos(TAU * i / 12) + f.y * sin(TAU * i / 12)) * r, p + (f.x * cos(TAU * (i + 1) / 12) + f.y * sin(TAU * (i + 1) / 12)) * r]:
+				v.append(q)
+				c.append(col)

@@ -1,0 +1,76 @@
+# VR interface
+
+This folder contains the interface of OccuCAD in the headset: controllers, wheels, panels, sketch tools and part tools.
+The start scene adds `vr_root.tscn` and calls `setup(cad, voice)`. The interface calls the CAD core with the commands in `docs/INTERFACE.md`.
+
+## Controls
+
+The first hand draws. The second hand holds the model. The first hand is the right hand, unless you change it in the help panel.
+
+| Control | Function |
+|---|---|
+| Trigger | Set a point. Select. Push a key on a panel. |
+| A, hold | Snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, grid. |
+| B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
+| B, hold | Open the wheel. Move the hand to an item. Release B. |
+| Thumbstick, push in | Type the size of the shape. Complete a spline. |
+| Thumbstick left or right | Change the type of tool, for example centre circle or 3-point circle. |
+| Grip, hold | Slow, accurate pointer (5 to 1) |
+| Second hand: grip | Move and turn the model. In a locked view, move only in the sketch plane. |
+| Two grips | Change the size of the model |
+| Second hand: thumbstick | Up or down: size. Left or right: turn. |
+| Second hand: thumbstick, push in | Lock or unlock the view |
+| Second hand: X and Y | Undo and redo |
+| Second hand: trigger, hold | Speak a value or a command |
+| Menu button | Help |
+
+## How it operates
+
+- **Locked view.** The sketch plane turns to the user and stays in the room. It does not follow the head, because that can make the user feel sick.
+- **Snap.** The core gives the snap points. This folder adds horizontal, vertical and all tangent points of the circle below the pointer. When the user selects a snap with the thumbstick, a small movement of the hand does not change it. Each used snap makes a constraint.
+- **Wheel.** An item always has the same direction, so the hand learns it. A fast flick is sufficient. Move farther to open a sub-wheel.
+- **Hand panel.** It shows the next step and only the commands that fit the selection.
+- **Guides.** While the user draws a line, the interface shows horizontal, vertical, parallel and perpendicular guides. It also highlights the reference line.
+- **Colors.** Blue sketch lines can move. Green sketch lines cannot move. Red constraints are in conflict.
+- **Model edges.** The tool "Model edges" copies an edge of the solid into the sketch as a guide line.
+- **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
+- **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
+- **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
+- **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
+- **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
+- **Voice.** A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `vr_root.gd` | Input, panels, voice, prompts. It calls the editors in each frame. |
+| `hand.gd` | State of one controller, filter for hand vibration |
+| `view_control.gd` | Position, turn and size of the model. Locked view. |
+| `sketch_editor.gd` | Snap, sketch tools, selection, constraints |
+| `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
+| `part_editor.gd` | Display and selection of solids, commands for features |
+| `actions.gd` | All commands: name, icon, wheels, spoken words |
+| `panel.gd` | Base of all panels. It draws to a texture only after a change. |
+| `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
+| `util.gd` | Geometry and line drawing |
+
+To add a tool: add it to `LIST` and to a wheel in `actions.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_editor.gd`.
+
+## Tests
+
+The tests move simulated hands. A headset is not necessary. `test/mock_cad.gd` is a small replacement for the core. It does not solve constraints.
+
+```
+godot --headless --path app -s res://vr/test/run_tests.gd
+xvfb-run godot --path app -s res://vr/test/run_tests.gd -- --shots /tmp/shots
+```
+
+`run_core_test.gd` does the same with the real core. It makes a plate with a hole and a fillet, and it calculates the volumes. The library for Linux must be in `app/bin/`.
+
+The second command also saves pictures. The program gives exit code 1 if a check fails. Also examine the output for `SCRIPT ERROR`.
+
+## Limits
+
+- No person has tested the interface in a headset. The distances, text sizes and filter values are estimates.
+- All icons and code in this folder are original work.

@@ -1,0 +1,728 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# The VR interface. The start scene adds this scene and calls setup(cad, voice).
+# This file reads the controllers, sends the input to the correct part and shows the panels.
+extends Node3D
+
+const U := preload("util.gd")
+const Actions := preload("actions.gd")
+const Hand := preload("hand.gd")
+const ViewControl := preload("view_control.gd")
+const SketchView := preload("sketch_view.gd")
+const SketchEditor := preload("sketch_editor.gd")
+const PartEditor := preload("part_editor.gd")
+const Wheel := preload("wheel.gd")
+const Keypad := preload("keypad.gd")
+const Table := preload("table.gd")
+const HandPanel := preload("hand_panel.gd")
+const HelpPanel := preload("help_panel.gd")
+
+const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
+const SETTINGS := "user://vr_interface.cfg"
+
+## Folder for the parts. The start scene can change it.
+var files_dir := "user://parts"
+## The tests set this to true and write the hands and the head directly.
+var simulated := false
+
+var cad: Node
+var voice: Node
+var state := {}
+var model: Node3D
+var view := ViewControl.new()
+var left := Hand.new()
+var right := Hand.new()
+var main: Hand = right     # The hand that draws.
+var off: Hand = left       # The hand that holds the model.
+var sketch := SketchEditor.new()
+var part := PartEditor.new()
+var wheel := Wheel.new()
+var keypad := Keypad.new()
+var table := Table.new()
+var help := HelpPanel.new()
+var hand_panel := HandPanel.new()
+var active := 0            # Sketch that is open, or 0.
+var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.5, 0))
+
+var _nodes := {}
+var _cam: XRCamera3D
+var _ray: MeshInstance3D
+var _dot: MeshInstance3D
+var _prompt: Label3D
+var _info: Label3D
+var _toast := ""
+var _toast_bad := false
+var _toast_t := 0.0
+var _b_time := -1.0
+var _b_pos := Vector3.ZERO
+var _capture := false      # A panel took this trigger pull.
+var _table_kind := ""
+var _file := ""
+var _listening := false
+var _placed := false
+var _kill := 0             # Feature of the last Delete button.
+var _depth := 0            # Number of open groups.
+
+func setup(cad_node: Node, voice_node: Node = null) -> void:
+	cad = cad_node
+	voice = voice_node
+	_build()
+	cad.connect("state_changed", _on_state)
+	cad.connect("model_changed", _on_model)
+	if voice != null:
+		voice.connect("result", _on_voice)
+		voice.connect("partial", func(t: String) -> void: toast("\"%s\"" % t))
+		voice.connect("failed", func(t: String) -> void: toast(t, true))
+		if voice.has_method("set_commands"):
+			voice.set_commands(Actions.phrases(false))
+	_on_state(cad.get_state())
+	part.load_bodies(state.get("bodies", []))
+	var c := ConfigFile.new()
+	var first := c.load(SETTINGS) != OK
+	if not simulated:
+		if c.get_value("hand", "left", false):
+			_swap()
+		if first:
+			_open_help.call_deferred()
+
+func _build() -> void:
+	model = Node3D.new()
+	model.name = "ModelRoot"
+	add_child(model)
+	view.root = model
+	view.apply()
+	sketch.ui = self
+	part.ui = self
+	part.setup()
+	_cam = $XROrigin3D/XRCamera3D
+	for s: String in ["left", "right"]:
+		_nodes[s] = [get_node("XROrigin3D/%sAim" % s.capitalize()), get_node("XROrigin3D/%sGrip" % s.capitalize())]
+		_nodes[s][1].add_child(_controller_mesh())
+	add_child(wheel)
+	wheel.build()
+	wheel.enabled = can
+	wheel.chosen.connect(action)
+	for p: Node3D in [keypad, table, help, hand_panel]:
+		add_child(p)
+	keypad.setup(Vector2(640, 600))
+	keypad.set_priority(70)
+	keypad.check = _check
+	table.pressed.connect(_on_table)
+	hand_panel.pressed.connect(action)
+	hand_panel.set_priority(40)
+	help.pressed.connect(_on_help)
+	_ray = _line_node(Color(1, 1, 1, 0.55))
+	_dot = MeshInstance3D.new()
+	var b := SphereMesh.new()
+	b.radius = 0.004
+	b.height = 0.008
+	b.radial_segments = 12
+	b.rings = 6
+	_dot.mesh = b
+	_dot.material_override = U.flat_material(true, 90)
+	add_child(_dot)
+	_prompt = _label(48, 0.00055)
+	_info = _label(44, 0.0004)
+	_info.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+
+func _label(fs: int, px: float) -> Label3D:
+	var l := Label3D.new()
+	l.font_size = fs
+	l.pixel_size = px
+	l.outline_size = 16
+	l.no_depth_test = true
+	l.render_priority = 30
+	l.outline_render_priority = 29
+	l.modulate = U.C_TEXT
+	add_child(l)
+	return l
+
+func _line_node(c: Color) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	var m := BoxMesh.new()
+	m.size = Vector3(0.0016, 0.0016, 1.0)
+	n.mesh = m
+	n.material_override = U.flat_material(true, 80)
+	(n.material_override as StandardMaterial3D).albedo_color = c
+	add_child(n)
+	return n
+
+func _controller_mesh() -> Node3D:
+	var n := MeshInstance3D.new()
+	var m := CapsuleMesh.new()
+	m.radius = 0.016
+	m.height = 0.11
+	m.radial_segments = 16
+	m.rings = 4
+	n.mesh = m
+	n.rotation_degrees = Vector3(90, 0, 0)
+	var k := StandardMaterial3D.new()
+	k.albedo_color = Color("2a323d")
+	n.material_override = k
+	return n
+
+# --- Interface for the editors ---
+
+func eye() -> Vector3:
+	return head.origin
+
+func exec(cmd: Dictionary, quiet: bool = false) -> Dictionary:
+	var c: String = cmd["cmd"]
+	# A group can contain a group. The core must see only the outer group.
+	if c == "group.begin":
+		_depth += 1
+		if _depth > 1:
+			return {"ok": true}
+	elif c == "group.end":
+		_depth = maxi(0, _depth - 1)
+		if _depth > 0:
+			sync()
+			return {"ok": true}
+	var r: Dictionary = cad.exec(cmd)
+	if not cmd.has("live") and c != "eval" and c != "group.begin" and (_depth == 0 or c == "group.end"):
+		sync()
+	if not r.get("ok", false) and not quiet:
+		toast(str(r.get("error", "The command did not work.")), true)
+		tick(0.9, 0.12)
+	return r
+
+## Gets the document now. The core sends its signal later, one time for each frame.
+func sync() -> void:
+	_on_state(cad.get_state())
+
+func toast(t: String, bad: bool = false) -> void:
+	_toast = t
+	_toast_bad = bad
+	_toast_t = 4.0 if bad else 2.0
+
+func tick(power: float, time: float = 0.02) -> void:
+	if not simulated:
+		(_nodes["right" if main == right else "left"][0] as XRController3D).trigger_haptic_pulse("haptic", 0.0, power, time, 0.0)
+
+func ask(title: String, value: String, done: Callable, unit: String = "mm", cancel: Callable = Callable(), name_: bool = false) -> void:
+	keypad.variables = state.get("variables", [])
+	keypad.open(title, value, done, cancel, unit, name_)
+	_place_panel(keypad, 0.5, 0.05, -0.14)
+
+## Shows a text near the pointer. at is a point in the world, or null.
+func show_info(at: Variant, info: String, snap: String) -> void:
+	_info.visible = at != null and (info != "" or snap != "")
+	if not _info.visible:
+		return
+	_info.text = info if snap == "" else (snap if info == "" else snap + "\n" + info)
+	_info.modulate = U.C_SNAP.lightened(0.4) if snap != "" else U.C_TEXT
+	var d := eye().distance_to(at)
+	var b := U.facing(at, eye())
+	# The text is above the point and on the side away from the hand, so the point and the ray stay visible.
+	var side := -1.0 if main == right else 1.0
+	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if main == right else HORIZONTAL_ALIGNMENT_LEFT
+	_info.global_transform = Transform3D(b.scaled(Vector3.ONE * d / 0.6), (at as Vector3) + (b.y * 0.022 + b.x * 0.016 * side) * d / 0.6)
+
+func can(id: String) -> bool:
+	return sketch.can(id) if active != 0 else part.can(id)
+
+func action(id: String) -> void:
+	tick(0.5)
+	# A new command stops the number pad, because its value is for the last command.
+	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view"]:
+		keypad.cancel()
+	match id:
+		"undo", "redo":
+			if exec({"cmd": id}).get("ok", false):
+				toast("%s: complete." % Actions.label(id))
+		"lock_view":
+			_toggle_lock()
+		"auto_snap":
+			sketch.auto_snap = not sketch.auto_snap
+			toast("Automatic snap is on." if sketch.auto_snap else "Automatic snap is off. Hold A to snap.")
+		"variables":
+			_show_table("variables")
+		"history":
+			_show_table("history")
+		"files":
+			_show_table("files")
+		"help":
+			_open_help()
+		"fit_view":
+			fit()
+		"finish_sketch":
+			if active != 0:
+				var id_ := active
+				if exec({"cmd": "sketch.close"}).get("ok", false):
+					part.select_sketch(id_)
+		_:
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "delete", "construction", "offset"]):
+				sketch.action(id)
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch"]):
+				part.action(id)
+			else:
+				toast("This command is for a sketch. Open a sketch first." if active == 0 else "Complete the sketch first.", true)
+
+func fit() -> void:
+	if active != 0:
+		var r: Rect2 = sketch.view.bounds()
+		view.face_plane(r.get_center(), maxf(r.size.x, r.size.y) * 1.25, head)
+	else:
+		var b := part.bounds()
+		view.fit(b.get_center(), b.get_longest_axis_size(), head)
+
+func _toggle_lock() -> void:
+	view.locked = not view.locked
+	if view.locked and active != 0:
+		var c: Vector2 = sketch.view.bounds().get_center()
+		view.face_plane(c, 0.0, head)
+	toast("The view is locked." if view.locked else "The view is free.")
+
+# --- Core signals ---
+
+func _on_state(st: Dictionary) -> void:
+	if st == state:
+		return
+	state = st
+	var was := active
+	active = int(st.get("active_sketch", 0))
+	part.load_state(st)
+	if active != 0 and part.sketches.has(active):
+		sketch.view = part.sketches[active]
+		view.plane = sketch.view.transform
+		view.in_sketch = true
+		if was != active:
+			part.cancel()
+			sketch.begin(active)
+			view.locked = true
+			var r: Rect2 = sketch.view.bounds()
+			view.face_plane(r.get_center(), maxf(maxf(r.size.x, r.size.y) * 1.25, 120.0), head)
+		sketch.changed()
+	else:
+		active = 0
+		view.in_sketch = false
+		if was != 0:
+			view.locked = false
+			_info.visible = false
+			for id: int in part.sketches:
+				part.sketches[id].set_meta("w", 0.0)
+	if table.visible:
+		_show_table(_table_kind, false)
+	if voice != null and voice.has_method("set_variables"):
+		var names := PackedStringArray()
+		for v: Dictionary in st.get("variables", []):
+			names.append(v["name"])
+		voice.set_variables(names)
+		if (was != 0) != (active != 0):
+			voice.set_commands(Actions.phrases(active != 0))
+
+func _on_model(r: Dictionary) -> void:
+	part.load_bodies(r.get("bodies", []), r.get("changed"))
+	var e: Dictionary = r.get("errors", {})
+	for k: Variant in e:
+		toast(str(e[k]), true)
+		tick(0.9, 0.12)
+		break
+
+func _check(t: String, is_name: bool) -> Dictionary:
+	if is_name:
+		var ok := t.is_valid_ascii_identifier()
+		return {"ok": ok, "error": "Start with a letter. Use letters, numbers and _ only."}
+	return cad.exec({"cmd": "eval", "expr": t})
+
+# --- Panels ---
+
+func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
+	var fwd := -head.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
+	var side := fwd.cross(Vector3.UP).normalized() * (1.0 if main == right else -1.0)
+	var at := head.origin + fwd * dist + side * right_ + Vector3.UP * up
+	p.global_transform = Transform3D(U.facing(at, head.origin), at)
+
+func _open_help() -> void:
+	help.left_handed = main == left
+	help.go("controls")
+	_place_panel(help, 0.6, 0.0, -0.08)
+	_save_settings()
+
+func _on_help(id: String) -> void:
+	match id:
+		"close":
+			help.visible = false
+		"about", "controls", "licenses", "previous", "next":
+			help.go(id)
+		"swap":
+			_swap()
+			help.show_page()
+		_:
+			if id.begins_with("file:"):
+				help.go(id.substr(5))
+
+func _swap() -> void:
+	main = left if main == right else right
+	off = left if main == right else right
+	help.left_handed = main == left
+	_save_settings()
+
+func _save_settings() -> void:
+	if simulated:
+		return
+	var c := ConfigFile.new()
+	c.set_value("hand", "left", main == left)
+	c.save(SETTINGS)
+
+func _show_table(kind: String, place: bool = true) -> void:
+	_table_kind = kind
+	var rows: Array = []
+	var foot: Array = []
+	var title := ""
+	match kind:
+		"variables":
+			title = "Variables"
+			for v: Dictionary in state.get("variables", []):
+				var n: String = v["name"]
+				var e := str(v["expr"])
+				var val := U.num(float(v["value"]))
+				rows.append([{"id": "name:" + n, "text": n, "w": 0.4}, {"id": "value:" + n, "text": e if e == val else "%s = %s" % [e, val], "w": 0.42},
+					{"id": "drop:" + n, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
+			foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
+		"history":
+			title = "History"
+			for f: Dictionary in state.get("features", []):
+				var i := str(int(f["id"]))
+				var size := _feature_size(f)
+				var err := str(f.get("error", "")) != ""
+				var hide: bool = f.get("suppressed", false)
+				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "col": U.C_BAD if err else (U.C_DIM if hide else U.C_TEXT)},
+					{"id": ("size:" if size != "" else "edit:") + i, "text": str(f[size]) if size != "" else ("Edit" if f.get("type") == "sketch" else ""), "w": 0.2,
+						"off": size == "" and f.get("type") != "sketch"},
+					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
+					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
+					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
+		"files":
+			title = "Files" if _file == "" else "Files: " + _file
+			DirAccess.make_dir_recursive_absolute(files_dir)
+			for f in DirAccess.get_files_at(files_dir):
+				if f.ends_with(".vrcad"):
+					rows.append([{"id": "open:" + f.get_basename(), "text": f.get_basename(), "w": 1.0}])
+			foot = [{"id": "save", "text": "Save", "w": 0.2, "bg": Color("20734a"), "align": 1}, {"id": "stl", "text": "Make STL", "w": 0.27, "align": 1},
+				{"id": "step", "text": "Make STEP", "w": 0.28, "align": 1}, {"id": "clear", "text": "New part", "w": 0.25, "align": 1}]
+	table.show_rows(title, rows, foot)
+	if place:
+		table.top = 0
+		_place_panel(table, 0.58, 0.0, -0.1)
+
+func _move_feature(id: int, up: bool) -> void:
+	var ids: Array = state.get("features", []).map(func(f: Dictionary) -> int: return int(f["id"]))
+	var i := ids.find(id)
+	if i < 0 or (up and i == 0) or (not up and i == ids.size() - 1):
+		return
+	var before: int = ids[i - 1] if up else (ids[i + 2] if i + 2 < ids.size() else 0)
+	exec({"cmd": "feature.move", "feature": id, "before": before})
+
+func _path(f: String) -> String:
+	return ProjectSettings.globalize_path(files_dir.path_join(f))
+
+static func _feature_size(f: Dictionary) -> String:
+	for k: String in ["length", "diameter", "angle", "radius", "thickness", "count", "x", "step"]:
+		if f.has(k) and str(f[k]) != "":
+			return k
+	return ""
+
+func _feature(id: int) -> Dictionary:
+	for f: Dictionary in state.get("features", []):
+		if int(f["id"]) == id:
+			return f
+	return {}
+
+func _on_table(id: String) -> void:
+	var cut := id.find(":")
+	var k := id if cut < 0 else id.left(cut)
+	var a := "" if cut < 0 else id.substr(cut + 1)
+	match k:
+		"close":
+			table.visible = false
+		"new":
+			ask("Name of the variable", "", func(n: String) -> void:
+				ask("Value of %s" % n, "10", func(e: String) -> void: exec({"cmd": "var.set", "name": n, "expr": e})), "", Callable(), true)
+		"name":
+			ask("New name", a, func(n: String) -> void: exec({"cmd": "var.rename", "name": a, "new_name": n}), "", Callable(), true)
+		"value":
+			for v: Dictionary in state.get("variables", []):
+				if v["name"] == a:
+					ask("Value of %s" % a, str(v["expr"]), func(e: String) -> void: exec({"cmd": "var.set", "name": a, "expr": e}))
+		"drop":
+			exec({"cmd": "var.delete", "name": a})
+		"fname":
+			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
+		"size":
+			var f := _feature(int(a))
+			var s := _feature_size(f)
+			ask(PartEditor.ASK.get(s, ["Length"])[0], str(f[s]), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": int(a), s: e}), "\u00b0" if s == "angle" else "" if s == "count" else "mm")
+		"edit":
+			table.visible = false
+			exec({"cmd": "sketch.open", "sketch": int(a)})
+		"hide":
+			exec({"cmd": "feature.suppress", "feature": int(a), "on": not _feature(int(a)).get("suppressed", false)})
+		"kill":
+			# If other features use this feature, the user must push the button two times.
+			var again := _kill == int(a) and _toast_t > 0.0
+			_kill = int(a)
+			var r := exec({"cmd": "feature.delete", "feature": int(a), "with_dependents": again}, true)
+			if r.get("ok", false):
+				_kill = 0
+				toast("Delete: complete. Push X to undo.")
+			else:
+				toast(str(r.get("error", "")).trim_suffix(".") + ". Push Delete again to delete all of them.", true)
+		"up", "down":
+			_move_feature(int(a), k == "up")
+		"save":
+			ask("Name of the part", _file if _file != "" else "part_1", func(n: String) -> void:
+				if exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
+					_file = n
+					toast("The part is saved.")
+					_show_table("files", false), "", Callable(), true)
+		"open":
+			if exec({"cmd": "load", "path": _path(a + ".vrcad")}).get("ok", false):
+				_file = a
+				table.visible = false
+				fit()
+		"stl", "step":
+			var p := _path((_file if _file != "" else "part_1") + "." + k)
+			if exec({"cmd": "export_" + k, "path": p}).get("ok", false):
+				toast("The file is ready: " + p.get_file())
+		"clear":
+			if exec({"cmd": "new"}).get("ok", false):
+				_file = ""
+				table.visible = false
+				toast("New part. Use Undo to go back.")
+
+# --- Voice ---
+
+func _voice(dt: float) -> void:
+	if voice == null:
+		return
+	if off.trigger_down and voice.is_available():
+		_listening = true
+		voice.start_listening("command" if not keypad.visible else "name" if keypad.name_mode else "number")
+		toast("Speak now.")
+	elif _listening and not off.trigger_held:
+		_listening = false
+		voice.stop_listening()
+	if _listening:
+		_toast_t = maxf(_toast_t, dt * 2.0)
+
+func _on_voice(mode: String, text: String, value: Variant) -> void:
+	if mode != "command":
+		if keypad.visible:
+			keypad.enter(text, true)
+		return
+	var v: Dictionary = value if value is Dictionary else {"id": Actions.phrases(active != 0).get(text.to_lower(), "")}
+	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")))
+
+## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
+func voice_command(text: String, id: String, name_: String, expr: String) -> void:
+	match id:
+		"":
+			toast("No command agrees with \"%s\"." % text, true)
+			return
+		"var.set":
+			if exec({"cmd": "var.set", "name": name_, "expr": expr}).get("ok", false):
+				toast("%s = %s" % [name_, expr])
+			return
+		"ok":
+			if active != 0:
+				sketch.next()
+			else:
+				part.next()
+		"cancel":
+			_back(main.grip.origin)
+		"unlock_view", "lock_view":
+			if view.locked != (id == "lock_view"):
+				_toggle_lock()
+		_:
+			if not Actions.LIST.has(id):
+				toast("No command agrees with \"%s\"." % text, true)
+				return
+			_toast_t = 0.0
+			if active == 0:
+				part.spoken = expr
+			action(id)
+			if active != 0 and sketch.tool == id:
+				sketch.spoken = expr
+	if _toast_t <= 0.0:
+		toast("\"%s\"" % text)
+
+# --- Each frame ---
+
+func _process(dt: float) -> void:
+	if cad == null:
+		return
+	if not simulated:
+		_read_controllers(dt)
+	if not _placed and (simulated or head.origin.y > 0.3):
+		_placed = true
+		view.pos = head.origin + Vector3(0, -0.4, 0) + (-head.basis.z * Vector3(1, 0, 1)).normalized() * 0.65
+		view.apply()
+		if help.visible:
+			_place_panel(help, 0.6, 0.0, -0.08)
+	frame(dt)
+
+func _read_controllers(dt: float) -> void:
+	head = _cam.global_transform
+	for s: String in ["left", "right"]:
+		var h: Hand = left if s == "left" else right
+		var a: XRController3D = _nodes[s][0]
+		h.valid = a.get_is_active()
+		h.set_aim(a.global_transform, dt)
+		h.grip = (_nodes[s][1] as Node3D).global_transform
+		h.trigger = a.get_float("trigger")
+		h.squeeze = a.get_float("grip")
+		h.stick = a.get_vector2("primary")
+		h.low = a.is_button_pressed("ax_button")
+		h.high = a.is_button_pressed("by_button")
+		h.click = a.is_button_pressed("primary_click")
+		h.menu = a.is_button_pressed("menu_button")
+
+## One step of the interface. The tests call this function directly.
+func frame(dt: float) -> void:
+	left.update(dt)
+	right.update(dt)
+	_toast_t -= dt
+	var two := view.update(main, off, dt)
+	_pose_hand_panel()
+	if off.low_down:
+		action("undo")
+	if off.high_down:
+		action("redo")
+	if off.click_down:
+		action("lock_view")
+	if left.menu_down or right.menu_down:
+		if help.visible:
+			help.visible = false
+		else:
+			_open_help()
+	_voice(dt)
+	_wheel(dt)
+	var o := main.aim.origin
+	var d := -main.aim.basis.z.normalized()
+	var over: Node3D = null
+	var hit_at := o + d * 1.5
+	for p: Node3D in [keypad, help, table, hand_panel]:
+		var q: Variant = null if over != null or wheel.visible else p.hit(o, d)
+		if q != null:
+			over = p
+			hit_at = U.ray_plane(o, d, p.global_position, p.global_basis.z)
+		if p.point(q):
+			tick(0.12)
+	if main.trigger_down and over != null:
+		_capture = true
+		if over.press():
+			tick(0.5)
+	if over == help and main.step.y != 0:
+		help.go("previous" if main.step.y > 0 else "next")
+	if over == table and main.step.y != 0:
+		table.scroll(-main.step.y)
+	# The number pad stops the drawing tools until the user accepts or cancels it.
+	var free: bool = over == null and not _capture and not wheel.visible and not keypad.visible and not two and (main.valid or simulated)
+	if active != 0:
+		sketch.update(main, free, dt)
+	else:
+		part.update(main, free)
+	part.show_mode(active)
+	if not main.trigger_held:
+		_capture = false
+	_draw_pointer(o, d, over, hit_at)
+	_show_prompt(dt)
+
+func _wheel(dt: float) -> void:
+	var p := main.grip.origin
+	if wheel.visible:
+		if wheel.move(p, main.stick, dt):
+			tick(0.35)
+		if (not wheel.sticky and main.high_up) or (wheel.sticky and (main.trigger_down or main.high_up)):
+			if main.trigger_down:
+				_capture = true
+			wheel.release(p)
+			if not wheel.visible:
+				_b_time = -1.0
+		return
+	if main.high_down:
+		_b_time = 0.0
+		_b_pos = p
+	elif _b_time >= 0.0:
+		_b_time += dt
+		if main.high and (_b_time > WHEEL_TIME or p.distance_to(_b_pos) > Wheel.DEAD):
+			_b_time = -1.0
+			_open_wheel(_b_pos, false)
+			wheel.move(p, main.stick, dt)
+		elif main.high_up:
+			_b_time = -1.0
+			_back(p)
+
+func _open_wheel(at: Vector3, sticky: bool) -> void:
+	if keypad.visible:
+		return
+	tick(0.4)
+	if active != 0:
+		wheel.open(Actions.WHEEL_SKETCH, "Sketch", at, eye(), sticky)
+	else:
+		wheel.open(Actions.WHEEL_PART, "Part", at, eye(), sticky)
+
+func _back(p: Vector3) -> void:
+	tick(0.3)
+	if keypad.visible:
+		keypad.cancel()
+	elif help.visible:
+		help.visible = false
+	elif table.visible:
+		table.visible = false
+	elif not (sketch.back() if active != 0 else part.back()):
+		_open_wheel(p, true)
+
+func _pose_hand_panel() -> void:
+	hand_panel.visible = off.valid or simulated
+	var g := off.grip.origin
+	var at := g + Vector3.UP * 0.13 + (eye() - g).normalized() * 0.02
+	hand_panel.global_transform = Transform3D(U.facing(at, eye()).scaled(Vector3.ONE * 0.95), at)
+
+func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> void:
+	var show_ := (main.valid or simulated) and not wheel.visible
+	_ray.visible = show_
+	_dot.visible = show_ and over != null
+	if not show_:
+		return
+	var e := hit_at if over != null else o + d * 0.25
+	if over == null and active != 0 and sketch.view != null:
+		var h: Variant = U.ray_plane(o, d, sketch.view.global_position, sketch.view.global_basis.z)
+		if h != null and (h as Vector3).distance_to(o) < 3.0:
+			e = h
+	elif over == null and active == 0:
+		e = o + d * clampf(part.reach, 0.05, 2.0)
+	var l := maxf(0.02, o.distance_to(e))
+	_ray.global_transform = Transform3D(main.aim.basis.orthonormalized() * Basis.from_scale(Vector3(1, 1, l)), o + d * l * 0.5)
+	_dot.global_position = e
+
+func _show_prompt(dt: float) -> void:
+	var t := _toast if _toast_t > 0.0 else (sketch.prompt() if active != 0 else part.prompt())
+	var bad := _toast_t > 0.0 and _toast_bad
+	if _prompt.text != t:
+		_prompt.text = t
+	_prompt.modulate = U.C_BAD if bad else U.C_TEXT
+	# This text follows the head slowly and stays above the work area. The hand panel always shows the next step.
+	# Thus this text shows only messages, or the next step if the second controller is off.
+	var fwd := -head.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
+	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
+	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
+	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
+	_prompt.visible = not keypad.visible and (_toast_t > 0.0 or not hand_panel.visible)
+	var hint := "Hold B for the tools"
+	if active != 0:
+		var n := int(sketch.view.data.get("dof", -1))
+		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
+		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
+	var s := sketch.suggestions() if active != 0 else part.suggestions()
+	if active == 0 and part.want().ends_with("?"):
+		hint = "Push A to continue"
+	var fact: String = part.facts() if active == 0 else ""
+	if fact != "":
+		t = fact if _toast_t <= 0.0 else t
+	hand_panel.show_state(t, bad, s, {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap,
+		"no_undo": not state.get("can_undo", false), "no_redo": not state.get("can_redo", false)})
