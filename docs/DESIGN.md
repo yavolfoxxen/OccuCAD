@@ -108,6 +108,12 @@ A sketch can also get a different plane (`sketch.set_plane`). Then the solid tha
 - **Fillet, chamfer, shell, projected edges, a pad up to a face, and the axis or the plane of a pattern** use the search.
 - A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
 
+## Quick access to the tools
+
+The wheel has more than 100 tools. Many tools need three steps. We did not move them, because the hand learns a direction, and a different place makes this practice useless. The row "My tools" on the hand panel gives a shorter way. A tool keeps its place in the row until a new tool replaces it. A row that sorts the tools again after each use moves the buttons, and the user must then read them each time.
+
+The wheel does not hide the tools that cannot start. It shows them dim and tells the reason. A tool that is not there teaches nothing.
+
 ## Automatic constraints
 
 Each snap hit gives a possible constraint. The core adds it, runs the solver, and removes it if it is not necessary or if it causes a conflict.
