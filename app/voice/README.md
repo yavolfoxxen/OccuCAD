@@ -1,0 +1,104 @@
+# Voice entry
+
+This module changes speech to numbers, variable names and commands. All the work occurs on the headset. It uses no internet connection.
+
+## How it operates
+
+1. `voice_input.gd` reads the microphone.
+2. The C++ library removes the silence and calculates sound features (`src/fbank.cpp`).
+3. A speech model (28 MB) calculates the probability of each word part. ONNX Runtime runs the model.
+4. A grammar permits only phrases that the app can use (`src/grammar.cpp`). Thus "for" cannot replace "four".
+5. The library compares the permitted phrase with the free phrase. If the difference is large, the module refuses the phrase.
+6. `src/phrases.cpp` changes the words to text for the CAD core.
+
+The library uses one worker thread with a low priority, so that the headset keeps its frame rate.
+
+## Interface
+
+| Member | Function |
+|---|---|
+| `is_available() -> bool` | True when the model is ready. The signal `ready_to_listen` also tells you. |
+| `start_listening(mode: String)` | Starts the microphone. Modes: `number`, `name`, `command`. |
+| `stop_listening()` | Stops the microphone and calculates the result. |
+| `cancel()` | Stops the microphone. There is no result. |
+| `is_listening() -> bool` | True while the microphone is on. |
+| `set_variables(names: PackedStringArray)` | Gives the variable names that the user can say. The module does this automatically if `/root/Main/Cad` exists. |
+| `set_commands(phrases: Dictionary)` | Replaces the command list. Key: spoken phrase in lower case, without digits. Value: command id. |
+| `auto_stop: bool` | If true, a pause of 1.2 seconds stops the microphone. Set it to false if the user holds a button to speak. |
+| signal `partial(text)` | The words up to now. |
+| signal `result(mode, text, value)` | See the table below. |
+| signal `failed(reason)` | A text for the user. |
+| signal `level(value)` | The volume, 0 to 1. |
+| signal `listening_changed(listening)` | The microphone started or stopped. |
+
+| Mode | `text` | `value` |
+|---|---|---|
+| `number` | An `expr` text, for example `12.5 mm` or `width / 2` | The number from the core, or null |
+| `name` | A correct variable name, for example `wall_thickness` | null |
+| `command` | The words | `{"id", "name", "expr"}` |
+
+Show the result to the user before you use it. Short words can sound almost the same.
+
+## What the user can say
+
+| Say | Result |
+|---|---|
+| "twelve point five", "two fifty", "one two five" | `12.5`, `250`, `125` |
+| "five and a half", "one and three eighths inches" | `5.5`, `1.375 in` |
+| "three quarters of an inch", "six foot two" | `0.75 in`, `74 in` |
+| "minus thirty degrees", "five thou" | `-30 deg`, `0.005 in` |
+| "width divided by two", "half of the width" | `width / 2`, `0.5 * width` |
+| "square root of two", "width squared" | `sqrt(2)`, `width^2` |
+| "line", "draw a circle", "revolve" | command ids `line`, `circle`, `revolve` |
+| "extrude ten millimeters" | id `pad`, expr `10 mm` |
+| "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
+
+`model/commands.txt` has the initial command list.
+A new name in a command must use the words in `nameWords()` in `src/phrases.cpp`. The `name` mode also accepts other words.
+
+## Build
+
+1. Run `./get_model.sh`. It downloads the model and examines the SHA-256 values.
+2. Run `./build.sh host` for tests on a PC.
+3. Set `ANDROID_NDK` to the NDK folder. Run `./build.sh arm64` for the headset.
+
+The export must include `*.onnx` and `voice/model/*.txt`. The app must have the permission `RECORD_AUDIO`, and `audio/driver/enable_input` must be true.
+
+## Tests
+
+- `test_phrases` examines the text rules without sound.
+- `test_audio <model> <mode> <variables> <wav>...` shows the result for WAV files (mono, 16 bit).
+- `test/voice_test.gd` sends WAV files through the full Godot module.
+
+Results on 2026-12-31. The sound came from text to speech, with added noise. There was no test with a person or on a Quest 2.
+
+| Voices | Noise | Correct | Refused | Incorrect |
+|---|---|---|---|---|
+| Kokoro (clear voices), 132 phrases | low | 128 | 3 | 1 |
+| Kokoro (clear voices), 132 phrases | high | 122 | 6 | 4 |
+| VCTK and LibriTTS (unclear voices), 176 phrases | low | 122 | 41 | 13 |
+| VCTK and LibriTTS (unclear voices), 176 phrases | high | 117 | 36 | 23 |
+
+We adjusted the limits in `src/understand.cpp` with the same phrases. Thus the results for a person can be worse.
+"Arc", "sweep" and "cancel" are the most difficult words.
+
+One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. Measure the time on the Quest 2. `take_result()` gives it as `ms`.
+
+## Model selection
+
+| Model | Decision |
+|---|---|
+| zipformer-small-en-2023-06-26 (28 MB, Apache-2.0) | Selected |
+| zipformer-en-2023-06-26, libriheavy medium and small (70 MB) | Not better in our tests |
+| streaming-zipformer-en-20M | Lost the first words of short phrases |
+| moonshine-tiny, nemo-streaming 80 ms | Less accurate for short numbers, and larger |
+| gigaspeech | More accurate, but its data terms do not permit commercial use |
+| kroko | Its license is not free |
+
+Meta speech recognition needs an internet connection on the Quest 2, so we do not use it.
+
+## Licenses
+
+- Our code: LGPL-2.1-or-later. We did not copy code from other speech projects.
+- ONNX Runtime 1.28.2: MIT.
+- Speech model: Apache-2.0, from the k2-fsa project. LibriSpeech data (CC BY 4.0).

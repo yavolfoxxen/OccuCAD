@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "occuvoice_init"
+compatibility_minimum = "4.8"
+
+[libraries]
+
+linux.x86_64 = "res://voice/bin/liboccuvoice.linux.x86_64.so"
+android.arm64 = "res://voice/bin/liboccuvoice.android.arm64.so"
+
+[dependencies]
+
+linux.x86_64 = {"res://voice/bin/linux/libonnxruntime.so.1": ""}
+android.arm64 = {"res://voice/bin/android/libonnxruntime.so": ""}

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Tests the number, name and command text without audio.
+#include "../src/phrases.h"
+#include <cstdio>
+using namespace occuvoice;
+static int failed = 0;
+static void same(const std::string& in, const std::string& got, const std::string& want) {
+    if (got == want) return;
+    ++failed;
+    std::printf("FAIL: %s -> \"%s\", expected \"%s\"\n", in.c_str(), got.c_str(), want.c_str());
+}
+int main() {
+    const std::vector<std::string> v = {"width", "wall", "wall_thickness", "boltCount2", "d"};
+    const char* e[][2] = {
+        {"twelve point five", "12.5"}, {"one hundred and twenty", "120"}, {"one hundred twenty five", "125"},
+        {"two fifty", "250"}, {"one two five", "125"}, {"one oh five", "105"}, {"nineteen hundred", "1900"},
+        {"one thousand two hundred and three", "1203"}, {"a hundred", "100"}, {"five hundred thousand", "500000"},
+        {"point five", "0.5"}, {"nought point zero five", "0.05"}, {"seventeen point zero five", "17.05"},
+        {"two point twenty five", "2.25"}, {"three point one four one six", "3.1416"},
+        {"five and a half", "5.5"}, {"one hundred and a half", "100.5"}, {"one and three eighths inches", "1.375 in"},
+        {"three quarters of an inch", "0.75 in"}, {"half an inch", "0.5 in"}, {"a quarter inch", "0.25 in"},
+        {"twenty one thirty seconds", "0.65625"}, {"six foot two", "74 in"}, {"six feet", "72 in"},
+        {"five thou", "0.005 in"}, {"twenty five millimetres", "25 mm"}, {"minus thirty degrees", "-30 deg"},
+        {"width", "width"}, {"half of the width", "0.5 * width"}, {"ten over half of the width", "10 / (0.5 * width)"},
+        {"twice wall thickness plus one", "(2 * wall_thickness) + 1"}, {"wall plus two", "wall + 2"},
+        {"bolt count two times three", "boltCount2 * 3"}, {"dee over two", "d / 2"}, {"pi times width", "pi * width"},
+        {"square root of two", "sqrt(2)"}, {"width squared", "width^2"}, {"two millimeters squared", "(2 mm)^2"},
+        {"minus width minus minus four", "-width - -4"},
+        {"zero", "0"}, {"point", "?"}, {"", "?"}, {"five five plus", "?"}, {"hello", "?"}, {"point twelve hundred", "?"}};
+    for (const auto& t : e) { std::string x; same(t[0], wordsToExpr(t[0], v, x) ? x : "?", t[1]); }
+    same("wall thickness", wordsToName("wall thickness"), "wall_thickness");
+    same("bolt two", wordsToName("bolt two"), "bolt_2");
+    same("two bolt", wordsToName("two bolt"), "two_bolt");
+    same("pi", wordsToName("pi"), "pi_1");
+    same("maker's mark", wordsToName("maker's mark"), "makers_mark");
+    const Commands k = {{"line", "line"}, {"circle", "circle"}, {"three point circle", "circle3"}, {"extrude", "pad"}, {"undo", "undo"}, {"point", "point"}};
+    const char* c[][2] = {{"line", "line,,"}, {"draw a circle", "circle,,"}, {"circle tool", "circle,,"}, {"three point circle", "circle3,,"},
+        {"extrude ten millimeters", "pad,,10 mm"}, {"extrude wall thickness times two", "pad,,wall_thickness * 2"}, {"undo", "undo,,"},
+        {"set width to forty", "var.set,width,40"}, {"hole depth equals width over two", "var.set,hole_depth,width / 2"},
+        {"new variable gap is one point five", "var.set,gap,1.5"}, {"bolt count two equals four", "var.set,boltCount2,4"},
+        {"make a point", "point,,"}, {"hello", "?"}, {"set width to", "?"}};
+    for (const auto& t : c) { Command x; same(t[0], wordsToCommand(t[0], v, k, x) ? x.id + "," + x.name + "," + x.expr : "?", t[1]); }
+    std::printf(failed ? "%d tests failed\n" : "All phrase tests passed\n", failed);
+    return failed != 0;
+}
