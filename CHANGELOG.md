@@ -16,6 +16,7 @@ The newest version is first. No version has had a test in a headset.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
 - Core: `hole_on_face` makes a sketch with one point on a flat face and cuts a hole there, in one undo step. `face_snap` snaps a point on that face to the centre of the face or to the centre of a round edge.
+- VR: Hole can start on a flat face. The pointer snaps to the centre of the face and to the centres of round edges. The sketch with the point stays, and one undo removes the sketch and the hole.
 
 ## 0.3.0 (2026-12-31)
 
