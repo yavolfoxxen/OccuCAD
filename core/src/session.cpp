@@ -470,6 +470,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     std::map<std::string, double> vars; std::string err; evalVariables(d.vars, vars, err);
     std::map<int, std::shared_ptr<const Sketch>> solved;
     std::map<int, gp_Ax3> planes;
+    std::map<int, std::string> sketchKeys;
+    auto oldSteps = std::move(steps_); steps_.clear();
     bool same = true; size_t n = 0; Step cur;
     auto resolved = [&](const Feature& f) -> json {   // The key has the calculated values. A changed variable thus changes the key.
         json k = f.p; k.erase("now"); k["#"] = {f.type, f.id, f.suppressed, f.solid ? f.solid->id : 0};
@@ -502,10 +504,57 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             { auto& k = keys_[f.id]; if (k.first != solved[f.id]) k = {solved[f.id], sketchKey(*solved[f.id])}; key += k.second; }   // The pointer of a sketch is its version.
             if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
         }
-        if (same && n < steps_.size() && steps_[n].key == key) { cur = steps_[n]; ++r.cached; }
+        std::map<int, std::string> sketchDeps;
+        for (auto* field : {"sketch", "sketch2", "path", "plane_sketch"})
+            if (int id = num(f.p, field)) sketchDeps[id] = sketchKeys[id];
+        if (f.type == "sketch") sketchKeys[f.id] = json::array({key, stepErr, now, planes.count(f.id)}).dump();
+        bool reused = false;
+        if (same && n < oldSteps.size() && oldSteps[n].key == key) { cur = oldSteps[n]; reused = true; }
+        else if (n > 0 && n < oldSteps.size() && oldSteps[n].key == key && !f.suppressed &&
+                 stepErr.empty() && oldSteps[n].error.empty() && oldSteps[n].inputNow == f.p.value("now", json()) &&
+                 oldSteps[n].sketchDeps == sketchDeps) {
+            // Only reuse operations whose complete body inputs and outputs are known.
+            // Automatic body selection and patterns can read other state.
+            const auto& before = oldSteps[n - 1].bodies;
+            auto sameBody = [&](int id) {
+                auto a = before.find(id); auto b = cur.bodies.find(id);
+                return id && a != before.end() && b != cur.bodies.end() && a->second.IsEqual(b->second);
+            };
+            auto selected = [&](const std::map<int, TopoDS_Shape>& bodies) {
+                int id = num(f.p, "body");
+                if (!id && f.p.contains("now")) id = num(f.p["now"], "body");
+                return id ? id : bodies.empty() ? 0 : bodies.rbegin()->first;
+            };
+            const int body = selected(cur.bodies), body2 = num(f.p, "body2");
+            const bool solidType = kSolid.count(f.type);
+            const bool fresh = solidType && text(f.p, "op") == "new" &&
+                (!cur.bodies.empty() || (f.type != "pocket" && f.type != "groove" && f.type != "hole"));
+            bool toBody = true;
+            if (f.p.contains("to_sig")) {
+                auto selectedTo = [&](const std::map<int, TopoDS_Shape>& bodies) {
+                    int id = num(f.p, "to_body"); return id ? id : bodies.empty() ? 0 : bodies.rbegin()->first;
+                };
+                int id = selectedTo(cur.bodies); toBody = id == selectedTo(before) && sameBody(id);
+            }
+            const bool solid = solidType && !fresh && !flag(f.p, "auto_body") && body == selected(before) && sameBody(body);
+            const bool unary = (f.type == "fillet" || f.type == "chamfer" || f.type == "shell" || f.type == "draft" || f.type == "thread") && body == selected(before) && sameBody(body);
+            const bool binary = f.type == "boolean" && body == selected(before) && body != body2 && sameBody(body) && sameBody(body2);
+            if (((fresh || solid) && toBody) || unary || binary) {
+                const int out = fresh ? f.id : body;
+                auto result = oldSteps[n].bodies.find(out);
+                if (result != oldSteps[n].bodies.end()) {
+                    // Copy only this feature's effects, not the old unrelated bodies or tools.
+                    cur.bodies[out] = result->second;
+                    if (binary && !flag(f.p, "keep")) cur.bodies.erase(body2);
+                    if (solidType || f.type == "thread") cur.tools[f.id] = oldSteps[n].tools.at(f.id);
+                    cur.key = key; cur.error = oldSteps[n].error; cur.now = oldSteps[n].now; cur.inputNow = oldSteps[n].inputNow; cur.sketchDeps = sketchDeps;
+                    reused = true;
+                }
+            }
+        }
+        if (reused) ++r.cached;
         else {
-            if (same) steps_.resize(n);   // The later results used the old state. If a new document stops this run, the next run must not accept them.
-            same = false; cur.key = key; cur.error = stepErr; cur.now = now;
+            same = false; cur.key = key; cur.error = stepErr; cur.now = now; cur.inputNow = f.p.value("now", json()); cur.sketchDeps = sketchDeps;
             if (!f.suppressed && stepErr.empty()) {
                 Step before = cur;
                 try { apply(d, f, vars, cur, planes, solved); }
@@ -513,8 +562,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                 catch (const std::exception&) { cur = before; cur.error = "The feature data is not correct"; }
                 catch (...) { cur = before; cur.error = "The feature did not work"; }
             }
-            if (n < steps_.size()) steps_[n] = cur; else steps_.push_back(cur);
         }
+        steps_.push_back(cur);
         if (!cur.error.empty()) {   // If the cause is an earlier feature, tell its name.
             std::string e = cur.error; std::vector<int> uses; for (auto* k : kUses) if (int i = num(f.p, k)) uses.push_back(i); if (f.p.contains("now")) uses.push_back(num(f.p["now"], "body"));
             for (int i : uses) if (auto* q = d.find(i)) { if (q->suppressed) { e = f.name + " needs " + q->name + ", but " + q->name + " is hidden. Show " + q->name + " again, or undo"; break; } if (r.errors.count(i)) { e = f.name + " needs " + q->name + ", but " + q->name + " has an error. Correct " + q->name + " first"; break; } }
@@ -525,7 +574,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         ++n;
     }
     // The steps after the marker stay correct if no step before them changed.
-    if (n < steps_.size() && !(same && visible < d.features.size()) && (!newest || newest->load() == mine)) steps_.resize(n);
+    if (same && visible < d.features.size() && (!newest || newest->load() == mine))
+        steps_.insert(steps_.end(), oldSteps.begin() + std::min(n, oldSteps.size()), oldSteps.end());
     if (!newest || newest->load() == mine) std::erase_if(keys_, [&](auto& k) { return !solved.count(k.first); });   // Deleted sketches.
     r.planes = planes;
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> keep;
