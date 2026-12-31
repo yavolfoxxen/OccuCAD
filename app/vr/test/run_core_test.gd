@@ -1237,6 +1237,15 @@ func typed_and_solid() -> void:
 	ui.part.change_elements(id, "edit_body")
 	push("high")
 	check(ui.part.tool == "select" and int(st()["show_before"]) == 0, "B stops the selection")
+	# The voice command (issue 144).
+	ui.action("edit_body")
+	check(ui.part.tool == "select" and ui._toast_bad, "\"select solid\" without a feature gives a message: " + ui._toast)
+	for n in range(1, 8):
+		if int(cad.exec({"cmd": "face_info", "body": 2, "face": n}).get("feature", 0)) == id:
+			ui.part.sel.assign([{"kind": "face", "body": 2, "n": n, "p": Vector3.ZERO}])
+	ui.action("edit_body")
+	check(ui.part.tool == "edit_body" and int(ui.part.data["feature"]) == id, "\"select solid\" uses the feature of the selected face")
+	push("high")
 
 ## The view keeps the marks that did not change (issue 140).
 func marks() -> void:

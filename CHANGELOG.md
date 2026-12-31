@@ -34,6 +34,7 @@ The newest version is first. No version has had a test in a headset.
 - Thread: select a cylinder or a round hole. The app proposes the standard pitch. It is on the wheel in "Edges".
 - Helix: makes a spring from a closed sketch. It is on the wheel in "Add".
 - Correction: a typed length for a hole or a pocket has priority over "Through all".
+- Correction: the voice command "select solid" without a selected feature gives a message. Before, the tool started and did nothing.
 - If a shape touches more than one solid, the table of the feature has the row "Solid that it changes". Push it and select the solid.
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
 - Core: a sketch plane can have an angle, or go through three points.
