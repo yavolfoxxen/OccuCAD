@@ -95,6 +95,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 |---|---|---|
 | `sketch.begin` | `plane` ("XY", "XZ", "YZ") and `offset` (expr, optional), or `body` and `face`. For an inclined plane, see "Sketch planes" below. | `sketch` |
 | `sketch.open` | `sketch` | |
+| `sketch.import` | `path` of a DXF file | `ids`. See "Files of other programs". |
 | `sketch.close` | | |
 | `sketch.add` | `kind`, `points`, `refs` (optional, one Ref or null for each point), `radius`, `sides`, `construction` | `ids` |
 | `sketch.delete` | `ids` | |

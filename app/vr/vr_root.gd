@@ -393,6 +393,7 @@ func can(id: String) -> bool:
 
 func action(id: String) -> void:
 	tick(0.5)
+	sketch.drop()   # A command during a pull is a different undo step.
 	# A new command stops the number pad, because its value is for the last command.
 	if keypad.visible and not id in ["lock_view", "auto_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
@@ -631,6 +632,7 @@ func _on_state(st: Dictionary) -> void:
 		active = 0
 		view.in_sketch = false
 		if was != 0:
+			sketch.drop()
 			view.locked = false
 			_info.visible = false
 			for id: int in part.sketches:

@@ -46,7 +46,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Scan mode.** `scan` in `vr_root.gd` is `res://cloud/scan_editor.gd`. While `scan.active` is true, it gets the wheel, undo, redo, the spoken words and the hand panel. `IN_SCAN` has the commands of the app that also operate. If the library is not in the app, `scan.extensions` is empty and the Files panel shows no scans.
 - **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
 - **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
-- **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A solid that cuts from a top face moves down by its height, because the core always makes it in the direction of +Z.
+- **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A box, a cylinder or a cone that cuts from a top face gets the core field `down`. It then goes from its position in the direction of -Z, and a new height changes the depth.
 - **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.

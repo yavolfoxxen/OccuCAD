@@ -406,6 +406,17 @@ func run() -> void:
 	await solid_any()
 	check(st()["features"][-1].get("op") == "cut" and absf(plain - volume() - PI * 160.0) < 6.0, "the cylinder cuts down into the solid: %f" % (plain - volume()))
 	var id_c: int = st()["features"][-1]["id"]
+	cad.exec({"cmd": "feature.edit", "feature": id_c, "height": "14"})
+	ui.sync()
+	await solid_any()
+	check(absf(plain - volume() - PI * 224.0) < 8.0, "a new height makes the cut deeper: %f" % (plain - volume()))
+	pick_face(Vector3(5, 5, 200), Vector3(0, 0, -1))
+	check(ui.part.handle.valid and ui.part.handle._field == "height" and ui.part.handle._dir.z * ui.part.handle._k < -0.9, "a pull down makes the cut deeper: %s %s %f" % [ui.part.handle._field, ui.part.handle._dir, ui.part.handle._k])
+	ui.part.sel.clear()
+	ui.part.handle.clear()
+	cad.exec({"cmd": "feature.edit", "feature": id_c, "height": "10"})
+	ui.sync()
+	await solid_any()
 	ui._shown = id_c
 	ui._show_table("feature")
 	frames(2)
@@ -657,6 +668,7 @@ func run() -> void:
 	await planes()
 	await pull_faces()
 	await names()
+	tool_during_pull()
 	await letters()
 	await lesson()
 	await marker()
@@ -942,6 +954,26 @@ func pull_faces() -> void:
 	check(a.valid and a._field == "length" and a._edit["cmd"] == "feature.edit", "the end of the pad has the arrow of its length")
 
 ## Undo and Redo of "Open" keep the correct name of the part. The part has sketches with constraints, so the solver calculates again.
+## A tool change during a pull must not join the later work into one undo step (#117).
+func tool_during_pull() -> void:
+	ui.keypad.visible = false
+	ui.table.visible = false
+	ui.exec({"cmd": "new"})
+	open_sketch()
+	ui.exec({"cmd": "sketch.add", "kind": "line", "points": [[-30, -20], [20, 10]]})
+	ui.action("select")
+	ui.sketch._press = {"geo": ui.sketch.view.lines.keys()[-1], "pos": 2}
+	ui.sketch._drag = true
+	ui.exec({"cmd": "group.begin", "name": "Move"}, true)
+	ui.action("circle")
+	check(ui._depth == 0, "a tool change during a pull closes the undo step")
+	var n: int = ui.sketch.view.lines.size()
+	ui.exec({"cmd": "sketch.add", "kind": "circle", "points": [[40, 20], [45, 20]]})
+	ui.exec({"cmd": "sketch.add", "kind": "circle", "points": [[60, 20], [65, 20]]})
+	ui.action("undo")
+	check(ui.sketch.view.lines.size() == n + 1, "undo removes only the last circle: %d of %d" % [ui.sketch.view.lines.size(), n + 2])
+	ui.action("finish_sketch")
+
 func names() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("core_names_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)

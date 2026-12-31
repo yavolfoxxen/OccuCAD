@@ -600,9 +600,8 @@ func _finish() -> void:
 			d["op"] = op_
 			if op_ != "new" and bodies.has(on):   # The solid below the pointer.
 				d["body"] = on
-			var tall: String = {"box": "z", "cylinder": "height", "cone": "height"}.get(t, "")
-			if op_ == "cut" and top and tall != "":   # On a top face, the cut goes down into the solid.
-				d["at"][2] -= float(ui.cad.exec({"cmd": "eval", "expr": d[tall]}).get("value", 0.0))
+			if op_ == "cut" and top and t in ["box", "cylinder", "cone"]:   # On a top face, the cut goes down into the solid.
+				d["down"] = true   # A new height then changes the depth, also with a variable.
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]

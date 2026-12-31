@@ -1163,7 +1163,9 @@ bool sameGeo(const Geometry& a, const Geometry& b) {
     for (int i = 0; i < 5; ++i) if (a.v[i] != b.v[i]) return false;
     for (size_t i = 0; i < a.pts.size(); ++i) if (a.pts[i].x != b.pts[i].x || a.pts[i].y != b.pts[i].y) return false;
     for (int i = 0; i < 2; ++i) if (a.tan[i].x != b.tan[i].x || a.tan[i].y != b.tan[i].y) return false;
-    if (a.text != b.text || a.outline.size() != b.outline.size() || (!a.outline.empty() && outlineJson(a) != outlineJson(b))) return false;
+    if (a.text != b.text || a.outline.size() != b.outline.size()) return false;
+    auto same = [](const Geometry::Piece& x, const Geometry::Piece& y) { return x.curve == y.curve && x.p.x == y.p.x && x.p.y == y.p.y && x.c.x == y.c.x && x.c.y == y.c.y; };
+    for (size_t i = 0; i < a.outline.size(); ++i) if (!std::equal(a.outline[i].begin(), a.outline[i].end(), b.outline[i].begin(), b.outline[i].end(), same)) return false;
     return a.pace == b.pace;
 }
 json conState(const Constraint& k) { return {{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}}; }
@@ -1176,7 +1178,7 @@ bool sameCon(const Constraint& a, const Constraint& b) {
 static bool openEnd(const Sketch& s) {
     struct Tip { V2 p; int geo; }; std::vector<Tip> ends; bool any = false;
     for (auto& g : s.geos) {
-        if (!g.outline.empty()) { any = true; continue; }   // The letters of a text are closed.
+        if (!g.outline.empty()) any = true;   // The letters of a text are always closed.
         if (g.construction || g.type == Geo::Point) continue;
         any = true; if (g.type == Geo::Circle || g.type == Geo::Ellipse || (g.type == Geo::Spline && g.pts.empty())) continue;
         V2 p = g.type == Geo::Spline ? g.pts.front() : g.at(Start), q = g.type == Geo::Spline ? g.pts.back() : g.at(End);
