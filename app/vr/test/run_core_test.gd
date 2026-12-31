@@ -1046,6 +1046,38 @@ func files() -> void:
 	await shot("import_error")
 	press_item(ui.table, "answer:0")
 	check(st()["features"].size() == n, "remove the bad import")
+	# A different part can have the same feature number (#175).
+	ui._save_as("import_part")
+	var saved_id: int = st()["features"][0]["id"]
+	ui._on_table("clear")
+	ui._import("cube.stl")
+	var pending: int = ui.importing
+	check(pending != 0 and pending == saved_id, "the two imports have the same feature number")
+	ui.exec({"cmd": "var.set", "name": "test", "expr": "1"})
+	check(ui.importing == pending, "a state change keeps the pending import")
+	ui._on_table("open:missing_part")
+	check(ui.importing == pending, "a failed open keeps the pending import")
+	ui._on_table("open:import_part")
+	check(ui.importing == 0, "opening a part with the same import number forgets the pending import")
+	await solid("open a part during import")
+	check(not ui.table.visible or ui._table_kind != "message", "opening a part during import shows no import question")
+	ui._on_table("clear")
+	ui._import("cube.stl")
+	pending = ui.importing
+	ui._on_table("open:cube")
+	check(ui.importing == 0, "opening a part with the same box number forgets the pending import")
+	await solid("open a box during import")
+	check(not ui.table.visible or ui._table_kind != "message", "opening a box during import shows no import question")
+	ui.importing = pending
+	ui.exec({"cmd": "var.set", "name": "test", "expr": "2"})
+	check(ui.importing == 0, "a different feature type clears the pending import")
+	ui._on_table("clear")
+	ui._import("cube.stl")
+	check(ui.importing != 0, "the import starts before a new part")
+	ui._on_table("clear")
+	check(ui.importing == 0, "a new part forgets the pending import")
+	await solid("new part during import")
+	check(not ui.table.visible or ui._table_kind != "message", "a new part during import shows no import question")
 	# The curves of a sketch.
 	ui.exec({"cmd": "new"})
 	open_sketch()

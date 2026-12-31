@@ -644,8 +644,10 @@ func _on_state(st: Dictionary) -> void:
 	var was := active
 	active = int(st.get("active_sketch", 0))
 	part.load_state(st)
-	if importing != 0 and _feature(importing).is_empty():   # The user removed the import.
-		importing = 0
+	if importing != 0:
+		var f := _feature(importing)
+		if f.is_empty() or f.get("type", "") != "import":   # The feature is gone or belongs to a different part.
+			importing = 0
 	if active != 0 and part.sketches.has(active):
 		sketch.view = part.sketches[active]
 		view.plane = sketch.view.transform
@@ -1436,6 +1438,7 @@ func _on_table(id: String) -> void:
 		"open":
 			var from := _switch_start()
 			if exec({"cmd": "load", "path": _path(a + ".vrcad")}).get("ok", false):
+				importing = 0   # Forget the import from the previous part.
 				_switch_end(from, a)
 				scan.shown = not _linked().is_empty()
 				table.visible = false
@@ -1449,6 +1452,7 @@ func _on_table(id: String) -> void:
 		"clear":
 			var from := _switch_start()
 			if exec({"cmd": "new"}).get("ok", false):
+				importing = 0
 				_switch_end(from, "")
 				scan.shown = false
 				table.visible = false

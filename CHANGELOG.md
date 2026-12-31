@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: opening a different part during an import does not show the import unit question for the new part.
 - Correction: a sketch command does not put a part of the sketch at an incorrect position. Before, the solver could report success when only one of two independent parts had a solution.
 - Commands in a sketch with many connected lines or equal circles are quicker. With 300 equal circles, the solver needs 1 ms and not 127 ms on a PC.
 - Correction: "Clean" selects points of a scan that are very far away. Before, one such point stopped the scan tools, and the display showed the points near it at incorrect positions.
