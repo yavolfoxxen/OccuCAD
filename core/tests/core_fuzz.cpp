@@ -44,6 +44,7 @@ int main(int n, char** a) {
             else if (k == 35) c = {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", pick(sk)}, {"diameter", ex()}, {"length", "8"}, {"through", !R(2)}};
             else if (k == 36) c = {{"cmd", "feature.move"}, {"feature", R(2) ? pick(fe) : pick(sk)}, {"before", R(2) ? pick(fe) : 0}};
             else c = {{"cmd", "feature.delete"}, {"feature", pick(fe)}, {"with_dependents", true}};
+            if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});
             log.push_back(c); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, i, c.dump().c_str()); std::fflush(stdout); }
             std::string before = s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump();
             auto t = std::chrono::steady_clock::now(); json q = s.exec(c); auto res = s.wait(); double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();

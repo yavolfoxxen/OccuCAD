@@ -31,14 +31,14 @@ Date: 2026-12-31. We compared each idea with interface version 1 (`docs/INTERFAC
 | 12 | **History strip.** Show the features in a row. Select one to edit it. Move a marker to see an earlier state. Change the order. | This is the center of parametric work. | [Shapr3D](https://www.shapr3d.com/content-library/shapr3d-history-based-parametric-modeling) | Part: the History panel edits, hides and moves features. There is no marker. | M | Core, VR |
 | 13 | **Offset a sketch curve.** | Walls and clearances | GK | **In the app** | S | VR |
 | 14 | **Hole feature.** Clearance, thread, counterbore and countersink from a table of screw sizes. | Most printed parts have screw holes. | [FreeCAD 1.1](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/Release_notes_1.1.html) | Part: plain, counterbore and countersink. There is no table of screw sizes and no thread. | M | Core |
-| 15 | **Measure.** Distance, angle, diameter, volume. Make a variable from a result. | The user can examine the part in the headset. | FreeCAD 1.1 "Quick Measure" (same page as #5), [Onshape](https://cad.onshape.com/help/Content/Primer/mass_properties_measure.htm) (page not read) | Part: the hand panel shows the length of an edge and the area of a face. `measure` gives the volume, but the interface does not show it. | M | Core, VR |
+| 15 | **Measure.** Distance, angle, diameter, volume. Make a variable from a result. | The user can examine the part in the headset. | FreeCAD 1.1 "Quick Measure" (same page as #5), [Onshape](https://cad.onshape.com/help/Content/Primer/mass_properties_measure.htm) (page not read) | Part: the hand panel shows the length of an edge and the area of a face. The core also gives the volume, the radius, and the distance and angle between two items. The interface does not show them. | M | Core, VR |
 | 16 | **List of near items.** When items overlap, use the thumbstick to go through them. | You can select small or hidden edges. | FreeCAD 1.1 "Clarify Selection" (same page as #5) | Part: `sketch.snap` gives a list, `pick_edge` gives one item | S | Core, VR |
 | 17 | **Section view with a hand-held plane.** | You can see internal shapes. | GK | UI | S | VR |
 | 18 | **Magnifier.** Make the area near the hand larger, or change the scale with two hands. | Users in a test had problems with small objects. | [TinkerXR](https://arxiv.org/html/2410.06113v4) | UI | M | VR |
 | 19 | **Repeat the last command** with one button. | Fast work with many equal steps | GK: Fusion | UI | S | VR |
 | 20 | **Name a dimension and use it as a variable.** Example: `sketch1.width`. | You do not make each variable first. | GK: FreeCAD | New | M | Core |
 | 21 | **Voice for the unit and the variable.** Example: "width equals forty". Always show the text before you accept it. | One step sets the name and the value. | Our idea | Part: "set width to forty" operates. The app does not ask before it changes the variable. | M | Voice |
-| 22 | **3MF export** with the unit | STL files have no unit. | GK | New | S | Core |
+| 22 | **3MF export** with the unit | STL files have no unit. | GK | UI | S | Core |
 
 ## Level 3: later
 

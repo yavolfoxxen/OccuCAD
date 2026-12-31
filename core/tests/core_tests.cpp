@@ -145,6 +145,24 @@ static void upTo() {   // Pad and pocket up to a face.
         int c = ok(z, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", q}, {"body", a}, {"to_body", o}, {"to_face", faceAt(z, o, {0, 0, 1}, 5)}})["feature"]; noErrors(z); NEAR(volume(z.wait()->bodies.at(a).shape), 8000 - PI * 9 * 15, 1e-3);
         ok(z, {{"cmd", "feature.edit"}, {"feature", c}, {"through", true}}); noErrors(z); NEAR(volume(z.wait()->bodies.at(a).shape), 8000 - PI * 9 * 20, 1e-3); }
 }
+static void output() {   // Measurements and 3MF export
+    Session s; int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"]; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "30"}, {"at", {40, 0, 0}}, {"op", "new"}})["feature"];
+    int side = faceAt(s, a, {1, 0, 0}, 10), top = faceAt(s, a, {0, 0, 1}, 20), bot = faceAt(s, a, {0, 0, -1}, 0), round = 0, ring = 0;
+    for (int i = 1; i <= 3; ++i) { auto f = ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", i}}); if (f["kind"] == "cylinder") { round = i; NEAR(f["radius"], 4, 1e-9); } auto e = ok(s, {{"cmd", "edge_info"}, {"body", b}, {"edge", i}}); if (e["kind"] == "circle") { ring = i; NEAR(e["radius"], 4, 1e-9); } } CHECK(round && ring);
+    auto m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", side}}}, {"b", {{"body", b}, {"face", round}}}}); NEAR(m["distance"], 26, 1e-6); NEAR(m["angle"], 0, 1e-6); NEAR(m["points"][0][0], 10, 1e-6); NEAR(m["points"][1][0], 36, 1e-6);
+    m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", a}, {"face", bot}}}}); NEAR(m["distance"], 20, 1e-9); NEAR(m["angle"], 0, 1e-9);
+    m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", a}, {"face", side}}}}); NEAR(m["distance"], 0, 1e-9); NEAR(m["angle"], 90, 1e-9);
+    m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", b}, {"edge", ring}}}}); NEAR(m["angle"], 0, 1e-6);
+    err(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", 99}}}, {"b", {{"body", a}, {"face", 1}}}}); err(s, {{"cmd", "measure_between"}, {"a", {{"body", a}}}, {"b", {{"body", a}}}}); err(s, {{"cmd", "measure_between"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "6"}, {"at", {10, 10, 20}}, {"body", a}, {"op", "cut"}}); noErrors(s);
+    ok(s, {{"cmd", "export_3mf"}, {"path", "/tmp/t.3mf"}}); err(s, {{"cmd", "export_3mf"}, {"path", "/nope/t.3mf"}});
+    for (int id : {a, b}) {   // Each side of a triangle must have one neighbour in the opposite direction.
+        TriMesh t = weldedMesh(s.wait()->bodies.at(id).shape, 0.02); std::map<std::pair<int, int>, int> e; double v = 0; int open = 0;
+        for (size_t i = 0; i < t.tri.size(); i += 3) { const Vec3 &p = t.pos[t.tri[i]], &q = t.pos[t.tri[i + 1]], &r = t.pos[t.tri[i + 2]]; v += (p.x * (q.y * r.z - q.z * r.y) + p.y * (q.z * r.x - q.x * r.z) + p.z * (q.x * r.y - q.y * r.x)) / 6; for (int k = 0; k < 3; ++k) e[{t.tri[i + k], t.tri[i + (k + 1) % 3]}]++; }
+        for (auto& [k, n] : e) if (n != 1 || !e.count({k.second, k.first})) ++open;
+        CHECK(open == 0); double w = volume(s.wait()->bodies.at(id).shape); NEAR(v, w, w * 0.01);
+    }
+}
 static void refs() {   // Snap results make constraints.
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
     int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{50, 10}, {58, 10}}}})["ids"][0];
@@ -187,7 +205,7 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 int main() {
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

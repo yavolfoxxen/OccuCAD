@@ -368,7 +368,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
         if (cmd == "group.end") { group_ = false; liveKey_.clear(); return {{"ok", true}}; }
-        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "face_info", "edge_info", "measure"};
+        static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export_stl", "export_step", "export_3mf", "face_info", "edge_info", "measure", "measure_between"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         before = doc_;
         json r = dispatch(c);
@@ -403,11 +403,12 @@ json Session::dispatch(const json& c) {
         try { doc_ = documentFromJson(j); } catch (const std::exception&) { bad("The file is damaged"); }
         active_ = 0; solve_.clear(); return json::object();
     }
-    if (cmd == "export_stl" || cmd == "export_step") {
+    if (cmd == "export_stl" || cmd == "export_step" || cmd == "export_3mf") {
         auto r = wait(); std::vector<std::pair<std::string, TopoDS_Shape>> v; int b = num(c, "body");
         for (auto& [id, x] : r->bodies) if (!b || b == id) v.push_back({"Body" + std::to_string(id), x.shape});
         if (v.empty()) bad("There is no body to export");
         if (cmd == "export_step") { if (!writeStep(v, text(c, "path"))) bad("The app cannot write the file"); return json::object(); }
+        if (cmd == "export_3mf") { if (!write3mf(v, text(c, "path"), 0.02)) bad("The app cannot write the file"); return json::object(); }
         TopoDS_Compound all; BRep_Builder bb; bb.MakeCompound(all); for (auto& x : v) bb.Add(all, x.second);
         if (!writeStl(all, text(c, "path"), 0.02)) bad("The app cannot write the file");
         return json::object();
@@ -418,14 +419,26 @@ json Session::dispatch(const json& c) {
         Vec3 a, z; bounds(it->second.shape, a, z);
         return {{"volume", volume(it->second.shape)}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
     }
+    if (cmd == "measure_between") {   // The shortest distance and the angle between two faces or edges
+        auto r = result(); const TopoDS_Shape* s[2]; Item i[2]; const char* n[] = {"a", "b"};
+        for (int k = 0; k < 2; ++k) {
+            if (!c.contains(n[k]) || !c[n[k]].is_object()) bad("Select two faces or edges");
+            const json& q = c[n[k]]; auto it = r->bodies.find(num(q, "body")); if (it == r->bodies.end()) bad("The body does not exist");
+            s[k] = &it->second.shape; i[k] = {num(q, "face"), num(q, "edge")};
+        }
+        Between m = between(*s[0], i[0], *s[1], i[1]);
+        json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle;
+        return o;
+    }
     if (cmd == "face_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         FaceInfo f = faceInfo(it->second.shape, num(c, "face"));
-        return {{"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
+        json radius = itemInfo(it->second.shape, {num(c, "face"), 0}).radius;
+        return {{"radius", radius}, {"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
     }
     if (cmd == "edge_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
-        EdgeSig e = edgeSig(it->second.shape, num(c, "edge")); return {{"length", e.length}, {"middle", {e.mid.x, e.mid.y, e.mid.z}}};
+        EdgeSig e = edgeSig(it->second.shape, num(c, "edge")); ItemInfo i = itemInfo(it->second.shape, {0, num(c, "edge")}); return {{"kind", i.kind}, {"radius", i.radius}, {"length", e.length}, {"middle", {e.mid.x, e.mid.y, e.mid.z}}};
     }
     if (cmd == "var.set") {
         std::string n = text(c, "name"), e = text(c, "expr"); if (!validName(n)) bad("Use letters, numbers and _ for the name");

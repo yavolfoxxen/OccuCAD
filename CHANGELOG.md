@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - Core: a pad or a pocket can stop at a flat face. The interface does not have this function.
+- Core: 3MF export, and a measurement of the distance and the angle between two faces or edges. The interface does not have these functions.
 - The history can change the distance of a sketch from its plane.
 - A solid does not prevent the selection of a base plane for a mirror or for a sketch at a distance.
 

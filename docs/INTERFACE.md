@@ -72,14 +72,15 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 |---|---|---|
 | `new`, `undo`, `redo` | | |
 | `save`, `load` | `path` | |
-| `export_stl`, `export_step` | `path`, `body` (optional) | |
+| `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | A 3MF file contains the unit, and one object for each body. |
 | `group.begin`, `group.end` | | All commands between them are one undo step. `undo` closes an open group. |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
-| `face_info` | `body`, `face` | `planar`, `kind`, `area`, `origin`, `normal` |
-| `edge_info` | `body`, `edge` | `length`, `middle` |
+| `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
+| `face_info` | `body`, `face` | `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
+| `edge_info` | `body`, `edge` | `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
 
 ### Sketch commands
