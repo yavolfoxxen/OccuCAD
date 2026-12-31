@@ -1,0 +1,46 @@
+// Solid modeling functions. This file hides OpenCASCADE from the document code.
+#pragma once
+#include "sketch.h"
+#include <TopoDS_Shape.hxx>
+#include <gp_Ax3.hxx>
+#include <string>
+#include <vector>
+namespace vrcad {
+struct Vec3 { double x = 0, y = 0, z = 0; };
+struct Mesh {
+    std::vector<float> pos, nrm;                 // x y z for each vertex, in millimetres
+    std::vector<int> tri;                        // three vertex numbers for each triangle
+    std::vector<int> triFace;                    // face number for each triangle
+    std::vector<std::vector<float>> edges;       // one polyline for each edge
+    std::vector<int> edgeIds;                    // edge number for each polyline
+};
+struct FaceInfo { bool planar = false; Vec3 origin, normal, xdir; double area = 0; std::string kind; };
+struct EdgeSig { int index = 0, count = 0; Vec3 mid; double length = 0; };  // Finds an edge again after a change.
+
+struct KernelError { std::string text; };        // All functions below throw this error.
+
+gp_Ax3 basePlane(const std::string& name);       // "XY", "XZ" or "YZ"
+TopoDS_Shape sketchFace(const Sketch& s, const gp_Ax3& plane);   // Closed regions. Inner loops become holes.
+TopoDS_Shape sketchWire(const Sketch& s, const gp_Ax3& plane);   // One connected path.
+TopoDS_Shape extrude(const TopoDS_Shape& face, const gp_Dir& d, double from, double to);
+TopoDS_Shape revolve(const TopoDS_Shape& face, const gp_Ax1& axis, double deg);
+TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path);
+TopoDS_Shape loft(const TopoDS_Shape& faceA, const TopoDS_Shape& faceB);
+TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'
+TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
+TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
+TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);
+TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z);
+TopoDS_Shape makeCylinder(const gp_Ax3& p, double r, double h);
+TopoDS_Shape makeSphere(const gp_Ax3& p, double r);
+TopoDS_Shape makeCone(const gp_Ax3& p, double r1, double r2, double h);
+TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
+double diagonal(const TopoDS_Shape& s);
+double volume(const TopoDS_Shape& s);
+void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);
+Mesh tessellate(const TopoDS_Shape& s, double deflection);
+FaceInfo faceInfo(const TopoDS_Shape& s, int face);
+EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
+bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection);
+bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path);
+}

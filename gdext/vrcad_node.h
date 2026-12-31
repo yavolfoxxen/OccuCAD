@@ -1,0 +1,26 @@
+// The Godot node "VrCad". See docs/INTERFACE.md.
+#pragma once
+#include "session.h"
+#include <godot_cpp/classes/array_mesh.hpp>
+#include <godot_cpp/classes/node.hpp>
+namespace godot {
+class VrCad : public Node {
+    GDCLASS(VrCad, Node)
+    std::unique_ptr<vrcad::Session> session_ = std::make_unique<vrcad::Session>();
+    uint64_t shown_ = 0;
+    bool dirty_ = true;
+    std::map<int, const vrcad::Mesh*> known_;
+protected:
+    static void _bind_methods();
+public:
+    void _process(double delta) override;
+    void _ready() override { set_process(true); }
+    Dictionary exec(const Dictionary& cmd);
+    Dictionary get_state();
+    Ref<ArrayMesh> body_mesh(int body);
+    Ref<ArrayMesh> body_edges(int body);
+    PackedVector3Array edge_points(int body, int edge);
+    int pick_face(int body, int triangle) { return session_->pickFace(body, triangle); }
+    int pick_edge(int body, const Vector3& p, double radius) { return session_->pickEdge(body, {p.x, p.y, p.z}, radius); }
+};
+}

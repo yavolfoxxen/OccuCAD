@@ -1,0 +1,90 @@
+// The document and the command interface. See docs/INTERFACE.md.
+#pragma once
+#include "expr.h"
+#include "kernel.h"
+#include "nlohmann/json.hpp"
+#include <atomic>
+#include <condition_variable>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <thread>
+namespace vrcad {
+using json = nlohmann::json;
+
+struct Feature {
+    int id = 0;
+    std::string type, name;
+    bool suppressed = false;
+    json p = json::object();      // Fields from the interface document.
+    // Only for sketches:
+    std::shared_ptr<const Sketch> sketch;
+};
+struct Document {
+    std::vector<Variable> vars;
+    std::vector<Feature> features;
+    int nextId = 1;
+    Feature* find(int id);
+    const Feature* find(int id) const;
+};
+struct BodyResult { TopoDS_Shape shape; std::shared_ptr<const Mesh> mesh; };
+struct Result {
+    std::map<int, BodyResult> bodies;
+    std::map<int, std::string> errors;     // feature id to text
+    std::map<int, gp_Ax3> planes;          // sketch id to plane
+    double ms = 0;
+    uint64_t serial = 0;
+    int cached = 0;                        // number of features that the evaluator did not calculate again
+};
+// Calculates the solids. It keeps the result of each step and starts at the first changed step.
+class Evaluator {
+public:
+    Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0);
+private:
+    struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; };
+    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::string error; std::optional<gp_Ax3> plane; };
+    std::vector<Step> steps_;
+    std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
+    void apply(const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
+};
+class Session {
+public:
+    Session();
+    ~Session();
+    json exec(const json& cmd);            // Does not throw.
+    json state();
+    std::shared_ptr<const Result> result();      // The newest finished result.
+    std::shared_ptr<const Result> wait();        // Waits for the calculation. For tests and export.
+    int pickFace(int body, int triangle);
+    std::vector<float> edgePoints(int body, int edge);   // x y z for each point
+    int pickEdge(int body, Vec3 p, double radius);
+private:
+    struct Undo { Document doc; int active; std::string liveKey; };
+    Document doc_;
+    int active_ = 0;                       // The open sketch.
+    std::vector<Undo> undo_, redo_;
+    std::string liveKey_;
+    std::map<int, SolveResult> solve_;
+    std::map<int, std::pair<std::shared_ptr<const Sketch>, bool>> closed_;   // Sketches that can make a solid.
+    bool group_ = false, groupUsed_ = false;
+    // Worker thread
+    std::thread worker_;
+    std::mutex m_;
+    std::condition_variable cv_, done_;
+    std::optional<Document> job_;
+    std::atomic<uint64_t> newest_{0};
+    bool stop_ = false;
+    std::shared_ptr<const Result> result_ = std::make_shared<Result>();
+    void loop();
+    void submit();
+    json dispatch(const json& c);
+    json sketchCmd(const std::string& op, const json& c);
+    json featureCmd(const std::string& op, const json& c);
+    void resolveSketches();
+    void checkFeature(const Feature& f);
+    std::map<std::string, double> vars();
+};
+json documentToJson(const Document& d);
+Document documentFromJson(const json& j);
+}

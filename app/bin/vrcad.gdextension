@@ -1,0 +1,9 @@
+[configuration]
+
+entry_symbol = "vrcad_init"
+compatibility_minimum = "4.8"
+
+[libraries]
+
+linux.x86_64 = "res://bin/libvrcad.linux.x86_64.so"
+android.arm64 = "res://bin/libvrcad.android.arm64.so"

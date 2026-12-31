@@ -1,0 +1,192 @@
+# Interface of the OccuCAD core
+
+Version 1. The CAD core thread owns this file. Tell that thread if you need a change.
+
+## Choices
+
+| Item | Choice |
+|---|---|
+| App type | Native OpenXR app for Quest 2. No web page. No PC. |
+| Engine | Godot 4.8 stable, Compatibility renderer (OpenGL ES 3) |
+| Headset plug-in | Godot OpenXR Vendors 5.2.1 |
+| Language of the interface and voice modules | GDScript with static types |
+| Language of the CAD core | C++17, supplied to Godot as a GDExtension |
+| Solver | planegcs from FreeCAD 26.3 |
+| Geometry engine | OpenCASCADE 7.9.3 |
+| Processor type | arm64-v8a, Android API 29 or higher |
+| Text style | ASD-STE100, also for text in the app |
+
+## Folders
+
+| Folder | Owner | Contents |
+|---|---|---|
+| `core/`, `gdext/`, `scripts/`, `third_party/` | CAD core | C++ code and build scripts |
+| `app/` | CAD core | Godot project, start scene, export settings |
+| `app/vr/` | VR interface | Controllers, wheels, panels, sketch view, model view |
+| `app/voice/` | Voice | Microphone, speech to text, number parser |
+| `docs/` | CAD core | Design, build steps, decisions |
+| `docs/research/`, `app/licenses/` | Research | Feature ideas, source projects, license texts (they go into the APK) |
+
+The source is in the OccuCAD repository. Change files only in your own folder.
+Each module must run without the other modules. Use a fake `VrCad` object for tests.
+
+## Units and axes
+
+- The core uses millimetres and degrees. Z is up.
+- Sketch points are `[x, y]` on the sketch plane, in millimetres.
+- Put all model nodes below one `Node3D` with the name `ModelRoot`.
+- `ModelRoot` changes the axes: `basis = Basis(Vector3.RIGHT, -PI/2).scaled(Vector3.ONE * 0.001 * zoom)`.
+- Meshes from the core are in core coordinates. Do not convert them again.
+
+## The `VrCad` node
+
+The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`.
+
+| Member | Function |
+|---|---|
+| `exec(cmd: Dictionary) -> Dictionary` | Does one command. The result always has `ok: bool`. If `ok` is false, `error: String` has a text for the user. |
+| `get_state() -> Dictionary` | Gives the document. See "State". |
+| `body_mesh(body: int) -> ArrayMesh` | Surface 0 has triangles with normals. |
+| `body_edges(body: int) -> ArrayMesh` | Surface 0 has lines (`PRIMITIVE_LINES`). |
+| `pick_face(body: int, triangle: int) -> int` | Changes a triangle number to a face number. |
+| `pick_edge(body: int, point: Vector3, radius: float) -> int` | Gives the nearest edge number, or 0. |
+| `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
+| signal `state_changed(state: Dictionary)` | The document changed. The core sends it one time in each frame, at most. |
+| signal `model_changed(result: Dictionary)` | New solids are ready. `result` has `bodies: Array[int]`, `errors: Dictionary` (feature id to text), `ms: float` and `changed: Array[int]` (bodies with a new mesh). |
+
+The core calculates solids on a second thread. `exec` returns before the solids are ready.
+Sketch commands are immediate.
+
+`Ref` is `{"geo": int, "pos": int}`. A `Ref` from a snap hit also has `kind`, and `geo2` for an intersection. Send it back without changes. Positions: 0 curve, 1 start, 2 end, 3 center, 10+i spline point i.
+Geometry -1 is the X axis. Its start is the origin. Geometry -2 is the Y axis.
+
+`expr` is a text such as `"12.5"`, `"width/2 + 3 mm"`, `"1 in"` or `"30"`. It can use variables.
+
+Add `"live": true` to a command that repeats while the user moves a hand. The core then keeps one undo step for the full movement.
+
+### Document commands
+
+| `cmd` | Fields | Result |
+|---|---|---|
+| `new`, `undo`, `redo` | | |
+| `save`, `load` | `path` | |
+| `export_stl`, `export_step` | `path`, `body` (optional) | |
+| `group.begin`, `group.end` | | All commands between them are one undo step. `undo` closes an open group. |
+| `var.set` | `name`, `expr` | `value` |
+| `var.rename` | `name`, `new_name` | |
+| `var.delete` | `name` | |
+| `measure` | `body` | `volume`, `min`, `max` |
+| `face_info` | `body`, `face` | `planar`, `kind`, `area`, `origin`, `normal` |
+| `edge_info` | `body`, `edge` | `length`, `middle` |
+| `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
+
+### Sketch commands
+
+| `cmd` | Fields | Result |
+|---|---|---|
+| `sketch.begin` | `plane` ("XY", "XZ", "YZ") and `offset` (expr, optional), or `body` and `face` | `sketch` |
+| `sketch.open` | `sketch` | |
+| `sketch.close` | | |
+| `sketch.add` | `kind`, `points`, `refs` (optional, one Ref or null for each point), `radius`, `sides`, `construction` | `ids` |
+| `sketch.delete` | `ids` | |
+| `sketch.construction` | `ids`, `on` | |
+| `sketch.trim` | `geo`, `point` | |
+| `sketch.fillet` | `a`, `b`, `radius` | `ids` |
+| `sketch.mirror` | `ids`, `axis` (Ref) | `ids` |
+| `sketch.polar` | `ids`, `center`, `count`, `angle` | `ids` |
+| `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
+| `sketch.set_value` | `constraint`, `expr` | |
+| `sketch.unconstrain` | `constraint` | |
+| `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
+| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
+
+Kinds for `sketch.add` and the points that they use:
+
+| `kind` | Points |
+|---|---|
+| `point` | position |
+| `line` | start, end |
+| `rect` | corner, opposite corner |
+| `rect_center` | center, corner |
+| `circle` | center, point on the circle. Or center and `radius`. |
+| `circle3` | three points on the circle |
+| `arc3` | start, point on the arc, end |
+| `arc_center` | center, start, end (counterclockwise) |
+| `spline` | two points or more |
+| `polygon` | center, corner. `sides` gives the number of sides. |
+| `slot` | center 1, center 2. `radius` gives half of the width. |
+
+Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular).
+
+Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`.
+
+Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quadrant, 16 intersection, 32 tangent, 64 perpendicular, 128 on curve, 256 grid.
+
+### Feature commands
+
+| `cmd` | Fields | Result |
+|---|---|---|
+| `feature.add` | `type` and the fields below | `feature` |
+| `feature.edit` | `feature` and the fields to change | |
+| `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
+| `feature.rename` | `feature`, `name` | |
+| `feature.suppress` | `feature`, `on` | |
+
+| `type` | Fields |
+|---|---|
+| `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket) |
+| `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` |
+| `sweep` | `sketch`, `path` (a second sketch) |
+| `loft` | `sketch`, `sketch2` |
+| `box` | `plane`, `x`, `y`, `z`, `at` |
+| `cylinder` | `plane`, `radius`, `height`, `at` |
+| `sphere` | `radius`, `at` |
+| `cone` | `plane`, `radius`, `radius2`, `height`, `at` |
+| `torus` | `plane`, `radius`, `radius2`, `at` |
+| `boolean` | `op`, `body`, `body2` |
+| `fillet`, `chamfer` | `body`, `edges` (Array of edge numbers), `radius` |
+| `shell` | `body`, `faces`, `thickness` |
+| `mirror` | `source` (feature id, or 0 for the full body), `plane` |
+| `polar` | `source`, `axis` ("X", "Y", "Z"), `count`, `angle` |
+| `linear` | `source`, `axis`, `count`, `step` |
+
+All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
+`op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
+If you do not give `body`, the core uses the last body.
+
+### State
+
+```
+{
+  "can_undo": bool, "can_redo": bool,
+  "active_sketch": int,                      # 0 if no sketch is open
+  "variables": [{"name", "expr", "value"}],
+  "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],
+  "bodies": [int],
+  "sketches": {"<id>": {
+      "origin": [x,y,z], "xdir": [x,y,z], "normal": [x,y,z],
+      "dof": int,                            # 0 = fully constrained
+      "closed": bool,                        # The sketch can make a solid.
+      "conflicts": [int], "redundant": [int],
+      "geos": [{"id", "type": "point|line|circle|arc|spline", "construction",
+                "line": [[x,y], ...],        # polyline for display
+                "points": [{"pos": int, "p": [x,y]}]}],
+      "constraints": [{"id", "type", "a", "b", "c", "expr", "value"}]
+  }}
+}
+```
+
+## Module interfaces
+
+VR interface: `app/vr/vr_root.tscn`, root script with `func setup(cad: Node, voice: Node) -> void`. `voice` can be null.
+
+Voice: `app/voice/voice_input.tscn`, root script with:
+
+- `func is_available() -> bool`
+- `func start_listening(mode: String) -> void`. Modes: `number`, `name`, `command`.
+- `func stop_listening() -> void`
+- signal `partial(text: String)`
+- signal `result(mode: String, text: String, value: Variant)`. For `number`, `text` is an `expr` text for the core.
+- signal `failed(reason: String)`
+
+If the voice module needs a native library, supply the arm64 `.so` files, the `.gdextension` file, the source code and the license.

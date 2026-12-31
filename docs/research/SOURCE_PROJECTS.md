@@ -1,0 +1,63 @@
+# Source projects
+
+Date of the last check: 2026-12-31. We read each license in the source of the project, unless the table says "not read".
+
+## 1. In use
+
+`docs/INTERFACE.md`, `docs/BUILD.md` and `third_party/` show that the app uses these projects.
+
+| Project | Version | License | What the app uses | What we must do |
+|---|---|---|---|---|
+| [FreeCAD](https://github.com/FreeCAD/FreeCAD) | 26.3 | LGPL-2.1-or-later | The sketch solver `planegcs` (11 files) and `boost_graph_adjacency_list.hpp` | Obey the LGPL steps in `LICENSE_RULES.md`. Keep the notices of Konstantinos Poulios and Victor Titov. |
+| [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT) | 7.9.3 | LGPL-2.1 only, with the Open CASCADE exception 1.0 | The geometry engine, as a static library | Obey the LGPL steps. Say in the documents that the app uses Open CASCADE Technology. |
+| Delabella (in OpenCASCADE) | in 7.9.3 | MIT | Triangles for the display | Include the notice. |
+| [Eigen](https://gitlab.com/libeigen/eigen) | 3.4.0 | MPL-2.0. Some files are BSD, MINPACK or LGPL. | Matrix calculations for the solver | Include the notices. Tell the user where the source is. Set `EIGEN_MPL2_ONLY` in the build. |
+| [Boost](https://github.com/boostorg/boost) | not recorded | BSL-1.0 | Headers for the solver | Keep the notice in the source. The license does not require a notice with only a binary. Record the version in `BUILD.md`. |
+| [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Save files | Include the notice. |
+| [Godot](https://github.com/godotengine/godot) | 4.8 | MIT. It contains more than 100 parts with other permissive licenses. | The 3D engine | Include `Godot-MIT.txt` and `Godot-COPYRIGHT.txt`. |
+| [godot-cpp](https://github.com/godotengine/godot-cpp) | 10.0.1 | MIT | The connection from C++ to Godot | Include the notice. |
+| [Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors) | 5.2.1 | MIT for the source. See note A for the official binary. | Quest 2 functions | Include the notice. See note A. |
+| [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) | 1.1.63, from the Godot 4.8 build settings | Apache-2.0 | The connection to the headset | Include the license text. |
+| AndroidX libraries | from the Godot build | Apache-2.0 (license not read) | Android start screen and app parts | Include the license text. |
+
+The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Sketcher/SketcherGlobal.h` is different from the FreeCAD file. It is a short replacement of two lines, and it must have a comment that says this.
+
+**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` are the same as the files in the FreeCAD tag 26.3.
+
+**Note A: the official Godot OpenXR Vendors binary.** The build script of that project gets preview headers from the Meta OpenXR SDK. The release contains the file `LICENSE-SDK`, which refers to the Meta SDK license. That license is not a FOSS license. [Section 1.2.8](https://developers.meta.com/horizon/licenses/oculussdk/) does not let you put the SDK below an open source license.
+- The plug-in is a separate `.so` file, and the license lets you distribute it in an app for Meta headsets. Thus we found no conflict with the LGPL parts.
+- Do not write that all parts of the app are FOSS while the app contains this binary.
+- For a full FOSS app, build the plug-in from its source without the `meta_headers` option. The build script accepts this. We did not do a test of that build.
+
+## 2. Permitted, not in use
+
+| Project | License | Possible use |
+|---|---|---|
+| [Vosk](https://github.com/alphacep/vosk-api) | Apache-2.0 | Offline speech to text. Its Android build also contains Kaldi and OpenFST (Apache-2.0), OpenBLAS (BSD-3-Clause) and CLAPACK (license not read). JNA is LGPL-2.1-or-later or Apache-2.0: select Apache-2.0. |
+| [Vosk model `small-en-us-0.15`](https://alphacephei.com/vosk/models) | Apache-2.0 | English speech model, 40 MB |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and the Whisper models | MIT | Offline speech to text |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0 | Offline speech to text. Examine the license of each model. |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | sherpa-onnx uses it |
+| [Godot XR Tools](https://github.com/GodotVR/godot-xr-tools) | MIT | Pointers and hands |
+| [Open Brush](https://github.com/icosa-foundation/open-brush) | Apache-2.0 | VR panels and tools. Its source is C# for Unity. |
+| [Open Blocks](https://github.com/icosa-foundation/open-blocks) | Apache-2.0 | VR modeling tools and snap. Do not use the Blocks name or logo. |
+| [CadQuery](https://github.com/CadQuery/cadquery), [build123d](https://github.com/gumyr/build123d) | Apache-2.0 | Examples of correct OpenCASCADE calls |
+| [Manifold](https://github.com/elalish/manifold) | Apache-2.0 | Fast booleans on triangles, for previews. Godot contains a copy. |
+| [Clipper2](https://github.com/AngusJohnson/Clipper2) | BSL-1.0 | Offset of 2D shapes |
+| [Tabler Icons](https://github.com/tabler/tabler-icons) | MIT | Icons for the wheels |
+| [Material Icons](https://github.com/google/material-design-icons) | Apache-2.0 | Icons for the wheels |
+
+FreeCAD icons do not all have the same license. Many are LGPL, and some are CC-BY-SA. Read the data in each SVG file before you use it.
+
+## 3. Ideas only. Do not copy code.
+
+| Project | License | Reason |
+|---|---|---|
+| [SolveSpace](https://github.com/solvespace/solvespace) | GPL-3.0-or-later | Its code would put the GPL on the full app. |
+| [Dune 3D](https://github.com/dune3d/dune3d) | GPL-3.0 | Same reason |
+| [CAD Sketcher](https://github.com/hlorus/CAD_Sketcher) | GPL-3.0 | Same reason |
+| [OpenSCAD](https://github.com/openscad/openscad) | GPL, with a CGAL exception | Same reason |
+| Onshape, Fusion, Inventor, SolidWorks, Shapr3D, Plasticity, Rhino, Gravity Sketch, Tinkercad | Not FOSS | We cannot use the code, icons, sounds or text. |
+| TinkerXR, VR-CAD research papers | Papers | Ideas only |
+
+ASD-STE100 is a specification with its own owner. Obey its rules in our text. Do not put a copy of the specification or its dictionary in the project.

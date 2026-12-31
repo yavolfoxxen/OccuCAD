@@ -1,0 +1,7 @@
+# Instructions for Claude
+
+- Read `CONTRIBUTING.md` first. It has the folders, the branches and the text style (ASD-STE100).
+- Read `docs/INTERFACE.md` before you call the CAD core or change it.
+- Read `docs/BUILD.md` before you build. Read `docs/DESIGN.md` for the reasons for the decisions.
+- After a change, update the documents that describe it.
+- The repository is public. Do not write personal data in it.

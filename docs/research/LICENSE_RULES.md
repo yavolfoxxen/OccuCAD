@@ -1,0 +1,55 @@
+# License rules
+
+Date: 2026-12-31. This is not legal advice.
+
+## Result
+
+The components in use can go together in one app. We found no conflict that stops the work.
+
+| Combination | Result | Reason |
+|---|---|---|
+| LGPL-2.1 libraries with our code | Permitted | [LGPL section 6](../../app/licenses/LGPL-2.1.txt) lets our code have a different license, if we do the steps below. |
+| LGPL-2.1 libraries and Apache-2.0 libraries, as separate libraries | Permitted | Each library keeps its license. |
+| Apache-2.0 code copied into an OpenCASCADE file | Do not do this | OpenCASCADE is LGPL-2.1 only. The [FSF says](https://www.gnu.org/licenses/license-list.html) that Apache-2.0 is compatible with version 3 of the GPL, but not with version 2. |
+| MIT, BSD and BSL-1.0 with all other parts | Permitted | Keep the notices. |
+| MPL-2.0 (Eigen) with LGPL | Permitted | Eigen files keep the MPL license. |
+| GPL-3.0 code in the app | Do not do this | The GPL would then apply to the full app. The official Vendors binary contains parts from the Meta SDK, which does not permit that. |
+| Meta SDK as a separate `.so` | Permitted | Use it only on Meta headsets. See note A in `SOURCE_PROJECTS.md`. |
+
+## License of our own code
+
+Our code has no license now. Without one, other persons cannot legally copy or change it.
+Recommendation: **LGPL-2.1-or-later**. It is the license of FreeCAD, so code can move between the two projects.
+Yavi makes this decision. It is not necessary for private use.
+
+## LGPL steps
+
+OpenCASCADE and planegcs are in our `.so` file as static libraries. The LGPL steps apply when you give the app to other persons. They do not apply when Yavi uses the app privately.
+
+1. Show in the app and in the documents that the app uses OpenCASCADE and FreeCAD `planegcs`, and that the LGPL applies to them.
+2. Include the text of LGPL-2.1.
+3. Supply the source of the two libraries, with our changes, from the same location as the app.
+4. Supply the source or the object files of our `.so` code. The user must be able to change the libraries and build the `.so` again. If all our source is public, this step is complete.
+5. Supply the build scripts and the exact versions.
+6. Do not add terms that prevent changes for private use, or reverse engineering to find faults in those changes.
+
+A user can sign a changed APK with a different key and install it. Tell the user to remove the first app before that.
+
+## Steps before each release
+
+- [ ] `SOURCE_PROJECTS.md` agrees with the libraries in the APK.
+- [ ] The APK contains the files from `app/licenses/`, and the license files for new parts.
+- [ ] The app has an "About" panel that shows the notice below.
+- [ ] The release has the source, or a link to the source at the same location.
+- [ ] The build uses `EIGEN_MPL2_ONLY`.
+- [ ] The app name does not contain "FreeCAD", "Open CASCADE", "Meta" or "Quest". This prevents confusion about who made the app.
+
+## Text for the "About" panel
+
+> This app uses Open CASCADE Technology and the planegcs solver from FreeCAD. The GNU Lesser General Public License, version 2.1, applies to these libraries. You can change these libraries and build the app again.
+>
+> Open CASCADE Technology: © Open CASCADE SAS. planegcs: © 2011 Konstantinos Poulios, © 2014 Victor Titov.
+>
+> This app uses Godot Engine: © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.
+>
+> This app also uses Eigen, Boost, JSON for Modern C++, Delabella, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Open "Licenses" to read all license texts. Eigen source: https://gitlab.com/libeigen/eigen

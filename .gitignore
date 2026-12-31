@@ -1,0 +1,11 @@
+build/
+.godot/
+app/bin/*.so
+app/android/
+app/addons/godotopenxrvendors/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.import
+*.tmp

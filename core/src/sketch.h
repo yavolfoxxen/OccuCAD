@@ -1,0 +1,71 @@
+// A 2D sketch: geometry, constraints, the solver call and the snap search.
+#pragma once
+#include <map>
+#include <string>
+#include <vector>
+namespace vrcad {
+struct V2 { double x = 0, y = 0; };
+enum class Geo : int { Point, Line, Circle, Arc, Spline };
+// Position on a geometry. The numbers are the same as in FreeCAD.
+// Knot + i is point number i of a spline.
+enum Pos : int { Edge = 0, Start = 1, End = 2, Center = 3, Knot = 10 };
+constexpr int kAxisX = -1, kAxisY = -2;  // The start of kAxisX is the origin.
+
+struct Geometry {
+    int id = 0;
+    Geo type = Geo::Point;
+    // Point: x y | Line: x1 y1 x2 y2 | Circle: cx cy r | Arc: cx cy r a0 a1 (radians, counterclockwise)
+    double v[5] = {0, 0, 0, 0, 0};
+    std::vector<V2> pts;  // Spline only: the curve goes through these points.
+    bool construction = false;
+    V2 at(int pos) const;
+    std::vector<V2> polyline(int arcSegments = 64) const;
+};
+struct Ref { int geo = 0; int pos = Edge; };
+enum class Con : int {
+    Coincident, PointOnObject, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal,
+    Symmetric, Distance, DistanceX, DistanceY, Radius, Diameter, Angle, Lock
+};
+struct Constraint {
+    int id = 0;
+    Con type = Con::Coincident;
+    Ref a, b, c;          // c is the mirror line or the center point of Symmetric.
+    std::string expr;     // Value of a dimension. It can use variables.
+    double value = 0;     // Last result of expr.
+};
+struct SolveResult { bool ok = false; int dof = -1; std::vector<int> conflicting, redundant; std::string error; };
+
+enum SnapKind : int { SnapNone = 0, SnapPoint = 1, SnapMid = 2, SnapCenter = 4, SnapQuadrant = 8,
+    SnapIntersection = 16, SnapTangent = 32, SnapPerpendicular = 64, SnapOnCurve = 128, SnapGrid = 256 };
+struct SnapHit { int kind = SnapNone; V2 p; Ref ref; double dist = 0; int geo2 = 0; };  // geo2: second curve of an intersection
+
+struct Sketch {
+    std::vector<Geometry> geos;
+    std::vector<Constraint> cons;
+    int nextId = 1;
+
+    int addPoint(V2 p);
+    int addLine(V2 a, V2 b);
+    int addCircle(V2 c, double r);
+    int addArc(V2 c, double r, double a0, double a1);
+    int addArc3(V2 a, V2 mid, V2 b);      // Returns 0 if the points are on one line.
+    int addCircle3(V2 a, V2 b, V2 c);     // Returns 0 if the points are on one line.
+    std::vector<int> addRect(V2 a, V2 b); // Four lines with coincident, horizontal and vertical constraints.
+    int addSpline(const std::vector<V2>& pts);
+    std::vector<int> addPolygon(V2 center, V2 corner, int sides);  // The last id is the construction circle.
+    std::vector<int> addSlot(V2 a, V2 b, double r);
+    int addFillet(int lineA, int lineB, double r);                 // Rounds the corner of two lines. Returns the arc.
+    bool trim(int id, V2 p);                                       // Removes the part of the curve that is near p.
+    std::vector<int> mirror(const std::vector<int>& ids, Ref axis); // Adds copies with symmetric constraints.
+    std::vector<int> polar(const std::vector<int>& ids, V2 center, int count, double totalDeg);
+    int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
+    bool removeGeo(int id);
+    bool removeConstraint(int id);
+    const Geometry* geo(int id) const;
+    Geometry* geo(int id);
+    // Calculates the constraint values, then moves the geometry. It changes nothing if the solver fails.
+    SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {});
+    // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.
+    std::vector<SnapHit> snap(V2 p, double radius, int mask, double grid, const V2* anchor = nullptr) const;
+};
+}
