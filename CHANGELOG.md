@@ -2,7 +2,7 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.9.0 (2026-12-31)
 
 - "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.
 - The names on the wheel and in "My tools" are larger. A long name has two lines.
@@ -14,8 +14,6 @@ The newest version is first. No version has had a test in a headset.
 - "Final part" shows the solids and the sculptures together: joined, cut or intersected. STL, 3MF, OBJ, PLY and GLB files contain this result. The objects stay separate in the part, and the edges of the solids stay exact.
 - "Mesh" lets you change a shape directly: select, move, add and remove points, edges and faces. It has 43 tools, for example "Extrude", "Inset", "Bevel", "Loop cut", "Bridge", "Fill", "Soft movement", "Mirror edits" and "Smooth surface". You can start with a simple shape or change a solid into a mesh. A mesh is a feature in the history, so it can join, cut or intersect the other solids. Red lines show open edges, and "Close holes" closes them. An older app cannot open a part that has a mesh.
 - On the wheel, "Ring" is now in the group "More" of "Solid", together with "Mesh", "Sculpture" and "Gear".
-- On the wheel, "Ring" is now in the group "More" of "Solid", together with "Sculpture".
-- "Gear" makes an external or an internal gear from the module and the number of teeth. The table shows the pitch diameter, and adds a second gear that fits (#248). An older app cannot open a part that has it.
 - "Trim" can remove a part of an ellipse (#244).
 - "Chamfer" can have two sizes, or a size and an angle. The purple key on the number pad changes the type. An arrow on each face shows its size, and "Change the two faces" exchanges them. You can say "chamfer two by three" (#242). An older app cannot open a part that has it.
 - "Point pattern" copies features to each point and each circle center of a sketch (#243). An older app cannot open a part that has it.
