@@ -268,6 +268,8 @@ func exec(cmd: Dictionary, quiet: bool = false) -> Dictionary:
 			sync()
 			return {"ok": true}
 	var r: Dictionary = cad.exec(cmd)
+	if r.get("ok", false) and c in ["load", "new"]:   # The import belongs to the part before.
+		importing = 0
 	if r.get("ok", false) and not c in NO_CHANGE and not _dirty:
 		_dirty = true
 		if table.visible and _table_kind == "files":

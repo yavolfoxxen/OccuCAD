@@ -2,10 +2,11 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.5.1 (2026-12-31)
 
 - A parallel copy, a mirror copy or a polar copy of many curves is much quicker. In one very large sketch, the time went from 158 seconds to 5 seconds on a PC.
 - Correction: text files of scans with an intensity get the correct colors. The app reads the names of the columns in the header line.
+- Correction: if you open a different part during an import, the app does not ask for the unit of the file.
 - "Compare with part" colors the points of a scan by their distance from the part. It shows the usual and the largest difference.
 - A change to one solid does not calculate independent booleans and body operations again.
 - Correction: a sketch command does not put a part of the sketch at an incorrect position. Before, the solver could report success when only one of two independent parts had a solution.
@@ -29,7 +30,6 @@ The newest version is first. No version has had a test in a headset.
 - Correction: PLY files with an unknown unit in a comment open. The app estimates the unit.
 - Correction: the measured volume of a solid with splines is exact. Before, the error could be 0.3 %.
 - Correction: the import of a DXF file reads ellipses, blocks and mirrored curves. Curves with 3 degrees and no weights keep their exact shape. If the app cannot read some curves, the core gives their number. The interface does not show it yet.
-- Correction: if a scan file does not open, the last scan keeps its name and its state. Before, the app showed the last scan with the name of the new file.
 - After the import of a DXF file, a message gives the number of curves that the app cannot read.
 
 ## 0.5.0 (2026-12-31)
