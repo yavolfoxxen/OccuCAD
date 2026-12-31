@@ -21,6 +21,8 @@ struct Block { uint32_t first = 0, count = 0; V3 lo, hi; };
 struct LoadOptions {
     std::string unit = "auto";     // auto, mm, cm, m, in, ft, usft
     size_t max_points = 5000000;   // A larger file is thinned.
+    bool has_origin = false;       // Use this origin. Without it, the load selects one, and it can be different for the same points in a different sequence.
+    D3 origin;                     // In millimetres
 };
 struct LoadInfo {
     std::string format, unit;

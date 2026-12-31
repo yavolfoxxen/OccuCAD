@@ -90,6 +90,11 @@ func run() -> void:
 	check(r.get("ok", false), "save")
 	r = await slow({"cmd": "load", "path": path, "unit": "mm"})
 	check(r.get("ok", false) and r.get("count", 0) == 300000 and r.get("format", "") == "PLY", "load: " + str(r))
+	r = await slow({"cmd": "load", "path": path, "unit": "mm", "origin": [500000000.5, -1.0, 0.0]})
+	check(r.get("ok", false) and cloud.get_state().origin == [500000000.5, -1.0, 0.0], "origin: " + str(cloud.get_state().origin))
+	check(not cloud.exec({"cmd": "load", "path": path, "origin": [1.0]}).ok, "a wrong origin gives an error")
+	r = await slow({"cmd": "load", "path": path, "unit": "mm"})
+	check(cloud.get_state().origin == [0.0, 0.0, 0.0], "a scan near zero has the origin zero")
 	r = await slow({"cmd": "load", "path": path + ".missing"})
 	check(not r.get("ok", true) and cloud.get_state().alive == 300000, "a missing file gives an error and keeps the scan")
 	# Cancel

@@ -33,7 +33,8 @@ OpenCASCADE and planegcs are in our `.so` file as static libraries. The LGPL ste
 3. Supply the source of the two libraries, with our changes, from the same location as the app.
 4. Supply the source or the object files of our `.so` code. The user must be able to change the libraries and build the `.so` again. If all our source is public, this step is complete.
 5. Supply the build scripts and the exact versions.
-6. Do not add terms that prevent changes for private use, or reverse engineering to find faults in those changes.
+6. If you change a file of OpenCASCADE or planegcs, write a notice with the date at the top of that file. For a patch, put the notice in the patch.
+7. Do not add terms that prevent changes for private use, or reverse engineering to find faults in those changes.
 
 A user can sign a changed APK with a different key and install it. Tell the user to remove the first app before that.
 
@@ -67,4 +68,4 @@ We write our own code for STL, OBJ, PLY, GLB, 3MF and DXF. STEP, IGES and BREP u
 >
 > This app uses Godot Engine: © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.
 >
-> This app also uses Eigen, Boost, JSON for Modern C++, Delabella, earcut.hpp, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Point clouds use laz-perf, nanoflann, Alembic and Imath. Open "Licenses" to read all license texts. Eigen source: https://gitlab.com/libeigen/eigen
+> This app also uses Eigen, Boost, JSON for Modern C++, Delabella, puff (zlib, © Mark Adler), earcut.hpp, godot-cpp, Godot OpenXR Vendors, the Khronos OpenXR loader and AndroidX. Voice entry uses ONNX Runtime and the speech model sherpa-onnx-zipformer-small-en-2023-06-26 (Apache License 2.0), which was trained with LibriSpeech (CC BY 4.0). Point clouds use laz-perf, nanoflann, Alembic and Imath. Open "Licenses" to read all license texts. Eigen source: https://gitlab.com/libeigen/eigen

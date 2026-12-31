@@ -6,7 +6,7 @@ index d43cab78..4833ae0f 100644
  #include <TopTools_ShapeMapHasher.hxx>
  #include <BRep_GCurve.hxx>
  
-+// OccuCAD: an empty shape stopped the program in ChFi3d_Builder::PerformIntersectionAtEnd. Now it gives an exception.
++// Changed by the OccuCAD contributors on 2026-12-31: an empty shape stopped the program in ChFi3d_Builder::PerformIntersectionAtEnd. Now it gives an exception.
 +static const TopoDS_TShape* notNull(const TopoDS_Shape& theShape)
 +{
 +  if (theShape.IsNull())
