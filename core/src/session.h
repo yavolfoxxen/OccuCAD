@@ -95,7 +95,7 @@ public:
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
     MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
-    struct Undo { Document doc; int active; std::string liveKey; };
+    struct Undo { Document doc; int active; std::string liveKey; std::string name; };   // name: what the step changed
     Document doc_;
     int active_ = 0;                       // The open sketch.
     int view_ = 0;                         // The result shows the solids before this feature. 0: the full model.
@@ -108,6 +108,12 @@ private:
     std::deque<Solved> solvedBefore_;   // Results of earlier versions, for undo and redo.
     void keep(int id, std::shared_ptr<const Sketch> s, SolveResult r, bool old = true);
     std::map<int, Shown> shown_;
+    std::string groupName_, nameFrom_;     // The name from group.begin, and the command that gave the name of the last undo step
+    std::string stepName(const std::string& cmd, const json& c, const json& r, const Document& was) const;
+    // The edges of the solids before the open sketch, on its plane. The snap uses them.
+    struct SolidEdges { int sketch = 0; gp_Ax3 plane; std::map<int, TopoDS_Shape> bodies; std::vector<Geometry> geos; std::vector<std::pair<int, int>> source; };
+    SolidEdges solidEdges_;
+    const SolidEdges& solidEdges();
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;
