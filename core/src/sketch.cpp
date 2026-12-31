@@ -192,6 +192,32 @@ int Sketch::addArc3(V2 a, V2 m, V2 b) {
     double aa = std::atan2(a.y - o.y, a.x - o.x), am = std::atan2(m.y - o.y, m.x - o.x), ab = std::atan2(b.y - o.y, b.x - o.x);
     return norm2pi(am - aa) <= norm2pi(ab - aa) ? addArc(o, r, aa, ab) : addArc(o, r, ab, aa);
 }
+// Arc that continues a line or an arc at one of its end points, with the same direction there.
+int Sketch::addTangentArc(Ref from, V2 end) {
+    Geometry* g = geo(from.geo);
+    if (!g || (from.pos != Start && from.pos != End) || (g->type != Geo::Line && g->type != Geo::Arc)) return 0;
+    V2 s = g->at(from.pos), t;
+    if (g->type == Geo::Line) { V2 o = g->at(from.pos == Start ? End : Start); t = {s.x - o.x, s.y - o.y}; }
+    else {   // An arc goes counterclockwise from its start to its end.
+        double a = from.pos == Start ? g->v[3] : g->v[4];
+        t = from.pos == End ? V2{-std::sin(a), std::cos(a)} : V2{std::sin(a), -std::cos(a)};
+    }
+    double tl = std::hypot(t.x, t.y);
+    if (tl < 1e-12) return 0;
+    t = {t.x / tl, t.y / tl};
+    V2 d{end.x - s.x, end.y - s.y};
+    double dd = d.x * d.x + d.y * d.y, side = -t.y * d.x + t.x * d.y;
+    if (dd < 1e-12 || std::fabs(side) < 1e-6 * std::sqrt(dd)) return 0;   // The end is on the tangent line: the arc would be a line.
+    V2 n{-t.y, t.x};
+    if (side < 0) { n = {t.y, -t.x}; side = -side; }
+    double r = dd / (2 * side);
+    V2 c{s.x + n.x * r, s.y + n.y * r};
+    double as = std::atan2(s.y - c.y, s.x - c.x), ae = std::atan2(end.y - c.y, end.x - c.x);
+    bool fwd = -std::sin(as) * t.x + std::cos(as) * t.y > 0;   // The arc goes from s to end counterclockwise.
+    int id = fwd ? addArc(c, r, as, ae) : addArc(c, r, ae, as);   // This call can move the items of geos.
+    if (id) addConstraint(Con::Tangent, {from.geo, from.pos}, {id, fwd ? Start : End});
+    return id;
+}
 int Sketch::addCircle3(V2 a, V2 b, V2 c) { V2 o; double r; return circle3(a, b, c, o, r) ? addCircle(o, r) : 0; }
 std::vector<int> Sketch::addRect(V2 a, V2 b) {
     if (std::fabs(a.x - b.x) < 1e-7 || std::fabs(a.y - b.y) < 1e-7) return {};

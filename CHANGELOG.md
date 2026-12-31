@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## 0.5.1 (2026-12-31)
 
 - Correction: if you open a different part during an import, the app does not ask for the unit of the file.
+- Tangent arc: in a chain of lines, move the thumbstick left or right. The next part is an arc that is tangent to the last line or arc, and the core adds the tangent constraint. After the arc, the chain continues with a line.
 - "Compare with part" colors the points of a scan by their distance from the part. It shows the usual and the largest difference.
 - Correction: a sketch command does not put a part of the sketch at an incorrect position. Before, the solver could report success when only one of two independent parts had a solution.
 - Commands in a sketch with many connected lines or equal circles are quicker. With 300 equal circles, the solver needs 1 ms and not 127 ms on a PC.

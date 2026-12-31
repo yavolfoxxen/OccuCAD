@@ -83,6 +83,7 @@ struct Sketch {
     int addCircle(V2 c, double r);
     int addArc(V2 c, double r, double a0, double a1);
     int addArc3(V2 a, V2 mid, V2 b);      // Returns 0 if the points are on one line.
+    int addTangentArc(Ref from, V2 end);  // Arc from the end point "from" of a line or an arc to "end", tangent there. Adds the tangent constraint. Returns 0 if not possible.
     int addCircle3(V2 a, V2 b, V2 c);     // Returns 0 if the points are on one line.
     std::vector<int> addRect(V2 a, V2 b); // Four lines with coincident, horizontal and vertical constraints.
     int addEllipse(V2 center, V2 axisEnd, double b);

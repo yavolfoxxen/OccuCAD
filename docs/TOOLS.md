@@ -20,7 +20,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. | Line | "line" |
+| Line | Draws lines. Each line starts at the end of the last one. | Set the start and the end. To stop, push B or close the shape. In a chain, move the thumbstick left or right to make the next part a tangent arc. Set the end of the arc. The chain then continues with a line. | Line | "line" |
 | Centre circle | Draws a circle from its centre. | Set the centre. Set the radius, or push the thumbstick in to type the diameter. | Circle > Centre circle | "centre circle", "circle" |
 | Ellipse | Draws an ellipse from its centre. | Set the centre. Set the end of the first axis. Set the size of the second axis. Push the thumbstick in after this to type the two radii. | Circle > Ellipse | "ellipse", "oval" |
 | 3-point circle | Draws a circle through three points. | Set three points. | Circle > 3-point circle | "three point circle" |

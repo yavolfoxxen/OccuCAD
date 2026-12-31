@@ -127,6 +127,7 @@ Kinds for `sketch.add` and the points that they use:
 | `circle3` | three points on the circle |
 | `arc3` | start, point on the arc, end |
 | `arc_center` | center, start, end (counterclockwise) |
+| `arc_tangent` | start, end. `refs[0]` is the end point of the last line or arc, for example `{"geo": 3, "pos": 2}`. The arc starts there and is tangent to that line or arc. The core adds the tangent constraint. Error if the end is on the tangent line. |
 | `spline` | two points or more. A point that is less than 0.001 mm from the point before it is ignored |
 | `ellipse` | center, end of the first axis, end of the second axis. Only the distance of the third point from the first axis is important. As an alternative to the third point, `radius` gives half of the second axis. |
 | `polygon` | center, corner. `sides` gives the number of sides. |

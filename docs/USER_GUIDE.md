@@ -66,7 +66,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 
 | Item | Tools |
 |---|---|
-| Line | Each line starts at the end of the last line. To stop, push B or close the shape. |
+| Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot |
 | Curve | 3-point arc, Spline, Centre arc, Point, Text |
