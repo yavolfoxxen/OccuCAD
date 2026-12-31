@@ -88,7 +88,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, Ring |
 | Edges | Fillet, Thread, Chamfer, Shell, Draft |
-| Combine | Join, Subtract, Move solid, Solids, Keep common |
+| Combine | Join, Subtract, Hide solid, Move solid, Solids, Keep common, Print side |
 | Copy | Mirror, Round pattern, Path pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Sketch at angle, Sketch through points. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -136,7 +136,7 @@ The section does not change the part. The cut surface is orange, and you cannot 
 
 If the part has more than one solid, for example a housing and a lid, you can hide the lid to work on the inside.
 
-1. Select a face of the solid. Push "Hide solid" on the hand panel, or say "hide solid".
+1. Select a face of the solid. Open the wheel, and select "Combine", then "Hide solid". You can also say "hide solid".
 2. To show all solids again, push "Show all solids" on the hand panel. You see this button when nothing is selected.
 
 For more functions, open the wheel and select "Combine", then "Solids". Each row is one solid:
@@ -355,7 +355,7 @@ At the bottom, the table shows the full size of the part and the number of separ
 
 If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
 
-**Print side:** a solid does not always have the best position for the 3D printer. Select the flat face that goes on the printer. Then open "Combine", "Solids" on the wheel, and push "Print side: selected face". You can also say "print side". STL, 3MF and OBJ files then have this face at the bottom, at Z = 0. The model in the app does not move. If a file contains more than one solid, they are in a line. To remove the print side, push "Print side: off". If a later change removes the face, the button shows "Print side lost". Push it, and select a new face.
+**Print side:** a solid does not always have the best position for the 3D printer. Select the flat face that goes on the printer. Open the Files panel and push "Export". In the first row, "Selected face at the bottom", push "No" to change it to "Yes". The wheel also has "Combine", then "Print side". STL, 3MF and OBJ files then have this face at the bottom, at Z = 0. The model in the app does not move. If a file contains more than one solid, they are in a line. To remove the print side, open "Combine", then "Solids" on the wheel, and push "Print side: off". If a later change removes the face, the button shows "Print side lost". Push it, and select a new face.
 
 ### Import
 
@@ -375,6 +375,26 @@ The import is a row in the history. Select the row to change the scale, the dire
 - The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature. Its variables do not come with it, so your variables do not change. The table then opens, and you can type its position.
 - If the file changed, select the import in the history and push "Read again". The later features stay. The file must be in the same folder.
 - The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
+
+### Move files without a cable
+
+The app keeps its files in its own folder. Other apps cannot see this folder. The folder Download is for all apps.
+
+To send a file:
+
+1. Export the part. Then push "Copy to Download". For a saved part, push "More" in the Files panel, then "Copy to Download".
+2. Open the browser of the headset. Go to a page that accepts files, for example your mail or a cloud storage.
+3. Select the function of that page to add a file. Then select the folder `Download/OccuCAD` and the file.
+
+To get a file:
+
+1. Download the file with the browser of the headset.
+2. In the app, open the Files panel. Push "Import", then "From Download".
+3. The headset opens its file selector. Select the file. The app copies it to its own folder. It imports a CAD file immediately. A part or a scan is then in the list of the Files panel.
+
+If the app stays dark after you select the file, push the Meta button. On some headsets, the selector does not give the file to the app. The app then tells you, and you can use the USB cable. No person has tested this function in a headset.
+
+### Automatic save and the USB cable
 
 The app also saves the current part automatically and opens it at the next start.
 

@@ -17,6 +17,7 @@ const HandPanel := preload("hand_panel.gd")
 const Section := preload("section.gd")
 const Magnifier := preload("magnifier.gd")
 const Picture := preload("picture.gd")
+const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
@@ -110,6 +111,7 @@ var _lost_switch := false  # The list was too long, so the oldest step is not in
 var _which := 0           # The solids of an export: see WHICH.
 var _dirty := false        # The part has changes that are not in its file.
 var _picture := Picture.new()
+var transfer := Transfer.new()   # Files from and to the folder Download
 var _pictures := {}        # Path -> [time of the file, texture]
 var _shown_file := ""      # File in the table of one file.
 var _message := {}         # Text and buttons of the message panel.
@@ -411,6 +413,8 @@ func can(id: String) -> bool:
 func action(id: String) -> void:
 	tick(0.5)
 	sketch.drop()   # A command during a pull is a different undo step.
+	if not _toast_bad:   # The user must see the text of the new tool.
+		_toast_t = 0.0
 	# A new command stops the number pad, because its value is for the last command.
 	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
@@ -979,6 +983,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				for l: String in hand_panel._wrap("There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY or DXF file to the folder of the parts on the headset.", 730.0, 28):
 					rows.append([{"text": l, "w": 1.0}])
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
+			if transfer.available():
+				foot.append({"id": "pick", "text": "From Download", "w": 0.4, "align": 1, "bg": Color("20734a"), "off": transfer.busy})
 		"exports":
 			title = "Export the part" if active == 0 else "Export the sketch"
 			var info := _part_info() if active == 0 else {}
@@ -990,8 +996,13 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var face: bool = t == "dxf" and not _export_face().is_empty()
 				var off: bool = t == "dxf" and _export_sketch() == 0 and not face
 				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": "Outline and holes of the selected face" if face else EXPORTS[t] if not off else "Select a sketch or a flat face first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
-			if active == 0 and part.bodies.keys().any(func(b: int) -> bool: return part.look(b).has("print_face")):
-				rows.push_front([{"text": "STL, 3MF and OBJ: the print side is at the bottom.", "w": 0.7, "col": U.C_ACCENT}, {"id": "solids", "text": "Solids", "w": 0.3, "align": 1}])
+			if active == 0:   # The print side is important at this step.
+				var with_side := part.bodies.keys().filter(func(b: int) -> bool: return part.look(b).has("print_face"))
+				if part.can("print_side"):
+					var down: bool = part.is_print_side()
+					rows.push_front([{"text": "Selected face at the bottom, for a printer", "w": 0.7}, {"id": "bside", "text": "Yes" if down else "No", "w": 0.3, "align": 1, "bg": Color("20734a") if down else U.C_KEY}])
+				elif not with_side.is_empty():
+					rows.push_front([{"text": "STL, 3MF and OBJ: the print side is at the bottom.", "w": 0.7, "col": U.C_ACCENT}, {"id": "solids", "text": "Solids", "w": 0.3, "align": 1}])
 			foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
 			if active == 0 and part.bodies.size() > 1:
 				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
@@ -1001,6 +1012,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			title = _shown_file
 			rows = [[{"id": "open:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "frename", "text": "Rename", "w": 1.0}],
 				[{"id": "fcopy", "text": "Copy", "w": 1.0}], [{"id": "fdelete", "text": "Delete", "w": 1.0, "bg": Color("4a3340")}]]
+			if transfer.available():
+				rows.insert(3, [{"id": "fsend", "text": "Copy to Download", "w": 1.0, "off": transfer.busy}])
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 		"scan_file":
 			title = _shown_file
@@ -1058,6 +1071,8 @@ func _screws() -> Array:
 	return cad.exec({"cmd": "screw_sizes"}).get("sizes", [])
 
 func message(title: String, text: String, buttons: Array) -> void:
+	if not _toast_bad:   # A text such as "Wait" is not correct now.
+		_toast_t = 0.0
 	_message = {"title": title, "text": text, "buttons": buttons}
 	_show_table("message")
 
@@ -1146,6 +1161,56 @@ func _import(f: String) -> void:
 		return
 	_import_type = t
 	importing = int(r["feature"])
+
+## Copies files of the app to Download/OccuCAD.
+func _send_files(names: Array) -> void:
+	table.visible = false
+	toast("The app copies the file. Wait.")
+	transfer.send(names.map(_path), func(bad: Array) -> void:
+		if bad.is_empty():
+			message("The copy is complete", "%s: Files app of the headset, folder Download, then OccuCAD. The browser can also select it there." % (names[0] if names.size() == 1 else "%d files" % names.size()),
+				[["Close", func() -> void: table.visible = false, Color("20734a")], ["Files", func() -> void: _show_table("files", false)]])
+		else:
+			message("The copy did not work", "The app cannot write to the folder Download: %s. The storage is possibly full. The file is still in the folder of the app. With a USB cable, you can copy it to a PC." % ", ".join(bad.slice(0, 3)),
+				[["Try again", _send_files.bind(bad), Color("20734a")], ["Close", func() -> void: table.visible = false]]))
+
+## The user selects a file of a different app, for example from the browser.
+func _pick_file() -> void:
+	if transfer.busy:
+		toast("The app still copies the last file.", true)
+		return
+	table.visible = false
+	save_needed.emit()
+	if transfer.pick(_receive_file):
+		toast("Select the file. If the app stays dark after that, push the Meta button.")
+	else:
+		message("The file selector does not open", "This headset does not let the app open the file selector. Connect the USB cable, and copy the file to the folder of the parts.", [["Close", func() -> void: table.visible = false]])
+
+func _receive_file(uri: String) -> void:
+	if uri == "":
+		toast("No file is selected.")
+		return
+	var n: String = Transfer.name_of(uri)
+	var t := n.get_extension().to_lower()
+	scan.setup()   # This gives the file types.
+	if not (t == "vrcad" or t in IMPORTS or t in scan.extensions):
+		message("The app cannot read this file", "The name of the file is \"%s\". The app reads parts, CAD files and scans: %s." % [n, ", ".join(["vrcad"] + IMPORTS + Array(scan.extensions).filter(func(e: String) -> bool: return not e in IMPORTS))],
+			[["Select a different file", _pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
+		return
+	var base := n.get_basename()
+	if _in_use(base, [t]):
+		base = _free_name(base)
+	n = "%s.%s" % [base, t]
+	toast("The app copies %s. Wait." % n)
+	transfer.receive(uri, _path(n), func(ok: bool) -> void:
+		if not ok:
+			message("The copy did not work", "The app cannot read the file, or the storage is full.", [["Try again", _pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
+		elif t in IMPORTS and (t != "ply" or _is_mesh(_path(n))):
+			_show_table("imports")
+			_import(n)
+		else:   # A part or a scan
+			_show_table("files")
+			toast("%s is in the list. Select it to open it." % n))
 
 ## Reads the file of an import again, because the file changed. The later features stay.
 func _read_again(id: int) -> void:
@@ -1505,6 +1570,10 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 			var info := _part_info() if type != "dxf" else {}
 			toast("The file is ready: %s%s" % [files[0][0], ". It has %d separate solids." % info["solids"] if int(info.get("solids", 1)) > 1 else ""])
 		_show_table("files", false)
+		if transfer.available():
+			var names := files.map(func(f: Array) -> String: return f[0])
+			message("The file is ready" if files.size() == 1 else "%d files are ready" % files.size(), "%s. To send it with the browser of the headset, or to open it in a different app, copy it to the folder Download." % ", ".join(names.slice(0, 3)) if files.size() == 1 else "%s. To send them with the browser of the headset, copy them to the folder Download." % (", ".join(names.slice(0, 3)) + (", ..." if files.size() > 3 else "")),
+				[["Copy to Download", _send_files.bind(names), Color("20734a")], ["Files", func() -> void: _show_table("files", false)]])
 	var there := files.filter(func(f: Array) -> bool: return _in_use((f[0] as String).get_basename(), [type]) and not _exported.has(f[0]))
 	if int(state.get("marker", 0)) != 0 and not all_ and type != "dxf":
 		message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
@@ -1644,7 +1713,7 @@ func _on_table(id: String) -> void:
 			exec({"cmd": "solid.set", "body": int(a), "print_face": 0})
 		"bside":
 			part.action("print_side")
-			_show_table("solids", false)
+			_show_table(_table_kind, false)
 		"solids":
 			_show_table("solids", false)
 		"full_face":   # With a length, the thread does not use the full face.
@@ -1709,6 +1778,10 @@ func _on_table(id: String) -> void:
 		"file":
 			_shown_file = a
 			_show_table("file", false)
+		"fsend":
+			_send_files([_shown_file + ".vrcad"])
+		"pick":
+			_pick_file()
 		"frename":
 			var from := _shown_file
 			_ask_file_name("New name", from, from, func(n: String) -> void: _rename_file(from, n))
@@ -1874,6 +1947,10 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 
 # --- Each frame ---
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
+		transfer.resumed()
+
 func _process(dt: float) -> void:
 	if cad == null:
 		return
@@ -1907,6 +1984,9 @@ func _read_controllers(dt: float) -> void:
 
 ## One step of the interface. The tests call this function directly.
 func frame(dt: float) -> void:
+	if transfer.lost(dt):
+		message("There is no file from the selector", "The headset did not give the file to the app. Open the selector again. If it does not operate, connect the USB cable and copy the file to the folder of the parts: %s" % _path("").trim_prefix("/storage/emulated/0/"),
+			[["Try again", _pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
 	left.update(dt)
 	right.update(dt)
 	_toast_t -= dt
@@ -1952,8 +2032,9 @@ func frame(dt: float) -> void:
 	var free: bool = over == null and not _capture and not wheel.visible and not keypad.blocks() and not two and (main.valid or simulated)
 	if active != 0 and sketch.tool != "select":
 		_last["sketch"] = sketch.tool   # The thumbstick can also change the tool.
-	if over == hand_panel and main.low_down and active == 0 and not keypad.blocks() and part.want().ends_with("?"):
-		part.next()   # The user pushed a button of the panel, such as "All edges", and continues with A.
+	# The user pushed a button of the panel, such as "All edges" or "Pad", and continues without a movement of the hand.
+	if over == hand_panel and active == 0 and not keypad.blocks() and (main.low_down and part.want().ends_with("?") or main.click_down and part.want() == "pull"):
+		part.next()
 	if free and _repeats():
 		action("again")   # The editors must not use the same push of the button.
 	elif scan.active:
