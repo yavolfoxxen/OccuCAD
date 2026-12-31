@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
 ## Start scene. It starts OpenXR, loads the modules and saves the document automatically.
 extends Node3D
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 // Expressions with named variables. Lengths are in millimetres. Angles are in degrees.
 #pragma once
 #include <functional>

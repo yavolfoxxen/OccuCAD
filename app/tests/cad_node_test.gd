@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
 ## Tests the VrCad node in Godot. Run: godot --headless --path app -s tests/cad_node_test.gd
 extends SceneTree
 

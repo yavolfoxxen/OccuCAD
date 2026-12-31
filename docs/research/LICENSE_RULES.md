@@ -8,7 +8,7 @@ The components in use can go together in one app. We found no conflict that stop
 
 | Combination | Result | Reason |
 |---|---|---|
-| LGPL-2.1 libraries with our code | Permitted | [LGPL section 6](../../app/licenses/LGPL-2.1.txt) lets our code have a different license, if we do the steps below. |
+| LGPL-2.1 libraries with our code | Permitted | [LGPL section 6](../../app/licenses/LGPL-2.1.txt) lets us link our code with these libraries, if we do the steps below. Our code has the same license. |
 | LGPL-2.1 libraries and Apache-2.0 libraries, as separate libraries | Permitted | Each library keeps its license. |
 | Apache-2.0 code copied into an OpenCASCADE file | Do not do this | OpenCASCADE is LGPL-2.1 only. The [FSF says](https://www.gnu.org/licenses/license-list.html) that Apache-2.0 is compatible with version 3 of the GPL, but not with version 2. |
 | MIT, BSD and BSL-1.0 with all other parts | Permitted | Keep the notices. |
@@ -18,13 +18,15 @@ The components in use can go together in one app. We found no conflict that stop
 
 ## License of our own code
 
-Our code has no license now. Without one, other persons cannot legally copy or change it.
-Recommendation: **LGPL-2.1-or-later**. It is the license of FreeCAD, so code can move between the two projects.
-Yavi makes this decision. It is not necessary for private use.
+The license of our own code is **LGPL-2.1-or-later**. The project owner made this decision on 2026-12-31. FreeCAD has the same license, so code can move between the two projects.
+
+1. The file `LICENSE` in the top folder contains the license text.
+2. Put this line at the top of each new source file, after the comment mark of the language: `SPDX-License-Identifier: LGPL-2.1-or-later`.
+3. Do not put this line in files from other projects. These files keep their own license.
 
 ## LGPL steps
 
-OpenCASCADE and planegcs are in our `.so` file as static libraries. The LGPL steps apply when you give the app to other persons. They do not apply when Yavi uses the app privately.
+OpenCASCADE and planegcs are in our `.so` file as static libraries. The LGPL steps apply when you give the app to other persons. They do not apply when the project owner uses the app privately.
 
 1. Show in the app and in the documents that the app uses OpenCASCADE and FreeCAD `planegcs`, and that the LGPL applies to them.
 2. Include the text of LGPL-2.1.
@@ -46,6 +48,8 @@ A user can sign a changed APK with a different key and install it. Tell the user
 
 ## Text for the "About" panel
 
+> OccuCAD: © 2026 the OccuCAD contributors. The license is the GNU Lesser General Public License, version 2.1 or later.
+>
 > This app uses Open CASCADE Technology and the planegcs solver from FreeCAD. The GNU Lesser General Public License, version 2.1, applies to these libraries. You can change these libraries and build the app again.
 >
 > Open CASCADE Technology: © Open CASCADE SAS. planegcs: © 2011 Konstantinos Poulios, © 2014 Victor Titov.

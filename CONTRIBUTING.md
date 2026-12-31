@@ -33,3 +33,4 @@ Use ASD-STE100 for all text: documents, comments, commit messages and text in th
 
 - Copy code only from projects with a free and open source license that agrees with `docs/research/LICENSE_RULES.md`.
 - Add each new source project to `docs/research/SOURCE_PROJECTS.md`.
+- Put `SPDX-License-Identifier: LGPL-2.1-or-later` in the first comment of each new source file of OccuCAD. Do not change the notices in files from other projects.

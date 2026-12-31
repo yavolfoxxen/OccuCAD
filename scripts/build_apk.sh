@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # Makes the APK. Usage: scripts/build_apk.sh <keystore> <password> <output.apk>
 # The alias of the key is "occucad". All versions must use the same key, or the headset refuses the update.
 set -euo pipefail

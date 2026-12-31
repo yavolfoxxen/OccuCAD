@@ -20,3 +20,7 @@ You draw sketches in 3D space, add constraints and named variables, and make sol
 ## Source projects
 
 OccuCAD uses the planegcs solver from [FreeCAD](https://github.com/FreeCAD/FreeCAD) and [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT). The GNU LGPL 2.1 applies to them. It also uses the [Godot Engine](https://godotengine.org) (MIT). The full list is in [SOURCE_PROJECTS.md](docs/research/SOURCE_PROJECTS.md).
+
+## License
+
+The license of OccuCAD is LGPL-2.1-or-later. See [LICENSE](LICENSE).

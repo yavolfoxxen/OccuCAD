@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 // This shim replaces the FreeCAD timer class.
 #pragma once
 #include <chrono>
