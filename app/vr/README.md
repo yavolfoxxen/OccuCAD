@@ -86,6 +86,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
 | `section.gd`, `magnifier.gd` | Section view (also "Cut at sketch") and magnifier |
+| `weight.gd` | The materials, the weight, and the mark at the centre of gravity |
+| `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |
 | `lesson.gd` | The lesson for the first part |

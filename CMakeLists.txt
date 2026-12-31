@@ -22,6 +22,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/expr.cpp
     core/src/sketch.cpp
     core/src/spline.cpp
+    core/src/fit.cpp
     core/src/formats_cad.cpp
     core/src/formats_mesh.cpp
     core/src/kernel.cpp
@@ -29,6 +30,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/pick.cpp
     core/src/place.cpp
     core/src/split.cpp
+    core/src/scale.cpp
     core/src/refs.cpp
     core/src/session.cpp
 )

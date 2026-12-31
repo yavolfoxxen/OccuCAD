@@ -1183,14 +1183,15 @@ bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after) {
     auto sum = [&](const auto& m, const auto& other) { double v = 0; for (int i = 1; i <= m.Extent(); ++i) if (!other.Contains(m(i))) { GProp_GProps g(at); BRepGProp::VolumeProperties(m(i), g); v += g.Mass(); } return v; };
     return sum(a, b) - sum(b, a) > 1e-5 * box;
 }
-double exactVolume(const TopoDS_Shape& s) {
-    const double v = volume(s); double sum = 0; bool any = false; Vec3 lo, hi; bounds(s, lo, hi);
+double exactVolume(const TopoDS_Shape& s, Vec3* center) {
+    GProp_GProps all; BRepGProp::VolumeProperties(s, all); const double v = all.Mass(); double sum = 0; bool any = false; if (center) { const gp_Pnt c = all.CentreOfMass(); *center = {c.X(), c.Y(), c.Z()}; } Vec3 lo, hi; bounds(s, lo, hi);
     const gp_Pnt at((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // Each face gives the volume between it and this point.
     try {
         for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) {
             const TopoDS_Face face = TopoDS::Face(f.Current()); bool slow = false; if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED) continue;
             // "volume" is not exact for faces with spline edges. B-spline surfaces (springs, threads) are exact, and the slower function needs much time for them.
-            if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_BSplineSurface)
+            const BRepAdaptor_Surface kind(face, false); if (kind.GetType() == GeomAbs_BSplineSurface) slow = kind.IsURational() || kind.IsVRational();   // A round face with a different scale for each axis
+            else
                 for (TopExp_Explorer x(face, TopAbs_EDGE); x.More() && !slow; x.Next()) { const TopoDS_Edge e = TopoDS::Edge(x.Current()); slow = !BRep_Tool::Degenerated(e) && BRepAdaptor_Curve(e).GetType() >= GeomAbs_BezierCurve; }
             BRepGProp_Face q(slow); q.Load(face); BRepGProp_Domain d; const bool whole = face.NbChildren() == 0; if (!whole) d.Init(face);
             if (slow) { any = true; BRepGProp_VinertGK g; g.SetLocation(at); if ((whole ? g.Perform(q, 1e-6) : g.Perform(q, d, 1e-6)) < 0) return v; sum += g.Mass(); }
