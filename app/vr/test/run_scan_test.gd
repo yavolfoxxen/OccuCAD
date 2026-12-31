@@ -53,6 +53,9 @@ func run() -> void:
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
+func dir_file(n: String) -> String:
+	return ProjectSettings.globalize_path(ui.files_dir.path_join(n))
+
 func scan_mode() -> void:
 	open_sketch()
 	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-30, -20], [30, 20]]})
@@ -71,6 +74,23 @@ func scan_mode() -> void:
 	press_item(ui.table, "scan:wrong.ply")
 	await finish()
 	check(not ui.scan.active and body.visible and is_equal_approx(ui.view.least, ui.view.SMALLEST), "a wrong file brings the part back: " + ui._toast)
+	# A wrong file after a closed scan and after an open scan (issue 154)
+	ui.open_scan(dir_file("plate.xyz"))
+	await finish()
+	ui.open_scan(dir_file("wrong.ply"))
+	check(ui.scan.active, "the load of the wrong file starts")
+	await finish()
+	check(ui.scan.active and ui.scan.file == dir_file("plate.xyz") and int(ui.scan.state["alive"]) == 10020, "the open scan stays: " + ui.scan.file)
+	ui.action("scan_close")
+	frames()
+	ui.open_scan(dir_file("wrong.ply"))
+	await finish()
+	check(not ui.scan.active and body.visible and not ui.scan.node.visible, "the part stays")
+	check(ui.scan.file == dir_file("plate.xyz") and is_equal_approx(ui.view.least, ui.view.SMALLEST), "the closed scan keeps its name: " + ui.scan.file)
+	ui.open_scan(dir_file("wrong.ply"))
+	ui.action("scan_close")
+	await finish()
+	check(not ui.scan.active and ui.scan.file == dir_file("plate.xyz"), "Close scan during the load")
 	ui.action("files")
 	press_item(ui.table, "scan:plate.xyz")
 	check(ui.scan.active and not ui.table.visible and not body.visible, "a scan hides the part")
