@@ -45,6 +45,7 @@
 #include <ShapeFix_Shape.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <TColgp_HArray1OfPnt.hxx>
 #include <gp_Elips.hxx>
 #include <TopExp.hxx>
@@ -261,6 +262,18 @@ TopoDS_Shape loft(const TopoDS_Shape& a, const TopoDS_Shape& b) {
         if (volume(s) < 0) s.Reverse();
         return needSolid(s, "Loft");
     });
+}
+static bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    Vec3 l, h, m, k; bounds(a, l, h); bounds(b, m, k); const double e = 1e-4;
+    return l.x < k.x + e && m.x < h.x + e && l.y < k.y + e && m.y < h.y + e && l.z < k.z + e && m.z < h.z + e;
+}
+bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    if (!boxesMeet(a, b)) return false;
+    try { return volume(boolean(a, b, '&')) > 1e-7 * volume(b); } catch (const KernelError&) { return false; }
+}
+bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    if (!boxesMeet(a, b)) return false;
+    return guard("Search for the solid", [&] { BRepExtrema_DistShapeShape d(a, b); return d.IsDone() && d.Value() < 1e-4; });
 }
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
     return guard("Boolean", [&]() -> TopoDS_Shape {

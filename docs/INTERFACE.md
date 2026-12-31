@@ -168,7 +168,17 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 
 All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
-If you do not give `body`, the core uses the last body.
+
+**The solid that changes.** For a feature with a sketch, `body` is optional. If you do not give it, the core selects the solid:
+
+1. The solid of the face, if the sketch is on a face.
+2. If not, the solid that the shape touches. If the shape touches more than one, the feature shows an error, and nothing changes. Then send `feature.edit` with `body`.
+3. A pad that touches no solid becomes a part of the last solid.
+
+The core keeps this selection while the shape touches that solid.
+For all other features, the core uses the last body if there is no `body`. It then keeps this body, also after a move in the history.
+The state gives the body that the core selected in `body`.
+A cut that removes no material shows an error.
 
 **Up to a face.** `to_face` is the number of a flat face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`.
 

@@ -6,6 +6,9 @@ The newest version is first. No version has had a test in a headset.
 
 - Tangent: the end of a spline can continue smoothly from a line, an arc or a different spline.
 - Trim can cut a spline. The part that stays keeps its shape. A spline can also cut other curves.
+- "Point on line" also keeps a point on a spline.
+- A pocket, a hole or a pad changes the solid of its sketch, not the last solid. If the shape touches more than one solid, or if a cut removes no material, the feature shows an error.
+- A move in the history does not change the solid that a feature uses.
 - Core: ellipse in a sketch. The interface does not have it yet.
 - Snap finds points on a spline, and its intersections with other curves.
 

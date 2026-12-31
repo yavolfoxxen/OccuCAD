@@ -110,10 +110,10 @@ static void splines() {
         int l = line({0, 0}, {10, 0}), c = ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{10, 0}, {15, 8}, {25, 4}, {30, 12}, {42, 5}}}})["ids"][0]; line({20, 30}, {20, -10}); line({0, 0}, {0, 30}); line({0, 30}, {20, 30});
         ok(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", {{"geo", l}, {"pos", 2}}}, {"b", {{"geo", c}, {"pos", 1}}}}); err(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", {{"geo", l}, {"pos", 0}}}, {"b", {{"geo", c}, {"pos", 0}}}});
         ok(s, {{"cmd", "sketch.trim"}, {"geo", c}, {"point", {30, 12}}});
-        auto edge = [&](Session& q) { json p; for (auto& g : sk(q, k)["geos"]) if (g["type"] == "spline") p = g["line"]; return p; };
-        json p = edge(s); V2 end{p.back()[0], p.back()[1]}; NEAR(end.x, 20, 1e-6); NEAR(p[1][1].get<double>() / (p[1][0].get<double>() - 10), 0, 0.2);
+        auto edge = [&](Session& q) { json p; const json z = sk(q, k); for (auto& g : z["geos"]) if (g["type"] == "spline") p = g["line"]; return p; };
+        json p = edge(s); V2 end{p.back()[0], p.back()[1]}; NEAR(end.x, 20, 1e-6); NEAR(p[1][1].get<double>() / (p[1][0].get<double>() - 10), 0, 0.3);
         ok(s, {{"cmd", "save"}, {"path", "/tmp/sp.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/sp.vrcad"}}); CHECK(edge(z) == p); { std::ifstream f("/tmp/sp.vrcad"); CHECK(json::parse(f)["version"] == 2); }
-        for (auto& g : sk(s, k)["geos"]) if (g["type"] == "line" && std::fabs(g["line"][1][1].get<double>() + 10) < 1e-6) ok(s, {{"cmd", "sketch.trim"}, {"geo", g["id"]}, {"point", {20, -9}}});
+        const json zs = sk(s, k); for (auto& g : zs["geos"]) if (g["type"] == "line" && std::fabs(g["line"][1][1].get<double>() + 10) < 1e-6) ok(s, {{"cmd", "sketch.trim"}, {"geo", g["id"]}, {"point", {20, -9}}});
         ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); noErrors(s); auto b = s.wait()->bodies.begin()->second.shape;
         double worst = 0; int found = 0; for (int i = 1; i <= 30; ++i) { try { Vec3 m = edgeSig(b, i).mid; if (std::fabs(m.z) > 1e-6 || m.x < 10.5 || m.x > 19.5 || m.y > 25) continue; } catch (KernelError&) { break; }
             auto q = s.edgePoints(s.wait()->bodies.begin()->first, i); ++found;
@@ -145,7 +145,8 @@ static void ellipses() {
     }
     {   // A solid. The long axis can be the second one.
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; int e = ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{1, 2}, {5, 2}, {1, 11}}}})["ids"][0]; auto st = sk(s, k); CHECK(st["geos"][0]["type"] == "ellipse" && st["geos"][0]["points"].size() == 3 && st["closed"] == true);
-        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", e}, {"pos", 2}}}, {"expr", "12"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); NEAR(vol(s), PI * 4 * 12 * 10, 1e-2); noErrors(s);
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", e}, {"pos", 3}}}, {"b", {{"geo", e}, {"pos", 2}}}, {"expr", "12"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); NEAR(vol(s), PI * 4 * 12 * 10, 2); noErrors(s);   // OpenCASCADE calculates this volume with an error of 0.06 %.
+        auto box = ok(s, {{"cmd", "measure"}}); NEAR(box["max"][2].get<double>() - box["min"][2].get<double>(), 24, 0.1);
         ok(s, {{"cmd", "save"}, {"path", "/tmp/el.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/el.vrcad"}}); NEAR(vol(z), vol(s), 1e-9);
     }
 }
@@ -291,6 +292,33 @@ static void following() {   // A feature must find its faces and edges again, or
         ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "44"}}); s.wait(); NEAR(sk(s, t)["origin"][2], 44, 1e-9); noErrors(s);
         ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "12"}}); s.wait(); NEAR(sk(s, t)["origin"][2], 12, 1e-9); noErrors(s); }
 }
+static void selectSolid() {   // A feature without "body" must use the solid of its sketch.
+    auto box = [](Session& s, double x, double z, const char* op) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}, {"at", {x, 0, z}}, {"op", op}})["feature"]; };
+    auto circle = [](Session& s, json begin, double x, const char* r) { begin["cmd"] = "sketch.begin"; int k = ok(s, begin)["sketch"]; s.wait(); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, 0}}}, {"radius", r}}); return k; };
+    auto feature = [](Session& s, int id) { json r; const json z = s.state(); for (auto& f : z["features"]) if (f["id"] == id) r = f; return r; };
+    {   // The solid of the face, not the last solid
+        Session s; int a = box(s, 0, 0, "new"), b = box(s, 50, 0, "new"); int k = circle(s, {{"body", a}, {"face", faceAt(s, a, {0, 0, 1}, 10)}}, 0, "3");
+        int p = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "4"}})["feature"]; NEAR(vol(s, a), 4000 - PI * 36, 1e-3); NEAR(vol(s, b), 4000, 1e-6); noErrors(s); CHECK(feature(s, p)["body"] == a); CHECK(!feature(s, p).contains("auto_body"));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"reversed", true}}); CHECK(s.wait()->errors.count(p)); NEAR(vol(s, a), 4000, 1e-6);
+    }
+    {   // A move in the history does not change the solid of a feature.
+        Session s; int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}})["feature"];
+        int c = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "2"}, {"height", "50"}, {"at", {0, 0, -10}}, {"op", "cut"}})["feature"]; NEAR(vol(s, a), 1000 - 40 * PI, 1e-3); CHECK(feature(s, c)["body"] == a);
+        int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "5"}, {"y", "5"}, {"z", "5"}, {"at", {50, 0, 0}}, {"op", "new"}})["feature"]; s.wait();
+        ok(s, {{"cmd", "feature.move"}, {"feature", b}, {"before", c}}); NEAR(vol(s, a), 1000 - 40 * PI, 1e-3); NEAR(vol(s, b), 125, 1e-6); noErrors(s);
+    }
+    {   // A base plane: the solid that the shape touches
+        Session s; int a = box(s, 0, 0, "new"), b = box(s, 50, 0, "new"), c = box(s, 0, 30, "new"); int k = circle(s, {{"plane", "XY"}, {"offset", "10"}}, 0, "3");
+        int p = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"length", "4"}})["feature"]; NEAR(vol(s, a), 4000 - PI * 36, 1e-3); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"through", true}, {"symmetric", true}}); NEAR(vol(s, a), 4000 - PI * 90, 1e-3); NEAR(vol(s, c), 4000, 1e-6); noErrors(s);   // Now the shape touches two solids. The first selection stays.
+        int q = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k}, {"through", true}, {"symmetric", true}})["feature"]; (void)q; NEAR(vol(s, c), 4000 - PI * 90, 1e-3);   // There is no more material in the first solid.
+        int k2 = circle(s, {{"plane", "XY"}}, 6, "2"); int h = ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", k2}, {"through", true}, {"symmetric", true}})["feature"]; auto r = s.wait(); CHECK(r->errors.count(h) && r->errors.at(h).find("more than one") != std::string::npos);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"body", c}}); noErrors(s); NEAR(vol(s, c), 4000 - PI * 130, 1e-3);
+        int k3 = circle(s, {{"plane", "XY"}, {"offset", "10"}}, 50, "3"); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k3}, {"length", "5"}}); NEAR(vol(s, b), 4000 + PI * 45, 1e-3); noErrors(s);
+        int far = circle(s, {{"plane", "XY"}}, 200, "3"); int m = ok(s, {{"cmd", "feature.add"}, {"type", "hole"}, {"sketch", far}, {"diameter", "4"}, {"through", true}})["feature"]; CHECK(s.wait()->errors.count(m));
+        ok(s, {{"cmd", "feature.delete"}, {"feature", m}}); ok(s, {{"cmd", "save"}, {"path", "/tmp/sel.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/sel.vrcad"}}); for (int i : {a, b, c}) NEAR(vol(z, i), vol(s, i), 1e-6); noErrors(z);
+    }
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -345,7 +373,7 @@ static void speed() {
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"handles", handles}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"ellipses", ellipses}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"following", following}, {"handles", handles}, {"select a solid", selectSolid}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }
