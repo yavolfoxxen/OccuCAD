@@ -25,6 +25,10 @@
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
+#include <BRepGProp_Domain.hxx>
+#include <BRepGProp_Face.hxx>
+#include <BRepGProp_Vinert.hxx>
+#include <BRepGProp_VinertGK.hxx>
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -133,6 +137,8 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
             wires->Append(w.Wire()); any = true;
         }
         if (g.construction || g.type == Geo::Point) continue;
+        auto check = [](V2 p) { if (!(std::fabs(p.x) <= 2e6 && std::fabs(p.y) <= 2e6)) fail("The sketch is too large"); };   // The center of an arc can be far away.
+        if (g.type == Geo::Spline) for (V2 p : g.pts) check(p); else if (g.type == Geo::Circle) { check(g.at(Center)); check({g.v[2], 0}); } else { check(g.at(Start)); check(g.at(End)); }
         BRepBuilderAPI_MakeEdge m;
         if (g.type == Geo::Line) m = BRepBuilderAPI_MakeEdge(P(g.at(Start)), P(g.at(End)));
         else if (g.type == Geo::Spline) {
@@ -877,6 +883,22 @@ void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi) {
 }
 double diagonal(const TopoDS_Shape& s) { Vec3 a, b; bounds(s, a, b); return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z); }
 double volume(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); }
+double exactVolume(const TopoDS_Shape& s) {
+    const double v = volume(s); double sum = 0; bool any = false; Vec3 lo, hi; bounds(s, lo, hi);
+    const gp_Pnt at((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // Each face gives the volume between it and this point.
+    try {
+        for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) {
+            const TopoDS_Face face = TopoDS::Face(f.Current()); bool slow = false; if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED) continue;
+            // "volume" is not exact for faces with spline edges. B-spline surfaces (springs, threads) are exact, and the slower function needs much time for them.
+            if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_BSplineSurface)
+                for (TopExp_Explorer x(face, TopAbs_EDGE); x.More() && !slow; x.Next()) { const TopoDS_Edge e = TopoDS::Edge(x.Current()); slow = !BRep_Tool::Degenerated(e) && BRepAdaptor_Curve(e).GetType() >= GeomAbs_BezierCurve; }
+            BRepGProp_Face q(slow); q.Load(face); BRepGProp_Domain d; const bool whole = face.NbChildren() == 0; if (!whole) d.Init(face);
+            if (slow) { any = true; BRepGProp_VinertGK g; g.SetLocation(at); if ((whole ? g.Perform(q, 1e-6) : g.Perform(q, d, 1e-6)) < 0) return v; sum += g.Mass(); }
+            else { BRepGProp_Vinert g; g.SetLocation(at); if (whole) g.Perform(q); else g.Perform(q, d); sum += g.Mass(); }
+        }
+    } catch (const Standard_Failure&) { return v; }
+    return any && std::fabs(sum - v) < 0.02 * std::fabs(v) ? sum : v;
+}
 namespace {
 // The edges of each wire of a flat face, in sequence. The first wire is the outer one. False: the face is not flat, or a wire is not usual.
 bool flatRings(const TopoDS_Face& f, std::vector<std::vector<TopoDS_Edge>>& rings) {
@@ -942,6 +964,8 @@ int slowMeshCount() { return slowMeshes; }
 Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
     return guard("Display", [&] {
         // Do not use the Delabella method. It is fast on a PC, but it stopped the app on ARM64 (docs/DESIGN.md).
+        // An export of a solid that is larger than 2 m gets less accurate triangles. If not, the calculation can need many minutes.
+        defl = std::max(defl, diagonal(s) * 1e-5);
         IMeshTools_Parameters par; par.Deflection = defl; par.Angle = 0.35; par.InParallel = true;
         TopTools_IndexedMapOfShape faces; TopExp::MapShapes(s, TopAbs_FACE, faces);
         TopTools_IndexedDataMapOfShapeListOfShape edges; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, edges);

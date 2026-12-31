@@ -19,7 +19,8 @@ TopoDS_Shape meshSolid(const TriMesh& m);                         // The mesh mu
 std::map<std::string, std::string> readZip(const std::string& data);
 void writeMesh(const Named& bodies, const std::string& format, const std::string& path);
 void writeDxf(const Sketch& s, const std::string& path);
-std::vector<int> readDxf(const std::string& path, Sketch& s);     // Adds the curves to the sketch.
+struct Drawing { std::vector<int> ids; int skipped = 0; };        // skipped: the number of curves that the app cannot read
+Drawing readDxf(const std::string& path, Sketch& s);              // Adds the curves to the sketch.
 
 // The solid of an "import" feature. All copies of the document share it. The worker thread reads the file.
 TopoDS_Shape placed(const TopoDS_Shape& s, double scale, double rx, double ry, double rz, const gp_Pnt& at);   // Angles in radians. It turns around X, then Y, then Z.

@@ -5,13 +5,20 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - Correction: if a scan file does not open, the last scan keeps its name and its state. Before, the app showed the last scan with the name of the new file.
+- Correction: more types of damaged part files give an error and do not stop the app. The largest size is 1,000,000 mm.
+- Correction: a quick pull in a sketch could move curves many kilometres away. Now the sketch stays near the hand.
+- A solid that is larger than 5 m needs fewer triangles, so the app shows it much sooner.
+- Core: a part can keep a link to a scan. The interface does not have it yet.
+- Core: `group.cancel` removes a preview and keeps the Redo steps. The interface does not use it yet.
+- Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
+- Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
+- Correction: the measured volume of a solid with splines is exact. Before, the error could be 0.3 %.
+- Correction: the import of a DXF file reads ellipses, blocks and mirrored curves. Curves with 3 degrees and no weights keep their exact shape. If the app cannot read some curves, the core gives their number. The interface does not show it yet.
 
 ## 0.5.0 (2026-12-31)
 
 - Correction: an offset of smooth curves, for example a slot, follows each size change. Before, the shape could become incorrect, or the app could show a conflict.
 - Correction: after a trim, a horizontal line keeps its height dimension, and a vertical line keeps its side dimension.
-- Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
-- Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
 - A sketch with many constraints moves more smoothly: the view keeps the marks that did not change.
 - A constraint in a very large sketch could stop the app for many seconds. Now the limit is approximately 0.5 seconds on a PC.
 - A sketch drag draws only the curves that change.
@@ -21,7 +28,6 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a size in a sketch that has a point on a spline does not make the app stop responding.
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
 - Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys.
-- Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
 - `3/8 in` and `1 1/2 in` give the correct size. Before, the unit belonged only to the last number.
 - Correction: Redo operates after you open or close a sketch.
 - Correction: the solid changes after a pull in a sketch, also for a measurement or an export.
@@ -47,8 +53,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: the voice command "select solid" without a selected feature gives a message. Before, the tool started and did nothing.
 - If a shape touches more than one solid, the table of the feature has the row "Solid that it changes". Push it and select the solid.
 - Draft: tilts the faces of a solid, for example for a mold. It is on the wheel in "Edges".
-- Core: a sketch plane can have an angle, or go through three points.
-- Import: the Files panel adds STEP, IGES, BREP, 3MF, STL, OBJ, PLY and DXF files to the part. You can change the scale, the direction and the position later. For a file without a unit, the app asks for the unit.
+- Import: the Files panel adds STEP, IGES, BREP, 3MF, STL, OBJ, PLY and DXF files to the part. A DXF file becomes a sketch, and the other files become a solid. You can change the scale, the direction and the position later. For a file without a unit, the app asks for the unit.
 - Export: the Files panel makes STEP, STL, 3MF, IGES, BREP, OBJ, PLY, GLB and DXF files.
 - The table of a box, a cylinder, a sphere, a cone, a torus or an import can change its position.
 - The app asks before an export replaces a file that it did not make since the start.

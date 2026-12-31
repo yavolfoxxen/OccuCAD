@@ -1017,6 +1017,47 @@ static void damaged() {
     }
     std::printf("  %zu places, %d files opened\n", places.size(), opened); std::remove(path.c_str());
 }
+// Numbers that are too large, and lists that are too short, in a file or in a command (#71)
+static void limits() {
+    const std::string path = "/tmp/limits.vrcad"; Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"angle", "30"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"];
+    int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}, {"at", {50, 0, 0}}})["feature"];
+    int q = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 10)}})["sketch"]; (void)q; ok(s, {{"cmd", "sketch.close"}}); s.wait(); s.state(); noErrors(s); ok(s, {{"cmd", "save"}, {"path", path}});
+    json good; { std::ifstream f(path); good = json::parse(f); } const double v = vol(s); int frames = 0;
+    auto refused = [&](const std::string& at, const json& x) { json j = good; j[json::json_pointer(at)] = x; { std::ofstream f(path); f << j.dump(); } err(s, {{"cmd", "load"}, {"path", path}}); NEAR(vol(s), v, 1e-9); };
+    for (size_t i = 0; i < good["features"].size(); ++i) for (auto* f : {"frame", "start"}) if (good["features"][i]["p"].contains(f)) for (auto* a : {"o", "n", "x"}) { ++frames; const std::string at = "/features/" + std::to_string(i) + "/p/" + f + "/" + a; refused(at, json::array()); refused(at, {0, 1e300, 0}); }
+    CHECK(frames > 0); refused("/features/0/sketch/geos/0/v/0", 1e300);
+    for (auto* x : {"1000000000", "1000001", "9999999*9999999"}) err(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", x}});
+    ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "1000000"}}); auto r = s.wait(); CHECK(r->errors.empty() && r->bodies.at(p).mesh->tri.size() < 30000); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"length", "5"}});
+    ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"at", {1e300, 0, 0}}}); CHECK(s.wait()->errors.count(b)); std::remove(path.c_str());
+}
+// The solver can find a correct position that is very far away. A pull must not go there (#160).
+static void farPull() {
+    unsigned seed = 7; auto U = [&](int a, int b) { seed = seed * 1103515245u + 12345u; return a + (int)((seed >> 8) % (unsigned)(b - a + 1)); };
+    auto largest = [](Session& s, int k) { double m = 0; for (auto& g : sk(s, k)["geos"]) for (auto& x : g) if (x.is_array()) for (auto& q : x.flatten()) if (q.is_number()) m = std::max(m, std::fabs(q.get<double>())); return m; };
+    for (int i = 0; i < 400; ++i) {
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const bool first = i == 0; const int x = U(-30, 30), y = U(-30, 30), a = first ? 1 : U(0, 3), g = first ? 1 : U(0, 3), pos = first ? 2 : U(1, 2);
+        json p = first ? json{{0, -18}, {-19, 0}} : json{{x, y}, {x - U(5, 40), y + U(5, 40)}}, to = first ? json{5, -25} : json{U(-60, 60), U(-60, 60)}; json r = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", p}})["ids"];
+        ok(s, {{"cmd", "sketch.fillet"}, {"a", r[a]}, {"b", r[(a + 3) % 4]}, {"radius", first ? "2.08" : std::to_string(U(5, 40) / 10.0)}});
+        s.exec({{"cmd", "sketch.drag"}, {"geo", r[g]}, {"pos", pos}, {"to", to}, {"live", true}}); CHECK(largest(s, k) < 1000);
+    }
+}
+// The link to a scan (#129), and a group that is cancelled (#155)
+static void scanAndCancel() {
+    const std::string path = "/tmp/scan.vrcad"; const double x = 2634567.123456789, y = 0.1 + 0.2; Session s; CHECK(s.state()["scan"] == json::object());
+    ok(s, {{"cmd", "scan.set"}, {"file", "my scan.laz"}, {"unit", "m"}, {"origin", {x, y, -3}}}); auto same = [&](Session& t) { json q = t.state()["scan"]; return q["file"] == "my scan.laz" && q["unit"] == "m" && q["origin"][0].get<double>() == x && q["origin"][1].get<double>() == y && q["origin"][2] == -3; }; CHECK(same(s));
+    ok(s, {{"cmd", "save"}, {"path", path}}); Session z; ok(z, {{"cmd", "load"}, {"path", path}}); CHECK(same(z)); ok(z, {{"cmd", "new"}}); CHECK(z.state()["scan"].empty());
+    for (json c : {json{{"file", "a/b.ply"}}, json{{"file", "..\\b.ply"}}, json{{"file", ".."}}, json{{"file", "b.ply"}, {"origin", {1, 2}}}, json{{"file", "b.ply"}, {"origin", {1, 2, "x"}}}}) { c["cmd"] = "scan.set"; err(s, c); } CHECK(same(s));
+    ok(s, {{"cmd", "scan.set"}, {"file", ""}}); CHECK(s.state()["scan"].empty()); ok(s, {{"cmd", "undo"}}); CHECK(same(s)); std::remove(path.c_str());
+    Session g; auto box = [&](int at) { return (int)ok(g, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}, {"at", {at, 0, 0}}})["feature"]; }; int a = box(0); box(50); ok(g, {{"cmd", "undo"}}); NEAR(vol(g, a), 1000, 1e-6);
+    for (int n : {0, 1, 3}) {
+        ok(g, {{"cmd", "group.begin"}}); for (int i = 0; i < n; ++i) { ok(g, {{"cmd", "feature.edit"}, {"feature", a}, {"z", std::to_string(20 + i)}, {"live", true}}); NEAR(vol(g, a), 2000 + 100 * i, 1e-6); }
+        ok(g, {{"cmd", "group.cancel"}}); NEAR(vol(g, a), 1000, 1e-6); CHECK(g.state()["can_redo"] == true); err(g, {{"cmd", "group.cancel"}});
+    }
+    ok(g, {{"cmd", "redo"}}); CHECK(g.wait()->bodies.size() == 2); NEAR(vol(g, a), 1000, 1e-6); ok(g, {{"cmd", "undo"}}); ok(g, {{"cmd", "undo"}}); CHECK(g.wait()->bodies.empty()); CHECK(g.state()["can_undo"] == false);
+    ok(g, {{"cmd", "redo"}}); int k = ok(g, {{"cmd", "sketch.begin"}})["sketch"]; ok(g, {{"cmd", "group.begin"}}); ok(g, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); ok(g, {{"cmd", "sketch.close"}}); ok(g, {{"cmd", "group.cancel"}});
+    CHECK(g.state()["active_sketch"] == k && sk(g, k)["geos"].empty());
+}
 // Lines that go to a point and back again have an area of zero. This stopped the app.
 static void noArea() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const double e = 7.62939453e-6, h = e / 2;
@@ -1082,6 +1123,22 @@ static void drawings() {
     NEAR(draw("0\nLWPOLYLINE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n42\n1\n10\n2\n20\n2\n10\n0\n20\n2\n"), (4 + PI / 2) * 25.4 * 25.4, 1e-3);
     // A spline of degree 1 is a line through its points.
     NEAR(draw("0\nCIRCLE\n10\n1\n20\n1\n40\n0.5\n0\nTEXT\n10\n0\n20\n0\n1\nABC\n"), PI / 4 * 25.4 * 25.4, 1e-3); CHECK(draw("0\nTEXT\n10\n0\n20\n0\n1\nABC\n") == -1); CHECK(draw("") == -1); CHECK(draw("0\nCIRCLE\n10\n1e30\n20\n1\n40\n0.5\n") == -1); CHECK(draw("0\nLINE\n10\n0\n") < 0);
+    // Ellipses, mirrored curves and blocks (issue 156). The unit is the inch.
+    const double in = 25.4 * 25.4; const std::string ring = "0\nCIRCLE\n10\n1\n20\n1\n40\n0.5\n";
+    auto file = [&](const std::string& blocks, const std::string& d) { std::ofstream f("/tmp/d.dxf"); f << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n" << blocks << "0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" << d << "0\nENDSEC\n0\nEOF\n"; };
+    auto area = [&](Session& y) { noErrors(y); int i = y.state()["features"][0]["id"]; ok(y, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", i}, {"length", "1"}}); noErrors(y); return vol(y) / in; };
+    NEAR(draw("0\nELLIPSE\n10\n1\n20\n1\n11\n3\n21\n1\n40\n0.5\n41\n0\n42\n6.283185307179586\n") / in, PI * 5, 1e-6);
+    NEAR(draw("0\nELLIPSE\n11\n4\n21\n0\n40\n0.5\n41\n0\n42\n3.141592653589793\n0\nLINE\n10\n-4\n20\n0\n11\n4\n21\n0\n") / in, PI * 4, 1e-4);   // Half of an ellipse
+    NEAR(draw("0\nELLIPSE\n11\n4\n21\n0\n40\n0.5\n41\n0\n42\n1.5707963267948966\n230\n-1\n0\nLINE\n10\n0\n20\n0\n11\n4\n21\n0\n0\nLINE\n10\n0\n20\n0\n11\n0\n21\n-2\n") / in, PI * 2, 1e-4);
+    NEAR(draw("0\nARC\n10\n-1\n20\n0\n40\n2\n50\n0\n51\n90\n230\n-1\n0\nLINE\n10\n1\n20\n0\n11\n-1\n21\n0\n0\nLINE\n10\n1\n20\n0\n11\n1\n21\n2\n") / in, PI, 1e-6);   // The back of an arc
+    // A spline of degree 3 with one inner knot is the same curve in the sketch. The area comes from the formula for a B-spline.
+    NEAR(draw("0\nSPLINE\n70\n8\n71\n3\n40\n0\n40\n0\n40\n0\n40\n0\n40\n1\n40\n1\n40\n1\n40\n1\n10\n0\n20\n0\n10\n0\n20\n4\n10\n6\n20\n4\n10\n6\n20\n0\n0\nLINE\n10\n0\n20\n0\n11\n6\n21\n0\n") / in, 14.4, 1e-6);
+    file("0\nBLOCK\n2\nHole\n70\n0\n10\n1\n20\n1\n" + ring + "0\nENDBLK\n0\nBLOCK\n2\nTwo\n70\n0\n10\n0\n20\n0\n0\nINSERT\n2\nHOLE\n10\n0\n20\n0\n0\nINSERT\n2\nhole\n10\n3\n20\n0\n41\n2\n42\n2\n0\nENDBLK\n",
+        "0\nINSERT\n2\nTwo\n10\n10\n20\n0\n50\n90\n0\nINSERT\n2\nTwo\n10\n20\n20\n0\n41\n-1\n0\nINSERT\n2\nHole\n10\n40\n20\n0\n41\n2\n42\n1\n70\n3\n71\n2\n44\n5\n45\n4\n");
+    { Session y; json r = ok(y, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}}); CHECK(!r.contains("skipped")); CHECK(sk(y, r["sketch"])["geos"].size() == 10); NEAR(area(y), PI * (2 * 0.25 + 2 * 1 + 6 * 0.5), 1e-5); }
+    file("0\nBLOCK\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nENDBLK\n", ring + "0\nINSERT\n2\nNothing\n0\n3DFACE\n10\n0\n0\nTEXT\n1\nA\n0\nCIRCLE\n10\n0\n20\n0\n40\n1\n210\n1\n220\n0\n230\n0\n");
+    { Session y; json r = ok(y, {{"cmd", "import"}, {"path", "/tmp/d.dxf"}}); CHECK(r["skipped"] == 3); NEAR(area(y), PI / 4, 1e-6); }
+    file("0\nBLOCK\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nINSERT\n2\nLoop\n0\nENDBLK\n", ring + "0\nINSERT\n2\nLoop\n"); { Session y; CHECK(y.exec({{"cmd", "import"}, {"path", "/tmp/d.dxf"}}).contains("ok")); }   // It must end.
     err(z, {{"cmd", "export"}, {"path", "/tmp/d.dxf"}}); std::remove("/tmp/d.dxf");
 }
 // The sketch tools must keep the shape and the sizes (issues 110 to 114).
@@ -1207,6 +1264,12 @@ static void offsetSizes() {   // An offset of smooth curves follows each size, a
     Session z; k = ok(z, {{"cmd", "sketch.begin"}})["sketch"]; int h = ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-30, 5}, {30, 5}}}})["ids"][0]; ok(z, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, -20}, {0, 20}}}});
     ok(z, {{"cmd", "sketch.constrain"}, {"type", "distance_y"}, {"a", item(-1, 1)}, {"b", item(h, 1)}, {"expr", "7"}}); const int dof = sk(z, k)["dof"]; ok(z, {{"cmd", "sketch.trim"}, {"geo", h}, {"point", {-20, 7}}}); CHECK(sk(z, k)["dof"] == dof - 1); NEAR(pointOf(z, k, h, 1)[1], 7, 1e-9); NEAR(pointOf(z, k, h, 1)[0], 0, 1e-9);
 }
+static void splineVolume() {   // The measured volume of a solid with a spline (issue 166). The solid is not at the origin.
+    Session s; int k = ok(s, {{"cmd", "sketch.begin"}, {"offset", "7"}})["sketch"]; json p = {{0, 0}, {3, 9}, {8, 4}, {12, 14}, {17, 3}, {21, 8}, {26, 0}}; int a = ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", p}})["ids"][0]; (void)a;
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{26, 0}, {0, 0}}}, {"refs", {{{"geo", a}, {"pos", 2}, {"kind", 1}}, {{"geo", a}, {"pos", 1}, {"kind", 1}}}}});
+    Geometry g; g.type = Geo::Spline; for (auto& q : p) g.pts.push_back({q[0], q[1]}); SplineCurve c(g); double area = 0; V2 q = c.at(0); const int n = 20000; for (int i = 1; i <= n; ++i) { V2 w = c.at(c.end() * i / n); area += (w.x - q.x) * (w.y + q.y) / 2; q = w; }
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "3"}}); noErrors(s); NEAR(ok(s, {{"cmd", "measure"}})["volume"], 3 * area, 1e-4 * area);
+}
 static void ownPad() {   // Issue 109: a sketch on a face follows only the pad that made the face.
     auto z = [](Session& s, int k) { s.wait(); return sk(s, k)["origin"][2].get<double>(); };
     auto pad = [](Session& s, double x, const char* op) { int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, 0}}}, {"radius", "5"}}); return ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "h"}, {"op", op}})["feature"].get<int>(); };
@@ -1296,6 +1359,9 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},
+        {"limits", limits},
+        {"scan and cancel", scanAndCancel},
+        {"far pull", farPull},
         {"large changes", largeChanges},
         {"no area", noArea},
         {"tight sweeps", tightSweeps},
@@ -1310,6 +1376,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"changed copies", changedCopies},
         {"same result", sameResult},
         {"offset sizes", offsetSizes},
+        {"spline volume", splineVolume},
         {"own pad", ownPad},
         {"later edges", laterEdges},
         {"exact sizes", exactSizes},

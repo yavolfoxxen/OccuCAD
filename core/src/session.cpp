@@ -55,10 +55,15 @@ std::vector<int> ints(const json& c, const char* k) {
     if (c.contains(k) && c[k].is_array()) for (auto& i : c[k]) if (i.is_number()) r.push_back((int)std::llround(i.get<double>()));
     return r;
 }
+// The largest size or coordinate. OpenCASCADE can calculate without an end, or stop the app, if a number is very large.
+constexpr double kLargest = 1e6;
+// The accuracy of the triangles that the app shows. A solid that is larger than 5 m gets less accurate triangles. If not, it needs too many.
+double displayAccuracy(double size) { return std::max(std::clamp(size / 1000, 0.01, 0.5), size / 10000); }
 double value(const json& p, const char* k, const std::map<std::string, double>& v, const char* def = nullptr) {
     std::string t = text(p, k, def ? def : ""); std::string err; double x;
     if (t.empty()) bad(std::string("The value is missing: ") + k);
     if (!evalExpr(t, v, x, err)) bad(err);
+    if (!(std::fabs(x) <= kLargest)) bad("The value is too large");
     return x;
 }
 json sig(const EdgeSig& e) {
@@ -126,10 +131,14 @@ Sketch sketchFrom(const json& j) {
     Sketch s; s.nextId = j.at("next");
     for (auto& o : j.at("geos")) {
         Geometry g; g.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 5) bad("The file is not correct"); g.type = (Geo)t;
-        for (int i = 0; i < 5; ++i) g.v[i] = o.at("v").at(i);
+        // The limit is larger than kLargest, because an arc that is almost a line has a very large radius.
+        auto check = [](double x) { if (!(std::fabs(x) <= 1e9)) bad("The file is not correct"); };
+        for (int i = 0; i < 5; ++i) check(g.v[i] = o.at("v").at(i));
         if (o.contains("xb")) { g.extBody = o["xb"]; if (o.contains("xc")) g.corner = corner(o["xc"]); else g.ext = sig(o.at("xe")); g.cut = o.value("xk", 0) & 3; }
         g.construction = o.at("c"); if (o.contains("p")) for (auto& q : o["p"]) g.pts.push_back(pt(q));
         for (int e : {0, 1}) if (const char* n = e ? "te" : "ts"; o.contains(n)) g.tan[e] = pt(o[n]);
+        for (auto& q : g.pts) { check(q.x); check(q.y); }
+        for (auto& q : g.tan) { check(q.x); check(q.y); }
         if (o.contains("w")) for (auto& q : o["w"]) { double w = q; if (!(w > 1e-6 && w < 1e6)) bad("The file is not correct"); g.pace.push_back(w); }
         if (o.contains("o")) { if (g.type != Geo::Line) bad("The file is not correct"); g.text = o.at("tx"); g.outline = outlineFrom(o["o"]); }
         if (g.type == Geo::Spline && g.pts.size() < 2) bad("The file is not correct");
@@ -142,8 +151,11 @@ Sketch sketchFrom(const json& j) {
     return s;
 }
 gp_Ax3 fromFrame(const json& f) {
-    auto& o = f.at("o"); auto& n = f.at("n"); auto& x = f.at("x");
-    return gp_Ax3(gp_Pnt(o[0], o[1], o[2]), gp_Dir(n[0], n[1], n[2]), gp_Dir(x[0], x[1], x[2]));
+    auto v = [&](const char* k) {
+        gp_XYZ r; for (int i = 0; i < 3; ++i) { const double d = f.at(k).at(i); if (!(std::fabs(d) <= 1e9)) bad("The file is damaged"); r.SetCoord(i + 1, d); }
+        return r;
+    };
+    return gp_Ax3(gp_Pnt(v("o")), gp_Dir(v("n")), gp_Dir(v("x")));
 }
 // Changes the words in an expression. Used when a variable gets a new name.
 std::string renameIn(const std::string& s, const std::string& a, const std::string& b) {
@@ -185,7 +197,20 @@ json documentToJson(const Document& d) {
     for (auto& x : d.vars) v.push_back({x.name, x.expr});
     for (auto& x : d.features) { json o = {{"id", x.id}, {"type", x.type}, {"name", x.name}, {"off", x.suppressed}, {"p", x.p}}; if (x.sketch) o["sketch"] = sketchJson(*x.sketch); if (x.solid) o["brep"] = x.solid->brep(); f.push_back(o); }
     json out = {{"format", "vrcad"}, {"version", fileVersion(d)}, {"vars", v}, {"features", f}, {"next", d.nextId}}; if (d.marker) out["marker"] = d.marker;
+    if (!d.scan.empty()) out["scan"] = d.scan;
     return out;
+}
+// The link to a scan. It has only the name of the file, because the folder is different on each device.
+json scanLink(const json& j) {
+    if (!j.is_object()) bad("The link to the scan is not correct");
+    const std::string file = text(j, "file"); if (file.empty()) return json::object();
+    if (file.find_first_of("/\\") != std::string::npos || file == "." || file == "..") bad("Give the name of the scan file without a folder");
+    json at = {0.0, 0.0, 0.0};
+    if (j.contains("origin")) {
+        if (!j["origin"].is_array() || j["origin"].size() != 3) bad("The origin of the scan must have three numbers");
+        for (int i = 0; i < 3; ++i) { if (!j["origin"][i].is_number() || !std::isfinite(j["origin"][i].get<double>())) bad("The origin of the scan must have three numbers"); at[i] = j["origin"][i].get<double>(); }
+    }
+    return {{"file", file}, {"unit", text(j, "unit")}, {"origin", at}};
 }
 Document documentFromJson(const json& j) {
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
@@ -202,6 +227,7 @@ Document documentFromJson(const json& j) {
         if (f.type == "import") f.solid = std::make_shared<Imported>("", o.at("brep").get<std::string>());
         d.features.push_back(f);
     }
+    if (j.contains("scan")) d.scan = scanLink(j["scan"]);
     d.marker = j.value("marker", 0); d.show(d.visible());
     return d;
 }
@@ -399,7 +425,10 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     else if (f.type == "loft") t = loft(sketchFace(sk("sketch"), plane("sketch")), sketchFace(sk("sketch2"), plane("sketch2")));
     else {
         gp_Ax3 a = basePlane(text(p, "plane", "XY"));
-        if (p.contains("at") && p["at"].is_array() && p["at"].size() == 3) a.Translate(gp_Vec(p["at"][0].get<double>(), p["at"][1].get<double>(), p["at"][2].get<double>()));
+        if (p.contains("at") && p["at"].is_array() && p["at"].size() == 3) {
+            gp_XYZ d; for (int i = 0; i < 3; ++i) { const double x = p["at"][i]; if (!(std::fabs(x) <= kLargest)) bad("The position is too large"); d.SetCoord(i + 1, x); }
+            a.Translate(gp_Vec(d));
+        }
         if (flag(p, "down") && (f.type == "box" || f.type == "cylinder" || f.type == "cone")) a = gp_Ax3(a.Location(), a.Direction().Reversed(), a.XDirection());
         if (f.type == "box") t = makeBox(a, value(p, "x", vars), value(p, "y", vars), value(p, "z", vars));
         else if (f.type == "cylinder") t = makeCylinder(a, value(p, "radius", vars), value(p, "height", vars));
@@ -506,7 +535,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         std::shared_ptr<const Mesh> m;
         if (it != meshes_.end() && it->second.first.IsSame(s)) m = it->second.second;
         else {
-            try { m = std::make_shared<Mesh>(tessellate(s, std::clamp(diagonal(s) / 1000, 0.01, 0.5))); }
+            try { m = std::make_shared<Mesh>(tessellate(s, displayAccuracy(diagonal(s)))); }
             catch (const KernelError& e) { r.errors[id] = e.text; m = std::make_shared<Mesh>(); }
         }
         keep[id] = {s, m}; r.bodies[id] = {s, m};
@@ -625,11 +654,18 @@ json Session::exec(const json& c) {
             r["ok"] = true; return r;
         }
         if (view_ && cmd != "new" && cmd != "load") {   // The numbers of faces and edges are for an earlier solid. Thus only the feature itself can change.
-            static const std::set<std::string> look = {"eval", "save", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle", "group.begin", "group.end"};
+            static const std::set<std::string> look = {"eval", "save", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
-        if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; return {{"ok", true}}; }
-        if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
+        if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupActive_ = active_; groupView_ = view_; return {{"ok", true}}; }
+        if (cmd == "group.cancel") {   // Everything is again as it was at group.begin, also Redo.
+            if (!group_) bad("No group is open");
+            if (groupUsed_) { doc_ = std::move(undo_.back().doc); undo_.pop_back(); redo_ = std::move(groupRedo_); }
+            const bool changed = groupUsed_ || view_ != groupView_; active_ = groupActive_; view_ = groupView_;
+            group_ = groupUsed_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (changed) submit();
+            return {{"ok", true}};
+        }
+        if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
         static const std::set<std::string> readOnly = {"eval", "sketch.snap", "sketch.guide", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "measure", "measure_between", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
@@ -641,6 +677,7 @@ json Session::exec(const json& c) {
         // One movement of the hand is one undo step.
         std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") : "";
         if (group_ ? !groupUsed_ : (key.empty() || key != liveKey_)) { undo_.push_back({std::move(*before), active, key}); if (undo_.size() > 200) undo_.erase(undo_.begin()); }
+        if (group_ && !groupUsed_) groupRedo_ = std::move(redo_);
         liveKey_ = key; groupUsed_ = true; redo_.clear();
         if (!flag(c, "live")) view_ = 0;   // The change is complete.
         // During a drag the solids wait. The next command, for example sketch.close, updates them.
@@ -754,6 +791,7 @@ json Session::dispatch(const json& c) {
         } else bad("This feature has no handle");
         return {{"origin", {o.x, o.y, o.z}}, {"direction", {d.x, d.y, d.z}}, {"value", x}, {"field", f->type == "fillet" || f->type == "chamfer" ? "radius" : "length"}};
     }
+    if (cmd == "scan.set") { doc_.scan = scanLink(c); return json::object(); }
     if (cmd == "history.marker") {   // The features after this feature do not have an effect.
         const int id = num(c, "feature"); if (id && !doc_.find(id)) bad("The feature does not exist");
         doc_.marker = id; doc_.show(doc_.visible()); if (hidden(active_)) active_ = 0;
@@ -786,7 +824,7 @@ json Session::dispatch(const json& c) {
         const std::string path = text(c, "path"), format = extensionOf(path);
         if (format == "dxf") {   // Curves for the open sketch, or for a new sketch
             json r = json::object(); if (!active_) { json b = c; b["cmd"] = "sketch.begin"; r = dispatch(b); }
-            dispatch({{"cmd", "sketch.import"}, {"path", path}}); r["sketch"] = active_; return r;
+            json d = dispatch({{"cmd", "sketch.import"}, {"path", path}}); if (d.contains("skipped")) r["skipped"] = d["skipped"]; r["sketch"] = active_; return r;
         }
         if (!canImport(format)) bad("The app cannot import this type of file");
         if (!std::ifstream(path, std::ios::binary)) bad("The app cannot read the file");
@@ -801,7 +839,7 @@ json Session::dispatch(const json& c) {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
         auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
         Vec3 a, z; exactBounds(it->second.shape, a, z);
-        return {{"volume", volume(it->second.shape)}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
+        return {{"volume", exactVolume(it->second.shape)}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
     }
     if (cmd == "measure_between") {   // The shortest distance and the angle between two faces or edges
         auto r = result(); const TopoDS_Shape* s[2]; Item i[2]; const char* n[] = {"a", "b"};
@@ -1010,7 +1048,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         g->outline = outlineFrom(c.value("outline", json::array())); g->text = text(c, "text");
     }
     else if (op == "import") {
-        auto n = readDxf(text(c, "path"), s); out["ids"] = n;
+        auto d = readDxf(text(c, "path"), s); out["ids"] = d.ids; if (d.skipped) out["skipped"] = d.skipped;
     }
     else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
     else if (op == "trim") { if (!s.trim(num(c, "geo"), pt(c.at("point")), &wish)) bad("Trim cannot use this curve"); }
@@ -1274,7 +1312,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
         all["geos"] = std::move(gs); all["constraints"] = std::move(cs); ss[std::to_string(f.id)] = std::move(all);
     }
     shown_ = std::move(kept);
-    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
+    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }
 std::vector<float> Session::faceTriangles(int body, int face) {
