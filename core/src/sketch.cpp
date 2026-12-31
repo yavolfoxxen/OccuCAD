@@ -255,6 +255,28 @@ bool Sketch::removeConstraint(int id) {
     cons.erase(it); return true;
 }
 
+// The points that constraints connect. A point of a spline can have two numbers.
+struct Joined {
+    std::map<std::pair<int, int>, std::pair<int, int>> up;
+    std::set<int> held;   // Tangent constraints between points that other constraints connect already
+    static std::pair<int, int> key(const Sketch& s, Ref r) {
+        const Geometry* g = s.geo(r.geo); const int e = g ? splineEnd(*g, r.pos) : -1;
+        return {r.geo, e < 0 ? r.pos : e ? End : Start};
+    }
+    std::pair<int, int> root(std::pair<int, int> a) const { for (auto i = up.find(a); i != up.end(); i = up.find(a)) a = i->second; return a; }
+    explicit Joined(const Sketch& s) {
+        for (Con t : {Con::Coincident, Con::Tangent}) for (auto& k : s.cons) if (k.type == t && k.a.pos != Edge && k.b.pos != Edge) {
+            const auto a = root(key(s, k.a)), b = root(key(s, k.b));
+            if (a != b) up[a] = b; else if (t == Con::Tangent) held.insert(k.id);
+        }
+    }
+};
+bool Sketch::commonEnd(int a, int b, Ref& ra, Ref& rb) const {
+    const Joined j(*this);
+    for (int p : {Start, End}) for (int q : {Start, End}) if (j.root({a, p}) == j.root({b, q})) { ra = {a, p}; rb = {b, q}; return true; }
+    return false;
+}
+
 // The time of the solver increases with the third power of the number of values.
 // Thus divide the sketch into parts that have no common constraint, and solve small groups of these parts.
 // The value that a dimension has in the geometry now. Gives false if the geometry cannot tell the value.
@@ -576,8 +598,9 @@ struct Sketch::Shared {
             a = root(a); b = root(b); if (a == b) { loop = true; return; }
             up[std::max(a, b)] = std::min(a, b); done.insert({k.id, dir});
         };
+        const Joined joined(s);
         for (auto& k : s.cons) switch (k.type) {
-            case Con::Tangent: if (k.a.pos == Edge || k.b.pos == Edge) break; [[fallthrough]];
+            case Con::Tangent: if (k.a.pos == Edge || k.b.pos == Edge || joined.held.count(k.id)) break; [[fallthrough]];
             case Con::Coincident: if (const size_t a = point(k.a), b = point(k.b); a != kNone && b != kNone) { join(k, 0, a, b); join(k, 1, a + 1, b + 1); } break;
             case Con::Horizontal: case Con::Vertical: {
                 const Geometry* g = k.a.pos == Edge ? s.geo(k.a.geo) : nullptr; const bool line = g && g->type == Geo::Line;
@@ -737,6 +760,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         return (*l.p2.x - *l.p1.x) * (*p.y - *l.p1.y) - (*l.p2.y - *l.p1.y) * (*p.x - *l.p1.x) >= 0;
     };
     auto side = [&](const Constraint& k, GCS::Point& p, GCS::Line& l) { return k.side ? k.side > 0 : leftOf(p, l); };
+    const Joined joined(*this);
     std::vector<double> newValue(cons.size());
     for (size_t i = 0; i < cons.size(); ++i) {
         auto& k = cons[i]; const int tag = k.id;
@@ -783,7 +807,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
                     smooth(k.a, k.b);
                     double e = std::remainder(sys.calculateAngleViaPoint(*u, *w, *pa), 2 * kPi);
                     *d = std::fabs(e) > kPi / 2 ? kPi : 0;
-                    coincide(k, *pa, *pb, tag);
+                    if (!joined.held.count(k.id)) coincide(k, *pa, *pb, tag);
                     sys.addConstraintAngleViaPoint(*u, *w, *pa, d, tag);
                 } else if (pa && (lb || cb) && k.a.pos != Edge && curve(k.a)) {
                     // The end point of curve a touches curve b.

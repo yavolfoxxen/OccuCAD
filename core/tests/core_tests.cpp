@@ -2035,6 +2035,23 @@ static void moreShapes() {   // Issue 244
         NEAR(sk(s, k)["dof"].get<int>(), before - 4, 0); CHECK(err(s, {{"cmd", "sketch.remove_point"}, {"geo", g}, {"pos", 1}}) == "A spline needs 2 points"); CHECK(err(s, {{"cmd", "sketch.remove_point"}, {"geo", c}, {"pos", 1}}) == "Select a point of a spline");
     }
 }
+static void tangentAtCommonEnd() {   // Tangent between two curves that touch already
+    for (const char* kind : {"arc3", "spline", "line"}) for (int pos : {0, 1}) for (int turn : {0, 1}) {
+        Session s; ok(s, {{"cmd", "sketch.begin"}}); const bool line = std::string(kind) == "line"; if (line && !pos) continue;
+        const int g = ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", line ? json{{0, 0}, {20, 0}} : std::string(kind) == "arc3" ? json{{0, 0}, {20, 0}, {10, 8}} : json{{0, 0}, {10, 8}, {20, 0}}}})["ids"][0];
+        const int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{20, 0}, {40, 5}}}, {"refs", {{{"geo", g}, {"pos", 2}, {"kind", 1}}, nullptr}}})["ids"][0];
+        const json old = s.state()["sketches"]["1"]; const int before = old["dof"], less = std::string(kind) == "spline" ? 0 : 1;   // The end of a spline gets a direction.
+        json a{{"geo", g}, {"pos", pos ? 2 : 0}}, b{{"geo", l}, {"pos", pos}}; if (turn) std::swap(a, b);
+        const int k = ok(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", a}, {"b", b}})["constraint"];
+        json q = s.state()["sketches"]["1"]; CHECK(q["dof"] == before - less); CHECK(q["conflicts"].empty()); CHECK(q["constraints"].size() == old["constraints"].size() + 1);
+        CHECK(s.exec({{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", a}, {"b", b}})["ok"] == false);
+        ok(s, {{"cmd", "sketch.drag"}, {"geo", l}, {"pos", 2}, {"to", {38, 14}}});
+        ok(s, {{"cmd", "sketch.unconstrain"}, {"constraint", k}}); q = s.state()["sketches"]["1"]; CHECK(q["dof"] == before);   // The ends stay together.
+    }
+    Session s; ok(s, {{"cmd", "sketch.begin"}});   // A spline that does not touch the line
+    const int g = ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{0, 0}, {20, 0}, {30, 9}}}})["ids"][0], l = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 20}, {40, 25}}}})["ids"][0];
+    CHECK(s.exec({{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", {{"geo", g}, {"pos", 0}}}, {"b", {{"geo", l}, {"pos", 0}}}})["error"].get<std::string>().find("spline") != std::string::npos);
+}
 static void trimmedEllipse() {   // Issue 244: a part of an ellipse
     auto add = [](Session& s, json c) { c["cmd"] = "sketch.add"; return ok(s, c)["ids"][0].get<int>(); };
     auto line = [&](Session& s, double a, double b, double c, double d) { return add(s, {{"kind", "line"}, {"points", {{a, b}, {c, d}}}}); };
@@ -2705,7 +2722,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"free line in an area", lineInArea},
         {"reference dimensions", references},
         {"plane of a sketch", planeOfSketch},
-        {"walls and ribs", walls}, {"more sketch shapes", moreShapes}, {"part of an ellipse", trimmedEllipse},
+        {"walls and ribs", walls}, {"more sketch shapes", moreShapes}, {"part of an ellipse", trimmedEllipse}, {"tangent at a common end", tangentAtCommonEnd},
         {"trim a circle", trimCircle},
         {"changed copies", changedCopies},
         {"same result", sameResult},

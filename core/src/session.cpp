@@ -1858,7 +1858,13 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (t == Con::Distance && num(c.value("a", json::object()), "pos") == Edge && num(c.value("b", json::object()), "pos") == Edge)
             if (const Geometry *g = s.geo(ref(c, "a").geo), *h = s.geo(ref(c, "b").geo); g && h && g->type != Geo::Line && h->type != Geo::Line && g->type != Geo::Point && h->type != Geo::Point
                 && std::hypot(g->v[0] - h->v[0], g->v[1] - h->v[1]) > 1e-6) bad("This constraint cannot use the selected geometry");
-        int id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
+        Ref ra = ref(c, "a"), rb = ref(c, "b");
+        if (t == Con::Tangent && ra.pos == Edge && rb.pos == Edge) {   // Two curves with a common end: the end is where they touch.
+            const Geometry *g = s.geo(ra.geo), *h = s.geo(rb.geo);
+            const bool any = g && h && g->id != h->id && g->type != Geo::Ellipse && h->type != Geo::Ellipse && g->type != Geo::Circle && h->type != Geo::Circle && s.commonEnd(g->id, h->id, ra, rb);
+            if (!any && g && h && (g->type == Geo::Spline || h->type == Geo::Spline)) bad("A spline can only be tangent at its end. Connect the two ends first, or select the end point");
+        }
+        int id = s.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
         if (const bool known = r.ok ? r.redundant.size() > oldRedundant : !r.conflicting.empty(); known && dim && flag(c, "or_reference")) {   // The sketch controls this size already.
             s = *old; id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c")); s.cons.back().reference = true; r = s.solve(v); out["reference"] = true;
         }

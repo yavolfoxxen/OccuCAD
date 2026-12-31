@@ -143,6 +143,7 @@ struct Sketch {
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);
+    bool commonEnd(int a, int b, Ref& ra, Ref& rb) const;   // The ends of two curves that constraints connect
     // Puts new values in a projected edge. Gives true if something changed.
     bool updateExternal(int id, const Geometry& now, const EdgeSig& sig);
     const Geometry* geo(int id) const;

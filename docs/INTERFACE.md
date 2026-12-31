@@ -160,7 +160,7 @@ Send the `ref` of the used snap hit in `refs`. The core then adds the correct co
 
 Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`, `rotated`, `shifted`. A `distance` can also have two circles or arcs with a common center (position 0): it is the difference of the radii. `rotated` connects a copy of a round pattern to its initial curve: `a` is the curve, `b` the copy, `c` the center and `value` the angle. Only `sketch.polar` makes it. `shifted` connects a copy of a line pattern to its initial curve: `a` is the curve, `b` the copy, `c` the guide line and `value` the number of steps. Only `sketch.linear` makes it.
 
-A spline accepts `tangent` only at its start or end (positions 1 and 2). The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
+If two curves (position 0) have a common end, `tangent` uses that end. The `coincident` constraint stays. A spline accepts `tangent` only at its start or end (positions 1 and 2), or as a curve with a common end. The other element is an end of a curve, a line, a circle or an arc. `point_on` accepts a spline as `b`.
 
 An ellipse has three points: 1 is the end of the first axis, 2 is the end of the second axis, 3 is the center. After a Trim, the part of the ellipse also has 10 (its start) and 11 (its end). To give it a size, use `distance` between 3 and 1, or 3 and 2. Each axis can be the long one. An ellipse accepts `point_on`, `tangent` (a line, or the end of a curve) and `equal` (two ellipses). `sketch.trim` can remove a full ellipse, but not a part of it.
 

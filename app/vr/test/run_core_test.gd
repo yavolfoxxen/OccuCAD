@@ -1213,6 +1213,18 @@ func more_shapes() -> void:
 	await shot("ellipse_part")
 	ui.action("select")
 	check(s._chain(1).size() == 2, "the line continues the part of the ellipse")
+	# Tangent uses the common end of two selected curves.
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	open_sketch()
+	s = ui.sketch
+	ui.exec({"cmd": "sketch.add", "kind": "spline", "points": [[-40, 0], [-20, 20], [0, 0]]})
+	ui.exec({"cmd": "sketch.add", "kind": "line", "points": [[0, 0], [40, 10]], "refs": [{"geo": 1, "pos": 2, "kind": 1}, null]})
+	ui.sync()
+	s.selection.assign([{"geo": 1, "pos": 0}, {"geo": 2, "pos": 0}])
+	check("tangent" in s.suggestions(), "the panel shows Tangent for a spline and a line")
+	ui.action("tangent")
+	check(cons("tangent").size() == 1 and int(cons("tangent")[0]["b"]["pos"]) == 2, "the spline is tangent at its end: %s" % [errors])
 	errors.clear()
 
 ## A different plane for a finished sketch, and a copy of a sketch (issue 232)
