@@ -16,7 +16,7 @@ varying flat vec3 tint;
 void vertex() {
 	float state = COLOR.a;
 	vec3 p = VERTEX;
-	tint = pow(COLOR.rgb, vec3(2.2));
+	tint = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));
 	if (state < 0.75) {
 		tint = mix(tint, selected_color.rgb, 0.85);
 	}

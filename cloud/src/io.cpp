@@ -604,7 +604,9 @@ void Cloud::setUnit(const std::string& unit) {
     if (k != 1) {
         Affine a;
         for (D3& r : a.m) r = r * k;
+        const D3 o = origin;
         transform(a);
+        origin = o * k;           // The map coordinates change in the same way.
     }
     info.unit = unit;
     info.unit_known = true;

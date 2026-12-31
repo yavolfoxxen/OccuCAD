@@ -278,7 +278,7 @@ static void test_files() {
     CHECK(close(hi.x, 1000, 1e-3));
     c.setUnit("in");
     c.bounds(lo, hi);
-    CHECK(close(hi.x, 25.4, 1e-4)); CHECK(c.info.unit == "in");
+    CHECK(close(hi.x, 25.4, 1e-4)); CHECK(c.info.unit == "in"); CHECK(c.undo()); CHECK(c.info.unit != "in"); CHECK(c.redo()); CHECK(c.info.unit == "in");
     c.save(dir + "inch.xyz", t);     // The numbers in the file do not change.
     { std::ifstream f(dir + "inch.xyz"); double x, y, z, m = 0; int r, g, b; while (f >> x >> y >> z >> r >> g >> b) m = std::max(m, x); CHECK(close(m, 1, 1e-6)); }
     load("n.xyz", "# header\nx,y,z\n1,2,3\n4,5,6\n7,8,9\n", c, mm);
@@ -355,6 +355,30 @@ static void test_files() {
     D3 l1, h1, l2, h2;
     c.bounds(l1, h1); d.bounds(l2, h2);
     CHECK(length(l1 + c.origin - l2 - d.origin) < 0.5);     // Map coordinates stay accurate: 0.5 mm in 1.6 million metres
+    // Units from the map text: WKT 1, WKT 2 (the ellipsoid is in metres, the coordinates are in feet), and different units for the height
+    const char* foot = "\"US survey foot\",0.304800609601219]";
+    const std::string old = "PROJCS[\"a\",GEOGCS[\"b\",UNIT[\"degree\",0.0174532925199433]],UNIT[" + std::string(foot) + "]";
+    const std::string base = "PROJCRS[\"a\",BASEGEOGCRS[\"b\",ELLIPSOID[\"c\",6378137,298.2,LENGTHUNIT[\"metre\",1]]],CS[Cartesian,2],AXIS[\"x\",east,LENGTHUNIT[" + std::string(foot) + "]]";
+    const std::string both = "COMPOUNDCRS[\"d\"," + base + ",VERTCRS[\"e\",CS[vertical,1],AXIS[\"up\",up,LENGTHUNIT[\"metre\",1]]]]";
+    for (const std::string& map : {old, base, both}) {
+        std::string f(375 + 54, '\0');        // LAS 1.4 header and one VLR, without compression
+        auto put = [&](size_t at, auto v) { std::memcpy(&f[at], &v, sizeof v); };
+        std::memcpy(&f[0], "LASF", 4);
+        f[24] = 1; f[25] = 4;
+        put(94, uint16_t(375)); put(96, uint32_t(429 + map.size())); put(100, uint32_t(1));
+        f[104] = 6; put(105, uint16_t(30)); put(247, uint64_t(2));
+        for (size_t k = 0; k < 3; ++k) put(131 + 8 * k, 0.01);
+        put(179, 10.0); put(211, 1.0);        // Largest x and z
+        std::memcpy(&f[375 + 2], "LASF_Projection", 15);
+        put(375 + 18, uint16_t(2112)); put(375 + 20, uint16_t(map.size()));
+        f += map;
+        for (int32_t k = 0; k < 2; ++k) { std::string p(30, '\0'); const int32_t v[3] = {k * 1000, 0, k * 100}; std::memcpy(&p[0], v, 12); p[14] = 0x11; f += p; }
+        { std::ofstream o(dir + "map.las", std::ios::binary); o << f; }
+        i = c.load(dir + "map.las", {}, t);
+        CHECK(i.unit == "usft"); CHECK(i.unit_known);
+        c.bounds(l1, h1);
+        CHECK(close(h1.x - l1.x, 3048.006, 0.01)); CHECK(close(h1.z - l1.z, map == both ? 1000 : 304.8006, 0.01));
+    }
     LoadOptions few;
     few.max_points = 10000;
     i = c.load(dir + "usgs.laz", few, t);

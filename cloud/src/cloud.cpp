@@ -311,6 +311,7 @@ void Cloud::swapStep(Step& s) {
     if (s.turned) {
         const Affine a = s.back;
         std::swap(origin, s.old_origin);
+        std::swap(info.unit, s.old_unit);
         // The opposite movement: for equal scale k, the inverse matrix is the transposed matrix divided by k squared.
         const double k = 1 / dot(a.m[0], a.m[0]);
         Affine o;
@@ -368,8 +369,9 @@ void Cloud::transform(const Affine& a) {
     open_.turned = true;
     open_.back = a;
     open_.old_origin = origin;
+    open_.old_unit = info.unit;
     Step s;                       // swapStep() moves the points and gives the opposite movement.
-    s.turned = true; s.back = a; s.old_origin = origin;
+    s.turned = true; s.back = a; s.old_origin = origin; s.old_unit = info.unit;
     swapStep(s);
     origin = {};                  // After a movement, the map coordinates have no meaning.
     open_.back = s.back;

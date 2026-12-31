@@ -108,7 +108,7 @@ private:
     struct Step {
         std::vector<Flip> flips;
         std::vector<uint32_t> moved; std::vector<V3> old_pos;
-        bool turned = false; Affine back; D3 old_origin;
+        bool turned = false; Affine back; D3 old_origin; std::string old_unit;
         size_t bytes() const;
     };
     void build(std::vector<uint8_t>* raw_state, Task& t);                 // Makes the blocks after a load.

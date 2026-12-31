@@ -366,7 +366,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 			reach = clampf(reach + main.stick.x * dt * 0.3, 0.03, 1.0)
 	var tip := o + d * reach
 	var at: Vector3 = node.to_local(tip)
-	var mm: float = 1.0 / node.global_basis.get_column(0).length()   # Millimetres in the scan for each metre in the room
+	var mm: float = 1.0 / node.global_basis.x.length()   # Millimetres in the scan for each metre in the room
 	var show_ball: bool = tool == "scan_sphere" and not state.get("busy", false) and (free or _stroke)
 	node.call("set_brush", at, radius * mm if show_ball else 0.0, C_REMOVE if remove else C_ADD)
 	if main.low_down and free and tool == "scan_sphere":
@@ -487,9 +487,9 @@ func _info(tip: Vector3) -> void:
 ## Push of the thumbstick: type the size of the sphere.
 func next() -> void:
 	if tool == "scan_sphere" and not state.get("busy", false):
-		var mm: float = 1.0 / node.global_basis.get_column(0).length()
+		var mm: float = 1.0 / node.global_basis.x.length()
 		_ask("Radius of the sphere", _text(radius * mm), func(v: float) -> void:
-			radius = clampf(v * node.global_basis.get_column(0).length(), 0.003, 0.3))
+			radius = clampf(v * node.global_basis.x.length(), 0.003, 0.3))
 
 ## Gives true if it stopped something. If not, the wheel opens.
 func back() -> bool:

@@ -37,7 +37,9 @@ Fields fieldsOf(int format) {
 void unitsOf(const std::string& wkt, const std::vector<char>& keys, double& flat, double& up) {
     flat = up = 0;
     bool degrees = false;
-    for (size_t p = 0; (p = wkt.find("UNIT[", p)) != std::string::npos; p += 5) {
+    // In a WKT 2 text, the unit of the coordinates comes after "CS[". The units before it belong to the ellipsoid and the projection.
+    const size_t axes = wkt.find(",CS[");
+    for (size_t p = axes == std::string::npos ? 0 : axes; (p = wkt.find("UNIT[", p)) != std::string::npos; p += 5) {
         const size_t c = wkt.find(',', p);
         if (c == std::string::npos) break;
         const double k = std::strtod(wkt.c_str() + c + 1, nullptr);
