@@ -91,7 +91,8 @@ struct Sketch {
     Geometry* geo(int id);
     // Calculates the constraint values, then moves the geometry. It changes nothing if the solver fails.
     // A dimension has no side. Thus, if a large change of a dimension turns a line over, solve() changes the dimensions in small steps.
-    SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {});
+    // last: the result for this sketch before the drag. With it, a drag in a large sketch is quicker.
+    SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {}, const SolveResult* last = nullptr);
     // The solver without the small steps. "fixed" replaces the results of the expressions (constraint id to value). Use solve().
     SolveResult solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().

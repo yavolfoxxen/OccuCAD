@@ -964,7 +964,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     } else if (op == "unconstrain") { if (!s.removeConstraint(num(c, "constraint"))) bad("The constraint does not exist"); }
     else if (op == "drag") {
         Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
-        SolveResult q = s.solve(v, &r, pt(c.at("to"))); if (!q.ok) bad(q.error);
+        const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{};
+        SolveResult q = s.solve(v, &r, pt(c.at("to")), flag(c, "live") ? &last : nullptr); if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); solve_[f->id] = {f->sketch, q}; return out;
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.solve(v); if (!r.ok) bad(r.error);

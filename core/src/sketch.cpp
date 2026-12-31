@@ -271,7 +271,20 @@ static bool turnedOver(const Sketch& before, const Sketch& now) {
     }
     return false;
 }
-SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target) {
+// The examination of a group (rank, redundant constraints) uses a dense matrix. Its time increases with the third power of
+// the number of values. The sparse method is 3 times quicker for 300 values, but FreeCAD found incorrect ranks for some
+// sketches. During a drag, the constraints do not change. Thus the result of the sparse method must agree with the last
+// result of the dense method. If it does not, the dense method does the work again.
+static thread_local int tQuick = 0;
+SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const SolveResult* last) {
+    if (drag && last && last->ok && last->conflicting.empty()) {
+        constexpr int kQuick = 60;
+        const Sketch start = *this;
+        tQuick = kQuick; SolveResult r; try { r = solveOnce(vars, drag, target); } catch (...) { tQuick = 0; throw; } tQuick = 0;
+        auto sorted = [](std::vector<int> v) { std::sort(v.begin(), v.end()); return v; };
+        if (r.conflicting.empty() && sorted(r.redundant) == sorted(last->redundant)) { r.freeGeos = last->freeGeos; return r; }
+        *this = start;
+    }
     if (drag) return solveOnce(vars, drag, target);
     const Sketch start = *this;
     SolveResult direct = solveOnce(vars, nullptr, {});
@@ -561,6 +574,7 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
     // of the number of values. In a group of 700 values, 100 steps were 4 seconds. Fewer steps for a large group keep the time
     // below 0.5 seconds on a PC. If the steps are not sufficient, the solver reports a conflict and the command has no effect.
     { const double n = (double)unknown.size(); sys.maxIterRedundant = (int)std::clamp(1e9 / (n * n * n), 4.0, 100.0); }
+    if (tQuick) sys.autoQRThreshold = tQuick;   // planegcs uses the sparse method from this number of values.
     sys.initSolution();
     res.dof = sys.dofsNumber();
     sys.getConflicting(res.conflicting);

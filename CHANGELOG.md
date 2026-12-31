@@ -6,6 +6,7 @@ The newest version is first. No version has had a test in a headset.
 
 - A constraint in a very large sketch could stop the app for many seconds. Now the limit is approximately 0.5 seconds on a PC.
 - A sketch drag draws only the curves that change.
+- A drag in a sketch with many connected curves is 3 times faster (100 equal circles).
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
 - Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
