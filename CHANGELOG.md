@@ -4,12 +4,6 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- A parallel copy, a mirror copy or a polar copy of many curves is much quicker. In one very large sketch, the time went from 158 seconds to 5 seconds on a PC.
-- A change to one solid does not calculate independent booleans and body operations again.
-- Correction: text files of scans with an intensity get the correct colors. The app reads the names of the columns in the header line.
-- Correction: the cut plane of a scan moves with the scan. The display and the tools use the same plane after a movement, a change of size, Undo and Redo.
-- Correction: while the cut plane is on, Delete, Keep only these, Fewer points and Smooth do not change hidden points.
-- Correction: PLY files with an unknown unit in a comment open. The app estimates the unit.
 - "Save" writes the file immediately if the part has a name. "Save as" asks for a name. The spoken words "save" and "save as" do the same.
 - "New part" and "Open" ask you to save the changes first.
 - Correction: "Make variable" in the scan mode uses a new name for each measurement. Before, the second diameter could change the first variable, and thus the part.
