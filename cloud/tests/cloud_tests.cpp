@@ -917,6 +917,42 @@ static void test_flat() {
     std::printf("time: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 20);
 }
 
+// The user points to one place of a surface, without a selection.
+static void test_fit_at() {
+    std::mt19937 r(9);
+    std::uniform_real_distribution<double> u(0, 1);
+    std::normal_distribution<double> g(0, 0.05);
+    // A plate of 80 x 50 x 6 mm with holes of 8 and 12 mm, half a ball of 20 mm on it, and bad points
+    const double pi = 3.14159265358979;
+    struct Hole { double x, y, r; } hole[2] = {{20, 25, 4}, {60, 25, 6}};
+    std::vector<V3> p;
+    const auto add = [&](double x, double y, double z) { p.push_back(D3(x + g(r), y + g(r), z + g(r)).f()); };
+    const auto rest = [&](double x, double y, bool top) { for (const Hole& h : hole) if (std::hypot(x - h.x, y - h.y) < h.r) return false; return !top || std::hypot(x - 40, y - 12) > 10; };
+    for (int i = 0; i < 24000; ++i) { const double x = 80 * u(r), y = 50 * u(r); if (rest(x, y, i % 2)) add(x, y, i % 2 ? 6 : 0); }
+    for (int i = 0; i < 4700; ++i) { const double l = 260 * u(r), z = 6 * u(r); l < 80 ? add(l, 0, z) : l < 160 ? add(l - 80, 50, z) : l < 210 ? add(0, l - 160, z) : add(80, l - 210, z); }
+    for (const Hole& h : hole) for (int i = 0; i < h.r * 113; ++i) { const double a = 2 * pi * u(r); add(h.x + h.r * std::cos(a), h.y + h.r * std::sin(a), 6 * u(r)); }
+    for (int i = 0; i < 1900; ++i) { const double a = 2 * pi * u(r), z = u(r), k = std::sqrt(1 - z * z); add(40 + 10 * k * std::cos(a), 12 + 10 * k * std::sin(a), 6 + 10 * z); }
+    for (int i = 0; i < 300; ++i) add(90 * u(r) - 5, 60 * u(r) - 5, 30 * u(r) - 5);
+    Cloud c;
+    Task t;
+    c.set(p, {}, t);
+    for (const Hole& h : hole) for (const double a : {0.3, 2.0, 4.0}) {
+        const Clock k;
+        const FitResult f = c.fitAt("cylinder", {h.x + h.r * std::cos(a), h.y + h.r * std::sin(a), 3}, 0, t);
+        std::printf("hole: radius %.3f at %.2f %.2f, axis z %.4f, length %.2f, rms %.3f, %zu points, %.2f s\n", f.radius, f.point.x, f.point.y, f.dir.z, f.length, f.rms, f.used, k.s());
+        CHECK(close(f.radius, h.r, 0.05)); CHECK(close(f.point.x, h.x, 0.1)); CHECK(close(f.point.y, h.y, 0.1)); CHECK(std::fabs(f.dir.z) > 0.998); CHECK(close(f.length, 6, 0.6));
+    }
+    FitResult f = c.fitAt("sphere", {40, 12, 16}, 0, t);
+    std::printf("ball: radius %.3f at %.2f %.2f %.2f, %zu points\n", f.radius, f.point.x, f.point.y, f.point.z, f.used);
+    CHECK(close(f.radius, 10, 0.05)); CHECK(close(f.point.z, 6, 0.1));
+    f = c.fitAt("plane", {10, 40, 6}, 0, t); CHECK(std::fabs(f.dir.z) > 0.9999); CHECK(close(f.point.z, 6, 0.05)); CHECK(f.used > 9000 && f.used < 13500);
+    f = c.fitAt("plane", {30, 0, 3}, 0, t); CHECK(std::fabs(f.dir.y) > 0.999); CHECK(close(f.point.y, 0, 0.05));
+    CHECK(!fails_with([&] { c.fitAt("cylinder", {10, 40, 6}, 0, t); }).empty());      // A flat place is not a cylinder.
+    CHECK(!fails_with([&] { c.fitAt("sphere", {10, 40, 6}, 0, t); }).empty());
+    CHECK(c.selected() == 0 && !c.canUndo());
+    t.stop = true; CHECK(fails_with([&] { c.fitAt("cylinder", {24, 25, 3}, 0, t); }).find("stopped") != std::string::npos);
+}
+
 int main(int n, char** a) {
     if (n > 1) {
         for (int i = 1; i < n; ++i) try { show(a[i]); } catch (const Error& e) { std::printf("%s\n  ERROR: %s\n", a[i], e.what()); }
@@ -925,7 +961,7 @@ int main(int n, char** a) {
     char d[] = "/tmp/cloud_testsXXXXXX";
     if (!mkdtemp(d)) return 1;
     dir = std::string(d) + "/";
-    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_area(); test_review(); test_compare(); test_front(); test_flat(); }
+    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_area(); test_review(); test_compare(); test_front(); test_flat(); test_fit_at(); }
     catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
     std::printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;

@@ -622,6 +622,19 @@ func t_many() -> void:
 
 ## Select a face to change its feature, the number pad with a preview, and the button labels.
 func t_feature() -> void:
+	cad.exec({"cmd": "new"})
+	ui.sync()
+	ui.part.sel.clear()
+	ui.part.cancel()
+	ui._toast_t = 0.0
+	frames()
+	check(str(ui.part.suggestions()) == str(["new_sketch", "box", "cylinder", "open_part", "import"]), "the first steps of an empty part: %s" % [ui.part.suggestions()])
+	await shot("first_steps")
+	ui.action("import")
+	check(ui.table.visible and ui._table_kind == "imports", "import from the hand panel")
+	ui.action("open_part")
+	check(ui._table_kind == "files", "open from the hand panel")
+	ui.table.visible = false
 	open_sketch()
 	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-30, -20], [30, 20]]})
 	ui.action("finish_sketch")
@@ -631,6 +644,16 @@ func t_feature() -> void:
 	type("20")
 	ui.view.finish()
 	var pad: int = cad.doc["features"][-1]["id"]
+	# Issue 197: without a selection, the hand panel has the first steps and the last feature.
+	ui.part.sel.clear()
+	ui._toast_t = 0.0
+	frames()
+	check(str(ui.part.suggestions()) == str(["new_sketch", "files", "edit_feature", "edit_sketch"]) and not ui.hand_panel.find("edit_feature").is_empty(), "the next steps without a selection: %s" % [ui.part.suggestions()])
+	check(ui.part.prompt().contains(cad.doc["features"][-1].get("name", "-")), "the hand panel tells the last feature: " + ui.part.prompt())
+	await shot("next_steps")
+	ui.action("edit_feature")
+	check(ui.table.visible and ui._shown == pad, "the sizes of the last feature")
+	ui.table.visible = false
 	aim3(Vector3(0, 0, 20))
 	pull()
 	var s: Array = ui.part.suggestions()
@@ -998,7 +1021,7 @@ func t_tables() -> void:
 	press_item(ui.table, "option:symmetric")
 	check(last("feature.edit").get("symmetric", false), "change an option")
 	press_item(ui.table, "copy:polar3d")
-	check(ui.part.source == pad and ui.part.tool == "polar3d", "pattern of one feature")
+	check(ui.part.sources == ([pad] as Array[int]) and ui.part.tool == "polar3d", "pattern of one feature")
 	side()
 	aim3(Vector3(0, 0, 45))
 	pull()
