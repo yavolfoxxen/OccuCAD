@@ -124,11 +124,9 @@ TopoDS_Shape compound(const std::vector<TopoDS_Shape>& v) {
 }
 std::vector<TopoDS_Edge> findEdges(const TopoDS_Shape& s, const std::vector<EdgeSig>& sig) {
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
-    std::vector<TopoDS_Edge> out;
-    for (auto& e : sig) {
-        int best = findEdge(s, e);
-        if (!best) fail("An edge was not found");
-        TopoDS_Edge t = TopoDS::Edge(m(best));
+    std::vector<TopoDS_Edge> out; auto now = sig; if (!findItems(s, now, false)) fail("An edge was not found. Delete this feature and select the edges again");
+    for (auto& e : now) {
+        TopoDS_Edge t = TopoDS::Edge(m(e.index));
         if (std::none_of(out.begin(), out.end(), [&](auto& o) { return o.IsSame(t); })) out.push_back(t);
     }
     if (out.empty()) fail("Select one edge or more");

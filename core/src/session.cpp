@@ -62,7 +62,7 @@ EdgeSig sig(const json& j) {
 // The newest data of the references. The core writes it in "now" after each calculation. "p" keeps the selection of the user.
 const json& refs(const json& p, const char* k) { return p.contains("now") && p["now"].contains(k) ? p["now"][k] : p.at(k); }
 // Finds a flat or curved face, and keeps its new data.
-int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now) { int i = findFace(s, sig(refs(p, k))); if (i) now[k] = sig(faceSig(s, i)); return i; }
+int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now) { std::vector<EdgeSig> e{sig(refs(p, k))}; if (!findItems(s, e, true)) return 0; now[k] = sig(e[0]); return e[0].index; }
 const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "sweep", "loft", "hole", "box", "cylinder", "sphere", "cone", "torus"};
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z"}},
@@ -184,7 +184,8 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
     }
     if (f.type == "fillet" || f.type == "chamfer") {
         int b = bodyOf("body"); std::vector<EdgeSig> e; for (auto& x : refs(p, "edge_sigs")) e.push_back(sig(x));
-        json now = json::array(); for (auto& x : e) { int i = findEdge(s.bodies.at(b), x); if (!i) bad("An edge was not found. Delete this feature and select the edges again"); x = edgeSig(s.bodies.at(b), i); now.push_back(sig(x)); }
+        if (!findItems(s.bodies.at(b), e, false)) bad("An edge was not found. Delete this feature and select the edges again");
+        json now = json::array(); for (auto& x : e) now.push_back(sig(x));
         double r = value(p, "radius", vars);
         s.bodies[b] = f.type == "fillet" ? fillet(s.bodies.at(b), e, r) : chamfer(s.bodies.at(b), e, r);
         s.now["edge_sigs"] = now;
@@ -192,7 +193,11 @@ void Evaluator::apply(const Feature& f, const std::map<std::string, double>& var
     }
     if (f.type == "shell") { 
         int b = bodyOf("body"); std::vector<int> open; json now = json::array();
-        if (p.contains("face_sigs")) for (auto& x : refs(p, "face_sigs")) { int i = findFace(s.bodies.at(b), sig(x)); if (!i) bad("A face was not found. Select the open faces again"); open.push_back(i); now.push_back(sig(faceSig(s.bodies.at(b), i))); }
+        if (p.contains("face_sigs")) {
+            std::vector<EdgeSig> e; for (auto& x : refs(p, "face_sigs")) e.push_back(sig(x));
+            if (!findItems(s.bodies.at(b), e, true)) bad("A face was not found. Select the open faces again");
+            for (auto& x : e) { open.push_back(x.index); now.push_back(sig(x)); }
+        }
         else open = ints(p, "faces");   // An old file has only the numbers.
         s.bodies[b] = shell(s.bodies.at(b), open, value(p, "thickness", vars)); if (!now.empty()) s.now["face_sigs"] = now; return;
     }
@@ -703,13 +708,13 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (c.contains("faces") && f.type == "shell") {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
-            json e = json::array(); for (int i : ints(c, "faces")) { EdgeSig q = faceSig(it->second.shape, i); if (op == "edit") q.count = 0; e.push_back(sig(q)); }
+            json e = json::array(); for (EdgeSig q : itemSigs(it->second.shape, ints(c, "faces"), true)) { if (op == "edit") q.count = 0; e.push_back(sig(q)); }
             if (e.empty()) bad("Select one face or more"); f.p["face_sigs"] = e; f.p["body"] = b; f.p.erase("faces"); f.p.erase("now");
         }
         if (c.contains("edges")) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
-            json e = json::array(); for (int i : ints(c, "edges")) e.push_back(sig(edgeSig(it->second.shape, i)));
+            json e = json::array(); for (auto& q : itemSigs(it->second.shape, ints(c, "edges"), false)) e.push_back(sig(q));
             if (e.empty()) bad("Select one edge or more"); f.p["edge_sigs"] = e; f.p["body"] = b;
         }
     };
