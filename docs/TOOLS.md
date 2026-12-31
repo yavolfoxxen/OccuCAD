@@ -183,6 +183,7 @@ To stop a tool, push B or say "cancel".
 | Pull arrow | Changes the size of a finished pad, pocket, fillet or chamfer. The solid changes while you pull. | Select a face of the feature. Pull the arrow, or push the thumbstick in to type the size. | |
 | Select items behind | Goes through all faces, edges or solids on the pointer line, also the hidden ones. | In the part, move the thumbstick left or right. Then pull the trigger. | |
 | Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. | |
+| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, or the open faces of a shell. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
 | Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
 | Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |

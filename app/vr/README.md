@@ -42,6 +42,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Optional number pad.** `ui.offer()` opens the pad at the side after a shape. It does not stop the other tools, and the next pull of the trigger closes it. `ui.ask()` opens a pad that stops the other tools. A spoken variable also uses an optional pad, so the user can examine it.
 - **Preview of a value.** `ui.ask_live()` opens a number pad for a value that the model shows before OK. It opens a group, sends the command with `live`, and closes the group. Cancel uses one undo. Use it for a size of a finished feature and for a variable.
+- **Edges of a finished feature.** `change_elements()` in `part_editor.gd` sends `feature.show_before`. While `changing()` is true, the core refuses other changes, and `load_bodies()` keeps the picks. When the state has `show_before` = 0, `load_state()` stops the tool.
 - **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
 - **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
 - **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A solid that cuts from a top face moves down by its height, because the core always makes it in the direction of +Z.
