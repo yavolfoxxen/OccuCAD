@@ -234,7 +234,12 @@ func action(t: String) -> void:
 			next()
 	elif first == "plane":
 		for s in _group():
-			if s["kind"] == "face":
+			if s["kind"] == "face" and (tool != "mirror3d" or _is_flat(s["body"], s["n"])):
+				_take(s)
+				break
+	elif first == "axis":
+		for s in _group():
+			if _axis_ok(s):
 				_take(s)
 				break
 	sel.clear()
@@ -330,10 +335,20 @@ func _take(h: Dictionary) -> void:
 				return
 			data[want()] = h["body"]
 		"axis":
-			data["axis"] = h["axis"]
+			if h["kind"] == "axis":
+				data["axis"] = h["axis"]
+			elif h["kind"] == "face":
+				data["axis_body"] = h["body"]
+				data["axis_face"] = h["n"]
+			else:
+				data["axis_body"] = h["body"]
+				data["axis_edge"] = h["n"]
 		"plane":
 			if h["kind"] == "plane":
 				data["plane"] = h["plane"]
+			elif tool == "mirror3d":
+				data["plane_body"] = h["body"]
+				data["plane_face"] = h["n"]
 			else:
 				data["body"] = h["body"]
 				data["face"] = h["n"]
@@ -436,6 +451,8 @@ func prompt() -> String:
 			return "Select a sketch, a face or an edge. Hold B for the tools."
 		return "%d selected. The hand panel shows the commands that fit." % sel.size()
 	var h: String = HOW.get(want(), "Type the value.")
+	if want() == "axis":
+		h = "Select the X, Y or Z axis, a round face, or a round edge." if tool == "polar3d" else "Select the X, Y or Z axis, or a straight edge."
 	if want() == "pull":
 		if tool != "hole":
 			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."
@@ -650,7 +667,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"line":
 			return _find_line(o, d)
 		"axis":
-			return _find_axis(o, d)
+			return _find_axis_ref(o, d)
 		"at":
 			var h := _find_body(o, d)
 			var p: Variant = h["p"] if not h.is_empty() else U.ray_plane(o, d, Vector3.ZERO, Vector3.BACK)
@@ -659,14 +676,17 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return {"kind": "at", "p": (p as Vector3).snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
 		"plane":
 			var h := _find_body(o, d)
-			# These tools accept only a base plane. Thus a solid does not hide the plane.
-			var only: bool = tool in ["mirror3d", "far_sketch"]
+			# Far sketch accepts only a base plane. Thus a solid does not hide the plane.
+			var only: bool = tool == "far_sketch"
 			var q: Variant = _find_plane(o, d, INF if only else h.get("t", INF))
 			if q != null:
 				return q
 			if h.is_empty() or only:
 				return null
-			return _face_of(h)
+			var f := _face_of(h)
+			if tool == "mirror3d" and (f["n"] <= 0 or not _is_flat(f["body"], f["n"])):
+				return null
+			return f
 		"body", "body2":
 			var h := _find_body(o, d)
 			return null if h.is_empty() else {"kind": "body", "body": h["body"]}
@@ -867,6 +887,47 @@ func _find_line(o: Vector3, d: Vector3) -> Variant:
 
 func _axis_length() -> float:
 	return 0.16 / ui.view.mm()
+
+func _item_kind(kind: String, body: int, n: int) -> String:
+	var b: Dictionary = bodies[body]
+	if not b.has("kinds"):
+		b["kinds"] = {}
+	var key := "%s:%d" % [kind, n]
+	if not b["kinds"].has(key):
+		var r: Dictionary = ui.cad.exec({"cmd": kind + "_info", "body": body, kind: n})
+		b["kinds"][key] = str(r.get("kind", "")) if r.get("ok", false) else ""
+	return b["kinds"][key]
+
+func _axis_ok(h: Dictionary) -> bool:
+	if h.is_empty() or int(h.get("n", 0)) <= 0:
+		return false
+	if tool == "polar3d":
+		if h["kind"] == "edge":
+			return _item_kind("edge", h["body"], h["n"]) == "circle"
+		if h["kind"] == "face":
+			return _item_kind("face", h["body"], h["n"]) == "cylinder"
+	if tool == "linear3d" and h["kind"] == "edge":
+		return _item_kind("edge", h["body"], h["n"]) == "line"
+	return false
+
+func _find_axis_ref(o: Vector3, d: Vector3) -> Variant:
+	var hit := _find_body(o, d)
+	if not hit.is_empty():
+		var r: float = (hit["p"] as Vector3).distance_to(o) * 0.018
+		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], r))
+		if e > 0:
+			var eh := {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
+			if _axis_ok(eh):
+				return eh
+		if tool == "polar3d":
+			var fh := _face_of(hit)
+			if _axis_ok(fh):
+				return fh
+	else:
+		var oe: Variant = _find_outer_edge(o, d)
+		if oe != null and not ui.section.hides(oe["p"]) and _axis_ok(oe):
+			return oe
+	return _find_axis(o, d)
 
 func _find_axis(o: Vector3, d: Vector3) -> Variant:
 	var best := 0.04

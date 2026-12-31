@@ -121,9 +121,9 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Mirror | Makes a symmetrical copy. | Select a base plane. | Copy > Mirror | "mirror" |
-| Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
-| Line pattern | Makes copies in a line. | Select an axis. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
+| Mirror | Makes a symmetrical copy. | Select a base plane or a flat face. | Copy > Mirror | "mirror" |
+| Round pattern | Makes copies around an axis (rotational symmetry). | Select an axis, a round face, or a round edge. Type the number of copies and the angle. | Copy > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
+| Line pattern | Makes copies in a line. | Select an axis or a straight edge. Type the number of copies and the distance. | Copy > Line pattern | "line pattern", "repeat" |
 
 ### Data and view
 

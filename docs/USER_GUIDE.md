@@ -90,7 +90,7 @@ Before the first point, move the thumbstick left or right to change between simi
 - **Sweep:** select the shape first. Then select a second sketch that contains the path.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Subtract:** the first solid stays. The app removes the second solid from it.
-- **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
+- **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history). Mirror accepts a base plane or a flat face; Round pattern accepts an axis, a round face (such as a hole), or a round edge; Line pattern accepts an axis or a straight edge.
 - **Sketch at distance:** select a base plane. Then type the distance.
 
 ## Measure
