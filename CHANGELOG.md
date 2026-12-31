@@ -2,13 +2,19 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## 0.5.1 (2026-12-31)
+## Not released
 
 - A parallel copy, a mirror copy or a polar copy of many curves is much quicker. In one very large sketch, the time went from 158 seconds to 5 seconds on a PC.
+- A change to one solid does not calculate independent booleans and body operations again.
 - Correction: text files of scans with an intensity get the correct colors. The app reads the names of the columns in the header line.
+- Correction: the cut plane of a scan moves with the scan. The display and the tools use the same plane after a movement, a change of size, Undo and Redo.
+- Correction: while the cut plane is on, Delete, Keep only these, Fewer points and Smooth do not change hidden points.
+- Correction: PLY files with an unknown unit in a comment open. The app estimates the unit.
+
+## 0.5.1 (2026-12-31)
+
 - Correction: if you open a different part during an import, the app does not ask for the unit of the file.
 - "Compare with part" colors the points of a scan by their distance from the part. It shows the usual and the largest difference.
-- A change to one solid does not calculate independent booleans and body operations again.
 - Correction: a sketch command does not put a part of the sketch at an incorrect position. Before, the solver could report success when only one of two independent parts had a solution.
 - Commands in a sketch with many connected lines or equal circles are quicker. With 300 equal circles, the solver needs 1 ms and not 127 ms on a PC.
 - Correction: "Clean" selects points of a scan that are very far away. Before, one such point stopped the scan tools, and the display showed the points near it at incorrect positions.
@@ -16,7 +22,6 @@ The newest version is first. No version has had a test in a headset.
 - Correction: after Undo of a large delete, the display of a scan keeps its limit of points.
 - Correction: a DXF import ignores the frame and the notes of a print layout.
 - Correction: the automatic save of a part with a large imported mesh does not stop the picture.
-- Correction: the cut plane of a scan moves with the scan. The display and the tools use the same plane after a movement, a change of size, Undo and Redo.
 - Correction: a sweep with one sketch as the shape and the path shows an error immediately.
 - The part file keeps the name and the position of its scan. When you open the part, the app also opens the scan.
 - Correction: Cancel in the number pad keeps the Redo steps.
@@ -24,10 +29,8 @@ The newest version is first. No version has had a test in a headset.
 - Correction: more types of damaged part files give an error and do not stop the app. The largest size is 1,000,000 mm.
 - Correction: a quick pull in a sketch could move curves many kilometres away. Now the sketch stays near the hand.
 - A solid that is larger than 5 m needs fewer triangles, so the app shows it much sooner.
-- Correction: while the cut plane is on, Delete, Keep only these, Fewer points and Smooth do not change hidden points.
 - Export: IGES, BREP, OBJ, PLY and GLB files, and a DXF file of a sketch. The core has the commands. STEP, STL and 3MF continue to operate.
 - Import: STEP, IGES, BREP, 3MF, STL, OBJ and PLY files become a solid that you can change with all tools. A DXF file becomes a sketch.
-- Correction: PLY files with an unknown unit in a comment open. The app estimates the unit.
 - Correction: the measured volume of a solid with splines is exact. Before, the error could be 0.3 %.
 - Correction: the import of a DXF file reads ellipses, blocks and mirrored curves. Curves with 3 degrees and no weights keep their exact shape. If the app cannot read some curves, the core gives their number. The interface does not show it yet.
 - After the import of a DXF file, a message gives the number of curves that the app cannot read.
