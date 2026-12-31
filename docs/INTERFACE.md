@@ -228,6 +228,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `polar` | `source`, `axis` ("X", "Y", "Z"), or `axis_body` with `axis_edge` or `axis_face` (see below), `count`, `angle` |
 | `linear` | `source`, `axis`, or `axis_body` with `axis_edge` or `axis_face`, `count`, `step` |
 | `path_pattern` | `source`, `path` (a sketch), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
+| `point_pattern` | `source`, `sketch`, `base` (optional: the id of a point or a circle of the sketch). See "One copy at each point". |
 | `copy` | `body`, and the same fields as `transform`. It makes a new solid. Its id is the id of the feature. The copy follows the changes of the first solid, but not the features after the copy. |
 | `transform` | `body`, `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees). A field that is not there is 0. The solid turns about the centre of its box: around X, then Y, then Z. Then it moves. |
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
@@ -236,10 +237,12 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
-**Join or new solids.** `mirror`, `polar`, `linear` and `path_pattern` join the copies to the same solid. With `op` = `new`, the copies make a new solid, and its id is the id of the feature. Copies that do not touch stay separate pieces of this one body. If all sources are cuts, there is an error. To join again, set `op` to `add`.
+**Join or new solids.** `mirror`, `polar`, `linear`, `path_pattern` and `point_pattern` join the copies to the same solid. With `op` = `new`, the copies make a new solid, and its id is the id of the feature. Copies that do not touch stay separate pieces of this one body. If all sources are cuts, there is an error. To join again, set `op` to `add`.
 
 **The look and the print side of a solid.** `solid.set` and `solid.show` do not change the shape. The core does not hide a solid: the interface reads `hidden` from the state. A hidden solid stays in all exports. The files 3MF, GLB and STEP contain the names and the colors. The file OBJ contains the names.
 `print_face` is the face that goes on the printer. The core keeps the face when a size changes or the solid moves. The files STL, 3MF and OBJ then have this face at Z = 0, and the face points down. The model does not move. If the export contains two solids or more, they are in a line with 5 mm between them. If the face is gone, `print_face` is 0 in the state, and these exports give an error.
+
+**One copy at each point.** `point_pattern` uses the same points as `hole`: points, model points and the centers of circles, but not guide points. The first shape is at the point `base`, and each other point gets a copy. The copies do not turn. Without `base`, the core selects the first point and keeps its id. If a later change deletes this point, the feature shows "The point of the first shape is lost", and the copies do not move without a message. `feature.edit` with `base` corrects it. Two points at one position give one copy. The sketch must have 2 to 500 points.
 
 **The axis of a pattern.** `axis_edge` is a straight edge or a round edge. `axis_face` is a cylinder, a cone or a different round face. The core finds the edge or the face again when the part changes, so the copies follow it. In `get_state()`, `axis_edge`, `axis_face` and `plane_face` are only `true`, because the number can change. For `feature.edit`, the numbers are those of the solid before the feature. `axis` or `plane` replaces the edge or the face.
 

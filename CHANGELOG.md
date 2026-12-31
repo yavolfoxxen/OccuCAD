@@ -7,6 +7,11 @@ The newest version is first. No version has had a test in a headset.
 - "Trim" can remove a part of an ellipse (#244).
 - "Point pattern" copies features to each point and each circle center of a sketch (#243).
 - Correction: "Tangent" between a line and an arc or a spline showed an error if their ends were connected. You can now also select the two curves, and the app uses the common end.
+- New in the core: "Point pattern" makes one copy of a feature at each point of a sketch (`point_pattern`, #243). The interface for it comes later. An older app cannot open a part that has it.
+- Correction: a hole through a solid that is not correct could use all the memory and stop the app. Now it is quick (#249).
+- A pattern of many copies that touch each other uses less than half of the memory.
+- Correction: rarely, a fillet stopped the app. Now it gives an error.
+- "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
 
 ## 0.8.0 (2026-12-31)
 
