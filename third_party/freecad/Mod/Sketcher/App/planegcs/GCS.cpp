@@ -2341,6 +2341,7 @@ SolveStatus System::solve_DL(SubSystem* subsys, bool isRedundantsolving)
     double alpha = 0.;
     double nu = 2.;
     int iter = 0, stop = 0, reduce = 0;
+    bool moved = true;  // OccuCAD: Jx and fx changed. After a refused step they are the same, and h_gn is correct.
     while (!stop) {
         // check if finished
         if (fx_inf <= tolf) {
@@ -2373,7 +2374,7 @@ SolveStatus System::solve_DL(SubSystem* subsys, bool isRedundantsolving)
         // get the gauss-newton step
         // https://forum.freecad.org/viewtopic.php?f=10&t=12769&start=50#p106220
         // https://forum.kde.org/viewtopic.php?f=74&t=129439#p346104
-        switch (dogLegGaussStep) {
+        if (moved) switch (dogLegGaussStep) {
             case FullPivLU:
                 h_gn = Jx.fullPivLu().solve(-fx);
                 break;
@@ -2384,6 +2385,8 @@ SolveStatus System::solve_DL(SubSystem* subsys, bool isRedundantsolving)
                 h_gn = Jx.adjoint() * (Jx * Jx.adjoint()).ldlt().solve(-fx);
                 break;
         }
+
+        moved = false;
 
         double rel_error = (Jx * h_gn + fx).norm() / fx.norm();
         if (rel_error > 1e15) {
@@ -2433,6 +2436,7 @@ SolveStatus System::solve_DL(SubSystem* subsys, bool isRedundantsolving)
         double rho = dL / dF;
 
         if (dF > 0 && dL > 0) {
+            moved = true;
             x = x_new;
             Jx = Jx_new;
             fx = fx_new;
