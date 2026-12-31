@@ -105,8 +105,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr` | |
 | `sketch.unconstrain` | `constraint` | |
-| `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
-| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
+| `sketch.drag` | `geo`, `pos`, `to`, `live: true`, or `ids` + `delta` (or `from` and `to`), optional `ref` | Moves a point, a line, a circle or a group of curves. With `ref` (a snap hit ref on a point drag), adds the snap constraint in the same undo step. |
+| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional), `exclude` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. `exclude` lists geo ids or `{geo, pos}` refs to skip (with points already coincident to them). |
 
 Kinds for `sketch.add` and the points that they use:
 
