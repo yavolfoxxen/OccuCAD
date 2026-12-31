@@ -8,6 +8,11 @@
 #include <TopExp.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
+#include <set>
+#include <TopoDS_Vertex.hxx>
+#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <TopExp_Explorer.hxx>
+#include <BRep_Tool.hxx>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -106,5 +111,47 @@ Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, co
         r.angle = i.flat != j.flat ? 90 - t : t; r.hasAngle = true;
     }
     return r;
+}
+
+// ---------------------------------------------------------------- Edge groups (#49)
+namespace {
+bool smoothAt(const TopoDS_Edge& a, const TopoDS_Edge& b, const TopoDS_Vertex& v) {   // The two edges continue smoothly at the corner v.
+    try {
+        auto tan = [&](const TopoDS_Edge& e) { BRepAdaptor_Curve c(e); gp_Pnt p; gp_Vec d; c.D1(BRep_Tool::Parameter(v, e), p, d); return d; };
+        gp_Vec da = tan(a), db = tan(b);
+        if (da.Magnitude() < 1e-9 || db.Magnitude() < 1e-9) return false;
+        return da.Angle(db) < 2.0 * M_PI / 180 || da.Angle(db) > M_PI - 2.0 * M_PI / 180;
+    } catch (const Standard_Failure&) { return false; }
+}
+}
+std::vector<int> faceEdges(const TopoDS_Shape& s, int face) {
+    TopTools_IndexedMapOfShape fm, em; TopExp::MapShapes(s, TopAbs_FACE, fm); TopExp::MapShapes(s, TopAbs_EDGE, em);
+    if (face < 1 || face > fm.Extent()) throw KernelError{"The face does not exist"};
+    std::set<int> out;
+    for (TopExp_Explorer x(fm(face), TopAbs_EDGE); x.More(); x.Next()) if (!BRep_Tool::Degenerated(TopoDS::Edge(x.Current()))) out.insert(em.FindIndex(x.Current()));
+    return {out.begin(), out.end()};
+}
+std::vector<int> allEdges(const TopoDS_Shape& s) {
+    TopTools_IndexedMapOfShape em; TopExp::MapShapes(s, TopAbs_EDGE, em); std::vector<int> out;
+    for (int i = 1; i <= em.Extent(); ++i) if (!BRep_Tool::Degenerated(TopoDS::Edge(em(i)))) out.push_back(i);
+    return out;
+}
+std::vector<int> tangentChain(const TopoDS_Shape& s, const std::vector<int>& edges) {
+    TopTools_IndexedMapOfShape em; TopExp::MapShapes(s, TopAbs_EDGE, em);
+    TopTools_IndexedDataMapOfShapeListOfShape ve; TopExp::MapShapesAndAncestors(s, TopAbs_VERTEX, TopAbs_EDGE, ve);
+    std::set<int> seen;
+    for (int e : edges) { if (e < 1 || e > em.Extent() || BRep_Tool::Degenerated(TopoDS::Edge(em(e)))) throw KernelError{"The edge does not exist"}; seen.insert(e); }
+    std::vector<int> todo(seen.begin(), seen.end());
+    while (!todo.empty()) {
+        int e = todo.back(); todo.pop_back(); TopoDS_Edge a = TopoDS::Edge(em(e));
+        for (TopExp_Explorer vx(a, TopAbs_VERTEX); vx.More(); vx.Next()) {
+            const TopoDS_Vertex& v = TopoDS::Vertex(vx.Current()); int vi = ve.FindIndex(v); if (!vi) continue;
+            for (const TopoDS_Shape& q : ve.FindFromIndex(vi)) {
+                int j = em.FindIndex(q); if (!j || seen.count(j) || BRep_Tool::Degenerated(TopoDS::Edge(q))) continue;
+                if (smoothAt(a, TopoDS::Edge(q), v)) { seen.insert(j); todo.push_back(j); }
+            }
+        }
+    }
+    return {seen.begin(), seen.end()};
 }
 }
