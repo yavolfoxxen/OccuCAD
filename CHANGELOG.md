@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## 0.3.1 (2026-12-31)
 
+- Core: 3D solid snapping (`snap3d` for corners, edge middles, round edge centres and face centres), parametric primitive positions (`at_x`, `at_y`, `at_z`), and a `transform` history feature to move and turn a solid.
 - Correction: two fast changes could give a solid with an old size, also in the exported files.
 - Section view: a plane in the second hand shows the inside of a solid.
 - Magnifier: a round field shows the area near the pointer three times larger.

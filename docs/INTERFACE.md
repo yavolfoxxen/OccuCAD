@@ -83,6 +83,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
 | `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
+| `snap3d` | `point` (`[x, y, z]`), `radius`, optional `body` | `found`, `kind` (`corner`, `middle`, `center`, `face`), `point`, `body` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
 
 ### Sketch commands
@@ -149,7 +150,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. One hole at each point or circle center of the sketch. The core ignores construction circles. |
 | `sweep` | `sketch`, `path` (a second sketch) |
 | `loft` | `sketch`, `sketch2` |
-| `box` | `plane`, `x`, `y`, `z`, `at` |
+| `box` | `plane`, `x`, `y`, `z`, `at_x`, `at_y`, `at_z` (expressions, or `at` `[x, y, z]`; same for `cylinder`, `sphere`, `cone`, `torus`) |
 | `cylinder` | `plane`, `radius`, `height`, `at` |
 | `sphere` | `radius`, `at` |
 | `cone` | `plane`, `radius`, `radius2`, `height`, `at` |
@@ -160,6 +161,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane) |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), `count`, `angle` |
 | `linear` | `source`, `axis`, `count`, `step` |
+| `transform` | `body` (optional), `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees); all accept expressions |
 
 All sizes are `expr` texts. `at` is `[x, y, z]` as numbers.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
