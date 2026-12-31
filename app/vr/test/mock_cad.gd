@@ -13,6 +13,8 @@ var log_: Array[Dictionary] = []      # Commands, except snap and eval.
 var group := false
 var before: Variant = null
 
+var solids := 1   # For part_info
+
 func exec(c: Dictionary) -> Dictionary:
 	var k: String = c["cmd"]
 	if k == "sketch.snap":
@@ -38,6 +40,8 @@ func exec(c: Dictionary) -> Dictionary:
 			if f["id"] == c["feature"] and f["type"] == "pad" and f.has("length"):
 				return {"ok": true, "origin": [0, 0, 0], "direction": [0, 0, 1], "value": _eval(f["length"])["value"], "field": "length"}
 		return {"ok": false, "error": "This feature has no handle"}
+	if k == "part_info":
+		return {"ok": true, "min": [0, 0, 0], "max": [60, 40, 20.5], "solids": solids}
 	if k == "measure":
 		return {"ok": true, "volume": 48000.0}
 	if k == "measure_between":

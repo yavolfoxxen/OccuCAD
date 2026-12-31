@@ -29,6 +29,7 @@ const SIZES := {"length": "Length", "diameter": "Diameter", "head_diameter": "He
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"scale": "Scale", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
+const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread"}
 const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
@@ -106,6 +107,7 @@ var _sure := true          # False: the part is possibly not the part with this 
 ## Undo and Redo of such a step change the name of the part.
 var _switches: Array[Dictionary] = []
 var _lost_switch := false  # The list was too long, so the oldest step is not in it.
+var _which := 0           # The solids of an export: see WHICH.
 var _dirty := false        # The part has changes that are not in its file.
 var _picture := Picture.new()
 var _pictures := {}        # Path -> [time of the file, texture]
@@ -918,10 +920,15 @@ func _show_table(kind: String, place: bool = true) -> void:
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 		"exports":
 			title = "Export the part" if active == 0 else "Export the sketch"
+			var info := _part_info() if active == 0 else {}
 			for t: String in (["dxf"] if active != 0 else EXPORTS.keys()):   # In a sketch, the user wants the sketch.
 				var off: bool = t == "dxf" and _export_sketch() == 0
 				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": EXPORTS[t] if not off else "Lines of a sketch. Select a sketch first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
-			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
+			foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
+			if active == 0 and part.bodies.size() > 1:
+				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
+			if not info.is_empty():
+				foot.append({"text": "%s, %s" % [info["size"], _solids_text(info["solids"])], "w": 0.56, "col": U.C_TEXT if info["solids"] == 1 else U.C_ACCENT})
 		"file":
 			title = _shown_file
 			rows = [[{"id": "open:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "frename", "text": "Rename", "w": 1.0}],
@@ -1335,25 +1342,90 @@ func _new_part() -> void:
 func _export_sketch() -> int:
 	return active if active != 0 else part._selected_sketch()
 
-## all_: the user knows that the marker hides some features.
-func _export(type: String, all_ := false) -> void:
+## The full size and the number of separate solids in the next file, or {} without a solid.
+func _part_info() -> Dictionary:
+	var cmd := {"cmd": "part_info"}
+	if _which_now() == 1:
+		cmd["body"] = _selected_body()
+	var r: Dictionary = cad.exec(cmd) if not part.bodies.is_empty() else {}
+	if int(r.get("solids", 0)) < 1:
+		return {}
+	var s := (U.v3(r["max"]) - U.v3(r["min"])) / (U.INCH if U.inches else 1.0)
+	return {"solids": int(r["solids"]), "size": "%s x %s x %s %s" % [U.num(s.x, 2), U.num(s.y, 2), U.num(s.z, 2), "in" if U.inches else "mm"]}
+
+## The solid of the selected face or edge, or 0.
+func _selected_body() -> int:
+	return int(part.sel[-1].get("body", 0)) if not part.sel.is_empty() else 0
+
+## The selected type of export. The app exports all solids if there is only one, or if no solid is selected.
+func _which_now() -> int:
+	return 0 if part.bodies.size() < 2 or (_which == 1 and _selected_body() == 0) else _which
+
+## The files of one export: [name, solid]. Solid 0 is all solids.
+func _export_files(n: String, type: String) -> Array:
+	var w := _which_now() if type != "dxf" else 0
+	if w == 0:
+		return [["%s.%s" % [n, type], 0]]
+	var out: Array = []
+	var used := {}
+	for b: int in ([_selected_body()] if w == 1 else part.bodies.keys()):
+		var name_ := "%s_%s" % [n, str(_feature(b).get("name", b)).validate_filename().replace(" ", "_")]
+		if used.has(name_.to_lower()):
+			name_ += "_%d" % b
+		used[name_.to_lower()] = true
+		out.append(["%s.%s" % [name_, type], b])
+	return out
+
+static func _solids_text(n: int) -> String:
+	return "1 solid" if n == 1 else "%d solids" % n
+
+## The visible features that have an error. The file does not contain them.
+func _failed() -> Array:
+	var out: Array = []
+	for f: Dictionary in state.get("features", []):
+		if str(f.get("error", "")) != "" and not f.get("suppressed", false):
+			out.append(f)
+		if int(f["id"]) == int(state.get("marker", 0)):
+			break
+	return out
+
+## all_: the user knows that the marker hides some features. wrong: the user knows that some features have an error.
+func _export(type: String, all_ := false, wrong := false) -> void:
 	var n := _file if _file != "" else _free_name("part")
+	var files := _export_files(n, type)
 	var write := func() -> void:
-		var cmd := {"cmd": "export", "path": _path(n + "." + type)}
-		if type == "dxf":
-			cmd["sketch"] = _export_sketch()
-		if exec(cmd).get("ok", false):
-			_exported["%s.%s" % [n, type]] = true
-			toast("The file is ready: %s.%s" % [n, type])
-			_show_table("files", false)
+		for f: Array in files:
+			var cmd := {"cmd": "export", "path": _path(f[0])}
+			if type == "dxf":
+				cmd["sketch"] = _export_sketch()
+			elif f[1] != 0:
+				cmd["body"] = f[1]
+			if not exec(cmd).get("ok", false):
+				return
+			_exported[f[0]] = true
+		if files.size() > 1:
+			toast("%d files are ready: %s, ..." % [files.size(), files[0][0]])
+		else:
+			var info := _part_info() if type != "dxf" else {}
+			toast("The file is ready: %s%s" % [files[0][0], ". It has %d separate solids." % info["solids"] if int(info.get("solids", 1)) > 1 else ""])
+		_show_table("files", false)
+	var there := files.filter(func(f: Array) -> bool: return _in_use((f[0] as String).get_basename(), [type]) and not _exported.has(f[0]))
 	if int(state.get("marker", 0)) != 0 and not all_ and type != "dxf":
 		message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
 			[["Export all", func() -> void:
 				_move_marker("mark_end")
-				_export(type, true), Color("20734a")],
-			["Export this part", func() -> void: _export(type, true)], ["Cancel", func() -> void: _show_table("files", false)]])
-	elif _in_use(n, [type]) and not _exported.has("%s.%s" % [n, type]):   # The file can be from a different program.
-		_ask_replace("%s.%s" % [n, type], write, func() -> void: _show_table("files", false))
+				_export(type, true, wrong), Color("20734a")],
+			["Export this part", func() -> void: _export(type, true, wrong)], ["Cancel", func() -> void: _show_table("files", false)]])
+	elif type != "dxf" and not wrong and not _failed().is_empty():
+		var bad := _failed()
+		var names := ", ".join(bad.slice(0, 3).map(func(f: Dictionary) -> String: return str(f["name"]))) + (", ..." if bad.size() > 3 else "")
+		message("The part has an error" if bad.size() == 1 else "The part has %d errors" % bad.size(), "The file will not contain: %s. %s" % [names, str(bad[0]["error"]).trim_suffix(".") + "."],
+			[["Show the feature", func() -> void:
+				_shown = int(bad[0]["id"])
+				_show_table("feature"), Color("20734a")],
+			["Export without it" if bad.size() == 1 else "Export without them", func() -> void: _export(type, all_, true)], ["Cancel", func() -> void: _show_table("files", false)]])
+	elif not there.is_empty():   # The file can be from a different program.
+		_ask_replace(there[0][0], write, func() -> void: _show_table("files", false))
 	else:
 		write.call()
 
@@ -1566,6 +1638,11 @@ func _on_table(id: String) -> void:
 			_import(a)
 		"export":
 			_export(a)
+		"which":
+			_which = posmod(_which_now() + 1, 3)
+			if _which == 1 and _selected_body() == 0:
+				_which = 2
+			_show_table("exports", false)
 		"clear":
 			_ask_changes(_new_part)
 

@@ -1075,6 +1075,30 @@ func files() -> void:
 		if x.get_extension() == "dxf":
 			dxf = x
 	check(dxf != "", "export of the sketch")
+	# Issue 196: one file for each solid, or only the selected solid.
+	ui.exec({"cmd": "new"})
+	for i in 2:
+		ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "at": [i * 30, 0, 0], "op": "new"})
+	await solid("two solids for the export")
+	ui._file = "pair"
+	ui._show_table("exports")
+	press_item(ui.table, "which")
+	check(ui.table.find("which")["text"] == "One file for each", "without a selection, the next type is one file for each solid")
+	press_item(ui.table, "export:stl")
+	var have := DirAccess.get_files_at(ui.files_dir)
+	check(have.has("pair_Box_1.stl") and have.has("pair_Box_2.stl") and not have.has("pair.stl"), "two files: %s" % [have])
+	var second: int = ui.part.bodies.keys()[1]
+	ui.part.sel.assign([{"kind": "face", "body": second, "n": 1, "p": Vector3.ZERO}])
+	ui._which = 1
+	ui._show_table("exports")
+	check(ui.table.find("which")["text"] == "Selected solid", "the selected solid")
+	press_item(ui.table, "export:brep")
+	have = DirAccess.get_files_at(ui.files_dir)
+	check(have.has("pair_Box_2.brep") and not have.has("pair_Box_1.brep"), "one file: %s" % [have])
+	ui.part.sel.clear()
+	ui._which = 0
+	ui.table.visible = false
+	ui._file = ""
 	ui.exec({"cmd": "new"})
 	ui._import(dxf)
 	check(ui.active != 0 and ui.sketch.view.lines.size() == 4, "import of a DXF file makes a sketch: %d" % ui.sketch.view.lines.size())

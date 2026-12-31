@@ -194,6 +194,36 @@ func t_magnifier() -> void:
 func write(n: String) -> void:
 	FileAccess.open(ui.files_dir.path_join(n), FileAccess.WRITE).store_string("{}")
 
+## Issue 189: the user sees the size, the number of solids and the errors before an export.
+func export_check() -> void:
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30"})
+	ui.sync()
+	var texts := func() -> String: return " | ".join(ui.table.items.map(func(i: Dictionary) -> String: return str(i.get("text", ""))))
+	ui._show_table("exports")
+	check(texts.call().contains("60 x 40 x 20.5 mm") and texts.call().contains("1 solid"), "the size before the export: " + texts.call())
+	cad.solids = 3
+	ui._show_table("exports")
+	check(texts.call().contains("3 solids"), "the number of solids: " + texts.call())
+	cad.log_.clear()
+	press_item(ui.table, "export:brep")
+	check(not last("export").is_empty() and ui._toast.contains("3 separate solids"), "the message tells it: " + ui._toast)
+	cad.solids = 1
+	cad.doc["features"][-1]["error"] = "Fillet did not work"
+	ui.exec({"cmd": "var.set", "name": "err", "expr": "1"})
+	cad.log_.clear()
+	var bad: Dictionary = ui.state["features"][-1]
+	check(str(bad["error"]) != "", "a feature has an error")
+	ui._show_table("exports")
+	press_item(ui.table, "export:obj")
+	check(ui._table_kind == "message" and last("export").is_empty() and str(ui._message["text"]).contains(bad["name"]), "the app names the error: %s" % [ui._message.get("text")])
+	press_item(ui.table, "answer:0")
+	check(ui._table_kind == "feature" and ui._shown == int(bad["id"]), "a button shows the feature")
+	ui._export("obj")
+	press_item(ui.table, "answer:1")
+	check(str(last("export").get("path", "")).ends_with(".obj"), "the user can continue")
+	cad.doc["features"][-1]["error"] = ""
+	ui.exec({"cmd": "undo"})
+
 func t_files() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("test_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
@@ -285,6 +315,7 @@ func t_files() -> void:
 	press_item(ui.table, "exports")
 	press_item(ui.table, "export:step")
 	check(str(last("export").get("path", "")).ends_with("/part_3.step"), "a part without a name gets a free name: %s" % [last("export")])
+	export_check()
 	# The last part did not open.
 	var p: String = ui.files_dir.path_join("lost.tmp")
 	write("lost.tmp")
