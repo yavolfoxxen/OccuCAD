@@ -51,6 +51,7 @@ struct Result {
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
     std::vector<std::pair<int, std::map<int, TopoDS_Shape>>> steps;   // The bodies after each feature
     std::vector<Moves> moves;              // The movements after each feature. The sequence is the same as in "steps".
+    std::map<int, int> partOf;             // A solid that a split made: the solid before the split
     size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;
     uint64_t serial = 0;

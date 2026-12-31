@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `6` if there is a `remove_faces`, a `move_faces`, a `place`, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `6` if there is a `remove_faces`, a `move_faces`, a `place`, a `split`, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -36,7 +36,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `edge_sigs` | The edges of a fillet or a chamfer. See "Faces and edges" below. |
 | `face_sigs` | The open faces of a shell, or the faces of a draft, a thread, a `remove_faces` or a `move_faces` |
 | `neutral_sig` | The face that does not change in a draft |
-| `plane_sig`, `plane_body` | The flat face of a mirror, and its body |
+| `plane_sig`, `plane_body` | The flat face of a mirror or a split, and its body |
 | `areas` | The selected areas of the sketch. Each item has `edges` and `at`. `edges` has the ids of the curves around the area: positive if the area is to the left of the curve, negative if it is to the right. `at` is a point in the area. |
 | `file` | The name of the file of an import, without the folder |
 | `sources` | The ids of the features that a mirror or a pattern copies, if there is more than one. With one feature, the file has `source` |
