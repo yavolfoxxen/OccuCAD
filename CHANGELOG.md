@@ -30,6 +30,7 @@ The newest version is first. No version has had a test in a headset.
 - Snap finds points on a spline, and its intersections with other curves.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
+- History: a marker shows the part at an earlier position. New features go to the marker.
 
 ## 0.3.0 (2026-12-31)
 

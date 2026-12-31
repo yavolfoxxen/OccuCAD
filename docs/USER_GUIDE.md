@@ -226,6 +226,7 @@ Push "History" on the hand panel. The list shows each feature of the part.
 - "Hide" stops the feature. "Show" starts it again.
 - "Delete" removes the feature. If other features use it, push "Delete" two times to remove all of them.
 - When you point to a row, the model shows this feature in pink.
+- The history has a marker. The list shows it as a row "Marker". To move it, open the table of a feature and push "Marker here". The marker goes before this feature. The app then shows the part as it was before this feature. The features after the marker are grey. New features go before the marker. To see the full part again, push "To the end" in the row of the marker.
 - A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it. The hand panel tells you how many features have an error.
 
 ## Files

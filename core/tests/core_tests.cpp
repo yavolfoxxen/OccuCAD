@@ -418,6 +418,73 @@ static void speed() {
     std::printf("  drag with 32 lines: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / n);
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
+static void historyMarker() {   // A marker in the history. The app shows the part at the marker, and adds new features there.
+    Session s;
+    int b1 = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}})["feature"];
+    int b2 = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "10"}, {"op", "new"}})["feature"];
+    int b3 = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "10"}, {"z", "10"}, {"op", "new"}})["feature"];
+    auto bodies = [&]() { s.wait(); return s.state()["bodies"].size(); };
+    auto rolled = [&](int id) { json fs = s.state()["features"]; for (auto& f : fs) if (f["id"] == id) return f.value("rolled", false); return false; };
+    CHECK(bodies() == 3);
+    CHECK(s.state()["marker"] == 0);
+    // The marker hides the later features.
+    ok(s, {{"cmd", "history.marker"}, {"before", b2}});
+    CHECK(bodies() == 1); CHECK(s.state()["marker"] == b2);
+ CHECK(!rolled(b1)); CHECK(rolled(b2)); CHECK(rolled(b3));
+    NEAR(vol(s), 1000, 1e-3);
+    err(s, {{"cmd", "history.marker"}, {"before", 999}});
+    CHECK(s.state()["marker"] == b2);
+    // A new feature goes to the marker.
+    int b4 = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "5"}, {"y", "5"}, {"z", "5"}, {"op", "new"}})["feature"];
+    std::vector<int> order; for (auto& f : json(s.state()["features"])) order.push_back(f["id"]);
+    CHECK(order == std::vector<int>({b1, b4, b2, b3}));
+    CHECK(bodies() == 2); CHECK(!rolled(b4)); CHECK(rolled(b2));
+    // A new sketch goes to the marker too.
+    int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    ok(s, {{"cmd", "sketch.close"}});
+    order.clear(); for (auto& f : json(s.state()["features"])) order.push_back(f["id"]);
+    CHECK(order == std::vector<int>({b1, b4, k, b2, b3}));
+    // Undo and redo of the marker.
+    ok(s, {{"cmd", "history.marker"}, {"before", b3}});
+    CHECK(bodies() == 3);
+    ok(s, {{"cmd", "undo"}});
+    CHECK(s.state()["marker"] == b2); CHECK(bodies() == 2);
+    ok(s, {{"cmd", "redo"}});
+    CHECK(s.state()["marker"] == b3); CHECK(bodies() == 3);
+    ok(s, {{"cmd", "history.marker"}, {"before", b2}});
+    // Save and load keep the marker.
+    ok(s, {{"cmd", "save"}, {"path", "/tmp/marker.vrcad"}});
+    Session b; ok(b, {{"cmd", "load"}, {"path", "/tmp/marker.vrcad"}});
+    CHECK(b.state()["marker"] == b2); b.wait(); CHECK(b.state()["bodies"].size() == 2);
+    // Moving the marker back to the end restores the part.
+    ok(s, {{"cmd", "history.marker"}, {"before", 0}});
+    CHECK(s.state()["marker"] == 0); CHECK(bodies() == 4);
+    for (auto& f : json(s.state()["features"])) CHECK(!f.value("rolled", false));
+    // Suppress and delete.
+    ok(s, {{"cmd", "history.marker"}, {"before", b2}});
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", b1}, {"on", true}});
+    CHECK(bodies() == 1);   // Only b4.
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", b3}, {"on", true}});   // After the marker. No change.
+    CHECK(bodies() == 1);
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", b1}, {"on", false}});
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", b3}, {"on", false}});
+    CHECK(bodies() == 2);
+    int b5 = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "4"}, {"y", "4"}, {"z", "4"}, {"op", "new"}})["feature"];   // Before the marker.
+    ok(s, {{"cmd", "feature.move"}, {"feature", b5}, {"before", 0}});   // b1, b4, k, b2, b3, b5
+    CHECK(s.state()["marker"] == b2); CHECK(bodies() == 2); CHECK(rolled(b5));
+    ok(s, {{"cmd", "feature.delete"}, {"feature", b3}});   // A feature after the marker.
+    CHECK(bodies() == 2); CHECK(s.state()["marker"] == b2);
+    ok(s, {{"cmd", "feature.delete"}, {"feature", b2}});   // The feature at the marker. The marker goes to the next feature.
+    CHECK(s.state()["marker"] == b5); CHECK(bodies() == 2); CHECK(rolled(b5)); CHECK(!rolled(k));
+    ok(s, {{"cmd", "feature.delete"}, {"feature", b5}});   // The last feature at the marker. The marker goes to the end.
+    CHECK(s.state()["marker"] == 0); CHECK(bodies() == 2);   // b1, b4
+    ok(s, {{"cmd", "history.marker"}, {"before", b4}});
+    CHECK(bodies() == 1);
+    ok(s, {{"cmd", "feature.delete"}, {"feature", b1}});   // Before the marker. The marker stays.
+    CHECK(s.state()["marker"] == b4); CHECK(bodies() == 0);
+    ok(s, {{"cmd", "history.marker"}, {"before", 0}});
+    CHECK(bodies() == 1);
+}
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -440,6 +507,7 @@ int main() {
         {"ellipses", ellipses},
         {"select a solid", selectSolid},
         {"speed", speed},
+        {"history marker", historyMarker},
     };
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
