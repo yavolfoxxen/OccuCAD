@@ -708,7 +708,7 @@ json Session::exec(const json& c) {
         before = doc_;
         json r = dispatch(c);
         // One movement of the hand is one undo step.
-        std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") : "";
+        std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + (c.contains("refs") ? c["refs"].dump() : "") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") : "";
         if (group_ ? !groupUsed_ : (key.empty() || key != liveKey_)) { undo_.push_back({std::move(*before), active, key}); if (undo_.size() > 200) undo_.erase(undo_.begin()); }
         if (group_ && !groupUsed_) groupRedo_ = std::move(redo_);
         liveKey_ = key; groupUsed_ = true; redo_.clear();
@@ -989,8 +989,18 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     Feature* f = doc_.find(op == "set_value" && num(c, "sketch") ? num(c, "sketch") : active_); if (!f || !f->sketch) bad("Open a sketch first");
     if (op == "snap") {
         V2 anchor; bool has = c.contains("anchor") && c["anchor"].is_array(); if (has) anchor = pt(c["anchor"]);
+        // A pulled point must not connect to itself: not to its curve, and not to the curves that already end there.
+        std::set<int> without;
+        if (const json e = c.value("exclude", json()); e.is_object()) {
+            std::set<std::pair<int, int>> same{{num(e, "geo"), num(e, "pos")}};
+            for (size_t n = 0; n != same.size();) { n = same.size(); for (auto& k : f->sketch->cons) if ((k.type == Con::Coincident || k.type == Con::Tangent) && k.a.pos != Edge && k.b.pos != Edge) {
+                const std::pair<int, int> a{k.a.geo, k.a.pos}, b{k.b.geo, k.b.pos}; if (same.count(a) || same.count(b)) { same.insert(a); same.insert(b); }
+            } }
+            for (auto& p : same) if (p.first > 0) without.insert(p.first);
+        }
+        Sketch others; if (!without.empty()) for (auto& g : f->sketch->geos) if (!without.count(g.id)) others.geos.push_back(g);
         json h = json::array();
-        for (auto& x : f->sketch->snap(pt(c.at("point")), c.value("radius", 2.0), num(c, "mask", 511), c.value("grid", 0.0), has ? &anchor : nullptr)) {
+        for (auto& x : (without.empty() ? *f->sketch : others).snap(pt(c.at("point")), c.value("radius", 2.0), num(c, "mask", 511), c.value("grid", 0.0), has ? &anchor : nullptr)) {
             json r = jr(x.ref); r["kind"] = x.kind; if (x.geo2) r["geo2"] = x.geo2;
             h.push_back({{"kind", x.kind}, {"point", jp(x.p)}, {"ref", r}});
         }
@@ -1009,6 +1019,19 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     auto soft = [&](Con t, Ref a, Ref b = {}, Ref k = {}) {
         Sketch q = s; q.addConstraint(t, a, b, k); SolveResult r = q.solve(v);
         if (r.ok && r.redundant.size() <= oldRedundant) { s = q; now = r; }
+    };
+    // Connects the point or the curve "a" to the snap hit "r". "line" is the new line that ends there, or 0.
+    auto connect = [&](Ref a, Ref r, int k, int g2, int line) {
+        const Geometry* target = r.geo > 0 ? s.geo(r.geo) : nullptr;
+        if (a.pos == Edge) { if (r.pos != Edge) soft(Con::PointOnObject, r, a); else if (k == SnapTangent || k == SnapQuadrant) soft(Con::Tangent, r, a); }
+        else if (r.pos != Edge) soft(Con::Coincident, a, r);
+        else if (k == SnapMid && target && target->type == Geo::Line) soft(Con::Symmetric, {r.geo, Start}, {r.geo, End}, a);
+        else if (k == SnapTangent && line) soft(Con::Tangent, a, r);
+        else {
+            soft(Con::PointOnObject, a, r);
+            if (k == SnapPerpendicular && line) soft(Con::Perpendicular, {line, Edge}, r);
+            if (g2) soft(Con::PointOnObject, a, {g2, Edge});
+        }
     };
     if (op == "add") {
         std::string kind = text(c, "kind"); std::vector<V2> P; if (c.contains("points")) for (auto& q : c["points"]) P.push_back(pt(q));
@@ -1060,16 +1083,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             Ref r{num(R[i], "geo"), num(R[i], "pos")}; int k = num(R[i], "kind"), g2 = num(R[i], "geo2");
             if (!r.geo || (r.geo > 0 && !s.geo(r.geo))) continue;
             if (kind == "arc_tangent" && i == 0) continue;
-            const Geometry* target = r.geo > 0 ? s.geo(r.geo) : nullptr;
-            if (at[i].pos == Edge) { if (r.pos != Edge) soft(Con::PointOnObject, r, at[i]); else if (k == SnapTangent || k == SnapQuadrant) soft(Con::Tangent, r, at[i]); continue; }
-            if (r.pos != Edge) soft(Con::Coincident, at[i], r);
-            else if (k == SnapMid && target && target->type == Geo::Line) soft(Con::Symmetric, {r.geo, Start}, {r.geo, End}, at[i]);
-            else if (k == SnapTangent && kind == "line") soft(Con::Tangent, at[i], r);
-            else {
-                soft(Con::PointOnObject, at[i], r);
-                if (k == SnapPerpendicular && kind == "line") soft(Con::Perpendicular, {ids[0], Edge}, r);
-                if (g2) soft(Con::PointOnObject, at[i], {g2, Edge});
-            }
+            connect(at[i], r, k, g2, kind == "line" ? ids[0] : 0);
         }
         if (kind == "line" && c.contains("guide") && c["guide"].is_object()) {
             std::string t = text(c["guide"], "type"); int o = num(c["guide"], "geo");
@@ -1141,9 +1155,18 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         it->expr = text(c, "expr"); if (it->expr.empty()) bad("Give a value for the dimension");
     } else if (op == "unconstrain") { if (!s.removeConstraint(num(c, "constraint"))) bad("The constraint does not exist"); }
     else if (op == "drag") {
-        Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
-        const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{};
-        SolveResult q = s.solve(v, &r, pt(c.at("to")), flag(c, "live") ? &last : nullptr); if (!q.ok) bad(q.error);
+        const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{}; const SolveResult* quick = flag(c, "live") ? &last : nullptr;
+        SolveResult q;
+        if (c.contains("refs")) {   // Points and complete curves move together.
+            std::vector<Ref> refs; for (auto& r : c["refs"]) refs.push_back({num(r, "geo"), num(r, "pos")});
+            q = s.move(v, refs, pt(c.at("delta")), quick);
+        } else {
+            Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
+            q = s.solve(v, &r, pt(c.at("to")), quick);
+            const json to = c.value("ref", json()); const int t = to.is_object() ? num(to, "geo") : 0;   // The snap hit at the end of the movement
+            if (q.ok && r.pos != Edge && t && t != r.geo && (t < 0 || s.geo(t))) { connect(r, {t, num(to, "pos")}, num(to, "kind"), num(to, "geo2"), 0); if (now) q = *now; }
+        }
+        if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); return out;   // Only the version before the drag stays.
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) bad(r.error);

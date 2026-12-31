@@ -94,6 +94,8 @@ var _press: Variant = null
 var _pressed := false       # The trigger pull started in the sketch, not on a wheel or a panel.
 var _press_at := Vector2.ZERO
 var _drag := false
+var _drag_refs: Array[Dictionary] = []   # Curves and points that move together. Empty: only the point or the size below the pointer changes.
+var _grab := Vector2.ZERO        # From the pointer to the first point of the pulled curve
 var _box: Variant = null        # Second corner of the box that selects many elements.
 var _clock := 0.0
 var _pull_t := -1.0             # Time and element of the last selection. A fast second pull selects the chain.
@@ -253,7 +255,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or _drag or tool in ["trim", "project"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "project"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -323,6 +325,8 @@ func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step}
 	if a != null:
 		cmd["anchor"] = U.arr(a)
+	if _pulls_point():
+		cmd["exclude"] = _point_ref(_press)   # The point must not connect to itself.
 	var exact: Array[Dictionary] = []
 	var curve: Array[Dictionary] = []
 	var grid: Array[Dictionary] = []
@@ -982,12 +986,19 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		if main.trigger_held and _pressed and _press == null and (_box != null or p.distance_to(_press_at) > _radius() * 2.0):
 			_box = p
 		if main.trigger_held and _press != null and _press.has("geo") and int(_press["geo"]) > 0:
-			var movable: bool = int(_press["pos"]) > 0 or view.types.get(_press["geo"]) == "circle" or view.types.get(_press["geo"]) == "point"
-			if not _drag and movable and p.distance_to(_press_at) > _radius() * 0.8:
+			if not _drag and p.distance_to(_press_at) > _radius() * 0.8:
 				_drag = true
+				_drag_refs = _pulled_together()
+				_grab = (view.point_of(_point_ref(_press)) as Vector2) - _press_at
 				ui.exec({"cmd": "group.begin", "name": "Move"}, true)
-			if _drag:
-				ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": 1 if view.types.get(_press["geo"]) == "point" else _press["pos"], "to": U.arr(_on_axis(p, _press_at)), "live": true}, true)
+			if _drag and _drag_refs.is_empty():
+				var c := {"cmd": "sketch.drag", "to": U.arr(_on_axis(cursor["p"] if _pulls_point() else p, _press_at)), "live": true}
+				c.merge(_point_ref(_press) if _pulls_point() else _press)
+				ui.exec(c, true)
+			elif _drag:   # Measure from the present position. Thus the curves come back to the hand after a constraint stopped them.
+				var d: Vector2 = _on_axis(p, _press_at) + _grab - (view.point_of(_point_ref(_press)) as Vector2)
+				if d.length() > 1e-6:
+					ui.exec({"cmd": "sketch.drag", "refs": _drag_refs, "delta": U.arr(d), "live": true}, true)
 		if main.trigger_up:
 			_end_press()
 		return
@@ -1043,8 +1054,33 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		elif tool != "dimension" or selection.size() == 2:   # One line can also start a pair.
 			_apply(tool, o)
 
+## The point of an element that follows the hand. For a curve it is the start, or the center of a circle.
+func _point_ref(ref: Dictionary) -> Dictionary:
+	var pos := int(ref["pos"])
+	return {"geo": int(ref["geo"]), "pos": pos if pos > 0 else 3 if view.types.get(int(ref["geo"])) == "circle" else 1}
+
+## Gives true while the user pulls one point. Then it can connect to a different point or curve.
+func _pulls_point() -> bool:
+	return _drag and _drag_refs.is_empty() and _press != null and (int(_press["pos"]) > 0 or view.types.get(int(_press["geo"])) == "point")
+
+## The elements that move together: the full selection if the pulled element is a part of it, or one line, spline or ellipse.
+## The list is empty for one point, and for the edge of a circle or an arc, which changes the radius.
+func _pulled_together() -> Array[Dictionary]:
+	var g := int(_press["geo"])
+	if selection.size() > 1 and selection.any(func(s: Dictionary) -> bool: return int(s.get("geo", 0)) == g and int(s["pos"]) in [0, int(_press["pos"])]):
+		return selection.filter(func(s: Dictionary) -> bool: return int(s.get("geo", 0)) > 0)
+	if int(_press["pos"]) == 0 and view.types.get(g) in ["line", "spline", "ellipse"]:
+		return [{"geo": g, "pos": 0}]
+	return []
+
 func _end_press() -> void:
 	if _drag:
+		var to := _on_axis(cursor["p"], _press_at)
+		if _pulls_point() and cursor["ref"] != null and to.distance_to(cursor["p"]) < 1e-6:
+			var c := {"cmd": "sketch.drag", "to": U.arr(to), "ref": cursor["ref"]}
+			c.merge(_point_ref(_press))
+			if ui.exec(c, true).get("ok", false):
+				ui.tick(0.5)
 		ui.exec({"cmd": "group.end"}, true)
 	elif tool == "select" and _pressed:
 		if _box != null:
@@ -1330,7 +1366,7 @@ func prompt() -> String:
 	if tool == "select":
 		if not selection.is_empty():
 			return "%d selected. The hand panel shows the commands that fit." % selection.size()
-		return "Select an element, or pull a point to move it. Hold B for the tools."
+		return "Select an element, or pull it to move it. Hold B for the tools."
 	return "%s: %s" % [Actions.label(tool), HOW.get(tool, "")]
 
 # --- Preview ---
@@ -1458,6 +1494,8 @@ func _draw_overlay(at: Variant) -> void:
 					pts.append(c)
 					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
 		_draw_snaps(r, at)
+	elif at != null and _pulls_point():
+		_draw_snaps(r, at)
 	elif at != null and tool == "project":
 		var inv := view.transform.affine_inverse()
 		if _edge != null and _edge["kind"] == "corner":
@@ -1500,7 +1538,7 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(l, _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
 	view.overlay(r)
 	var name := ""
-	if cursor["kind"] != 0 and at != null and DRAW.has(tool):
+	if cursor["kind"] != 0 and at != null and (DRAW.has(tool) or _pulls_point()):
 		name = KIND_NAME.get(cursor["kind"], "") if cursor["kind"] != GRID or ui.main.low else ""
 		if ui.main.low and hits.size() > 0:
 			name = "%s  %d of %d  [%s]" % [name, _pick + 1, hits.size(), group]

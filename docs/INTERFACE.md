@@ -112,8 +112,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.constrain` | `type`, `a`, `b`, `c` (Refs), `expr` | `constraint` |
 | `sketch.set_value` | `constraint`, `expr`, `sketch` (optional) | With `sketch`, it changes a sketch that is not open. |
 | `sketch.unconstrain` | `constraint` | |
-| `sketch.drag` | `geo`, `pos`, `to`, `live: true` | |
-| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. |
+| `sketch.drag` | `geo`, `pos`, `to`, `ref` (optional). Or `refs`, `delta`. Also `live: true`. | Moves a point, a line, or the edge of a circle or an arc (its radius) to `to`. `ref` is the `ref` of a snap hit: the core then also adds the correct constraint. With `refs` (an array of `{geo, pos}`), all these points and curves move by the distance `delta`. A projected edge does not move. |
+| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional), `exclude` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. `exclude` is a point `{geo, pos}` that moves. The result then does not contain its curve or the curves that are connected to it. |
 
 Kinds for `sketch.add` and the points that they use:
 

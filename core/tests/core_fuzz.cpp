@@ -25,7 +25,8 @@ int main(int n, char** a) {
             else if (k == 11) c = {{"cmd", "sketch.trim"}, {"geo", pick(ge)}, {"point", {X(), X()}}};
             else if (k == 12) c = {{"cmd", "sketch.fillet"}, {"a", pick(ge)}, {"b", pick(ge)}, {"radius", ex()}};
             else if (k == 13) c = {{"cmd", R(2) ? "sketch.mirror" : "sketch.polar"}, {"ids", {pick(ge)}}, {"axis", ref()}, {"center", {0, 0}}, {"count", 4}, {"angle", 360}};
-            else if (k == 14) c = {{"cmd", "sketch.drag"}, {"geo", pick(ge)}, {"pos", R(4)}, {"to", {X(), X()}}, {"live", true}};
+            else if (k == 14 && R(2)) { c = {{"cmd", "sketch.drag"}, {"geo", pick(ge)}, {"pos", R(4)}, {"to", {X(), X()}}, {"live", R(2) == 0}}; if (R(2)) c["ref"] = ref(); }
+            else if (k == 14) { json r = json::array(); for (int j = R(4); j >= 0; --j) r.push_back(ref()); c = {{"cmd", "sketch.drag"}, {"refs", r}, {"delta", {X() / 4, X() / 4}}, {"live", R(2) == 0}}; }
             else if (k == 15) c = {{"cmd", "sketch.offset"}, {"ids", ge}, {"distance", ex()}};
             else if (k == 16) c = {{"cmd", "sketch.delete"}, {"ids", {pick(ge)}}};
             else if (k == 17) c = {{"cmd", "sketch.unconstrain"}, {"constraint", pick(co)}};

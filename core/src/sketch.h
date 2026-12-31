@@ -116,14 +116,18 @@ struct Sketch {
     // last: the result for this sketch before the drag. With it, a drag in a large sketch is quicker.
     // "moves" gives new positions of projected edges. The geometry follows them, and each part keeps its side of the edges.
     SolveResult solve(const std::map<std::string, double>& vars, const Ref* drag = nullptr, V2 target = {}, const SolveResult* last = nullptr, const std::vector<EdgeMove>* moves = nullptr);
+    struct Pull { Ref r; V2 to; bool hold = false; };   // A point that the hand moves, or the edge of a circle or an arc, and its target
+    using Pulls = std::vector<Pull>;
+    // Moves points and complete curves (position Edge) by the same distance. The constraints stay correct.
+    SolveResult move(const std::map<std::string, double>& vars, const std::vector<Ref>& refs, V2 delta, const SolveResult* last = nullptr);
     // The solver without the small steps. "fixed" replaces the results of the expressions (constraint id to value). Use solve().
-    SolveResult solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);
-    SolveResult dragOnce(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last);
-    SolveResult dragTo(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last);
+    SolveResult solveOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);
+    SolveResult dragOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last);
+    SolveResult dragTo(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last);
     static inline thread_local bool shareValues = true;   // Only a test sets this to false.
-    SolveResult solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
+    SolveResult solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
     struct Shared;
-    SolveResult solveValues(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed, Shared* shared);
+    SolveResult solveValues(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed, Shared* shared);
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.
     // Finds a direction that the user possibly wants: horizontal, vertical, parallel or perpendicular.
     struct Guide { Con type = Con::Horizontal; int geo = 0; V2 p; bool found = false; };

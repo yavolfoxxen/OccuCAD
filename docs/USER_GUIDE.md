@@ -209,7 +209,9 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 | Green line | The line cannot move. |
 | Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. |
 
-- To move a point, pull it with the trigger.
+- To move a point or a line, pull it with the trigger. To change the radius of a circle or an arc, pull its edge.
+- To move many elements together, select them. Then pull one of them. The constraints stay correct, so other elements can move too.
+- To connect a point, pull it to a different point or line and release the trigger at the snap mark. The app adds the constraint. One undo removes the movement and the constraint.
 - To change a dimension, select it. Then select it again.
 - To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.

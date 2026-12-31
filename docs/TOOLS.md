@@ -178,7 +178,7 @@ To stop a tool, push B or say "cancel".
 | Lock the direction | Keeps the next line, or a point that you pull, horizontal or vertical. | Move the thumbstick of the second hand left or right in a sketch with a locked view | |
 | Size after a shape | Shows the size of a new line, circle, ellipse, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
-| Move a point | Changes the shape of a sketch. | Pull a point or a circle with the trigger | |
+| Move elements | Moves a point, a line or all selected elements of a sketch. A point connects to the point or line where you release it. The edge of a circle or an arc changes the radius. | Without a tool, pull the element with the trigger | |
 | Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |

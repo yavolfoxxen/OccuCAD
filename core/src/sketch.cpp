@@ -322,25 +322,24 @@ static Geometry between(const Geometry& a, const Geometry& b, double t) {
 // result of the dense method. If it does not, the dense method does the work again.
 static thread_local int tQuick = 0;
 // One step of a drag
-SolveResult Sketch::dragOnce(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last) {
+SolveResult Sketch::dragOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last) {
     if (last && last->ok && last->conflicting.empty()) {
         constexpr int kQuick = 60;
         const Sketch start = *this;
-        tQuick = kQuick; SolveResult r; try { r = solveOnce(vars, &drag, target); } catch (...) { tQuick = 0; throw; } tQuick = 0;
+        tQuick = kQuick; SolveResult r; try { r = solveOnce(vars, pulls); } catch (...) { tQuick = 0; throw; } tQuick = 0;
         auto sorted = [](std::vector<int> v) { std::sort(v.begin(), v.end()); return v; };
         if (r.conflicting.empty() && sorted(r.redundant) == sorted(last->redundant)) { r.freeGeos = last->freeGeos; return r; }
         *this = start;
     }
-    return solveOnce(vars, &drag, target);
+    return solveOnce(vars, pulls);
 }
 // The solver can find a position that is correct but very far away. Then go to the target in small steps, and stop before such a position.
-SolveResult Sketch::dragTo(const std::map<std::string, double>& vars, const Ref& drag, V2 target, const SolveResult* last) {
-    const Sketch start = *this; const Geometry* g = start.geo(drag.geo);
-    SolveResult r = dragOnce(vars, drag, target, last); if (!r.ok || !g) return r;
+SolveResult Sketch::dragTo(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last) {
+    if (pulls.empty()) return solveOnce(vars, {});
+    const Sketch start = *this; const auto [drag, target, hold] = pulls[0]; const Geometry* g = start.geo(drag.geo);
+    SolveResult r = dragOnce(vars, pulls, last); if (!r.ok || !g) return r;
     V2 hand = g->at(drag.pos == Edge ? (int)Start : drag.pos);   // The start of the movement
-    if (drag.pos == Edge && g->type == Geo::Line) {
-        V2 a = g->at(Start), b = g->at(End); double x = b.x - a.x, y = b.y - a.y, u = std::clamp(((target.x - a.x) * x + (target.y - a.y) * y) / std::max(1e-12, x * x + y * y), 0.0, 1.0); hand = {a.x + u * x, a.y + u * y};
-    } else if (drag.pos == Edge && (g->type == Geo::Circle || g->type == Geo::Arc)) { V2 c = g->at(Center); double d = std::max(1e-12, dist(c, target)); hand = {c.x + (target.x - c.x) / d * g->v[2], c.y + (target.y - c.y) / d * g->v[2]}; }
+    if (drag.pos == Edge && (g->type == Geo::Circle || g->type == Geo::Arc)) { V2 c = g->at(Center); double d = std::max(1e-12, dist(c, target)); hand = {c.x + (target.x - c.x) / d * g->v[2], c.y + (target.y - c.y) / d * g->v[2]}; }
     double size = 0; for (auto& q : start.geos) for (int e : {Start, End}) size = std::max(size, dist(q.at(e), hand));
     auto jumps = [&](const Sketch& a, V2 from, V2 to) {
         const double limit = 10 * (dist(from, to) + size) + 1;
@@ -352,15 +351,42 @@ SolveResult Sketch::dragTo(const std::map<std::string, double>& vars, const Ref&
         *this = start; V2 from = hand; bool good = true; SolveResult now;
         for (int i = 1; i <= n && good; ++i) {
             const Sketch before = *this; const V2 to{hand.x + (target.x - hand.x) * i / n, hand.y + (target.y - hand.y) * i / n};
-            now = dragOnce(vars, drag, to, nullptr); good = now.ok && !jumps(before, from, to); if (good) { r = now; from = to; continue; }
+            Pulls part = pulls; for (auto& p : part) if (!p.hold) p.to = {p.to.x + to.x - target.x, p.to.y + to.y - target.y};   // All points move by the same distance.
+            now = dragOnce(vars, part, nullptr); good = now.ok && !jumps(before, from, to); if (good) { r = now; from = to; continue; }
             *this = before; if (n == 64 && i > 1) return r;   // The hand moves on, and the sketch stays here.
         }
         if (good) return r;
     }
     *this = start; r = {}; r.ok = false; r.error = "The sketch cannot follow this movement"; return r;
 }
+SolveResult Sketch::move(const std::map<std::string, double>& vars, const std::vector<Ref>& refs, V2 delta, const SolveResult* last) {
+    Pulls pulls; std::set<std::pair<int, int>> done;
+    auto add = [&](const Geometry& g, int pos) { if (!done.insert({g.id, pos}).second) return; const V2 p = g.at(pos); pulls.push_back({{g.id, pos}, {p.x + delta.x, p.y + delta.y}}); };
+    for (auto& r : refs) {
+        const Geometry* g = geo(r.geo); if (!g || g->extBody) continue;   // A projected edge follows the solid.
+        if (r.pos != Edge) { add(*g, r.pos); continue; }
+        switch (g->type) {
+            case Geo::Point: add(*g, Start); break;
+            case Geo::Line: add(*g, Start); add(*g, End); break;
+            case Geo::Circle: add(*g, Center); break;
+            case Geo::Arc: case Geo::Ellipse: add(*g, Center); add(*g, Start); add(*g, End); break;
+            case Geo::Spline: add(*g, Start); for (size_t i = 1; i + 1 < g->pts.size(); ++i) add(*g, Knot + (int)i); add(*g, End); break;
+        }
+    }
+    if (pulls.empty()) { SolveResult r; r.error = "Select a curve that can move"; return r; }
+    return dragTo(vars, pulls, last);
+}
 SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const SolveResult* last, const std::vector<EdgeMove>* moves) {
-    if (drag) return dragTo(vars, *drag, target, last);
+    if (drag) {
+        const Geometry* g = geo(drag->geo); if (g && drag->pos == Edge && (g->type == Geo::Circle || g->type == Geo::Arc)) {   // The radius changes. The center stays, if the constraints let the edge go to the target.
+            const Sketch start = *this; SolveResult r = dragTo(vars, {{*drag, target}, {{g->id, Center}, g->at(Center), true}}, last);
+            if (g = geo(drag->geo); r.ok && std::fabs(dist(g->at(Center), target) - g->v[2]) < 1e-3) return r;
+            *this = start;
+        }
+        if (!g || g->type != Geo::Line || drag->pos != Edge) return dragTo(vars, {{*drag, target}}, last);
+        const V2 a = g->at(Start), b = g->at(End); const double x = b.x - a.x, y = b.y - a.y, u = std::clamp(((target.x - a.x) * x + (target.y - a.y) * y) / std::max(1e-12, x * x + y * y), 0.0, 1.0);
+        return move(vars, {*drag}, {target.x - a.x - u * x, target.y - a.y - u * y}, last);   // The nearest point of the line goes to the target.
+    }
     const Sketch start = *this;
     auto put = [&](double t) { if (moves) for (auto& m : *moves) if (const Geometry* g = start.geo(m.id)) updateExternal(m.id, t < 1 ? between(*g, m.now, t) : m.now, m.sig); };
     if (moves) for (auto& k : cons) {   // An edge can move past the geometry that has a distance from it. Thus keep the sides from before.
@@ -376,7 +402,7 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     }
     struct Clear { Sketch& s; ~Clear() { for (auto& k : s.cons) k.side = 0; } } clear{*this};
     put(1);
-    SolveResult direct = solveOnce(vars, nullptr, {});
+    SolveResult direct = solveOnce(vars, {});
     if (moves ? direct.ok && !turnedOver(start, *this) : !direct.ok || !turnedOver(start, *this)) return direct;
     // Go from the values in the start geometry to the new values. Each step starts from the result of the step before it.
     struct Dim { int id; double from, to; };
@@ -400,7 +426,7 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     for (int n = 0; n < 100 && t < 1; ++n) {
         const double next = std::min(1.0, t + step); const Sketch here = *this;
         std::map<int, double> values; for (auto& d : dims) values[d.id] = next >= 1 ? d.to : d.from + (d.to - d.from) * next;
-        put(next); r = solveOnce(vars, nullptr, {}, &values);
+        put(next); r = solveOnce(vars, {}, &values);
         // A line can turn over in a correct movement, when its length goes through zero. Then its points move only a small distance.
         const bool smooth = r.ok && (!turnedOver(here, *this) || (step <= kSmallest && moved(here, *this) < 8 * change * step));
         if (smooth) { t = next; step = std::min(0.5, step * 2); continue; }
@@ -411,17 +437,17 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     *this = result; return direct;   // The small steps did not help.
 }
 static void turnCurve(const Geometry& a, V2 c, double t, Geometry& n);
-SolveResult Sketch::solveOnce(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed) {
+SolveResult Sketch::solveOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
     // The solver does not need a turned copy that has no other constraint. Calculate it from the initial curve after the solver.
     std::map<int, int> uses; for (auto& k : cons) for (int id : {k.a.geo, k.b.geo, k.c.geo}) ++uses[id];
     std::map<int, const Constraint*> turned;
-    for (auto& k : cons) if (k.type == Con::Rotated && uses[k.b.geo] == 1 && !(drag && drag->geo == k.b.geo)) {
+    for (auto& k : cons) if (k.type == Con::Rotated && uses[k.b.geo] == 1 && std::none_of(pulls.begin(), pulls.end(), [&](const Pull& p) { return p.r.geo == k.b.geo; })) {
         const Geometry *a = geo(k.a.geo), *b = geo(k.b.geo); if (a && b && a->type == b->type && (k.c.geo == kAxisX || geo(k.c.geo))) turned[k.b.geo] = &k;
     }
     if (!turned.empty()) {
         Sketch few; for (auto& g : geos) if (!turned.count(g.id)) few.geos.push_back(g);
         for (auto& k : cons) if (!turned.count(k.b.geo)) few.cons.push_back(k);
-        SolveResult r = few.solveOnce(vars, drag, target, fixed);
+        SolveResult r = few.solveOnce(vars, pulls, fixed);
         const std::set<int> open(r.freeGeos.begin(), r.freeGeos.end());
         for (auto& [id, k] : turned) if (open.count(k->a.geo) || open.count(k->c.geo)) r.freeGeos.push_back(id);
         std::sort(r.freeGeos.begin(), r.freeGeos.end()); if (!r.ok) return r;
@@ -440,13 +466,14 @@ SolveResult Sketch::solveOnce(const std::map<std::string, double>& vars, const R
     std::vector<size_t> values(geos.size()), group(geos.size()); for (size_t i = 0; i < geos.size(); ++i) values[root(i)] += size(geos[i]);
     size_t count = 0, used = kGroup;
     for (size_t i = 0; i < geos.size(); ++i) if (root(i) == i) { if (used + values[i] > kGroup) { ++count; used = 0; } used += values[i]; group[i] = count - 1; }
-    if (count < 2) return solveGroup(vars, drag, target, fixed);
+    if (count < 2) return solveGroup(vars, pulls, fixed);
     std::vector<Sketch> parts(count);
     for (size_t i = 0; i < geos.size(); ++i) parts[group[root(i)]].geos.push_back(geos[i]);
     for (auto& k : cons) parts[group[root(index(k))]].cons.push_back(k);
     SolveResult all; all.ok = true; all.dof = 0;
     for (auto& t : parts) {
-        const SolveResult r = t.solveGroup(vars, drag && t.geo(drag->geo) ? drag : nullptr, target, fixed);
+        Pulls mine; for (auto& p : pulls) if (t.geo(p.r.geo)) mine.push_back(p);
+        const SolveResult r = t.solveGroup(vars, mine, fixed);
         if (!r.ok && all.ok) { all.ok = false; all.error = r.error; }
         all.dof = r.dof < 0 || all.dof < 0 ? -1 : all.dof + r.dof;
         for (auto [to, from] : {std::pair{&all.freeGeos, &r.freeGeos}, {&all.conflicting, &r.conflicting}, {&all.redundant, &r.redundant}}) to->insert(to->end(), from->begin(), from->end());
@@ -520,23 +547,23 @@ struct Sketch::Shared {
         }
     }
 };
-SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed) {
+SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
     constexpr size_t kLarge = 80;   // For a small group, the full examination is quick.
     if (shareValues) {
         Shared s(*this);
         if (s.up.size() >= kLarge && !s.done.empty() && !s.loop) {
             const auto start = geos;
-            SolveResult r = solveValues(vars, drag, target, fixed, &s);
+            SolveResult r = solveValues(vars, pulls, fixed, &s);
             if (r.ok) return r;
             geos = start;   // The full examination finds the constraints for the message.
         }
     }
-    return solveValues(vars, drag, target, fixed, nullptr);
+    return solveValues(vars, pulls, fixed, nullptr);
 }
-SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const std::map<int, double>* fixed, Shared* shared) {
+SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed, Shared* shared) {
     SolveResult res;
     // The solver sorts its data by address. One block of memory gives the same sequence each time, and thus the same result.
-    size_t most = 64 + 12 * cons.size(); for (auto& g : geos) most += 24 + 2 * g.pts.size();
+    size_t most = 64 + 12 * cons.size(); for (auto& g : geos) most += 24 + 2 * g.pts.size(); most += 2 * pulls.size();
     std::vector<double> block; block.reserve(most);
     std::deque<double> pool;  // More space. A deque keeps the addresses of its items.
     std::vector<double*> unknown;
@@ -792,12 +819,12 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         }
         if (!ok) { res.error = "This constraint cannot use the selected geometry"; return res; }
     }
-    if (drag) {
-        if (GCS::Point* p = point(*drag)) {
-            sys.addConstraintCoordinateX(*p, fixedP(target.x), GCS::DefaultTemporaryConstraint);
-            sys.addConstraintCoordinateY(*p, fixedP(target.y), GCS::DefaultTemporaryConstraint);
-        } else if (GCS::Circle* c = circ(*drag); c && drag->pos == Edge) {
-            GCS::Point t(fixedP(target.x), fixedP(target.y));
+    for (auto& [r, to, hold] : pulls) {
+        if (GCS::Point* p = point(r)) {
+            sys.addConstraintCoordinateX(*p, fixedP(to.x), GCS::DefaultTemporaryConstraint);
+            sys.addConstraintCoordinateY(*p, fixedP(to.y), GCS::DefaultTemporaryConstraint);
+        } else if (GCS::Circle* c = circ(r); c && r.pos == Edge) {
+            GCS::Point t(fixedP(to.x), fixedP(to.y));
             sys.addConstraintPointOnCircle(t, *c, GCS::DefaultTemporaryConstraint);
         }
     }

@@ -182,6 +182,12 @@ func _do(k: String, c: Dictionary) -> Dictionary:
 					q["value"] = _eval(c["expr"])["value"]
 		"sketch.unconstrain":
 			sk["cons"] = sk["cons"].filter(func(q: Dictionary) -> bool: return q["id"] != c["constraint"])
+		"sketch.drag" when c.has("refs"):
+			for r: Dictionary in c["refs"]:
+				var g: Dictionary = sk["geos"][r["geo"]]
+				for i in g["p"].size():
+					if r["pos"] == 0 or r["pos"] == i + 1:
+						g["p"][i] += U.v2(c["delta"])
 		"sketch.drag":
 			var g: Dictionary = sk["geos"][c["geo"]]
 			if c["pos"] in [1, 2]:

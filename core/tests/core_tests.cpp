@@ -815,16 +815,16 @@ static void sharedValues() {   // In a large group, equal values become one unkn
                 case 6: a.addConstraint(Con::Perpendicular, {of(Geo::Line), Edge}, {of(Geo::Line), Edge}); break; case 7: a.addConstraint(Con::Coincident, {of(Geo::Circle), Center}, {of(Geo::Line), End}); break;
                 default: drag = true; d = {of(Geo::Line), End}; to = a.geo(d.geo)->at(End); to.x += n(5); to.y += n(5);
             }
-            Sketch b = a;
-            SolveResult x = timed(quick, [&] { return a.solveOnce({}, drag ? &d : nullptr, to); });
-            Sketch::shareValues = false; SolveResult y = timed(full, [&] { return b.solveOnce({}, drag ? &d : nullptr, to); }); Sketch::shareValues = true;
+            Sketch b = a; Sketch::Pulls pull; if (drag) pull.push_back({d, to});
+            SolveResult x = timed(quick, [&] { return a.solveOnce({}, pull); });
+            Sketch::shareValues = false; SolveResult y = timed(full, [&] { return b.solveOnce({}, pull); }); Sketch::shareValues = true;
             if (x.ok != y.ok) { ++other; if (x.ok) s = a; continue; }   // From an approximate start, the solver can find a solution in one of the two.
             CHECK(sorted(x.conflicting) == sorted(y.conflicting)); CHECK(sorted(x.redundant) == sorted(y.redundant)); redundant += !y.redundant.empty();
             if (!x.ok) { ++refused; continue; }
             ++solved; CHECK(x.dof == y.dof); CHECK(sorted(x.freeGeos) == sorted(y.freeGeos));
             for (size_t i = 0; i < a.geos.size(); ++i) for (int e : {Start, End}) far = std::max(far, std::hypot(a.geos[i].at(e).x - b.geos[i].at(e).x, a.geos[i].at(e).y - b.geos[i].at(e).y));
             for (const Sketch* k : {&a, &b}) {   // A second solve does not move the geometry. Before, the solver did not report a failure in all parts of a group.
-                Sketch c = *k; if (!c.solveOnce({}, nullptr, {}).ok) { ++other; continue; }
+                Sketch c = *k; if (!c.solveOnce({}, {}).ok) { ++other; continue; }
                 double m = 0; for (size_t i = 0; i < c.geos.size(); ++i) for (int e : {Start, End}) m = std::max(m, std::hypot(k->geos[i].at(e).x - c.geos[i].at(e).x, k->geos[i].at(e).y - c.geos[i].at(e).y));
                 CHECK(m < 1e-5);
             }
@@ -851,7 +851,7 @@ static void groups() {   // The solver divides a sketch into groups. The result 
             case 2: s.addConstraint(Con::Distance, {line(), Edge}, {}, {}, std::to_string(5 + n(20))); break; case 3: s.addConstraint(Con::Coincident, {line(), End}, {line(), Start}); break;
             case 4: s.addConstraint(Con::Coincident, {line(), Start}, {-1, Start}); break; case 5: s.addConstraint(Con::Parallel, {line(), Edge}, {line(), Edge}); break; default: s.addConstraint(Con::Lock, {line(), Start}); }
         Sketch a = s, b = s; Ref d{line(), End}; bool drag = n(2); V2 to{(double)n(99), (double)n(99)};
-        SolveResult x = a.solve({}, drag ? &d : nullptr, to), y = b.solveGroup({}, drag ? &d : nullptr, to);
+        SolveResult x = a.solve({}, drag ? &d : nullptr, to), y = b.solveGroup({}, drag ? Sketch::Pulls{{d, to}} : Sketch::Pulls{});
         for (auto* v : {&x, &y}) { std::sort(v->conflicting.begin(), v->conflicting.end()); std::sort(v->redundant.begin(), v->redundant.end()); }
         worse += !x.ok && y.ok; if (!x.ok || !y.ok) { conflicts++; continue; }
         solved++; CHECK(x.dof == y.dof); CHECK(x.redundant.size() == y.redundant.size()); CHECK(x.freeGeos == y.freeGeos);
@@ -1440,6 +1440,54 @@ static void roundPattern() {   // Issue 114
     Sketch t; int o = t.addCircle({0, 0}, 5), d = t.addCircle({12, 0}, 2), e = t.addEllipse({30, 0}, {36, 1}, 3), f = t.addSpline({{40, 0}, {45, 3}, {50, 0}}), g = t.addPoint({60, 0}); auto v = t.polar({o, d, e, f, g}, {0, 0}, 3, 180, nullptr); CHECK(v.size() == 8); t.addConstraint(Con::Radius, {d, Edge}, {}, {}, "4");
     t.addConstraint(Con::Lock, {f, End}); CHECK(t.solve({}).ok); NEAR(t.geo(v[0])->v[2], 4, 1e-9); NEAR(t.geo(v[4])->v[0], -t.geo(d)->v[0], 1e-6); NEAR(t.geo(v[6])->pts[1].x, -t.geo(f)->pts[1].x, 1e-6); NEAR(std::fabs(t.geo(v[5])->v[4]), 3, 1e-6);
 }
+static void pulling() {   // Pull a line or a group, and connect a pulled point at the end of the movement.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"]; };
+    auto is = [&](int id, int pos, double x, double y) { const json p = pointOf(s, k, id, pos); NEAR(p[0], x, 1e-5); NEAR(p[1], y, 1e-5); };
+    auto count = [&](const char* type) { int n = 0; const json z = sk(s, k); for (auto& c : z["constraints"]) n += c["type"] == type; return n; };
+    const int l = add("line", {{0, 0}, {10, 3}})[0];
+    ok(s, {{"cmd", "sketch.drag"}, {"refs", {{{"geo", l}, {"pos", 0}}}}, {"delta", {3, 6}}}); is(l, 1, 3, 6); is(l, 2, 13, 9);
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", l}, {"pos", 0}, {"to", {8, 12.5}}}); { const json a = pointOf(s, k, l, 1), b = pointOf(s, k, l, 2); NEAR(b[0].get<double>() - a[0].get<double>(), 10, 1e-6); NEAR(b[1].get<double>() - a[1].get<double>(), 3, 1e-6); CHECK(a[1].get<double>() > 9); }
+    // All types move together and keep their shape.
+    ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "sketch.begin"}});
+    json refs = json::array(); std::vector<int> ids;
+    for (auto& [kind, p] : std::vector<std::pair<const char*, json>>{{"line", {{0, 0}, {10, 3}}}, {"circle", {{20, 0}, {24, 0}}}, {"arc3", {{30, 0}, {35, 5}, {40, 0}}}, {"ellipse", {{50, 0}, {56, 2}, {49, 3}}}, {"spline", {{60, 0}, {65, 6}, {70, -3}, {75, 0}}}, {"point", {{80, 0}}}, {"rect", {{0, 20}, {12, 30}}}})
+        for (auto& i : add(kind, p)) { ids.push_back(i); refs.push_back({{"geo", i}, {"pos", 0}}); }
+    const json before = sk(s, k); ok(s, {{"cmd", "group.begin"}});
+    for (double t : {1.0, 1.0, 1.0}) ok(s, {{"cmd", "sketch.drag"}, {"refs", refs}, {"delta", {4 * t, -7 * t}}, {"live", true}});
+    ok(s, {{"cmd", "group.end"}}); const json after = sk(s, k); CHECK(before["geos"].size() == after["geos"].size());
+    for (size_t i = 0; i < before["geos"].size(); ++i) {
+        const json &a = before["geos"][i], &b = after["geos"][i]; if (a.contains("radius")) NEAR(b["radius"], a["radius"].get<double>(), 1e-5);
+        for (size_t j = 0; j < a["points"].size(); ++j) { NEAR(b["points"][j]["p"][0], a["points"][j]["p"][0].get<double>() + 12, 1e-4); NEAR(b["points"][j]["p"][1], a["points"][j]["p"][1].get<double>() - 21, 1e-4); }
+    }
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["geos"] == before["geos"]);
+    // The constraints win: a locked point does not move, and the rectangle stays a rectangle.
+    const int side = ids[ids.size() - 3]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", ids[ids.size() - 4]}, {"pos", 1}}}});
+    ok(s, {{"cmd", "sketch.drag"}, {"refs", {{{"geo", side}, {"pos", 0}}}}, {"delta", {5, 0}}}); is(ids[ids.size() - 4], 1, 0, 20); is(side, 1, 17, 20); is(side, 2, 17, 30);
+    CHECK(s.exec({{"cmd", "sketch.drag"}, {"refs", {{{"geo", 999}, {"pos", 0}}}}, {"delta", {5, 0}}})["ok"] == false);
+    // Two different groups are two undo steps, also without group.begin.
+    for (int id : {ids[0], ids[1]}) ok(s, {{"cmd", "sketch.drag"}, {"refs", {{{"geo", id}, {"pos", 0}}}}, {"delta", {1, 1}}, {"live", true}});
+    ok(s, {{"cmd", "undo"}}); is(ids[0], 1, 1, 1); is(ids[1], 3, 20, 0);
+    // A pulled point connects. The movement and the constraint are one undo step.
+    ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "sketch.begin"}});
+    const int a = add("line", {{0, 0}, {10, 2}})[0], b = add("line", {{30, 0}, {20, 9}})[0], m = add("line", {{20, 9}, {25, 20}})[0], c = add("circle", {{60, 0}, {65, 0}})[0];
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", b}, {"pos", 2}}}, {"b", {{"geo", m}, {"pos", 1}}}});
+    const json start = sk(s, k); const int joints = count("coincident");
+    auto hits = [&](json p) { return ok(s, {{"cmd", "sketch.snap"}, {"point", p}, {"radius", 2}, {"exclude", {{"geo", b}, {"pos", 2}}}})["hits"]; };
+    ok(s, {{"cmd", "group.begin"}});
+    for (int i = 0; i < 2; ++i) {   // The point is already at the snap point the second time.
+        const json h = hits({10.5, 2.5}); CHECK(!h.empty() && h[0]["ref"]["geo"] == a && h[0]["ref"]["pos"] == 2); for (auto& x : h) CHECK(x["ref"]["geo"] != b && x["ref"]["geo"] != m);
+        json d = {{"cmd", "sketch.drag"}, {"geo", b}, {"pos", 2}, {"to", h[0]["point"]}}; if (i) d["ref"] = h[0]["ref"]; else d["live"] = true; ok(s, d);
+    }
+    ok(s, {{"cmd", "group.end"}}); is(b, 2, 10, 2); is(m, 1, 10, 2); CHECK(count("coincident") == joints + 1); CHECK(sk(s, k)["conflicts"].empty() && sk(s, k)["redundant"].empty());
+    ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["geos"] == start["geos"] && count("coincident") == joints);
+    const json on = ok(s, {{"cmd", "sketch.snap"}, {"point", {64, 4}}, {"radius", 2}, {"mask", 128}, {"exclude", {{"geo", b}, {"pos", 2}}}})["hits"];
+    CHECK(!on.empty()); if (!on.empty()) ok(s, {{"cmd", "sketch.drag"}, {"geo", b}, {"pos", 2}, {"to", on[0]["point"]}, {"ref", on[0]["ref"]}}); CHECK(count("point_on") == 1);
+    // The edge of a circle: the center stays. If the radius cannot change, the circle moves.
+    const int e = add("circle", {{100, 0}, {105, 0}})[0]; auto pull = [&](double x) { ok(s, {{"cmd", "sketch.drag"}, {"geo", e}, {"pos", 0}, {"to", {x, 0}}}); return sk(s, k)["geos"][4]["radius"].get<double>(); };
+    NEAR(pull(112), 12, 1e-4); is(e, 3, 100, 0); ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", e}, {"pos", 0}}}, {"expr", "12"}}); NEAR(pull(115), 12, 1e-6); is(e, 3, 103, 0);
+    ok(s, {{"cmd", "sketch.drag"}, {"geo", c}, {"pos", 3}, {"to", {60, 10}}}); { const json p = pointOf(s, k, b, 2); NEAR(std::hypot(p[0].get<double>() - 60, p[1].get<double>() - 10), sk(s, k)["geos"][3]["radius"].get<double>(), 1e-5); }
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
@@ -1472,7 +1520,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"cache", cache},
         {"splines", splines},
         {"ellipses", ellipses},
-        {"texts", texts}, {"tangent arc", tangentArc},
+        {"texts", texts}, {"pulling", pulling}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
         {"damaged", damaged},
