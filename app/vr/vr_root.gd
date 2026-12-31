@@ -72,6 +72,7 @@ var _placed := false
 var _shown := 0            # Feature in the table of sizes.
 var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
+var _last := {"part": "", "sketch": ""}   # Last tool, for "again".
 
 func setup(cad_node: Node, voice_node: Node = null) -> void:
 	cad = cad_node
@@ -228,6 +229,14 @@ func ask(title: String, value: String, done: Callable, unit: String = "mm", canc
 	keypad.open(title, value, done, cancel, unit, name_)
 	_place_panel(keypad, 0.5, 0.05, -0.14)
 
+## Opens the number pad at the side of the work area. The user can ignore it: the next pull of the trigger closes it.
+func offer(title: String, value: String, done: Callable, unit: String = "mm", confirm: bool = false) -> void:
+	ask(title, value, done, unit)
+	keypad.optional = true
+	keypad.confirm = confirm
+	if not confirm:
+		_place_panel(keypad, 0.45, 0.35, -0.16)
+
 ## Shows a text near the pointer. at is a point in the world, or null.
 func show_info(at: Variant, info: String, snap: String) -> void:
 	_info.visible = at != null and (info != "" or snap != "")
@@ -267,6 +276,15 @@ func action(id: String) -> void:
 			_show_table("files")
 		"help":
 			_open_help()
+		"again":
+			var t: String = _last["sketch" if active != 0 else "part"]
+			if t == "":
+				toast("There is no tool to repeat.", true)
+			else:
+				action(t)
+				toast(Actions.label(t))
+		"make_variable":
+			_make_variable()
 		"fit_view":
 			fit()
 		"finish_sketch":
@@ -276,11 +294,41 @@ func action(id: String) -> void:
 					part.select_sketch(id_)
 		_:
 			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "delete", "construction", "offset"]):
+				if id != "select" and id != "delete":
+					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch"]):
+				if PartEditor.STEPS.has(id):
+					_last["part"] = id
 				part.action(id)
 			else:
 				toast("This command is for a sketch. Open a sketch first." if active == 0 else "Complete the sketch first.", true)
+
+## Makes a variable from the measurement on the hand panel. The name must be new, so no other size changes.
+func _make_variable() -> void:
+	var m: Array = part.measured() if active == 0 else []
+	if m.is_empty():
+		toast("Select a face or an edge first. You can also select two elements.", true)
+		return
+	var used: Array = state.get("variables", []).map(func(v: Dictionary) -> String: return v["name"])
+	var i := 1
+	while used.has("%s_%d" % [m[0], i]):
+		i += 1
+	_ask_new_name("%s_%d" % [m[0], i], U.num(m[1], 6))
+
+func _ask_new_name(name_: String, value: String) -> void:
+	ask("Name for the value %s" % value, name_, func(n: String) -> void:
+		if state.get("variables", []).any(func(v: Dictionary) -> bool: return v["name"] == n):
+			_ask_new_name(n, value)
+			toast("The name %s is in use. Type a different name." % n, true)
+		elif exec({"cmd": "var.set", "name": n, "expr": value}).get("ok", false):
+			toast("%s = %s" % [n, value]), "", Callable(), true)
+
+## True if the user pushes the button that starts the last tool again.
+func _repeats() -> bool:
+	if main.trigger_held or _last["sketch" if active != 0 else "part"] == "":
+		return false
+	return main.click_down and sketch.tool == "select" if active != 0 else main.low_down and part.tool == "select"
 
 func fit() -> void:
 	if active != 0:
@@ -567,7 +615,7 @@ func _voice(dt: float) -> void:
 		return
 	if off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
 		_talk = true
-		voice.start_listening("command" if not keypad.visible else "name" if keypad.name_mode else "number")
+		voice.start_listening("command" if not keypad.blocks() else "name" if keypad.name_mode else "number")
 	elif _talk and not off.trigger_held:
 		_talk = false
 		voice.stop_listening()
@@ -597,13 +645,24 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
 func voice_command(text: String, id: String, name_: String, expr: String) -> void:
+	if keypad.visible and keypad.optional:
+		if id == "ok" or (id == "dimension" and expr != ""):   # "okay", or "size twenty"
+			if expr != "":
+				keypad.enter(expr, true)
+			toast("\"%s\"" % text)
+			keypad.key("ok")
+			return
+		if id == "cancel" and keypad.confirm:
+			keypad.cancel()
+			return
 	match id:
 		"":
 			toast("No command agrees with \"%s\"." % text, true)
 			return
-		"var.set":
-			if exec({"cmd": "var.set", "name": name_, "expr": expr}).get("ok", false):
-				toast("%s = %s" % [name_, expr])
+		"var.set":   # The module can hear a wrong value. Thus the user must accept it.
+			offer("Set %s? Say \"okay\", or push OK." % name_, expr, func(e: String) -> void:
+				if exec({"cmd": "var.set", "name": name_, "expr": e}).get("ok", false):
+					toast("%s = %s" % [name_, e]), "", true)
 			return
 		"ok":
 			if active != 0:
@@ -690,6 +749,8 @@ func frame(dt: float) -> void:
 			hit_at = U.ray_plane(o, d, p.global_position, p.global_basis.z)
 		if p.point(q):
 			tick(0.12)
+	if main.trigger_down and over != keypad and keypad.visible and keypad.optional:
+		keypad.close()
 	if main.trigger_down and over != null:
 		_capture = true
 		if over.press():
@@ -699,8 +760,12 @@ func frame(dt: float) -> void:
 	if over == table and main.step.y != 0:
 		table.scroll(-main.step.y)
 	# The number pad stops the drawing tools until the user accepts or cancels it.
-	var free: bool = over == null and not _capture and not wheel.visible and not keypad.visible and not two and (main.valid or simulated)
-	if active != 0:
+	var free: bool = over == null and not _capture and not wheel.visible and not keypad.blocks() and not two and (main.valid or simulated)
+	if active != 0 and sketch.tool != "select":
+		_last["sketch"] = sketch.tool   # The thumbstick can also change the tool.
+	if free and _repeats():
+		action("again")   # The editors must not use the same push of the button.
+	elif active != 0:
 		sketch.update(main, free, dt)
 	else:
 		part.update(main, free)
@@ -736,8 +801,9 @@ func _wheel(dt: float) -> void:
 			_back(p)
 
 func _open_wheel(at: Vector3, sticky: bool) -> void:
-	if keypad.visible:
+	if keypad.blocks():
 		return
+	keypad.close()
 	tick(0.4)
 	if active != 0:
 		wheel.open(Actions.WHEEL_SKETCH, "Sketch", at, eye(), sticky)
@@ -746,6 +812,8 @@ func _open_wheel(at: Vector3, sticky: bool) -> void:
 
 func _back(p: Vector3) -> void:
 	tick(0.3)
+	if keypad.visible and keypad.optional and not keypad.confirm:
+		keypad.close()
 	if keypad.visible:
 		keypad.cancel()
 	elif help.visible:
@@ -792,12 +860,16 @@ func _show_prompt(dt: float) -> void:
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
 	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
-	_prompt.visible = not keypad.visible and (_toast_t > 0.0 or not hand_panel.visible)
+	_prompt.visible = not keypad.blocks() and (_toast_t > 0.0 or not hand_panel.visible)
 	var hint := "Hold B for the tools"
 	if active != 0:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
+	if active == 0 and part.tool == "select" and _last["part"] != "":
+		hint = "Push A to repeat: %s. Hold B for the tools." % Actions.label(_last["part"])
+	elif active != 0 and sketch.tool == "select" and _last["sketch"] != "" and not hint.begins_with("Red"):
+		hint += "%s Push the thumbstick in to repeat: %s." % ["" if hint == "" or hint.ends_with(".") else ".", Actions.label(_last["sketch"])]
 	var s := sketch.suggestions() if active != 0 else part.suggestions()
 	if active == 0 and part.want().ends_with("?"):
 		hint = "Push A to continue"

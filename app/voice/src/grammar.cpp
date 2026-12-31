@@ -44,8 +44,10 @@ std::vector<int> Tokenizer::shortTokens() const {
     std::vector<int> out;
     for (size_t i = 3; i < text_.size(); ++i) {
         const std::string& t = text_[i];
-        const size_t letters = t.size() - (t.compare(0, kSpace.size(), kSpace) == 0 ? kSpace.size() : 0);
-        if (t[0] != '#' && letters >= 1 && letters <= 2) out.push_back(int(i));
+        const bool first = t.compare(0, kSpace.size(), kSpace) == 0;
+        const size_t letters = t.size() - (first ? kSpace.size() : 0);
+        // A longer token at the start of a word can be a real word, such as "cut" in "sweep cut".
+        if (t[0] != '#' && letters >= 1 && letters <= (first ? 2 : 3)) out.push_back(int(i));
     }
     return out;
 }

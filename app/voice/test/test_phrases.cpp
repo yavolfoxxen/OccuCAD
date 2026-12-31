@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Tests the number, name and command text without audio.
-#include "../src/phrases.h"
+#include "../src/understand.h"
 #include <cstdio>
 using namespace occuvoice;
 static int failed = 0;
@@ -31,6 +31,7 @@ int main() {
     same("wall thickness", wordsToName("wall thickness"), "wall_thickness");
     same("bolt two", wordsToName("bolt two"), "bolt_2");
     same("two bolt", wordsToName("two bolt"), "two_bolt");
+    same("whole depth", wordsToName("whole depth"), "hole_depth");
     same("pi", wordsToName("pi"), "pi_1");
     same("maker's mark", wordsToName("maker's mark"), "makers_mark");
     const Commands k = {{"line", "line"}, {"circle", "circle"}, {"three point circle", "circle3"}, {"extrude", "pad"}, {"undo", "undo"}, {"point", "point"}};
@@ -40,6 +41,13 @@ int main() {
         {"new variable gap is one point five", "var.set,gap,1.5"}, {"bolt count two equals four", "var.set,boltCount2,4"},
         {"make a point", "point,,"}, {"hello", "?"}, {"set width to", "?"}};
     for (const auto& t : c) { Command x; same(t[0], wordsToCommand(t[0], v, k, x) ? x.id + "," + x.name + "," + x.expr : "?", t[1]); }
+    const char* h[][2] = {{"set antenna to for", "antenna,4"}, {"new variable gizmo is width over too", "gizmo,width / 2"},
+        {"variable table equals one hundred", "table,100"}, {"set the bolt count two to three", "boltCount2,3"},
+        {"set to three", "?"}, {"please go to three", "?"}, {"set antenna to hello", "?"}, {"set", "?"}, {"", "?"}};
+    for (const auto& t : h) {
+        const Understood u = understand(Mode::Command, {"", t[0], 0}, v, k);
+        same(t[0], u.ok ? u.command.name + "," + u.command.expr : "?", t[1]);
+    }
     std::printf(failed ? "%d tests failed\n" : "All phrase tests passed\n", failed);
     return failed != 0;
 }

@@ -3,6 +3,7 @@
 extends RefCounted
 
 const U := preload("util.gd")
+const STEP := PI / 12.0         # 15 degrees
 const UPRIGHT := Quaternion(-0.70710678, 0, 0, 0.70710678)   # The Z axis of the core points up.
 
 var root: Node3D                 # ModelRoot
@@ -86,18 +87,52 @@ func update(main: Variant, off: Variant, dt: float) -> bool:
 		else:
 			_move_two(off.grip.origin, main.grip.origin)
 		apply()
+	elif hands == 0 and _grab > 0 and not locked:
+		_level()
 	elif hands == 0 and off.stick.length() > 0.25:
-		finish()
-		var c := _pivot()
 		if absf(off.stick.y) > absf(off.stick.x):
-			_scale(exp(off.stick.y * dt * 1.4), c)
-		elif not locked:
-			_turn(Quaternion(Vector3.UP, off.stick.x * dt * 1.6), c)
-		apply()
+			finish()
+			_scale(exp(off.stick.y * dt * 1.4), _pivot())
+			apply()
+		elif not locked and off.step.x != 0:
+			finish()
+			_step(off.step.x)
 	_grab = hands
 	_last_off = off.grip
 	_last_main = main.grip
 	return hands == 2
+
+## Turns the model to the next step of 15 degrees.
+func _step(way: int) -> void:
+	var yaw := _yaw()
+	var to := yaw + way * STEP
+	if absf(yaw / STEP - roundf(yaw / STEP)) > 0.01:
+		to = (floorf(yaw / STEP) + (1.0 if way > 0 else 0.0)) * STEP
+	turn_about(_pivot(), Quaternion(Vector3.UP, to - yaw))
+
+## Angle around the vertical axis of the most horizontal axis of the model.
+func _yaw() -> float:
+	var b := Basis(turn)
+	var x := b.x if absf(b.x.y) < 0.7 else b.y
+	return atan2(-x.z, x.x)
+
+## After a free movement: if one axis of the model is almost vertical, make it vertical, and turn to the nearest step.
+func _level() -> void:
+	var b := Basis(turn)
+	var best := Vector3.ZERO
+	for a: Vector3 in [b.x, b.y, b.z, -b.x, -b.y, -b.z]:
+		if a.y > cos(deg_to_rad(8.0)):
+			best = a.normalized()
+	if best == Vector3.ZERO:
+		return
+	var from := turn
+	var q := Quaternion(best, Vector3.UP) if best.y < 0.9999999 else Quaternion.IDENTITY
+	turn = (q * from).normalized()
+	var yaw := _yaw()
+	turn = from
+	q = Quaternion(Vector3.UP, roundf(yaw / STEP) * STEP - yaw) * q
+	if q.get_angle() > 0.001:
+		turn_about(_pivot(), q)
 
 func _normal() -> Vector3:
 	return (turn * plane.basis.z).normalized()

@@ -8,5 +8,8 @@ func _initialize() -> void:
 	await create_timer(6.0).timeout
 	var voice := root.get_node_or_null("Main/Voice")
 	var ok: bool = root.has_node("Main/Cad") and voice != null and voice.is_available()
+	var main := root.get_node("Main")
+	main.note("Test line")
+	ok = ok and FileAccess.get_file_as_string("user://log.txt").contains("Test line")
 	print("start_test: ", "OK" if ok else "failure")
 	quit(0 if ok else 1)

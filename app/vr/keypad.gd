@@ -10,6 +10,8 @@ var fresh := true              # The first key replaces the full text.
 var check: Callable            # func(text) -> Dictionary with ok, value, error
 var variables: Array = []
 var unit := "mm"
+var optional := false          # The user can ignore the pad and continue to work.
+var confirm := false           # The pad shows a spoken value. The user must accept it.
 var _done: Callable
 var _cancel: Callable
 var _first := 0                # First variable on the buttons.
@@ -30,12 +32,18 @@ func open(title_: String, value: String, done: Callable, cancel: Callable = Call
 	_cancel = cancel
 	unit = unit_
 	name_mode = name_
+	optional = false
+	confirm = false
 	letters = name_
 	fresh = true
 	_first = 0
 	visible = true
 	hover = -1
 	_layout()
+
+## True if the pad stops all other work until the user accepts or cancels it.
+func blocks() -> bool:
+	return visible and not optional
 
 func close() -> void:
 	visible = false

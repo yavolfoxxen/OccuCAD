@@ -45,11 +45,13 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | Member | Function |
 |---|---|
 | `exec(cmd: Dictionary) -> Dictionary` | Does one command. The result always has `ok: bool`. If `ok` is false, `error: String` has a text for the user. |
-| `get_state() -> Dictionary` | Gives the document. See "State". |
+| `get_state() -> Dictionary` | Gives the document. See "State". The function gives the same Dictionary again if nothing changed. Do not change it. |
 | `body_mesh(body: int) -> ArrayMesh` | Surface 0 has triangles with normals. |
 | `body_edges(body: int) -> ArrayMesh` | Surface 0 has lines (`PRIMITIVE_LINES`). |
 | `pick_face(body: int, triangle: int) -> int` | Changes a triangle number to a face number. Gives 0 if there is no face. |
 | `pick_edge(body: int, point: Vector3, radius: float) -> int` | Gives the nearest edge number, or 0. |
+| `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
+| `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
 | signal `state_changed(state: Dictionary)` | The document changed. The core sends it one time in each frame, at most. |
 | signal `model_changed(result: Dictionary)` | New solids are ready. `result` has `bodies: Array[int]`, `errors: Dictionary` (feature id to text), `ms: float` and `changed: Array[int]` (bodies with a new mesh). |
@@ -79,8 +81,8 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps.
 | `var.delete` | `name` | |
 | `measure` | `body` (optional) | `volume`, `min`, `max` |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
-| `face_info` | `body`, `face` | `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
-| `edge_info` | `body`, `edge` | `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
+| `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal` |
+| `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
 
 ### Sketch commands
@@ -139,6 +141,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 |---|---|---|
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | It cannot change `edges`. Delete the feature and add it again. |
+| `feature.handle` | `feature` | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length` or `radius`). It gives the arrow that changes a pad, a pocket, a fillet or a chamfer. A symmetric pad extends half of `value` in each direction. Other features give an error, also a feature with `through` or `to_face`. |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
 | `feature.suppress` | `feature`, `on` | |
@@ -178,6 +181,7 @@ If you do not give `body`, the core uses the last body.
   "variables": [{"name", "expr", "value"}],
   "features": [{"id", "type", "name", "suppressed", "error", ...the fields above}],
                                              # A fillet or a chamfer has "edge_count", not "edges".
+                                             # A shell has "face_count", not "faces".
                                              # A sketch has "plane", "offset" or "cap".
   "bodies": [int],
   "sketches": {"<id>": {
@@ -187,7 +191,7 @@ If you do not give `body`, the core uses the last body.
       "conflicts": [int], "redundant": [int],
       "geos": [{"id", "type": "point|line|circle|arc|spline|ellipse", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc
-                "line": [[x,y], ...],        # polyline for display
+                "line": PackedVector2Array,   # polyline for display
                 "points": [{"pos": int, "p": [x,y]}]}],
       "constraints": [{"id", "type", "a", "b", "c", "expr", "value"}]
   }}

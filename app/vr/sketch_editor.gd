@@ -6,6 +6,7 @@ const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const SketchView := preload("sketch_view.gd")
 
+const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
 const EXACT := 1 | 2 | 4 | 8 | 16
 const TANGENT := 32
 const PERP := 64
@@ -70,6 +71,9 @@ var group := "All"
 
 var spoken := ""          # Size from a voice command, such as "circle twenty". The next shape uses it.
 
+var axis := 0             # Direction lock: 0 free, 1 horizontal, 2 vertical. The second thumbstick changes it.
+
+var _typed := false       # The user typed or said the size of this shape.
 var _pick := 0
 var _pinned := false
 var _w := 1.0
@@ -88,6 +92,7 @@ var _last_tool := ""
 
 func begin(sketch_id: int) -> void:
 	id = sketch_id
+	axis = 0
 	set_tool("line" if view.lines.is_empty() else "select")
 	selection.clear()
 	_last_ids = []
@@ -113,9 +118,15 @@ func changed() -> void:
 			left.append(s)
 	selection = left
 	for p in placed:
-		if p["ref"] != null and int(p["ref"]["geo"]) > 0 and not view.lines.has(int(p["ref"]["geo"])):
+		if p["ref"] == null or int(p["ref"]["geo"]) <= 0:
+			continue
+		if not view.lines.has(int(p["ref"]["geo"])):
 			set_tool(tool)
 			break
+		if int(p["ref"]["pos"]) > 0:   # A new size can move the start of the next line.
+			var q: Variant = view.point_of(p["ref"])
+			if q != null:
+				p["p"] = q
 
 func mm() -> float:
 	return ui.view.mm()
@@ -126,6 +137,10 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 	var centre := view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0))
 	_w = clampf(ui.eye().distance_to(centre), 0.2, 3.0) * 0.0024 / mm()
 	var step := U.grid_step(mm())
+	if ui.view.locked and ui.off.step.x != 0 and not ui.off.squeeze_held:
+		axis = posmod(axis + ui.off.step.x, 3)
+		ui.toast(AXIS_NAME[axis])
+		ui.tick(0.3)
 	var at: Variant = _pointer(main) if can_point else null
 	if at != null:
 		_snap(at, main, step)
@@ -194,6 +209,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pinned = false
 	if (not auto_snap and not held) or _drag or tool in ["trim", "project"]:
 		hits.clear()
+		_lock_axis()
 		return
 	var all := _find_hits(p, step, held)
 	if held:
@@ -226,11 +242,28 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 	_pick = clampi(_pick, 0, maxi(0, hits.size() - 1))
 	if not hits.is_empty():
 		cursor = hits[_pick]
+	_lock_axis()
 	var key := "%s %s" % [cursor["kind"], cursor["ref"]]
 	if key != _last_key:
 		_last_key = key
 		if cursor["kind"] != 0 and cursor["kind"] != GRID:
 			ui.tick(0.15)
+
+## Keeps the pointer on the horizontal or vertical line through the last point.
+## A snap point at the side of this line gives only its position along the line.
+func _lock_axis() -> void:
+	if axis == 0 or anchor() == null:
+		return
+	var a: Vector2 = anchor()
+	var q := _on_axis(cursor["p"], a)
+	if q.distance_to(cursor["p"]) > 1e-6:
+		cursor = {"p": q, "ref": null, "kind": 0}
+	if cursor["ref"] == null:
+		cursor.erase("guide")
+		cursor["kind"] = HORIZONTAL if axis == 1 else VERTICAL
+
+func _on_axis(p: Vector2, from: Vector2) -> Vector2:
+	return p if axis == 0 else Vector2(p.x, from.y) if axis == 1 else Vector2(from.x, p.y)
 
 func _same(k: Dictionary) -> int:
 	for i in hits.size():
@@ -283,7 +316,7 @@ func _guide(from: Vector2, p: Vector2, step: float) -> Array[Dictionary]:
 	if not _last_ids.is_empty() and view.types.get(int(_last_ids[0])) == "line":
 		near.append(int(_last_ids[0]))
 	for g: int in view.lines:
-		if near.size() < 6 and view.types[g] == "line" and not near.has(g) and U.poly_nearest(view.lines[g], p).distance_to(p) < _radius() * 6.0:
+		if near.size() < 6 and view.types[g] == "line" and not near.has(g) and view.distance(g, p, _radius() * 6.0) < INF:
 			near.append(g)
 	if near.is_empty():
 		return out
@@ -301,7 +334,7 @@ func _guide(from: Vector2, p: Vector2, step: float) -> Array[Dictionary]:
 func _tangents(from: Vector2, p: Vector2, r: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for g: int in view.lines:
-		if not view.types[g] in ["circle", "arc"] or U.poly_nearest(view.lines[g], p).distance_to(p) > r:
+		if not view.types[g] in ["circle", "arc"] or view.distance(g, p, r) == INF:
 			continue
 		var c: Variant = view.point_of({"geo": g, "pos": 3})
 		var k := view.radius_of(g)
@@ -348,7 +381,7 @@ func _find_hover(p: Vector2) -> void:
 	for g: int in view.lines:
 		if view.lines[g].size() < 2:
 			continue
-		var d := U.poly_nearest(view.lines[g], p).distance_to(p)
+		var d := view.distance(g, p, best)
 		if d < best:
 			best = d
 			hover = {"geo": g, "pos": 0}
@@ -542,7 +575,7 @@ func _line(r: Dictionary) -> PackedVector2Array:
 		return PackedVector2Array([Vector2.ZERO, Vector2.RIGHT if int(r["geo"]) == -1 else Vector2.DOWN])
 	return view.lines[int(r["geo"])]
 
-func _ask_dimension(r: Array) -> void:
+func _ask_dimension(r: Array, optional: bool = false) -> void:
 	var cmd := {"cmd": "sketch.constrain", "type": "distance", "a": r[0]}
 	var value := 0.0
 	var title := "Distance"
@@ -580,9 +613,13 @@ func _ask_dimension(r: Array) -> void:
 			cmd["b"] = r[1]
 			var l := _line(r[1])
 			value = absf((view.point_of(r[0]) as Vector2 - l[0]).cross((l[1] - l[0]).normalized()))
-	ui.ask(title, U.num(value), func(e: String) -> void:
+	var done := func(e: String) -> void:
 		cmd["expr"] = SketchView.INNER + e + ")" if inner else e
-		ui.exec(cmd), unit)
+		ui.exec(cmd)
+	if optional:
+		ui.offer(title, U.num(value), done, unit)
+	else:
+		ui.ask(title, U.num(value), done, unit)
 	selection.clear()
 	_dirty = true
 
@@ -628,7 +665,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 				_drag = true
 				ui.exec({"cmd": "group.begin", "name": "Move"}, true)
 			if _drag:
-				ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": 1 if view.types.get(_press["geo"]) == "point" else _press["pos"], "to": U.arr(p), "live": true}, true)
+				ui.exec({"cmd": "sketch.drag", "geo": _press["geo"], "pos": 1 if view.types.get(_press["geo"]) == "point" else _press["pos"], "to": U.arr(_on_axis(p, _press_at)), "live": true}, true)
 		if main.trigger_up:
 			_end_press()
 		return
@@ -734,6 +771,7 @@ func _sized(e: String, at: Callable, dims: Array) -> void:
 	if v <= 0.0:
 		ui.toast("The size must be more than 0.", true)
 		return
+	_typed = true
 	ui.exec({"cmd": "group.begin", "name": Actions.label(tool)}, true)
 	var level: int = cursor["kind"] if cursor["kind"] in [HORIZONTAL, VERTICAL] else 0
 	_place({"p": at.call(v), "ref": null, "kind": level})
@@ -741,6 +779,25 @@ func _sized(e: String, at: Callable, dims: Array) -> void:
 		if _last_ids.size() > k[1]:
 			ui.exec({"cmd": "sketch.constrain", "type": k[0], "a": {"geo": int(_last_ids[k[1]]), "pos": 0}, "expr": k[2] if k.size() > 2 else e})
 	ui.exec({"cmd": "group.end"}, true)
+	_typed = false
+
+## Asks for the size of the shape that the user completed. The user can ignore this.
+func _offer_size() -> void:
+	if _typed or spoken != "" or _last_ids.is_empty():
+		return
+	var g := {"geo": int(_last_ids[0]), "pos": 0}
+	if _last_tool in ["line", "circle", "circle3", "arc3", "arc_center"]:
+		_ask_dimension([g], true)
+	elif _last_tool in ["rect", "rect_center"] and _last_ids.size() > 1:
+		var h := {"geo": int(_last_ids[1]), "pos": 0}
+		ui.offer("Width", U.num(_length(g)), func(e: String) -> void:
+			ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": g, "expr": e})
+			if view.lines.has(h["geo"]):
+				ui.offer("Height", U.num(_length(h)), func(t: String) -> void:
+					ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": h, "expr": t})))
+
+func _length(r: Dictionary) -> float:
+	return _line(r)[0].distance_to(_line(r)[1])
 
 func _size_of_last() -> void:
 	if _last_ids.is_empty() or not view.lines.has(int(_last_ids[0])):
@@ -813,6 +870,7 @@ func _commit() -> void:
 			var q: Variant = view.point_of(tip)
 			placed.append({"p": q if q != null else end["p"], "ref": tip, "kind": 1})
 	_dirty = true
+	_offer_size()
 
 ## B: goes back one step. Gives false if there is nothing to stop.
 func back() -> bool:
