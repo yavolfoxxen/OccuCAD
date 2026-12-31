@@ -2,20 +2,20 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.3.1 (2026-12-31)
 
+- Correction: two fast changes could give a solid with an old size, also in the exported files.
+- Pull arrow: select a finished pad, pocket, fillet or chamfer, and pull the arrow to change its size.
+- Section view: a plane in the second hand shows the inside of a solid.
+- Magnifier: a round field shows the area near the pointer three times larger.
+- "Fit view" is now in the group "Data > View". It has the same direction as before.
+- The automatic save keeps the name of the part.
 - The log on the headset also contains the time of each voice answer. It does not contain the spoken words.
 
 ## 0.3.0 (2026-12-31)
 
-<<<<<<< HEAD
 - The app is faster: it keeps data that did not change, and the calculations have a low priority.
 - The app writes frame times and calculation times to `log.txt` on the headset. It does not send this file.
-=======
-- Section view: a plane in the second hand shows the inside of a solid.
-- Magnifier: a round field shows the area near the pointer three times larger.
-- "Fit view" is now in the group "Data > View". It has the same direction as before.
->>>>>>> origin/claude/project-thread-rkl7ya
 - Repeat the last tool: push A in the part, or push in the thumbstick in a sketch. You can also say "again".
 - "Make variable" on the hand panel makes a variable from a measurement.
 - Voice: a command can make a variable with all words in its name. The app recognizes more of the short tool names.
