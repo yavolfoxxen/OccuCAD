@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
         const Mode kind = mode == "number" ? Mode::Number : mode == "name" ? Mode::Name : Mode::Command;
         const Understood u = understand(kind, h, vars, commands);
         const std::string out = !u.ok ? "?" : kind == Mode::Command ? u.command.id + "," + u.command.name + "," + u.command.expr : u.text;
-        std::printf("%s|%s|%s|%s|%.1f\n", argv[i], u.words.c_str(), out.c_str(), h.free.c_str(), h.loss);
+        std::printf("%s|%s|%s|%s|%.1f|%s\n", argv[i], u.words.c_str(), out.c_str(), h.free.c_str(), h.loss, h.words.c_str());
     }
     std::fprintf(stderr, "time/audio %.4f\n", cpu / len);
 }

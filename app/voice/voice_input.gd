@@ -5,7 +5,7 @@ extends Node
 ## Read app/voice/README.md for the interface.
 
 signal ready_to_listen
-signal listening_changed(listening: bool)
+signal listening_changed(listening: bool)  ## True when the first sound arrives. Tell the user to speak then.
 signal level(value: float)  ## Volume from 0 to 1, for a microphone picture.
 signal partial(text: String)
 signal result(mode: String, text: String, value: Variant)
@@ -27,11 +27,15 @@ const TEXT_NOT_CLEAR := "\"%s\" is not clear. Say it again."
 @export var max_seconds := 12.0
 @export var no_speech_seconds := 5.0
 @export var partial_seconds := 0.5
+## The microphone stays on for this time after stop_listening(), because users release the button too early.
+@export var tail_seconds := 0.25
 @export var threads := 2
 
 var _engine: RefCounted
 var _was_ready := false
 var _listening := false
+var _open := 0.0  # Time from the start of the microphone.
+var _stop_at := -1.0
 var _use_microphone := true
 var _mode := ""
 var _wait_mode := ""  # The mode to start when the user gives the permission.
@@ -92,6 +96,13 @@ func stop_listening() -> void:
 	_wait_mode = ""
 	if not _listening:
 		return
+	if _use_microphone and _stop_at < 0.0:
+		_stop_at = _open + tail_seconds
+	else:
+		_finish()
+
+
+func _finish() -> void:
 	_read_microphone()
 	_end()
 	_engine.request(_id, _mode, _sound, _rate, true)
@@ -131,8 +142,9 @@ func _begin(mode: String, rate: int, use_microphone: bool) -> void:
 	_partial_at = partial_seconds
 	_speech_at = -1.0
 	_noise = START_NOISE
+	_open = 0.0
+	_stop_at = -1.0
 	_listening = true
-	listening_changed.emit(true)
 
 
 func _end() -> void:
@@ -143,13 +155,14 @@ func _end() -> void:
 	listening_changed.emit(false)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _engine == null:
 		return
 	if not _was_ready and _engine.get_state() == 1:
 		_was_ready = true
 		ready_to_listen.emit()
 	if _listening:
+		_open += delta
 		_read_microphone()
 		_examine_time()
 	_read_results()
@@ -173,6 +186,8 @@ func _read_microphone() -> void:
 func _add_sound(mono: PackedFloat32Array) -> void:
 	if mono.is_empty():
 		return
+	if _sound.is_empty():
+		listening_changed.emit(true)
 	_sound.append_array(mono)
 	var seconds := float(mono.size()) / _rate
 	_time += seconds
@@ -188,13 +203,22 @@ func _add_sound(mono: PackedFloat32Array) -> void:
 
 
 func _examine_time() -> void:
+	if _stop_at >= 0.0:
+		if _open >= _stop_at:
+			_finish()
+		return
+	if _use_microphone and _sound.is_empty():
+		if _open > 3.0:
+			cancel()
+			failed.emit(TEXT_NO_MICROPHONE)
+		return
 	if _speech_at < 0.0:
 		if _time > no_speech_seconds:
 			cancel()
 			failed.emit(TEXT_NO_SPEECH)
 		return
 	if (auto_stop and _time - _speech_at > silence_seconds) or _time > max_seconds:
-		stop_listening()
+		_finish()
 	elif _time > _partial_at:
 		_partial_at = _time + partial_seconds
 		_engine.request(_id, _mode, _sound, _rate, false)

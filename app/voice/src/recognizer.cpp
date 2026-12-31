@@ -50,7 +50,8 @@ struct Recognizer::Impl {
             for (const auto& h : beam) {
                 const float* frame = enc + size_t(t) * dim;
                 const size_t k = h.ids.size();
-                const auto& c = decode(k > 1 ? h.ids[k - 2] : k ? 0 : -1, k ? h.ids[k - 1] : 0);
+                const auto id = [&](size_t i) { return h.ids[i] & ~Grammar::kNoise; };
+                const auto& c = decode(k > 1 ? id(k - 2) : k ? 0 : -1, k ? id(k - 1) : 0);
                 e.insert(e.end(), frame, frame + dim);
                 d.insert(d.end(), c.begin(), c.end());
             }
@@ -76,7 +77,10 @@ struct Recognizer::Impl {
                 const float* p = logit + size_t(i) * vocab;
                 const double base = beam[i].score;
                 cands.push_back({base + p[0], i, 0, beam[i].state});
-                if (g) for (const auto& a : g->next(beam[i].state)) cands.push_back({base + p[a.first], i, a.first, a.second});
+                if (g) for (const auto& a : g->next(beam[i].state)) {
+                    const double cost = a.first & Grammar::kNoise ? 2 : 0;  // Prefer a word to noise.
+                    cands.push_back({base - cost + p[a.first & ~Grammar::kNoise], i, a.first, a.second});
+                }
                 else for (int v = 3; v < vocab; ++v) if (p[v] > -12) cands.push_back({base + p[v], i, v, 0});
             }
             const size_t keep = std::min(cands.size(), kBeam * 2);
