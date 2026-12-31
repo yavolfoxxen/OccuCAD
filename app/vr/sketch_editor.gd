@@ -56,7 +56,7 @@ const HOW := {
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select two lines that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
-	"project": "Point to an edge of the solid. Pull the trigger to copy it.",
+	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
 	"trim": "Point to the part to remove. Pull the trigger.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
 }
@@ -98,7 +98,7 @@ var _pull_t := -1.0             # Time and element of the last selection. A fast
 var _pull_ref := {}
 var _dim: Array = []            # Two points that wait for the direction of their dimension.
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
-var _edge: Variant = null       # Edge of the solid below the pointer.
+var _edge: Variant = null       # Edge or corner of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
 var _last_key := ""
 var _last_ids: Array = []
@@ -980,7 +980,12 @@ func _buttons(main: Variant, p: Vector2) -> void:
 	if tool == "project":
 		if _edge != null:
 			ui.tick(0.5)
-			ui.exec({"cmd": "sketch.project", "body": _edge["body"], "edges": [_edge["n"]]})
+			var c := {"cmd": "sketch.project", "body": _edge["body"]}
+			if _edge["kind"] == "corner":
+				c["corners"] = [[_edge["p"].x, _edge["p"].y, _edge["p"].z]]
+			else:
+				c["edges"] = [_edge["n"]]
+			ui.exec(c)
 	elif tool == "trim":
 		if hover != null and int(hover["geo"]) > 0:
 			ui.exec({"cmd": "sketch.trim", "geo": hover["geo"], "point": U.arr(p)})
@@ -1368,9 +1373,13 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(U.spline_points(PackedVector2Array(pts)), _w, g)
 		_draw_snaps(r, at)
 	elif at != null and tool == "project":
-		if _edge != null:
+		var inv := view.transform.affine_inverse()
+		if _edge != null and _edge["kind"] == "corner":
+			var q: Vector3 = inv * (_edge["p"] as Vector3)
+			r.ring(Vector2(q.x, q.y), _w * 4.5, _w * 1.2, U.C_ACCENT)
+			info = "Corner"
+		elif _edge != null:
 			var l := PackedVector2Array()
-			var inv := view.transform.affine_inverse()
 			for q: Vector3 in ui.cad.edge_points(_edge["body"], _edge["n"]):
 				var z := inv * q
 				l.append(Vector2(z.x, z.y))

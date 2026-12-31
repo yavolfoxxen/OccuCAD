@@ -151,7 +151,7 @@ static func item_icon(it: Variant) -> Array:
 const SPOKEN := {"circle": "circle", "arc": "arc3", "rectangle": "rect", "square": "rect", "oval": "ellipse", "centre rectangle": "rect_center",
 	"curve": "spline", "measure": "dimension", "size": "dimension", "constrain": "dimension", "same length": "equal", "join points": "coincident", "close the gaps": "connect_ends", "join ends": "connect_ends",
 	"round corner": "corner", "extrude": "pad", "cut": "pocket", "extrude cut": "pocket", "groove": "groove", "trace": "sweep", "follow path": "sweep",
-	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "parallel copy": "offset", "letters": "text", "engrave": "text", "change text": "edit_text", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
+	"round edge": "fillet", "bevel": "chamfer", "drill": "hole", "project": "project", "use edge": "project", "copy corner": "project", "parallel copy": "offset", "letters": "text", "engrave": "text", "change text": "edit_text", "hollow": "shell", "union": "join", "add": "join", "remove": "subtract", "intersect": "common",
 	"sketch": "new_sketch", "done": "finish_sketch", "finish": "finish_sketch", "close sketch": "finish_sketch", "symmetry": "symmetric",
 	"rotational symmetry": "polar", "circular pattern": "polar", "repeat": "linear3d", "pattern along path": "path3d", "copy along path": "path3d", "unlock view": "unlock_view", "snap": "auto_snap",
 	"okay": "ok", "ok": "ok", "accept": "ok", "next": "ok", "cancel": "cancel", "stop": "cancel", "back": "cancel", "save": "files", "save file": "files", "open files": "files",

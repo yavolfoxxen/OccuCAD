@@ -227,6 +227,13 @@ func run() -> void:
 	check(ui.sketch._edge != null, "a model edge is below the pointer")
 	pull()
 	check(geos().size() == 1, "copy of a model edge")
+	var tip := U.v2(geos()[0]["points"][0]["p"])   # A corner of the box is at the end of its edge (issue 11).
+	aim3(Vector3(tip.x, tip.y, 10))
+	check(ui.sketch._edge != null and ui.sketch._edge["kind"] == "corner", "a corner is below the pointer: %s" % [ui.sketch._edge])
+	await shot("copy_corner")
+	pull()
+	check(geos().size() == 2 and geos()[1]["type"] == "point" and U.v2(geos()[1]["points"][0]["p"]).distance_to(tip) < 1e-3 and not geos()[1]["free"], "copy of a corner: %s" % [geos()])
+	cad.exec({"cmd": "sketch.delete", "ids": [int(geos()[1]["id"])]})
 	ui.sketch.action("point")
 	click2(Vector2(-30, 5))
 	click2(Vector2(-15, 5))

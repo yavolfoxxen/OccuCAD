@@ -328,6 +328,8 @@ func body_edges(b: int) -> ArrayMesh:
 	return m
 
 func edge_points(b: int, e: int) -> PackedVector3Array:
+	if e > 12:   # A box has 12 edges.
+		return PackedVector3Array()
 	var a: AABB = doc["bodies"][b]
 	var ax := (e - 1) / 4
 	var k := (e - 1) % 4

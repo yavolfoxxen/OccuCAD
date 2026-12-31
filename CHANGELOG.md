@@ -5,7 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - History: a marker shows an earlier state of the part, and new features go there. The app asks before an export if the marker hides some features.
-- Core: a corner of the solid can be a point in a sketch. The point follows the solid.
+- "Model edges" also copies a corner of the solid into the sketch, as a point. The point follows the solid.
 - "Sketch at angle" and "Sketch through points" make inclined sketch planes. They are on the wheel in "Data > Planes", with "Sketch at distance".
 - Sketch: Text. A pad makes solid letters, and a pocket engraves them. You can type or say the words, set the height, and change the words later. It is on the wheel in "Curve".
 - Path pattern: put copies of a solid or of one feature along the path of a sketch. It is on the wheel in "Copy".

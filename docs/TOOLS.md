@@ -67,7 +67,7 @@ To stop a tool, push B or say "cancel".
 | Offset | Makes a parallel copy of curves. | Select the curves first. Start the tool. Type the distance. A negative value goes in. | Change > Offset | "offset", "parallel copy" |
 | Mirror | Makes a symmetrical copy. | Select the curves first. Start the tool. Select the mirror line. | Change > Mirror | "mirror" |
 | Round pattern | Makes copies around a point (rotational symmetry). | Select the curves first. Start the tool. Select the centre point. Type the number of copies. | Change > Round pattern | "round pattern", "rotational symmetry", "circular pattern", "pattern" |
-| Model edges | Copies an edge of the solid into the sketch. The copy follows the solid. | Point to an edge. Pull the trigger. | Change > Model edges | "model edges", "project", "use edge" |
+| Model edges | Copies an edge or a corner of the solid into the sketch. A corner becomes a point. The copy follows the solid. | Point to an edge or a corner. Pull the trigger. | Change > Model edges | "model edges", "project", "use edge", "copy corner" |
 | Guide line | Changes lines to guide lines, or back. A guide line does not become part of the solid. | Select the lines first. Start the tool. | Change > Guide line | "guide line" |
 | Delete | Removes the selected curves or constraints. | Select them first. Start the tool. | Change > Delete | "delete", "delete selection" |
 | Finish sketch | Closes the sketch and goes back to the part. | Start the tool. | Finish sketch | "finish sketch", "done", "finish", "close sketch" |
