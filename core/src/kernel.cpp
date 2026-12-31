@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "kernel.h"
+#include "spline.h"
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -35,6 +36,7 @@
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <TColStd_HArray1OfReal.hxx>
 #include <GeomLib_IsPlanarSurface.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
@@ -82,13 +84,16 @@ Handle(TopTools_HSequenceOfShape) connect(const Sketch& s, const gp_Ax3& ax) {
         BRepBuilderAPI_MakeEdge m;
         if (g.type == Geo::Line) m = BRepBuilderAPI_MakeEdge(P(g.at(Start)), P(g.at(End)));
         else if (g.type == Geo::Spline) {
-            if (g.pts.size() == 2) m = BRepBuilderAPI_MakeEdge(P(g.pts[0]), P(g.pts[1]));
+            SplineCurve c(g); if (!c.ok()) fail("The spline is not correct");
+            auto D = [&](V2 d) { return gp_Vec(ax.XDirection().XYZ() * d.x + ax.YDirection().XYZ() * d.y); };
+            if (g.pts.size() == 2 && std::hypot(c.m[0].x - c.m[1].x, c.m[0].y - c.m[1].y) < 1e-12) m = BRepBuilderAPI_MakeEdge(P(g.pts[0]), P(g.pts[1]));
             else {
                 bool closed = std::hypot(g.pts.front().x - g.pts.back().x, g.pts.front().y - g.pts.back().y) < 1e-5;
                 int n = (int)g.pts.size();
                 Handle(TColgp_HArray1OfPnt) h = new TColgp_HArray1OfPnt(1, n);
                 for (int i = 0; i < n; ++i) h->SetValue(i + 1, closed && i == n - 1 ? P(g.pts[0]) : P(g.pts[i]));
-                GeomAPI_Interpolate in(h, false, 1e-7); in.Perform();
+                Handle(TColStd_HArray1OfReal) t = new TColStd_HArray1OfReal(1, n); for (int i = 0; i < n; ++i) t->SetValue(i + 1, c.t[i]);
+                GeomAPI_Interpolate in(h, t, false, 1e-7); in.Load(D(c.m[0]), D(c.m.back()), false); in.Perform();
                 if (!in.IsDone()) fail("The spline is not correct");
                 m = BRepBuilderAPI_MakeEdge(in.Curve());
             }

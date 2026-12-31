@@ -41,7 +41,7 @@ To stop a tool, push B or say "cancel".
 | Vertical | Makes a line vertical, or puts one point above the other. | Select a line or two points. | Constrain > Vertical | "vertical" |
 | Parallel | Gives two lines the same direction. | Select two lines. | Constrain > Parallel | "parallel" |
 | Perpendicular | Puts two lines at 90 degrees. | Select two lines. | Constrain > Perpendicular | "perpendicular" |
-| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle, two circles, or two end points. | Constrain > Tangent | "tangent" |
+| Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle, two circles, or two end points. For a spline, select its end point. | Constrain > Tangent | "tangent" |
 | Equal | Makes two lines or two circles the same size. | Select two lines or two circles. | Constrain > Equal | "equal", "same length" |
 | Same point | Connects two points. | Select two points. | Constrain > More > Same point | "same point", "join points" |
 | Point on line | Keeps a point on a line or a circle. | Select a point and a line or a circle. | Constrain > More > Point on line | "point on line" |

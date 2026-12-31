@@ -51,6 +51,15 @@ Each snap hit gives a possible constraint. The core adds it, runs the solver, an
 
 A tangent line that ends on a curve uses the angle at the common point. The usual tangent constraint is not stable there, because its derivative is zero. FreeCAD uses the same method.
 
+## Splines
+
+A spline goes through its points and has no jump in curvature. `core/src/spline.cpp` calculates the curve. The solid uses the same end directions and the same parameters, so it has the same shape.
+
+- **End direction:** without a tangent constraint, the points give the direction. With a tangent constraint, the direction is one more unknown for the solver. Thus the spline bends at its end, and its points can stay. The solver gets this unknown as a short line at the end of the spline.
+- **After you remove the constraint:** the end keeps its direction, so the shape does not jump. It turns with the curve when the points move.
+- **Trim:** the cut makes a new end point. The core keeps the direction at the cut and the parameter length of each part. Thus the part that stays has the same shape as before.
+- **Point on a spline:** planegcs has a constraint only for splines with control points as unknowns. The class `PointOnSpline` in `sketch.cpp` uses the points of our spline. It measures the distance along the normal at the nearest point. After an end, the spline continues as a straight line for this constraint.
+
 ## Protection from data loss
 
 - `main.gd` saves the document 2 seconds after the last calculation, and also when the headset stops the app. It saves with a temporary file and then renames it.
@@ -60,7 +69,6 @@ A tangent line that ends on a curve uses the angle at the common point. The usua
 ## Known limits
 
 - No test in a headset is complete.
-- A spline has no tangent constraint.
-- Trim cannot use a spline.
+- A spline can be tangent only at its ends.
 - A sketch on the end of a pad does not follow that end if the pad stops at a face.
 - A pad or a pocket can stop only at a flat face.

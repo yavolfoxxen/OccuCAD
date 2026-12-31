@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include "spline.h"
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <functional>
 using namespace vrcad;
 static int failed = 0, checks = 0;
@@ -52,6 +54,72 @@ static void trimming() {
     CHECK(s.trim(c, {0, 5})); q = s.solve({}); CHECK(q.ok); bool arc = false; for (auto& g : s.geos) if (g.type == Geo::Arc) { arc = true; NEAR(std::sin((g.v[3] + g.v[4]) / 2), -1, 1e-6); } CHECK(arc);
     Sketch t; int a = t.addLine({0, 0}, {10, 0}); t.addLine({4, -3}, {4, 3}); CHECK(t.trim(a, {8, 0})); NEAR(t.geo(a)->v[2], 4, 1e-9); CHECK(t.solve({}).ok);
     int b = t.addLine({50, 50}, {60, 50}); CHECK(t.trim(b, {55, 50})); CHECK(!t.geo(b));
+}
+// The largest distance between a part and the old curve.
+static double away(const Geometry& part, const Geometry& old) {
+    SplineCurve c(old); double m = 0; for (V2 p : part.polyline()) { V2 q = c.at(c.nearest(p)); m = std::max(m, std::hypot(p.x - q.x, p.y - q.y)); } return m;
+}
+static double cross(V2 a, V2 b) { return (a.x * b.y - a.y * b.x) / std::hypot(a.x, a.y) / std::hypot(b.x, b.y); }
+static double inner(V2 a, V2 b) { return (a.x * b.x + a.y * b.y) / std::hypot(a.x, a.y) / std::hypot(b.x, b.y); }
+static void splines() {
+    const std::vector<V2> P{{10, 0}, {15, 8}, {25, 4}, {30, 12}, {42, 5}};
+    {   // A smooth joint with a line and with an arc.
+        Sketch s; int l = s.addLine({0, 0}, {10, 0}), k = s.addSpline(P), a = s.addArc({42, 0}, 5, 0, PI / 2);
+        for (auto c : {Con::Horizontal, Con::Lock}) s.addConstraint(c, {l, c == Con::Lock ? Start : Edge});
+        auto q = s.solve({}); int dof = q.dof; s.addConstraint(Con::Tangent, {l, End}, {k, Start}); s.addConstraint(Con::Tangent, {k, End}, {a, End});
+        q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(q.dof, dof - 4, 0);   // Two points join. Two directions are new, and two angles fix them.
+        SplineCurve c(*s.geo(k)); NEAR(c.d1(0).y, 0, 1e-7); CHECK(c.d1(0).x > 0); auto& g = *s.geo(a);
+        CHECK(inner(c.d1(c.end()), {std::sin(g.v[4]), -std::cos(g.v[4])}) > 1 - 1e-9);
+        s.addConstraint(Con::Angle, {l, Edge}, {}, {}, "30"); s.cons.erase(s.cons.begin()); q = s.solve({}); CHECK(q.ok); c = SplineCurve(*s.geo(k)); NEAR(std::atan2(c.d1(0).y, c.d1(0).x) * 180 / PI, 30, 1e-6);
+        Ref r{k, Knot + 1}; q = s.solve({}, &r, {12, 15}); CHECK(q.ok); c = SplineCurve(*s.geo(k)); NEAR(std::atan2(c.d1(0).y, c.d1(0).x) * 180 / PI, 30, 1e-6);
+        CHECK(s.removeConstraint(s.cons[1].id)); CHECK(s.solve({}).ok);
+    }
+    {   // Two splines, and a spline end on a circle.
+        Sketch s; int a = s.addSpline({{0, 0}, {5, 5}, {10, 0}}), b = s.addSpline({{10, 0}, {14, 7}, {20, 0}}); s.addConstraint(Con::Tangent, {a, End}, {b, Start});
+        auto q = s.solve({}); CHECK(q.ok); CHECK(inner(SplineCurve(*s.geo(a)).m.back(), SplineCurve(*s.geo(b)).m[0]) > 1 - 1e-9);
+        int c = s.addCircle({30, 0}, 8); s.addConstraint(Con::Tangent, {b, End}, {c, Edge}); q = s.solve({}); CHECK(q.ok); auto g = *s.geo(c); V2 e = s.geo(b)->at(End);
+        NEAR(std::hypot(e.x - g.v[0], e.y - g.v[1]), g.v[2], 1e-6); NEAR(inner(SplineCurve(*s.geo(b)).m.back(), {e.x - g.v[0], e.y - g.v[1]}), 0, 1e-6);
+        Sketch m; int x = m.addSpline(P), l = m.addLine({0, -10}, {10, 0}); auto y = m.mirror({x}, {kAxisY, Edge}); m.addConstraint(Con::Tangent, {l, End}, {x, Start}); CHECK(m.solve({}).ok);
+        auto u = m.geo(x)->polyline(), w = m.geo(y[0])->polyline(); double d = 0; for (size_t i = 0; i < u.size(); ++i) d = std::max(d, std::hypot(u[i].x + w[i].x, u[i].y - w[i].y)); NEAR(d, 0, 1e-6);
+    }
+    {   // A point on a spline. The spline and the point can move.
+        Sketch s; int k = s.addSpline(P), l = s.addLine({20, 20}, {20, 7}); s.addConstraint(Con::PointOnObject, {l, End}, {k, Edge}); auto q = s.solve({}); CHECK(q.ok); NEAR(q.dof, 13, 0);
+        auto off = [&] { SplineCurve c(*s.geo(k)); V2 e = s.geo(l)->at(End), p = c.at(c.nearest(e)); return std::hypot(e.x - p.x, e.y - p.y); };
+        NEAR(off(), 0, 1e-6); Ref r{k, Knot + 2}; for (int i = 0; i < 10; ++i) CHECK(s.solve({}, &r, {25.0, 4 + i * 0.7}).ok); NEAR(off(), 0, 1e-6); NEAR(s.geo(k)->pts[2].y, 10.3, 1e-3);
+        s.addConstraint(Con::Tangent, {s.addLine({0, 0}, {10, 0}), End}, {k, Start}); CHECK(s.solve({}).ok); NEAR(off(), 0, 1e-6);
+    }
+    {   // Trim: the start, the end and the middle. The other parts keep their shape.
+        auto make = [&](Sketch& s, bool two) { int k = s.addSpline(P); s.addLine({20, -10}, {20, 20}); if (two) s.addLine({35, -10}, {35, 20}); return k; };
+        Sketch s; int k = make(s, false); Geometry o = *s.geo(k); int join = s.addLine({42, 5}, {60, 5}); s.addConstraint(Con::Coincident, {join, Start}, {k, End});
+        CHECK(s.trim(k, {12, 5})); NEAR(s.geo(k)->at(Start).x, 20, 1e-6); NEAR(s.geo(k)->at(End).x, 42, 1e-9); NEAR(away(*s.geo(k), o), 0, 1e-6);
+        auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(away(*s.geo(k), o), 0, 1e-6); CHECK(s.cons.size() == 2);
+        Sketch e; k = make(e, false); CHECK(e.trim(k, {30, 12})); NEAR(e.geo(k)->at(End).x, 20, 1e-6); NEAR(away(*e.geo(k), o), 0, 1e-6); CHECK(e.solve({}).ok);
+        Sketch m; k = make(m, true); m.addConstraint(Con::Lock, {k, Knot + 1}); m.addConstraint(Con::Lock, {k, Knot + 3}); m.addConstraint(Con::Lock, {k, End}); size_t n = m.geos.size(); CHECK(m.trim(k, {28, 9})); CHECK(m.geos.size() == n + 1);
+        auto& t = m.geos.back(); NEAR(t.at(Start).x, 35, 1e-6); NEAR(away(t, o), 0, 1e-6); NEAR(away(*m.geo(k), o), 0, 1e-6); int locks = 0; for (auto& c : m.cons) if (c.type == Con::Lock) { ++locks; V2 p = m.geo(c.a.geo)->at(c.a.pos); NEAR(std::min(std::hypot(p.x - 15, p.y - 8), std::hypot(p.x - 42, p.y - 5)), 0, 1e-6); } CHECK(locks == 2);
+        q = m.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); CHECK(m.trim(t.id, {40, 7})); CHECK(m.geos.size() == n);   // No other curve crosses this part, so all of it goes away.
+        Sketch z; k = z.addSpline(P); int l = z.addLine({25, 4}, {25, -9}); z.addConstraint(Con::Coincident, {l, Start}, {k, Knot + 2}); CHECK(z.trim(k, {40, 8})); CHECK(z.geo(k)->pts.size() == 3); CHECK(z.cons.size() == 1); q = z.solve({}); CHECK(q.ok && q.redundant.empty()); NEAR(away(*z.geo(k), o), 0, 1e-6);
+    }
+    {   // A spline cuts a line, a circle and a different spline.
+        Sketch s; s.addSpline(P); int l = s.addLine({20, -10}, {20, 20}), c = s.addCircle({25, 4}, 3), w = s.addSpline({{38, -5}, {36, 5}, {38, 20}});
+        CHECK(s.trim(l, {20, 18})); SplineCurve k(s.geos[0]); V2 p = s.geo(l)->at(End); NEAR(k.at(k.nearest(p)).y, p.y, 1e-7); CHECK(s.trim(c, {25, 1})); CHECK(!s.geo(c)); CHECK(s.geos.back().type == Geo::Arc);
+        CHECK(s.trim(w, {38, 19})); p = s.geo(w)->at(End); NEAR(std::hypot(k.at(k.nearest(p)).x - p.x, k.at(k.nearest(p)).y - p.y), 0, 1e-7); auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty());
+        auto h = s.snap({28, 9}, 3, SnapOnCurve, 0); CHECK(!h.empty() && h[0].ref.geo == s.geos[0].id);
+    }
+    {   // The solid uses the same curve as the sketch. A saved file keeps the end directions.
+        Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; auto line = [&](V2 a, V2 b) { return ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{a.x, a.y}, {b.x, b.y}}}})["ids"][0].get<int>(); };
+        int l = line({0, 0}, {10, 0}), c = ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{10, 0}, {15, 8}, {25, 4}, {30, 12}, {42, 5}}}})["ids"][0]; line({20, 30}, {20, -10}); line({0, 0}, {0, 30}); line({0, 30}, {20, 30});
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", {{"geo", l}, {"pos", 2}}}, {"b", {{"geo", c}, {"pos", 1}}}}); err(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", {{"geo", l}, {"pos", 0}}}, {"b", {{"geo", c}, {"pos", 0}}}});
+        ok(s, {{"cmd", "sketch.trim"}, {"geo", c}, {"point", {30, 12}}});
+        auto edge = [&](Session& q) { json p; for (auto& g : sk(q, k)["geos"]) if (g["type"] == "spline") p = g["line"]; return p; };
+        json p = edge(s); V2 end{p.back()[0], p.back()[1]}; NEAR(end.x, 20, 1e-6); NEAR(p[1][1].get<double>() / (p[1][0].get<double>() - 10), 0, 0.2);
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/sp.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/sp.vrcad"}}); CHECK(edge(z) == p); { std::ifstream f("/tmp/sp.vrcad"); CHECK(json::parse(f)["version"] == 2); }
+        for (auto& g : sk(s, k)["geos"]) if (g["type"] == "line" && std::fabs(g["line"][1][1].get<double>() + 10) < 1e-6) ok(s, {{"cmd", "sketch.trim"}, {"geo", g["id"]}, {"point", {20, -9}}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}}); noErrors(s); auto b = s.wait()->bodies.begin()->second.shape;
+        double worst = 0; int found = 0; for (int i = 1; i <= 30; ++i) { try { Vec3 m = edgeSig(b, i).mid; if (std::fabs(m.z) > 1e-6 || m.x < 10.5 || m.x > 19.5 || m.y > 25) continue; } catch (KernelError&) { break; }
+            auto q = s.edgePoints(s.wait()->bodies.begin()->first, i); ++found;
+            for (size_t j = 0; j + 2 < q.size(); j += 3) { double d = 1e9; for (size_t n = 0; n + 1 < p.size(); ++n) { V2 u{p[n][0], p[n][1]}, w{p[n + 1][0], p[n + 1][1]}; double dx = w.x - u.x, dy = w.y - u.y, t = std::clamp(((q[j] - u.x) * dx + (q[j + 1] - u.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0); d = std::min(d, std::hypot(u.x + t * dx - q[j], u.y + t * dy - q[j + 1])); } worst = std::max(worst, d); } }
+        CHECK(found == 1); NEAR(worst, 0, 0.05);
+    }
 }
 static void snapping() {
     Sketch s; int l = s.addLine({10, 10}, {30, 10}), c = s.addCircle({50, 10}, 8);
@@ -205,7 +273,7 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 int main() {
-    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
+    std::pair<const char*, void (*)()> t[] = {{"expressions", expressions}, {"solver", solver}, {"trimming", trimming}, {"splines", splines}, {"snapping", snapping}, {"parts", parts}, {"solids", solids}, {"up to a face", upTo}, {"output", output}, {"refs", refs}, {"editing", editing}, {"speed", speed}};
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }
     std::printf("%d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

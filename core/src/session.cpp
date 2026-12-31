@@ -69,6 +69,8 @@ json sketchJson(const Sketch& s) {
         json o = {{"id", k.id}, {"t", (int)k.type}, {"v", {k.v[0], k.v[1], k.v[2], k.v[3], k.v[4]}}, {"c", k.construction}};
         if (k.extBody) { o["xb"] = k.extBody; o["xe"] = sig(k.ext); }
         if (!k.pts.empty()) { o["p"] = json::array(); for (V2 q : k.pts) o["p"].push_back(jp(q)); }
+        for (int e : {0, 1}) if (k.tan[e].x != 0 || k.tan[e].y != 0) o[e ? "te" : "ts"] = jp(k.tan[e]);
+        if (!k.pace.empty()) o["w"] = k.pace;
         g.push_back(o);
     }
     for (auto& k : s.cons) c.push_back({{"id", k.id}, {"t", (int)k.type}, {"r", {k.a.geo, k.a.pos, k.b.geo, k.b.pos, k.c.geo, k.c.pos}}, {"e", k.expr}, {"v", k.value}});
@@ -81,6 +83,8 @@ Sketch sketchFrom(const json& j) {
         for (int i = 0; i < 5; ++i) g.v[i] = o.at("v").at(i);
         if (o.contains("xb")) { g.extBody = o["xb"]; g.ext = sig(o.at("xe")); }
         g.construction = o.at("c"); if (o.contains("p")) for (auto& q : o["p"]) g.pts.push_back(pt(q));
+        for (int e : {0, 1}) if (const char* n = e ? "te" : "ts"; o.contains(n)) g.tan[e] = pt(o[n]);
+        if (o.contains("w")) for (auto& q : o["w"]) { double w = q; if (!(w > 1e-6 && w < 1e6)) bad("The file is not correct"); g.pace.push_back(w); }
         if (g.type == Geo::Spline && g.pts.size() < 2) bad("The file is not correct");
         s.geos.push_back(g);
     }
@@ -112,15 +116,23 @@ std::string renameIn(const std::string& s, const std::string& a, const std::stri
 }
 Feature* Document::find(int id) { for (auto& f : features) if (f.id == id) return &f; return nullptr; }
 const Feature* Document::find(int id) const { for (auto& f : features) if (f.id == id) return &f; return nullptr; }
+// Version 2: a spline with end directions or with a point on it. An old app cannot calculate it.
+static int fileVersion(const Document& d) {
+    for (auto& f : d.features) if (f.sketch) {
+        for (auto& g : f.sketch->geos) if (!g.pace.empty() || g.tan[0].x != 0 || g.tan[0].y != 0 || g.tan[1].x != 0 || g.tan[1].y != 0) return 2;
+        for (auto& k : f.sketch->cons) if (k.type == Con::PointOnObject) if (auto* g = f.sketch->geo(k.b.geo); g && g->type == Geo::Spline) return 2;
+    }
+    return 1;
+}
 json documentToJson(const Document& d) {
     json v = json::array(), f = json::array();
     for (auto& x : d.vars) v.push_back({x.name, x.expr});
     for (auto& x : d.features) { json o = {{"id", x.id}, {"type", x.type}, {"name", x.name}, {"off", x.suppressed}, {"p", x.p}}; if (x.sketch) o["sketch"] = sketchJson(*x.sketch); f.push_back(o); }
-    return {{"format", "vrcad"}, {"version", 1}, {"vars", v}, {"features", f}, {"next", d.nextId}};
+    return {{"format", "vrcad"}, {"version", fileVersion(d)}, {"vars", v}, {"features", f}, {"next", d.nextId}};
 }
 Document documentFromJson(const json& j) {
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 1) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 2) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {

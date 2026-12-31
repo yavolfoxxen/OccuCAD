@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `1` |
+| `version` | `2` if a spline has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -51,6 +51,8 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `v` | Five numbers. See the table below. Unused numbers are 0. |
 | `c` | `true` for a guide line |
 | `p` | Only for a spline: the points `[x, y]` |
+| `ts`, `te` | Only for a spline, optional: the derivative `[x, y]` at the start and at the end. Without it, the points give the direction. |
+| `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
 | `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs` |
 
 | `t` | Type | `v` |

@@ -19,7 +19,11 @@ struct Geometry {
     Geo type = Geo::Point;
     // Point: x y | Line: x1 y1 x2 y2 | Circle: cx cy r | Arc: cx cy r a0 a1 (radians, counterclockwise)
     double v[5] = {0, 0, 0, 0, 0};
-    std::vector<V2> pts;  // Spline only: the curve goes through these points.
+    // Spline only. The curve goes through pts. tan is the derivative at the start and at the end.
+    // Zero: the points give the direction. pace is the parameter length of each part divided by its chord. Empty: all 1.
+    std::vector<V2> pts;
+    V2 tan[2];
+    std::vector<double> pace;
     bool construction = false;
     int extBody = 0;      // Not 0: this geometry is a projected edge of a body and follows it.
     EdgeSig ext;
@@ -64,6 +68,7 @@ struct Sketch {
     std::vector<int> mirror(const std::vector<int>& ids, Ref axis); // Adds copies with symmetric constraints.
     std::vector<int> polar(const std::vector<int>& ids, V2 center, int count, double totalDeg);
     std::vector<int> offset(const std::vector<int>& ids, double d); // Copies closed or open chains at a distance. + is out.
+    bool trimSpline(const Geometry& o, V2 p);
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);
