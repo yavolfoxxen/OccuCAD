@@ -1130,9 +1130,10 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     auto missing = e.run(d); CHECK(missing.errors.count(4)); CHECK(!missing.bodies.count(3));
     d.features[2].suppressed = false;
     auto restored = e.run(d); CHECK(restored.errors.empty()); CHECK(!restored.bodies.count(3));
-    d.marker = 2; e.run(d); d.marker = 0; CHECK(e.run(d).cached == 8);
+    d.marker = 2; e.run(d); d.marker = 0; auto all = e.run(d); CHECK(all.cached == 8);
     std::atomic<uint64_t> newest{2}; e.run(d, &newest, 1);
     auto afterStop = e.run(d); CHECK(afterStop.errors.empty()); CHECK(afterStop.cached == 8);   // Nothing changed before the stop.
+    for (auto& [id, b] : afterStop.bodies) CHECK(b.mesh == all.bodies.at(id).mesh);   // The same triangles: the interface keeps the selection.
 
     d.features.clear();
     box(1, 0, 10); box(2, 20, 10); box(3, 40, 10);
