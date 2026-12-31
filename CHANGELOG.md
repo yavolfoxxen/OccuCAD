@@ -4,6 +4,10 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.
+- The wheel shows a short hint for each tool, and the names of the tools in a group. A dim tool tells you what to do first. Tools that fit the selection are green.
+- "Help" has a list of all tools, with a hint and the way on the wheel.
+- Approximately 90 errors now also tell you what to do next.
 - "Gear" makes an external or an internal gear from the module and the number of teeth. The table shows the pitch diameter, and adds a second gear that fits (#248). An older app cannot open a part that has it.
 - "Trim" can remove a part of an ellipse (#244).
 - "Chamfer" can have two sizes, or a size and an angle. The purple key on the number pad changes the type. An arrow on each face shows its size, and "Change the two faces" exchanges them. You can say "chamfer two by three" (#242). An older app cannot open a part that has it.

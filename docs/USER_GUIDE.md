@@ -64,6 +64,14 @@ If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
 An item always has the same direction. After some practice, a fast flick is sufficient. To open a group, move the hand farther. Some tools have variants, for example "Pad", "Spline" and "Slot". A flick starts the tool. For the variants, move the hand farther.
 
+**Hints:** point to a tool on the wheel. The text below the wheel tells what the tool does. For a group, it tells the names of the tools in the group. A dim tool cannot start now, and the text tells you what to do first. Tools with a green color fit your selection.
+
+**My tools:** the hand panel has a row with 7 tools. One push starts a tool. At the start, the row has the usual tools. Each tool that you use goes into the row, to the place of the tool that you did not use for the longest time. The other tools keep their places. Sketches, parts and scans each have their own row.
+
+**Favorites:** a favorite always stays in the row. Point to a tool on the wheel or in the row, and push the thumbstick in. Do the same again to remove it. A favorite has a yellow color.
+
+**List of all tools:** push "Help" on the hand panel, then "Tools". Select a group. The list shows what each tool does and its way on the wheel. Push the name to start the tool, or push "Favorite".
+
 ### In a sketch
 
 | Item | Tools |
@@ -540,7 +548,8 @@ While a scan is open, the wheel, the spoken words, X and Y are for the scan. [Th
 | A message tells that a sketch has open ends | Select "Edit sketch". A red ring shows each open end. If two ends are almost at the same position, select "Connect ends" on the hand panel. Only the path of a sweep can be open. |
 | A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
-| A tool is dim on the wheel | The tool needs something first, for example a sketch, a selection or a second solid. |
+| A tool is dim on the wheel | The tool needs something first. Point to it, and the text below the wheel tells you what. |
+| You cannot find a tool | Push "Help", then "Tools". You can also say the name of the tool. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Push the menu button, then "Show the frame times", and work for one minute. The numbers then go into the log also. Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times and calculation times. The app does not send it. |
 | The hand panel shows "The app calculates the solid" | The last feature is slow. Wait, or push "Undo" to stop it. After 2 minutes, the app stops it and shows an error. Use a simpler shape. |
