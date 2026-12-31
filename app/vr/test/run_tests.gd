@@ -998,7 +998,7 @@ func t_tables() -> void:
 	press_item(ui.table, "option:symmetric")
 	check(last("feature.edit").get("symmetric", false), "change an option")
 	press_item(ui.table, "copy:polar3d")
-	check(ui.part.source == pad and ui.part.tool == "polar3d", "pattern of one feature")
+	check(ui.part.sources == ([pad] as Array[int]) and ui.part.tool == "polar3d", "pattern of one feature")
 	side()
 	aim3(Vector3(0, 0, 45))
 	pull()

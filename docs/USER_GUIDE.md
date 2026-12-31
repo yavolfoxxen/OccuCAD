@@ -106,7 +106,7 @@ Before the first point, move the thumbstick left or right to change between simi
 - **Position of a solid:** the pointer finds corners, the middle of an edge, and the centre of a face or of a round edge. A text shows which one. At all other places, the solid goes to the grid. The table of the solid in the history has the position X, Y and Z. You can type variables there.
 - **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, push A and do not select a new position. Holes and fillets that you add later stay on the solid.
 - **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
-- **Mirror and patterns:** they copy the full last solid. To copy only one feature, use the buttons in the table of that feature. See [History](#history).
+- **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it.
 - **Sketch at distance:** select a base plane. Then type the distance.
 - **Sketch at angle:** select a base plane or a flat face. Select the line that the plane turns about. This is an axis or a straight edge. Then type the angle. You can change the angle in the history.
 - **Sketch through points:** select three corners of a solid.
@@ -162,7 +162,7 @@ You can also change all other features from the model:
 
 1. Stop the tool with B.
 2. Select a face or an edge. The hand panel shows the name of the feature that made it.
-3. Push "Edit sizes", "Edit sketch", "Hide feature" or "Delete" on the hand panel.
+3. Push "Edit sizes", "Edit sketch", "Copy feature", "Hide feature" or "Delete" on the hand panel.
 
 To add or remove an edge of a finished fillet or chamfer:
 

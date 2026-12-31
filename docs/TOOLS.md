@@ -158,7 +158,7 @@ To stop a tool, push B or say "cancel".
 
 "Save" and "Save as" are buttons of the Files panel and also spoken words ("save", "save file", "save part", "save as"). "Save" writes the file immediately if the part has a name.
 
-"Mirror", "Round pattern", "Line pattern" and "Path pattern" copy the full last solid. To copy only one feature, open the history, select the size of the feature, and push the button below the table.
+"Mirror", "Round pattern", "Line pattern" and "Path pattern" copy the full last solid. To copy only one feature or more, select a face of each feature first. The app then asks what to copy. The table of a feature also has buttons for this.
 
 ## Controls and functions
 
@@ -199,6 +199,7 @@ To stop a tool, push B or say "cancel".
 | Smooth edges | Adds the edges that continue smoothly from the selected edges. | Select an edge in Fillet, Chamfer or "Change edges". Push "Smooth edges" on the hand panel. | "smooth edges", "tangent edges", "edge chain" |
 | All edges | Selects all sharp edges of the solid. | Start Fillet or Chamfer. Push "All edges" on the hand panel. Pull the trigger on an edge to remove it. | "all edges", "select all edges" |
 | Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft or a thread. The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
+| Copy feature | Copies the features that made the selected faces with a mirror or a pattern. | Select one face or more. Push "Copy feature" on the hand panel. Select the type of copy. | "copy feature" |
 | Hide feature | Stops the feature that made the selected face or edge. The history shows it again. | Select one face or one edge. Push "Hide feature" on the hand panel. | "hide feature" |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
 | Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |
