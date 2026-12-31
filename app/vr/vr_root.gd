@@ -38,7 +38,7 @@ const SIZES := {"length": "Length", "length2": "Second length", "gap": "Distance
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
 ## The name is different for these features.
-const SIZES_OF := {"scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
 const MORE := {"length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0"}
@@ -46,9 +46,9 @@ const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A cor
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand"}
+const OPTIONS := {"reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -1019,6 +1019,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([{"text": "Head", "w": 0.5}, {"id": "head", "text": PartEditor.HEADS[PartEditor.SCREW_HEADS.find(f.get("head", "none"))], "w": 0.5}])
 				rows.append_array(more_rows)
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
+				if o == "flip" and not f.has("radius2") and not f.has("angle"):
+					continue
 				if o == "countersink" and str(f.get("screw", "")) != "":
 					continue
 				if o == "through2" and f.get("symmetric", false):
@@ -1034,6 +1036,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(_feature(int(i)).get("name", "")))), "w": 0.5}])
 				var new_: bool = f.get("op", "add") == "new"
 				rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
+			if f.get("type") == "chamfer":
+				rows.append([{"text": "Type", "w": 0.5}, {"id": "chamfer_type", "text": PartEditor.CHAMFERS[_chamfer_type(f)], "w": 0.5}])
 			if f.get("type") == "split":
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
 			if f.get("type") == "point_pattern":
@@ -1803,6 +1807,9 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["insert_diameter"] if f.get("fit") == "insert" else ["nut_gap", "nut_angle", "nut_offset", "nut_slot", "nut_width", "nut_depth"] if str(f.get("nut", "")) != "" and str(f.get("screw", "")) != "" else []
 	return []
 
+static func _chamfer_type(f: Dictionary) -> int:
+	return 1 if f.has("radius2") else 2 if f.has("angle") else 0
+
 static func _size_name(f: Dictionary, k: String) -> String:
 	return SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
@@ -2041,6 +2048,9 @@ func _on_table(id: String) -> void:
 				exec({"cmd": "feature.edit", "feature": wid, "thin": ""})
 			else:
 				ask_live(SIZES["thin"], U.start_value("2", "mm"), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": wid, "thin": e})
+		"chamfer_type":   # The shape stays the same until the user changes the new value.
+			var bevel := _feature(_shown)
+			exec([{"cmd": "feature.edit", "feature": _shown, "radius2": str(bevel.get("radius", "2"))}, {"cmd": "feature.edit", "feature": _shown, "angle": "45"}, {"cmd": "feature.edit", "feature": _shown, "angle": ""}][_chamfer_type(bevel)])
 		"wall_side":
 			var sides := ["both", "one", "other"]
 			exec({"cmd": "feature.edit", "feature": _shown, "thin_side": sides[(sides.find(_feature(_shown).get("thin_side", "both")) + 1) % 3]})
