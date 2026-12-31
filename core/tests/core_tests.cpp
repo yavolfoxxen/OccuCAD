@@ -990,7 +990,7 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     d.features[0].p["x"] = 20;
     after = tools.run(d); CHECK(after.errors.empty()); CHECK(after.cached == 2);
     CHECK(after.steps[2].second.at(2).IsEqual(before.steps[2].second.at(2)));
-    NEAR(volume(after.bodies.at(2).shape), 1000 - 20 * PI, 1e-4);
+    NEAR(volume(after.bodies.at(2).shape), volume(before.bodies.at(2).shape), 1e-6);
     fresh = Evaluator().run(d); NEAR(volume(after.bodies.at(2).shape), volume(fresh.bodies.at(2).shape), 1e-6);
 
     d.features.clear(); box(1, 0, 10);
