@@ -53,7 +53,7 @@ bool takesValue(const std::string& id) {
         // Part
         "new_sketch", "edit_sketch", "points_sketch", "sweep", "sweep_cut", "loft", "join", "subtract", "common", "mirror3d",
         "move_solid", "copy_solid", "solids", "hide_solid", "only_solid", "show_solids", "print_side", "edit_feature", "edit_edges",
-        "edit_faces", "edit_body", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "areas", "make_variable", "again",
+        "edit_faces", "edit_sections", "edit_body", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "areas", "make_variable", "again",
         // View and files
         "section", "magnifier", "true_size", "real_room", "view_front", "view_back", "view_left", "view_right", "view_top",
         "view_bottom", "view_corner", "open_part", "import", "save_as", "fit_scan"};

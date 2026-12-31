@@ -20,8 +20,8 @@ The newest version is first. No version has had a test in a headset.
 - A pattern of many copies that touch each other uses less than half of the memory.
 - Correction: rarely, a fillet stopped the app. Now it gives an error.
 - "Move faces" gives an error quickly for a distance that is too large. Before, it could need many seconds.
-- A pad or a pocket can have inclined sides, for example for a part that must come out of a mold. It operates with arcs, splines and text. If the sides touch, the message gives the largest possible length (#238). The tool in the headset is not ready.
-- A loft can go through more than two sketches. It can end at a point, it can be smooth, and it can close to a ring (#239). The tool in the headset is not ready.
+- A pad or a pocket can have inclined sides, for example for a part that must come out of a mold. Push "Inclined sides" while you pull. It operates with arcs, splines and text. If the sides touch, the message gives the largest possible length (#238).
+- A loft can go through more than two sketches. It can end at a point, it can be smooth, and it can close to a ring. The table of the loft moves and removes sections (#239).
 - An older app cannot open a part that has inclined sides or a loft of this type.
 - Correction: a constraint that does not agree with the others could make a line extremely long, and the app could not open the saved part again. Now it gives an error.
 - Correction: rarely, a pad from selected areas of a sketch was not correct where two curves almost touch.
