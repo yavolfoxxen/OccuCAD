@@ -73,10 +73,10 @@ const std::set<std::string> kSolid = {"pad", "pocket", "revolve", "groove", "swe
 const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pad", {"length"}}, {"pocket", {"length"}}, {"revolve", {"angle"}}, {"groove", {"angle"}}, {"box", {"x", "y", "z"}},
     {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}},
-    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"sketch", {"offset"}}};
+    {"fillet", {"radius"}}, {"chamfer", {"radius"}}, {"shell", {"thickness"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"sketch", {"offset"}}};
 const std::map<std::string, std::string> kNames = {{"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"boolean", "Boolean"},
-    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"sketch", "Sketch"}};
+    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"sketch", "Sketch"}};
 json sketchJson(const Sketch& s) {
     json g = json::array(), c = json::array();
     for (auto& k : s.geos) {
@@ -132,7 +132,7 @@ Feature* Document::find(int id) { for (auto& f : features) if (f.id == id) retur
 const Feature* Document::find(int id) const { for (auto& f : features) if (f.id == id) return &f; return nullptr; }
 // Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if (flag(f.p, "auto_body")) return 2;
+    for (auto& f : d.features) if (flag(f.p, "auto_body") || f.type == "path_pattern") return 2;
     for (auto& f : d.features) if (f.sketch) {
         for (auto& g : f.sketch->geos) if (g.type == Geo::Ellipse || !g.pace.empty() || g.tan[0].x != 0 || g.tan[0].y != 0 || g.tan[1].x != 0 || g.tan[1].y != 0) return 2;
         for (auto& k : f.sketch->cons) if (k.type == Con::PointOnObject) if (auto* g = f.sketch->geo(k.b.geo); g && g->type == Geo::Spline) return 2;
@@ -230,24 +230,29 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         else open = ints(p, "faces");   // An old file has only the numbers.
         s.bodies[b] = shell(s.bodies.at(b), open, value(p, "thickness", vars)); if (!now.empty()) s.now["face_sigs"] = now; return;
     }
-    if (f.type == "mirror" || f.type == "polar" || f.type == "linear") {
+    if (f.type == "mirror" || f.type == "polar" || f.type == "linear" || f.type == "path_pattern") {
+        int src = num(p, "source"); Tool tool;
+        if (src) { auto it = s.tools.find(src); if (it == s.tools.end()) bad("Select a feature that adds or cuts material"); tool = it->second; }
+        else { int b = bodyOf("body"); tool = {{s.bodies.at(b)}, '+', b}; }
+        if (!s.bodies.count(tool.body)) bad("The body does not exist");
         std::vector<gp_Trsf> ts;
         if (f.type == "mirror") {
             gp_Trsf t; t.SetMirror((num(p, "plane_sketch") ? plane("plane_sketch") : basePlane(text(p, "plane", "YZ"))).Ax2()); ts.push_back(t);
         } else {
             std::string ax = text(p, "axis", f.type == "polar" ? "Z" : "X");
-            gp_Dir dir = ax == "Y" ? gp_Dir(0, 1, 0) : ax == "Z" ? gp_Dir(0, 0, 1) : gp_Dir(1, 0, 0);
+            const gp_Dir dir = ax == "Y" ? gp_Dir(0, 1, 0) : ax == "Z" ? gp_Dir(0, 0, 1) : gp_Dir(1, 0, 0);
             double cv = value(p, "count", vars);
             if (cv < 2 || cv > 500) bad("The count must be from 2 to 500");
             int n = (int)std::lround(cv);
+            if (f.type == "path_pattern") {
+                TopoDS_Compound from; BRep_Builder k; k.MakeCompound(from); for (auto& q : tool.shapes) k.Add(from, q);
+                double step = p.contains("step") ? value(p, "step", vars) : 0; if (p.contains("step") && !(step > 1e-6)) bad("The step must be more than zero");
+                gp_Ax3 a = plane("path"); ts = alongPath(sketchWire(sk("path"), a), a.Direction(), from, n, step, !flag(p, "keep_direction"), flag(p, "reversed"));
+            }
             double total = f.type == "polar" ? value(p, "angle", vars, "360") : 0, step = f.type == "linear" ? value(p, "step", vars) : 0;
             double da = total / (std::fabs(std::fabs(total) - 360) < 1e-9 ? n : n - 1) * kPi / 180;
-            for (int i = 1; i < n; ++i) { gp_Trsf t; if (f.type == "polar") t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), dir), da * i); else t.SetTranslation(gp_Vec(dir) * (step * i)); ts.push_back(t); }
+            if (f.type != "path_pattern") for (int i = 1; i < n; ++i) { gp_Trsf t; if (f.type == "polar") t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), dir), da * i); else t.SetTranslation(gp_Vec(dir) * (step * i)); ts.push_back(t); }
         }
-        int src = num(p, "source"); Tool tool;
-        if (src) { auto it = s.tools.find(src); if (it == s.tools.end()) bad("Select a feature that adds or cuts material"); tool = it->second; }
-        else { int b = bodyOf("body"); tool = {{s.bodies.at(b)}, '+', b}; }
-        if (!s.bodies.count(tool.body)) bad("The body does not exist");
         TopoDS_Compound c; BRep_Builder bb; bb.MakeCompound(c); Tool out{{}, tool.op, tool.body};
         for (auto& t : ts) for (auto& q : tool.shapes) { TopoDS_Shape m = BRepBuilderAPI_Transform(q, t, true).Shape(); bb.Add(c, m); out.shapes.push_back(m); }
         combine(c, tool.op, tool.body);
@@ -761,11 +766,13 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "loft") want({"sketch", "sketch2"});
     if (f.type == "polar") want({"count"});
     if (f.type == "linear") want({"count", "step"});
+    if (f.type == "path_pattern") want({"path", "count"});
     if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole") for (auto* k : it->second) want({k});
 }
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
         for (auto& [k, x] : c.items()) if (k != "cmd" && k != "type" && k != "feature" && k != "live" && k != "name" && k != "edges" && k != "edge_sigs" && k != "frame" && k != "cap" && k != "cap_end" && k != "to_sig" && k != "to_face" && k != "to_body" && k != "faces" && k != "face_sigs" && k != "face_sig" && k != "face_body" && k != "now" && k != "auto_body") f.p[k] = x;
+        if (f.type == "path_pattern" && f.p.contains("step") && text(f.p, "step").empty()) f.p.erase("step");   // No step: the copies divide the full path.
         if (num(c, "body")) f.p.erase("auto_body");
         for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); }   // The user selected a different end.

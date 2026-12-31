@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <TopExp_Explorer.hxx>
 #include "spline.h"
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
@@ -356,6 +358,48 @@ static void shapes() {   // More than one closed shape in a sketch
         for (const char* t : {"20", "25", "31"}) { ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"thickness", t}}); CHECK(s.wait()->errors.count(f)); NEAR(vol(s), PI * 12000, 1); }
     }
 }
+static void along() {   // A pattern along a path
+    auto path = [](Session& s, std::vector<json> add, const char* plane = "XY") { int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", plane}})["sketch"]; for (auto& a : add) { a["cmd"] = "sketch.add"; ok(s, a); } return k; };
+    auto line = [](std::vector<std::vector<double>> p) { return json{{"kind", "line"}, {"points", p}}; };
+    auto box = [](Session& s, double x, double y, double lx = 2, double ly = 1) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", lx}, {"y", ly}, {"z", "1"}, {"at", {x + lx / 2, y + ly / 2, 0}}})["feature"]; };
+    auto inside = [](Session& s, double x, double y) { auto r = s.wait(); for (auto& [i, b] : r->bodies) { BRepClass3d_SolidClassifier c; for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) { c.Load(e.Current()); c.Perform(gp_Pnt(x, y, 0.5), 1e-6); if (c.State() == TopAbs_IN) return true; } } return false; };
+    auto add = [](Session& s, int src, int k, json more) { json c = {{"cmd", "feature.add"}, {"type", "path_pattern"}, {"source", src}, {"path", k}}; c.update(more); return (int)ok(s, c)["feature"]; };
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    {   // A line. The copies divide the full path, or they use the step.
+        Session s; int b = box(s, 0, 0), k = path(s, {line({{0, 0}, {40, 0}})}); int f = add(s, b, k, {{"count", "5"}});
+        NEAR(vol(s), 10, 1e-6); noErrors(s); for (double x : {1.0, 11.0, 21.0, 31.0, 41.0}) CHECK(inside(s, x, 0.3)); CHECK(!inside(s, 6, 0.3));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"step", "5"}}); NEAR(vol(s), 10, 1e-6); CHECK(inside(s, 6, 0.3) && inside(s, 21, 0.3) && !inside(s, 26, 0.3));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"step", "11"}}); CHECK(error(s, f) == "The path is too short for this count and step");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"step", ""}}); noErrors(s); CHECK(inside(s, 41, 0.3));
+        ok(s, {{"cmd", "save"}, {"path", "/tmp/along.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "/tmp/along.vrcad"}}); NEAR(vol(z), 10, 1e-6); noErrors(z);
+        CHECK(!s.exec({{"cmd", "feature.delete"}, {"feature", k}})["ok"].get<bool>());   // The pattern uses the path.
+    }
+    for (bool far : {false, true}) {   // A corner: the copies turn, or they keep their direction. The path can have the opposite direction.
+        Session s; int b = box(s, 0, 0, 2, 0.5), k = path(s, far ? std::vector<json>{line({{20, 20}, {20, 0}}), line({{20, 0}, {0, 0}})} : std::vector<json>{line({{0, 0}, {20, 0}}), line({{20, 0}, {20, 20}})});
+        int f = add(s, b, k, {{"count", "4"}, {"step", "12"}}); NEAR(vol(s), 4, 1e-6); noErrors(s);
+        CHECK(inside(s, 13.5, 0.2) && inside(s, 19.8, 5.5) && inside(s, 19.8, 17.5)); CHECK(!inside(s, 21.5, 4.2));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"keep_direction", true}}); NEAR(vol(s), 4, 1e-6); CHECK(inside(s, 21.5, 4.2) && !inside(s, 19.8, 5.5));
+    }
+    {   // A circle is the same as a round pattern, for a start at each angle.
+        for (double a : {0.0, 1.0, 2.5, 4.0}) {
+            Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "1"}, {"height", "1"}, {"at", {20 * std::cos(a), 20 * std::sin(a), 0}}})["feature"], k = path(s, {{{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "20"}}});
+            int f = add(s, b, k, {{"count", "7"}}); NEAR(vol(s), 7 * PI, 1e-3); noErrors(s);
+            for (int i = 0; i < 7; ++i) CHECK(inside(s, 20 * std::cos(a + i * 2 * PI / 7), 20 * std::sin(a + i * 2 * PI / 7)));
+            ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"count", "3"}, {"step", "5"}}); CHECK(inside(s, 20 * std::cos(a + 0.5), 20 * std::sin(a + 0.5))); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"reversed", true}}); CHECK(inside(s, 20 * std::cos(a - 0.5), 20 * std::sin(a - 0.5)));
+        }
+    }
+    {   // A rectangle: one copy in each corner, and holes in a plate
+        Session s; int p = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "60"}, {"z", "1"}, {"at", {20, 20, 0}}})["feature"];
+        int h = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "2"}, {"height", "1"}, {"at", {0, 0, 0}}, {"op", "cut"}, {"body", p}})["feature"], k = path(s, {{{"kind", "rect"}, {"points", {{0, 0}, {40, 40}}}}});
+        add(s, h, k, {{"count", "4"}}); NEAR(vol(s), 3600 - 16 * PI, 1e-3); noErrors(s); for (double x : {0.0, 40.0}) for (double y : {0.0, 40.0}) CHECK(!inside(s, x, y));
+    }
+    {   // A spline: all copies are on the curve, with equal distances along it.
+        Session s; int b = box(s, 0, 0, 1, 0.5), k = path(s, {{{"kind", "spline"}, {"points", {{0, 0}, {20, 15}, {40, -5}, {60, 10}}}}}); int f = add(s, b, k, {{"count", "8"}}); NEAR(vol(s), 4, 1e-4); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"reversed", true}}); NEAR(vol(s), 4, 1e-4); noErrors(s);
+        int two = path(s, {line({{0, 0}, {5, 0}}), line({{10, 0}, {20, 0}})}); ok(s, {{"cmd", "feature.move"}, {"feature", two}, {"before", f}});
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path", two}}); CHECK(error(s, f) == "The path must be one connected line");
+    }
+}
 static void handles() {   // The arrow of a feature, and the feature of a face
     Session s; int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{0, 0}, {20, 20}}}}); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "10"}})["feature"]; s.wait();
     auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", p}}); NEAR(h["origin"][0], 10, 1e-9); NEAR(h["origin"][2], 0, 1e-9); NEAR(h["direction"][2], 1, 1e-9); NEAR(h["value"], 10, 1e-9); CHECK(h["field"] == "length");
@@ -549,6 +593,7 @@ int main() {
         {"damaged", damaged},
         {"large changes", largeChanges},
         {"meshes", meshes},
+        {"along a path", along},
         {"speed", speed},
     };
     for (auto& [n, f] : t) { std::printf("%s\n", n); auto a = std::chrono::steady_clock::now(); f(); std::printf("  %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); std::fflush(stdout); }

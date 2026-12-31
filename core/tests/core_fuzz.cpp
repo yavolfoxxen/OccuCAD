@@ -35,7 +35,7 @@ int main(int n, char** a) {
             else if (k < 27) { const char* t[] = {"pad", "pad", "pocket", "revolve", "sweep", "loft"}; c = {{"cmd", "feature.add"}, {"type", t[R(6)]}, {"sketch", pick(sk)}, {"path", pick(sk)}, {"sketch2", pick(sk)}, {"length", ex()}, {"angle", R(2) ? "360" : "90"}, {"axis", -1 - R(2)}, {"reversed", !R(3)}, {"symmetric", !R(4)}}; if (!bo.empty() && !R(3)) { c.erase("length"); c["to_body"] = pick(bo); c["to_face"] = 1 + R(8); } }
             else if (k == 27) c = {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "w"}, {"z", "12"}, {"at", {X(), X(), 0}}, {"op", R(2) ? "new" : "add"}};
             else if (k == 28) c = {{"cmd", "feature.add"}, {"type", R(2) ? "fillet" : "chamfer"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}, {"radius", ex()}};
-            else if (k == 29) c = {{"cmd", "feature.add"}, {"type", R(2) ? "mirror" : "polar"}, {"source", R(2) ? pick(fe) : 0}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}};
+            else if (k == 29) { const char* t[] = {"mirror", "polar", "path_pattern"}; c = {{"cmd", "feature.add"}, {"type", t[R(3)]}, {"source", R(2) ? pick(fe) : 0}, {"path", pick(sk)}, {"reversed", !R(3)}, {"keep_direction", !R(3)}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}}; }
             else if (k == 30) c = {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", R(2) ? "cut" : "add"}, {"body", pick(bo)}, {"body2", pick(bo)}};
             else if (k == 31) c = {{"cmd", "feature.add"}, {"type", "shell"}, {"body", pick(bo)}, {"faces", {1 + R(6)}}, {"thickness", "1"}};
             else if (k == 32) c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(5 + R(30))}};

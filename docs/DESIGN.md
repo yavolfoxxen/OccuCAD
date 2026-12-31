@@ -79,6 +79,12 @@ Each snap hit gives a possible constraint. The core adds it, runs the solver, an
 
 A tangent line that ends on a curve uses the angle at the common point. The usual tangent constraint is not stable there, because its derivative is zero. FreeCAD uses the same method.
 
+## Pattern along a path
+
+A path is flat, because it is one sketch. Thus the direction of the path and the normal of the sketch give a full position for each copy, and the copies do not twist. Each copy keeps its position relative to the path, so the source does not have to be on the path. At a corner, the copy uses the direction after the corner.
+
+The start is the end that is nearest to the source, not the first point that the user drew. The user does not have to know the direction of the path.
+
 ## Closed shapes of a sketch
 
 `sketchFace` in `kernel.cpp` makes the flat faces for a solid.
