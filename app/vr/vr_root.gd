@@ -59,6 +59,7 @@ var _table_kind := ""
 var _file := ""
 var _listening := false
 var _placed := false
+var _depth := 0            # Number of open groups.
 
 func setup(cad_node: Node, voice_node: Node = null) -> void:
 	cad = cad_node
@@ -163,11 +164,28 @@ func eye() -> Vector3:
 	return head.origin
 
 func exec(cmd: Dictionary, quiet: bool = false) -> Dictionary:
+	var c: String = cmd["cmd"]
+	# A group can contain a group. The core must see only the outer group.
+	if c == "group.begin":
+		_depth += 1
+		if _depth > 1:
+			return {"ok": true}
+	elif c == "group.end":
+		_depth = maxi(0, _depth - 1)
+		if _depth > 0:
+			sync()
+			return {"ok": true}
 	var r: Dictionary = cad.exec(cmd)
+	if not cmd.has("live") and c != "eval" and c != "group.begin" and (_depth == 0 or c == "group.end"):
+		sync()
 	if not r.get("ok", false) and not quiet:
 		toast(str(r.get("error", "The command did not work.")), true)
 		tick(0.9, 0.12)
 	return r
+
+## Gets the document now. The core sends its signal later, one time for each frame.
+func sync() -> void:
+	_on_state(cad.get_state())
 
 func toast(t: String, bad: bool = false) -> void:
 	_toast = t
@@ -252,6 +270,8 @@ func _toggle_lock() -> void:
 # --- Core signals ---
 
 func _on_state(st: Dictionary) -> void:
+	if st == state:
+		return
 	state = st
 	var was := active
 	active = int(st.get("active_sketch", 0))
@@ -286,7 +306,7 @@ func _on_state(st: Dictionary) -> void:
 			voice.set_commands(Actions.phrases(active != 0))
 
 func _on_model(r: Dictionary) -> void:
-	part.load_bodies(r.get("bodies", []))
+	part.load_bodies(r.get("bodies", []), r.get("changed"))
 	var e: Dictionary = r.get("errors", {})
 	for k: Variant in e:
 		toast(str(e[k]), true)

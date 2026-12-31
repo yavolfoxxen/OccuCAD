@@ -19,6 +19,10 @@ var cam: Camera3D
 
 func _initialize() -> void:
 	run.call_deferred()
+	if get_script().resource_path.ends_with("run_tests.gd"):
+		create_timer(150.0).timeout.connect(func() -> void:
+			print("FAIL: the test did not complete in 150 seconds")
+			quit(1))
 
 func check(ok: bool, what: String) -> void:
 	count += 1

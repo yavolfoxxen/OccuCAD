@@ -31,6 +31,7 @@ const ASK := {
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 }
 const SIDES := ["One side", "Two sides", "Through all"]
+const MAX_OUTER := 1600      # Do not examine more line points than this in one frame.
 const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
 const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
 const AXIS_COL := {"X": Color("f25a5a"), "Y": Color("66d966"), "Z": Color("5a8cff")}
@@ -73,7 +74,8 @@ func setup() -> void:
 
 # --- Model display ---
 
-func load_bodies(ids: Array) -> void:
+## changed: the solids that are different, or null if this is not known.
+func load_bodies(ids: Array, changed: Variant = null) -> void:
 	var keep := {}
 	for b: Variant in ids:
 		var id := int(b)
@@ -86,6 +88,8 @@ func load_bodies(ids: Array) -> void:
 			n.add_child(e)
 			ui.model.add_child(n)
 			bodies[id] = {"node": n, "edges": e}
+		elif changed is Array and not changed.has(id):
+			continue
 		var d: Dictionary = bodies[id]
 		var m: ArrayMesh = ui.cad.body_mesh(id)
 		d["mesh"] = m
@@ -93,6 +97,7 @@ func load_bodies(ids: Array) -> void:
 		d["edges"].mesh = ui.cad.body_edges(id)
 		d["tri"] = m.generate_triangle_mesh() if m != null and m.get_surface_count() > 0 else null
 		d.erase("faces")
+		d.erase("lines")
 	for id: int in bodies.keys():
 		if not keep.has(id):
 			bodies[id]["node"].queue_free()
@@ -482,6 +487,10 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], r))
 		if e > 0:
 			return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
+	if hit.is_empty() and w != "face?":
+		var e: Variant = _find_outer_edge(o, d)
+		if e != null:
+			return e
 	if w == "edge?":
 		return null
 	if w == "":
@@ -489,6 +498,33 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		if s != null:
 			return s
 	return null if hit.is_empty() else _face_of(hit)
+
+## Finds an edge at the outer line of a solid, where the ray goes immediately past the solid.
+func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
+	var best := 0.018
+	var out: Variant = null
+	for id: int in bodies:
+		var b: Dictionary = bodies[id]
+		if b["tri"] == null:
+			continue
+		var box: AABB = (b["mesh"] as ArrayMesh).get_aabb()
+		if box.grow(box.get_center().distance_to(o) * best).intersects_ray(o, d) == null:
+			continue
+		if not b.has("lines"):
+			var m: Mesh = b["edges"].mesh
+			b["lines"] = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if m != null and m.get_surface_count() > 0 else PackedVector3Array()
+		var l: PackedVector3Array = b["lines"]
+		if l.size() > MAX_OUTER:
+			continue
+		for i in range(0, l.size() - 1, 2):
+			var c := Geometry3D.get_closest_points_between_segments(o, o + d * 1.0e4, l[i], l[i + 1])
+			var k := c[0].distance_to(c[1]) / maxf(c[1].distance_to(o), 1.0)
+			if k < best:
+				var e := int(ui.cad.pick_edge(id, c[1], 0.05 + c[1].distance_to(o) * 0.002))
+				if e > 0:
+					best = k
+					out = {"kind": "edge", "body": id, "n": e, "p": c[1]}
+	return out
 
 func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 	var best := {}
