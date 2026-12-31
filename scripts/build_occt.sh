@@ -3,11 +3,14 @@
 # Builds the static OpenCASCADE libraries.
 # Usage: scripts/build_occt.sh host|arm64
 # With EXTRA_TK=";TKDESTEP;TKDEIGES" the build includes STEP and IGES files. This adds about 3000 files.
-set -e
+set -eo pipefail
 T=$1; R=$(cd "$(dirname "$0")/../.." && pwd)
 # Our corrections of OpenCASCADE. Each one is in the source only one time.
 for p in "$(cd "$(dirname "$0")" && pwd)"/patches/occt-*.patch; do
-  git -C "$R/src/occt" apply --reverse --check "$p" 2>/dev/null || git -C "$R/src/occt" apply "$p"
+  git -C "$R/src/occt" apply --reverse --check "$p" 2>/dev/null && continue
+  # The source can contain an older version of this patch. Thus get the initial files first.
+  sed -n 's#^+++ b/##p' "$p" | xargs git -C "$R/src/occt" checkout --
+  git -C "$R/src/occt" apply "$p"
 done
 X=()
 [ $T = arm64 ] && X=(-DCMAKE_TOOLCHAIN_FILE=$R/tools/sdk/ndk/29.0.14206865/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static)

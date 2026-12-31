@@ -421,7 +421,10 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             const double pitch = value(p, "pitch", vars), turns = p.contains("turns") ? value(p, "turns", vars) : value(p, "height", vars) / (pitch > 1e-3 ? pitch : 1);
             t = helixSweep(sketchFace(k, a), axis, pitch, turns, flag(p, "left"));
         } else t = revolve(sketchFace(k, a), axis, value(p, "angle", vars, "360") * (flag(p, "reversed") ? -1 : 1));
-    } else if (f.type == "sweep") t = sweep(sketchFace(sk("sketch"), plane("sketch")), sketchWire(sk("path"), plane("path")));
+    } else if (f.type == "sweep") {
+        if (num(f.p, "sketch") == num(f.p, "path")) bad("The shape and the path must be two different sketches");   // If not, the calculation can need a very long time.
+        t = sweep(sketchFace(sk("sketch"), plane("sketch")), sketchWire(sk("path"), plane("path")));
+    }
     else if (f.type == "loft") t = loft(sketchFace(sk("sketch"), plane("sketch")), sketchFace(sk("sketch2"), plane("sketch2")));
     else {
         gp_Ax3 a = basePlane(text(p, "plane", "XY"));

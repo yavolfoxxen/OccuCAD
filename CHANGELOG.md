@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: a sweep with one sketch as the shape and the path shows an error immediately.
 - Correction: more types of damaged part files give an error and do not stop the app. The largest size is 1,000,000 mm.
 - Correction: a quick pull in a sketch could move curves many kilometres away. Now the sketch stays near the hand.
 - A solid that is larger than 5 m needs fewer triangles, so the app shows it much sooner.
