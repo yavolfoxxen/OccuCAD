@@ -161,9 +161,9 @@ Dictionary VrCloud::exec(const Dictionary& c) {
                 return d;
             });
         }
-        if (cmd == "level") return start(cmd, [](Cloud& a, Task& t) { return fitted(a.level(t)); });
-        if (cmd == "front") return start(cmd, [](Cloud& a, Task& t) { return fitted(a.front(t)); });
-        if (cmd == "fit") { const std::string s = String(c.get("shape", "plane")).utf8().get_data(); const double q = num("tolerance", 0); return start(cmd, [=](Cloud& a, Task& t) { return fitted(a.fit(s, q, t)); }); }
+        if (cmd == "level") { const bool at = c.has("point"); const D3 p = d3(c.get("point", Vector3())); return start(cmd, [=](Cloud& a, Task& t) { return fitted(a.level(t, at ? &p : nullptr)); }); }
+        if (cmd == "front") { const bool at = c.has("point"); const D3 p = d3(c.get("point", Vector3())); return start(cmd, [=](Cloud& a, Task& t) { return fitted(a.front(t, at ? &p : nullptr)); }); }
+        if (cmd == "fit") { const std::string s = String(c.get("shape", "plane")).utf8().get_data(); const double q = num("tolerance", 0); const bool at = c.has("point"); const D3 p = d3(c.get("point", Vector3())); return start(cmd, [=](Cloud& a, Task& t) { return fitted(at ? a.fitAt(s, p, q, t) : a.fit(s, q, t)); }); }
 
         // Fast commands
         if (cmd == "fit.flat") {
@@ -263,7 +263,7 @@ Dictionary VrCloud::get_state() const {
     d["path"] = path_;
     d["points"] = int64_t(cloud_.size()); d["alive"] = int64_t(cloud_.alive()); d["selected"] = int64_t(cloud_.selected());
     d["can_undo"] = cloud_.canUndo(); d["can_redo"] = cloud_.canRedo();
-    d["spacing"] = cloud_.spacing(); d["color"] = cloud_.has_color; d["has_classes"] = !cloud_.cls.empty(); d["clip"] = cloud_.clipped();
+    d["spacing"] = cloud_.spacing(); d["color"] = cloud_.has_color; d["has_classes"] = !cloud_.cls.empty(); d["clip"] = cloud_.clipped(); d["clip_point"] = v3(cloud_.clipPoint()); d["clip_normal"] = v3(cloud_.clipNormal());
     d["format"] = text(cloud_.info.format); d["unit"] = text(cloud_.info.unit); d["unit_known"] = cloud_.info.unit_known;
     d["in_file"] = int64_t(cloud_.info.in_file); d["step"] = int64_t(cloud_.info.step); d["note"] = text(cloud_.info.note);
     d["compared"] = cloud_.compared(); d["range"] = cloud_.compareRange();

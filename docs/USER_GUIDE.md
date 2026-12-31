@@ -367,7 +367,7 @@ A scan is a point cloud from a 3D scanner, from photographs or from an aerial su
 3. Push "Clean" on the hand panel. The app selects bad points and shows them in red. Examine them. In an aerial survey, these points can be trees.
 4. Push "Delete points". X brings them back.
 5. To select points with your hand, hold the trigger and move the sphere. Move the thumbstick up or down to change its size. Push A to remove points from the selection.
-6. To measure, select the points of a hole or a pin, and push "Fit cylinder". "Make variable" gives the diameter to your part.
+6. To measure a hole or a pin, start "Fit cylinder", point to its surface, and pull the trigger. You can point to a different place immediately. If you select points first, the app uses only these points. "Make variable" gives the diameter to your part.
 7. Push "Save scan". The app makes a new file and does not change the original.
 8. Push "Close scan". The part comes back.
 
@@ -375,13 +375,15 @@ To align the scan with the main planes, do this before you draw:
 
 1. Select points on the bottom surface, and select "Set as bottom" on the wheel in "Scan".
 2. Select points on a vertical surface. Select "Set as front". The scan turns, and this surface points to the front.
-3. Select the points of a hole or a pin, and push "Fit cylinder". Then push "Set as zero". The axis is now at X = 0 and Y = 0. You can also use the center of a selection.
+3. Start "Fit cylinder" and point to a hole or a pin. Pull the trigger. Then push "Set as zero". The axis is now at X = 0 and Y = 0. You can also use the center of a selection.
 4. Save the scan. Then the part file keeps the new position.
 
 To draw on a scan:
 
-1. Select points on a flat area of the scan, and push "Fit plane".
+1. Start "Fit plane", point to a flat area of the scan, and pull the trigger. As an alternative, set the cut plane. If it is almost parallel to a main plane, it becomes parallel.
 2. Push "Sketch on plane". The app opens a sketch and shows only the points of the scan near the sketch.
+
+   After "Fit cylinder", "Sketch on plane" makes a sketch at a right angle to the axis, with a circle. After "Fit sphere", it makes a horizontal sketch with a point at the center. "Make solid" makes a solid cylinder or a solid sphere. The app proposes the nearest usual size. You can type a different value or a variable.
 3. Draw the lines. The pointer goes to the points of the scan. To snap only to them, hold A and move the thumbstick up or down until you see "Scan point".
 4. To use many points together, push "Fit to scan" on the hand panel, and point to a side or a hole. The app shows the line that agrees best with the points. Move the thumbstick left or right for a circle or an arc. Pull the trigger to add the shape. The number pad proposes a round size. You can ignore it.
 5. Complete the sketch. The full scan is visible together with the part.
