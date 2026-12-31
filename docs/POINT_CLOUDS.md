@@ -27,7 +27,8 @@ The module does not change the CAD core. If the library is not in the app, `scan
 
 The module writes `.ply`, `.xyz` and `.pcd`. It does not change the original file. The scan mode writes a new file with `_clean` in its name.
 
-- **Units.** The positions are in millimetres. LAS files contain the unit of the map. For other files, the module uses metres if the scan is smaller than 20 units, and millimetres if not. The user can change the unit.
+- **Units.** The positions are in millimetres. LAS files contain the unit of the map. PLY files can give a unit in a comment. The module ignores unknown units in comments. If the file has no known unit, the module uses metres if the scan is smaller than 20 units, and millimetres if not. The user can change the unit.
+- **Colors in text files.** A header line, for example `//X Y Z R G B Intensity`, gives the columns. Without a header, the module estimates them. A line with 7 numbers has the intensity before the color in a `.pts` file, and after the color in other files.
 - **COLMAP and Meshroom** do not know the true size of an object. Use "Set true size": select two points and type their distance.
 - **Map coordinates.** The module keeps large coordinates as a 64-bit origin. The saved file has them again. A turn or a change to the true size removes them.
 - **Large files.** The module keeps a maximum of 5 million points. From a larger file, it uses one point of 2, 3 or more. It tells the user.
@@ -69,10 +70,10 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `select.class` | `classes`, `mode` | Selects classes of a lidar file. 2 is the ground. |
 | `select.invert`, `select.clear` | | Changes the selection |
 | `compare.range`, `compare.off` | `range` | Changes the distance with the full color, or shows the normal colors |
-| `delete`, `keep` | | Deletes the selection, or all other points |
+| `delete`, `keep` | | Deletes the selected visible points, or all other visible points. Hidden points do not change. |
 | `transform` | `transform` | Moves, turns or scales the scan |
 | `unit` | `unit` | Changes the unit of the file, and thus the size |
-| `clip` | `on`, `point`, `normal` | Hides one side of a plane. The tools do not change hidden points. |
+| `clip` | `on`, `point`, `normal` | Hides one side of a plane. The tools do not change hidden points. The plane moves, turns and changes its size with the scan, also with Undo and Redo. |
 | `slice` | `point`, `normal`, `thickness`, `max_points` | Gives the points near a plane |
 | `pick` | `from`, `direction`, `angle` | Gives the first point along a ray |
 | `bounds`, `classes` | | Gives the box of the scan, or the number of points in each class |

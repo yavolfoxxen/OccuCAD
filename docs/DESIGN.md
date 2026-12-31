@@ -35,7 +35,7 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 1. A command changes the document on the main thread.
 2. `Session::submit` gives a copy to the worker thread.
 3. `Evaluator::run` goes through the features in order. It keeps the result of each feature.
-4. Each feature has a key: its data with all values calculated. If the key is the same as before, the evaluator uses the old result. It starts again at the first different key.
+4. Each feature has a key: its data with all values calculated. If the key is the same as before, the evaluator uses the old result. After a different key, it can also reuse a solid, boolean or body operation when its inputs are the same. It calculates features with automatic body selection and patterns again.
 5. If a newer document arrives, the evaluator stops and starts with that one.
 6. If a feature has an error, the evaluator keeps the bodies from before it and continues.
 

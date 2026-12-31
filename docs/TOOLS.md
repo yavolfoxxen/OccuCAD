@@ -214,7 +214,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Sphere tool | Selects the points in a sphere. Push A to change between add and remove. The thumbstick changes the size and the distance. | Sphere tool | "sphere tool", "sphere" |
 | Box select | Selects the points in a box. Hold the trigger at one corner, and release it at the opposite corner. | Select > Box select | "box select", "box" |
 | Touching points | Selects all points that touch the point below the pointer. | Select > Touching points | "touching points" |
-| Cut plane | Hides the points on one side of a plane. The other tools do not change hidden points. Select it again to show all points. | Cut plane | "cut plane", "cut", "section" |
+| Cut plane | Hides the points on one side of a plane. The other tools do not change hidden points. The plane moves with the scan. Select it again to show all points. | Cut plane | "cut plane", "cut", "section" |
 | Clean | Selects bad points: small groups and single points. | Clean > Clean | "clean", "clean scan" |
 | Small groups | Selects small groups that do not touch the part. | Clean > Small groups | "small groups" |
 | Single points | Selects points that are far from the other points. | Clean > Single points | "single points" |
@@ -222,7 +222,7 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Fewer points | Keeps one point in each small cube, so that the scan has fewer points. | Clean > Fewer points | "fewer points" |
 | Smooth | Moves the points to a smooth surface. | Clean > Smooth | "smooth" |
 | Delete points | Deletes the selected points. | Delete points | "delete points", "delete" |
-| Keep only these | Deletes all points that are not selected. | Keep only these | "keep only these", "keep", "keep selection" |
+| Keep only these | Deletes all visible points that are not selected. Hidden points do not change. | Keep only these | "keep only these", "keep", "keep selection" |
 | Invert selection | Selects the points that are not selected. | Select > Invert selection | "invert selection", "invert" |
 | Clear selection | Removes the selection. | Select > Clear selection | "clear selection", "select nothing" |
 | Fit plane | Finds a plane in the selection. It shows the angle. | Measure > Fit plane | "fit plane" |

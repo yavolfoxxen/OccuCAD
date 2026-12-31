@@ -164,6 +164,77 @@ static void test_select() {
     CHECK(back > 1 && back < 50);
 }
 
+static void test_clip_movement() {
+    Task t;
+    std::vector<V3> p;
+    std::vector<Color> colors;
+    for (int x = 0; x < 12; ++x) for (int y = 0; y < 12; ++y) {
+        p.push_back({float(x), float(y), 10.f});
+        colors.push_back({uint8_t(x <= 5 ? 1 : 2), 0, 0});
+    }
+    const auto selected_visible = [](const Cloud& c) {
+        size_t expected = 0;
+        for (size_t i = 0; i < c.size(); ++i) {
+            if (c.state[i] & kDeleted) continue;
+            const bool visible = c.rgb[i].r == 1;
+            if (visible) ++expected;
+            if (((c.state[i] & kSelected) != 0) != visible) return false;
+        }
+        return c.selected() == expected;
+    };
+    const auto select_all = [](Cloud& c) {
+        c.box(Affine(), {100000, 100000, 100000}, Mode::Replace);
+    };
+    for (int kind = 0; kind < 4; ++kind) {
+        Cloud c;
+        c.set(p, colors, t);
+        c.info.unit = "mm";
+        c.clip(true, {5.5, 0, 0}, {1, 0, 0});
+        if (kind == 0) {
+            Affine a;
+            a.m[0] = {0, -2, 0}; a.m[1] = {2, 0, 0}; a.m[2] = {0, 0, 2};
+            a.t = {100, -50, 20};
+            c.transform(a);
+        } else if (kind == 1) c.setUnit("cm");
+        else if (kind == 2) c.level(t);
+        else {
+            // Reflection with a change of size.
+            Affine a;
+            a.m[0] = {-0.5, 0, 0}; a.m[1] = {0, 0.5, 0}; a.m[2] = {0, 0, 0.5};
+            c.transform(a);
+        }
+        select_all(c);
+        CHECK(selected_visible(c));
+        CHECK(c.undo());                                      // Undo the selection.
+        CHECK(c.undo());                                      // Undo the movement.
+        D3 hit;
+        CHECK(c.pick({2, 2, 110}, {0, 0, -1}, 0.001, hit));
+        CHECK(!c.pick({8, 2, 110}, {0, 0, -1}, 0.001, hit));
+        CHECK(c.redo());                                      // Redo the movement.
+        select_all(c);
+        CHECK(selected_visible(c));
+        CHECK(c.erase() == 72);
+        CHECK(c.alive() == 72);
+        for (size_t i = 0; i < c.size(); ++i)
+            if (c.rgb[i].r == 2) CHECK(!(c.state[i] & kDeleted));
+    }
+    // Set a new cut plane after the movement. Undo moves this plane back with the scan.
+    Cloud c;
+    c.set(p, colors, t);
+    Affine a;
+    a.t = {100, 0, 0};
+    c.transform(a);
+    c.clip(true, {105.5, 0, 0}, {1, 0, 0});
+    CHECK(c.undo());
+    select_all(c);
+    CHECK(selected_visible(c));
+    c.clip(false);
+    c.transform(a);
+    CHECK(c.undo());
+    c.box(Affine(), {100000, 100000, 100000}, Mode::Replace);
+    CHECK(c.selected() == c.alive());
+}
+
 static void test_fit() {
     const Scene s = scene(200000, 0.03);
     Task t;
@@ -216,6 +287,7 @@ static void test_fit() {
     const double sp = c.spacing();
     c.transform(big);
     CHECK(close(c.spacing(), sp * 10, 1e-6 * sp)); c.undo(); CHECK(close(c.spacing(), sp, 1e-6 * sp));
+    test_clip_movement();
 }
 
 static void test_change() {
@@ -244,6 +316,101 @@ static void test_change() {
     c.undo(); CHECK(c.alive() == s.p.size());
     for (const Block& b : c.blocks) for (uint32_t i = b.first; i < b.first + b.count; ++i)
         if (c.pos[i].x < b.lo.x || c.pos[i].x > b.hi.x || c.pos[i].z < b.lo.z || c.pos[i].z > b.hi.z) { CHECK(false); return; }
+}
+
+static void test_hidden() {
+    Task t;
+    t.threads = 2;
+    std::vector<V3> points;
+    for (int x = 0; x <= 20; ++x)
+        for (int y = 0; y <= 10; ++y)
+            points.push_back({float(x), float(y), float(((x + y) % 2) ? 0.2 : -0.2)});
+    auto same = [](const V3& a, const V3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+    auto hid = [](const V3& p) { return p.x > 10; };       // Points on the cut plane stay visible.
+    // 0: delete, 1: keep, 2: downsample, 3: smooth.
+    // Selections: 0 all points, 1 only hidden points, 2 no points, 3 visible points and hidden points.
+    for (int op = 0; op < 4; ++op) for (int selection = 0; selection < 4; ++selection) {
+        Cloud c;
+        c.set(points, std::vector<Color>(points.size()), t);
+        c.half({18.5, 0, 0}, {1, 0, 0}, Mode::Replace);
+        c.erase();
+        c.clearSelection();
+        if (selection == 0) c.half({-1, 0, 0}, {1, 0, 0}, Mode::Add);
+        if (selection == 1) c.half({12.5, 0, 0}, {1, 0, 0}, Mode::Add);
+        if (selection == 3) {
+            c.half({4.5, 0, 0}, {-1, 0, 0}, Mode::Add);
+            c.half({12.5, 0, 0}, {1, 0, 0}, Mode::Add);
+        }
+        c.clip(true, {10, 0, 0}, {1, 0, 0});
+        const std::vector<uint8_t> before = c.state;
+        const std::vector<V3> old = c.pos;
+        const size_t alive = c.alive();
+        size_t result = 0;
+        std::string error;
+        try {
+            if (op == 0) result = c.erase();
+            if (op == 1) result = c.keep();
+            if (op == 2) result = c.downsample(5, t);
+            if (op == 3) c.smooth(3, t);
+        } catch (const Error& e) { error = e.what(); }
+        size_t hidden_changes = 0, visible_changes = 0, deleted = 0;
+        for (size_t i = 0; i < c.size(); ++i) {
+            const bool changed = c.state[i] != before[i] || !same(c.pos[i], old[i]);
+            if (hid(old[i])) hidden_changes += changed;
+            else visible_changes += changed;
+            deleted += !(before[i] & kDeleted) && (c.state[i] & kDeleted);
+        }
+        CHECK(hidden_changes == 0);
+        CHECK(c.alive() == alive - deleted);
+        if (op < 3) CHECK(result == deleted);
+        if (op == 1 && (selection == 1 || selection == 2)) {
+            CHECK(!error.empty());
+            CHECK(c.state == before);
+        } else CHECK(error.empty());
+        bool expected = true;
+        if (op == 0) expected = selection == 0 || selection == 3;
+        if (op == 1) expected = selection == 0 || selection == 3;
+        if (op == 3) expected = selection != 1;
+        if (expected) CHECK(visible_changes > 0);
+        else CHECK(visible_changes == 0);
+        if (op == 0 || op == 1) for (size_t i = 0; i < c.size(); ++i) {
+            if (hid(old[i]) || (before[i] & kDeleted)) continue;
+            const bool remove = expected && (op == 0 ? before[i] == kSelected : before[i] == 0);
+            CHECK(((c.state[i] & kDeleted) != 0) == remove);
+        }
+        const std::vector<uint8_t> after = c.state;
+        const std::vector<V3> moved = c.pos;
+        if (visible_changes > 0) {
+            CHECK(c.undo());
+            CHECK(c.state == before);
+            bool restored = true;
+            for (size_t i = 0; i < c.size(); ++i) restored &= same(c.pos[i], old[i]);
+            CHECK(restored);
+            CHECK(c.redo());
+            CHECK(c.state == after);
+            bool repeated = true;
+            for (size_t i = 0; i < c.size(); ++i) repeated &= same(c.pos[i], moved[i]);
+            CHECK(repeated);
+        }
+    }
+    // All points are hidden: no command changes them.
+    {
+        Cloud c;
+        c.set(points, std::vector<Color>(points.size()), t);
+        c.half({-1, 0, 0}, {1, 0, 0}, Mode::Add);
+        c.clip(true, {-1, 0, 0}, {1, 0, 0});
+        const std::vector<uint8_t> before = c.state;
+        const double spacing = c.spacing();
+        CHECK(c.erase() == 0);
+        CHECK(!fails_with([&] { c.keep(); }).empty());
+        CHECK(c.downsample(5, t) == 0);
+        c.smooth(3, t);
+        CHECK(c.state == before);
+        CHECK(c.spacing() == spacing);
+        // Without the cut plane, the same points can change again.
+        c.clip(false);
+        CHECK(c.downsample(5, t) > 0);
+    }
 }
 
 static void write(const std::string& name, const std::string& text) { std::ofstream(dir + name, std::ios::binary) << text; }
@@ -281,8 +448,50 @@ static void test_files() {
     CHECK(close(hi.x, 25.4, 1e-4)); CHECK(c.info.unit == "in"); CHECK(c.undo()); CHECK(c.info.unit != "in"); CHECK(c.redo()); CHECK(c.info.unit == "in");
     c.save(dir + "inch.xyz", t);     // The numbers in the file do not change.
     { std::ifstream f(dir + "inch.xyz"); double x, y, z, m = 0; int r, g, b; while (f >> x >> y >> z >> r >> g >> b) m = std::max(m, x); CHECK(close(m, 1, 1e-6)); }
+    const std::string ply_header = "ply\nformat ascii 1.0\n";
+    const std::string ply_points = "element vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n1 0 0\n0 1 0\n";
+    struct UnitCase { const char* name; const char* unit; double size; };
+    for (const UnitCase& u : {UnitCase{"mm", "mm", 1}, {"millimeter", "mm", 1}, {"millimetres", "mm", 1},
+                              {"cm", "cm", 10}, {"centimeter", "cm", 10}, {"centimetres", "cm", 10},
+                              {"m", "m", 1000}, {"meter", "m", 1000}, {"metres", "m", 1000},
+                              {"in", "in", 25.4}, {"inch", "in", 25.4}, {"inches", "in", 25.4},
+                              {"ft", "ft", 304.8}, {"foot", "ft", 304.8}, {"feet", "ft", 304.8},
+                              {"usft", "usft", 1200000.0 / 3937.0}, {"us_survey_foot", "usft", 1200000.0 / 3937.0},
+                              {"MILLIMETER", "mm", 1}}) {
+        i = load("unit.ply", ply_header + "comment unit " + u.name + "\n" + ply_points, c);
+        c.bounds(lo, hi);
+        CHECK(i.unit_known); CHECK(i.unit == u.unit); CHECK(close(hi.x - lo.x, u.size, 1e-3));
+    }
+    i = load("unit.ply", ply_header + "comment unit unknown\n" + ply_points, c);
+    c.bounds(lo, hi);
+    CHECK(!i.unit_known); CHECK(i.unit == "m"); CHECK(close(hi.x - lo.x, 1000, 1e-3));
+    i = load("unit.ply", ply_header + "comment unit mm\ncomment unit unknown\n" + ply_points, c);
+    CHECK(i.unit_known); CHECK(i.unit == "mm");
+    i = load("unit.ply", ply_header + "comment unit unknown\nobj_info unit inch\n" + ply_points, c);
+    CHECK(i.unit_known); CHECK(i.unit == "in");
+    i = load("unit.ply", ply_header + "comment unit unknown\n" + ply_points, c, mm);
+    CHECK(i.unit_known); CHECK(i.unit == "mm");
     load("n.xyz", "# header\nx,y,z\n1,2,3\n4,5,6\n7,8,9\n", c, mm);
     CHECK(c.size() == 3); CHECK(!c.has_color);
+    // The color of text files with an intensity from 0 to 255 (#151). The correct color is 250 10 20.
+    const auto color = [&](const std::string& name, const std::string& header, const std::string& after) {
+        std::string s = header;
+        for (int k = 0; k < 50; ++k) s += std::to_string(k) + " 0 0 " + after + "\n";
+        load(name, s, c, mm);
+        CHECK(c.size() == 50);
+        return c.has_color && c.rgb[0].r == 250 && c.rgb[0].g == 10 && c.rgb[0].b == 20;
+    };
+    CHECK(color("a.xyz", "", "250 10 20"));
+    CHECK(color("a.pts", "50\n", "250 10 20"));
+    CHECK(color("a.pts", "50\n", "40 250 10 20"));
+    CHECK(color("a.pts", "50\n", "-40 250 10 20"));
+    CHECK(color("a.xyz", "", "250 10 20 40"));
+    CHECK(color("a.txt", "//X Y Z R G B Intensity\n", "250 10 20 40"));
+    CHECK(color("a.txt", "//X Y Z Intensity R G B\n", "40 250 10 20"));
+    CHECK(color("a.csv", "x,y,z,scalar_intensity,red,green,blue\n", "40 250 10 20"));
+    CHECK(color("a.pts", "//X Y Z R G B Intensity\n", "250 10 20 40"));
+    CHECK(color("a.xyz", "", "0 0 1 250 10 20"));
+    CHECK(color("a.txt", "X Y Z Nx Ny Nz R G B\n", "0 0 1 250 10 20"));
     i = load("p.pts", "2\n1 2 3 -500 10 20 30\n4 5 6 -400 40 50 60\n", c, mm);
     CHECK(c.size() == 2); CHECK(c.has_color); CHECK(c.rgb[0].b + c.rgb[1].b == 90);
     load("normal.xyz", "0 0 0 0 0 1\n1 0 0 0 0 1\n0 1 0 1 0 0\n", c, mm);
@@ -524,7 +733,7 @@ int main(int n, char** a) {
     char d[] = "/tmp/cloud_testsXXXXXX";
     if (!mkdtemp(d)) return 1;
     dir = std::string(d) + "/";
-    try { test_filters(); test_select(); test_fit(); test_change(); test_files(); test_review(); test_compare(); }
+    try { test_filters(); test_select(); test_fit(); test_change(); test_hidden(); test_files(); test_review(); test_compare(); }
     catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++fails; }
     std::printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;
