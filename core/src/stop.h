@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 #pragma once
 // Stops a slow calculation. OpenCASCADE asks "UserBreak" many times during a boolean operation, a shell and a mesh.
 #include <Message_ProgressIndicator.hxx>
