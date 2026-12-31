@@ -652,6 +652,7 @@ func run() -> void:
 	await marker()
 	await draft_and_thread()
 	await typed_and_solid()
+	marks()
 	print("%d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -1115,3 +1116,24 @@ func typed_and_solid() -> void:
 	ui.part.change_elements(id, "edit_body")
 	push("high")
 	check(ui.part.tool == "select" and int(st()["show_before"]) == 0, "B stops the selection")
+
+## The view keeps the marks that did not change (issue 140).
+func marks() -> void:
+	ui.exec({"cmd": "new"})
+	open_sketch()
+	var l: int = cad.exec({"cmd": "sketch.add", "kind": "line", "points": [[0, 0], [20, 0]]})["ids"][0]
+	cad.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": l, "pos": 0}, "expr": "20"})
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[10, 30], [12, 30]]})
+	ui.sync()
+	var v: Node3D = ui.sketch.view
+	v.rebuild(0.3, [])
+	var tag: Dictionary = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0]
+	check(tag["p"].y < 0.0, "the dimension is on the outer side: %s" % tag["p"])
+	v.rebuild(0.3, [])
+	check(is_same(v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0], tag), "the view keeps the mark")
+	cad.exec({"cmd": "sketch.add", "kind": "circle", "points": [[10, -90], [12, -90]]})
+	ui.sync()
+	v = ui.sketch.view
+	v.rebuild(0.3, [])
+	tag = v.tags.filter(func(t: Dictionary) -> bool: return t["type"] == "distance")[0]
+	check(tag["p"].y > 0.0 and v._labels[0].position.y > 0.0, "the dimension goes to the other side: %s" % tag["p"])

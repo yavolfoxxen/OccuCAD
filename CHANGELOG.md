@@ -4,10 +4,10 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- A sketch with many constraints moves more smoothly: the view keeps the marks that did not change.
 - Correction: sketch lines that go to a point and back over themselves could stop the app. Now the app shows an error.
 - Point clouds: a new library reads scans and cleans them. It reads PLY, PCD, XYZ, LAS, LAZ, and the files of COLMAP, Meshroom and the USGS lidar surveys. The tools are not on the wheel yet.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
-- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
 - History: a marker shows an earlier state of the part, and new features go there. The app asks before an export if the marker hides some features.
 - Core: a corner of the solid can be a point in a sketch. The point follows the solid.
 - "Sketch at angle" and "Sketch through points" make inclined sketch planes. They are on the wheel in "Data > Planes", with "Sketch at distance".
@@ -82,7 +82,6 @@ The newest version is first. No version has had a test in a headset.
 - A shell shows an error if the wall is too thick.
 - Correction: a damaged file could stop the app. Now it shows an error, and the open part does not change.
 - Core: a finished fillet, chamfer or shell can use different edges or faces. The interface does not have it yet.
-- Core: a marker in the history shows an earlier state, and new features go there. The interface does not have it yet.
 - Core: pattern along a path. The interface does not have it yet.
 - Sketches with many lines react faster. The app solves the independent parts of a sketch separately.
 - The calculation of a sketch with many closed shapes is faster.
