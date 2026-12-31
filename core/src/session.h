@@ -26,6 +26,7 @@ struct Document {
     std::vector<Variable> vars;
     std::vector<Feature> features;
     int nextId = 1;
+    int marker = 0;                   // The history marker is before this feature. 0: at the end. Features after it are not calculated.
     Feature* find(int id);
     const Feature* find(int id) const;
 };
@@ -101,6 +102,7 @@ private:
     json featureCmd(const std::string& op, const json& c);
     void resolveSketches();
     void checkFeature(const Feature& f);
+    void insertFeature(Feature f);
     std::map<std::string, double> vars();
 };
 json documentToJson(const Document& d);
