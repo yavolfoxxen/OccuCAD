@@ -11,6 +11,10 @@ class MockCad extends Node:
 	func exec(cmd: Dictionary) -> Dictionary:
 		return {"ok": true, "value": 1.0} if cmd.cmd == "eval" else {"ok": false}
 
+class MockMain extends Node:
+	func note(text: String) -> void:
+		print("Log: ", text)
+
 var _answer: Variant = null
 var _partials := 0
 var _longest_frame := 0.0
@@ -21,7 +25,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var main := Node.new()
+	var main := MockMain.new()
 	main.name = "Main"
 	root.add_child(main)
 	var cad := MockCad.new()

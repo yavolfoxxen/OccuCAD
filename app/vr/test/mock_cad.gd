@@ -20,7 +20,16 @@ func exec(c: Dictionary) -> Dictionary:
 	if k == "sketch.guide":
 		return {"ok": true, "type": ""}
 	if k in ["edge_info", "face_info"]:
-		return {"ok": true, "length": 60.0, "area": 2400.0, "radius": 0.0}
+		var made := 0
+		for f: Dictionary in doc["features"]:
+			if f["type"] == "pad":
+				made = f["id"]
+		return {"ok": true, "length": 60.0, "area": 2400.0, "radius": 0.0, "feature": made}
+	if k == "feature.handle":
+		for f: Dictionary in doc["features"]:
+			if f["id"] == c["feature"] and f["type"] == "pad" and f.has("length"):
+				return {"ok": true, "origin": [0, 0, 0], "direction": [0, 0, 1], "value": _eval(f["length"])["value"], "field": "length"}
+		return {"ok": false, "error": "This feature has no handle"}
 	if k == "measure":
 		return {"ok": true, "volume": 48000.0}
 	if k == "measure_between":

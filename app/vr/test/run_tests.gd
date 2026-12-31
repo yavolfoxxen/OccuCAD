@@ -568,6 +568,27 @@ func t_part() -> void:
 	aim3(Vector3(0, 0, 20))
 	pull()
 	check(ui.part.facts() == "Area 2400 mm\u00b2, volume of the solid 48 cm\u00b3", "area and volume: %s" % ui.part.facts())
+	var h: RefCounted = ui.part.handle
+	check(h.valid and h.value == 20.0, "a face shows the arrow of its feature")
+	aim3(Vector3(0, 0, 20.0 + 0.7 * h.REACH * h._eye.distance_to(h._tip())))
+	check(h.hover, "the arrow is below the pointer")
+	await shot("pull_handle")
+	ui.right.trigger = 1.0
+	frames()
+	aim3(Vector3(0, 0, 35.0 + 0.7 * h.REACH * h._eye.distance_to(h._tip())))
+	OS.delay_msec(70)
+	frames()
+	check(last("feature.edit").get("live", false) and float(last("feature.edit")["length"]) > 25.0, "a pull changes the length: %s" % [last("feature.edit")])
+	h._good = 20.0
+	h.result({h.feature: "error"})
+	check(h.bad, "an error makes the arrow red")
+	ui.right.trigger = 0.0
+	frames()
+	check(not h.held and last("feature.edit")["length"] == "20", "after an error, the last correct size stays: %s" % [last("feature.edit")])
+	push("click")
+	type("20")
+	check(not last("feature.edit").has("live"), "type the size of the arrow")
+	aim3(Vector3(0, 0, 20))
 	await shot("face")
 	ui.part.back()
 	aim3(Vector3(0, -19.9, 20))

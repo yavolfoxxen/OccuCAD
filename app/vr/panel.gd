@@ -134,7 +134,7 @@ func put(c: Control, r: Rect2, text: String, fs: int, col: Color, align: int = 1
 	var room := r.size.x - (12.0 if fs > 20 else 4.0)
 	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	if w > room:
-		fs = maxi(12, int(fs * room / w))
+		fs = maxi(10, int(fs * room / w))
 		w = _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var x := r.position.x + (6.0 if align == 0 else (r.size.x - w) * 0.5)
 	var y := r.get_center().y + (_font.get_ascent(fs) - _font.get_descent(fs)) * 0.5

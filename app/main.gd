@@ -8,6 +8,8 @@ const AUTOSAVE := "user://autosave.vrcad"
 const AUTOSAVE_DELAY := 2.0
 ## This file exists while the app calculates the restored document. If it exists at the start, that document stopped the app.
 const RESTORE_MARK := "user://restore.mark"
+## Name of the part in the automatic file.
+const AUTOSAVE_NAME := "user://autosave.name"
 const LOG_TIME := 30.0
 const LOG_SIZE := 500000
 
@@ -15,6 +17,8 @@ const LOG_SIZE := 500000
 var _xr: XRInterface
 var _save_timer := 0.0
 var _changed := false
+var _vr: Node
+var _lost := []          # File and reason, if the last part did not open.
 ## The log stays on the headset. The app does not send it.
 var _log_path := "user://log.txt"
 var _frames := 0
@@ -44,6 +48,12 @@ func _ready() -> void:
 				_log_path = dir.get_base_dir() + "/log.txt"
 		add_child(vr)
 		vr.call("setup", cad, voice)
+		_vr = vr
+		vr.connect("part_saved", _save_name)
+		if not _lost.is_empty():
+			vr.call("recover", _lost[0], _lost[1])
+		elif FileAccess.file_exists(AUTOSAVE) and FileAccess.file_exists(AUTOSAVE_NAME):
+			vr.call("restored", FileAccess.get_file_as_string(AUTOSAVE_NAME))
 	else:
 		push_error("The VR interface is not in this build")
 
@@ -54,6 +64,7 @@ func _restore() -> void:
 	if FileAccess.file_exists(RESTORE_MARK):
 		DirAccess.rename_absolute(AUTOSAVE, AUTOSAVE + ".stopped")
 		DirAccess.remove_absolute(RESTORE_MARK)
+		_lost = [AUTOSAVE + ".stopped", "The last part stopped the app, so the app did not open it again."]
 		push_warning("The app did not restore the last document, because it stopped the app before.")
 		return
 	FileAccess.open(RESTORE_MARK, FileAccess.WRITE).close()
@@ -62,6 +73,7 @@ func _restore() -> void:
 		# Keep the damaged file. A person can possibly repair it.
 		DirAccess.rename_absolute(AUTOSAVE, AUTOSAVE + ".damaged")
 		DirAccess.remove_absolute(RESTORE_MARK)
+		_lost = [AUTOSAVE + ".damaged", "The app cannot read the last part."]
 		push_warning("Autosave: " + str(r.error))
 
 
@@ -134,3 +146,11 @@ func _autosave() -> void:
 	var r: Dictionary = cad.exec({"cmd": "save", "path": ProjectSettings.globalize_path(AUTOSAVE)})
 	if not r.ok:
 		push_warning("Autosave: " + str(r.error))
+	else:
+		_save_name()
+
+
+func _save_name() -> void:
+	var f := FileAccess.open(AUTOSAVE_NAME, FileAccess.WRITE)
+	if f != null and _vr != null:
+		f.store_string(_vr.call("part_name"))
