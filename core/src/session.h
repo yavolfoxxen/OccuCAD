@@ -6,6 +6,7 @@
 #include "nlohmann/json.hpp"
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -98,6 +99,8 @@ private:
     struct Solved { std::shared_ptr<const Sketch> sketch; SolveResult r; };
     struct Shown { std::shared_ptr<const Sketch> tested; bool closed = false; };   // The sketch that had the test for a closed shape, and its result.
     std::map<int, Solved> solve_;
+    std::deque<Solved> solvedBefore_;   // Results of earlier versions, for undo and redo.
+    void keep(int id, std::shared_ptr<const Sketch> s, SolveResult r, bool old = true);
     std::map<int, Shown> shown_;
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);

@@ -717,6 +717,7 @@ static void closedTest() {   // state() must give the same value of "closed" as 
         auto same = [&] {
             std::map<int, SketchShown> m; s.state(&m); bool want = true; try { sketchFace(*m[k].sketch, basePlane("XY")); } catch (const KernelError&) { want = false; }
             CHECK(m[k].closed == want); (want ? closed : open)++;
+            Sketch fresh = *m[k].sketch; const SolveResult q = fresh.solve({}); CHECK(m[k].dof == q.dof); CHECK(m[k].free == q.freeGeos);   // Also after undo and redo.
         };
         for (size_t i = 0; i + 1 < p.size(); ++i) { s.exec({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {p[i], p[i + 1]}}}); same(); }
         if (n(3)) { s.exec({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {p.back(), p[0]}}}); same(); }

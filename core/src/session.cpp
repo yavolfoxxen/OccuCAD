@@ -549,13 +549,21 @@ void Session::resolveSketches() {   // A changed variable can move the geometry 
         for (auto& c : f.sketch->cons) other |= !c.expr.empty() && (!evalExpr(c.expr, v, x, e) || x != c.value);
         if (!other) continue;
         Sketch s = *f.sketch; SolveResult r = s.solve(v); if (!r.ok) bad(f.name + ": " + r.error);
-        f.sketch = std::make_shared<Sketch>(s); solve_[f.id] = {f.sketch, r};
+        f.sketch = std::make_shared<Sketch>(s); keep(f.id, f.sketch, r);
     }
 }
 const SolveResult& Session::solved(const Feature& f, const std::map<std::string, double>& vars) {
     Solved& q = solve_[f.id];
-    if (q.sketch != f.sketch) { Sketch t = *f.sketch; q = {f.sketch, t.solve(vars)}; }
-    return q.r;
+    if (q.sketch == f.sketch) return q.r;
+    for (auto& o : solvedBefore_) if (o.sketch == f.sketch) { std::swap(q, o); if (!o.sketch) o = q; return q.r; }   // After undo or redo.
+    Sketch t = *f.sketch; keep(f.id, f.sketch, t.solve(vars));
+    return solve_[f.id].r;
+}
+void Session::keep(int id, std::shared_ptr<const Sketch> s, SolveResult r, bool old) {
+    constexpr size_t kOld = 8;
+    Solved& q = solve_[id];
+    if (old && q.sketch && q.sketch != s) { solvedBefore_.push_back(std::move(q)); if (solvedBefore_.size() > kOld) solvedBefore_.pop_front(); }
+    q = {std::move(s), std::move(r)};
 }
 json Session::exec(const json& c) {
     absorb();
@@ -711,7 +719,7 @@ json Session::dispatch(const json& c) {
         return json::object();
     }
     if (cmd.rfind("feature.", 0) == 0) return featureCmd(cmd.substr(8), c);
-    if (cmd == "new") { doc_ = Document(); active_ = 0; solve_.clear(); return json::object(); }
+    if (cmd == "new") { doc_ = Document(); active_ = 0; solve_.clear(); solvedBefore_.clear(); return json::object(); }
     if (cmd == "eval") { double v; std::string e; if (!evalExpr(text(c, "expr"), vars(), v, e)) bad(e); return {{"value", v}}; }
     if (cmd == "save") {
         std::string path = text(c, "path"), tmp = path + ".tmp";
@@ -723,7 +731,7 @@ json Session::dispatch(const json& c) {
         std::ifstream f(text(c, "path"), std::ios::binary); if (!f) bad("The app cannot read the file");
         json j = json::parse(f, nullptr, false); if (j.is_discarded()) bad("The file is damaged");
         try { doc_ = documentFromJson(j); } catch (const std::exception&) { bad("The file is damaged"); }
-        active_ = 0; solve_.clear(); return json::object();
+        active_ = 0; solve_.clear(); solvedBefore_.clear(); return json::object();
     }
     if (cmd == "export_stl" || cmd == "export_step" || cmd == "export_3mf") {
         auto r = wait(); std::vector<std::pair<std::string, TopoDS_Shape>> v; int b = num(c, "body");
@@ -966,10 +974,10 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         Ref r{num(c, "geo"), num(c, "pos")}; if (!s.geo(r.geo)) bad("Select a curve");
         const SolveResult last = flag(c, "live") ? solved(*f, v) : SolveResult{};
         SolveResult q = s.solve(v, &r, pt(c.at("to")), flag(c, "live") ? &last : nullptr); if (!q.ok) bad(q.error);
-        f->sketch = std::make_shared<Sketch>(s); solve_[f->id] = {f->sketch, q}; return out;
+        f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); return out;   // Only the version before the drag stays.
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.solve(v); if (!r.ok) bad(r.error);
-    f->sketch = std::make_shared<Sketch>(s); solve_[f->id] = {f->sketch, r};
+    f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, r);
     return out;
 }
 
