@@ -74,10 +74,12 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
-| Change | Trim, Round corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Model": Model edges, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
+| Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
 | Finish sketch | Closes the sketch |
 
 Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and back.
+
+To make one corner round, start "Round corner", and select the corner point or its two lines. To make all corners round in one step, select the lines first, for example with "Select all". One radius then sets all of them. "Cut corner" operates in the same way.
 
 To copy or turn elements, select them first. The hand panel then also shows "Copy", "Line pattern" and "Turn". The app shows the result before you pull the trigger. In a line pattern, all copies follow the first shape, and one dimension sets the distance. To make a sketch without this connection, use "Copy".
 
@@ -243,6 +245,8 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - To move many elements together, select them. Then pull one of them. The constraints stay correct, so other elements can move too.
 - To connect a point, pull it to a different point or line and release the trigger at the snap mark. The app adds the constraint. One undo removes the movement and the constraint.
 - To change a dimension, select it. Then select it again.
+- A size in parentheses, for example "(12.5)", is a reference. It shows a result and does not control the sketch. If the sketch already sets a size, the app makes a reference when you add the dimension. To change a dimension to a reference, or back, select it and push "Reference" on the hand panel.
+- A reference can also have a name. Select it and push "Make variable". Later sketches and features can then use this result, for example the length of an inclined line.
 - To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
 - To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
