@@ -155,7 +155,11 @@ private:
     json inputs(int feature);
     json faceHandle(int body, int face);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
-    std::map<std::string, double> vars();
+    std::map<std::string, double> vars(int before = 0);   // Also the named sizes of the sketches before this feature.
+    const Feature* sizeOwner(const std::string& name) const;   // The sketch that has a reference dimension with this name
+    void namedSizes(const Feature& f, const Sketch& old);
+    void renameAll(const std::string& from, const std::string& to);
+    void mustBeFree(const std::string& name) const;   // Gives an error if a variable, a sketch or a feature uses the name.
 };
 json documentToJson(const Document& d);
 Document documentFromJson(const json& j);
