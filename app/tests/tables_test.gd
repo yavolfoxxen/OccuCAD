@@ -59,6 +59,7 @@ func run() -> void:
 	await _print(v)
 	await _next_hole(v)
 	await _origin(v)
+	await _largest(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -253,3 +254,18 @@ func _origin(v: Node) -> void:
 	await _ready_(v)
 	m = v.cad.exec({"cmd": "measure", "body": id})
 	check(absf(m["max"][2] - 40.0) < 1e-3 and absf(m["min"][2]) < 1e-3, "the face is at the bottom: %s" % [m["max"]])
+
+
+## The table of a fillet that is too large has a button for the largest radius.
+func _largest(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var id := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "30", "y": "20", "z": "10"})["feature"])
+	await _ready_(v)
+	var edge := int(v.cad.exec({"cmd": "edge_group", "body": id})["edges"][0])
+	v._shown = int(v.exec({"cmd": "feature.add", "type": "fillet", "body": id, "edges": [edge], "radius": "40"})["feature"])
+	await _ready_(v)
+	check(v.feature_table.feature_rows()[1].any(func(r: Array) -> bool: return r[0].get("id", "") == "largest"), "the button: %s" % [v._feature(v._shown)])
+	v._show_table("feature")
+	v._on_table("largest")
+	await _ready_(v)
+	check(str(v._feature(v._shown).get("error", "")) == "" and float(v._feature(v._shown)["radius"]) > 5.0, "the largest radius: %s" % [v._feature(v._shown)])

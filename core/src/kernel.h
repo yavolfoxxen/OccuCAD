@@ -10,6 +10,7 @@
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax3.hxx>
 #include <set>
+#include <functional>
 #include <string>
 #include <vector>
 namespace vrcad {
@@ -94,6 +95,7 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool
 bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the two solids have a common volume.
 bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b);
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
+double largestSize(double size, double seconds, const std::function<void(double)>& make);   // The largest size that works, or 0 (largest.cpp)
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
 // A chamfer with two sizes, or with a size and an angle in degrees (angle > 0). The first size is on the face that has the normal "sides[i]" at the edge i. "flip" uses the other face.

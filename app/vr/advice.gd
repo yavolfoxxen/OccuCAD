@@ -163,6 +163,13 @@ const INSTEAD := {
 	"The command did not work": "This operation is not possible here. Use different sizes or select a different item.",
 }
 
+const LARGEST := ". The largest size that works is approximately "
+
+## The largest size in mm that the core found for a fillet or a chamfer, or 0
+static func largest(error: String) -> float:
+	var i := error.rfind(LARGEST)
+	return error.substr(i + LARGEST.length()).to_float() if i >= 0 else 0.0
+
 ## The error with the next step. Other texts do not change.
 static func of(error: String) -> String:
 	var k := error.trim_suffix(".")

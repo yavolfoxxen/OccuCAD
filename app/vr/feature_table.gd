@@ -35,7 +35,7 @@ const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", 
 const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
 	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
-const BUTTONS := ["solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
+const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "bolt_head", "bolt_start", "bolt_nut",
 	"second_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
@@ -54,6 +54,8 @@ func feature_rows() -> Array:
 	if str(f.get("error", "")) != "":
 		for l: String in ui.hand_panel._wrap(Advice.of(str(f["error"])), 730.0, 28):
 			rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
+		if Advice.largest(str(f["error"])) > 0.0:
+			rows.append([{"id": "largest", "text": "Use %s" % U.length(Advice.largest(str(f["error"]))), "w": 1.0, "align": 1, "bg": Color("20734a")}])
 	if f.get("type") == "import" and str(f.get("file", "")) != "":
 		rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
 		for v: Dictionary in f.get("part_vars", []):   # The variables of an inserted part. They are not variables of this part.
@@ -422,6 +424,10 @@ func press(k: String, a: String) -> void:
 		"keep":
 			var sides := PartEditor.KEEP.keys()
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "keep": sides[(sides.find(ui._feature(ui._shown).get("keep", "both")) + 1) % 3]})
+		"largest":
+			var most := Advice.largest(str(ui._feature(ui._shown).get("error", "")))
+			if most > 0.0:
+				ui.exec({"cmd": "feature.edit", "feature": ui._shown, "radius": U.num(most)})
 		"reload":
 			ui.exchange._read_again(ui._shown)
 		"pvar":
