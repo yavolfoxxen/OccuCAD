@@ -21,7 +21,7 @@ index d80d6bb2..36400b4f 100644
            c3dnext2->D1(nextpar2, Pfin2, Vfin2);
            gp_Pnt2d      pdeb2, pfin2;
 diff --git a/src/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ChFi3d/ChFi3d_Builder_C1.cxx
-index 90d1a1ab..df7410e2 100644
+index 90d1a1ab..38717a4a 100644
 --- a/src/ChFi3d/ChFi3d_Builder_C1.cxx
 +++ b/src/ChFi3d/ChFi3d_Builder_C1.cxx
 @@ -303,6 +303,8 @@ static Standard_Boolean IntersUpdateOnSame(Handle(GeomAdaptor_Surface)& HGs,
@@ -33,3 +33,31 @@ index 90d1a1ab..df7410e2 100644
    Handle(GeomAdaptor_Curve) Hc3df;
    if (c3dFI->IsPeriodic())
      Hc3df = new GeomAdaptor_Curve(c3dFI);
+@@ -3498,11 +3500,12 @@ void ChFi3d_Builder::PerformMoreSurfdata(const Standard_Integer Index)
+     return;
+ 
+   // determination of neighbor surface
++  // Changed by the OccuCAD contributors on 2026-12-31: this used the first stripe of the full fillet, not the stripe of this vertex. The index was not correct there, and the program stopped.
+   Standard_Integer indSurface;
+   if (is1stCP1OnArc)
+-    indSurface = myListStripe.First()->SetOfSurfData()->Value(anInd)->IndexOfS1();
++    indSurface = aStripe->SetOfSurfData()->Value(anInd)->IndexOfS1();
+   else
+-    indSurface = myListStripe.First()->SetOfSurfData()->Value(anInd)->IndexOfS2();
++    indSurface = aStripe->SetOfSurfData()->Value(anInd)->IndexOfS2();
+ 
+   aNeighborFace = TopoDS::Face(myDS->Shape(indSurface));
+ 
+diff --git a/src/TopOpeBRepBuild/TopOpeBRepBuild_GridSS.cxx b/src/TopOpeBRepBuild/TopOpeBRepBuild_GridSS.cxx
+index e8b2b718..c354e2bd 100644
+--- a/src/TopOpeBRepBuild/TopOpeBRepBuild_GridSS.cxx
++++ b/src/TopOpeBRepBuild/TopOpeBRepBuild_GridSS.cxx
+@@ -1225,6 +1225,8 @@ void TopOpeBRepBuild_Builder::SplitEvisoONperiodicF()
+   for (Standard_Integer i = 1; i <= nsha; i++)
+   {
+     const TopoDS_Shape& FOR    = myDataStructure->Shape(i);
++    if (FOR.IsNull()) // Changed by the OccuCAD contributors on 2026-12-31: a missing shape stopped the program here. Now it gives an exception.
++      throw Standard_ProgramError("_Builder::SplitONVisolineonCyl : no shape");
+     Standard_Boolean    isface = (FOR.ShapeType() == TopAbs_FACE);
+     if (!isface)
+       continue;

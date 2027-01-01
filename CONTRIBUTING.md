@@ -11,6 +11,7 @@
 | `sculpt/`, `app/sculpt/`, `docs/SCULPTING.md` | Sculptures of digital clay | `claude/project-thread-1fr3zc` |
 | `mesh/`, `app/mesh/`, `docs/MESH_EDITING.md` | Direct mesh editing | `claude/project-thread-2zl186` |
 | `.github/`, `app/tests/part_test.gd`, `app/tests/random_hand_test.gd`, `app/tests/number_pad_test.gd` | Tests | `claude/project-thread-ixrrmc` |
+| `diagnostics/` | Diagnostics app for a Linux PC | `claude/project-thread-63w27p` |
 | `docs/research/`, `app/licenses/` | Research | `research` |
 | `docs/`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CLAUDE.md`, `scripts/check_docs.py` | Documentation | `claude/project-thread-wdw31l` |
 
@@ -65,6 +66,7 @@ The documentation owner writes the user guide, compares all documents with the c
 | Saved file | `docs/FILE_FORMAT.md` |
 | Tool, button or panel | `docs/TOOLS.md`, `app/vr/README.md` and `docs/USER_GUIDE.md` |
 | Spoken words or voice functions | `docs/TOOLS.md`, `app/voice/README.md` and `docs/USER_GUIDE.md` |
+| Text of a line in `log.txt`, or data of the diagnostics app | `diagnostics/README.md`, and the patterns in `diagnostics/occucad_diagnostics/analyze.py` |
 | Build step or version of a tool | `docs/BUILD.md` |
 | Decision or known limit | `docs/DESIGN.md`. If we must correct the limit, also make an issue. |
 | Library, model, font or icon | `docs/research/SOURCE_PROJECTS.md`, and the "About" text in `docs/research/LICENSE_RULES.md` and `app/vr/help_panel.gd` |

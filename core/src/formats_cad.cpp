@@ -24,6 +24,14 @@
 #include <functional>
 #include <set>
 #include <sstream>
+#ifdef __linux__
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #ifdef VRCAD_STEP
 #include <STEPControl_Reader.hxx>
 #endif
@@ -116,7 +124,64 @@ TopoDS_Shape readSolids(const std::string& path) {
     } catch (const Standard_Failure&) { fail("The app cannot read this file"); } catch (const std::exception&) { fail("The app cannot read this file"); }
     fail("The app cannot import this type of file");
 }
-void writeSolids(const Named& v, const std::string& f, const std::string& path, const Colors& colors, const std::vector<NamedMesh>& meshes) {
+// Writes a complete export before it replaces the old file.
+#ifdef __linux__
+namespace {
+void completeExport(const std::string& path, const std::string& format, const std::function<void(const std::string&)>& write) {
+    std::string target = path;
+    struct stat old {};
+    if (::lstat(target.c_str(), &old) == 0) {
+        if (S_ISLNK(old.st_mode)) {
+            char* real = ::realpath(target.c_str(), nullptr);
+            if (!real) { write(path); return; }   // A link without a target keeps the previous behavior.
+            target = real; std::free(real);
+        }
+        if (::stat(target.c_str(), &old) != 0) fail("The app cannot write the file");
+        if (!S_ISREG(old.st_mode)) {
+            if (S_ISDIR(old.st_mode)) fail("The app cannot write the file");
+            write(path); return;   // Devices keep the previous behavior.
+        }
+        if (::access(target.c_str(), W_OK) != 0) fail("The app cannot write the file");
+    } else {
+        if (errno != ENOENT) fail("The app cannot write the file");
+        old.st_mode = 0;
+    }
+    const bool exists = S_ISREG(old.st_mode);
+    const size_t slash = target.find_last_of('/');
+    const std::string dir = slash == std::string::npos ? "" : target.substr(0, slash + 1);
+    static std::atomic<unsigned long long> count{0};
+    std::string tmp;
+    for (int i = 0; i < 100; ++i) {
+        std::string next = dir + ".occucad-export-" + std::to_string((long long)::getpid()) + "-" + std::to_string(count++) + "." + format;
+        const int fd = ::open(next.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+        if (fd >= 0) {
+            tmp = next;
+            if (::close(fd) != 0) { std::remove(tmp.c_str()); fail("The app cannot write the file"); }
+            break;
+        }
+        if (errno != EEXIST) fail("The app cannot write the file");
+    }
+    if (tmp.empty()) fail("The app cannot write the file");
+    try {
+        write(tmp);
+        if (exists) {
+            struct stat now {};
+            if (::stat(tmp.c_str(), &now) != 0) fail("The app cannot write the file");
+            if ((now.st_mode & 0777) != (old.st_mode & 0777) && ::chmod(tmp.c_str(), old.st_mode & 0777) != 0) fail("The app cannot write the file");
+        }
+        if (std::rename(tmp.c_str(), target.c_str()) != 0) fail("The app cannot write the file");
+    } catch (...) {
+        std::remove(tmp.c_str());
+        throw;
+    }
+}
+}
+#else
+namespace {
+void completeExport(const std::string& path, const std::string&, const std::function<void(const std::string&)>& write) { write(path); }
+}
+#endif
+static void writeSolidsFile(const Named& v, const std::string& f, const std::string& path, const Colors& colors, const std::vector<NamedMesh>& meshes) {
     bool ok = true;
     try {
         if (f == "stl") { std::vector<TopoDS_Shape> all; for (auto& x : v) all.push_back(x.second); ok = writeStl(compound(all), path, 0.02, meshes); }
@@ -138,6 +203,15 @@ void writeSolids(const Named& v, const std::string& f, const std::string& path, 
     if (!ok) fail("The app cannot write the file");
 }
 
+void writeSolids(const Named& v, const std::string& f, const std::string& path, const Colors& colors, const std::vector<NamedMesh>& meshes) {
+    bool known = f == "stl" || f == "step" || f == "3mf" || f == "obj" || f == "ply" || f == "glb" || f == "brep";
+#ifdef VRCAD_IGES
+    known = known || f == "iges";
+#endif
+    if (!known) fail("The app cannot make this type of file");
+    completeExport(path, f, [&](const std::string& tmp) { writeSolidsFile(v, f, tmp, colors, meshes); });
+}
+
 static std::atomic<int> importCount{0};
 Imported::Imported(std::string p, std::string b) : id(++importCount), path_(std::move(p)), text_(std::move(b)) {}
 void Imported::load() {
@@ -151,7 +225,7 @@ void Imported::load() {
 const TopoDS_Shape& Imported::shape() { load(); if (!error_.empty()) fail(error_); return shape_; }
 std::string Imported::brep() { load(); return error_.empty() ? text_ : ""; }
 
-void writeDxf(const Sketch& s, const std::string& path) {
+static void writeDxfFile(const Sketch& s, const std::string& path) {
     std::string o = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"; char b[200]; int n = 0;
     auto add = [&](const char* t, std::initializer_list<std::pair<int, double>> v) { o += std::string("0\n") + t + "\n8\n0\n"; for (auto& [c, x] : v) { std::snprintf(b, sizeof b, "%d\n%.9f\n", c, x); o += b; } ++n; };
     for (auto& g : s.geos) {
@@ -172,6 +246,9 @@ void writeDxf(const Sketch& s, const std::string& path) {
     }
     if (!n) fail("The sketch has no lines to export");
     writeFile(path, o + "0\nENDSEC\n0\nEOF\n");
+}
+void writeDxf(const Sketch& s, const std::string& path) {
+    completeExport(path, "dxf", [&](const std::string& tmp) { writeDxfFile(s, tmp); });
 }
 namespace {
 struct DxfPair { int code; std::string v; };

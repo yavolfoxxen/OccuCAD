@@ -41,12 +41,12 @@ const SIZES := {"length": "Length", "length2": "Second length", "taper": "Angle 
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
-	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z"}
+	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
 const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
 const MORE := {"taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
-	"distance": "0", "angle": "90", "x": "0", "y": "0"}
+	"distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
@@ -689,7 +689,7 @@ func action(id: String) -> void:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "areas"]:
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "areas"]:
 					_last["part"] = id
 				part.action(id)
 			else:
@@ -1314,8 +1314,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([{"text": "In percent", "w": 0.5}, {"id": "percent", "text": "%s %%" % U.num(_factor(f) * 100.0), "w": 0.5}])
 				rows.append([{"text": "Different for X, Y and Z", "w": 0.5}, {"id": "each_axis", "text": "No" if f.has("factor") else "Yes", "w": 0.5}])
 				rows.append([{"text": "Point that does not move", "w": 0.5}, {"id": "fixed", "text": FIXED[f.get("fixed", "center")], "w": 0.5}])
+			if f.get("type") == "sweep":
+				rows.append([{"text": "The shape", "w": 0.5}, {"id": "orientation", "text": PartEditor.TURNS[f.get("orientation", "path")], "w": 0.5}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
+			if f.get("type") in ["sweep", "path_pattern"]:
+				rows.append([{"text": "Path: %s" % (("%d edges" if int(f["path_count"]) > 1 else "%d edge") % int(f["path_count"]) if f.has("path_count") else _feature(int(f.get("path", 0))).get("name", "")), "w": 0.5}, {"id": "elements", "text": Actions.label("edit_path"), "w": 0.5, "align": 1, "bg": Color("20734a")}])
 			if f.get("type") == "thread":
 				rows.append([{"text": "Use the full face", "w": 0.5}, {"id": "full_face", "text": "Yes" if str(f.get("length", "")) == "" else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
@@ -1327,7 +1331,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				if int(f.get("follows", 0)) != 0:
 					rows.append([{"text": "It follows %s" % _feature(int(f["follows"])).get("name", ""), "w": 0.5}, {"id": "release", "text": "Make independent", "w": 0.5}])
 				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
-			if PartEditor.EDITS.has(f.get("type")) and parts.is_empty():
+			if PartEditor.EDITS.has(f.get("type")) and parts.is_empty() and PartEditor.EDITS[f["type"]] != "edit_path":
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
 			if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
 				foot.append({"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
@@ -2148,6 +2152,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["angle2"]
 		"place":
 			return ["distance", "angle", "x", "y"]
+		"sweep":
+			return (["twist"] if f.get("orientation", "path") == "path" else []) + ["scale_end"]
 		"gear":
 			return ["pressure", "backlash", "rim" if f.get("internal", false) else "bore", "angle"]
 		"hole":
@@ -2186,7 +2192,7 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pressure", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
@@ -2426,6 +2432,10 @@ func _on_table(id: String) -> void:
 			if k == "section_up":
 				parts.insert(int(a) - 1, part_)
 			exec({"cmd": "feature.edit", "feature": _shown, "sketches": parts})
+		"orientation":   # Only a shape that turns with the path can have a twist.
+			var turns: Array = PartEditor.TURNS.keys()
+			var next: String = turns[(turns.find(_feature(_shown).get("orientation", "path")) + 1) % turns.size()]
+			exec({"cmd": "feature.edit", "feature": _shown, "orientation": next}.merged({"twist": ""} if next != "path" and _feature(_shown).has("twist") else {}))
 		"wall_side":
 			var sides := ["both", "one", "other"]
 			exec({"cmd": "feature.edit", "feature": _shown, "thin_side": sides[(sides.find(_feature(_shown).get("thin_side", "both")) + 1) % 3]})
@@ -2759,7 +2769,7 @@ func frame(dt: float) -> void:
 	if active != 0 and sketch.tool != "select":
 		_last["sketch"] = sketch.tool   # The thumbstick can also change the tool.
 	# The user pushed a button of the panel, such as "All edges" or "Pad", and continues without a movement of the hand.
-	if over == hand_panel and active == 0 and _mode() == null and not keypad.blocks() and (main.low_down and part.want().ends_with("?") or main.click_down and part.want() == "pull"):
+	if over == hand_panel and active == 0 and _mode() == null and not keypad.blocks() and (main.low_down and part.listing() or main.click_down and part.want() == "pull"):
 		part.next()
 	if over == hand_panel and main.click_down and hand_panel.pointed() != "" and not keypad.blocks() and not (active == 0 and part.want() == "pull"):
 		_favorite(hand_panel.pointed())
@@ -2911,7 +2921,7 @@ func _show_prompt(dt: float) -> void:
 	var s: Array[String] = (mode if mode != null else editor()).suggestions()
 	if mode == null and active == 0 and scan.colored() and scan.can("scan_mark") and part.tool == "select" and part.sel.is_empty():
 		s.insert(0, "scan_mark")
-	if active == 0 and mode == null and part.want().ends_with("?"):
+	if active == 0 and mode == null and part.listing():
 		hint = "Push A to continue"
 	var fact: String = part.facts() if active == 0 and mode == null else ""
 	if weight.on and active == 0 and mode == null and part.tool == "select" and part.sel.is_empty():

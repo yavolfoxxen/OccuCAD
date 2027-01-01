@@ -69,6 +69,10 @@ The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and face
 5. If a newer document arrives, the evaluator stops and starts with that one. It also stops during a feature (`stop.h`).
 6. If a feature has an error, the evaluator keeps the bodies from before it and continues.
 
+**Sweep with a twist, and closed paths that are not flat.** OpenCASCADE can turn a shape to a second line (`SetMode` with a guide). `railOf` calculates 100 positions for each curve. The direction to the side turns only as much as the path does, and then the twist is added. `twistLine` puts the second line through these positions, near to the path. We use the mode without equal lengths (`CurvilinearEquivalence` = false), because the other mode inclines the shape, and the volume was up to 14 % too small.
+On a closed path that is not flat, the side has a different direction after one turn. OpenCASCADE then gives an error. `railOf` divides this angle along the path. `sweep` makes two halves, which start at the shape, and connects them.
+OpenCASCADE gives no error if the shape folds into itself. `foldsAlong` finds this for a flat path. `foldsOn` does it for each other movement: each point of the shape must always move to the front side.
+
 **Stop of a slow feature.** `Stop` in `stop.h` has the rules for one feature: a newer document, 120 seconds, or 1500 MB more memory than before the feature. The evaluator puts it in `stopNow()` for its thread. `Progress` gives it to OpenCASCADE, which asks `UserBreak` many times during a boolean operation, a shell, "Remove faces" and a mesh. Give `Progress::range()` to each new call of this type. After a stop, a function of OpenCASCADE can return a result that looks correct. Thus the evaluator looks at `Stop::why()` after each feature and does not use such a result. OpenCASCADE does not ask during a fillet, a sweep or `UnifySameDomain`. There, the stop comes at the start of the next operation.
 
 The worker thread and the threads of OpenCASCADE have a low priority. Thus the frame rate has priority on the headset.

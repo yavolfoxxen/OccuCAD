@@ -6,10 +6,12 @@
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <random>
+#include <thread>
 using namespace vrcad;
 int main(int n, char** a) {
-    int first = n > 1 ? atoi(a[1]) : 1, count = n > 2 ? atoi(a[2]) : 20, bad = 0; double worst = 0; long done = 0, okay = 0; std::map<std::string, int> errors;
+    int first = n > 1 ? atoi(a[1]) : 1, count = n > 2 ? atoi(a[2]) : 20, bad = 0; double worst = 0; long stops = 0, done = 0, okay = 0; std::map<std::string, int> errors;
     for (int seed = first; seed < first + count; ++seed) {
         std::mt19937 r(seed); Session s; auto R = [&](int m) { return (int)(r() % m); }; auto X = [&] { return R(81) - 40.0 + (R(3) ? 0 : R(1000) / 1000.0); };
         std::vector<json> log;
@@ -87,8 +89,18 @@ int main(int n, char** a) {
             if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});
             if (bo.size() && !R(4)) { json h = s.exec({{"cmd", "face.handle"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); if (h["ok"] == true && !R(3)) { json e = h["edit"]; e[h["field"].get<std::string>()] = std::to_string(h["value"].get<double>() + h["scale"].get<double>() * X() / 10); s.exec(e); s.wait(); } }
             if (fe.size() && !R(4)) { s.exec({{"cmd", "feature.handle"}, {"feature", pick(fe)}}); s.exec({{"cmd", R(2) ? "face_info" : "edge_info"}, {"body", pick(bo)}, {"face", 1 + R(9)}, {"edge", 1 + R(9)}}); }
+            if (const std::string t = c.value("type", ""); t == "sweep" || t == "path_pattern") {   // A path of edges, and the options of a sweep. Its own numbers keep the older seeds the same.
+                std::mt19937 z(seed * 1000 + i); auto Z = [&](int m) { return (int)(z() % m); };
+                if (!bo.empty() && Z(2)) { c.erase("path"); const int b = bo[(size_t)Z((int)bo.size())]; json e = {1 + Z(16)}; if (Z(2)) { json g = s.exec({{"cmd", "edge_group"}, {"body", b}, {"edges", e}}); if (g["ok"] == true) e = g["edges"]; } if (!Z(3)) e.push_back(1 + Z(16)); c["path_body"] = b; c["path_edges"] = e; }
+                if (t == "sweep") { const char* o[] = {"path", "fixed", "upright"}; if (!Z(3)) c["orientation"] = o[Z(3)]; if (!Z(3)) c["twist"] = std::to_string(30 * (Z(30) - 15)); if (!Z(3)) c["scale_end"] = std::to_string(0.25 * (1 + Z(12))); }
+            }
             log.push_back(c); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, i, c.dump().c_str()); std::fflush(stdout); }
             std::string before = s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump();
+            if (getenv("STOP")) {   // How long does Undo wait for a slow command?
+                const json r = s.exec(c); const auto now = [] { return std::chrono::steady_clock::now(); }; const auto t = now(); while (now() - t < std::chrono::milliseconds(300) && s.calculating() > 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                if (r["ok"] == true && s.calculating() > 0) { const auto u = now(); s.exec({{"cmd", "undo"}}); s.wait(); const double ms = std::chrono::duration<double, std::milli>(now() - u).count(); worst = std::max(worst, ms); ++stops; if (ms > 500) std::printf("stop: seed %d step %d %.0f ms %s\n", seed, i, ms, c.dump().substr(0, 300).c_str()); }
+                ++done; continue;
+            }
             auto t = std::chrono::steady_clock::now(); json q = s.exec(c); auto res = s.wait(); double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
             ++done; okay += q["ok"] == true; if (q["ok"] == false) errors[q["error"]]++; for (auto& [id, e] : res->errors) errors["F: " + e]++;
             if (k == 38) s.exec({{"cmd", "feature.show_before"}, {"feature", 0}});
@@ -129,6 +141,7 @@ int main(int n, char** a) {
         if (std::fabs(va - vb) > 1e-4 * (1 + std::fabs(va))) { ++bad; std::printf("different after load: seed %d %g %g\n", seed, va, vb); }
         while (s.exec({{"cmd", "undo"}})["ok"] == true) {} if (!s.state()["features"].empty()) { ++bad; std::printf("undo failed: seed %d\n", seed); }
     }
+    if (stops) std::printf("%ld times Undo stopped a command\n", stops);
     std::printf("%ld commands, %ld correct, %d faults, slowest %.0f ms\n", done, okay, bad, worst);
     if (getenv("ERRORS")) for (auto& [e, c] : errors) std::printf("%5d %s\n", c, e.c_str());
     return bad ? 1 : 0;

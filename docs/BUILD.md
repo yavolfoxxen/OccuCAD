@@ -33,7 +33,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 4. Run `godot --headless --path app -s tests/cad_node_test.gd`. Then run `tests/part_test.gd` in the same way. It makes complete parts and compares their volumes with calculated values.
    For a test with random hand movements, run `godot --headless --path app -s res://tests/random_hand_test.gd -- 1`. The number selects the movements. Examine the output for `SCRIPT ERROR`.
    `tests/number_pad_test.gd` changes each size with the number pad. Cancel must bring back the same part, and OK must make one undo step.
-5. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command. Set `DEEP=1` to examine each solid, and to compare it after a load and after undo and redo. It also writes each solid to each file format and reads it again. This is slower.
+5. For a random test, build the target `core_fuzz` and run `core_fuzz 1 50`. Set `TRACE=1` to see each command. Set `STOP=1` to measure how long Undo waits for a slow command. Set `DEEP=1` to examine each solid, and to compare it after a load and after undo and redo. It also writes each solid to each file format and reads it again. This is slower.
 6. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. To see the number of draw calls also, use `xvfb-run` and no `--headless`. Compare the times before and after a change on the same PC.
 7. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
 8. For the point cloud library, run `cloud/build.sh tests` and `cloud/build.sh host`. Then run `godot --headless --path app -s res://cloud/test/cloud_node_test.gd` and `res://cloud/test/scan_editor_test.gd`. To examine one file, run `../build/cloud-tests/cloud_tests <file>`.
@@ -42,11 +42,16 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 11. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.
 12. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
 
+## Diagnostics app for a Linux PC
+
+1. Run `diagnostics/build.sh`. It needs Python 3 and `dpkg-deb`. It makes one program file and one `.deb` package in `../build/diagnostics/`.
+2. Run `python3 diagnostics/test_diagnostics.py`. These tests read text only. They use no headset and do not simulate one.
+
 ## Automatic tests on GitHub
 
 GitHub does these tests for each pull request and for each push to `main`. The file is `.github/workflows/test.yml`.
 
-1. It runs `scripts/check_docs.py`.
+1. It runs `scripts/check_docs.py` and the tests of the diagnostics app.
 2. It builds OpenCASCADE, the core, the voice library, the point cloud library and the sculpt library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh` or of a file in `scripts/patches/`, is slow.
 3. It runs the core tests, 20 random tests, the text tests of the voice library, the tests of the point cloud library, the sculpt library and the mesh library, and all Godot tests.
 
@@ -78,6 +83,6 @@ If Maven Central refuses the downloads (error 429), copy `scripts/gradle/mirror.
 3. Run `adb install -r OccuCAD.apk`. You can also use SideQuest.
 4. Open the app library in the headset. Select "Unknown sources", then OccuCAD.
 
-To get the messages of the app, run `adb logcat -s godot`.
+To get the messages of the app, the frame rate and the reason of a stop, use the [diagnostics app](../diagnostics/README.md). To see only the messages, run `adb logcat -s godot`.
 
 To get the parts from the headset, run `adb pull /sdcard/Android/data/io.github.occucad/files/parts`. Do this before you remove the app, because the headset then also removes the parts.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
 #include <iterator>
+#include <gp_Vec.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <TopoDS.hxx>
@@ -10,6 +11,8 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopoDS_Compound.hxx>
@@ -29,7 +32,6 @@
 #include <random>
 #include <set>
 #include <array>
-#include <filesystem>
 #include <random>
 #include <cmath>
 #include <cstring>
@@ -37,6 +39,11 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#ifdef __linux__
+#include <csignal>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 using namespace vrcad;
 static int failed = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; std::printf("  FAIL %s:%d %s\n", __FILE__, __LINE__, #x); } } while (0)
@@ -2005,6 +2012,10 @@ static void twoSizeChamfer() {   // A chamfer with two sizes, or with a size and
     }
 }
 static void largeRadius() {   // A fillet or a chamfer that is too large gives an error, not a solid that cuts itself.
+    {   // Fillets on two parts of a solid. OpenCASCADE used the data of the incorrect one and stopped the program. See scripts/patches/occt-fillet-no-curve.patch.
+        const TopoDS_Shape q = BRepAlgoAPI_Fuse(BRepPrimAPI_MakeBox(gp_Pnt(-20, -20, -10), 40, 40, 20).Shape(), BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0.1)), 12, 5, 40).Shape()).Shape();
+        for (auto [r, i, j] : {std::array{1.0, 1.0, 19.0}, std::array{5.0, 10.0, 19.0}}) { bool valid = true; try { valid = BRepCheck_Analyzer(fillet(q, {edgeSig(q, (int)i), edgeSig(q, (int)j)}, r)).IsValid(); } catch (const KernelError&) {} CHECK(valid); }
+    }
     auto rims = [](Session& s, double r, double h, const char* type, const char* size) {
         int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", std::to_string(r)}, {"height", std::to_string(h)}})["feature"]; auto& x = s.wait()->bodies.at(b).shape; std::vector<int> e; for (int i = 1; i <= 3; ++i) if (edgeSig(x, i).length > 2 * PI * r - 1e-3) e.push_back(i);
         CHECK(e.size() == 2); ok(s, {{"cmd", "feature.add"}, {"type", type}, {"body", b}, {"edges", e}, {"radius", size}}); return s.wait()->errors.empty() ? vol(s) : -1.0;
@@ -2230,6 +2241,98 @@ static void formats() {
     NEAR(obj(cube(0, 10, false)), 1000, 1e-6); NEAR(obj(cube(0, 10, true)), 1000, 1e-6); NEAR(obj(cube(0, 10, false) + cube(2, 5, true)), 1000 - 125, 1e-6); NEAR(obj(cube(0, 10, false) + cube(20, 5, false)), 1125, 1e-6);
     { std::string o = cube(0, 10, false); CHECK(obj(o.substr(0, o.rfind("f "))) == -1); CHECK(obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n") == -1); }
     for (auto* f : {"format.glb", "cubes.3mf", "imp.vrcad", "m.obj"}) std::remove(f);
+}
+// A mirror in a 3MF file must keep the closed empty space in a solid.
+static void mirrored3mf() {
+    const char* hex =
+        "504b030414000000080000002150b845d69175010000d20600001000000033442f33646d6f64656c2e6d6f64656c8d957d6f832010c6bf0af1ff050f6b5b13f5bbf4856d2ca20bd2a6dba79f056a413c"
+        "ba345192df3df7dc1df15acbe1cc3b72e9856e3229ba4e48aeb9cada5af171b8a8131fdb7a387ef19326e2dc643011c9c7cfb6be72a585c1f713bf915b93e519f931cfdffb93fa882598452ca55b877e"
+        "4e96325cc22029a2446869606958192248308b20a55b877e4e48192e6190145106943eaf542b71e83f3aff48ae60e67665d34ca657d164c55db5c60bcb21e21bcb4bcb7718df59bec5f283e525c65dfe"
+        "4dc499e55bcc9f05fe687f9b17f5b9fc2ce210cc27f687c03fee6feffa7703801c8ba85c407c05e07a04372488bb9c435c9f8017e23aa9d00086bbe48b42e2eb9a43e065218f52e3993f2272d4a65a14"
+        "120fad0adb75df8bf79550bb14a95d95c1ca64d3ca3c0df27be879af47ef4c6c905dab44ab433fbe0f4a36d91b90dcfc166f63eaa79aeda8b7ad8f17d19ddb5a682e5187d8a0981d92c2371629816152"
+        "f6c213f6ff53aecc833d4da96b989abfb2f60f504b0102140314000000080000002150b845d69175010000d206000010000000000000000000000080010000000033442f33646d6f64656c2e6d6f6465"
+        "6c504b050600000000010001003e000000a30100000000";
+    std::string zip;
+    for (const char* q = hex; *q; q += 2) zip += (char)std::stoi(std::string(q, 2), nullptr, 16);
+    auto meshes = readMesh(zip, "3mf");
+    CHECK(meshes.size() == 4);
+    const double volumes[] = {7000, 14000, 7000, 7000};
+    const double positions[] = {30, 80, 160, 220};
+    for (size_t i = 0; i < meshes.size() && i < 4; ++i) {
+        auto& m = meshes[i];
+        // The first shell has an outside surface, and the second shell is the wall of the empty space.
+        double signedVolume[2] = {};
+        for (size_t k = 0; k + 2 < m.tri.size(); k += 3) {
+            auto a = m.pos[m.tri[k]], b = m.pos[m.tri[k + 1]], c = m.pos[m.tri[k + 2]];
+            signedVolume[m.tri[k] < 8 ? 0 : 1] += gp_Vec(a.x, a.y, a.z).Dot(gp_Vec(b.x, b.y, b.z).Crossed(gp_Vec(c.x, c.y, c.z))) / 6;
+        }
+        const double scale = i == 1 ? 2 : 1;
+        NEAR(signedVolume[0], 8000 * scale, 1e-6);
+        NEAR(signedVolume[1], -1000 * scale, 1e-6);
+        TopoDS_Shape s = meshSolid(m);
+        int solids = 0; for (TopExp_Explorer e(s, TopAbs_SOLID); e.More(); e.Next()) ++solids;
+        CHECK(solids == 1);
+        CHECK(BRepCheck_Analyzer(s).IsValid());
+        NEAR(volume(s), volumes[i], 1e-6);
+        Vec3 lo, hi; bounds(s, lo, hi); NEAR(lo.x, positions[i], 1e-6);
+    }
+    writeFile("mirrored.3mf", zip);
+    Session s; ok(s, {{"cmd", "import"}, {"path", "mirrored.3mf"}}); noErrors(s);
+    NEAR(vol(s), 35000, 1e-6);
+    ok(s, {{"cmd", "save"}, {"path", "mirrored.vrcad"}});
+    { Session z; ok(z, {{"cmd", "load"}, {"path", "mirrored.vrcad"}}); noErrors(z); NEAR(vol(z), 35000, 1e-6); }
+    std::remove("mirrored.3mf"); std::remove("mirrored.vrcad");
+}
+static void exportFailure() {
+#ifdef __linux__
+    namespace fs = std::filesystem;
+    const fs::path dir = "failed-export-test";
+    fs::remove_all(dir); fs::create_directory(dir);
+    auto put = [](const std::string& p, const std::string& d) { std::ofstream f(p, std::ios::binary); f << d; };
+    auto get = [](const std::string& p) { std::ifstream f(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), {}); };
+    Session s;
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}});
+    int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 10}}}});
+    s.wait();
+    std::vector<std::string> types = {"stl", "3mf", "obj", "ply", "glb", "brep", "dxf"};
+#ifdef VRCAD_STEP
+    types.push_back("step");
+#endif
+#ifdef VRCAD_IGES
+    types.push_back("iges");
+#endif
+    for (const auto& e : types) {
+        const std::string p = (dir / ("old." + e)).string(), fresh = (dir / ("new." + e)).string();
+        fs::remove(p); put(p, "previous export");
+        struct rlimit old {}; CHECK(getrlimit(RLIMIT_FSIZE, &old) == 0);
+        auto previous = std::signal(SIGXFSZ, SIG_IGN);
+        struct rlimit small = old; small.rlim_cur = 32;
+        const int set = setrlimit(RLIMIT_FSIZE, &small);
+        json a = s.exec({{"cmd", "export"}, {"path", p}, {"sketch", k}});
+        json b = s.exec({{"cmd", "export"}, {"path", fresh}, {"sketch", k}});
+        setrlimit(RLIMIT_FSIZE, &old); std::signal(SIGXFSZ, previous);
+        CHECK(set == 0); CHECK(!a["ok"].get<bool>()); CHECK(!b["ok"].get<bool>());
+        CHECK(get(p) == "previous export"); CHECK(!fs::exists(fresh));
+        CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator()) == 1);
+        fs::permissions(p, fs::perms::owner_read | fs::perms::owner_write);
+        ok(s, {{"cmd", "export"}, {"path", p}, {"sketch", k}});
+        CHECK(get(p).size() > 32);
+        CHECK(fs::status(p).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+        ok(s, {{"cmd", "export"}, {"path", fresh}, {"sketch", k}}); CHECK(get(fresh).size() > 32);
+        fs::remove(p); fs::remove(fresh);
+    }
+    const std::string p = (dir / "target.stl").string(), link = (dir / "link.stl").string();
+    put(p, "previous export"); fs::create_symlink("target.stl", link);
+    ok(s, {{"cmd", "export"}, {"path", link}}); CHECK(fs::is_symlink(link)); CHECK(get(p).size() > 32);
+    if (geteuid() != 0) {
+        fs::permissions(p, fs::perms::owner_read);
+        const std::string before = get(p);
+        err(s, {{"cmd", "export"}, {"path", p}}); CHECK(get(p) == before);
+        fs::permissions(p, fs::perms::owner_read | fs::perms::owner_write);
+    }
+    fs::remove_all(dir);
+#endif
 }
 // Drawings for a sketch
 static void drawings() {
@@ -3175,6 +3278,66 @@ static void draftBesideSurface() {   // An edge that is parallel to the new surf
     for (int face = 1; face <= 8; ++face) { s.exec({{"cmd", "feature.add"}, {"type", "draft"}, {"body", b}, {"faces", {face}}, {"angle", "3.5"}}); s.wait(); ok(s, {{"cmd", "undo"}}); }
     noErrors(s); NEAR(vol(s), v, 1e-6);
 }
+static void edgePaths() {   // Issue 240: edges as a path, twist, size at the end, direction of the shape
+    auto edge = [](Session& s, int body, Vec3 m) { auto& q = s.wait()->bodies.at(body).shape; for (int i = 1; i < 400; ++i) try { const EdgeSig e = edgeSig(q, i); if (std::hypot(e.mid.x - m.x, e.mid.y - m.y, e.mid.z - m.z) < 1e-3) return i; } catch (const KernelError&) { break; } ++failed; std::printf("  FAIL no edge\n"); return 0; };
+    auto box = [](Session& s, json size) { json c = {{"cmd", "feature.add"}, {"type", "box"}}; c.update(size); return (int)ok(s, c)["feature"]; };
+    auto valid = [](Session& s, int b) { CHECK(BRepCheck_Analyzer(s.wait()->bodies.at(b).shape).IsValid()); };
+    auto error = [](Session& s, int f) { auto r = s.wait(); return r->errors.count(f) ? r->errors.at(f) : std::string(); };
+    const auto rim = [](double x, double y) { return PI / 4 * (2 * x + 2 * y) - 8.0 / 3; };   // A quarter of a circle along four edges, with mitred corners
+    {   // A groove along the upper edges. It follows the solid.
+        Session s; const int b = box(s, {{"x", "60"}, {"y", "40"}, {"z", "10"}, {"at", {30, 20, 0}}}); Vec3 lo, hi; exactBounds(s.wait()->bodies.at(b).shape, lo, hi); const double x = lo.x, y = lo.y, z = hi.z;
+        const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "YZ"}, {"offset", std::to_string(x)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{y, z}, {y + 1, z}}}}); ok(s, {{"cmd", "sketch.close"}});
+        const json l = {edge(s, b, {x + 60, y + 20, z}), edge(s, b, {x + 30, y, z}), edge(s, b, {x, y + 20, z}), edge(s, b, {x + 30, y + 40, z})};
+        const int up = edge(s, b, {x, y, 5});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"op", "cut"}, {"sketch", k}, {"path_body", b}, {"path_edges", l}})["feature"]; noErrors(s); NEAR(vol(s, b), 24000 - rim(60, 40), 1e-3); valid(s, b);
+        json st = s.state(); CHECK(st["features"].back()["path_count"] == 4 && st["features"].back()["path_body"] == b && !st["features"].back().contains("path_sigs"));
+        json in = ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); CHECK(in["path_edges"].size() == 4 && in["lost"] == 0); ok(s, {{"cmd", "feature.show_before"}, {"feature", 0}});
+        ok(s, {{"cmd", "save"}, {"path", "ep.vrcad"}}); { std::ifstream i("ep.vrcad"); CHECK(json::parse(i)["version"] == 8); } Session q; ok(q, {{"cmd", "load"}, {"path", "ep.vrcad"}}); noErrors(q); NEAR(vol(q, b), vol(s, b), 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"y", "50"}, {"at", {30, 25, 0}}}); noErrors(s); NEAR(vol(s, b), 30000 - rim(60, 50), 1e-3);
+        ok(s, {{"cmd", "undo"}}); NEAR(vol(s, b), 24000 - rim(60, 40), 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path_edges", {l[1]}}}); noErrors(s); NEAR(vol(s, b), 24000 - PI / 4 * 60, 1e-3); CHECK(s.state()["features"].back()["path_count"] == 1);
+        CHECK(err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path_edges", {l[1], l[3]}}}) == "The path must be one connected line");
+        CHECK(err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path_edges", {l[1], l[2], up}}}) == "The path must be one line without branches");
+        CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path_edges", {9999}}}).empty()); CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"twist", "1e9"}}).empty()); CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"scale_end", "0"}}).empty());
+        CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"orientation", "back"}}).empty()); CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", b}, {"path_edges", {1}}}).empty());
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path_edges", l}, {"scale_end", "2"}}); CHECK(error(s, f) == "A closed path cannot have a different size at its end");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path_edges", {l[0], l[1]}}, {"scale_end", ""}, {"twist", "90"}}); CHECK(error(s, f).find("corner") != std::string::npos);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path_edges", {l[0], l[1]}}, {"twist", ""}}); noErrors(s); CHECK(!s.state()["features"].back().contains("twist"));
+    }
+    {   // One vertical edge: twist and size. The start is near the shape, thus at the top here.
+        Session s; const int b = box(s, {{"x", "10"}, {"y", "10"}, {"z", "50"}}); Vec3 lo, hi; exactBounds(s.wait()->bodies.at(b).shape, lo, hi);
+        for (double z : {lo.z, hi.z}) {
+            const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", std::to_string(z)}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{lo.x - 3, lo.y - 2}, {lo.x + 3, lo.y + 2}}}}); ok(s, {{"cmd", "sketch.close"}});
+            const int f = ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"op", "new"}, {"sketch", k}, {"path_body", b}, {"path_edges", {edge(s, b, {lo.x, lo.y, (lo.z + hi.z) / 2})}}, {"twist", "90"}})["feature"]; noErrors(s); NEAR(vol(s, f), 1200, 0.05); valid(s, f);
+            Vec3 a, c; exactBounds(s.wait()->bodies.at(f).shape, a, c); CHECK(c.y - a.y > 6 - 1e-3 && c.x - a.x < 7.3);
+            ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"twist", ""}, {"scale_end", "0.5"}}); noErrors(s); NEAR(vol(s, f), 700, 1e-3);
+            auto& q = s.wait()->bodies.at(f).shape; double far = 0; for (TopExp_Explorer v(q, TopAbs_VERTEX); v.More(); v.Next()) { const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current())); if (std::fabs(p.Z() - z) < 1e-6) far = std::max(far, std::fabs(p.X() - lo.x)); } NEAR(far, 3, 1e-6);   // The full size is at the sketch.
+            ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"twist", "720"}, {"scale_end", "2"}}); noErrors(s); NEAR(vol(s, f), 2800, 0.1); valid(s, f);
+        }
+    }
+    {   // A sketch as the path, with the same options
+        Session s; const int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{-1, -1}, {1, 1}}}}), p = profile(s, "XZ", {{"kind", "spline"}, {"points", {{0, 0}, {5, 20}, {0, 40}, {10, 60}}}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"sketch", k}, {"path", p}, {"orientation", "fixed"}})["feature"]; noErrors(s); NEAR(vol(s, f), 240, 1e-3); const double turn = [&] { ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"orientation", "path"}}); noErrors(s); return vol(s, f); }(); CHECK(turn > 180 && turn < 260);
+        CHECK(!s.state()["features"].back().contains("orientation"));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"twist", "360"}}); noErrors(s); NEAR(vol(s, f), turn, 0.5); valid(s, f);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"twist", ""}, {"orientation", "upright"}}); CHECK(!error(s, f).empty());   // The path goes up.
+    }
+    {   // The side of the shape is parallel to the axis of the arc, and touches the arc. OpenCASCADE gave an exception for the distance.
+        Session s; const int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{-1, -1}, {0, 1}}}}), p = profile(s, "XZ", {{"kind", "arc_center"}, {"points", {{10, 0}, {0, 0}, {10, 10}}}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"sketch", k}, {"path", p}})["feature"]; CHECK(error(s, f).empty()); CHECK(vol(s, f) > 10);
+    }
+    {   // An edge that is not flat: the line between two cylinders. A bead along it, and copies of a pin.
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "80"}})["feature"];
+        const int k = profile(s, "YZ", {{"kind", "circle"}, {"points", {{0, 40}, {12, 40}}}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "50"}}); noErrors(s); const double v = vol(s, a);
+        int e = 0; json all; { auto& q = s.wait()->bodies.at(a).shape; for (int i = 1; i < 100; ++i) try { const EdgeSig g = edgeSig(q, i); if (g.kind > 1 && g.kind < 10 && g.mid.x < 25 && std::fabs(g.mid.z - 40) < 13) e = i; } catch (const KernelError&) { break; } } all = ok(s, {{"cmd", "edge_group"}, {"body", a}, {"edges", {e}}})["edges"];
+        json c = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "40"}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{16, 12}, {17.5, 12}}}}); ok(s, {{"cmd", "sketch.close"}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"op", "new"}, {"sketch", c["sketch"]}, {"path_body", a}, {"path_edges", all}})["feature"]; noErrors(s); valid(s, f); double len = 0; for (int i : all) len += edgeSig(s.wait()->bodies.at(a).shape, i).length; NEAR(vol(s, f), PI * 2.25 * len, 2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"twist", "360"}}); noErrors(s); valid(s, f); NEAR(vol(s, f), PI * 2.25 * len, 2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"twist", "100"}}); CHECK(error(s, f).find("full turn") != std::string::npos); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"twist", ""}}); noErrors(s);
+        const int d = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "1"}, {"op", "new"}, {"at", {16, 12, 40}}})["feature"];
+        const int n = ok(s, {{"cmd", "feature.add"}, {"type", "path_pattern"}, {"body", d}, {"count", "8"}, {"path_body", a}, {"path_edges", all}})["feature"]; noErrors(s); NEAR(vol(s, d), 8 * PI * 4 / 3, 1e-3); CHECK(error(s, n).empty()); NEAR(vol(s, a), v, 1e-6);
+    }
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     // Each run has its own folder for the files. If two runs use the same file, one of them reads a damaged STEP file, and OpenCASCADE can then stop the program.
@@ -3202,6 +3365,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"gears", gears},
         {"new planes", newPlanes},
         {"stop", stops},
+        {"edge paths", edgePaths},
         {"internal line", internalLine},
         {"helixes", helixes},
         {"pulls", pulls},
@@ -3240,6 +3404,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"large radius", largeRadius},
         {"open pocket", openPocket},
         {"formats", formats},
+        {"mirrored 3mf", mirrored3mf},
+        {"export failure", exportFailure},
         {"drawings", drawings},
         {"mirror at a line", mirrorTouch},
         {"copies of edges", edgeCopies},

@@ -122,6 +122,7 @@ var _seen := -1                 # Last version, and the time without a change
 var _still := 0.0
 var _commit := ""               # "": no. "keep": the part gets the clay. "done": then the mode stops.
 var _replaces: Array = []       # The solids of the new clay
+var _title := ""               # The name of the new clay, or "" for the usual name
 var _to_solid := false          # The next file is for the CAD core.
 var _tick_t := 0.0
 var _final: Array[MeshInstance3D] = []
@@ -362,16 +363,24 @@ func start_from(list: Array) -> void:
 	if faces.is_empty():
 		ui.toast("Select a solid first.", true)
 		return
+	start_from_faces(faces, "", list)
+	ui.toast("The clay is a copy of the solid. The solid did not change, but it is hidden now.")
+
+## New clay from the triangles of a closed surface, for example from a scan. title: its name in the history. replaces: the solids to hide.
+func start_from_faces(faces: PackedVector3Array, title := "", replaces: Array = []) -> bool:
+	if not _ready() or faces.is_empty():
+		return false
 	var b := AABB(faces[0], Vector3.ZERO)
 	for p in faces:
 		b = b.expand(p)
 	_new(maxf(0.01, b.get_longest_axis_size() / 150.0))
 	node.call("exec", {"cmd": "solid", "faces": faces})
-	_replaces = list.duplicate()
+	_replaces = replaces.duplicate()
+	_title = title
 	_enter()
 	view_box(b)
 	_keep("keep")
-	ui.toast("The clay is a copy of the solid. The solid did not change, but it is hidden now.")
+	return true
 
 func edit(i: int) -> void:
 	if not _ready() or not views.has(i):
@@ -397,6 +406,7 @@ func _solids_box() -> AABB:
 func _new(step: float) -> void:
 	_drop(0)
 	id = 0
+	_title = ""
 	_color = COLORS[0]
 	views[0] = _make(_color)
 	node = views[0]["node"]
@@ -512,6 +522,8 @@ func _on_data(r: Dictionary) -> void:
 			cmd["sculpture"] = id
 		else:
 			cmd.merge({"how": "add", "replaces": _replaces})
+			if _title != "":
+				cmd["name"] = _title
 		var a: Dictionary = ui.exec(cmd)
 		if not a.get("ok", false):
 			return   # The app shows the error, and the user keeps the clay.

@@ -126,7 +126,12 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Hole for a screw:** push "Screw size" on the number pad. "Screw" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
 - **Hole for a nut:** select a screw size. Then move the thumbstick up or down until you see "Nut at the end". The hole gets a pocket with six sides for the nut. In the table of the hole, the row "Nut" moves it to the start of the hole. Other rows give the gap for the printer, the angle, and a slot to push the nut in from the side. "Distance of the nut" puts the pocket in the solid.
 - **Hole for a heat-set insert:** in the table of the screw sizes, push "Insert". The app then sets the diameter and the depth, and the hole is complete. Manufacturers have different sizes, so compare the diameter with the data of your inserts. The table of the hole changes it, and selects a long or a short insert.
-- **Sweep:** select the shape first. Then select a second sketch that contains the path.
+- **Sweep:** select the shape first. Then select the path: a second sketch, or edges of a solid.
+  - Pull the trigger on an edge. This also selects the edges that continue smoothly. Pull again to remove them. When all edges are selected, push A. The edges must make one line without branches.
+  - You can also select the edges first, and then start the tool.
+  - The path follows the solid when a size changes. "Change path" selects a different path later.
+  - The table opens after the sweep. "Twist" turns the shape along the path. "Scale at the end" makes the end smaller or larger: 0.5 is half of the size. "The shape" sets if the shape turns with the path, keeps its direction, or stays upright. Only a shape that turns with the path can have a twist.
+  - A path with a corner cannot have a twist. On a closed path, the twist must be a full turn, for example 360.
 - **Loft:** select two closed sketches or more, in sequence. A line shows the sequence. The first or the last sketch can have only one point, and the loft then ends in a tip. Move the thumbstick left or right to select straight or smooth sides, or a closed ring. Then push A. In the table of the loft, you can move or remove a section. Push "Change sections" to add one.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
@@ -497,6 +502,15 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 
 **CAUTION: If you remove the app, the headset also removes your parts. Copy them to a PC first.** An update of the app keeps the parts.
 
+### Get diagnostic data with a Linux PC
+
+If the app is slow, shows an error or stops, get a report. Use the app "OccuCAD diagnostics" on a Linux PC.
+
+1. Connect the headset with the USB cable. Accept the message in the headset.
+2. Push "Get report". The app shows the problems that it found and writes a zip file to the folder `OccuCAD-reports`.
+
+The app does not send the report. See the [instructions](../diagnostics/README.md).
+
 ## Scans
 
 A scan is a point cloud from a 3D scanner, from photographs or from an aerial survey. The app can open `.ply`, `.pcd`, `.xyz`, `.pts`, `.las` and `.laz` files, and the files from COLMAP and Meshroom. See [Point clouds](POINT_CLOUDS.md) for the full list and the limits.
@@ -548,6 +562,15 @@ To see where the part and the scan are different:
 4. Two marks show the largest difference outside and inside. Push "Largest difference" to move the view to a mark. Push it again for the other mark.
 5. To correct the part, push "Close scan". The colors stay, and the part is transparent. Change the part. The app calculates the colors again after each change. The marks come back when the calculation is complete.
 6. To hide the scan, open the history and push "Hide" in the row of the scan. To see the normal colors again, push "Edit" in the same row, and select "Compare with part" again.
+To make a shape that you can change or print from a scan:
+
+1. Clean the scan. Delete the table and all points that are not part of the object.
+2. Push "Make surface" on the hand panel. B stops the calculation.
+3. Examine the surface. It is always closed. In the orange areas there were no points, so their shape is not from the scan. The hand panel tells you how large these areas are.
+4. If the object stood on a table, push "Flat bottom". For small details, push "Surface detail".
+5. Push "Sculpt surface" to change the shape with the clay tools, or "Edit as mesh" to move points, edges and faces. B goes back to the points.
+
+The scan does not change. To use it again, push "Edit" in its row in the history.
 
 If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
 
