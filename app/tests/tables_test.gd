@@ -54,6 +54,7 @@ func run() -> void:
 	v._show_table("feature")
 	check(v._table_kind == "history", "a feature that does not exist gives the history")
 	_dimensions(v)
+	await _errors(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -101,3 +102,37 @@ func _dimensions(v: Node) -> void:
 
 func _dim(v: Node, sk: int, id: int) -> Dictionary:
 	return v.state["sketches"][str(sk)]["constraints"].filter(func(k: Dictionary) -> bool: return int(k["id"]) == id)[0]
+
+
+func _ready_(v: Node) -> void:
+	for i in 1500:
+		await process_frame
+		if v.cad.calculating() == 0:
+			break
+	v.sync()
+
+
+## A feature with an error: the message, and the way to its table.
+func _errors(v: Node) -> void:
+	await _ready_(v)
+	v.errors.update(false)
+	check(v.errors.wrong().is_empty() and v.errors.update(false) == "", "no error: %s" % [v.errors.wrong()])
+	v.exec({"cmd": "sketch.begin", "plane": "XY"})
+	var sk := int(v.state["active_sketch"])
+	v.exec({"cmd": "sketch.add", "kind": "line", "points": [[0, 0], [10, 0]]})
+	v.exec({"cmd": "sketch.close"})
+	var pad := int(v.exec({"cmd": "feature.add", "type": "pad", "sketch": sk, "length": "5"}, true).get("feature", 0))
+	await _ready_(v)
+	check(pad != 0 and v.errors.wrong().size() == 1, "one error: %s" % [v._feature(pad)])
+	check(v.errors.update(true) == "", "no message while the user changes a value")
+	var text: String = v.errors.update(false)
+	check(text.begins_with(v._feature(pad).get("name", "?") + ": "), "the message: " + text)
+	check(v.errors.update(false) == "", "one message for each error")
+	v.table.visible = false
+	v._toast_t = 0.0
+	v.part.sel.clear()
+	v._show_prompt(0.1)
+	check(v.hand_panel.items[1]["text"].begins_with(v._feature(pad).get("name", "?") + ": "), "the hand panel shows the reason: %s" % [v.hand_panel.items[1]])
+	check(v.hand_panel.find("show_error").get("text", "").begins_with("Open "), "the button: %s" % [v.hand_panel.find("show_error")])
+	v.action("show_error")
+	check(v.table.visible and v._table_kind == "feature" and v._shown == pad, "the table of the feature")

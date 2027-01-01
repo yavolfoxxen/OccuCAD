@@ -138,6 +138,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `module_links.gd` | The links between the part and the modes for meshes, sculptures and scans: it starts these modes and operates their rows in the history |
 | `questions.gd` | The number pad, the letter pad, the messages with buttons, and the table of the variables. Other files call `ui.ask()`, `ui.ask_text()`, `ui.ask_live()`, `ui.offer()` and `ui.message()` |
 | `exchange.gd` | Import and export, pictures, saved parts in a part, and the folder Download. `vr_root.gd` keeps `importing` for the start scene |
+| `error_watch.gd` | The features with an error: the message, and the red button of the hand panel. |
 | `sketch_dims.gd` | The dimensions of a sketch in the table of its feature. |
 | `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. |
 | `solid_table.gd` | The tables of the solids: names, colors, materials and weight |

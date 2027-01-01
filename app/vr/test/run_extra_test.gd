@@ -484,7 +484,7 @@ func t_history() -> void:
 	ui.table.visible = false
 	ui.sync()
 	frames(2)
-	check(ui.hand_panel.find("history").get("text", "") == "1 feature has an error. Open the history.", "the hand panel tells the number of errors")
+	check(ui.hand_panel.find("show_error").get("text", "").ends_with("to correct the error"), "the hand panel opens the feature with the error")
 	press_item(ui.hand_panel, "history")
 	press_item(ui.table, "sizes:%d" % pad)
 	frames()

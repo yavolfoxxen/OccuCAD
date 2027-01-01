@@ -47,6 +47,7 @@ const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const FillTool := preload("fill_tool.gd")
 const LidTool := preload("lid_tool.gd")
 const FeatureTable := preload("feature_table.gd")
+const ErrorWatch := preload("error_watch.gd")
 const SketchDims := preload("sketch_dims.gd")
 const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
@@ -103,6 +104,7 @@ var keypad := Keypad.new()
 var table := Table.new()
 var feature_table := FeatureTable.new()
 var sketch_dims := SketchDims.new()
+var errors := ErrorWatch.new()
 var part_files := PartFiles.new()
 var exchange := Exchange.new()
 var questions := Questions.new()
@@ -226,6 +228,7 @@ func _build() -> void:
 	part.ui = self
 	feature_table.ui = self
 	sketch_dims.ui = self
+	errors.ui = self
 	part_files.ui = self
 	exchange.ui = self
 	questions.ui = self
@@ -387,7 +390,7 @@ func sync() -> void:
 func toast(t: String, bad: bool = false) -> void:
 	_toast = Advice.of(t) if bad else t
 	_toast_bad = bad
-	_toast_t = clampf(_toast.length() * 0.06, 4.0, 9.0) if bad else 2.0   # The user must have the time to read it.
+	_toast_t = clampf(_toast.length() * 0.06, 4.0 if bad else 2.0, 9.0 if bad else 6.0)   # The user must have the time to read it.
 
 func tick(power: float, time: float = 0.02) -> void:
 	if not simulated:
@@ -517,6 +520,8 @@ func action(id: String) -> void:
 		_mode_action(added_mode(), id)
 		return
 	match id:
+		"show_error":
+			errors.open()
 		"undo", "redo":
 			mesh.stop()
 			var was := part_files._signature()
@@ -1476,6 +1481,10 @@ func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> voi
 	_dot.global_position = e
 
 func _show_prompt(dt: float) -> void:
+	var news := errors.update(keypad.visible or _depth > 0 or cad.calculating() > 0.0)
+	if news != "" and active == 0 and _mode() == null:
+		toast(news, true)
+		tick(0.9, 0.12)
 	var t: String = _toast if _toast_t > 0.0 else "The app reads the file. This can take some time." if importing != 0 else (_mode() if _mode() != null else editor()).prompt()
 	var bad := _toast_t > 0.0 and _toast_bad
 	if controllers.text != "":
@@ -1529,6 +1538,8 @@ func _show_prompt(dt: float) -> void:
 		if made != 0:
 			fact = "%s. %s" % [_feature(made).get("name", ""), fact]
 		t = fact if _toast_t <= 0.0 else t
+	if can_speak() and active == 0 and mode == null and part.tool == "select" and _toast_t <= 0.0 and not bad and part.size_hint() != "":   # The tools have the place of the hint.
+		t += (" " if t.ends_with(".") else ". ") + part.size_hint()
 	if importing != 0 and _toast_t <= 0.0:
 		t = "The app reads the file. This can take some time."
 		bad = false
@@ -1536,18 +1547,19 @@ func _show_prompt(dt: float) -> void:
 		"no_undo": not (mode.can_undo if mode != null else state.get("can_undo", false)), "no_redo": not (mode.can_redo if mode != null else state.get("can_redo", false))}
 	if int(state.get("marker", 0)) != 0 and active == 0 and mode == null:
 		flags["note"] = "Later features are hidden. Open the history to show them."
-	var wrong := 0
-	for f: Dictionary in state.get("features", []):
-		wrong += int(f.get("error", "") != "")
+	var wrong := errors.wrong()
 	if mode != null:   # These commands are for the part.
 		for id: String in ["auto_snap", "solid_snap", "magnifier"] + ([] if mesh.active else ["history"]):
 			flags["no_" + id] = true
-	elif wrong > 0 and active == 0 and part.tool == "select":
-		flags["alert"] = "1 feature has an error. Open the history." if wrong == 1 else "%d features have an error. Open the history." % wrong
+	elif not wrong.is_empty() and active == 0 and part.tool == "select":
+		flags["alert"] = ErrorWatch.button(wrong)
+		if part.sel.is_empty() and _toast_t <= 0.0 and not table.visible:
+			t = ErrorWatch.reason(wrong[0])
+			bad = true
 	if part.is_free() and active == 0 and mode == null:
 		if flags.has("alert") or flags.has("note"):   # These messages are more important than the first steps.
 			s.clear()
-		if _toast_t <= 0.0 and _last["part"] != "" and importing == 0:
+		if _toast_t <= 0.0 and _last["part"] != "" and importing == 0 and not bad:
 			t += " Push A to repeat: %s." % Actions.label(_last["part"])
 	lesson.update()
 	var at_ := hand_panel.pointed()   # The user points to a tool of the panel.

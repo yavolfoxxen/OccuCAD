@@ -220,7 +220,12 @@ func t_finished() -> void:
 	var hole := int(last()["id"])
 	check(last().get("through", false), "a hole through all: %s" % last())
 	await s.ready_()
+	check(s.part.size_names() == ["diameter", "depth"], "the last feature has spoken sizes")
+	s.part.action("hole")
+	s.part.cancel()
+	s.exec({"cmd": "undo"})
 	check(s.part.size_names().is_empty(), "nothing is selected")
+	s.exec({"cmd": "redo"})
 	s.table["visible"] = true   # The table of the feature
 	s.part.marked = hole
 	check(s.part.size_names() == ["diameter", "depth"], "the sizes of the hole: %s" % [s.part.size_names()])
@@ -241,6 +246,15 @@ func t_finished() -> void:
 	check(use([["length", "12"]]) and s._feature(pad)["length"] == "12", "the length of the pad: %s" % s._feature(pad))
 	s.part.sel.clear()
 	s.exec({"cmd": "undo"})
+	# The app understood an incorrect number. The user says it again, without a selection.
+	s.part.action("hole")
+	use([["diameter", "5"], ["depth", "3"]])
+	s.part._take(spot(face(10), 30, 20))
+	check(last()["type"] == "hole" and s.part.size_names() == ["diameter", "depth"] and s.part.size_hint().begins_with("To correct"), "the last feature can change: %s %s" % [last(), s.part.size_hint()])
+	check(use([["diameter", "6"]]) and last()["diameter"] == "6" and last()["length"] == "3", "the corrected hole: %s" % last())
+	s.exec({"cmd": "undo"})
+	s.exec({"cmd": "undo"})
+	check(s.part.size_names().is_empty(), "the hole is gone")
 	# Each word must belong to a size of the core.
 	for k: String in SolidSizes.FIELDS:
 		check(preload("res://vr/feature_table.gd").SIZES.has(k), "the table has the size %s" % k)

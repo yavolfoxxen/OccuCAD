@@ -13,6 +13,10 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - The help and the first two lessons tell that you can say the sizes. The app shows these texts only if voice operates (#467).
 - Voice: change a finished feature with one phrase. Select its face, or open its table, and say for example "diameter six depth ten" (#468). No person tested this in a headset.
 - The table of a feature shows the dimensions of its sketch. You can change them there, and the sketch does not open. The model shows the line of the dimension that you point to (#469). No person tested this in a headset.
+- Voice: if the app understood an incorrect size, say the size again. It changes the last shape or the last feature. After a line, say "undo" first: the first point then comes back (#471). No person tested this in a headset.
+- If a change causes an error in a feature, the app shows the name, the reason and the advice. The red button on the hand panel opens the table of this feature (#472). No person tested this in a headset.
+- Correction: the hand panel now shows which sizes you can say for a selected feature.
+- A message stays longer if its text is long.
 
 ## 0.18.0 (2027-01-01)
 

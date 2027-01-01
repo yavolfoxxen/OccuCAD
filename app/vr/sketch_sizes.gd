@@ -37,6 +37,10 @@ const SAME := {
 	"diameter": {"radius": "(%s)*2"},
 }
 
+## After these shapes, the user can say the sizes again. This replaces the last shape.
+const AGAIN := ["circle", "rect", "rect_center", "rect3", "polygon", "slot", "ellipse", "arc_center", "arc_slot"]
+
+var _last := {}            # The last shape with spoken sizes, and the condition before it
 var ed: Variant            # The sketch editor. Variant: a preload of sketch_editor.gd here would make a loop.
 
 func _init(editor: Variant) -> void:
@@ -44,15 +48,36 @@ func _init(editor: Variant) -> void:
 
 ## The sizes that the tool can use now. Empty: no shape is in progress, or the tool uses no size.
 func names() -> Array:
+	return _names(_last["placed"].size()) if _can_correct() else _names(ed.placed.size())
+
+func _names(points: int) -> Array:
 	if ed.tool == "text" and ed._text.is_empty():
 		return []
-	if ed.tool == "line" and ed._arc and ed.placed.size() == 1:
+	if ed.tool == "line" and ed._arc and points == 1:
 		return ["radius", "angle"]
-	return SIZES.get(ed.tool, {}).get(ed.placed.size(), [])
+	return SIZES.get(ed.tool, {}).get(points, [])
+
+## True if no shape is in progress, and the last change made a shape with spoken sizes.
+func _can_correct() -> bool:
+	return not _last.is_empty() and AGAIN.has(ed.tool) and ed.tool == _last["tool"] and ed.placed.is_empty() and is_same(ed.view.data, _last["data"])
+
+## After Undo of a line with spoken sizes, its first point comes back. The user can then say the sizes again.
+func bring_back() -> void:
+	if _last.get("tool", "") == "line" and ed.tool == "line" and not ed.view.lines.has(_last["geo"]) and _last["placed"].all(func(p: Dictionary) -> bool: return p["ref"] == null or ed.view.point_of(p["ref"]) != null):
+		_restore()
+	_last = {}
+
+func _restore() -> void:
+	ed.placed.assign(_last["placed"].duplicate(true))
+	ed.cursor = _last["cursor"].duplicate(true)
+	ed._swept = _last["swept"]
+	ed._first = _last["first"]
+	ed._arc = _last["arc"]
 
 ## Uses the sizes for the shape in progress. Each item has "expr" and "name". An empty name: the usual sequence gives the meaning.
 ## A size that the user did not say comes from the pointer. Gives false if the tool cannot use the sizes.
 func use(list: Array) -> bool:
+	var again := _can_correct()
 	var slots := names()
 	if slots.is_empty() or list.is_empty():
 		ed.ui.toast("Set the first point of a shape. Then say its size.", true)
@@ -76,7 +101,24 @@ func use(list: Array) -> bool:
 	var by := {}
 	for i: int in got:
 		by[slots[i] + ("2" if i > 0 and slots[i] == slots[0] else "")] = got[i]
-	return _make(by)
+	if again:
+		by = (_last["by"] as Dictionary).merged(by, true)
+		if not ed.ui.exec({"cmd": "undo"}).get("ok", false):
+			return false
+		_restore()
+	var was := {"tool": ed.tool, "placed": ed.placed.duplicate(true), "cursor": ed.cursor.duplicate(true), "swept": ed._swept, "first": ed._first, "arc": ed._arc, "by": by}
+	_last = {}
+	ed._last_ids = []
+	if not _make(by):
+		if again:   # The old shape comes back.
+			ed.ui.exec({"cmd": "redo"})
+			ed.placed.clear()
+		return false
+	if not ed._last_ids.is_empty() and (ed.tool == "line" or ed.placed.is_empty()):   # The shape is complete.
+		was["geo"] = int(ed._last_ids[0])
+		was["data"] = ed.view.data
+		_last = was
+	return true
 
 ## Gives the expression for each position in slots, or null if an item has no position.
 ## lengths: for each position, true for a length. Empty: all sizes that are not an angle are lengths.
@@ -120,6 +162,8 @@ static func words(slots: Array) -> String:
 
 ## The text for the hand panel
 func hint() -> String:
+	if _can_correct():
+		return "To correct the shape, say the %s again." % " or the ".join(names().slice(0, 1 if names().size() < 2 or names()[0] == names()[1] else 2))
 	return hint_of(names())
 
 static func hint_of(l: Array) -> String:
