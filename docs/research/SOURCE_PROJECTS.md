@@ -143,4 +143,6 @@ FreeCAD icons do not all have the same license. Many are LGPL, and some are CC-B
 | Onshape, Fusion, Inventor, SolidWorks, Shapr3D, Plasticity, Rhino, Gravity Sketch, Tinkercad | Not FOSS | We cannot use the code, icons, sounds or text. |
 | TinkerXR, VR-CAD research papers | Papers | Ideas only |
 
+The idea for the tool "Pipe" (a line through points in space, with round corners) comes from the wire tool of FreeCAD Draft (LGPL-2.1-or-later). We copied no code from it.
+
 ASD-STE100 is a specification with its own owner. Obey its rules in our text. Do not put a copy of the specification or its dictionary in the project.

@@ -3546,6 +3546,73 @@ static void edgePaths() {   // Issue 240: edges as a path, twist, size at the en
         const int n = ok(s, {{"cmd", "feature.add"}, {"type", "path_pattern"}, {"body", d}, {"count", "8"}, {"path_body", a}, {"path_edges", all}})["feature"]; noErrors(s); NEAR(vol(s, d), 8 * PI * 4 / 3, 1e-3); CHECK(error(s, n).empty()); NEAR(vol(s, a), v, 1e-6);
     }
 }
+static void pipes() {
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
+    auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid() && !crossesItself(i->second.shape)); };
+    auto pipe = [](Session& s, json points, json more = json::object()) { json c = {{"cmd", "feature.add"}, {"type", "pipe"}, {"op", "new"}, {"points", points}, {"diameter", "4"}}; c.update(more); return ok(s, c)["feature"].get<int>(); };
+    const double A = PI * 4, L90 = PI / 2 * 5;   // The area, and the length of an arc of 90 degrees with the radius 5
+    {   // Three directions, with round corners, sharp corners and a wall
+        Session s; const json p = {{0, 0, 0}, {30, 0, 0}, {30, 30, 0}, {30, 30, 30}}; const int f = pipe(s, p, {{"bend", "5"}}); noErrors(s); valid(s, f); NEAR(vol(s, f), A * (90 - 4 * 5 + 2 * L90), 1e-2);
+        { int n = 0; auto r = s.wait(); TopTools_IndexedMapOfShape m; TopExp::MapShapes(r->bodies.at(f).shape, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (faceSig(r->bodies.at(f).shape, i).kind == 12) n = i; json h = ok(s, {{"cmd", "face.handle"}, {"body", f}, {"face", n}}); CHECK(h["field"] == "diameter"); }   // A pull on the side changes the diameter.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"wall", "0.5"}}); noErrors(s); valid(s, f); NEAR(vol(s, f), PI * (4 - 2.25) * (70 + 2 * L90), 1e-2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"wall", ""}, {"bend", ""}}); noErrors(s); valid(s, f); NEAR(vol(s, f), A * 90, 1e-2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"smooth", true}}); noErrors(s); valid(s, f); CHECK(vol(s, f) > A * 75 && vol(s, f) < A * 130);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"smooth", false}, {"bend", "20"}}); CHECK(error(s, f) == "The radius at point 3 is too large for the parts next to it. Use a smaller radius or move the point" || error(s, f) == "The radius at point 2 is too large for the parts next to it. Use a smaller radius or move the point");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"bend", "1.5"}}); CHECK(error(s, f) == "The radius of the corners must be more than half of the diameter");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"bend", "5"}, {"wall", "2"}}); CHECK(error(s, f) == "The wall must be less than half of the diameter");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"wall", ""}, {"points", {{0, 0, 0}, {30, 0, 0}, {30, 20, 0}, {30, 20, 8}}}}); CHECK(error(s, f) == "The radius at point 3 is too large for the parts next to it. Use a smaller radius or move the point" || error(s, f).empty());
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"points", {{0, 0, 0}, {30, 0, 0}, {30, 12, 0}, {30, 12, 4}}}}); CHECK(error(s, f) == "The radius at point 3 is too large for the parts next to it. Use a smaller radius or move the point");
+    }
+    {   // Errors of the points
+        Session s; CHECK(err(s, {{"cmd", "feature.add"}, {"type", "pipe"}, {"diameter", "2"}, {"points", {{0, 0, 0}}}}) == "A pipe needs two points or more"); CHECK(!err(s, {{"cmd", "feature.add"}, {"type", "pipe"}, {"diameter", "2"}}).empty());
+        CHECK(!err(s, {{"cmd", "feature.add"}, {"type", "pipe"}, {"points", {{0, 0, 0}, {1, 0, 0}}}}).empty()); CHECK(err(s, {{"cmd", "feature.add"}, {"type", "pipe"}, {"diameter", "2"}, {"points", {{0, 0, 0}, {1, 0}}}}) == "The position must have three values");
+        CHECK(!err(s, {{"cmd", "feature.add"}, {"type", "pipe"}, {"diameter", "2"}, {"points", {{0, 0, 0}, {"no_name", 0, 0}}}}).empty());
+        int f = pipe(s, {{0, 0, 0}, {10, 0, 0}, {10, 0, 0}}); CHECK(error(s, f) == "Points 2 and 3 are at the same position. Remove one of them"); ok(s, {{"cmd", "undo"}});
+        f = pipe(s, {{0, 0, 0}, {20, 0, 0}, {5, 0, 0}}); CHECK(error(s, f) == "The path turns back at point 2. Move this point"); ok(s, {{"cmd", "undo"}});
+        f = pipe(s, {{0, 0, 0}, {40, 0, 0}, {40, 20, 0}, {20, 20, 0}, {20, -20, 0}}, {{"bend", "3"}}); CHECK(error(s, f) == "The pipe touches itself. Move a point or use a smaller diameter");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"points", {{0, 0, 0}, {40, 0, 0}, {40, 20, 0}, {20, 20, 5}, {20, -20, 5}}}}); noErrors(s); valid(s, f); ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}});
+        f = pipe(s, {{0, 0, 0}, {30, 0, 0}, {30, 5, 0}, {0, 5, 0}}, {{"bend", "2.4"}}); noErrors(s); valid(s, f); ok(s, {{"cmd", "undo"}});   // A narrow U
+        f = pipe(s, {{0, 0, 0}, {30, 0, 0}, {30, 3, 0}, {0, 3, 0}}, {{"bend", ""}}); CHECK(!error(s, f).empty()); ok(s, {{"cmd", "undo"}});
+        f = pipe(s, {{0, 0, 0}, {10, 0, 0}, {30, 0, 0}}, {{"bend", "50"}}); noErrors(s); NEAR(vol(s, f), A * 30, 1e-3); { auto r = s.wait(); TopTools_IndexedMapOfShape m; TopExp::MapShapes(r->bodies.at(f).shape, TopAbs_FACE, m); CHECK(m.Extent() == 3); }   // A point on a straight line makes no edge.
+    }
+    {   // Points on a solid follow it. Expressions, a cut, the file and the undo steps
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "20"}}); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "h"}})["feature"]; s.wait(); Vec3 lo, hi; bounds(s.wait()->bodies.at(b).shape, lo, hi);
+        const int f = pipe(s, {{{"corner", {hi.x, hi.y, hi.z}}, {"body", b}}, {hi.x, hi.y, "h + 30"}, {hi.x + 30, hi.y, "h + 30"}}, {{"bend", "6"}}); noErrors(s); const double v = vol(s, f); NEAR(v, A * (60 - 12 + PI * 3), 1e-2);
+        json q = ok(s, {{"cmd", "pipe.line"}, {"feature", f}}); CHECK(q["points"].size() == 3 && q["points"][0]["on"] == "corner" && q["error"] == ""); NEAR(q["points"][0]["p"][2].get<double>(), hi.z, 1e-6); CHECK(q["line"].size() > 4);
+        ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "35"}}); noErrors(s); NEAR(vol(s, f), v, 1e-2); q = ok(s, {{"cmd", "pipe.line"}, {"feature", f}}); NEAR(q["points"][0]["p"][2].get<double>(), hi.z + 15, 1e-6); NEAR(q["points"][1]["p"][2].get<double>(), 65, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"points", {{{"keep", 0}}, {{"keep", 1}}, {hi.x, hi.y + 10, 80}, {{"keep", 2}}}}}); noErrors(s); auto st = s.state()["features"].back(); CHECK(st["points"].size() == 4 && st["points"][0] == "corner" && st["points"][1][2] == "h + 30" && !st.contains("way"));
+        ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "20"}}); noErrors(s); q = ok(s, {{"cmd", "pipe.line"}, {"feature", f}}); NEAR(q["points"][0]["p"][2].get<double>(), hi.z, 1e-6);
+        CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"points", {{{"keep", 9}}, {0, 0, 0}}}}).empty()); CHECK(!err(s, {{"cmd", "var.delete"}, {"name", "h"}}).empty()); ok(s, {{"cmd", "var.rename"}, {"name", "h"}, {"new_name", "high"}});
+        CHECK(s.state()["features"].back()["points"][1][2] == "high + 30"); CHECK(!err(s, {{"cmd", "feature.move"}, {"feature", f}, {"before", b}}).empty());
+        const std::string file = "pipe.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); std::ifstream in(file); CHECK(json::parse(in)["version"] == 9); Session t; ok(t, {{"cmd", "load"}, {"path", file}}); noErrors(t); NEAR(vol(t, f), vol(s, f), 1e-6);
+        // The solid moves before the pipe. The point moves with it.
+        ok(t, {{"cmd", "history.marker"}, {"feature", b}}); ok(t, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"dx", "-7"}, {"rz", "90"}}); ok(t, {{"cmd", "history.marker"}, {"feature", 0}}); noErrors(t);
+        ok(t, {{"cmd", "feature.edit"}, {"feature", b}, {"y", "40"}}); noErrors(t);
+    }
+    {   // A channel from the center of a hole, and a sweep and a pattern along the pipe
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "60"}, {"z", "30"}})["feature"]; Vec3 lo, hi; bounds(s.wait()->bodies.at(b).shape, lo, hi); const double full = vol(s, b); const double x = (lo.x + hi.x) / 2, y = (lo.y + hi.y) / 2;
+        const int f = pipe(s, {{x, y, hi.z + 5}, {x, y, hi.z - 15}, {hi.x + 5, y, hi.z - 15}}, {{"op", "cut"}, {"body", b}, {"bend", "5"}}); noErrors(s); valid(s, b); NEAR(vol(s, b), full - A * (15 + 30 - 10 + L90), 1e-2);
+        int rim = 0; auto r = s.wait(); TopTools_IndexedMapOfShape m; TopExp::MapShapes(r->bodies.at(b).shape, TopAbs_EDGE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto e = edgeSig(r->bodies.at(b).shape, i); e.kind == 2 && std::fabs(e.at.z - hi.z) < 1e-4) rim = i; CHECK(rim > 0);
+        const int g = pipe(s, {{{"edge", rim}, {"body", b}}, {x, y, hi.z + 20}}); noErrors(s); NEAR(vol(s, g), A * 20, 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", g}, {"points", {{{"center", {x, y, hi.z}}, {"body", b}}, {x, y, hi.z + 20}}}}); noErrors(s); CHECK(s.state()["features"].back()["points"][0] == "center"); CHECK(err(s, {{"cmd", "feature.edit"}, {"feature", g}, {"points", {{{"center", {x + 9, y, hi.z}}, {"body", b}}, {x, y, hi.z + 20}}}}) == "Select a round edge");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"points", {{x + 5, y, hi.z + 5}, {x + 5, y, hi.z - 15}, {hi.x + 5, y, hi.z - 15}}}}); noErrors(s); CHECK(vol(s, g) > A * 20 + 1);   // The start moved 5 mm with the hole.
+        CHECK(err(s, {{"cmd", "feature.add"}, {"type", "pipe"}, {"diameter", "2"}, {"points", {{{"edge", 1}, {"body", g + 50}}, {0, 0, 0}}}}) == "The body does not exist");
+        const int p = pipe(s, {{100, 0, 0}, {140, 0, 0}, {140, 40, 0}, {140, 40, 40}}, {{"bend", "10"}}); const double L = 120 - 40 + PI * 10; NEAR(vol(s, p), A * L, 1e-1);
+        const int k = profile(s, "YZ", {{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "3"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", k}, {"offset", "100"}}); const int w = ok(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"op", "new"}, {"sketch", k}, {"path", p}})["feature"]; noErrors(s); NEAR(vol(s, w), PI * 9 * L, 1e-1);
+        const int c = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"op", "new"}, {"radius", "1"}, {"at", {100, 0, 0}}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "path_pattern"}, {"body", c}, {"path", p}, {"count", "5"}}); noErrors(s); NEAR(vol(s, c), 5 * 4 * PI / 3, 1e-2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"points", {{100, 0, 0}, {160, 0, 0}, {160, 40, 0}, {160, 40, 40}}}}); noErrors(s); NEAR(vol(s, w), PI * 9 * (L + 20), 1e-1);   // The sweep follows the pipe.
+        CHECK(!err(s, {{"cmd", "feature.add"}, {"type", "sweep"}, {"sketch", k}, {"path", b}}).empty());
+    }
+    {   // The section is a sketch. Its origin goes to the start of the path, and Y goes up.
+        Session s; const int k = profile(s, "XY", {{"kind", "rect"}, {"points", {{-3, -1}, {3, 1}}}}); const int f = pipe(s, {{50, 0, 0}, {50, 40, 0}, {80, 40, 0}}, {{"sketch", k}, {"bend", "8"}}); noErrors(s); valid(s, f); NEAR(vol(s, f), 12 * (70 - 16 + PI * 4), 1e-2);
+        Vec3 lo, hi; exactBounds(s.wait()->bodies.at(f).shape, lo, hi); NEAR(hi.z, 1, 1e-2); NEAR(lo.z, -1, 1e-2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"sketch", 0}}); noErrors(s); NEAR(vol(s, f), A * (54 + PI * 4), 1e-2);
+    }
+    {   // A long smooth cable with many points
+        Session s; json p = json::array(); for (int i = 0; i < 40; ++i) p.push_back({20 * std::cos(i * 0.5), 20 * std::sin(i * 0.5), i * 2.0}); auto a = std::chrono::steady_clock::now(); const int f = pipe(s, p, {{"smooth", true}, {"wall", "0.5"}}); noErrors(s); valid(s, f);
+        NEAR(vol(s, f), PI * 1.75 * std::hypot(20 * 19.5, 78), 8); std::printf("  40 points: %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
+    }
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     // Each run has its own folder for the files. If two runs use the same file, one of them reads a damaged STEP file, and OpenCASCADE can then stop the program.
@@ -3629,6 +3696,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"large changes", largeChanges},
         {"no area", noArea},
         {"tight sweeps", tightSweeps},
+        {"pipes", pipes},
         {"large radius", largeRadius},
         {"open pocket", openPocket},
         {"formats", formats},

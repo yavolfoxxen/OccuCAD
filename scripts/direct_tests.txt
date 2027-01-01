@@ -1,6 +1,7 @@
 tests/cad_node_test
 tests/part_test
 tests/plate_test
+tests/pipe_tool_test
 tests/sketch_tools_test
 tests/start_test
 cloud/test/cloud_node_test
