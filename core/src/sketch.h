@@ -165,8 +165,10 @@ struct Sketch {
     SolveResult solveOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);
     SolveResult dragOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last);
     SolveResult dragTo(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last);
+    static inline thread_local size_t mostEquations = 0;   // Not 0: solve() refuses a group of connected curves with more equations.
     static inline thread_local bool shareValues = true;   // Only a test sets this to false.
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
+    SolveResult examineGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);
     struct Shared;
     SolveResult solveValues(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed, Shared* shared);
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.

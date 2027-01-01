@@ -254,11 +254,23 @@ void SubSystem::calcResidual(Eigen::VectorXd& r, double& err)
 void SubSystem::calcJacobi(VEC_pD& params, Eigen::MatrixXd& jacobi)
 {
     jacobi.setZero(csize, params.size());
+    // OccuCAD: a constraint gives zero for a parameter that it does not use. Thus calculate only the others.
+    std::vector<std::vector<int>> columns(pvals.size());
     for (int j = 0; j < int(params.size()); j++) {
         MAP_pD_pD::const_iterator pmapfind = pmap.find(params[j]);
         if (pmapfind != pmap.end()) {
-            for (int i = 0; i < csize; i++) {
-                jacobi(i, j) = clist[i]->grad(pmapfind->second);
+            columns[pmapfind->second - pvals.data()].push_back(j);
+        }
+    }
+    for (int i = 0; i < csize; i++) {
+        for (double* p : c2p[clist[i]]) {
+            const std::vector<int>& used = columns[p - pvals.data()];
+            if (used.empty()) {
+                continue;
+            }
+            const double value = clist[i]->grad(p);
+            for (int j : used) {
+                jacobi(i, j) = value;
             }
         }
     }

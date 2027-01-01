@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "sketch.h"
+#include "solve_memory.h"
 #include "expr.h"
 #include "spline.h"
 #include "GCS.h"
@@ -636,6 +637,12 @@ static void independent(const std::vector<GCS::Constraint*>& all, const std::vec
     for (auto& [id, rows] : wishes) { const auto before = rank; bool ok = true; for (auto* c : rows) ok = ok && add(c); if (ok) good.insert(id); else rank = before; }
 }
 SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
+    if (!shareValues || tPick || tStep || !pulls.empty() || cons.size() < 30) return examineGroup(vars, pulls, fixed);   // A small group is quick.
+    static thread_local SolveMemory memory; std::string key = SolveMemory::key(*this, vars, fixed);
+    SolveResult r; if (memory.find(key, *this, r)) return r;
+    r = examineGroup(vars, pulls, fixed); memory.keep(std::move(key), *this, r); return r;
+}
+SolveResult Sketch::examineGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
     constexpr size_t kLarge = 80;   // For a small group, the full examination is quick.
     if (shareValues && !tPick) {
         Shared s(*this);
@@ -949,6 +956,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     }
     if (unknown.empty()) { res.ok = true; res.dof = 0; return res; }
     if (tPick) { independent(sys.constraints(), unknown, tPick->first, tPick->good); res.ok = true; return res; }
+    if (mostEquations && sys.constraints().size() > mostEquations) { res.error = "These are too many connected curves for one step. Select fewer curves"; return res; }
     sys.declareUnknowns(unknown);
     // The test for redundant constraints solves the full group again. One step needs a time in proportion to the third power
     // of the number of values. In a group of 700 values, 100 steps were 4 seconds. Fewer steps for a large group keep the time
@@ -1008,6 +1016,11 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         if (auto* c = id > 0 ? circ({id, Edge}) : nullptr; c && tooShort(*c->rad, id)) { res.error = "A circle has no radius"; return res; }
         if (s.type == Geo::Ellipse) { for (int i : {1, 2}) if (std::hypot(*s.k[i].x - *s.k[0].x, *s.k[i].y - *s.k[0].y) < 1e-6) { res.error = "An ellipse has no size"; return res; } }
         else for (size_t i = 1; i < s.k.size(); ++i) if (std::hypot(*s.k[i].x - *s.k[i - 1].x, *s.k[i].y - *s.k[i - 1].y) < 1e-6) { res.error = "A spline has two points at the same position"; return res; }
+    }
+    // planegcs divides the error of a direction by the lengths at the start. Thus the error of two lines that became very short is small, also if the direction is not correct.
+    for (auto& k : cons) if (k.type == Con::Parallel || k.type == Con::Perpendicular) if (GCS::Line *m = line(k.a), *n = line(k.b); m && n) {
+        const double x = *m->p2.x - *m->p1.x, y = *m->p2.y - *m->p1.y, u = *n->p2.x - *n->p1.x, w = *n->p2.y - *n->p1.y;
+        if (std::fabs(k.type == Con::Parallel ? x * w - y * u : x * u + y * w) > 1e-3 * std::hypot(x, y) * std::hypot(u, w)) { res.error = "The solver found no solution"; return res; }
     }
     for (auto& g : geos) {
         Slot& s = slot[g.id];
