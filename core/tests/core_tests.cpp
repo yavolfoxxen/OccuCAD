@@ -1815,6 +1815,17 @@ static void largeSketch() {   // A plate with 40 slots. One step of a pull was 2
     for (int i = 0; i < 40; i += 7) { const json c = at(arcs[(size_t)i])["points"][2]["p"]; NEAR(c[0].get<double>() - corner["points"][0]["p"][0].get<double>(), 12 + i % 10 * 28, 1e-6); NEAR(c[1].get<double>() - corner["points"][0]["p"][1].get<double>(), 12 + i / 10 * 18, 1e-6); }
     NEAR(corner["points"][0]["p"][0], 10, 1e-3); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", size}, {"expr", "15"}}); corner = at(edge); NEAR(at(arcs[0])["points"][2]["p"][0].get<double>() - corner["points"][0]["p"][0].get<double>(), 15, 1e-6);
     CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 12);   // Approximately 1 s
+    {   // The solver keeps its last results. A variable with a new value must still change the sketch, and the old value must bring back the old shape.
+        const json v = {{"cmd", "var.set"}, {"name", "w"}, {"expr", "20"}}; ok(s, v); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", size}, {"expr", "w"}});
+        auto gap = [&] { return at(arcs[0])["points"][2]["p"][0].get<double>() - at(edge)["points"][0]["p"][0].get<double>(); }; NEAR(gap(), 20, 1e-6);
+        for (const char* e : {"22", "20", "22"}) { ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", e}}); NEAR(gap(), std::stod(e), 1e-6); }
+    }
+}
+static void largeOffset() {   // An offset of all curves of a pattern connects all of them. With 50 slots, it needed 25 s on a PC.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const json ids = ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{100, 0}, {110, 0}}}, {"radius", "2"}})["ids"];
+    ok(s, {{"cmd", "sketch.polar"}, {"ids", ids}, {"center", {0, 0}}, {"count", 50}, {"angle", 360}}); const json old = sk(s, k); json all = json::array(); for (auto& g : old["geos"]) all.push_back(g["id"]);
+    CHECK(err(s, {{"cmd", "sketch.offset"}, {"ids", all}, {"distance", "0.5"}}).find("too many connected curves") != std::string::npos); CHECK(sk(s, k)["geos"] == old["geos"]);
+    ok(s, {{"cmd", "sketch.offset"}, {"ids", ids}, {"distance", "0.5"}});
 }
 static void sketchSplit() {   // The shape stays, and the new point can move.
     auto P = [](int g, int p) { return json{{"geo", g}, {"pos", p}}; };
@@ -4436,7 +4447,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"sparse matrices", sparseMatrices}, {"large sketch", largeSketch}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"sparse matrices", sparseMatrices}, {"large sketch", largeSketch}, {"large offset", largeOffset}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},

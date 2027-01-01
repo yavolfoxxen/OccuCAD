@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "sketch.h"
+#include "solve_memory.h"
 #include "expr.h"
 #include "spline.h"
 #include "GCS.h"
@@ -636,6 +637,12 @@ static void independent(const std::vector<GCS::Constraint*>& all, const std::vec
     for (auto& [id, rows] : wishes) { const auto before = rank; bool ok = true; for (auto* c : rows) ok = ok && add(c); if (ok) good.insert(id); else rank = before; }
 }
 SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
+    if (!shareValues || tPick || tStep || !pulls.empty() || cons.size() < 30) return examineGroup(vars, pulls, fixed);   // A small group is quick.
+    static thread_local SolveMemory memory; std::string key = SolveMemory::key(*this, vars, fixed);
+    SolveResult r; if (memory.find(key, *this, r)) return r;
+    r = examineGroup(vars, pulls, fixed); memory.keep(std::move(key), *this, r); return r;
+}
+SolveResult Sketch::examineGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
     constexpr size_t kLarge = 80;   // For a small group, the full examination is quick.
     if (shareValues && !tPick) {
         Shared s(*this);
@@ -949,6 +956,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     }
     if (unknown.empty()) { res.ok = true; res.dof = 0; return res; }
     if (tPick) { independent(sys.constraints(), unknown, tPick->first, tPick->good); res.ok = true; return res; }
+    if (mostEquations && sys.constraints().size() > mostEquations) { res.error = "These are too many connected curves for one step. Select fewer curves"; return res; }
     sys.declareUnknowns(unknown);
     // The test for redundant constraints solves the full group again. One step needs a time in proportion to the third power
     // of the number of values. In a group of 700 values, 100 steps were 4 seconds. Fewer steps for a large group keep the time

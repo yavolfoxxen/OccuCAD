@@ -8,9 +8,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
-- "Split" in a sketch divides a line or a curve at a point. The two parts stay connected, so you can pull the new point to make a corner (#367).
-- "Wrap" and "Fill with pattern": select "Raised" or "Cut" on the number pad, and type a size more than zero (#372). Older files give the same solid.
 - Large sketches are much quicker. In a plate with 40 slots, one step of a pull needs 0.07 seconds and not 2.4 seconds on a PC. Other changes of this sketch are 2 to 8 times quicker (#390).
+- A change does not calculate the other curves of a sketch again. For example, a new line beside 600 connected curves needed 9 seconds on a PC, and now less than 0.01 seconds (#390).
+- "Offset", "Mirror" and the patterns refuse more curves than the app can calculate in some seconds. Before, the app stopped for minutes (#390).
 
 ## 0.13.0 (2027-01-01)
 
