@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.19.0 (2027-01-01)
 
 - "Pins" is much quicker on a solid with a thread. One example needed 28 seconds on a PC, and now it needs one second.
 - "Shell" and "Lid" on a closed solid give their error immediately for a solid with more than 1,500 round faces. Before, they calculated for two minutes first (#405).
