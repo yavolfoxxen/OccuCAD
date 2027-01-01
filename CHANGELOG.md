@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.15.0 (2027-01-01)
 
 - For "Remove faces", one face of a hole, a pocket, a letter or a shape of a pattern is sufficient. The full shape goes if the app cannot close the solid without only this face. Before, this was an error. It is immediate if you select all faces of the shape (#405).
 - "Fill with pattern" is quicker for openings in a round wall: approximately 1.5 times, and up to 4 times on the inner face of a tube (#419).
@@ -38,9 +38,6 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: rarely, "Remove faces" gave a different result after you opened the part again (#402).
 - Correction: rarely, the app stopped in "Boolean" with a clearance (#403).
 - Correction: rarely, a solid from an imported mesh, or "Boolean" with a clearance, was not valid (#404).
-
-## Not released
-
 
 ## 0.13.0 (2027-01-01)
 
