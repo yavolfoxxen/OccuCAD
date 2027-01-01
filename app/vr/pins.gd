@@ -60,7 +60,7 @@ func is_lid(id: int) -> bool:
 
 ## The diameter of a pin, or of the post for a screw
 func _size(f: Dictionary) -> float:
-	return float(f.get("sizes", {}).get("post", 6.0)) if f.get("type") == "lid" else _value(f, "pin_size")
+	return float(f.get("usual", {}).get("post", 6.0)) if f.get("type") == "lid" else _value(f, "pin_size")
 
 func _value(f: Dictionary, k: String) -> float:
 	return float(ui.cad.exec({"cmd": "eval", "expr": str(f.get(k, START[k]))}).get("value", 0.0))

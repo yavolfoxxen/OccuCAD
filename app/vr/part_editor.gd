@@ -16,7 +16,9 @@ const STEPS := {
 	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
 	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketches?"], "edit_sections": ["sketches?"], "edit_path": ["path"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
-	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "gear": ["at", "module", "teeth", "height"], "far_sketch": ["plane", "offset"],
+	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "gear": ["at", "module", "teeth", "height"],
+	"bolt": ["at", "diameter", "length", "clearance"],
+	"far_sketch": ["plane", "offset"],
 	"angle_sketch": ["plane", "hinge", "tilt"], "model_plane": ["guide"], "points_sketch": ["corner1", "corner2", "corner3"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
 	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
@@ -90,6 +92,8 @@ const THROUGH := 2
 const TWO_LENGTHS := 3       # The user pulls the two directions, one after the other.
 const OPS := ["new", "add", "cut"]
 const LINK_NAME := {"new": "Independent copy", "follow": "The copy follows the first sketch"}   # For "Copy sketch"
+## The number pad has these questions for "Bolt and nut".
+const BOLT := {"diameter": "Diameter of the thread. 6 = M6", "length": "Length without the head", "clearance": "Gap between the threads. 0 = no gap"}
 const WAYS := {"": "Closed on all sides", "z": "Open up", "-z": "Open down", "x": "Open to the X side", "-x": "Open away from X", "y": "Open to the Y side", "-y": "Open away from Y"}   # For "Subtract"
 const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirror or a pattern.
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
@@ -99,7 +103,7 @@ const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": 
 const TURNS := {"path": "Turns with the path", "fixed": "Keeps its direction", "upright": "Stays upright"}   # The shape of a sweep
 const LOFTS := ["Straight", "Smooth", "Straight, closed", "Smooth, closed"]   # "Closed" connects the last sketch to the first one.
 const WALL_SIDES := {"both": "Thickness on the two sides", "one": "Thickness on one side", "other": "Thickness on the other side"}
-const SHAPES := ["pad", "wall", "revolve", "sweep", "pipe", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus", "gear"]
+const SHAPES := ["pad", "wall", "revolve", "sweep", "pipe", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus", "gear", "bolt"]
 const HEADS := ["Plain", "Counterbore", "Countersink", "Nut at the end"]
 const NUT := 3               # Only for a screw.
 const SCREW_HEADS := ["none", "counterbore", "countersink"]   # The same types in the core.
@@ -1565,6 +1569,8 @@ func _advance() -> void:
 		head = 0
 		_pull_from = null
 		_turn_to_side()
+	elif tool == "bolt" and BOLT.has(w):
+		_ask_bolt(w, {"diameter": "6", "length": U.start_value("20", "mm"), "clearance": "0.2"}[w])
 	elif w == "radius" and tool == "chamfer":
 		chamfer_type = 0
 		_ask_chamfer(U.start_value("2", "mm"))
@@ -1593,6 +1599,28 @@ func _advance() -> void:
 			_ask_keep()
 		if w == "diameter" and tool == "hole":
 			ui.keypad.add_extra("Screw size", ui._show_table.bind("screws"))
+
+## For the diameter, the purple key changes the shape of the head and of the nut.
+func _ask_bolt(w: String, v: String) -> void:
+	ui.ask(BOLT[w], v, func(e: String) -> void:
+		data[w] = e
+		_advance(), "mm", cancel)
+	if w == "diameter":
+		var round_: bool = data.get("head", "") == "round"
+		ui.keypad.add_extra("Head: %s" % ("round" if round_ else "six sides"), func() -> void:
+			data["head"] = "hexagon" if round_ else "round"
+			_ask_bolt(w, ui.keypad.text))
+
+## The nut that fits to a bolt. It is beside the bolt, and its sizes are the same formulas.
+static func nut_for(f: Dictionary) -> Dictionary:
+	var at: Array = [0, 1, 2].map(func(i: int) -> Variant: return f["at"][i] if f.has("at") else 0)
+	var side_ := 1 if f.get("plane", "XY") == "YZ" else 0
+	at[side_] = "(%s) + 2.5 * (%s)" % [at[side_] if at[side_] is String else U.num(float(at[side_]), 5), f["diameter"]]
+	var c := {"cmd": "feature.add", "type": "nut", "op": "new", "at": at}
+	for k: String in ["plane", "diameter", "pitch", "clearance", "head", "chamfer", "left", "width"]:
+		if f.has(k):
+			c[k] = f[k]
+	return c
 
 ## The purple key selects if the second solid stays. The user then sees the two parts together.
 func _ask_keep() -> void:
@@ -1771,6 +1799,10 @@ func _finish() -> void:
 				d["down"] = true   # A new height then changes the depth, also with a variable.
 			if t == "gear":
 				d["backlash"] = "0.1"   # Printed gears need a small gap. The table shows it.
+		"bolt":   # Each thread gets half of the gap.
+			d["type"] = t
+			d["op"] = "new"
+			d["clearance"] = "(%s) / 2" % d["clearance"] if d["clearance"].to_float() != 0.0 or not d["clearance"].trim_suffix(" in").is_valid_float() else "0"
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
@@ -1812,14 +1844,20 @@ func _finish() -> void:
 				d["radius2"] = typed
 		_:
 			d["type"] = t
+	if t == "bolt":
+		ui.exec({"cmd": "group.begin", "name": "Bolt and nut"}, true)
 	var r: Dictionary = ui.exec(d)
+	if t == "bolt":
+		var both: bool = r.get("ok", false) and ui.exec(nut_for(d)).get("ok", false)
+		ui.exec({"cmd": "group.end" if both else "group.cancel"}, true)
+		r["ok"] = both
 	if r.get("ok", false) and (t == "move_faces" or t == "split" and not d.has("sketch") or t == "lid" and ui._feature(int(r["feature"])).has("distance")):
 		_pulled = int(r["feature"])
 		ui.tick(0.6)
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut", "fill_pattern", "lid"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
+		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "bolt", "sweep", "sweep_cut", "fill_pattern", "lid"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
@@ -1981,7 +2019,7 @@ func prompt() -> String:
 		h += "  Thumbstick: %s." % _option()
 	if not _ops().is_empty() and (tool == "copy_sketch" or not bodies.is_empty()):
 		h += "  Thumbstick up or down: %s." % _op_names()[op]
-	return "%s: %s" % [Actions.label(tool), h]
+	return "%s: %s" % [Actions.label("lid" if want() == "pin" and pins.is_lid(int(data["feature"])) else tool), h]
 
 # --- Each frame ---
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-## Calls the functions of "Subtract" with a gap directly, with the core. It does not simulate the headset, the hands or the controllers.
+## Calls the functions of "Subtract" with a gap and of "Bolt and nut" directly, with the core. It does not simulate the headset, the hands or the controllers.
 ## Run: godot --headless --path app -s res://tests/gap_tool_test.gd
 extends SceneTree
 
@@ -115,7 +115,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["gap", "keep", "table"]:
+	for t: String in ["gap", "keep", "table", "bolt", "bolt_table"]:
 		ui = Shell.new()
 		ui.cad = ClassDB.instantiate("VrCad")
 		ui.add_child(ui.cad)
@@ -211,4 +211,40 @@ func t_table() -> void:
 	ui.exec({"cmd": "feature.edit", "feature": last()["id"], "exit": "z", "clearance": "0"})
 	await ready_()
 	check(absf(volume(s[0]) - 31000.0) < 1e-3, "the space is open to the top: %f" % volume(s[0]))
+	v.free()
+
+
+func t_bolt() -> void:
+	part.action("bolt")
+	part.data["at"] = [5, 0, 0]
+	part._advance()
+	check(ui.pad["title"] == PartEditor.BOLT["diameter"] and ui.keypad.extra[0] == "Head: six sides", "the diameter and the head: %s" % ui.pad)
+	ui.keypad.extra[1].call()
+	check(ui.keypad.extra[0] == "Head: round", "the key changes the head")
+	ui.keypad.extra[1].call()
+	for v: String in ["8", "16", "0.2"]:
+		ui.answer(v)
+	await ready_()
+	var f: Array = ui.state["features"]
+	check(ui.errors.is_empty() and f.size() == 2 and f[0]["type"] == "bolt" and f[1]["type"] == "nut", "two solids: %s" % str(ui.errors))
+	check(f.all(func(q: Dictionary) -> bool: return q["error"] == "" and q["clearance"] == "(0.2) / 2" and q["diameter"] == "8"), "the same sizes: %s" % str(f))
+	check(f[1]["at"][0] == "(5) + 2.5 * (8)", "the nut is beside the bolt: %s" % str(f[1]["at"]))
+	check(ui.tables == ["feature"] and ui._shown == int(f[0]["id"]), "the table of the bolt opens")
+	ui.exec({"cmd": "undo"})
+	check(ui.state["features"].is_empty(), "one undo step")
+
+
+func t_bolt_table() -> void:
+	ui.exec({"cmd": "feature.add", "type": "bolt", "op": "new", "diameter": "6", "length": "12", "plane": "YZ", "at": [1, 2, 3], "left": true})
+	await ready_()
+	var v: Node = load("res://vr/vr_root.gd").new()
+	v.state = ui.state
+	var b := last()
+	check(v._feature_sizes(b) == ["length", "diameter"] and v._more_sizes(b) == ["pitch", "width", "height", "clearance"], "the sizes: %s" % str(v._feature_sizes(b)))
+	check(float(b["usual"]["width"]) == 10.0 and float(b["usual"]["pitch"]) == 1.0, "the usual sizes: %s" % str(b["usual"]))
+	var n := PartEditor.nut_for(b)
+	check(n["at"][1] == "(2) + 2.5 * (6)" and n["at"][0] == 1.0 and n["left"] and n["plane"] == "YZ", "the nut in a different plane: %s" % str(n))
+	ui.exec(n)
+	await ready_()
+	check(ui.errors.is_empty() and last()["error"] == "", "the core makes the nut: %s" % str(ui.errors))
 	v.free()

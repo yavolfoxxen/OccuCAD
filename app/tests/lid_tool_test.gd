@@ -105,10 +105,10 @@ func run() -> void:
 		check(is_equal_approx(l.reduce(func(a: float, c: Dictionary) -> float: return a + float(c["w"]), 0.0), 1.0), "a row uses the full width")
 	for fit: String in ["insert", "nut", "thread"]:
 		f = await push(id, "lid_fit")
-		check(f.get("post_fit", "thread") == fit and str(f.get("error", "")) == "" and float(f["sizes"]["post"]) > 5.0, "the holes: " + fit)
+		check(f.get("post_fit", "thread") == fit and str(f.get("error", "")) == "" and float(f["usual"]["post"]) > 5.0, "the holes: " + fit)
 	for head: String in ["counterbore", "countersink", "none"]:
 		f = await push(id, "lid_head")
-		check(f.get("head", "none") == head and float(f["sizes"]["post_depth"]) == 9.0, "the head: " + head)
+		check(f.get("head", "none") == head and float(f["usual"]["post_depth"]) == 9.0, "the head: " + head)
 
 	# The places
 	var pins := Pins.new()
@@ -133,7 +133,7 @@ func run() -> void:
 	pins.read(id, [3])
 	var lines := Lines.new()
 	pins.draw(id, lines, 0.001, h)
-	check(lines.paths.size() == 5 and absf((lines.paths[0][0] as Vector3).distance_to(lines.paths[0][12]) - float(f["sizes"]["post"])) < 0.01, "the circles have the size of the posts")
+	check(lines.paths.size() == 5 and absf((lines.paths[0][0] as Vector3).distance_to(lines.paths[0][12]) - float(f["usual"]["post"])) < 0.01, "the circles have the size of the posts")
 	pins.set_places(id, [pins.places[0]])
 	await lid(id)
 	pins.read(id, [4])

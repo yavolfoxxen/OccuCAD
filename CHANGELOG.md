@@ -5,6 +5,9 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Lid" has a third type: "With screws". The box gets posts with holes, and the lid gets the holes for the screws. Select the screw size, and a thread, a heat-set insert or a nut. The head of the screw can go into the lid. The app puts the screws in the corners, and you can set or remove them (#321). An older app cannot open a part with such a lid.
+
+## 0.11.0 (2027-01-01)
+
 - You can use the app while you lie down, and in a small space. Look where you want to work, for example at the ceiling, and hold the menu button. The model and the panels go there, and this direction is then the front. You can also say "in front of me". The app does the same at the start, and after a reset of the view with the Meta button (#326).
 - "Mask" protects an area of a sculpture, and the brushes do not change it. Protected clay is dark. "Invert mask", "Grow mask" and "Clear mask" change the full mask. "Add solid to clay" can protect the area of the solid (#308).
 - "Shape of the tip" shows a list and has your own stamps: a letter, a screw head or a different solid of the part. A stamp adds or removes clay, and the app keeps the last five (#308).
@@ -21,7 +24,11 @@ The newest version is first. No version has had a test in a headset.
 - New tool: "Fill with pattern" fills a flat face with a honeycomb, round holes, slots or diamonds. It keeps the border and the holes of the face free. You see the shapes and their number before the calculation. A negative depth makes raised shapes, for example for a grip (#304). An older app cannot open a part with this pattern.
 - Cuts with flat faces are quicker, for example "Pocket". The app calculated each of them two times (#304).
 - "Sweep" and "Path pattern" can use a pipe as their path (#305).
+- Correction: a path pattern on a closed path could move its copies a little after you opened the part again (#314).
 - "Subtract" can leave a gap around the second solid, for parts that go into each other. The space can be open to one side, and the second solid can stay. An older app cannot open a part that uses a gap (#297).
+- New tool: "Bolt and nut" makes a bolt and the nut that fits, with the usual sizes and a gap for a 3D print. The head has six sides or is round. "Thread" can also have a gap (#298).
+- Correction: rarely, "Thread" did nothing and gave no error.
+- Correction: after a cut through all of the clay, the app did not know that the sculpture was empty. A mask without clay also goes now.
 - Correction: a new joint removed the joints of solids that were hidden in the history or after the marker.
 - Correction: if you opened a sculpture that the app cannot read, before the app knew this, "Finish sculpture" deleted it. The sculpture now stays in the part.
 - Correction: for users who draw with the left hand, the app lost the other settings at the second start, for example the size of the print plate and the completed lessons.
