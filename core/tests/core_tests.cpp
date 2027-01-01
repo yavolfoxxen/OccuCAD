@@ -446,6 +446,12 @@ static void along() {   // A pattern along a path
         int two = path(s, {line({{0, 0}, {5, 0}}), line({{10, 0}, {20, 0}})}); ok(s, {{"cmd", "feature.move"}, {"feature", two}, {"before", f}});
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"path", two}}); CHECK(error(s, f) == "The path must be one connected line");
     }
+    {   // The start on a closed path must not use the triangles of the display. They are not there after a load (#314).
+        Session s; const int q = path(s, {{{"kind", "circle"}, {"points", {{-36.75, -79.75}}}, {"radius", "31.87"}}}); ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "revolve"}, {"sketch", q}, {"axis", -2}, {"angle", "360"}}); ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", 0}, {"count", "3"}, {"angle", "360"}, {"axis", "Z"}}); noErrors(s); int k = path(s, {{{"kind", "circle"}, {"points", {{-36.75, -79.75}}}, {"radius", "31.87"}}}); ok(s, {{"cmd", "sketch.close"}});
+        int f = add(s, 0, k, {{"count", "3"}, {"op", "new"}, {"keep_direction", true}}); noErrors(s); ok(s, {{"cmd", "save"}, {"path", "along.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "along.vrcad"}}); noErrors(z);
+        Vec3 c, d; exactVolume(s.wait()->bodies.at(f).shape, &c); exactVolume(z.wait()->bodies.at(f).shape, &d); NEAR(c.x, d.x, 1e-9); NEAR(c.y, d.y, 1e-9);
+    }
 }
 static void changeEdges() {   // Change the edges of a finished fillet, and the faces of a shell
     Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}})["feature"]; s.wait();

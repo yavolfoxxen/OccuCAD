@@ -706,11 +706,11 @@ std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir* normal, c
             if (v.Magnitude() < 1e-9) fail("The path has no direction at one point");
             return std::pair{q, v};
         };
-        Bnd_Box box; BRepBndLib::Add(from, box); double x0, y0, z0, x1, y1, z1; box.Get(x0, y0, z0, x1, y1, z1); const gp_Pnt m((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        Vec3 lo, hi; exactBounds(from, lo, hi); const gp_Pnt m((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // bounds() uses the triangles of the display, and a solid does not always have them.
         const bool closed = at(0).first.Distance(at(L).first) < 1e-4;
         double start = 0; bool back = reversed;
         if (closed) {
-            double low = 1e300;
+            double low = 1e300, x0, x1;
             for (auto& p : parts) {
                 Handle(Geom_Curve) c = new Geom_TrimmedCurve(Handle(Geom_Curve)::DownCast(BRep_Tool::Curve(p.c.Edge(), x0, x1)), p.c.FirstParameter(), p.c.LastParameter());
                 auto take = [&](double t, double d) { if (d < low - 1e-9) { low = d; double l = GCPnts_AbscissaPoint::Length(p.c, p.c.FirstParameter(), t, 1e-7); start = p.from + (p.back ? p.length - l : l); } };

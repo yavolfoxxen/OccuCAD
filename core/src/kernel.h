@@ -120,7 +120,7 @@ inline double displayAccuracy(double size) { return std::max(size > 500 ? 0.5 : 
 double volume(const TopoDS_Shape& s);                              // Quick. With splines, the error can be 0.3 %.
 bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after);  // True if a cut clearly made the solid smaller. Quick: it measures only the faces that changed.
 double exactVolume(const TopoDS_Shape& s, Vec3* center = nullptr);   // For a measurement. The error is below 0.01 %. center: the centre of gravity
-void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);      // Quick. The box can be larger than the solid.
+void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);      // Quick. The box can be larger than the solid, and it uses the triangles of the display if they are there. Thus do not use it for a position in the part.
 void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that the user sees
 // quickFlat: flat faces get their triangles from the "ear" method. false is only for tests.
 Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true);
