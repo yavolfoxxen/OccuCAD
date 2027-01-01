@@ -236,7 +236,7 @@ func main_lines() -> PackedStringArray:
 			l.append_array(["Trigger: accept", "Thumbstick left or right: pattern", "Thumbstick up or down: shapes at the border"])
 		elif w == "way":
 			l.append_array(["Trigger: set a point, or pull a point", "Thumbstick left or right: smooth or straight", "Thumbstick, push in: continue, or remove a point"])
-		elif w == "points" and p.tool == "hole":
+		elif w == "points" and p.tool in p.HOLES:
 			l.append_array(["Trigger: select", "Thumbstick left or right: %s" % p.places.text(), "Thumbstick up or down: number of holes", "%s: continue" % a])
 		elif w == "place?":
 			l.append("Trigger: select a second pair")

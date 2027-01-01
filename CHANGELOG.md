@@ -2,14 +2,13 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.17.0 (2027-01-01)
 
 - New tool "Same hole": each pull of the trigger on a flat face makes a hole with the sizes of the last hole, until you push B. Four holes for the same screw needed 20 steps, and now they need 9 (#442).
 - After you set the scale of a photo, the table "Picture" opens again, and the next step is green (#443).
 - The outline of a part from a photo gets constraints: straight lines and equal holes. One dimension then sets a size, and the shape stays straight (#444).
 - After "Shell", the hand panel shows "Lid", and the tool finds the face around the opening. Before, it did not show "Lid" for this face (#445).
-
-No person tested these changes in a headset.
+- Correction: a part that did not open at the start could delete an earlier part that the app kept for the same reason. Now the app keeps each file and copies earlier files to the Files panel at the next start.
 
 ## 0.16.0 (2027-01-01)
 
@@ -24,9 +23,6 @@ No person tested these changes in a headset.
 - Correction: with an open number pad, a longer push of B did nothing. Now it also cancels the number pad (#437).
 - "Hole" tells if a face has no corners for "A hole at each corner" (#438).
 - "Pipe": B during a pull of a point puts the point back. The thumbstick does not change the pipe while you use a panel (#439).
-## Not released
-
-- Correction: a part that did not open at the start could delete an earlier part that the app kept for the same reason. Now the app keeps each file and copies earlier files to the Files panel at the next start.
 
 ## 0.15.0 (2027-01-01)
 
