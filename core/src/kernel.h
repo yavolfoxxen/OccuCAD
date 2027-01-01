@@ -67,6 +67,13 @@ TopoDS_Shape edgePath(const TopoDS_Shape& solid, const std::vector<int>& edges);
 // The shape turns with the path, or keeps its direction ("fixed"), or turns only around the Z axis ("upright").
 struct SweepStyle { double twist = 0, scale = 1; enum { Path, Fixed, Upright } turn = Path; bool plain() const { return twist == 0 && scale == 1 && turn == Path; } };
 TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path, const SweepStyle& style = {});
+// Pipes (pipe.cpp)
+constexpr size_t kMostPipePoints = 200;
+TopoDS_Shape pipePath(const std::vector<Vec3>& points, double bend, bool smooth);   // A path through points. bend: the radius of the corners, 0 = sharp. smooth: one curve, without corners
+TopoDS_Shape pipe(const TopoDS_Shape& path, double diameter, double wall);           // wall 0: a solid pipe
+TopoDS_Shape pipeShape(const TopoDS_Shape& path, const TopoDS_Shape& face, const gp_Ax3& plane);   // A different section. The origin of its plane goes to the start of the path.
+gp_Ax3 pipeStart(const TopoDS_Shape& path);                                          // The start. The normal goes along the path, and Y goes up.
+std::vector<Vec3> pathLine(const TopoDS_Shape& path);                                // For the display
 // The closed shapes of one sketch of a loft. Without a face, the section is the point "at".
 struct Section { TopoDS_Shape face; gp_Pnt at; std::string name; };
 TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& w, const std::vector<gp_Pnt>& at, bool smooth, bool closed);   // One solid of a loft. An empty wire is the point "at".

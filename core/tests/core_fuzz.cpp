@@ -93,7 +93,10 @@ int main(int n, char** a) {
             if (const std::string t = c.value("type", ""); t == "sweep" || t == "path_pattern") {   // A path of edges, and the options of a sweep. Its own numbers keep the older seeds the same.
                 std::mt19937 z(seed * 1000 + i); auto Z = [&](int m) { return (int)(z() % m); };
                 if (!bo.empty() && Z(2)) { c.erase("path"); const int b = bo[(size_t)Z((int)bo.size())]; json e = {1 + Z(16)}; if (Z(2)) { json g = s.exec({{"cmd", "edge_group"}, {"body", b}, {"edges", e}}); if (g["ok"] == true) e = g["edges"]; } if (!Z(3)) e.push_back(1 + Z(16)); c["path_body"] = b; c["path_edges"] = e; }
-                if (t == "sweep") { const char* o[] = {"path", "fixed", "upright"}; if (!Z(3)) c["orientation"] = o[Z(3)]; if (!Z(3)) c["twist"] = std::to_string(30 * (Z(30) - 15)); if (!Z(3)) c["scale_end"] = std::to_string(0.25 * (1 + Z(12))); }
+                if (t == "sweep" && !Z(3)) {   // A pipe in place of the sweep
+                    json w = json::array(); for (int k = 2 + Z(4); k > 0; --k) { const int b = bo.empty() ? 0 : bo[(size_t)Z((int)bo.size())]; if (b && !Z(4)) w.push_back({{"edge", 1 + Z(12)}, {"body", b}}); else if (b && !Z(3)) w.push_back({{"corner", {Z(40) - 20, Z(40) - 20, Z(40) - 20}}, {"body", b}}); else w.push_back({Z(60) - 30, Z(60) - 30, Z(60) - 30}); }
+                    const json op = c.value("op", json()), sk = c.value("sketch", json()); c = {{"cmd", "feature.add"}, {"type", "pipe"}, {"points", w}, {"diameter", std::to_string(1 + Z(5))}}; if (!op.is_null()) c["op"] = op; if (!Z(3)) c["bend"] = std::to_string(1 + Z(8)); if (!Z(3)) c["smooth"] = true; if (!Z(3)) c["wall"] = "0.4"; if (!Z(4) && !sk.is_null()) c["sketch"] = sk;
+                } else if (t == "sweep") { const char* o[] = {"path", "fixed", "upright"}; if (!Z(3)) c["orientation"] = o[Z(3)]; if (!Z(3)) c["twist"] = std::to_string(30 * (Z(30) - 15)); if (!Z(3)) c["scale_end"] = std::to_string(0.25 * (1 + Z(12))); }
             }
             log.push_back(c); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, i, c.dump().c_str()); std::fflush(stdout); }
             std::string before = s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump();

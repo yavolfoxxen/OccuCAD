@@ -41,12 +41,12 @@ const SIZES := {"length": "Length", "length2": "Second length", "taper": "Angle 
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
-	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
+	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
 const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"bend": "5", "wall": "1", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
@@ -54,7 +54,7 @@ const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
 const OPTIONS := {"smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"], "pipe": ["smooth"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -698,7 +698,7 @@ func action(id: String) -> void:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "areas"]:
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "edit_points", "areas"]:
 					_last["part"] = id
 				part.action(id)
 			else:
@@ -1334,6 +1334,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Point that does not move", "w": 0.5}, {"id": "fixed", "text": FIXED[f.get("fixed", "center")], "w": 0.5}])
 			if f.get("type") == "sweep":
 				rows.append([{"text": "The shape", "w": 0.5}, {"id": "orientation", "text": PartEditor.TURNS[f.get("orientation", "path")], "w": 0.5}])
+			if f.get("type") == "pipe":
+				rows.append([{"text": "Section", "w": 0.5}, {"id": "pipe_section", "text": "Round" if int(f.get("sketch", 0)) == 0 else _feature(int(f["sketch"])).get("name", ""), "w": 0.5}])
+				for i: int in f["points"].size():
+					var q: Variant = f["points"][i]
+					rows.append([{"text": "Point %d" % (i + 1), "w": 0.19}] + _pipe_cells(i, q) + [{"id": "pipe_off:%d" % i, "text": "Remove", "w": 0.21, "align": 1, "off": f["points"].size() < 3}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
 			if f.get("type") in ["sweep", "path_pattern"]:
@@ -2258,6 +2263,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return (["length2"] if not f.get("symmetric", false) and not f.get("through2", false) else []) + ["taper"] + (["gap"] if f.get("to_face", false) else []) + (["gap2"] if f.get("to_face2", false) else [])
 		"revolve", "groove":
 			return ["angle2"]
+		"pipe":
+			return (["bend"] if not f.get("smooth", false) and f["points"].size() > 2 else []) + (["wall"] if int(f.get("sketch", 0)) == 0 else [])
 		"place":
 			return ["distance", "angle", "x", "y"]
 		"sweep":
@@ -2301,6 +2308,22 @@ static func _place(f: Dictionary, i: int) -> String:
 
 static func _unit(size: String, type: String = "") -> String:
 	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
+
+## The cells for the position of one point of a pipe
+static func _pipe_cells(n: int, q: Variant) -> Array:
+	if q is String:   # The point follows a solid.
+		return [{"id": "pipe_free:%d" % n, "text": "On a corner. Make free" if q == "corner" else "On a centre. Make free", "w": 0.6}]
+	return [0, 1, 2].map(func(k: int) -> Dictionary: return {"id": "pipe_at:%d:%d" % [n, k], "text": U.size_text(str(q[k]) if q[k] is String else U.num(float(q[k]))), "w": 0.2})
+
+## The points of a pipe for the core. The point n gets a new position, or goes away.
+func _pipe_points(id: int, n: int, to: Variant) -> Array:
+	var out: Array = []
+	for i: int in _feature(id)["points"].size():
+		if i != n:
+			out.append({"keep": i})
+		elif to != null:
+			out.append(to)
+	return out
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
@@ -2386,6 +2409,33 @@ func _on_table(id: String) -> void:
 			ask_live("Position %s" % "XYZ"[i], _place(_feature(pid), i), func(e: String) -> Dictionary:
 				at[i] = float(e) if e.is_valid_float() else e
 				return {"cmd": "feature.edit", "feature": pid, "at": at.duplicate()})
+		"pipe_at":
+			var pipe_id := _shown
+			var n := int(a.get_slice(":", 0))
+			var i := int(a.get_slice(":", 1))
+			var at: Array = _feature(pipe_id)["points"][n].duplicate()
+			ask_live("Point %d, position %s" % [n + 1, "XYZ"[i]], str(at[i]), func(e: String) -> Dictionary:
+				at[i] = float(e) if e.is_valid_float() else e
+				return {"cmd": "feature.edit", "feature": pipe_id, "points": _pipe_points(pipe_id, n, {"at": at.duplicate()})})
+		"pipe_free":   # The point stays at its position, and does not follow the solid now.
+			var r: Dictionary = cad.exec({"cmd": "pipe.line", "feature": _shown})
+			if r.get("ok", false):
+				exec({"cmd": "feature.edit", "feature": _shown, "points": _pipe_points(_shown, int(a), {"at": r["points"][int(a)]["p"]})})
+		"pipe_off":
+			exec({"cmd": "feature.edit", "feature": _shown, "points": _pipe_points(_shown, int(a), null)})
+		"pipe_section":   # Each push gives the next closed sketch before the pipe.
+			var f := _feature(_shown)
+			var all: Array = [0]
+			for q: Dictionary in state["features"]:
+				if int(q["id"]) == _shown:
+					break
+				if part.sketches.has(int(q["id"])) and part.sketches[int(q["id"])].closed:
+					all.append(int(q["id"]))
+			if all.size() == 1:
+				toast("For a different section, make a closed sketch before the pipe. Its origin goes to the path.", true)
+				return
+			var to: int = all[(all.find(int(f.get("sketch", 0))) + 1) % all.size()]
+			exec({"cmd": "feature.edit", "feature": _shown, "sketch": to, "diameter": f.get("diameter", "5")})
 		"op":   # Each push gives the next operation.
 			var ops := PartEditor.OPS
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})

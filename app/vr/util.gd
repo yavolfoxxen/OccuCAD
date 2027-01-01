@@ -19,6 +19,9 @@ static func v2(a: Variant) -> Vector2:
 static func v3(a: Variant) -> Vector3:
 	return a if a is Vector3 else Vector3(a[0], a[1], a[2])
 
+static func arr3(p: Vector3) -> Array:
+	return [p.x, p.y, p.z]
+
 static func arr(p: Vector2) -> Array:
 	return [p.x, p.y]
 

@@ -106,7 +106,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Item | Tools |
 |---|---|
 | New sketch | Select a plane or a flat face |
-| Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
+| Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
@@ -126,12 +126,22 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Hole for a screw:** push "Screw size" on the number pad. "Screw" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
 - **Hole for a nut:** select a screw size. Then move the thumbstick up or down until you see "Nut at the end". The hole gets a pocket with six sides for the nut. In the table of the hole, the row "Nut" moves it to the start of the hole. Other rows give the gap for the printer, the angle, and a slot to push the nut in from the side. "Distance of the nut" puts the pocket in the solid.
 - **Hole for a heat-set insert:** in the table of the screw sizes, push "Insert". The app then sets the diameter and the depth, and the hole is complete. Manufacturers have different sizes, so compare the diameter with the data of your inserts. The table of the hole changes it, and selects a long or a short insert.
-- **Sweep:** select the shape first. Then select the path: a second sketch, or edges of a solid.
+- **Sweep:** select the shape first. Then select the path: a second sketch, edges of a solid, or a pipe.
   - Pull the trigger on an edge. This also selects the edges that continue smoothly. Pull again to remove them. When all edges are selected, push A. The edges must make one line without branches.
   - You can also select the edges first, and then start the tool.
   - The path follows the solid when a size changes. "Change path" selects a different path later.
   - The table opens after the sweep. "Twist" turns the shape along the path. "Scale at the end" makes the end smaller or larger: 0.5 is half of the size. "The shape" sets if the shape turns with the path, keeps its direction, or stays upright. Only a shape that turns with the path can have a twist.
   - A path with a corner cannot have a twist. On a closed path, the twist must be a full turn, for example 360.
+- **Pipe:** use it for a pipe, a cable, a bent wire or a bar. A sketch is not necessary.
+  - Pull the trigger at each point. In free space, the point is before your hand. On a solid, it is on the surface. A point on a corner, or at the centre of a round edge, follows the solid when a size changes.
+  - Keep the trigger pulled to move a point. B removes the last point.
+  - Hold A for a part that is parallel to an axis, or perpendicular to the face where the pipe starts.
+  - Move the thumbstick left or right to select straight parts with round corners, or a smooth curve.
+  - Push the thumbstick in to complete the path. Then type the diameter, the radius of the corners and the wall. A wall of 0 makes a pipe without a hole.
+  - If a radius is too large for a part of the pipe, the line becomes red, and the message gives the number of the point.
+  - For a different section, draw a closed sketch first. Select it, and then start "Pipe". The origin of the sketch goes to the path. The Y direction of the sketch points up at the start.
+  - Later, select a face of the pipe and push "Change points". Pull a point, or pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it. The table of the pipe has the position of each point. You can type numbers and variables there.
+  - "Sweep" and "Path pattern" can use a pipe as their path: point to the pipe.
 - **Loft:** select two closed sketches or more, in sequence. A line shows the sequence. The first or the last sketch can have only one point, and the loft then ends in a tip. Move the thumbstick left or right to select straight or smooth sides, or a closed ring. Then push A. In the table of the loft, you can move or remove a section. Push "Change sections" to add one.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.

@@ -2,6 +2,11 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- New tool: "Pipe" makes a pipe, a cable or a bent wire through points in space. A sketch is not necessary. The corners are round or sharp, or the pipe is one smooth curve. A point on a corner or at the centre of a round edge follows the solid. "Change points" moves, adds and removes points later (#305). An older app cannot open a part with a pipe.
+- "Sweep" and "Path pattern" can use a pipe as their path (#305).
+
 ## 0.10.0 (2026-12-31)
 
 - Correction: an export during the work on a sculpture did not have the changes of the last 20 seconds. Also rarely, "Finish sculpture" and "Save" lost the last stroke.
