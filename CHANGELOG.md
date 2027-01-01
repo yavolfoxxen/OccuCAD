@@ -4,6 +4,8 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Mask" protects an area of a sculpture, and the brushes do not change it. Protected clay is dark. "Invert mask", "Grow mask" and "Clear mask" change the full mask. "Add solid to clay" can protect the area of the solid (#308).
+- "Shape of the tip" shows a list and has your own stamps: a letter, a screw head or a different solid of the part. A stamp adds or removes clay, and the app keeps the last five (#308).
 - "Hollow" makes an empty space in a sculpture, with the wall that you type. "Hole for resin" makes openings, and "Show the wall" shows a cut through the clay. You can continue to shape the clay, and the wall keeps its thickness. Exported files contain the empty space. An older app cannot open such a part (#307).
 
 ## 0.10.0 (2026-12-31)

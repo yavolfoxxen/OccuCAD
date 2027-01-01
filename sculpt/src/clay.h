@@ -40,6 +40,9 @@ using Key = uint64_t;
 inline Key keyOf(int x, int y, int z) { return Key(uint32_t(x + (1 << 20)) & 0x1fffff) | Key(uint32_t(y + (1 << 20)) & 0x1fffff) << 21 | Key(uint32_t(z + (1 << 20)) & 0x1fffff) << 42; }
 inline I3 cellOf(Key k) { return {int(k & 0x1fffff) - (1 << 20), int(k >> 21 & 0x1fffff) - (1 << 20), int(k >> 42 & 0x1fffff) - (1 << 20)}; }
 struct KeyHash { size_t operator()(Key k) const { k ^= k >> 31; k *= 0x9e3779b97f4a7c15ull; return size_t(k ^ k >> 29); } };
+struct Shade { uint8_t v[kN * kN * kN]; };             // The mask: 0 is free, 255 is protected.
+using ShadePtr = std::shared_ptr<const Shade>;
+using Shades = std::unordered_map<Key, ShadePtr, KeyHash>;   // No block: free
 using Blocks = std::unordered_map<Key, BlockPtr, KeyHash>;   // No block: air. full(): only clay.
 const BlockPtr& full();
 
@@ -51,10 +54,10 @@ struct Box {
 };
 using Dense = std::vector<float>;
 
-struct Mesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; };   // Positions in millimetres. Corners counterclockwise from outside.
+struct Mesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint8_t> shade; };   // shade: the mask, only from changed(), and empty if all of it is free. Positions in millimetres. Corners counterclockwise from outside.
 struct Piece { Key key; Mesh mesh; };       // The part of the surface in one group of blocks
 
-enum class Tool { Clay, Smooth, Inflate, Move, Flatten, Crease, Pinch, Twist };
+enum class Tool { Clay, Smooth, Inflate, Move, Flatten, Crease, Pinch, Twist, Mask };
 enum class Tip { Ball, Cube, Cylinder };
 struct Pose { V3 at; M3 turn; float radius = 1, strength = 1; };   // Millimetres. strength: pressure (0 to 1) x time in seconds, for the tools that work continuously.
 struct Stroke { Tool tool = Tool::Clay; Tip tip = Tip::Ball; bool reverse = false, mirror = false; float mirror_x = 0; };
@@ -71,6 +74,7 @@ public:
     float step = 1;
     V3 origin;
     Blocks blocks;
+    Shades mask;                            // Only in blocks with a surface. The brushes and smoothAll() do not change protected clay.
     Hollow hollow;
     Pool pool;
     std::atomic<bool> stop{false};          // Stops a slow function. The clay is then as before.
@@ -85,12 +89,17 @@ public:
     bool drawing() const { return drawing_; }
     float touch(V3 p) const { return at(grid(p)) * step; }                // The distance to the surface, up to kBand steps
     // Functions for the full clay. Each is one undo step.
-    void solid(const std::vector<V3>& corners, Join how, float gap = 0);    // Three corners for each triangle. The mesh must be closed.
+    void solid(const std::vector<std::vector<V3>>& meshes, Join how, float gap, bool protect, bool masked);   // One undo step for all of them
+    void solid(const std::vector<V3>& corners, Join how, float gap = 0, bool protect = false, bool masked = false) { solid(std::vector<std::vector<V3>>{corners}, how, gap, protect, masked); }   // protect: the area of the solid gets the mask. masked: protected clay does not change.
+                                                                            // Three corners for each triangle. The mesh must be closed.
     void cut(V3 point, V3 normal);                                          // Removes the clay on the side of the normal.
     void smoothAll(int times);
     void resample(float new_step);
     void place(const M3& turn, V3 shift, float scale);                      // new position = turn * old * scale + shift
     size_t removeLoose();                                                   // Keeps only the largest piece. Gives the number of pieces that it removed.
+    void invertMask();
+    void clearMask();
+    void growMask(int steps);
     void setHollow(const Hollow& h);                                        // The wall must have two grid steps or more.
     bool undo();
     bool redo();
@@ -107,17 +116,21 @@ public:
     Mesh mesh() const;                                                      // The full surface. Triangles share their corners.
     Inside inside();                                                        // The surface with the empty space and its openings
     bool ray(V3 from, V3 direction, V3& point, V3& normal) const;           // The first point of the surface on this line
-    uint32_t format() const { return hollow.wall > 0 ? 2 : 1; }             // Of the file data. An app before version 9 of the part file reads only 1.
+    uint32_t format() const { return hollow.wall > 0 || !mask.empty() ? 2 : 1; }             // Of the file data. An app before version 9 of the part file reads only 1.
     std::vector<uint8_t> save() const;
     void load(const uint8_t* data, size_t size);
 
     float at(V3 g) const;                                                   // Value between the grid points. g is in grid steps.
     V3 grid(V3 p) const { return (p - origin) * (1 / step); }
 private:
-    struct Step { Blocks old; float step; V3 origin; Hollow hollow; };                     // A block pointer can be null: the block did not exist.
+    struct Step { Blocks old; float step; V3 origin; Hollow hollow; Shades shades; };                     // A block pointer can be null: the block did not exist.
     void read(const Blocks& from, const Box& b, Dense& out) const;
     void write(const Box& b, const Dense& d, int margin = 0);               // Does not write the outer "margin" layers.
     void put(Key k, BlockPtr b);
+    void putShade(Key k, ShadePtr s);
+    std::vector<Key> besideMask(const std::vector<Key>& keys) const;        // The blocks where guard() can have an effect
+    void paint(const Pose& a, const Pose& b);
+    Dense guard(const Blocks& from, const Box& b, Pool* p) const;            // The protection of each value (0 to 1). Empty if all is free.
     void startStep();
     void endStep();
     bool swapStep(std::vector<Step>& from, std::vector<Step>& to);
@@ -132,6 +145,7 @@ private:
     void applyDrag(const Pose& from, const Pose& p);
     template <class F> void warp(const Box& b, const Blocks& base, const F& back);
     bool normalAt(V3 c, float r, V3& point, V3& normal) const;
+    void put(const std::vector<V3>& corners, Join how, float gap, bool protect, bool masked);
     void checkWall(const Hollow& h) const;
     Blocks emptied();                                                       // The blocks without the clay that is deeper than the wall
     bool open(Blocks& b, const Hole& h) const;
@@ -139,8 +153,9 @@ private:
     void rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, float scale);
     Pose toGrid(const Pose& p) const;
     Pose mirrored(const Pose& p) const;                                     // Of a pose in grid steps
-    struct BlockMesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint16_t> cell; };
+    struct BlockMesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint16_t> cell; std::vector<uint8_t> shade; };
     void meshBlock(const Blocks& from, Key k, BlockMesh& m) const;
+    void shadeOf(Key k, BlockMesh& m) const;
 
     std::vector<Step> undo_, redo_;
     Step now_;

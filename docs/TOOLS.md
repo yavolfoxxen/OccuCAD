@@ -318,7 +318,7 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Flatten | Makes the surface flat. The first contact gives the plane. | Shape > Flatten | "flatten", "flat" |
 | Cut clay | Cuts the clay at a plane. Move the plane with your hand and pull the trigger. Push A to select the other side. | Shape > Cut clay | "cut clay", "cut" |
 | Smooth clay | Makes the surface below the brush smooth. | Smooth clay | "smooth clay", "smooth" |
-| Add solid to clay | Adds a copy of a solid to the clay. The solid does not change. | Solids > Add solid to clay | "add solid to clay", "add solid" |
+| Add solid to clay | Adds a copy of a solid to the clay. The solid does not change. "Add with a mask" also protects the area of this solid. | Solids > Add solid to clay | "add solid to clay", "add solid" |
 | Hollow | Makes an empty space in the clay. Type the thickness of the wall. Select it again to fill the clay. If the grid of the clay is too large for the wall, the app proposes finer clay. | Solids > Hollow | "hollow", "make hollow" |
 | Cut solid from clay | Cuts the shape of a solid out of the clay. The app asks for the space around the solid, for example 0.2 mm for a printed part. | Solids > Cut solid from clay | "cut solid from clay", "cut solid", "subtract" |
 | Hole for resin | Makes an opening from the outside to the empty space. Type the diameter, point to the clay and pull the trigger for each opening. To remove an opening, point to it and pull the trigger. Push the thumbstick in to change the diameter. | Solids > Hole for resin | "hole for resin", "hole", "opening" |
@@ -335,7 +335,11 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Color of the clay | Selects the next color. | Sculpture > Color of the clay | "color of the clay", "change color", "next color" |
 | Move clay | Holds the clay below the brush. It follows your hand and also turns with it. | Move clay | "move clay", "move", "grab", "pull" |
 | Mirror clay | Does each change also on the other side of the clay. Select it again to stop. | Brush > Mirror clay | "mirror clay", "mirror", "symmetry" |
-| Shape of the tip | Changes the tip of "Clay": ball, cube or cylinder. | Brush > Shape of the tip | "shape of the tip", "tip", "change tip" |
+| Mask | Protects the clay below the brush. Protected clay is dark, and the brushes and "Smooth all" do not change it. Push A to remove the mask with the brush. | Brush > Mask | "mask", "protect" |
+| Invert mask | Protects the free area, and makes the protected area free. | Brush > Invert mask | "invert mask", "invert" |
+| Grow mask | Makes the protected area larger by three steps of the grid. | Brush > Grow mask | "grow mask", "larger mask" |
+| Shape of the tip | Selects the tip of "Clay": ball, cube, cylinder or your own stamp. "My shape" makes a stamp from a solid. Pull the trigger one time for each stamp. The list keeps the last five stamps. | Brush > Shape of the tip | "shape of the tip", "tip", "change tip", "stamp", "my shape" |
+| Clear mask | Removes the full mask. | Brush > Clear mask | "clear mask", "remove mask" |
 
 ## Tools for a mesh
 

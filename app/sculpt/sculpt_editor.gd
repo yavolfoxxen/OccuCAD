@@ -14,7 +14,11 @@ const LIST := {
 	"clay_pinch": {"label": "Pinch", "icon": [["l", 0.8,6.4, 3,5.6, 4,1.6, 5,5.6, 7.2,6.4], ["l", 0.8,3.4, 2.4,3.4], ["l", 7.2,3.4, 5.6,3.4]], "hint": "Pulls the surface together to an edge."},
 	"clay_twist": {"label": "Twist", "icon": [["a", 4,4,3, 20,200], ["a", 4,4,1.5, 200,380], ["l", 6.8,5, 7.4,3.8], ["l", 6.8,5, 5.6,4.4]], "hint": "Turns the clay in the brush."},
 	"clay_cut": {"label": "Cut clay", "icon": [["a", 4,4,3, 100,280], ["l", 5.4,0.6, 2.8,7.4], ["d", 6.6,3], ["d", 5.8,5.4]], "hint": "Removes the clay on one side of a plane."},
-	"clay_tip": {"label": "Shape of the tip", "icon": [["c", 2.2,2.4,1.5], ["l", 4.6,0.9, 7.4,0.9, 7.4,3.7, 4.6,3.7, 4.6,0.9], ["l", 2.6,5.2, 5.4,5.2, 5.4,7.4, 2.6,7.4, 2.6,5.2]], "hint": "Changes the brush: ball, cube or cylinder."},
+	"clay_tip": {"label": "Shape of the tip", "icon": [["c", 2.2,2.4,1.5], ["l", 4.6,0.9, 7.4,0.9, 7.4,3.7, 4.6,3.7, 4.6,0.9], ["l", 2.6,5.2, 5.4,5.2, 5.4,7.4, 2.6,7.4, 2.6,5.2]], "hint": "Selects a ball, a cube, a cylinder or your own stamp."},
+	"clay_mask": {"label": "Mask", "icon": [["a", 4,4,3.2, 0,360], ["l", 2,2.6, 5.4,6], ["l", 1.4,4.2, 3.8,6.6], ["l", 3.2,1.6, 6.4,4.8]], "hint": "Protects an area. The brushes do not change it."},
+	"clay_mask_invert": {"label": "Invert mask", "icon": [["a", 4,4,3.2, 0,360], ["l", 4,0.8, 4,7.2], ["l", 4,2.4, 6.6,2.4], ["l", 4,4, 7.2,4], ["l", 4,5.6, 6.6,5.6]], "hint": "Protects the free area, and makes the protected area free."},
+	"clay_mask_grow": {"label": "Grow mask", "icon": [["c", 4,4,1.4], ["a", 4,4,3, 0,360], ["l", 5.4,4, 7,4], ["l", 2.6,4, 1,4]], "hint": "Makes the protected area larger."},
+	"clay_mask_clear": {"label": "Clear mask", "icon": [["a", 4,4,3.2, 0,360], ["l", 2.6,2.6, 5.4,5.4], ["l", 5.4,2.6, 2.6,5.4]], "hint": "Removes the full mask."},
 	"clay_mirror": {"label": "Mirror clay", "icon": [["l", 4,0.8, 4,2], ["l", 4,3, 4,5], ["l", 4,6, 4,7.2], ["a", 3,4,2.2, 90,270], ["a", 5,4,2.2, -90,90]], "hint": "Makes the same change on the other side."},
 	"clay_solid": {"label": "Add solid to clay", "icon": [["l", 0.8,3.4, 4.2,3.4, 4.2,6.8, 0.8,6.8, 0.8,3.4], ["a", 5,3.4,2.4, 170,440]], "hint": "Adds the shape of a solid to the clay."},
 	"clay_subtract": {"label": "Cut solid from clay", "icon": [["a", 4,4,3.2, 0,270], ["l", 4,0.8, 4,4, 7.2,4]], "hint": "Removes the shape of a solid from the clay."},
@@ -43,7 +47,7 @@ const WHEEL := [
 	"clay_done",
 	["Sculpture", "clay_place", ["clay_place", "clay_size", "clay_finer", "clay_smooth_all", "clay_coarser", "clay_loose", "clay_color", ""]],
 	"clay_move",
-	["Brush", "clay_mirror", ["clay_mirror", "clay_tip"]],
+	["Brush", "clay_mirror", ["clay_mirror", "clay_mask", "clay_mask_invert", "clay_mask_grow", "clay_tip", "clay_mask_clear", "", ""]],
 ]
 ## More words that a user can say in the sculpt mode.
 const SPOKEN := {
@@ -60,6 +64,12 @@ const SPOKEN := {
 	"cut": "clay_cut",
 	"tip": "clay_tip",
 	"change tip": "clay_tip",
+	"protect": "clay_mask",
+	"invert": "clay_mask_invert",
+	"larger mask": "clay_mask_grow",
+	"remove mask": "clay_mask_clear",
+	"stamp": "clay_tip",
+	"my shape": "clay_tip",
 	"mirror": "clay_mirror",
 	"symmetry": "clay_mirror",
 	"add solid": "clay_solid",
@@ -85,11 +95,16 @@ const SPOKEN := {
 }
 ## The brush tools: the name in the library, and the function after a push of A. "" is no second function.
 const BRUSH := {"clay_add": ["clay", "remove clay", "add clay"], "clay_smooth": ["smooth", "", ""], "clay_move": ["move", "", ""], "clay_inflate": ["inflate", "make thinner", "make thicker"],
-	"clay_flatten": ["flatten", "", ""], "clay_crease": ["crease", "make a ridge", "make a groove"], "clay_pinch": ["pinch", "spread", "pinch"], "clay_twist": ["twist", "turn right", "turn left"]}
+	"clay_flatten": ["flatten", "", ""], "clay_crease": ["crease", "make a ridge", "make a groove"], "clay_pinch": ["pinch", "spread", "pinch"], "clay_twist": ["twist", "turn right", "turn left"],
+	"clay_mask": ["mask", "remove the mask", "protect the clay"]}
 const BUSY := {"load": "Open the sculpture", "solid": "Calculate the solid", "resolution": "Change the resolution", "place": "Move the clay", "smooth": "Smooth the clay", "loose": "Find loose pieces", "cut": "Cut the clay", "write": "Calculate the triangles", "ball": "Make the clay", "inside": "Calculate the empty space"}
 ## The function of a sculpture in the final part
 const HOW := {"add": "Join", "cut": "Cut", "common": "Intersect", "": "Separate"}
-const TIPS := ["ball", "cube", "cylinder"]
+const TIPS := ["ball", "cube", "cylinder", "stamp"]
+const STAMP := 3                # The number of the stamp in TIPS
+const STAMPS := 5               # The app keeps this number of stamps.
+const STAMP_MOST := 50000       # Triangles of a stamp
+const PICK := "pick_stamp"      # The user selects a solid for a stamp.
 const COLORS := ["c27f61", "d9c9b0", "7f9fb8", "8db07a", "b98ac2", "8a8f98"]
 const C_ADD := Color("ffb22e")
 const C_REMOVE := Color("6db6ff")
@@ -137,6 +152,11 @@ var _final: Array[MeshInstance3D] = []
 var _last := 0                  # The last sculpture that the part got
 var _text := ""                 # About the final part
 var _turn := 0                  # A new number stops the last calculation of the final part.
+var stamps: Array = []          # The newest one is first: {name, faces, mesh}. The largest size of the faces is 2, and the middle is at 0.
+var stamp_on_surface := true    # The direction of a stamp: the surface, or the hand
+var stamps_path := "user://stamps.dat"
+var _stamps_read := false
+var _stamp_at: Variant = null   # Position of the next stamp in the clay
 var _wall := 2.0                # The last thickness and the last diameter that the user typed
 var _hole := 4.0
 var _rings: Array[MeshInstance3D] = []   # The openings
@@ -609,8 +629,10 @@ func can(i: String) -> bool:
 			return not _solids().is_empty()
 		"clay_part":
 			return not ui.part.bodies.is_empty()
-		"clay_to_solid", "clay_size", "clay_place", "clay_loose", "clay_smooth_all", "clay_cut", "clay_hollow":
+		"clay_to_solid", "clay_size", "clay_place", "clay_loose", "clay_smooth_all", "clay_cut", "clay_hollow", "clay_mask", "clay_mask_invert":
 			return not state.get("empty", true)
+		"clay_mask_grow", "clay_mask_clear":
+			return state.get("mask", false)
 		"clay_hole", "clay_inside":
 			return not state.get("empty", true) and float(state.get("wall", 0.0)) > 0.0
 	return true
@@ -622,7 +644,7 @@ func _solids() -> Array:
 func action(i: String) -> void:
 	_end_stroke()
 	if not can(i):
-		ui.toast("Make a solid in the part first." if i in ["clay_solid", "clay_subtract", "clay_part"] else "Make the sculpture hollow first." if i in ["clay_hole", "clay_inside"] and not state.get("empty", true) else "There is no clay.", true)
+		ui.toast("There is no mask. Select Mask first, and paint on the clay." if i in ["clay_mask_grow", "clay_mask_clear"] and not state.get("empty", true) else "Make a solid in the part first." if i in ["clay_solid", "clay_subtract", "clay_part"] else "Make the sculpture hollow first." if i in ["clay_hole", "clay_inside"] and not state.get("empty", true) else "There is no clay.", true)
 		return
 	match i:
 		_ when BRUSH.has(i):
@@ -657,9 +679,13 @@ func action(i: String) -> void:
 			show_part = not show_part
 			ui.toast("The solids are visible." if show_part else "The solids are hidden.")
 		"clay_tip":
-			tool = "clay_add"
-			tip = (tip + 1) % TIPS.size()
-			ui.toast("The tip is a %s." % TIPS[tip])
+			_ask_tip()
+		"clay_mask_invert":
+			node.call("exec", {"cmd": "mask.invert"})
+		"clay_mask_grow":
+			node.call("exec", {"cmd": "mask.grow", "steps": 3})
+		"clay_mask_clear":
+			node.call("exec", {"cmd": "mask.clear"})
 		"clay_mirror":
 			mirror = not mirror
 			if mirror:   # In the middle of the clay. If the middle is near X = 0, the plane is exactly there.
@@ -696,6 +722,111 @@ func action(i: String) -> void:
 			node.call("exec", {"cmd": "write", "path": _solid_file(), "most": SOLID_MOST})
 		"clay_done":
 			_keep("done")
+
+# --- Stamps ---
+
+func _ask_tip() -> void:
+	_read_stamps()
+	var l := []
+	for i in STAMP:
+		l.append([(TIPS[i] as String).capitalize(), _set_tip.bind(i)])
+	for i in stamps.size():
+		l.append(["Stamp: %s" % stamps[i]["name"], _set_stamp.bind(i)])
+	l.append(["My shape: a new stamp from a solid", _pick_stamp, Color("20734a")])
+	if not stamps.is_empty():
+		l.append(["The stamps follow %s. Change this." % ("the surface" if stamp_on_surface else "your hand"), func() -> void:
+			stamp_on_surface = not stamp_on_surface
+			_ask_tip()])
+	ui.message("Shape of the tip", "Select the shape for the tool Clay. A stamp can be a solid, a mesh or a text with a height.", l)
+
+func _set_tip(i: int) -> void:
+	ui.table.visible = false
+	if active:
+		tool = "clay_add"
+		tip = i
+
+func _set_stamp(i: int) -> void:
+	var s: Dictionary = stamps.pop_at(i)
+	stamps.push_front(s)
+	_save_stamps()
+	_stamp_at = null
+	_set_tip(STAMP)
+
+func _pick_stamp() -> void:
+	ui.table.visible = false
+	if not active:
+		return
+	match _solids().size():
+		0:
+			ui.toast("Make a solid in the part first. For a text, use Text and Pad in a sketch.", true)
+		1:
+			_use_solid(_solids()[0], PICK)
+		_:
+			tool = PICK
+			show_part = true
+
+## A new stamp. The Z axis of the solid is the direction out of the surface.
+func add_stamp(faces: PackedVector3Array, title: String) -> bool:
+	if faces.size() < 12 or faces.size() > STAMP_MOST * 3:
+		ui.toast("A stamp can have a maximum of %d triangles." % STAMP_MOST if faces.size() >= 12 else "This shape has no surface.", true)
+		return false
+	var b := AABB(faces[0], Vector3.ZERO)
+	for p in faces:
+		b = b.expand(p)
+	var k := 2.0 / maxf(b.get_longest_axis_size(), 1e-6)
+	_read_stamps()
+	_put_stamp(Transform3D(Basis.from_scale(Vector3.ONE * k), -b.get_center() * k) * faces, title, 0)
+	stamps.resize(mini(stamps.size(), STAMPS))
+	_save_stamps()
+	return true
+
+func _put_stamp(faces: PackedVector3Array, title: String, at: int) -> void:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = faces
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	stamps.insert(at, {"name": title, "faces": faces, "mesh": m})
+
+func _read_stamps() -> void:
+	if _stamps_read:
+		return
+	_stamps_read = true
+	var f := FileAccess.open_compressed(stamps_path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var l: Variant = f.get_var() if f != null else null
+	if l is Array:
+		for s: Variant in l:
+			if s is Dictionary and s.get("faces") is PackedVector3Array and s.get("name") is String and s["faces"].size() >= 12 and s["faces"].size() <= STAMP_MOST * 3 and s["faces"].size() % 3 == 0 and stamps.size() < STAMPS:
+				_put_stamp(s["faces"], s["name"], stamps.size())
+
+func _save_stamps() -> void:
+	var f := FileAccess.open_compressed(stamps_path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if f != null:
+		f.store_var(stamps.map(func(s: Dictionary) -> Dictionary: return {"name": s["name"], "faces": s["faces"]}))
+
+func _stamp_pose(pose: Transform3D, r: float) -> Transform3D:
+	if not stamp_on_surface:
+		return Transform3D(pose.basis.orthonormalized().scaled(Vector3.ONE * r), pose.origin)
+	var z: Vector3 = state["normal"]
+	var x := pose.basis.x - z * z.dot(pose.basis.x)   # The hand turns the stamp on the surface.
+	x = (x if x.length() > 0.1 else pose.basis.y - z * z.dot(pose.basis.y)).normalized()
+	return Transform3D(Basis(x, z.cross(x), z).scaled(Vector3.ONE * r), state["point"])
+
+## at: the position of the stamp in the clay
+func put_stamp(at: Transform3D) -> void:
+	node.call("exec", {"cmd": "solid", "faces": at * (stamps[0]["faces"] as PackedVector3Array), "how": "cut" if reverse else "add", "masked": true, "mirror": mirror, "mirror_x": _mirror_x})
+
+func _stamp(main: Variant, free: bool, from: Vector3, direction: Vector3, pose: Transform3D) -> void:
+	if stamp_on_surface:
+		var inv: Transform3D = ui.model.global_transform.affine_inverse()
+		node.call("exec", {"cmd": "point", "from": inv * from, "direction": inv.basis * direction})
+	_stamp_at = _stamp_pose(pose, radius * _mm()) if not stamp_on_surface or state["hit"] else null
+	if free and main.trigger_down:
+		if _stamp_at == null:
+			ui.toast("Point to the clay.", true)
+		else:
+			put_stamp(_stamp_at)
+			ui.tick(0.5)
 
 # --- Hollow clay ---
 
@@ -868,9 +999,18 @@ func _ask(title: String, value: float, done: Callable, zero := false) -> void:
 func _use_solid(b: int, how: String) -> void:
 	tool = "clay_add"
 	var faces := (ui.part.bodies[b]["mesh"] as Mesh).get_faces()
+	if how == PICK:
+		if add_stamp(faces, ui.part.solid_name(b)):
+			_set_tip(STAMP)
+			ui.toast("The stamp is ready. Pull the trigger one time for each stamp.")
+		return
 	if how == "clay_solid":
-		node.call("exec", {"cmd": "solid", "faces": faces})
-		ui.toast("%s is now also clay. The solid did not change." % ui.part.solid_name(b))
+		var add := func(protect: bool) -> void:
+			ui.table.visible = false
+			if active:
+				node.call("exec", {"cmd": "solid", "faces": faces, "protect": protect})
+				ui.toast("%s is now also clay. The solid did not change." % ui.part.solid_name(b))
+		ui.message("Add %s to the clay" % ui.part.solid_name(b), "With a mask, the brushes do not change the area of the solid.", [["Add with a mask", add.bind(true), Color("20734a")], ["Add", add.bind(false)], ["Cancel", func() -> void: ui.table.visible = false]])
 		return
 	var most := float(state["step"]) * 2.5
 	_ask("Space around the solid (0 to %s)" % U.length(most), 0.0, func(v: float) -> void:
@@ -962,7 +1102,9 @@ func update(main: Variant, free: bool, dt: float) -> void:
 		ui.tick(0.4)
 	var pose: Transform3D = ui.model.global_transform.affine_inverse() * Transform3D(main.aim.basis.orthonormalized(), at)
 	_show_brush(at, main, brush and (free or _stroke))
-	if brush:
+	if brush and tool == "clay_add" and tip == STAMP:
+		_stamp(main, free, o, d, pose)
+	elif brush:
 		_draw(main, free, pose, dt)
 	elif tool == "clay_hole":
 		_point_hole(main, free, o, d)
@@ -994,10 +1136,19 @@ func _mm() -> float:   # Millimetres in the clay for each metre in the room
 
 func _show_brush(at: Vector3, main: Variant, on: bool) -> void:
 	_ball.visible = on
-	_brush_on_clay(ui.model.to_local(at), radius * _mm() if on else 0.0)
+	var stamp := tool == "clay_add" and tip == STAMP
+	_brush_on_clay(ui.model.to_local(at), radius * _mm() if on and not stamp else 0.0)
 	if not on:
 		return
 	var shape: String = TIPS[tip] if tool == "clay_add" else "ball"
+	if stamp:
+		_ball.set_meta("shape", shape)
+		_ball.mesh = stamps[0]["mesh"]
+		_ball.visible = _stamp_at != null
+		if _ball.visible:
+			_ball.transform = _stamp_at
+		(_ball.material_override as StandardMaterial3D).albedo_color = Color(C_REMOVE if reverse else C_ADD, 0.3)
+		return
 	if str(_ball.get_meta("shape", "")) != shape:
 		_ball.set_meta("shape", shape)
 		match shape:   # Radius 1. The cube and the cylinder have 0.8, the same as in the library.
@@ -1120,6 +1271,10 @@ func prompt() -> String:
 	if _commit == "done":
 		return "The app saves the sculpture in the part."
 	match tool:
+		PICK:
+			return "Select a solid for the stamp."
+		"clay_add" when tip == STAMP:
+			return "Pull the trigger to %s the stamp. A: %s. Thumbstick up or down: size." % (["cut", "add"] if reverse else ["add", "cut"])
 		"clay_add":
 			return "Remove: hold the trigger and move through the clay. A: add clay." if reverse else "Hold the trigger to add clay. A: remove clay."
 		"clay_smooth":
@@ -1166,6 +1321,8 @@ func labels(a: String) -> Array:
 		return ["Trigger: go back"]
 	if not BRUSH.has(tool):
 		return ["Trigger, hold: move the clay"] if tool == "clay_place" else ["Trigger: make or remove an opening", "Thumbstick, push in: type the diameter"] if tool == "clay_hole" else ["Trigger, hold: move the cut", "B: go back"] if tool == "clay_inside" else ["Trigger: cut", "%s: other side" % a, "Thumbstick left or right: distance"] if tool == "clay_cut" else ["Trigger: select a solid"]
+	if tool == "clay_add" and tip == STAMP:
+		return ["Trigger: %s the stamp" % ("cut" if reverse else "add"), "%s: %s" % [a, "add" if reverse else "cut"], "Thumbstick up or down: size of the stamp", "Thumbstick, push in: type the size"]
 	var l := ["Trigger, hold: %s" % (BRUSH[tool][1 if reverse else 2] if BRUSH[tool][1] != "" else (LIST[tool]["label"] as String).to_lower()), "Thumbstick up or down: size of the brush", "Thumbstick left or right: distance", "Thumbstick, push in: type the size"]
 	if BRUSH[tool][1] != "":
 		l.append("%s: %s" % [a, BRUSH[tool][2 if reverse else 1]])

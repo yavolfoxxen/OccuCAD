@@ -119,7 +119,32 @@ static void hollows() {
     std::atomic<bool> stop{false}; std::atomic<float> progress{0}; Clay b(4); b.step = 0.5f; b.ball({0, 0, 40}, 12); b.setHollow({2, {}}); const Combination q = combine({{1, true, Join::Add, false, boxMesh({-20, -20, 0}, {20, 20, 30})}, {2, false, Join::Add, false, b.inside().mesh}}, stop, progress); check(q.objects.size() == 1 && closed(q.objects[0].mesh), "join a hollow sculpture");
     const double lid = kPi * 4 * (12 - 2. / 3); check(volume(q.objects[0].mesh) < 48000 + one * 1728 - lid - 0.8 * one * 1000, "the empty space stays in the final part", volume(q.objects[0].mesh));
 }
+static size_t moved(const Mesh& was, const Clay& c, V3 dir, float cosine, float limit) { size_t n = 0; for (V3 p : was.pos) if (p.dot(dir) > cosine * p.length() && std::fabs(c.touch(p)) > limit) ++n; return n; }   // Points of the old surface, in a cone, that are not on the new surface
+static void masks() {
+    Clay c(4); c.step = 1; c.ball({}, 40); const Mesh was = c.mesh(); const double v = volume(c); const V3 x{1, 0, 0}; Stroke paint; paint.tool = Tool::Mask; c.changed();
+    stroke(c, paint, {40, 0, 0}, {40, 0, 0}, 20, 1, 1); check(!c.mask.empty() && volume(c) == v, "the mask does not change the clay"); { size_t dark = 0, all = 0; for (auto& p : c.changed()) { all += p.mesh.pos.size(); check(p.mesh.shade.empty() || p.mesh.shade.size() == p.mesh.pos.size(), "one value for each corner"); for (size_t i = 0; i < p.mesh.shade.size(); ++i) { const float far = (p.mesh.pos[i] - x * 40).length(); if (p.mesh.shade[i] > 250) { ++dark; check(far < 16, "protected corner", far); } else if (far < 13) check(false, "free corner", far); } } check(dark > 300 && all > dark, "dark corners", double(dark)); }
+    for (int k = 0; k < 8; ++k) for (bool back : {false, true}) for (bool mirror : {false, true}) {   // A large brush beside the protected area, and above it
+        Stroke s; s.tool = Tool(k); s.reverse = back; s.mirror = mirror; stroke(c, s, {43, -6, 0}, {38, 24, 0}, 22, 1, 30);
+        const size_t n = moved(was, c, x, 0.955f, 0.12f); check(n == 0, "the brush obeys the mask", double(n), k); check(closed(c.mesh()), "mask closed", k); if (k == 0) check(std::fabs(volume(c) - v) > 300, "the brush operates beside the mask", volume(c), v);
+        if (k == 0 && !back) check(c.touch({60, 0, 0}) > 3.9f && c.touch({52, 0, 0}) > 3.9f, "no clay above the protected area", c.touch({52, 0, 0})); c.undo();
+    }
+    c.smoothAll(12); check(moved(was, c, x, 0.955f, 0.05f) == 0 && moved(was, c, {-1, 0, 0}, 0.9f, 0.05f) > 100, "smooth all obeys the mask"); c.undo();
+    c.solid(box({30, -5, -5}, {60, 5, 5}), Join::Add, 0, false, true); check(moved(was, c, x, 0.98f, 0.1f) == 0, "a stamp obeys the mask"); c.undo(); { const double was2 = volume(c); c.solid({box({-8, 30, -5}, {4, 50, 5}), box({-4, 30, -5}, {8, 50, 5})}, Join::Add, 0, false, true); check(c.touch({0, 45, 0}) < -3, "two stamps that overlap"); c.undo(); close(volume(c), was2, 1e-9, "two stamps are one step"); } c.solid(box({30, -5, -5}, {60, 5, 5}), Join::Add); check(c.touch({50, 0, 0}) < 0, "a solid does not obey it"); c.undo();
+    // The border is soft: no step in the surface
+    { Stroke s; s.tool = Tool::Inflate; stroke(c, s, {40, 14, 0}, {40, 14, 0}, 30, 1, 12); double most = 0; float last = 0; for (int i = 0; i < 90; ++i) { const float a = i * 0.0125f; V3 p, n; if (!c.ray(V3{std::cos(a), std::sin(a), 0} * 90, V3{-std::cos(a), -std::sin(a), 0}, p, n)) continue; if (i) most = std::max(most, std::fabs(double(p.length()) - last)); last = p.length(); } check(most < 1.2, "soft border", most); c.undo(); }
+    // Invert, clear, grow: each is one step
+    const auto at = [&](V3 p) { const V3 g = c.grid(p); const int a = int(std::lround(g.x)), b = int(std::lround(g.y)), e = int(std::lround(g.z)); const auto i = c.mask.find(keyOf(a >> 4, b >> 4, e >> 4)); return i == c.mask.end() ? 0 : int(i->second->v[(e & 15) * 256 + (b & 15) * 16 + (a & 15)]); };
+    check(at({40, 0, 0}) == 255 && at({0, 40, 0}) == 0, "mask"); c.invertMask(); check(at({40, 0, 0}) == 0 && at({0, 40, 0}) == 255, "invert"); c.undo(); check(at({40, 0, 0}) == 255 && at({0, 40, 0}) == 0, "undo of invert"); c.redo(); check(at({0, 40, 0}) == 255, "redo of invert"); c.undo();
+    const V3 edge{35.5f, 18.5f, 0}; const int before = at(edge); c.growMask(6); check(before < 60 && at(edge) > 200, "grow", before, at(edge)); c.undo(); check(at(edge) == before, "undo of grow"); c.clearMask(); check(c.mask.empty(), "clear"); c.undo(); check(!c.mask.empty(), "undo of clear");
+    paint.reverse = true; stroke(c, paint, {40, 0, 0}, {40, 0, 0}, 60, 1, 1); check(at({40, 0, 0}) == 0, "remove the mask with the brush"); c.undo(); paint.reverse = false;
+    // File, resolution, position
+    const std::vector<uint8_t> d = c.save(); check(d[4] == 2, "format of a file with a mask"); Clay e(4); e.load(d.data(), d.size()); check(e.save() == d && e.mask.size() == c.mask.size(), "file with a mask"); std::mt19937 r(1); for (int i = 0; i < 40; ++i) { std::vector<uint8_t> q = d; q.resize(q.size() - 1 - r() % 9000); bool ok = false; try { e.load(q.data(), q.size()); } catch (const Error&) { ok = true; } check(ok, "damaged mask"); }
+    for (int i = 0; i < 2; ++i) { if (i) c.place({{0, 1, 0}, {-1, 0, 0}, {0, 0, 1}}, {5, 0, 0}, 1); else c.resample(0.7f); const V3 p = i ? V3{5, 40, 0} : V3{40, 0, 0}, q = i ? V3{-35, 0, 0} : V3{0, 40, 0}; check(at(p) > 240 && at(q) == 0, "the mask moves with the clay", at(p), at(q)); c.undo(); check(at({40, 0, 0}) == 255, "undo of a movement"); }
+    // A solid that protects its area
+    c.clearMask(); c.solid(box({35, -6, -6}, {55, 6, 6}), Join::Add, 0, true); check(at({55, 0, 0}) == 255 && at({0, 40, 0}) == 0, "the solid has a mask"); const Mesh with = c.mesh(); Stroke s; s.tool = Tool::Smooth; stroke(c, s, {54, 0, 0}, {54, 0, 0}, 16, 1, 30); size_t n = 0; for (V3 p : with.pos) n += p.x > 42 && std::fabs(c.touch(p)) > 0.1f; check(n == 0, "the solid stays exact", double(n)); c.undo(); c.undo(); check(c.mask.empty() && std::fabs(volume(c) - v) < 1e-6 * v, "the solid and its mask are one step");
+}
 static void bench() {
+    { Clay c(1); c.step = 0.5f; c.ball({}, 50); Stroke s; s.tool = Tool::Mask; stroke(c, s, {50, 0, 0}, {50, 0, 0}, 12, 1, 1); for (Tool k : {Tool::Mask, Tool::Clay, Tool::Inflate, Tool::Move}) { s.tool = k; c.begin(s); double sum = 0; for (int i = 0; i < 36; ++i) { Pose p; const float a = i * 0.02f; p.at = {51 * std::cos(a), 51 * std::sin(a), 0}; p.radius = 8; p.strength = 1.f / 72; const auto t = std::chrono::steady_clock::now(); c.move(p); c.changed(); sum += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); } c.end(); c.undo(); c.changed(); std::printf("with a mask, brush 16 steps, tool %d: %.1f ms\n", int(k), sum / 36); } }
     for (float step : {0.8f, 0.4f}) for (float w : {2.f, 8.f}) { Clay c(1); c.step = step; c.ball({}, 50); c.setHollow({w, {}}); const auto t = std::chrono::steady_clock::now(); const Inside i = c.inside(); std::printf("hollow, step %.1f, wall %.0f: %.0f ms, %zu triangles\n", step, w, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(), i.mesh.tri.size() / 3); }
     { Clay c(1); c.step = 0.4f; c.ball({0, 0, 20}, 40); std::atomic<bool> stop{false}; std::atomic<float> q{0}; const Mesh m = c.mesh(); Clay d(1); d.step = 0.1f; d.solid(box({-20, -20, 0}, {20, 20, 20}), Join::Add);
       const auto t = std::chrono::steady_clock::now(); combine({{1, true, Join::Add, false, d.mesh()}, {2, false, Join::Cut, false, m}}, stop, q); std::printf("combine %zu and %zu triangles: %.0f ms\n", d.triangles(), m.tri.size() / 3, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count()); }
@@ -165,7 +190,7 @@ static void combinations() {
 }
 int main(int n, char** a) {
     if (n > 1 && !std::strcmp(a[1], "bench")) { bench(); return 0; }
-    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); combinations();
+    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); combinations();
     std::printf("%d checks, %d faults\n", checks, failed);
     return failed != 0;
 }

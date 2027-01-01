@@ -186,7 +186,7 @@ void Clay::put(Key k, BlockPtr b) {
     if (b) blocks[k] = std::move(b); else if (it != blocks.end()) blocks.erase(it);
 }
 
-void Clay::clear() { blocks.clear(); hollow = {}; undo_.clear(); redo_.clear(); drawing_ = stepping_ = false; allChanged(); }
+void Clay::clear() { blocks.clear(); mask.clear(); hollow = {}; undo_.clear(); redo_.clear(); drawing_ = stepping_ = false; allChanged(); }
 
 void Clay::ball(V3 centre, float radius) {
     const V3 c = grid(centre); const float r = radius / step;
@@ -203,15 +203,17 @@ float Clay::at(V3 g) const { return Reader(blocks).line(g); }
 
 // --- Undo ---
 
-void Clay::startStep() { now_ = {{}, step, origin, hollow}; stepping_ = true; }
+void Clay::startStep() { now_ = {{}, step, origin, hollow, {}}; stepping_ = true; }
 void Clay::endStep() {
     stepping_ = false;
     for (auto it = now_.old.begin(); it != now_.old.end();) { const auto b = blocks.find(it->first); if ((b == blocks.end() ? nullptr : b->second) == it->second) it = now_.old.erase(it); else ++it; }
-    if (now_.old.empty() && now_.step == step && now_.origin == origin && now_.hollow == hollow) return;
+    for (auto it = now_.shades.begin(); it != now_.shades.end();) { const auto b = mask.find(it->first); if ((b == mask.end() ? nullptr : b->second) == it->second) it = now_.shades.erase(it); else ++it; }
+    if (now_.old.empty() && now_.shades.empty() && now_.step == step && now_.origin == origin && now_.hollow == hollow) return;
     undo_.push_back(std::move(now_));
     redo_.clear();
+    const auto size = [](const Step& s) { return s.old.size() + s.shades.size() / 2; };
     size_t n = 0, keep = 0;                      // Approximately 160 MB for the old blocks
-    while (keep < undo_.size() && keep < 100 && (keep == 0 || n + undo_[undo_.size() - 1 - keep].old.size() < 20000)) n += undo_[undo_.size() - 1 - keep++].old.size();
+    while (keep < undo_.size() && keep < 100 && (keep == 0 || n + size(undo_[undo_.size() - 1 - keep]) < 20000)) n += size(undo_[undo_.size() - 1 - keep++]);
     undo_.erase(undo_.begin(), undo_.end() - ptrdiff_t(keep));
 }
 bool Clay::swapStep(std::vector<Step>& from, std::vector<Step>& to) {
@@ -221,6 +223,7 @@ bool Clay::swapStep(std::vector<Step>& from, std::vector<Step>& to) {
     startStep();
     const bool moved = s.step != step || s.origin.x != origin.x || s.origin.y != origin.y || s.origin.z != origin.z;
     for (auto& [k, b] : s.old) put(k, b);
+    for (auto& [k, b] : s.shades) putShade(k, b);
     step = s.step; origin = s.origin; hollow = s.hollow;
     if (moved) allChanged();
     stepping_ = false;
@@ -253,11 +256,11 @@ void Clay::begin(const Stroke& s) {
 void Clay::end() {
     if (!drawing_) return;
     drawing_ = false;
-    if (stroke_.tool != Tool::Clay && stroke_.tool != Tool::Move) {
-        // Clay adds no error, because it uses the start of the stroke. The other tools change the distances a little each time.
+    if (stroke_.tool != Tool::Mask && ((stroke_.tool != Tool::Clay && stroke_.tool != Tool::Move) || !mask.empty())) {
+        // Clay adds no error, because it uses the start of the stroke. Only the soft border of a mask has an error. The other tools change the distances a little each time.
         std::vector<Key> k;
         for (auto& b : now_.old) k.push_back(b.first);
-        repair(k);
+        repair(stroke_.tool == Tool::Clay || stroke_.tool == Tool::Move ? besideMask(k) : k);
     }
     base_.clear(); tool_.clear();
     endStep();
@@ -273,6 +276,7 @@ void Clay::move(const Pose& pose) {
         for (int i = 1; i < n; ++i) { Pose q = p; const float t = float(i) / float(n); q.at = a.at + (p.at - a.at) * t; q.radius = a.radius + (p.radius - a.radius) * t; stamp(last_, q); last_ = q; }
         stamp(n ? last_ : p, p); last_ = p; first_ = false; return;
     }
+    if (stroke_.tool == Tool::Mask) { paint(last_, p); last_ = p; first_ = false; return; }
     if (stroke_.tool == Tool::Move) { if (!first_) drag(p); first_ = false; return; }
     // A fast movement of the hand must not leave holes.
     const float way = (p.at - last_.at).length();
@@ -322,10 +326,10 @@ void Clay::stamp(const Pose& a, const Pose& b) {
     std::vector<Box> boxes{shape(a, b)};
     if (stroke_.mirror) boxes.push_back(shape(mirrored(a), mirrored(b)));
     for (const Box& box : boxes) {
-        Dense f, s; read(base_, box, f); read(tool_, box, s);
+        Dense f, s; read(base_, box, f); read(tool_, box, s); const Dense safe = guard(base_, box, &pool);
         pool.run(box.n.z, [&](int z) {
             const size_t m = size_t(box.n.x) * size_t(box.n.y);
-            for (size_t i = size_t(z) * m; i < size_t(z + 1) * m; ++i) f[i] = stroke_.reverse ? -blend(-f[i], s[i], k) : blend(f[i], s[i], k);
+            for (size_t i = size_t(z) * m; i < size_t(z + 1) * m; ++i) { const float o = stroke_.reverse ? -blend(-f[i], s[i], k) : blend(f[i], s[i], k); f[i] = safe.empty() ? o : std::clamp(f[i], -kBand, kBand) + (std::clamp(o, -kBand, kBand) - f[i]) * (1 - safe[i]); }
         });
         write(box, f);
     }
@@ -355,11 +359,11 @@ bool Clay::normalAt(V3 c, float r, V3& point, V3& normal) const {
 template <class F> void Clay::warp(const Box& b, const Blocks& base, const F& back) {
     const Box in = grown(b, 2);
     Dense d, o(b.size()); read(base, in, d);
-    const Sample s(d, in);
+    const Sample s(d, in); const Dense safe = guard(base, b, &pool);
     pool.run(b.n.z, [&](int z) {
         size_t i = size_t(z) * size_t(b.n.x) * size_t(b.n.y);
         for (int y = 0; y < b.n.y; ++y) for (int x = 0; x < b.n.x; ++x, ++i) {
-            const V3 g{float(b.lo.x + x), float(b.lo.y + y), float(b.lo.z + z)}, v = back(g);
+            const V3 g{float(b.lo.x + x), float(b.lo.y + y), float(b.lo.z + z)}, v = safe.empty() ? back(g) : safe[i] >= 1 ? V3() : back(g) * (1 - safe[i]);
             o[i] = v.x == 0 && v.y == 0 && v.z == 0 ? d[(size_t(z + 2) * size_t(in.n.y) + size_t(y + 2)) * size_t(in.n.x) + size_t(x + 2)] : s(g + v);
         }
     });
@@ -380,7 +384,7 @@ void Clay::dab(const Pose& p, float amount) {
         for (const Pose& q : c) b.push_back(around(q.at, q.at, r + float(margin)));
         b = together(std::move(b)); std::vector<Dense> d(b.size());
         for (size_t i = 0; i < b.size(); ++i) read(blocks, b[i], d[i]);
-        for (size_t i = 0; i < b.size(); ++i) change(b[i], d[i]);
+        for (size_t i = 0; i < b.size(); ++i) { const Dense safe = guard(blocks, b[i], &pool), was = safe.empty() ? Dense() : d[i]; change(b[i], d[i]); for (size_t k = 0; k < safe.size(); ++k) d[i][k] = was[k] + (d[i][k] - was[k]) * (1 - safe[k]); }
         for (size_t i = 0; i < b.size(); ++i) write(b[i], d[i], 1);
     };
     const auto points = [&](const Box& b, const auto& f) {

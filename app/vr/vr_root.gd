@@ -1513,6 +1513,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": l, "w": 1.0}])
 			var b: Array = _message["buttons"]
 			for i in b.size():
+				if b.size() > 4:   # A long list has one row for each answer.
+					rows.append([{"id": "answer:%d" % i, "text": b[i][0], "w": 1.0, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY}])
+					continue
 				foot.append({"id": "answer:%d" % i, "text": b[i][0], "w": 1.0 / b.size(), "align": 1, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY})
 	table.show_rows(title, rows, foot)
 	if place:
