@@ -154,6 +154,28 @@ class Connection(unittest.TestCase):
         self.assertEqual([j.is_new(x) for x in (a, b, c)], [False, False, True])
         self.assertEqual(j.time, "01-01 10:00:00.200")
 
+    def test_controllers(self):
+        start = "2027-01-01T10:00:00  Start of version %s on Quest 2, OpenXR on\n"
+        line = "2027-01-01T10:00:0%d  Controllers: %s. Left: %s. Right: %s\n"
+        touch, blind, hand, lost = ('type "%s", positions "%s"' % x for x in (("touch_controller", "default aim grip"), ("touch_controller", ""), ("hand_interaction_ext", "default"), ("none", "")))
+        none = "no controller"
+        say = lambda text: analyze.controllers(analyze.app_log(text))
+        s, = analyze.app_log(start % "0.14.0" + line % (5, "found", touch, none))
+        self.assertEqual(s["controllers"], [{"time": "2027-01-01 10:00:05", "found": True, "left": {"on": True, "type": "touch_controller", "positions": ["default", "aim", "grip"]},
+                                             "right": {"on": False, "type": "", "positions": []}}])
+        for left, words in ((touch, "error in the app"), (blind, "sufficient light"), (hand, "followed the hands"), (none, "batteries"), (lost, "batteries")):
+            text = start % "0.14.0" + line % (5, "no position", left, none)
+            self.assertIn(words, say(text))
+            self.assertEqual(say(text + line % (9, "found", touch, touch)), "")
+        out = analyze.summary(analyze.examine({"app-log.txt": text}))
+        self.assertIn("got no position of a controller", out)
+        self.assertIn("## Controllers", out)
+        self.assertIn("Install a later version", say(start % "0.13.0"))
+        self.assertEqual(say(start % "0.14.0"), "")
+        source = HERE / "../app/vr/controller_check.gd"
+        if source.exists():   # It comes with pull request 377.
+            self.assertIn('"Controllers: %s. Left: %s. Right: %s" % ["found" if valid else "no position"', source.read_text(encoding="utf-8"))
+
     def test_commands_and_errors(self):
         text = """2027-01-01T10:00:00  Start of version 0.10.0 on Quest 2, OpenXR on
 2027-01-01T10:00:02  Command: feature.add

@@ -23,6 +23,10 @@ COMMAND = re.compile(r"Command: (\S+)")
 FAILED = re.compile(r"Command error: (\S+): (.*)")
 ERROR = re.compile(r"((?:SCRIPT |SHADER )?ERROR|WARNING)(?:, (\d+) times)?: (.*?)(?: \((res://[^()]*|[^()]*:\d+ in [^()]*)\))?$")
 MARK = re.compile(r"Last command before the stop: (\S+)")   # In the log of the next start
+# app/vr/controller_check.gd
+CONTROLLERS = re.compile(r"Controllers: (found|no position)\. Left: (.*)\. Right: (.*)")
+HAND = re.compile(r'type "([^"]*)", positions "([^"]*)"')
+NO_CONTROLLERS = (0, 13, 0)   # Up to this version, the app used incorrect names for the positions, and no controller operates.
 LAST = 15               # Commands before a stop
 
 
@@ -38,7 +42,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": ""})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -49,6 +53,8 @@ def app_log(text):
         if f := MARK.match(words):   # The line is about the session before this one.
             if len(sessions) > 1:
                 sessions[-2]["stopped_by"] = f[1]
+        elif f := CONTROLLERS.match(words):
+            now["controllers"].append({"time": time, "found": f[1] == "found", "left": _hand(f[2]), "right": _hand(f[3])})
         elif f := COMMAND.match(words):
             now["commands"].append({"time": time, "name": f[1], "error": ""})
         elif f := FAILED.match(words):
@@ -204,6 +210,40 @@ def examine(files):
     return r
 
 
+def _hand(text):
+    m = HAND.match(text)
+    return {"on": bool(m), "type": m[1] if m else "", "positions": m[2].split() if m else []}
+
+
+def _hand_text(h):
+    if not h["on"]:
+        return "no controller"
+    return f"{h['type'] or 'type not known'}, positions: {' '.join(h['positions']) or 'none'}"
+
+
+def controllers(sessions):
+    """A sentence about the controllers in the newest session, or "". The app can have the same reasons, see controller_check.gd."""
+    if not sessions:
+        return ""
+    s = sessions[-1]
+    number = tuple(int(n) for n in re.findall(r"\d+", s["version"])[:3])
+    if number and number <= NO_CONTROLLERS and not s["controllers"]:
+        return f"No controller operates in version {s['version']} of OccuCAD, because of an error in the app. Install a later version."
+    if not s["controllers"] or any(c["found"] for c in s["controllers"]):   # A controller that sleeps for some time is not a problem.
+        return ""
+    c = s["controllers"][-1]
+    both = (c["left"], c["right"])
+    if any("hand" in h["type"] for h in both):
+        why = "The headset followed the hands. Hold the controllers, and push a button on each one."
+    elif any(h["positions"] for h in both):
+        why = "The headset knew their position, but the app did not get it. This is an error in the app."
+    elif any(h["on"] and h["type"] not in ("", "none") for h in both):
+        why = "The headset did not see them. Hold them in front of you, in a room with sufficient light."
+    else:
+        why = "The app did not find them. Push a button on each controller, and examine the batteries."
+    return f"{c['time']}: OccuCAD got no position of a controller. {why}"
+
+
 def stopped(r):
     """The sessions that ended without a pause. The last one is in the list only if the app does not run now."""
     out = []
@@ -230,6 +270,8 @@ def problems(r):
             continue
         c = s["commands"][-1]
         out.append(f"{s['end']}: the app stopped without a pause. The last command in the log is \"{c['name']}\" at {c['time'][11:]}.")
+    if text := controllers(r["sessions"]):
+        out.append(text)
     errors = [m for m in r["messages"] if m["kind"] != "WARNING"] or sorted((e for s in r["sessions"] for e in s["errors"] if e["kind"] != "WARNING"), key=lambda e: -e["count"])
     if errors:
         out.append(f"Different error messages: {len(errors)}. The most frequent ({errors[0]['count']} times): {errors[0]['text']}")
@@ -283,6 +325,9 @@ def summary(r, missing=()):
                          max((x["longest"] for x in f), default=""), max((x["draw_calls"] for x in f), default=""), max((x["mb"] for x in f), default=""),
                          max((x["ms"] for x in s["solids"]), default=""), round(statistics.median(x["ms"] for x in s["voice"])) if s["voice"] else ""])
         o += _table(["Start", "Last line", "Version", "Frames per second", "Late frames", "Longest frame (ms)", "Draw calls", "Memory (MB)", "Slowest solid (ms)", "Voice (ms)"], rows)
+    hands = [c for s in r["sessions"] for c in s["controllers"]]
+    if hands:
+        o += ["## Controllers", ""] + _table(["Time", "State", "Left", "Right"], [[c["time"], "found" if c["found"] else "no position", _hand_text(c["left"]), _hand_text(c["right"])] for c in hands[-20:]])
     if r["headset_frames"]:
         o += ["## Frame data of the headset", "", "The system writes one line each second. A stale frame is a picture that the headset showed again, because the next one was late.", ""]
         rows = []

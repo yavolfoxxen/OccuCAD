@@ -9,7 +9,7 @@ No person has tested this app with a headset. The tests use text only.
 
 **Ubuntu, Debian, Mint:** download the `.deb` file. Then run this command in its folder:
 
-`sudo apt install ./occucad-diagnostics_1.2.0_all.deb`
+`sudo apt install ./occucad-diagnostics_1.3.0_all.deb`
 
 It also installs `adb`, Tk and the rules for the USB access. Start "OccuCAD diagnostics" from the list of programs.
 
@@ -49,7 +49,7 @@ The same functions in a terminal:
 |---|---|
 | `summary.md` | The problems, each start of the app, frame data, errors and stops. Read this first. |
 | `summary.json` | The same results as data |
-| `raw/app-log.txt` | The log of OccuCAD: frame rate every 30 seconds, slow solids, voice times, the names of the commands, errors and warnings. It has no part names, no paths and no spoken words |
+| `raw/app-log.txt` | The log of OccuCAD: frame rate every 30 seconds, slow solids, voice times, the names of the commands, errors and warnings, and the state of the controllers. It has no part names, no paths and no spoken words |
 | `raw/logcat.txt`, `raw/recording.txt` | The Android log: messages and errors of the engine, the frame data of the headset each second, and stops |
 | `raw/exits.txt` | The last ends of the app and their reasons, from Android |
 | `raw/crashes.txt` | Call lists of stops |
