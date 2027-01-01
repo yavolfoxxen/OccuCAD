@@ -218,10 +218,17 @@ Halves halves(const TopoDS_Shape& s, const TopoDS_Shape& tool, const char* text)
 // ---------------------------------------------------------------- A lid for a box (lid.cpp)
 // depth 0: the face is the rim of an open box, and the lid is a plate on it. More than 0: the plane at this distance below the face divides the solid.
 // A solid without a hollow space becomes hollow, and "thickness" is then the wall. lip, width, gap: the edge that goes into the box. ridge: how far a snap goes into the wall, or 0.
-struct LidSpec { double thickness = 2, lip = 4, width = 1.5, gap = 0.2, depth = 0, ridge = 0; };
-struct Lidded { TopoDS_Shape box, lid; };
+// Posts with holes in the box, and holes above them in the lid. All sizes are in mm.
+struct LidScrews {
+    double post = 0, hole = 0, deep = 0;             // The diameter of a post, and the diameter and the depth of its hole. deep 0: no screws
+    double through = 0, head = 0, headDepth = 0; bool cone = false;   // The hole in the lid. head 0: the head of the screw is on the lid.
+    double nutWidth = 0, nutHeight = 0, nutAt = 0;   // A slot for a nut in each post, nutAt below the lid. nutWidth 0: no nut
+    bool automatic = true; std::vector<V2> at;       // The places in the axes of the plane
+};
+struct LidSpec { double thickness = 2, lip = 4, width = 1.5, gap = 0.2, depth = 0, ridge = 0; LidScrews screws = {}; gp_Trsf move = {}; };   // move: the movement of the solid, so that the places of the screws move with it
+struct Lidded { TopoDS_Shape box, lid, opening; gp_Ax3 plane; std::vector<V2> at; };   // opening: the areas of the openings on the plane. at: the places of the screws
 bool hasOpening(const TopoDS_Shape& s, int face);   // True if a flat face goes around an opening
-Lidded makeLid(const TopoDS_Shape& s, int face, const LidSpec& q);
+void makeLid(const TopoDS_Shape& s, int face, const LidSpec& q, Lidded& out);   // After an error, out has the opening and the plane if the core found them.
 // ---------------------------------------------------------------- Scale (scale.cpp)
 TopoDS_Shape stretch(const TopoDS_Shape& s, double x, double y, double z, const gp_Pnt& fixed);   // A different factor for each axis. Round faces become splines.
 }

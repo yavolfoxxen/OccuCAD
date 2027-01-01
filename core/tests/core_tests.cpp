@@ -2493,6 +2493,49 @@ static void printPlate() {   // Places on the plate of a printer
     err(s, {{"cmd", "export"}, {"path", "plate.stl"}, {"plate", true}, {"skip", {d}}}); err(s, {{"cmd", "plate.arrange"}, {"width", 0}, {"depth", 5}}); err(s, {{"cmd", "plate.arrange"}, {"width", 200}, {"depth", 200}, {"copies", {{A, 101}}}}); err(s, {{"cmd", "plate.set"}, {"objects", {{"a", json::array()}}}}); err(s, {{"cmd", "plate.melt"}});
     ok(s, {{"cmd", "plate.clear"}}); CHECK(s.state()["plate"].empty()); std::remove("plate.stl"); std::remove("plate.ply");
 }
+static void lidScrewsTest() {   // A lid with screws (#321)
+    auto good = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return volume(r->bodies.at(b).shape); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); const std::string e = r->errors.count(f) ? r->errors.at(f) : "no error"; if (e.find(text) == std::string::npos) std::printf("  %s: %s\n", text, e.c_str()); CHECK(e.find(text) != std::string::npos); };
+    auto top = [](Session& s, int b) { auto q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int out = 0; double best = -1e300; for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && f.normal.z > 0.99 && f.origin.z > best) best = f.origin.z, out = i; return out; };
+    auto in = [](Session& s, int b, double x, double y, double z) { BRepClass3d_SolidClassifier c(s.wait()->bodies.at(b).shape); c.Perform(gp_Pnt(x, y, z), 1e-7); return c.State() == TopAbs_IN; };
+    auto edit = [](Session& s, int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); }; auto feature = [](Session& s, int f) { const json st = s.state(); for (auto& x : st["features"]) if (x["id"] == f) return json(x); return json(); };
+    const double open = 60 * 40 * 20 - 56 * 36 * 18;
+    for (const char* fit : {"thread", "insert", "nut"}) {   // An open box of 60 x 40 x 20 mm with a wall of 2 mm
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "w"}, {"y", "40"}, {"z", "20"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {top(s, a)}}, {"thickness", "2"}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "lid"}, {"body", a}, {"plane_body", a}, {"plane_face", top(s, a)}, {"kind", "screws"}, {"screw", "M3"}, {"post_fit", fit}})["feature"]; CHECK(good(s, a) > open && good(s, f) > 3000);
+        const json now = feature(s, f); CHECK(now["screws"] == 4); const double post = now["usual"]["post"], deep = now["usual"]["post_depth"]; const json info = ok(s, {{"cmd", "pins.info"}, {"feature", f}}); CHECK(info["places"].size() == 4 && info["normal"][2].get<double>() > 0.999); NEAR(info["origin"][2].get<double>(), 20, 1e-6);
+        for (auto& p : info["places"]) {   // A post with a hole in each corner, and a hole of 3.4 mm in the lid
+            const double x = p[0], y = p[1], r = post / 2 - 0.1; NEAR(std::fabs(x), 28 - 0.4 * post, 0.02); NEAR(std::fabs(y), 18 - 0.4 * post, 0.02); const double ix = x > 0 ? -1 : 1;
+            CHECK(!in(s, a, x, y, 19.9) && !in(s, a, x, y, 20 - deep + 0.1) && in(s, a, x, y, 20 - deep - 0.1)); CHECK(in(s, a, x + ix * r, y, 19.9) && in(s, a, x + ix * r, y, 2.5)); CHECK(!in(s, f, x, y, 21) && !in(s, f, x + 1.6, y, 21) && in(s, f, x + 1.8, y, 21)); CHECK(!in(s, f, x + ix * (post / 2 + 0.1), y, 19));
+        }
+        { auto r = s.wait(); CHECK(!overlaps(r->bodies.at(a).shape, r->bodies.at(f).shape)); }
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "80"}}); good(s, a); { const json q = ok(s, {{"cmd", "pins.info"}, {"feature", f}}); NEAR(std::fabs(q["places"][0][0].get<double>()), 38 - 0.4 * post, 0.02); }   // The posts stay in the corners.
+        if (std::string(fit) == "nut") { const json q = ok(s, {{"cmd", "pins.info"}, {"feature", f}})["places"][0]; const double x = q[0], y = q[1], l = std::hypot(x, y); CHECK(!in(s, a, x - x / l * (post / 2 - 0.2), y - y / l * (post / 2 - 0.2), 20 - 3.5) && in(s, a, x - x / l * (post / 2 - 0.2), y - y / l * (post / 2 - 0.2), 20 - 1)); continue; }
+        if (std::string(fit) == "insert") continue;
+        // The user moves, adds and removes the posts. The places stay after a change of the box, and move with it.
+        edit(s, f, {{"places", {{10.0, 0.0}, {-20.0, 5.0}}}}); good(s, a); CHECK(feature(s, f)["screws"] == 2 && !in(s, f, 10, 0, 21) && in(s, a, 12, 0, 10)); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "70"}}); good(s, f); CHECK(!in(s, f, 10, 0, 21));
+        for (auto [x, y, t] : {std::tuple{33.5, 0.0, "not in the opening"}, {10.5, 0.0, "too near to each other"}}) { edit(s, f, {{"places", {{10.0, 0.0}, {x, y}}}}); error(s, f, t); CHECK(ok(s, {{"cmd", "pins.info"}, {"feature", f}})["face"].size() > 0); }
+        const double touch = 33 - post / 2; edit(s, f, {{"places", {{touch, 0.0}, {-touch, 0.0}}}}); good(s, a); good(s, f);   // A post that only touches the wall
+        edit(s, f, {{"places", "auto"}, {"head", "counterbore"}}); error(s, f, "too thin for the head"); edit(s, f, {{"thickness", "5"}}); good(s, f); { const json p = ok(s, {{"cmd", "pins.info"}, {"feature", f}})["places"][0]; CHECK(!in(s, f, p[0].get<double>() + 3, p[1], 24) && in(s, f, p[0].get<double>() + 3, p[1], 21)); }
+        edit(s, f, {{"thickness", "2"}, {"head", "countersink"}}); good(s, f); { const json p = ok(s, {{"cmd", "pins.info"}, {"feature", f}})["places"][0]; CHECK(!in(s, f, p[0].get<double>() + 3, p[1], 21.9) && in(s, f, p[0].get<double>() + 3, p[1], 21)); }
+        edit(s, f, {{"post", "10"}, {"post_depth", "w / 10"}}); good(s, a); CHECK(feature(s, f)["usual"]["post"] == 10.0 && feature(s, f)["usual"]["post_depth"] == 7.0); CHECK(s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"post", "3"}})["ok"] == false); CHECK(s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"screw", "M7"}})["ok"] == false); CHECK(s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"places", json::array()}})["ok"] == false);
+        edit(s, f, {{"post_depth", "19"}}); error(s, f, "too low"); edit(s, f, {{"post_depth", ""}, {"post", ""}, {"screw", "M4"}}); error(s, f, "too thin for the head"); edit(s, f, {{"thickness", "3"}}); good(s, a); good(s, f); CHECK(feature(s, f)["usual"]["post_depth"] == 12.0);
+        json j; ok(s, {{"cmd", "save"}, {"path", "screws.vrcad"}}); std::ifstream("screws.vrcad") >> j; CHECK(j["version"] == 10); { Session q; ok(q, {{"cmd", "load"}, {"path", "screws.vrcad"}}); NEAR(good(q, a), good(s, a), 1e-3); NEAR(good(q, f), good(s, f), 1e-3); } std::remove("screws.vrcad");
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dx", "100"}}); good(s, a); NEAR(ok(s, {{"cmd", "pins.info"}, {"feature", f}})["origin"][0].get<double>(), 100, 1e-6); ok(s, {{"cmd", "undo"}});
+        edit(s, f, {{"kind", "edge"}}); NEAR(good(s, a), 70 * 40 * 20 - 66 * 36 * 18, 1e-6); CHECK(!feature(s, f).contains("screw") && !feature(s, f).contains("usual"));
+    }
+    {   // A closed solid, cut at 8 mm: the lid is hollow and also gets posts
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "30"}, {"op", "new"}})["feature"];
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dx", "50"}, {"rz", "30"}}); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "lid"}, {"body", a}, {"plane_body", a}, {"plane_face", top(s, a)}, {"kind", "screws"}, {"distance", "8"}})["feature"];
+        for (const char* h : {"none", "countersink", "counterbore"}) { edit(s, f, {{"head", h}}); good(s, a); good(s, f); }
+        const json i = ok(s, {{"cmd", "pins.info"}, {"feature", f}}); CHECK(i["places"].size() == 4); for (auto& p : i["places"]) { NEAR(std::fabs(p[0].get<double>()), 28 - 0.4 * 5.7, 0.02); gp_Pnt q(i["origin"][0], i["origin"][1], i["origin"][2]); auto v = [&](const char* k) { return gp_Vec(i[k][0], i[k][1], i[k][2]); }; q.Translate(v("x") * p[0].get<double>() + v("y") * p[1].get<double>()); CHECK(!in(s, f, q.X(), q.Y(), 23) && !in(s, f, q.X(), q.Y(), 29.9)); gp_Pnt e = q.Translated(v("x") * 2.4); CHECK(in(s, f, e.X(), e.Y(), 23) && !in(s, f, e.X(), e.Y(), 25)); }
+        { auto r = s.wait(); CHECK(!overlaps(r->bodies.at(a).shape, r->bodies.at(f).shape)); }
+    }
+    {   // A round box
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "30"}, {"height", "25"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {top(s, a)}}, {"thickness", "2"}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "lid"}, {"body", a}, {"plane_body", a}, {"plane_face", top(s, a)}, {"kind", "screws"}, {"post_fit", "insert"}})["feature"]; good(s, a); good(s, f); CHECK(feature(s, f)["screws"] == 4);
+    }
+}
 static void lidTest() {   // A lid for a box (#303)
     auto vol = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return volume(r->bodies.at(b).shape); };
     auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); const std::string e = r->errors.count(f) ? r->errors.at(f) : "no error"; if (e.find(text) == std::string::npos) std::printf("  %s: %s\n", text, e.c_str()); CHECK(e.find(text) != std::string::npos); };
@@ -4019,6 +4062,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"print plate", printPlate},
         {"joints", jointsTest},
         {"lid", lidTest},
+        {"lid with screws", lidScrewsTest},
         {"pictures", pictures},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},

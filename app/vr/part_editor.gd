@@ -98,7 +98,7 @@ const WAYS := {"": "Closed on all sides", "z": "Open up", "-z": "Open down", "x"
 const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirror or a pattern.
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
-const LIDS := {"edge": "With an edge", "snap": "With a snap"}
+const LIDS := {"edge": "With an edge", "snap": "With a snap", "screws": "With screws"}
 const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": "Keep the back"}
 const TURNS := {"path": "Turns with the path", "fixed": "Keeps its direction", "upright": "Stays upright"}   # The shape of a sweep
 const LOFTS := ["Straight", "Smooth", "Straight, closed", "Smooth, closed"]   # "Closed" connects the last sketch to the first one.
@@ -1222,7 +1222,7 @@ func next() -> void:
 			data.merge(path, true)
 			picks.clear()
 			_advance()
-		"pin":   # The table has the sizes and the shape.
+		"pin":   # The table has the other sizes.
 			var id := int(data["feature"])
 			cancel()
 			ui._shown = id
@@ -2005,6 +2005,8 @@ func prompt() -> String:
 		h = "%d edges are the path. Select more edges, or push A." % picks.size() if picks.size() > 1 else "One edge is the path. Select more edges, or push A."
 	elif tool == "edit_body":
 		h = "Select the solid that the feature changes."
+	elif want() == "pin" and pins.is_lid(int(data["feature"])):
+		h = "Point into the opening. The trigger sets a screw, or removes the screw at this place. Push A to complete."
 	elif want() == "way":
 		h = ("Pull a point to move it, or pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it, or in a free place to accept." if pipe.changes
 			else "Pull the trigger at the first point." if pipe.points.is_empty() else h if pipe.points.size() == 1 else "%d points. Push the thumbstick in to complete the path. B removes the last point." % pipe.points.size())
@@ -2017,7 +2019,7 @@ func prompt() -> String:
 		h += "  Thumbstick: %s." % _option()
 	if not _ops().is_empty() and (tool == "copy_sketch" or not bodies.is_empty()):
 		h += "  Thumbstick up or down: %s." % _op_names()[op]
-	return "%s: %s" % [Actions.label(tool), h]
+	return "%s: %s" % [Actions.label("lid" if want() == "pin" and pins.is_lid(int(data["feature"])) else tool), h]
 
 # --- Each frame ---
 

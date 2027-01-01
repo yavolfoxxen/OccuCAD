@@ -218,7 +218,7 @@ const std::map<std::string, std::vector<const char*>> kExprs = {
     {"boolean", {"clearance"}},
     {"bolt", {"diameter", "length", "pitch", "width", "height", "clearance"}},
     {"nut", {"diameter", "pitch", "width", "height", "clearance"}},
-    {"fillet", {"radius"}}, {"chamfer", {"radius", "radius2", "angle"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length", "clearance"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"scale", {"factor", "x", "y", "z"}}, {"split", {"distance"}}, {"lid", {"thickness", "distance", "lip", "lip_width", "lip_gap", "snap"}}, {"pins", {"pin_size", "pin_depth", "pin_gap", "pin_angle"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
+    {"fillet", {"radius"}}, {"chamfer", {"radius", "radius2", "angle"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length", "clearance"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"scale", {"factor", "x", "y", "z"}}, {"split", {"distance"}}, {"lid", {"thickness", "distance", "lip", "lip_width", "lip_gap", "snap", "post", "post_depth"}}, {"pins", {"pin_size", "pin_depth", "pin_gap", "pin_angle"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
 const std::map<std::string, std::string> kNames = {{"nut", "Nut"}, {"bolt", "Bolt"}, {"fill", "Fill"}, {"pipe", "Pipe"}, {"rib", "Rib"}, {"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"gear", "Gear"}, {"boolean", "Boolean"}, {"import", "Import"}, {"mesh", "Mesh"},
     {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"remove_faces", "Remove faces"}, {"move_faces", "Move faces"}, {"helix", "Helix"}, {"thread", "Thread"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"point_pattern", "Point pattern"}, {"transform", "Move"}, {"copy", "Copy"}, {"place", "Place"}, {"split", "Split"}, {"lid", "Lid"}, {"pins", "Pins"}, {"scale", "Scale"}, {"sketch", "Sketch"}};
@@ -360,7 +360,7 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 9 (after app 0.10.0): a sculpture with an empty space or a mask (a data format of 2 or more), an inserted part with its features, a combination with a gap or a direction, or the features in kNew9.
+// Version 10 (after app 0.11.0): a lid with screws. Version 9 (app 0.11.0): a sculpture with an empty space or a mask (a data format of 2 or more), an inserted part with its features, a combination with a gap or a direction, or the features in kNew9.
 static const std::set<std::string> kNew9 = {
     "bolt",
     "nut",
@@ -371,6 +371,8 @@ static const std::set<std::string> kNew9 = {
 };
 // Version 8 (app 0.10.0): a path of edges, or a sweep with a twist, a different size at its end or a fixed direction. Version 7 (app 0.9.0): a sculpture, a mesh, a part of an ellipse, inclined sides, a loft with more than two sketches or with a point, a solid with a different scale, a pattern at the points of a sketch, a plane between two faces, on a round face or across a line, a chamfer with two sizes or an angle, or a gear. Version 6 (app 0.8.0): a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
+    for (auto& f : d.features) if (f.type == "lid" && text(f.p, "kind", "edge") == "screws") return 10;
+    for (auto& f : d.features) if (f.part && fileVersion(f.part->doc()) > 9) return fileVersion(f.part->doc());
     for (auto& f : d.features) if (kNew9.count(f.type)) return 9;
     for (auto& s : d.sculptures) if (s.format > 1) return 9;
     // Version 9: one line for each type or field
@@ -496,7 +498,7 @@ static void sculptureUse(const json& j, Sculpture& s) {
 Document documentFromJson(const json& j, int level) {
     if (level > Inserted::kMostLevels) bad("The part has too many parts in parts");
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 9) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 10) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {
@@ -562,6 +564,21 @@ HoleSize screwHole(const json& p) {
     else if (head == "countersink") { h.head = s->sink; h.cone = true; }   // 90 degrees. The kernel calculates the depth.
     else if (head != "none") bad("Unknown head: " + head);
     return h;
+}
+
+// The posts and the holes of a lid with screws. A size that the user did not type comes from the table.
+LidScrews lidScrews(const json& p, const std::map<std::string, double>& vars) {
+    const Screw& s = screwOf(p); const double size = std::atof(s.name + 1); const std::string fit = text(p, "post_fit", "thread"), head = text(p, "head", "none"); LidScrews q;
+    auto up = [](double x) { return std::ceil(x * 10 - 1e-9) / 10; }; const double wall = std::max(1.6, size * 0.4); q.through = s.normal;
+    if (fit == "thread") { q.hole = s.thread; q.deep = up(3 * size); q.post = up(q.hole + 2 * wall); }
+    else if (fit == "insert") { q.hole = s.insert; q.deep = s.insertLong + 1; q.post = up(s.insertOutside + 2 * wall); }
+    else if (fit == "nut") { q.hole = s.normal; q.nutWidth = s.nut + 0.4; q.nutHeight = s.nutHeight + 0.4; q.nutAt = up(std::max(2.0, size * 0.8)); q.deep = up(q.nutAt + q.nutHeight + std::max(3.0, size)); q.post = up(q.nutWidth * 2 / std::sqrt(3.0) + 2 * wall); }
+    else bad("The hole of a post must be thread, insert or nut");
+    if (head == "counterbore") { q.head = s.bore; q.headDepth = s.boreDepth; } else if (head == "countersink") { q.head = s.sink; q.cone = true; } else if (head != "none") bad("Unknown head: " + head);
+    if (p.contains("post_depth")) { q.deep = value(p, "post_depth", vars); if (!(q.deep >= 1 && q.deep <= 1000)) bad("The depth of the hole must be from 1 to 1000 mm"); if (fit == "nut" && q.deep < q.nutAt + q.nutHeight) bad("The depth of the hole is too small for the nut"); }
+    if (p.contains("post")) { q.post = value(p, "post", vars); const double least = (fit == "nut" ? q.nutWidth * 2 / std::sqrt(3.0) : fit == "insert" ? s.insertOutside : q.hole) + 0.8; if (!(q.post >= least - 1e-9 && q.post <= 1000)) { char b[90]; std::snprintf(b, sizeof b, "The diameter of the post must be %.4g mm or more for this screw", up(least)); bad(b); } }
+    q.automatic = !p.contains("places") || !p["places"].is_array(); if (!q.automatic) for (auto& x : p["places"]) q.at.push_back({x.at(0), x.at(1)});
+    return q;
 }
 
 // ---------------------------------------------------------------- Evaluator
@@ -819,7 +836,10 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         LidSpec q; q.thickness = value(p, "thickness", vars, "2"); q.lip = value(p, "lip", vars, "4"); q.width = value(p, "lip_width", vars, "1.5"); q.gap = value(p, "lip_gap", vars, "0.2");
         if (p.contains("distance") && !((q.depth = value(p, "distance", vars)) > 0)) bad("The distance of the cut must be more than zero");
         if (text(p, "kind", "edge") == "snap" && !((q.ridge = value(p, "snap", vars, "0.4")) > 0)) bad("The size of the snap must be from 0.1 to 5 mm");
-        const Lidded r = makeLid(s.bodies.at(b), i, q); s.bodies[b] = r.box; s.bodies[f.id] = r.lid; s.tools[f.id] = {{r.lid}, '+', f.id, {}}; if (auto m = s.moves.find(b); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second);
+        const bool screws = text(p, "kind", "edge") == "screws"; if (screws) { q.screws = lidScrews(p, vars); q.move = moveOf(s.moves, b); }
+        Lidded r; auto keep = [&] { if (screws && !r.opening.IsNull()) s.cuts[f.id] = {b, r.plane, extrude(r.opening, r.plane.Direction(), -1, 1), moveOf(s.moves, b)}; };
+        try { makeLid(s.bodies.at(b), i, q, r); } catch (const KernelError&) { keep(); throw; } keep();   // The user can also move a screw that gives an error.
+        if (screws) { json at = json::array(); for (auto& x : r.at) at.push_back({x.x, x.y}); s.now["places"] = at; } s.bodies[b] = r.box; s.bodies[f.id] = r.lid; s.tools[f.id] = {{r.lid}, '+', f.id, {}}; if (auto m = s.moves.find(b); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second);
         return;
     }
     if (f.type == "pins") {   // Pins and holes between the two sides of a split. The sides can move after the split.
@@ -1217,7 +1237,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             if (!f.suppressed && stepErr.empty()) {
                 Step before = cur; Stop stop(newer, limits); StopScope scope(stop);
                 try { apply(d, f, vars, cur, planes, solved); }
-                catch (const KernelError& e) { cur = before; cur.error = e.text; }
+                catch (const KernelError& e) { auto cuts = std::move(cur.cuts); cur = before; cur.error = e.text; if (f.type == "lid") cur.cuts = std::move(cuts); }
                 catch (const std::exception&) { cur = before; cur.error = "The feature data is not correct"; }
                 catch (...) { cur = before; cur.error = "The feature did not work"; }
                 if (stop.why() != Stop::No) freeMemory();
@@ -2033,11 +2053,11 @@ json Session::dispatch(const json& c) {
         checkFeature(f); doc_.insert(f); return {{"feature", f.id}, {"name", f.name}};
     }
     if (cmd == "pins.info") {   // The cut face of a split and the places of its pins, for the interface
-        auto r = result(); const Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist"); const int k = f->type == "pins" ? num(f->p, "split") : f->id;
-        auto cut = r->cuts.find(k); if (cut == r->cuts.end()) bad("Pins need a split that keeps the two sides and has a flat cut");
+        auto r = result(); const Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist"); const int k = f->type == "pins" ? num(f->p, "split") : f->id; const bool lid = f->type == "lid";
+        auto cut = r->cuts.find(k); if (cut == r->cuts.end()) bad(lid ? "The lid has no screws" : "Pins need a split that keeps the two sides and has a flat cut");
         gp_Ax3 a = cut->second.plane; const TopoDS_Shape face = cutFace(cut->second.solid, a); const gp_Trsf t = movedAfter(*r, k, cut->second.back);
         const Mesh m = tessellate(face, displayAccuracy(diagonal(face))); json tri = json::array(), at = json::array(); auto flat = [&](int i) { const gp_Vec v(a.Location(), gp_Pnt(m.pos[3 * (size_t)i], m.pos[3 * (size_t)i + 1], m.pos[3 * (size_t)i + 2])); tri.push_back(v.Dot(a.XDirection())); tri.push_back(v.Dot(a.YDirection())); }; for (int i : m.tri) flat(i);
-        if (f->type == "pins") { if (f->p.contains("places") && f->p["places"].is_array()) at = f->p["places"]; else if (f->p.contains("now") && f->p["now"].contains("places")) at = f->p["now"]["places"]; }
+        if (f->type == "pins" || lid) { if (f->p.contains("places") && f->p["places"].is_array()) at = f->p["places"]; else if (f->p.contains("now") && f->p["now"].contains("places")) at = f->p["now"]["places"]; }
         a.Transform(t); return {{"split", k}, {"origin", jv(a.Location().XYZ())}, {"x", jv(a.XDirection().XYZ())}, {"y", jv(a.YDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())}, {"face", tri}, {"places", at}};
     }
     if (cmd == "fit.start") {   // Where the solids overlap, and where the gap is too small
@@ -2634,6 +2654,10 @@ void Session::mustBeFree(const std::string& n) const {
         if (f.sketch) for (auto& k : f.sketch->cons) if (uses(k.expr)) bad(f.name + " uses this variable");
     }
 }
+static void checkPlaces(const json& l, const char* none, const char* many, const char* wrong) {
+    if (!l.is_array() || l.empty()) bad(none); if (l.size() > 100) bad(many);
+    for (auto& q : l) if (!q.is_array() || q.size() != 2 || !q[0].is_number() || !q[1].is_number() || !(std::fabs(q[0].get<double>()) < 1e6 && std::fabs(q[1].get<double>()) < 1e6)) bad(wrong);
+}
 void Session::checkFeature(const Feature& f) {
     auto v = vars(f.id);
     if (auto it = kExprs.find(f.type); it != kExprs.end()) for (auto* k : it->second) if (f.p.contains(k)) value(f.p, k, v);
@@ -2683,15 +2707,14 @@ void Session::checkFeature(const Feature& f) {
     }
     if (f.type == "lid") {
         if (!f.p.contains("plane_sig")) bad("Select the flat face around the opening, or the top of a closed solid");
-        if (const std::string k = text(f.p, "kind", "edge"); k != "edge" && k != "snap") bad("The type of the lid must be edge or snap");
+        if (const std::string k = text(f.p, "kind", "edge"); k != "edge" && k != "snap" && k != "screws") bad("The type of the lid must be edge, snap or screws"); else if (k == "screws") { lidScrews(f.p, v); if (f.p.contains("places") && f.p["places"] != "auto") checkPlaces(f.p["places"], "Set one screw or more in the opening", "The maximum is 100 screws", "The place of a screw is not correct"); }
     }
     if (f.type == "pins") {
         auto* k = before(num(f.p, "split")); if (!k || k->type != "split") bad("Select a divided solid");
         if (const std::string q = text(f.p, "shape", "round"); q != "round" && q != "square" && q != "dovetail") bad("The shape of a pin must be round, square or a dovetail");
         if (const std::string q = text(f.p, "on", "back"); q != "back" && q != "front" && q != "loose") bad("The pins must be on the back side, on the front side or loose");
         if (f.p.contains("places") && f.p["places"] != "auto") {
-            const json& l = f.p["places"]; if (!l.is_array() || l.empty()) bad("Set one pin or more on the cut face"); if (l.size() > 100) bad("The maximum is 100 pins");
-            for (auto& q : l) if (!q.is_array() || q.size() != 2 || !q[0].is_number() || !q[1].is_number()) bad("The place of a pin is not correct");
+            checkPlaces(f.p["places"], "Set one pin or more on the cut face", "The maximum is 100 pins", "The place of a pin is not correct");
         }
     }
     if (f.type == "scale") {
@@ -2932,7 +2955,11 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (f.p.contains("distance") && text(f.p, "distance").empty()) f.p.erase("distance"); if (text(f.p, "keep", "both") == "both") f.p.erase("keep");
         }
         if (f.type == "lid") { if (f.p.contains("distance") && text(f.p, "distance").empty()) f.p.erase("distance"); if (text(f.p, "kind", "edge") == "edge") { f.p.erase("kind"); f.p.erase("snap"); }
-            for (auto [k, d] : {std::pair{"thickness", "2"}, {"lip", "4"}, {"lip_width", "1.5"}, {"lip_gap", "0.2"}}) if (!f.p.contains(k) || text(f.p, k).empty()) f.p[k] = d; if (f.p.contains("kind") && (!f.p.contains("snap") || text(f.p, "snap").empty())) f.p["snap"] = "0.4"; }   // The user sees all sizes.
+            for (auto [k, d] : {std::pair{"thickness", "2"}, {"lip", "4"}, {"lip_width", "1.5"}, {"lip_gap", "0.2"}}) if (!f.p.contains(k) || text(f.p, k).empty()) f.p[k] = d;    // The user sees all sizes.
+            const std::string kind = text(f.p, "kind", "edge"); if (kind != "snap") f.p.erase("snap"); else if (!f.p.contains("snap") || text(f.p, "snap").empty()) f.p["snap"] = "0.4";
+            if (kind != "screws") drop({"screw", "post_fit", "head", "post", "post_depth", "places"});
+            else { if (!f.p.contains("screw")) f.p["screw"] = "M3"; for (auto* k : {"post", "post_depth"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k); if (text(f.p, "post_fit", "thread") == "thread") f.p.erase("post_fit"); if (text(f.p, "head", "none") == "none") f.p.erase("head"); if (f.p.contains("places") && f.p["places"] == "auto") f.p.erase("places"); }
+        }
         if (f.type == "pipe") {
             for (auto* k : {"wall", "bend", "diameter"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
             if (!flag(f.p, "smooth")) f.p.erase("smooth");
@@ -3149,6 +3176,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     std::map<int, gp_Ax3> planes; std::map<int, Shown> kept;
     for (auto& f : doc_.features) {
         json o = f.p; for (auto* k : {"edge_sigs", "frame", "face_sig", "now", "start", "edge_sig", "corners", "points", "neutral_sig", "home", "corner_sig"}) o.erase(k); if (o.erase("areas")) o["area_count"] = f.p["areas"].size(); if (o.erase("plane_sig")) o["plane_face"] = true; if (o.erase("plane_sig2")) o["plane_face2"] = true; o.erase("chord"); if (o.erase("mid_sig")) o["plane_kind"] = "middle"; else if (o.erase("round")) o["plane_kind"] = "tangent"; else if (o.erase("across_sig") || o.contains("across_sketch")) o["plane_kind"] = "across"; if (o.erase("axis_sig")) o[flag(o, "axis_is_face") ? "axis_face" : "axis_edge"] = true; o.erase("axis_is_face"); if (f.p.contains("face_sigs")) { o["face_count"] = f.p["face_sigs"].size(); o.erase("face_sigs"); } if (o.erase("own_sigs")) { for (auto* k : {"to_sigs", "own_faces", "to_faces"}) o.erase(k); o["pair_count"] = f.p["own_sigs"].size(); if (f.p.contains("now") && f.p["now"].contains("rest")) o["rest"] = f.p["now"]["rest"]; } if (o.erase("to_sig")) o["to_face"] = true; if (o.erase("to_sig2")) o["to_face2"] = true; if (o.erase("path_sigs")) o["path_count"] = f.p["path_sigs"].size(); if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
+        if (f.type == "lid" && text(f.p, "kind", "edge") == "screws") try { const LidScrews q = lidScrews(f.p, v); o["usual"] = {{"post", q.post}, {"post_depth", q.deep}}; o["screws"] = q.automatic ? f.p.contains("now") && f.p["now"].contains("places") ? f.p["now"]["places"].size() : 0 : q.at.size(); } catch (const KernelError&) {}   // Also the sizes from the table
         if (f.type == "fill" && f.p.contains("now") && f.p["now"].contains("shapes")) o["shapes"] = f.p["now"]["shapes"];
         if (o.erase("way")) { json l = json::array(); for (auto& x : f.p["way"]) l.push_back(x.contains("at") ? x["at"] : json(x.contains("corner") ? "corner" : "center")); o["points"] = l; }
         o.erase("auto_body"); if (!num(o, "body") && f.p.contains("now") && num(f.p["now"], "body")) o["body"] = f.p["now"]["body"];
