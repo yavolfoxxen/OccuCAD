@@ -61,7 +61,6 @@ std::vector<int> ints(const json& c, const char* k) {
 // The largest size or coordinate. OpenCASCADE can calculate without an end, or stop the app, if a number is very large.
 constexpr double kLargest = 1e6;
 // The accuracy of the triangles that the app shows. A solid that is larger than 5 m gets less accurate triangles. If not, it needs too many.
-double displayAccuracy(double size) { return std::max(std::clamp(size / 1000, 0.01, 0.5), size / 10000); }
 double value(const json& p, const char* k, const std::map<std::string, double>& v, const char* def = nullptr) {
     std::string t = text(p, k, def ? def : ""); std::string err; double x;
     if (t.empty()) bad(std::string("The value is missing: ") + k);
@@ -1353,7 +1352,7 @@ json Session::exec(const json& c) {
             r["ok"] = true; return r;
         }
         if (view_ && cmd != "new" && cmd != "load") {   // The numbers of faces and edges are for an earlier solid. Thus only the feature itself can change.
-            static const std::set<std::string> look = {"eval", "sketch.areas", "sketch.wall", "sketch.preview_plane", "save", "face_info", "face_features", "edge_info", "part_info", "fit.start", "fit.stop", "fit.state", "measure", "measure_between", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
+            static const std::set<std::string> look = {"eval", "sketch.areas", "sketch.wall", "sketch.preview_plane", "save", "face_info", "face_features", "edge_info", "part_info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_) && !(cmd == "sketch.set_plane" && num(c, "sketch") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupActive_ = active_; groupView_ = view_; groupName_ = c.contains("name") && c["name"].is_string() ? c["name"].get<std::string>() : ""; return {{"ok", true}}; }
@@ -1365,7 +1364,7 @@ json Session::exec(const json& c) {
             return {{"ok", true}};
         }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "part_info", "fit.start", "fit.stop", "fit.state", "measure", "measure_between", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "part_info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -1789,6 +1788,22 @@ json Session::dispatch(const json& c) {
         const FitState s = fit_.state(); json l = json::array(); static const char* kinds[] = {"overlap", "gap", "unknown"};
         for (auto& p : s.pairs) l.push_back({{"a", p.a}, {"b", p.b}, {"kind", kinds[p.kind]}, {"volume", p.volume}, {"gap", p.gap}, {"at", {p.at.x, p.at.y, p.at.z}}});
         return {{"running", s.running}, {"done", s.done}, {"total", s.total}, {"pairs", l}};
+    }
+    if (cmd == "thin.start") {   // The walls that are too thin for a 3D printer
+        auto r = result(); std::vector<ThinPart> parts; std::vector<int> l = ints(c, "bodies"); const double limit = value(c, "limit", vars());
+        if (!(limit >= 0.01 && limit <= 100)) bad("The smallest wall must be from 0.01 to 100 mm");
+        if (!c.contains("bodies")) for (auto& [id, b] : r->bodies) if (!doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) l.push_back(id);
+        std::sort(l.begin(), l.end()); l.erase(std::unique(l.begin(), l.end()), l.end());
+        for (int id : l) { auto b = r->bodies.find(id); if (b == r->bodies.end()) bad("The body does not exist"); parts.push_back({id, b->second.shape, ""}); }
+        if (c.contains("files")) for (auto& f : c["files"]) { const std::string path = text(f, "path"); if (path.empty()) bad("The file does not exist"); parts.push_back({num(f, "id"), {}, path}); }   // Sculptures
+        if (parts.empty()) bad("There is no visible solid and no visible sculpture");
+        const int n = (int)parts.size(); thin_.start(std::move(parts), limit); return {{"total", n}};
+    }
+    if (cmd == "thin.stop") { if (flag(c, "clear")) thin_.clear(); else thin_.stop(); return json::object(); }
+    if (cmd == "thin.state") {
+        const ThinState s = thin_.state(); json l = json::array(); static const char* kinds[] = {"good", "thin", "none", "unknown"};
+        for (auto& o : s.objects) l.push_back({{"id", o.id}, {"solid", o.solid}, {"kind", kinds[o.kind]}, {"wall", o.wall}, {"area", o.area}, {"at", {o.at.x, o.at.y, o.at.z}}, {"n", {o.n.x, o.n.y, o.n.z}}});
+        return {{"running", s.running}, {"progress", s.progress}, {"total", s.total}, {"objects", l}};
     }
     if (cmd == "measure") {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;

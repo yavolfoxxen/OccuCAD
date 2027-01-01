@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Print plate" shows all visible solids and sculptures on the plate of your 3D printer. Select the size of the printer one time. "Arrange" puts the solids on the plate without overlaps, and you can also pull and turn them, or print more copies of one. A solid that does not fit is red, and a text tells the size. STL, 3MF and OBJ files use these places. The model does not move (#300).
+- "Find thin walls" shows the walls of solids, meshes and sculptures that are too thin for a 3D printer (#299). The start value is 0.8 mm. Push a row of the list to go to the thinnest place.
 
 ## 0.10.0 (2026-12-31)
 

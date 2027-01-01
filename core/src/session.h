@@ -5,6 +5,7 @@
 #include "expr.h"
 #include "formats.h"
 #include "fit.h"
+#include "thin.h"
 #include "kernel.h"
 #include "nlohmann/json.hpp"
 #include <array>
@@ -131,6 +132,7 @@ public:
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
     std::vector<float> fitTriangles(int pair) const { return fit_.triangles(pair); }   // For "fit.state": x y z for each corner
     std::vector<float> plateTriangles(int id) const;   // For "plate.objects": x y z for each corner. The object is on its print side, and its center is at X = Y = 0.
+    std::vector<float> thinTriangles(int object) const { return thin_.triangles(object); }   // For "thin.state"
     MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
     struct Undo { Document doc; int active; std::string liveKey; std::string name; };   // name: what the step changed
@@ -159,6 +161,7 @@ private:
     bool group_ = false, groupUsed_ = false;
     std::vector<Undo> groupRedo_;          // For group.cancel: the Redo steps, the open sketch and the view at group.begin
     int groupActive_ = 0, groupView_ = 0;
+    ThinCheck thin_;                       // "Find thin walls". It has its own thread.
     FitCheck fit_;                         // "Examine fit". It has its own thread.
     // Worker thread
     std::thread worker_;

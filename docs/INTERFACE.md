@@ -58,6 +58,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `calculating() -> float` | The seconds since the last change of the solids, or 0 if the result is ready. A new command stops the calculation. An export waits 5 seconds or less for the solids, and `sketch.project` 2 seconds. Then they give an error, and the user can try again. |
 | `fit_triangles(pair: int) -> PackedVector3Array` | The triangles of one pair of `fit.state`: the surface of the overlap, or the parts of the faces with a gap that is too small. |
 | `plate_mesh(object: int) -> ArrayMesh` | An object of the last `plate.objects`. It is on its print side, the centre of its box is at X = Y = 0, and its bottom is at Z = 0. |
+| `thin_triangles(object: int) -> PackedVector3Array` | The thin parts of the faces of one object of `thin.state`. They are a small distance in front of the faces, so that the colors are visible. Maximum: 100,000 triangles for each object. If there are more, the function joins small triangles. |
 | `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
 | signal `state_changed(state: Dictionary)` | The document changed. The core sends it one time in each frame, at most. |
@@ -100,6 +101,9 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `plate.arrange` | `width`, `depth`, `gap` (5 if not given), `copies` (optional: id to number, 0 to 100), `only_new` (optional bool) | Puts the objects of the last `plate.objects` on the plate, without overlaps. It uses the boxes around the objects, and turns them by 0 or 90 degrees. With `only_new`, the objects that have a place stay. `outside` is the number of objects that do not fit. They go to the right of the plate. The maximum is 200 objects. |
 | `plate.set` | `objects`: id to a list of `[x, y, angle]` | The places of the copies of some objects. An empty list takes the object off the plate. The others stay. Use `live` and `name` to make one undo step from many commands. |
 | `plate.clear` | | Removes all places. |
+| `thin.start` | `limit` (the smallest permitted wall in mm, 0.01 to 100), `bodies` (optional; without it, all visible solids), `files` (optional: `{id, path}` of PLY files with the triangles of sculptures) | `total`: the number of objects. See "Find thin walls". |
+| `thin.state` | | `running`, `progress` (0 to 1), `total`, `objects` |
+| `thin.stop` | `clear` (optional bool) | Stops the calculation. The objects until now stay, but not with `clear`. |
 | `part_info` | `body` (optional) | `solids` (the number of separate solids) and, if there is a solid, `min` and `max` of the full part in mm. Use it before an export. |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal`, `xdir`, `centers`. A sketch on a flat face has its origin at `origin` and its X axis along `xdir`. `centers` has the centers of the round edges of a flat face. |
@@ -331,6 +335,15 @@ The solid follows when a size of one of the two solids changes. In the state, `p
 
 - `"overlap"`: the two solids have a common volume. Solids that only touch have no overlap.
 - `"gap"`: the smallest distance is less than `gap`. It is 0 if the solids touch. The distance is exact for simple faces. For splines or a large number of faces, it comes from triangles, and the error is approximately 10 % of `gap`.
+
+**Find thin walls.** `thin.start` examines each object on its own thread. It does not change the part. Use it in the same way as `fit.start`. Delete the files only after `running` is false. Each item of `objects` has `id`, `solid` (false for a file), `kind`, `wall` (the smallest wall in mm), `area` (mm² of the faces at thin walls, on the two sides), `at` (a point on a face at the smallest wall) and `n` (the direction out of the object at this point):
+
+- `"thin"`: a wall is thinner than `limit`.
+- `"good"`: no wall is thinner than `limit`.
+- `"none"`: the object has no two faces that are opposite to each other.
+- `"unknown"`: the calculation was not possible, for example because the file is damaged.
+
+A wall is between two faces with an angle of 30 degrees or less between them. At a larger angle, the place is a sharp edge and not an error. The permitted error is 2 % of `limit`, because triangles are not exact on round faces. Thus a tube with a wall of 0.8 mm is good if `limit` is 0.8 mm.
 - `"unknown"`: OpenCASCADE cannot compare the two solids.
 
 **Divide a solid.** `split` divides `body` into two solids. The front side becomes a new solid, and its id is the id of the feature. `body` keeps the back side. The new solid gets the color of `body`.
