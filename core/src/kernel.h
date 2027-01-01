@@ -95,9 +95,10 @@ struct ChamferSize { double first = 0, second = 0, angle = 0; bool flip = false;
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, const ChamferSize& z, std::vector<Vec3>& sides);
 // Moves a profile along a helix around an axis. The profile and the axis are on one plane.
 TopoDS_Shape helixSweep(const TopoDS_Shape& face, const gp_Ax1& axis, double pitch, double turns, bool left);
-// The material that a thread removes from a cylinder (an outer thread) or from the wall of a hole (an inner thread). It has the ISO shape with 60 degrees.
+// Cuts a thread into a cylinder (an outer thread) or from the wall of a hole (an inner thread). It has the ISO shape with 60 degrees.
 // length 0: the full face. The thread starts at an open end. "other" starts at the other end.
-TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double length, bool left, bool other);
+// gap: each surface of the thread moves into the material by this distance. tool: gets the removed material, for a pattern.
+TopoDS_Shape cutThread(const TopoDS_Shape& s, int face, double pitch, double length, bool left, bool other, double gap = 0, TopoDS_Shape* tool = nullptr);
 // Tilts faces. The section at the neutral plane stays. "neutral" is the number of a flat face, or 0 for the bottom of the solid.
 // A positive angle makes the solid narrower away from the neutral plane.
 TopoDS_Shape draft(const TopoDS_Shape& s, const std::vector<int>& faces, int neutral, double degrees);
@@ -164,6 +165,12 @@ EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
+// Bolts and nuts (bolt.cpp). Sizes in mm. width: across the flat sides, or the diameter of a round head. length: without the head. gap: how much smaller the thread of a bolt is, or how much larger that of a nut.
+struct BoltShape { double diameter = 6, pitch = 1, length = 20, width = 10, head = 4, nut = 5.2, gap = 0; bool round = false, chamfer = true, left = false; };
+double coarsePitch(double diameter);
+BoltShape boltSizes(double diameter);                                 // The usual sizes for this diameter
+TopoDS_Shape makeBolt(const gp_Ax3& a, const BoltShape& b);           // The head is on the base plane.
+TopoDS_Shape makeNut(const gp_Ax3& a, const BoltShape& b);
 // Gears (gear.cpp). Sizes in mm and degrees. backlash: how much thinner each tooth is. rim: the width of the ring outside an internal gear, or 0 for the default.
 struct GearShape { double module = 1; int teeth = 20; double pressure = 20, height = 5, backlash = 0, bore = 0, rim = 0, angle = 0; bool internal = false; };
 struct GearSize { double pitch = 0, tip = 0, root = 0; };             // Diameters

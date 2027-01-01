@@ -53,6 +53,7 @@ int main(int n, char** a) {
                 if (c["type"] == "loft" && R(3)) { json l = json::array(); for (int j = 1 + R(4); j >= 0; --j) l.push_back(pick(sk)); c["sketches"] = l; c["smooth"] = R(2) > 0; c["closed"] = !R(3); }
                 if (!R(3)) { const char* lean[] = {"2", "-2", "10", "-10", "30", "-45"}; c["taper"] = R(5) ? lean[R(6)] : ex(); if (R(2)) c["type"] = R(3) ? "pad" : "pocket"; if (!R(3)) c["length2"] = ex(); if (c["type"] == "pocket" && R(2)) c["through"] = true; } }
             else if (k == 27 && !R(4)) c = {{"cmd", "feature.add"}, {"type", "gear"}, {"module", R(3) ? "2" : ex()}, {"teeth", R(2) ? "12" : ex()}, {"height", ex()}, {"bore", R(2) ? "0" : ex()}, {"internal", !R(3)}, {"op", R(2) ? "new" : "add"}};
+            else if (k == 27 && !R(4)) c = {{"cmd", "feature.add"}, {"type", R(2) ? "bolt" : "nut"}, {"diameter", R(3) ? "8" : ex()}, {"length", "12"}, {"clearance", R(3) ? "0.1" : ex()}, {"head", R(2) ? "round" : "hexagon"}, {"chamfer", R(2) > 0}, {"left", !R(2)}, {"op", R(2) ? "new" : "add"}};
             else if (k == 27) c = {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "w"}, {"z", "12"}, {"at", {X(), X(), 0}}, {"op", R(2) ? "new" : "add"}};
             else if (k == 28) { c = {{"cmd", "feature.add"}, {"type", R(2) ? "fillet" : "chamfer"}, {"body", pick(bo)}, {"edges", {1 + R(12)}}, {"radius", ex()}}; if (c["type"] == "chamfer" && R(2)) { c[R(2) ? "radius2" : "angle"] = ex(); c["flip"] = R(2) == 1; } }
             else if (k == 29) { const char* t[] = {"mirror", "polar", "path_pattern", "point_pattern"}; c = {{"cmd", "feature.add"}, {"type", t[R(4)]}, {"sketch", pick(sk)}, {"source", R(2) ? pick(fe) : 0}, {"path", pick(sk)}, {"reversed", !R(3)}, {"keep_direction", !R(3)}, {"count", "3"}, {"angle", "360"}, {"plane", "YZ"}}; }
@@ -90,6 +91,20 @@ int main(int n, char** a) {
             if (bo.size() && !R(4)) s.exec({{"cmd", "measure_between"}, {"a", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}, {"b", {{"body", pick(bo)}, {R(2) ? "face" : "edge", 1 + R(9)}}}});
             if (bo.size() && !R(4)) { json h = s.exec({{"cmd", "face.handle"}, {"body", pick(bo)}, {"face", 1 + R(9)}}); if (h["ok"] == true && !R(3)) { json e = h["edit"]; e[h["field"].get<std::string>()] = std::to_string(h["value"].get<double>() + h["scale"].get<double>() * X() / 10); s.exec(e); s.wait(); } }
             if (fe.size() && !R(4)) { s.exec({{"cmd", "feature.handle"}, {"feature", pick(fe)}}); s.exec({{"cmd", R(2) ? "face_info" : "edge_info"}, {"body", pick(bo)}, {"face", 1 + R(9)}, {"edge", 1 + R(9)}}); }
+            {   // Pins, joints, the print plate, thin walls and the fit. Their own numbers keep the older seeds the same.
+                std::mt19937 z(seed * 1000 + i + 500); auto Z = [&](int m) { return (int)(z() % m); }; auto one = [&](const std::vector<int>& v) { return v.empty() ? 0 : v[(size_t)Z((int)v.size())]; };
+                std::vector<int> splits, pins; for (auto& f : st["features"]) { if (f["type"] == "split") splits.push_back(f["id"]); if (f["type"] == "pins") pins.push_back(f["id"]); }
+                if (!splits.empty() && !Z(3)) { const char *shape[] = {"round", "square", "dovetail"}, *on[] = {"back", "front", "loose"}; c = {{"cmd", "feature.add"}, {"type", "pins"}, {"split", one(splits)}, {"shape", shape[Z(3)]}, {"on", on[Z(3)]}, {"pin_size", Z(3) ? "2" : ex()}, {"pin_depth", Z(3) ? "2" : ex()}, {"pin_gap", Z(3) ? "0.1" : ex()}, {"places", Z(2) ? json("auto") : json{{X() / 4, X() / 4}, {X() / 4, X() / 4}}}}; k = 30; }
+                else if (!pins.empty() && !Z(4)) { c = {{"cmd", "feature.edit"}, {"feature", one(pins)}, {"pin_size", ex()}, {"places", "auto"}}; k = 33; }
+                if (!bo.empty() && !Z(4)) {
+                    s.exec({{"cmd", "joint.set"}, {"body", one(bo)}, {"to", one(bo)}, {"on", one(bo)}, {Z(2) ? "face" : "edge", 1 + Z(12)}, {"kind", Z(2) ? "hinge" : Z(2) ? "slide" : "cylinder"}}); json v = json::object(); int j = 0;
+                    if (const json now = s.state(); now.contains("joints")) for (auto& q : now["joints"]) { j = q["id"]; v[std::to_string(j)] = {Z(360), Z(40) - 20}; }
+                    if (j) s.exec({{"cmd", "joint.move"}, {"values", v}, {"joint", j}, {"angle", Z(360)}, {"touch", Z(2) > 0}}); if (j && !Z(5)) s.exec({{"cmd", "joint.delete"}, {"joint", j}});
+                }
+                if (!bo.empty() && !Z(6)) { s.exec({{"cmd", "plate.objects"}}); s.exec({{"cmd", "plate.arrange"}, {"width", 50 + Z(200)}, {"depth", 180}, {"gap", Z(10)}, {"copies", {{std::to_string(one(bo)), Z(8)}}}}); if (!Z(3)) s.exec({{"cmd", "plate.clear"}}); }
+                if (!bo.empty() && !Z(6)) { s.exec({{"cmd", "thin.start"}, {"limit", 0.1 * (1 + Z(30))}}); if (Z(2)) s.exec({{"cmd", "thin.state"}}); if (Z(2)) s.exec({{"cmd", "thin.stop"}}); }
+                if (!bo.empty() && !Z(8)) { s.exec({{"cmd", "fit.start"}, {"gap", "0.3"}}); if (Z(2)) s.exec({{"cmd", "fit.state"}}); }
+            }
             if (const std::string t = c.value("type", ""); t == "sweep" || t == "path_pattern") {   // A path of edges, and the options of a sweep. Its own numbers keep the older seeds the same.
                 std::mt19937 z(seed * 1000 + i); auto Z = [&](int m) { return (int)(z() % m); };
                 if (!bo.empty() && Z(2)) { c.erase("path"); const int b = bo[(size_t)Z((int)bo.size())]; json e = {1 + Z(16)}; if (Z(2)) { json g = s.exec({{"cmd", "edge_group"}, {"body", b}, {"edges", e}}); if (g["ok"] == true) e = g["edges"]; } if (!Z(3)) e.push_back(1 + Z(16)); c["path_body"] = b; c["path_edges"] = e; }

@@ -856,8 +856,10 @@ TopoDS_Shape helixSweep(const TopoDS_Shape& face, const gp_Ax1& ax, double pitch
         return needSolid(compound(parts), "Helix");
     });
 }
-TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double length, bool left, bool other) {
+// shift: the sweep starts a part of a turn later, on the same helix. inside: the part of the tool that is beside the cylinder.
+static TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double length, bool left, bool other, double gap, double shift, double& inside) {
     if (!(pitch > 1e-3)) fail("The pitch must be more than zero");
+    if (!(gap >= 0)) fail("The gap must be zero or more");
     TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m); if (face < 1 || face > m.Extent()) fail("The face does not exist");
     return guard("Thread", [&] {
         const TopoDS_Face f = TopoDS::Face(m(face)); BRepAdaptor_Surface a(f); if (a.GetType() != GeomAbs_Cylinder) fail("Select a cylinder or a round hole");
@@ -866,7 +868,11 @@ TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double le
         const bool outer = c.Position().Direct() == (f.Orientation() != TopAbs_REVERSED);
         // ISO 60 degrees. The top of the thread is flat: 1/8 of the pitch for an outer thread, 1/4 for an inner thread.
         const double depth = (outer ? 17.0 / 24 : 5.0 / 8) * pitch * std::sqrt(3) / 2, wide = pitch * (outer ? 7.0 / 8 : 3.0 / 4), slope = std::tan(kPi / 6);
-        if (outer && depth > 0.8 * r) fail("The pitch is too large for this cylinder");
+        // With a gap, each surface of the thread moves into the material by the gap. t is the distance from the cylinder into the material. The groove is wider then, so the top of the thread can become lower than the gap.
+        auto halfAt = [&](double t) { return wide / 2 + gap / std::cos(kPi / 6) - t * slope; };
+        const double bottom = depth + gap, top_ = gap > 0 ? std::max(gap, (halfAt(0) - 0.47 * pitch) / slope) : 0, start = gap > 0 ? top_ - 0.04 * pitch : -0.1 * pitch;
+        if (gap > 0 && bottom - top_ < 0.1 * pitch) fail("The gap is too large for this pitch");
+        if (outer && bottom > 0.8 * r) fail("The pitch is too large for this cylinder");
         const gp_Vec z(c.Position().Direction()); const gp_Pnt o = c.Location(); const double run = 1.1 * pitch, all = v1 - v0;
         // An end is open if there is no material beside the cylinder beyond it. The groove continues there, for example through a chamfer.
         BRepClass3d_SolidClassifier in(s); const double side = r + (outer ? 0.05 : -0.05) * pitch;
@@ -877,17 +883,36 @@ TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, double le
         const bool o0 = open(v0, -1), o1 = open(v1, 1);
         // Start at an open end. If the two ends are the same, start at the upper end.
         bool top = o0 != o1 ? o1 : (std::fabs(z.Z()) > 1e-6 ? z.Z() > 0 : std::fabs(z.Y()) > 1e-6 ? z.Y() > 0 : z.X() > 0); if (other) top = !top;
-        const bool full = length <= 0 || length >= all - 1e-6; const double half = wide / 2;
+        const bool full = length <= 0 || length >= all - 1e-6; const double half = gap > 0 ? halfAt(start) : wide / 2;
         double lo = v0, hi = v1; if (!full) (top ? lo : hi) = top ? v1 - length : v0 + length;
+        const double from = lo - (o0 && (full || !top) ? run : 0), to = hi + (o1 && (full || top) ? run : 0);   // The part of the cylinder that gets a different diameter for the gap
         lo += o0 && (full || !top) ? -run : half; hi += o1 && (full || top) ? run : -half;
         if (hi - lo < 1e-3) fail("The cylinder is too short for this pitch");
+        const double first = lo; if (lo < v0) lo += shift * pitch; if (hi > v1) hi -= shift * pitch / 2;
+        inside = std::min(1.0, (std::min(hi, v1) - std::max(lo, v0)) / (hi - lo));
         const double turns = (hi - lo) / pitch; if (turns > kMaxTurns) fail("The thread must have 100 turns or less. Use a larger pitch or a shorter length");
-        const double over = 0.1 * pitch, r0 = outer ? r + over : r - over, r1 = outer ? r - depth : r + depth, h0 = half + over * slope, h1 = half - depth * slope;
-        gp_Ax3 at(o.Translated(z * lo), gp_Dir(z), c.Position().XDirection()); if (left) at.YReverse();
+        const double in_ = outer ? -1 : 1, r0 = r + in_ * start, r1 = r + in_ * bottom, h0 = halfAt(start), h1 = halfAt(bottom);
+        gp_Ax3 at(o.Translated(z * lo), gp_Dir(z), c.Position().XDirection()); at.Rotate(gp_Ax1(o, gp_Dir(z)), (left ? -2 : 2) * kPi * (lo - first) / pitch); if (left) at.YReverse();
         auto P = [&](double x, double y) { return at.Location().Translated(gp_Vec(at.XDirection()) * x + z * y); };
         BRepBuilderAPI_MakePolygon w; for (auto& q : {P(r0, -h0), P(r1, -h1), P(r1, h1), P(r0, h0)}) w.Add(q); w.Close();
-        return alongHelix(helixWire(at, r, pitch, turns), gp_Dir(z), w.Wire());
+        const TopoDS_Shape groove = alongHelix(helixWire(at, r, pitch, turns), gp_Dir(z), w.Wire()); if (!(gap > 0)) return groove;
+        const gp_Ax2 base(o.Translated(z * from), gp_Dir(z), c.Position().XDirection()); auto rod = [&](double q) { return BRepPrimAPI_MakeCylinder(base, q, to - from).Shape(); };
+        const double a0 = r - in_ * 0.05 * pitch, a1 = r + in_ * top_; return boolean(boolean(rod(std::max(a0, a1)), rod(std::min(a0, a1)), '-'), groove, '+');
     });
+}
+// Rarely, OpenCASCADE gives no error and the cut does nothing. Then a different start on the same helix usually works.
+TopoDS_Shape cutThread(const TopoDS_Shape& s, int face, double pitch, double length, bool left, bool other, double gap, TopoDS_Shape* tool) {
+    const double before = volume(s); double best = 0; TopoDS_Shape out; std::string error;
+    for (double shift : {0.0, 0.17, 0.31, 0.43, 0.07, 0.53}) {
+        double inside = 1; const TopoDS_Shape t = threadTool(s, face, pitch, length, left, other, gap, shift, inside);
+        try {
+            const TopoDS_Shape r = boolean(s, t, '-'); const double v = before - volume(r), all = volume(t) * inside;
+            if (v > best && v < 1.1 * all + 1e-6) { best = v; out = r; if (tool) *tool = t; }
+            if (best > 0.4 * all) break;
+        } catch (const KernelError& e) { if (auto* q = stopNow(); q && q->ask()) throw; error = e.text; }
+    }
+    if (best < 1e-6) fail(error.empty() ? "The thread did not work. Change the pitch or a size by a small quantity" : error);
+    return out;
 }
 // OpenCASCADE gives no error if the inner side of a curve is tighter than the profile. The solid then folds into itself.
 // The path is flat. T is its direction, and M is the direction to its side in the plane of the path.
