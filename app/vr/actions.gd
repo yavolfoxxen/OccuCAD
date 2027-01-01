@@ -199,7 +199,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "lid", "move_faces", "", "remove_faces", ""]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", "joint"]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "print_plate", "supports", "pins", "fit_check", "thin_walls"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room", "in_front"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "", "magnifier", "fit_view", "in_front", "true_size", "real_room", ""]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
