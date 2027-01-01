@@ -55,7 +55,7 @@ bool takesValue(const std::string& id) {
         "move_solid", "copy_solid", "solids", "hide_solid", "only_solid", "show_solids", "print_side", "edit_feature", "edit_edges",
         "edit_faces", "edit_sections", "edit_path", "edit_body", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "areas", "make_variable", "again",
         // View and files
-        "section", "lessons", "magnifier", "true_size", "real_room", "in_front", "view_front", "view_back", "view_left", "view_right", "view_top",
+        "picture", "picture_edges", "picture_corners", "picture_level", "picture_move", "picture_sizes", "section", "lessons", "magnifier", "true_size", "real_room", "in_front", "view_front", "view_back", "view_left", "view_right", "view_top",
         "view_bottom", "view_corner", "open_part", "import", "save_as", "fit_scan"};
     if (id.rfind("scan_", 0) == 0) return id == "scan_outliers" || id == "scan_thin" || id == "scan_smooth" || id == "scan_range";
     return !isAction(id) && !no.count(id);

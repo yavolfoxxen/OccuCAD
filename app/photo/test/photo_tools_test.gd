@@ -18,7 +18,13 @@ class Scan:                 # There is no scan.
 	func below() -> bool:
 		return false
 
+class Pad:                  # The number pad keeps one more key.
+	var extra := Callable()
+	func add_extra(_label: String, action: Callable) -> void:
+		extra = action
+
 class Shell extends Base.Shell:
+	var keypad := Pad.new()
 	var table := Table.new()
 	var scan := Scan.new()
 	var main := {"low": false}
@@ -35,6 +41,11 @@ class Shell extends Base.Shell:
 				(b[1] as Callable).call()
 				return true
 		return false
+
+	func _label(_size: int, _px: float) -> Label3D:
+		var l := Label3D.new()
+		add_child(l)
+		return l
 
 	func show_info(_at: Variant, _a: String, _b: String) -> void:
 		pass
@@ -116,7 +127,9 @@ func run() -> void:
 	ui.exec(SketchPicture.command(ui.active, SketchPicture.pack(draw()), {}))
 	ruler()
 	edges()
+	sizes()
 	plane(first)
+	directions()
 	sheet()
 	ui.photo.press("delete")
 	ui.photo.update(0.3)
@@ -126,7 +139,7 @@ func run() -> void:
 	quit(1 if fails > 0 else 0)
 
 func ruler() -> void:
-	check(ui.photo.rows(ui.photo.picture())[0].size() == 7, "the table has all rows")
+	check(ui.photo.rows(ui.photo.picture())[0].size() == 8, "the table has all rows")
 	ui.photo.press("ruler")
 	calculate()
 	check(ui.box.get("title", "") == "Ruler in the picture", "the app found a ruler: %s" % [ui.box])
@@ -166,6 +179,87 @@ func edges() -> void:
 	ed.copy_edge(Vector2(10, 5), false)
 	check(ui.said.begins_with("There is no edge here"), "no edge at this place")
 	ed._draw_overlay(Vector2(350, 300) / K)
+
+## The user measures, and gives real sizes. The plate is 50 x 30 mm, and the hole has 12 mm.
+func sizes() -> void:
+	var s: RefCounted = ui.photo.sizes
+	var before := ui.photo.picture()
+	ui.photo.press("measure")
+	check(ui.sketch.tool == "picture_sizes", "the tool starts")
+	var corner := Vector2(200, 300) / K
+	s.click(Vector2(350, 300) / K, 1.0)                     # The upper side
+	s.click(corner + Vector2(0.2, 0.1), 1.0)                # Two corners: the left side
+	check(s.from != null and ui.sketch.back() and s.from == null, "B stops the new size")
+	s.click(corner + Vector2(0.2, 0.1), 1.0)
+	s.click(Vector2(200, 600 - 480) / K, 1.0)
+	s.click(Vector2(290, 600 - 390 + 36) / K, 1.0)          # The hole
+	var l: Array = s.list()
+	check(l.size() == 3 and l[2]["circle"], "three sizes: %s" % [l])
+	near(l[0]["now"], 50.0, 0.1, "length of the plate in the photo")
+	near(l[1]["now"], 30.0, 0.1, "width of the plate in the photo")
+	near(l[2]["now"], 12.0, 0.1, "diameter of the hole in the photo")
+	ui.photo.update(0.3)
+	check(s._labels.size() == 3 and s._labels[0].visible and s._labels[0].text == s.text(l[0]), "the numbers are on the picture")
+	check(s.draw(SketchView.U.Ribbons.new(), (l[0]["a"] + l[0]["b"]) * 0.5, 0.1, 1.0) != "", "the number can be selected")
+	# The trigger on a number opens the pad. A small change corrects all sizes at once.
+	s.click((l[0]["a"] + l[0]["b"]) * 0.5, 1.0)
+	check(ui.pad.get("title", "").begins_with("Real size"), "the pad for the real size")
+	ui.answer("51")
+	l = s.list()
+	near(l[0]["now"], 51.0, 1e-6, "the corrected size")
+	near(l[1]["now"], 30.6, 0.12, "the other size changed too")
+	near(l[2]["now"], 12.24, 0.12, "the hole changed too")
+	check(ui.said.contains("lines of the sketch did not change") and ui.sketch.view.types.size() == 1, "the curves stay: %s" % ui.said)
+	ui.exec({"cmd": "undo"})
+	near(ui.photo.picture()["width"], before["width"], 1e-9, "undo in one step")
+	check(s.list()[0]["real"] == 0.0, "undo removes the real size")
+	# A large difference: the app asks if the height is the same.
+	s.ask(2)
+	ui.answer("10.8")
+	check(ui.box.get("title", "").begins_with("The difference is"), "a question before a large change")
+	check(ui.push("Different height: keep the scale"), "keep the scale")
+	near(ui.photo.picture()["width"], before["width"], 1e-9, "the scale stays")
+	check(s.list()[2]["real"] == 10.8 and not s.list()[2]["use"], "the real size stays as a note")
+	# Two real sizes in two directions that do not agree
+	s.ask(0)
+	ui.answer("1 in + 24.6")
+	s.ask(1)
+	ui.answer("30.9")
+	check(ui.push("Same height: correct all"), "the same height")
+	check(ui.box.get("title", "") == "The real sizes do not agree", "the app tells that the sizes do not agree: %s %s" % [ui.box, ui.said])
+	l = s.list()
+	check(absf(l[0]["now"] - 50.0) > 0.3 and absf(l[1]["now"] - 30.9) > 0.3, "one scale is between the two")
+	check(ui.push("Use two scales"), "two scales")
+	l = s.list()
+	near(l[0]["now"], 50.0, 0.01, "length with two scales")
+	near(l[1]["now"], 30.9, 0.01, "width with two scales")
+	# Without the second real size, the first one gives the scale.
+	s.ask(1)
+	ui.keypad.extra.call()
+	near(s.list()[0]["now"], 50.0, 0.01, "the first real size stays")
+	check(s.list()[1]["real"] == 0.0 and s.list().size() == 3, "the real size is removed")
+	s.remove(1)
+	check(s.list().size() == 2, "the size is removed")
+	ui.photo.page = "sizes"
+	check(ui.photo.rows(ui.photo.picture())[0].size() == 2, "the table of the sizes")
+	ui.photo.press("back")
+	check(ui.photo.page == "", "back to the picture")
+	s.ask(0)
+	ui.answer("0")
+	check(ui.said.begins_with("The size must be more"), "0 is not a size")
+	ui.exec({"cmd": "picture.set", "x": before["x"], "y": before["y"], "width": before["width"], "height": before["height"], "sizes": []})
+	ui.sketch.set_tool("select")
+
+## A file with the eight directions of a camera
+func directions() -> void:
+	var i := Image.create(4, 2, false, Image.FORMAT_RGB8)
+	i.set_pixel(0, 0, Color.RED)
+	i.save_png("user://direction.png")
+	var want := {1: [4, 0, 0], 2: [4, 3, 0], 3: [4, 3, 1], 4: [4, 0, 1], 5: [2, 0, 0], 6: [2, 1, 0], 7: [2, 1, 3], 8: [2, 0, 3]}
+	for d: int in want:
+		var got: Image = SketchPicture.load_turned("user://direction.png", d)
+		check(got.get_width() == want[d][0] and got.get_pixel(want[d][1], want[d][2]).is_equal_approx(Color.RED), "direction %d" % d)
+	DirAccess.remove_absolute("user://direction.png")
 
 func plane(first: int) -> void:
 	ui.photo.press("plane")

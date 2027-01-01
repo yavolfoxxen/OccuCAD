@@ -55,8 +55,9 @@ Dictionary VrPhoto::exec(const Dictionary& c) {
         occuphoto::EdgeOptions o; o.detail = c.get("detail", 0.5); o.smallest = c.get("smallest", 0.0); o.most = size_t(std::max<int64_t>(1, c.get("most", 2000)));
         return add(cmd, [this, o, ready](Done& d) { ready(); d.edges = std::make_shared<const std::vector<Curve>>(occuphoto::edges(gray_, o, &stop_)); d.result["count"] = int64_t(d.edges->size()); });
     }
-    if (cmd == "ruler") return add(cmd, [this, ready](Done& d) {
-        ready(); Array a; for (const auto& r : occuphoto::rulers(gray_, &stop_)) { Dictionary q; q["a"] = v2(r.a); q["b"] = v2(r.b); q["count"] = r.count; q["step"] = r.step; q["sure"] = r.sure; q["stretch"] = r.stretch; a.push_back(q); } d.result["rulers"] = a; });
+    if (cmd == "ruler") { const double focal = c.get("focal", 0.0); return add(cmd, [this, ready, focal](Done& d) {
+        ready(); Array a; const auto all = occuphoto::rulers(gray_, &stop_); for (const auto& r : all) { Dictionary q; q["a"] = v2(r.a); q["b"] = v2(r.b); q["count"] = r.count; q["step"] = r.step; q["sure"] = r.sure; q["stretch"] = r.stretch; a.push_back(q); } d.result["rulers"] = a;
+        const auto f = occuphoto::frameOf(all, gray_.w, gray_.h, focal); Dictionary q; if (f.found) { q["corners"] = points(f.corners); q["size"] = Vector2(float(f.size.x), float(f.size.y)); q["tilt"] = f.tilt; q["row"] = f.row; q["other"] = f.other; } d.result["frame"] = q; }); }
     if (cmd == "sheet") return add(cmd, [this, ready, usual](Done& d) { ready(); Array a; for (const auto& q : occuphoto::sheets(*usual(), gray_.w, gray_.h)) a.push_back(points(q)); d.result["sheets"] = a; });
     if (cmd == "flatten") {
         const PackedVector2Array q = c.get("corners", PackedVector2Array()); if (q.size() != 4) return answer(false, "The sheet must have four corners");
@@ -91,6 +92,7 @@ Dictionary VrPhoto::curve(int n) const {
     d["type"] = c.type == Curve::Line ? "line" : c.type == Curve::Arc ? "arc" : "circle"; d["a"] = v2(c.a); d["b"] = v2(c.b); if (c.type != Curve::Line) { d["center"] = v2(c.center); d["radius"] = c.radius; d["sweep"] = c.sweep(); } return d;
 }
 PackedInt32Array VrPhoto::outline(int n) const { PackedInt32Array a; if (edges_) for (int i : occuphoto::outline(*edges_, n)) a.push_back(i); return a; }
+int VrPhoto::direction(const PackedByteArray& f) const { return occuphoto::directionOf(f.ptr(), size_t(f.size())); }
 double VrPhoto::focal(const PackedByteArray& f) const { return occuphoto::focalOf(f.ptr(), size_t(f.size())); }
 void VrPhoto::_bind_methods() {
     ClassDB::bind_method(D_METHOD("exec", "command"), &VrPhoto::exec);
@@ -102,6 +104,7 @@ void VrPhoto::_bind_methods() {
     ClassDB::bind_method(D_METHOD("outline", "number"), &VrPhoto::outline);
     ClassDB::bind_method(D_METHOD("count"), &VrPhoto::count);
     ClassDB::bind_method(D_METHOD("focal", "file"), &VrPhoto::focal);
+    ClassDB::bind_method(D_METHOD("direction", "file"), &VrPhoto::direction);
 }
 }
 

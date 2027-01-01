@@ -44,11 +44,12 @@ Gray half(const Gray& g) {
     return o;
 }
 // The file is a list of parts. The part 0xE1 with "Exif" has a small TIFF file.
-double focalOf(const uint8_t* f, size_t n) {
-    if (n < 4 || f[0] != 0xFF || f[1] != 0xD8) return 0;
+struct Facts { uint32_t focal = 0, direction = 0; };
+static Facts factsOf(const uint8_t* f, size_t n) {
+    if (n < 4 || f[0] != 0xFF || f[1] != 0xD8) return {};
     for (size_t i = 2; i + 4 <= n && f[i] == 0xFF;) {
         const uint8_t kind = f[i + 1]; const size_t len = size_t(f[i + 2]) << 8 | f[i + 3];
-        if (kind == 0xDA || len < 2 || i + 2 + len > n) return 0;
+        if (kind == 0xDA || len < 2 || i + 2 + len > n) return {};
         const uint8_t* t = f + i + 10;
         if (kind == 0xE1 && len >= 16 && std::equal(f + i + 4, f + i + 10, "Exif\0")) {
             const size_t m = len - 8; const bool small = t[0] == 'I';   // The sequence of the bytes in a number
@@ -58,12 +59,13 @@ double focalOf(const uint8_t* f, size_t n) {
                 for (uint32_t k = 0, c = two(dir); k < c; ++k) { const size_t e = dir + 2 + size_t(k) * 12; if (e + 12 > m) return 0; if (two(e) == tag) return e; }
                 return 0;
             };
-            const size_t sub = find(four(4), 0x8769), e = sub ? find(four(sub + 8), 0xA405) : 0;
-            const double mm = e ? two(e + 8) : 0;
-            return mm >= 5 && mm <= 2000 ? mm : 0;
+            const size_t sub = find(four(4), 0x8769), e = sub ? find(four(sub + 8), 0xA405) : 0, d = find(four(4), 0x112);
+            return {e ? two(e + 8) : 0, d ? two(d + 8) : 0};
         }
         i += 2 + len;
     }
-    return 0;
+    return {};
 }
+double focalOf(const uint8_t* f, size_t n) { const uint32_t mm = factsOf(f, n).focal; return mm >= 5 && mm <= 2000 ? mm : 0; }
+int directionOf(const uint8_t* f, size_t n) { const uint32_t d = factsOf(f, n).direction; return d >= 1 && d <= 8 ? int(d) : 1; }
 }

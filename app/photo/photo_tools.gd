@@ -6,6 +6,7 @@ extends RefCounted
 
 const U := preload("res://vr/util.gd")
 const SketchPicture := preload("res://vr/sketch_picture.gd")
+const PhotoSizes := preload("photo_sizes.gd")
 const SHEETS := [["A4 paper", 297.0, 210.0], ["Letter paper", 279.4, 215.9], ["Bank card", 85.6, 53.98]]
 const C_EDGE := Color(1.0, 0.62, 0.15)
 const C_MARK := Color(0.2, 0.95, 0.35)
@@ -15,7 +16,13 @@ const MOST_COPIES := 150   # More curves make the solver slow.
 const DETAILS := [0.2, 0.5, 0.8]
 const NO_RULER := "Use two points with a known distance. For the next photo, hold the camera straight above the ruler, with sharp marks and no reflections."
 
-var ui: Node
+var ui: Node:
+	set(v):
+		ui = v
+		sizes.ui = v
+		sizes.photo = self
+var sizes := PhotoSizes.new()
+var page := ""             # Of the table: "" or "sizes"
 var node: Object           # VrPhoto
 var edges_on := false      # Shows the edges of the picture of the open sketch.
 var detail := 1            # Of DETAILS
@@ -80,6 +87,7 @@ func clear() -> void:
 
 ## Each frame. width: of a line on the plane, in mm
 func update(width: float) -> void:
+	sizes.update(ui.active != 0 and ui.sketch.tool == "picture_sizes")
 	if node == null and not edges_on:
 		return
 	var p := picture()
@@ -228,16 +236,18 @@ func copy(list: PackedInt32Array) -> Array:
 # --- The scale from a ruler ---
 
 func find_ruler() -> void:
-	_start({"cmd": "ruler"}, "The app looks for a ruler.", _ruler)
+	_start({"cmd": "ruler", "focal": _focal()}, "The app looks for a ruler.", _ruler)
 
 func _ruler(r: Dictionary) -> void:
 	var l: Array = r["rulers"].filter(func(q: Dictionary) -> bool: return q["step"] > 0.0 and q["sure"] > 0.15)
 	if l.is_empty():
 		ui.message("The app did not find a ruler", NO_RULER, [["Two points", press.bind("size"), GOOD], ["Close", ui.table.hide]])
 		return
-	_ask_ruler(l, 0)
+	# The frame between the two rows of marks tells the angle of the camera.
+	var f: Dictionary = r["frame"]
+	_ask_ruler(l, 0, f if not f.is_empty() and f["tilt"] > 0.03 else {})
 
-func _ask_ruler(l: Array, i: int) -> void:
+func _ask_ruler(l: Array, i: int, frame: Dictionary) -> void:
 	var q: Dictionary = l[i]
 	clear()
 	_mark.append(PackedVector2Array([q["a"], q["b"]]))
@@ -247,17 +257,22 @@ func _ask_ruler(l: Array, i: int) -> void:
 	var n := int(q["count"])
 	var text := "The green line goes along %d spaces between the marks. " % n
 	text += "One space is probably %s, so the line is %s long." % [_step(q["step"]), U.length(n * float(q["step"]), 1)] if q["sure"] >= SURE else "The app is not sure about the unit. Select the distance between two marks."
-	if q["stretch"] > 1.04:
+	if i == 0 and not frame.is_empty() and q["sure"] >= SURE:
+		text += " The camera was tilted by %d\u00b0. The two rows of marks show this, so the app can correct the photo." % roundi(rad_to_deg(frame["tilt"]))
+	elif q["stretch"] > 1.04:
 		text += " The photo is from an angle: the size is not correct everywhere. \"Photo from an angle\" can correct it."
 	var b: Array = []
 	var steps := [1.0, 25.4 / 16.0, 5.0, 25.4 / 8.0, 0.5] if q["sure"] < SURE else []
+	var tilted: bool = i == 0 and not frame.is_empty() and q["sure"] >= SURE
+	if tilted:
+		b.append(["Use %s, and correct the angle" % _step(q["step"]), _level.bind(frame), GOOD])
 	if q["sure"] >= SURE:
-		b.append(["Use %s" % _step(q["step"]), _scale.bind(q, q["step"]), GOOD])
+		b.append(["Use %s" % _step(q["step"]), _scale.bind(q, q["step"]), U.C_KEY if tilted else GOOD])
 	for s: float in steps:
 		b.append([_step(s), _scale.bind(q, s), GOOD if is_equal_approx(s, q["step"]) else U.C_KEY])
 	b.append(["Type the distance", _type_ruler.bind(q)])
 	if l.size() > 1:
-		b.append(["Other ruler", _ask_ruler.bind(l, (i + 1) % l.size())])
+		b.append(["Other ruler", _ask_ruler.bind(l, (i + 1) % l.size(), frame)])
 	b.append(["Cancel", clear])
 	ui.message("Ruler in the picture", text, b)
 
@@ -266,6 +281,11 @@ func _step(mm: float) -> String:
 		if absf(mm * n - 25.4) < 1e-3:
 			return "1/%d inch" % n
 	return "%s mm" % U.num(mm)
+
+## The rectangle between the rows of marks gives the view from above.
+func _level(frame: Dictionary) -> void:
+	_sheet = frame["size"]
+	_flatten(frame["corners"], 0.0)
 
 func _scale(q: Dictionary, step: float) -> void:
 	_fit(q, U.num(float(q["count"]) * step, 5))
@@ -331,14 +351,16 @@ func corners(l: Array) -> void:
 	var back := map(picture()).affine_inverse()
 	_flatten(PackedVector2Array(l.map(func(q: Vector2) -> Vector2: return back * q)), _size.x * 0.015)
 
+## In pixels, or 0. The camera of a new photo comes from its file. It is then above the middle, and the distance gives the focal length.
+func _focal() -> float:
+	var c: Array = picture().get("camera", [0, 0, 0])
+	return float(c[2]) * _size.x if c[0] == 0 and c[1] == 0 else 0.0
+
 func _flatten(q: PackedVector2Array, exact: float) -> void:
 	var p := picture()
 	if p.is_empty():
 		return
-	var c: Array = p.get("camera", [0, 0, 0])
-	# The camera of a new photo comes from its file. It is then above the middle, and the distance gives the focal length.
-	var focal: float = float(c[2]) * _size.x if c[0] == 0 and c[1] == 0 else 0.0
-	_start({"cmd": "flatten", "corners": q, "long": _sheet.x, "short": _sheet.y, "focal": focal, "exact": exact, "most": SketchPicture.MOST}, "The app corrects the perspective.", _flat.bind(ui.active, _stamp))
+	_start({"cmd": "flatten", "corners": q, "long": _sheet.x, "short": _sheet.y, "focal": _focal(), "exact": exact, "most": SketchPicture.MOST}, "The app corrects the perspective.", _flat.bind(ui.active, _stamp))
 
 func _flat(r: Dictionary, sketch: int, stamp: int) -> void:
 	var p := picture()
@@ -409,11 +431,15 @@ func ask_offset() -> void:
 
 ## The rows and the buttons of the table "Picture": [rows, footer]
 func rows(p: Dictionary) -> Array:
+	if page == "sizes":
+		return sizes.rows()
 	var out: Array = []
 	var key := U.C_KEY
 	var lib := setup()
 	out.append([{"text": "Size", "w": 0.24}, {"id": "pic:ruler", "text": "Find a ruler", "w": 0.36, "align": 1, "bg": GOOD if lib else key, "off": not lib}, {"id": "pic:size", "text": "Two points", "w": 0.4, "align": 1, "bg": key if lib else GOOD}])
 	out.append([{"text": "", "w": 0.24}, {"id": "pic:sheet", "text": "Photo from an angle", "w": 0.4, "align": 1, "off": not lib}, {"id": "pic:width", "text": "Width %s" % U.length(float(p["width"]), 2), "w": 0.36, "align": 1}])
+	var n: int = p.get("sizes", []).size()
+	out.append([{"text": "Measure", "w": 0.24}, {"id": "pic:measure", "text": "Measure a size", "w": 0.4, "align": 1}, {"id": "pic:sizes", "text": "%d size%s" % [n, "" if n == 1 else "s"], "w": 0.36, "align": 1, "off": n == 0}])
 	out.append([{"text": "Edges", "w": 0.24}, {"id": "pic:edges", "text": "Hide" if edges_on else "Show", "w": 0.18, "align": 1, "on": edges_on, "off": not lib}, {"id": "pic:copy", "text": "Copy edges", "w": 0.28, "align": 1, "off": not lib},
 		{"id": "pic:fewer", "text": "Fewer", "w": 0.15, "align": 1, "off": not edges_on or detail == 0}, {"id": "pic:more", "text": "More", "w": 0.15, "align": 1, "off": not edges_on or detail == DETAILS.size() - 1}])
 	out.append([{"text": "Plane", "w": 0.24}, {"id": "pic:plane", "text": "Add a second plane", "w": 0.4, "align": 1}, {"id": "pic:offset", "text": "Move this plane", "w": 0.36, "align": 1}])
@@ -431,9 +457,16 @@ func press(what: String) -> void:
 	var p := picture()
 	if p.is_empty():
 		return
-	if p["hidden"] and what in ["ruler", "sheet", "edges", "copy"]:
+	if p["hidden"] and what in ["ruler", "sheet", "edges", "copy", "measure"]:
 		ui.exec({"cmd": "picture.set", "hidden": false})
 	match what:
+		"measure":
+			page = ""
+			ui.table.visible = false
+			ui.action("picture_sizes")
+		"sizes", "back":
+			page = "sizes" if what == "sizes" else ""
+			ui._show_table("picture", false)
 		"ruler":
 			find_ruler()
 		"sheet":
@@ -477,11 +510,18 @@ func show_edges(on: bool) -> void:
 	if ui.table.visible:
 		ui._show_table("picture", false)
 
+## How the camera stored the photo, 1 to 8. 1: not turned
+func direction_of(path: String) -> int:
+	return node.direction(_head(path)) if path.get_extension().to_lower() in ["jpg", "jpeg"] and setup() else 1
+
+func _head(path: String) -> PackedByteArray:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f.get_buffer(262144) if f != null else PackedByteArray()
+
 ## The camera of a new photo, from the data in its file: [x, y, distance], in widths of the picture. [0, 0, 0]: not known.
 ## We assume that the camera looks straight down. A photo from an angle gets the exact position from its sheet.
 func camera_of(path: String, width: int, height: int) -> Array:
 	if not path.get_extension().to_lower() in ["jpg", "jpeg"] or not setup():
 		return [0, 0, 0]
-	var f := FileAccess.open(path, FileAccess.READ)
-	var film: float = node.focal(f.get_buffer(262144)) if f != null else 0.0
+	var film: float = node.focal(_head(path))
 	return [0, 0, film * Vector2(width, height).length() / 43.267 / width]

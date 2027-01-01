@@ -105,7 +105,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
-| Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points. In "Picture": Picture, Picture edges |
+| Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points. In "Picture": Picture, Picture edges, Measure picture |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
@@ -414,13 +414,26 @@ You can put a photo or a plan on the plane of a sketch, and then draw on it. For
 
 1. Copy the picture to the headset. "Move files without a cable" tells you how.
 2. In a sketch, hold B and select "Curve", then "Picture". Push "Select a file". Without an open sketch, "Import" in the Files panel makes a new sketch for the picture.
-3. Push "Find a ruler". A green line shows the marks that the app found. Examine the unit, and push "Use 1 mm". If the unit is different, type the length of the green line.
+3. Push "Find a ruler". A green line shows the marks that the app found. Examine the unit, and push "Use 1 mm". If the unit is different, type the length of the green line. If the ruler has marks at its two sides, the app can also see that the camera was tilted. Then push "Use 1 mm, and correct the angle".
 4. If there is no ruler, push "Two points". Set two points with a known distance, type the distance, and push OK.
 5. To put a point of the picture on the origin, push "Move a point". Set the point, and then the origin.
 6. To turn the picture, push "Make straight". Set the two ends of an edge that must be horizontal or vertical.
 7. Draw over the picture. "Strength" makes the picture less or more transparent.
 
 To change or hide the picture later, select "Picture" again. Each sketch can have one picture. The picture is in the file of the part. It is not in an export.
+
+### Measure in the photo, and correct a size
+
+1. In the table of "Picture", push "Measure a size". You can also say "measure picture".
+2. Point to an orange line or circle and pull the trigger. The app shows its length or its diameter. To measure a distance, set two points. They snap to the corners and the centres of the edges.
+3. If you know the real size, for example from a caliper, point to the number and pull the trigger. Type the real size. As an alternative, hold the trigger of the second hand and say it, for example "thirteen point five millimetres". Examine the number, and push OK.
+4. The app corrects the scale of the photo, so all other sizes change too. Undo brings the old scale back in one step.
+
+You can give more than one real size. The app then uses the scale that agrees best with all of them, and shows the difference. If sizes in different directions do not agree, it offers one scale for the width and one for the height.
+
+If a real size differs more than 3 % from the photo, the app asks if the surface has the same height. A higher surface looks larger in the photo. Select "Different height" to keep the scale.
+
+Push "sizes" in the table of "Picture" to see the list. There you can change or remove each size. To remove a size on the number pad, push "Remove". The lines that are already in the sketch do not change. The sizes on a second plane also do not change.
 
 ### Use the edges of the photo
 
@@ -433,7 +446,7 @@ The copies have no dimensions. Add the exact sizes, because a photo is never ful
 
 ### Photo from an angle
 
-A ruler gives the scale in only one direction. To correct the perspective, the app needs a flat rectangle of a known size, such as a sheet of paper or a bank card. It must be on the same surface as the object.
+One row of marks gives the scale in only one direction. If the photo shows the two sides of a ruler with marks, "Find a ruler" corrects the angle. Without them, to correct the perspective, the app needs a flat rectangle of a known size, such as a sheet of paper or a bank card. It must be on the same surface as the object.
 
 1. In the table of "Picture", push "Photo from an angle". Select the type of the rectangle, or type its size.
 2. A green frame shows the rectangle that the app found. Push "Yes", or push "Other frame".

@@ -92,6 +92,8 @@ func main_lines() -> PackedStringArray:
 			l.append("Trigger on an empty area: box")
 			if ui._last["sketch"] != "":
 				l.append("Thumbstick, push in: %s" % Actions.label(ui._last["sketch"]))
+		elif s.tool == "picture_sizes":
+			l.append("Trigger: set a point, or select a line, a circle or a number")
 		elif s.tool == "picture_edges":
 			l.append("Trigger: copy the edge")
 			l.append("Thumbstick, push in: copy the full outline")

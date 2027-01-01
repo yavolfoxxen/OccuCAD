@@ -2616,6 +2616,12 @@ static void pictureHeight() {
     ok(s, {{"cmd", "save"}, {"path", "pic2.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "pic2.vrcad"}}); CHECK(p(z, 1)["camera"] == p(s, 1)["camera"] && p(z, 1)["width"] == p(s, 1)["width"]); std::remove("pic2.vrcad");
     // A sketch that is turned over, and a picture without a camera: the size stays.
     ok(s, {{"cmd", "sketch.set_plane"}, {"sketch", k}, {"over", true}}); ok(s, {{"cmd", "picture.set"}, {"sketch", k}, {"camera", {0, 0, 0}}}); const int m = ok(s, {{"cmd", "picture.copy"}, {"sketch", k}, {"distance", "40"}})["sketch"]; s.wait(); NEAR((origin(m) - origin(k)) * far, -1600, 1e-6); NEAR(p(s, 2)["width"].get<double>(), 200, 1e-9);
+    // The sizes that the user measures. A new photo and a second plane have none.
+    const json l = {{{"at", {0.1, 0.2, 0.3, 0.2}}, {"real", 41.5}, {"use", true}}, {{"at", {0, 0, 0.1, 0.1}}, {"circle", true}}}; const size_t steps = s.state()["pictures"].size(); ok(s, {{"cmd", "picture.set"}, {"sketch", k}, {"sizes", l}}); CHECK(p(s, 0)["sizes"] == l);
+    ok(s, {{"cmd", "picture.set"}, {"sketch", k}, {"sizes", l}, {"width", 210}, {"height", 105}}); CHECK(s.state()["undo_name"] == "Correct the size of the picture"); ok(s, {{"cmd", "undo"}}); NEAR(p(s, 0)["width"].get<double>(), 200, 1e-9); CHECK(p(s, 0)["sizes"] == l);
+    ok(s, {{"cmd", "save"}, {"path", "pic3.vrcad"}}); Session y; ok(y, {{"cmd", "load"}, {"path", "pic3.vrcad"}}); CHECK(p(y, 0)["sizes"] == l); std::remove("pic3.vrcad");
+    ok(s, {{"cmd", "picture.copy"}, {"sketch", k}, {"distance", "3"}}); CHECK(p(s, steps)["sizes"].empty()); ok(s, {{"cmd", "picture.set"}, {"sketch", k}, {"data", "QUJD"}}); CHECK(p(s, 0)["sizes"].empty());
+    for (json c : {json(1), json::array({1}), json::array({{{"at", {1, 2, 3}}}}), json::array({{{"at", {1, 2, 3, "a"}}}}), json::array({{{"at", {1, 2, 3, 4}}, {"real", -1}}})}) err(s, {{"cmd", "picture.set"}, {"sketch", k}, {"sizes", c}});
     for (json c : {json{1, 2}, json{1, 2, "a"}, json{0, 0, -1}}) err(s, {{"cmd", "picture.set"}, {"sketch", k}, {"camera", c}});
 }
 // The link to a scan (#129), and a group that is cancelled (#155)

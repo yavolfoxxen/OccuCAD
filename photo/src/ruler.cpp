@@ -127,15 +127,15 @@ void unitOf(const std::vector<Mark>& m, Ruler& r) {
     double best = 0, second = 0, most = 1; int before = 0;
     for (const Kind& k : kinds()) {
         std::array<double, 32> mean; const double e = explains(m, l, k.period, mean); if (e < 0.4) continue;
-        double top = -1; const double n = k.period;
+        double top = -1; int place = 0; const double n = k.period;
         for (int phase = 0; phase < k.period; ++phase) {   // How well the lengths agree with the sequence, from -1 to 1
             double x = 0, y = 0, xx = 0, yy = 0, xy = 0; for (int i = 0; i < k.period; ++i) { const double a = k.size[size_t(i)], b = mean[size_t((i + phase) % k.period)]; x += a; y += b; xx += a * a; yy += b * b; xy += a * b; }
-            top = std::max(top, (n * xy - x * y) / std::sqrt(std::max((n * xx - x * x) * (n * yy - y * y), 1e-9)));
+            const double e1 = (n * xy - x * y) / std::sqrt(std::max((n * xx - x * x) * (n * yy - y * y), 1e-9)); if (e1 > top) { top = e1; place = phase; }
         }
         if (top < 0.8) continue;
         const double v = e * top;              // A longer period always explains a little more.
-        if (best == 0 || 1 - v < 0.85 * (1 - best)) { second = k.period % std::max(1, before) ? best : 0; best = v; r.step = k.step; before = k.period; most = 1; }
-        else if (k.period == 16 && before == 8 && v > best) { best = v; r.step = k.step; before = 16; most = 0.45; }   // Sixteenths are more usual than eighths, but the user must examine this.
+        if (best == 0 || 1 - v < 0.85 * (1 - best)) { second = k.period % std::max(1, before) ? best : 0; best = v; r.step = k.step; before = k.period; r.zero = place; r.period = k.period; most = 1; }
+        else if (k.period == 16 && before == 8 && v > best) { best = v; r.step = k.step; before = 16; r.zero = place; r.period = 16; most = 0.45; }   // Sixteenths are more usual than eighths, but the user must examine this.
     }
     r.sure = best > 0 ? std::clamp((best - 0.4) / 0.45, 0.0, 1.0) * std::clamp((best - second) / 0.05, 0.3, 1.0) : 0; r.sure *= 0.7 + 0.3 * std::pow(best, 4);   // Also the gaps between the marks make a row, but their lengths agree less.
     r.sure = std::min(r.sure, r.step == 5 ? 0.4 : before == 8 ? 0.45 : most);   // Eighths and sixteenths of an inch look almost the same.
@@ -184,7 +184,8 @@ bool measure(const Gray& g, const Seed& s, int sign, Ruler& out, std::vector<Mar
     const auto at = [&](double n) { return o + d * (s0 + z.at((n - n0) / 10) * step * 10) + in * low; };
     out = {}; out.a = at(first); out.b = at(last); out.count = last - first; out.pixels = length(out.b - out.a) / out.count;
     const double x = length(at(first + 1) - out.a), y = length(out.b - at(last - 1)); out.stretch = std::max(x, y) / std::max(1e-6, std::min(x, y));
-    unitOf(marks, out); return true;
+    out.bend = (z.c * (last - n0) / 10 + 1) / (z.c * (first - n0) / 10 + 1) - 1; for (auto& q : marks) out.places.push_back({q.n - first, q.p}); out.ta = e0.at(first); out.tb = e0.at(last);
+    unitOf(marks, out); out.zero = ((out.zero - first) % out.period + out.period) % out.period; return true;
 }
 }
 
@@ -205,7 +206,7 @@ std::vector<Ruler> rulers(const Gray& src, const Stop* stop) {
                 Seed t = q; t.step /= part; if (t.step < 2.4) break;
                 Ruler r; if (measure(g, t, sign, r, m) && r.count * (0.15 + r.sure) > top) { top = r.count * (0.15 + r.sure); best = r; } }
             if (top <= 0) continue;
-            here.push_back(best); best.a = best.a * scale; best.b = best.b * scale; best.pixels *= scale; found.push_back({top, best});
+            here.push_back(best); best.a = best.a * scale; best.b = best.b * scale; best.pixels *= scale; for (auto& q : best.places) q.p = q.p * scale; found.push_back({top, best});
         }
     }
     std::sort(found.begin(), found.end(), [](auto& a, auto& b) { return a.score > b.score; });

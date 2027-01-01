@@ -406,6 +406,7 @@ static int fileVersion(const Document& d) {
     }
     return 1;
 }
+static json sizesOf(const Picture& p) { json out = json::array(); for (auto& s : p.sizes) { json o = {{"at", {s.at[0], s.at[1], s.at[2], s.at[3]}}}; if (s.circle) o["circle"] = true; if (s.real > 0) o["real"] = s.real; if (s.use) o["use"] = true; out.push_back(std::move(o)); } return out; }
 json documentToJson(const Document& d) {
     json v = json::array(), f = json::array();
     for (auto& x : d.vars) v.push_back({x.name, x.expr});
@@ -416,7 +417,7 @@ json documentToJson(const Document& d) {
     if (!d.plate.empty()) out["plate"] = d.plate;
     if (!d.joints.empty()) out["joints"] = d.joints;
     for (auto& s : d.sculptures) { json o = {{"id", s.id}, {"name", s.name}, {"data", *s.data}}; if (!s.color.empty()) o["color"] = s.color; if (s.hidden) o["hidden"] = true; if (s.format > 1) o["format"] = s.format; if (!s.how.empty()) o["how"] = s.how; if (!s.replaces.empty()) o["replaces"] = s.replaces; out["sculptures"].push_back(std::move(o)); }
-    for (auto& p : d.pictures) { json o = {{"sketch", p.sketch}, {"data", *p.data}, {"at", {p.x, p.y, p.w, p.h, p.angle}}, {"strength", p.strength}}; if (p.hidden) o["hidden"] = true; if (p.eye > 0) o["camera"] = {p.eyeX, p.eyeY, p.eye}; out["pictures"].push_back(std::move(o)); }
+    for (auto& p : d.pictures) { json o = {{"sketch", p.sketch}, {"data", *p.data}, {"at", {p.x, p.y, p.w, p.h, p.angle}}, {"strength", p.strength}}; if (p.hidden) o["hidden"] = true; if (p.eye > 0) o["camera"] = {p.eyeX, p.eyeY, p.eye}; if (!p.sizes.empty()) o["sizes"] = sizesOf(p); out["pictures"].push_back(std::move(o)); }
     return out;
 }
 // The link to a scan. It has only the name of the file, because the folder is different on each device.
@@ -462,6 +463,18 @@ static void checkPicture(Picture& p) {
     if (std::fabs(p.x) > 1e6 || std::fabs(p.y) > 1e6 || std::max(p.w, p.h) > 1e5) bad("The picture is too large or too far away");
     if (std::min(p.w, p.h) < 0.01) bad("The picture is too small");
     p.angle = std::remainder(p.angle, 360.0); p.strength = std::clamp(p.strength, 0.05, 1.0);
+}
+static void readSizes(Picture& p, const json& c) {
+    if (!c.is_array() || c.size() > 200) bad("The sizes of the picture are not correct");
+    std::vector<Picture::Size> out;
+    for (auto& q : c) {
+        Picture::Size s{{}, false, 0, false}; const auto fine = [&](const json& v, double most) { return v.is_number() && std::fabs(v.get<double>()) <= most; };
+        if (!q.is_object() || !q.contains("at") || !q["at"].is_array() || q["at"].size() != 4) bad("The sizes of the picture are not correct");
+        for (size_t i = 0; i < 4; ++i) { if (!fine(q["at"][i], 10)) bad("The sizes of the picture are not correct"); s.at[i] = q["at"][i]; }
+        if (q.contains("real")) { if (!fine(q["real"], 1e6) || q["real"].get<double>() < 0) bad("The sizes of the picture are not correct"); s.real = q["real"]; }
+        s.circle = flag(q, "circle"); s.use = flag(q, "use") && s.real > 0; out.push_back(s);
+    }
+    p.sizes = std::move(out);
 }
 static void readCamera(Picture& p, const json& c) {
     if (!c.is_array() || c.size() != 3 || !c[0].is_number() || !c[1].is_number() || !c[2].is_number()) bad("The position of the camera is not correct");
@@ -534,7 +547,7 @@ Document documentFromJson(const json& j, int level) {
     }
     if (j.contains("pictures")) for (auto& x : j["pictures"]) {
         const json& at = x.at("at"); if (!at.is_array() || at.size() != 5) bad("The file is damaged");
-        Picture p{x.at("sketch").get<int>(), pictureData(x.at("data")), at[0].get<double>(), at[1].get<double>(), at[2].get<double>(), at[3].get<double>(), at[4].get<double>(), x.value("strength", 0.6), flag(x, "hidden"), ++sculptStamp}; checkPicture(p); if (x.contains("camera")) readCamera(p, x["camera"]);
+        Picture p{x.at("sketch").get<int>(), pictureData(x.at("data")), at[0].get<double>(), at[1].get<double>(), at[2].get<double>(), at[3].get<double>(), at[4].get<double>(), x.value("strength", 0.6), flag(x, "hidden"), ++sculptStamp}; checkPicture(p); if (x.contains("camera")) readCamera(p, x["camera"]); if (x.contains("sizes")) readSizes(p, x["sizes"]);
         const Feature* f = d.find(p.sketch); if (!f || !f->sketch || std::any_of(d.pictures.begin(), d.pictures.end(), [&](auto& q) { return q.sketch == p.sketch; })) bad("The file is damaged");
         d.pictures.push_back(std::move(p));
     }
@@ -1509,7 +1522,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     if (cmd == "joint.set") return c.contains("body") ? "Joint" : c.contains("gear") ? "Gears turn together" : c.contains("angle") || c.contains("distance") ? "Limits of a joint" : "Change a joint";
     if (cmd == "sculpture.set") return c.contains("data") ? "Sculpture" : c.contains("how") ? "Function of a sculpture" : c.contains("name") ? "Name of a sculpture" : c.contains("color") ? "Color of a sculpture" : flag(c, "hidden") ? "Hide a sculpture" : "Show a sculpture";
     if (cmd == "picture.copy") return "Picture on a second plane";
-    if (cmd == "picture.set") return c.contains("data") ? "Picture" : c.contains("hidden") ? flag(c, "hidden") ? "Hide the picture" : "Show the picture" : c.contains("strength") ? "Strength of the picture" : "Position of the picture";
+    if (cmd == "picture.set") return c.contains("data") ? "Picture" : c.contains("hidden") ? flag(c, "hidden") ? "Hide the picture" : "Show the picture" : c.contains("sizes") ? c.contains("width") ? "Correct the size of the picture" : "Sizes in the picture" : c.contains("strength") ? "Strength of the picture" : "Position of the picture";
     if (cmd == "var.rename") return "Rename " + str("name");
     if (cmd == "var.delete") return "Delete " + str("name");
     if (cmd == "sketch.add") return of(shapes, str("kind"), "Draw");
@@ -1756,7 +1769,7 @@ json Session::pictureCmd(const std::string& op, const json& c) {
         Picture p; if (have) p = *it; p.sketch = id;
         if (c.contains("data")) { p.data = pictureData(c["data"]); p.stamp = ++sculptStamp; } else if (!have) bad("The sketch has no picture");
         number("x", p.x); number("y", p.y); number("width", p.w); number("height", p.h); number("angle", p.angle); number("strength", p.strength); if (c.contains("hidden")) p.hidden = flag(c, "hidden");
-        if (c.contains("camera")) readCamera(p, c["camera"]); else if (c.contains("data")) p.eye = 0;
+        if (c.contains("camera")) readCamera(p, c["camera"]); else if (c.contains("data")) p.eye = 0; if (c.contains("sizes")) readSizes(p, c["sizes"]); else if (c.contains("data")) p.sizes.clear();
         checkPicture(p); if (have) *it = p; else doc_.pictures.push_back(p); return {{"sketch", id}, {"stamp", p.stamp}};
     }
     if (!have) bad("The sketch has no picture");
@@ -1768,7 +1781,7 @@ json Session::pictureCmd(const std::string& op, const json& c) {
         n.p = f->p; for (auto* q : {"follows", "home"}) n.p.erase(q);
         const double up = value(c, "distance", vars(f->id)); const std::string was = text(f->p, "offset"), by = text(c, "distance"), sign = flag(f->p, "over") ? " - " : " + ";   // "over": the front is on the other side.
         n.p["offset"] = (was.empty() ? "0" : "(" + was + ")") + sign + "(" + by + ")"; if (was.empty() && sign == " + ") n.p["offset"] = by; value(n.p, "offset", vars(f->id));
-        Picture p = *it; p.sketch = n.id; p.hidden = false; liftPicture(p, up); ++doc_.nextId; doc_.insert(n); doc_.pictures.push_back(p); return {{"sketch", n.id}, {"scaled", p.eye > 0}};
+        Picture p = *it; p.sketch = n.id; p.hidden = false; p.sizes.clear(); liftPicture(p, up); ++doc_.nextId; doc_.insert(n); doc_.pictures.push_back(p); return {{"sketch", n.id}, {"scaled", p.eye > 0}};
     }
     if (op == "fit") {   // The user knows two points of the picture: a and b.
         const V2 a = pt(c.at("a")), b = pt(c.at("b")); const double x = b.x - a.x, y = b.y - a.y, now = std::hypot(x, y); if (!(now > 1e-6)) bad("The two points are at the same position");
@@ -3216,7 +3229,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
         json o = doc_.joints[i]; for (auto* k : {"sig", "t", "face", "on"}) o.erase(k); const gp_Pnt p = all[i].axis.Location(); const gp_Dir v = all[i].axis.Direction(); o["at"] = {p.X(), p.Y(), p.Z()}; o["dir"] = {v.X(), v.Y(), v.Z()}; o["gone"] = !all[i].good; if (all[i].gear) o["ratio"] = all[i].ratio; jl.push_back(std::move(o));
     } }
     json clays = json::array(); for (auto& s : doc_.sculptures) clays.push_back({{"id", s.id}, {"name", s.name}, {"color", s.color}, {"hidden", s.hidden}, {"how", s.how}, {"replaces", s.replaces}, {"stamp", s.stamp}});
-    json pictures = json::array(); for (auto& p : doc_.pictures) pictures.push_back({{"sketch", p.sketch}, {"x", p.x}, {"y", p.y}, {"width", p.w}, {"height", p.h}, {"angle", p.angle}, {"strength", p.strength}, {"hidden", p.hidden}, {"stamp", p.stamp}, {"camera", {p.eyeX, p.eyeY, p.eye}}});
+    json pictures = json::array(); for (auto& p : doc_.pictures) pictures.push_back({{"sketch", p.sketch}, {"x", p.x}, {"y", p.y}, {"width", p.w}, {"height", p.h}, {"angle", p.angle}, {"strength", p.strength}, {"hidden", p.hidden}, {"stamp", p.stamp}, {"camera", {p.eyeX, p.eyeY, p.eye}}, {"sizes", sizesOf(p)}});
     return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"sculptures", clays}, {"pictures", pictures}, {"solids", look}, {"plate", doc_.plate}, {"joints", jl}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }

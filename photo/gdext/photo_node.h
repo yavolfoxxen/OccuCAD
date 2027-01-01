@@ -27,6 +27,7 @@ public:
     PackedInt32Array outline(int number) const;
     int count() const { return edges_ ? int(edges_->size()) : 0; }
     double focal(const PackedByteArray& file) const;   // Millimetres on a film of 35 mm, or 0
+    int direction(const PackedByteArray& file) const;
 protected:
     static void _bind_methods();
 private:

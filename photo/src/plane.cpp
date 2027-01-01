@@ -107,6 +107,63 @@ bool lies(const std::array<P2, 4>& q, double ratio, int w, int h, double focal) 
     };
     ratio = std::max(ratio, 1 / ratio); return wrong({ratio, 1}) <= wrong({1, ratio});
 }
+// The perspective from many marks. The position of a mark along the ruler (the direction d) is exact. Its position across the ruler is less exact, because a shadow can hide the end of the mark.
+// wrong: the middle error along the ruler in pixels, or -1
+static Matrix fromMany(const std::vector<std::array<P2, 2>>& v, P2 d, double& wrong) {
+    wrong = -1; P2 c[2]; double size[2] = {}; const double n = double(v.size()); Matrix r; if (v.size() < 8) return r;
+    for (int k : {0, 1}) { for (auto& q : v) c[k] = c[k] + q[size_t(k)] * (1 / n); for (auto& q : v) size[k] += length(q[size_t(k)] - c[k]) / n; if (!(size[k] > 0)) return r; }
+    double m[8][9] = {};
+    for (auto& q : v) { const P2 a = (q[0] - c[0]) * (1 / size[0]), b = (q[1] - c[1]) * (1 / size[1]);
+        double e[2][9] = {{a.x, a.y, 1, 0, 0, 0, -a.x * b.x, -a.y * b.x, b.x}, {0, 0, 0, a.x, a.y, 1, -a.x * b.y, -a.y * b.y, b.y}}; for (int i = 0; i < 9; ++i) { const double x = e[0][i], y = e[1][i]; e[0][i] = x * d.x + y * d.y; e[1][i] = 0.1 * (y * d.x - x * d.y); }
+        for (auto& l : e) for (int i = 0; i < 8; ++i) for (int j = 0; j < 9; ++j) m[i][j] += l[i] * l[j]; }
+    for (int i = 0; i < 8; ++i) { int k = i; for (int j = i + 1; j < 8; ++j) if (std::fabs(m[j][i]) > std::fabs(m[k][i])) k = j; if (std::fabs(m[k][i]) < 1e-12) return r; std::swap(m[i], m[k]); for (int j = 0; j < 8; ++j) if (j != i) { const double f = m[j][i] / m[i][i]; for (int l = i; l < 9; ++l) m[j][l] -= f * m[i][l]; } }
+    double h[9]; for (int i = 0; i < 8; ++i) h[i] = m[i][8] / m[i][i]; h[8] = 1;
+    for (int i = 0; i < 3; ++i) { h[i] = h[i] * size[1] + h[6 + i] * c[1].x; h[3 + i] = h[3 + i] * size[1] + h[6 + i] * c[1].y; }
+    for (size_t i = 0; i < 3; ++i) { const double a = h[i * 3] / size[0], b = h[i * 3 + 1] / size[0]; r.m[i * 3] = a; r.m[i * 3 + 1] = b; r.m[i * 3 + 2] = h[i * 3 + 2] - a * c[0].x - b * c[0].y; }
+    wrong = 0; for (auto& q : v) wrong += std::pow(dot(r(q[0]) - q[1], d), 2) / n; wrong = std::sqrt(wrong); return r;
+}
+Frame frameOf(const std::vector<Ruler>& all, int w, int h, double focal) {
+    const double f = focal > 0 ? focal : focalPixels(27, w, h); Frame out;
+    const auto turned = [](Ruler r) { std::swap(r.a, r.b); std::swap(r.ta, r.tb); for (auto& q : r.places) q.n = r.count - q.n; r.bend = 1 / (1 + r.bend) - 1; r.zero = ((r.count - r.zero) % r.period + r.period) % r.period; return r; };
+    for (size_t i = 0; i < all.size(); ++i) for (size_t j = 0; j < all.size(); ++j) {
+        const Ruler& r = all[i]; Ruler s = all[j]; if (i == j || r.step <= 0 || r.sure < 0.5 || s.step <= 0) continue;
+        if (dot(r.b - r.a, s.b - s.a) < 0) s = turned(s);
+        // Two rows of one ruler: almost parallel, the same scale, and the marks go in opposite directions
+        if (dot(unit(r.b - r.a), unit(s.b - s.a)) < 0.98 || std::fabs(std::log(r.pixels / r.step * s.step / s.pixels)) > 0.25) continue;
+        const P2 mid = r.at(r.count * 0.5), to = s.at(s.number(mid)) - mid; if (dot(to, r.ta) <= 0 || dot(to, s.ta) >= 0) continue;
+        const double wide = length(to) / r.pixels * r.step; if (wide < 8 || wide > 80) continue;
+        // The marks are perpendicular to the ruler. Thus their direction tells which place of the other row is opposite.
+        std::vector<double> more; const auto across = [](const Ruler& a, const Ruler& b, double n) {
+            const P2 p = a.at(n), d = b.b - b.a, t = a.ta + (a.tb - a.ta) * (n / a.count); return b.number(p + t * (cross(b.a - p, d) / cross(t, d))); };
+        for (int k = 0; k <= 8; ++k) { const double n = r.count * k / 8.0, m = s.count * k / 8.0; more.push_back(across(r, s, n) * s.step - n * r.step); more.push_back(m * s.step - across(s, r, m) * r.step); }
+        std::sort(more.begin(), more.end()); double off = (more[8] + more[9]) / 2;
+        // The long marks of two rows with millimetres are opposite. This is more exact.
+        const double ten = r.step * r.period, same = s.step * s.period;
+        if (std::fabs(ten - same) < 1e-9) { const double base = s.zero * s.step - r.zero * r.step, near = base + ten * std::round((off - base) / ten); if (std::fabs(near - off) < 0.2 * ten) off = near; else continue; }
+        const double x0 = std::max(0.0, -off), x1 = std::min(r.count * r.step, s.count * s.step - off); if (x1 - x0 < std::max(10.0, wide * 0.5)) continue;
+        // All marks together give one plane. The perspective along the ruler comes from the better row, and the other row must agree with it.
+        // A reflection or a shadow can move many marks there, for example to the gaps. So we look for the largest group that agrees.
+        std::vector<std::array<P2, 2>> v; for (auto& k : r.places) v.push_back({P2{k.n * r.step, 0}, k.p});
+        const P2 d = unit(s.b - s.a); const double length1 = r.count * r.step, bend = r.bend / length1 * s.pixels / s.step * r.step / r.pixels; std::vector<std::array<double, 2>> u;
+        for (auto& k : s.places) { const double x = k.n * s.step - off; u.push_back({x / (1 + bend * x), dot(k.p - s.a, d)}); }
+        size_t most = 0; double a0 = 0, b0 = 0; const double tol = 0.08 * s.pixels;
+        for (size_t k = 0; k < u.size(); ++k) for (size_t l = k + u.size() / 4 + 1; l < u.size(); ++l) { const double e = (u[l][1] - u[k][1]) / (u[l][0] - u[k][0]), c = u[k][1] - e * u[k][0]; size_t n = 0; for (auto& t : u) n += std::fabs(c + e * t[0] - t[1]) < tol; if (n > most) { most = n; a0 = c; b0 = e; } }
+        if (most < 8 || most * 5 < u.size() * 2) continue;
+        for (size_t k = 0; k < u.size(); ++k) if (std::fabs(a0 + b0 * u[k][0] - u[k][1]) < tol) v.push_back({P2{s.places[k].n * s.step - off, wide}, s.places[k].p});
+        double wrong; const Matrix plane = fromMany(v, d, wrong); if (wrong < 0 || wrong > std::max(1.0, 0.06 * r.pixels / r.step) || (out.found && wrong >= out.wrong)) continue;
+        std::array<P2, 4> q{plane(P2{x0, 0}), plane(P2{x1, 0}), plane(P2{x1, wide}), plane(P2{x0, wide})}; if (!convex(q)) continue;
+        // The distance between the rows is not known. The two directions of the plane must have the same scale.
+        const auto m = centered(fromFour(sheet({x1 - x0, 1}), q), w, h); const double a = std::sqrt((m[0] * m[0] + m[3] * m[3]) / (f * f) + m[6] * m[6]), b = std::sqrt((m[1] * m[1] + m[4] * m[4]) / (f * f) + m[7] * m[7]);
+        const double cosine = ((m[0] * m[1] + m[3] * m[4]) / (f * f) + m[6] * m[7]) / (a * b); if (std::fabs(cosine) > 0.05 || std::fabs(std::log(b / a / wide)) > 0.35) continue;
+        const double c[3] = {(m[3] * m[7] - m[6] * m[4]) / f, (m[6] * m[1] - m[0] * m[7]) / f, (m[0] * m[4] - m[3] * m[1]) / (f * f)};
+        out.found = true; out.wrong = wrong; P2 size{x1 - x0, b / a};
+        if (area(q) < 0) std::reverse(q.begin(), q.end());   // Clockwise on the picture, or the view from above is a mirror image
+        size_t top = 0; for (size_t k = 1; k < 4; ++k) if (unit(q[(k + 1) % 4] - q[k]).x > unit(q[(top + 1) % 4] - q[top]).x) top = k;   // The picture does not turn more than necessary.
+        std::rotate(q.begin(), q.begin() + long(top), q.end()); if (top % 2) std::swap(size.x, size.y);
+        out.corners = q; out.size = size; out.row = int(i); out.other = int(j); out.tilt = std::acos(std::min(1.0, std::fabs(c[2]) / std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2])));
+    }
+    return out;
+}
 Flat flatten(const Photo& p, const std::array<P2, 4>& q, P2 size, double focal, int most, const Stop* stop) {
     if (p.w < 16 || p.h < 16 || p.rgba.size() != size_t(p.w) * size_t(p.h) * 4) throw Error("The picture is too small");
     if (!(size.x > 0) || !(size.y > 0) || !(size.x < 1e6) || !(size.y < 1e6)) throw Error("The size of the sheet is not correct");

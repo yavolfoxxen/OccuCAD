@@ -70,6 +70,12 @@ struct Ruler {
     double sure = 0;                       // 0 to 1: how well the lengths of the marks agree with the step
     double stretch = 1;                    // The largest space divided by the smallest one. 1: the camera is straight above the ruler.
     double pixels = 0;                     // The middle distance between two marks
+    double bend = 0;                       // The perspective along the row. 0: all spaces are equal
+    P2 ta, tb;                             // The direction of the marks at a and at b, from the line where they start
+    int zero = 0, period = 1;              // The longest marks are at zero, zero + period and so on.
+    struct Place { int n; P2 p; }; std::vector<Place> places;   // All marks that agree, with their numbers
+    P2 at(double n) const { const double t = n / count; return a + (b - a) * (t * (1 + bend) / (1 + bend * t)); }   // The position of a mark
+    double number(P2 p) const { const P2 d = b - a; const double t = dot(p - a, d) / dot(d, d); return count * t / (1 + bend * (1 - t)); }   // The opposite
 };
 std::vector<Ruler> rulers(const Gray& g, const Stop* stop = nullptr);   // The best one is first.
 
@@ -77,6 +83,9 @@ std::vector<Ruler> rulers(const Gray& g, const Stop* stop = nullptr);   // The b
 struct Matrix { std::array<double, 9> m{1, 0, 0, 0, 1, 0, 0, 0, 1}; P2 operator()(P2 p) const; double depth(P2 p) const { return m[6] * p.x + m[7] * p.y + m[8]; } };
 Matrix inverse(const Matrix& a);
 Matrix fromFour(const std::array<P2, 4>& from, const std::array<P2, 4>& to);
+// A rectangle between two rows of marks of the same ruler. It gives the perspective without a sheet. focal: in pixels, or 0 for a usual telephone
+struct Frame { bool found = false; std::array<P2, 4> corners; P2 size; double tilt = 0, wrong = 0; int row = 0, other = 0; };   // size in mm, tilt of the camera in radians, wrong: the middle error of the marks in pixels
+Frame frameOf(const std::vector<Ruler>& r, int w, int h, double focal = 0);
 // The corners of sheets of paper or of other rectangles. The best one is first. The sequence of the corners is clockwise on the picture.
 std::vector<std::array<P2, 4>> sheets(const std::vector<Curve>& c, int w, int h);
 // Moves each corner to the exact corner of the two edges near it, if there is one.
@@ -98,5 +107,7 @@ bool lies(const std::array<P2, 4>& corners, double ratio, int w, int h, double f
 
 // The focal length in the data of a JPG file, as millimetres on a film of 35 mm. 0: not known
 double focalOf(const uint8_t* file, size_t size);
+// How the camera stored the picture, 1 to 8. 1: not turned. 3: turn it by 180 degrees. 6: turn it clockwise by 90 degrees. 8: counterclockwise
+int directionOf(const uint8_t* file, size_t size);
 inline double focalPixels(double film, int w, int h) { return film * std::hypot(w, h) / 43.267; }
 }

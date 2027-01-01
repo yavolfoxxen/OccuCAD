@@ -105,6 +105,20 @@ static void testEdges() {
     // The ends of an arc
     Curve a; a.type = Curve::Arc; a.center = {0, 0}; a.radius = 10; a.a = {10, 0}; a.b = {0, 10}; near(a.sweep(), 1.5708, 1e-4, "angle of an arc"); near(a.nearest({20, 20}).x, 7.0711, 1e-3, "nearest place on an arc"); near(a.nearest({9, -5}).x, 10, 1e-9, "nearest end of an arc");
 }
+// A ruler with half millimetres at one side and millimetres at the other side. It gives the perspective. A disk of 20 mm is next to it.
+static void testFrame() {
+    const double turn = 0.17; const P2 o{95, 110}, d{std::cos(turn), std::sin(turn)}, n = side(d), disk{150, 75}; RulerScene a{o, turn, 1, 100}, b{o + d * 100 + n * 25, turn + M_PI, 1, 100};
+    const Scene scene = [=](P2 p) { if (length(p - disk) < 10) return 60.0; const double v = rulerAt(dot(p - o, n) < 12.5 ? a : b, p); return v >= 0 ? v : 130 + 10 * std::sin(p.y * 0.8); };
+    int i = 0;
+    for (const Shot& s : {Shot{1600, 1200, 1300, {150, 100, 200}, {150, 100}}, Shot{1600, 1200, 1300, {150, 160, 200}, {150, 100}}, Shot{1600, 1200, 1300, {200, 60, 200}, {150, 100}}, Shot{1200, 1600, 1300, {130, 150, 210}, {150, 100}, 1.4}}) for (bool known : {true, false}) {
+        const std::string t = "two rows " + std::to_string(++i) + (known ? ", " : " without the focal length, "); const Matrix m = matrixOf(s); const Photo p = take(scene, m, s, unsigned(i)); const auto all = rulers(gray(p)); const Frame f = frameOf(all, s.w, s.h, known ? s.focal : 0);
+        check(f.found, t + "found"); if (!f.found) continue;
+        const double real = std::atan(length(P2{s.at[0], s.at[1]} - s.look) / s.at[2]); check(cross(f.corners[2] - f.corners[0], f.corners[3] - f.corners[1]) > 0 && f.corners[1].x > f.corners[0].x, t + "not a mirror image, and not upside down"); near(f.tilt, real, known ? 0.03 : 0.08, t + "tilt");
+        const Flat g = flatten(p, f.corners, f.size, known ? s.focal : 0); const double k = g.width / g.photo.w; const Curve* c = nullptr; const auto e = edges(gray(g.photo)); for (auto& q : e) if (q.type == Curve::Circle && std::fabs(q.radius * k - 10) < 1 && (!c || q.radius > c->radius)) c = &q;
+        check(c, t + "disk"); if (c) near(c->radius * k * 2, 20, 0.1, t + "diameter of the disk");
+    }
+    const Photo p = take(withRuler(a, [](P2) { return 130.0; }), matrixOf({}), {}); check(!frameOf(rulers(gray(p)), p.w, p.h).found, "one row gives no frame");
+}
 static void testSheet() {
     // An A4 sheet on a dark table, a plate on it, and a part that hides some of one side
     const P2 o{40, 30}; const auto scene = [=](double tall) -> Scene { return [=](P2 p) { const P2 q = p - o; if (length(q - P2{148, 105}) < 40) return 90.0; if (q.y > 195 && q.y < 222 && q.x > 100 && q.x < 140) return 75.0; return q.x > 0 && q.y > 0 && q.x < 297 && q.y < tall ? 225.0 : 50.0; }; };
@@ -127,9 +141,9 @@ static void testSheet() {
 static void testFile() {
     for (bool small : {true, false}) {
         std::vector<uint8_t> t; const auto two = [&](uint32_t v) { if (small) { t.push_back(uint8_t(v)); t.push_back(uint8_t(v >> 8)); } else { t.push_back(uint8_t(v >> 8)); t.push_back(uint8_t(v)); } }; const auto four = [&](uint32_t v) { if (small) { two(v & 0xFFFF); two(v >> 16); } else { two(v >> 16); two(v & 0xFFFF); } };
-        t.push_back(small ? 'I' : 'M'); t.push_back(t[0]); two(42); four(8); two(1); two(0x8769); two(4); four(1); four(26); four(0); two(1); two(0xA405); two(3); four(1); two(26); two(0); four(0);
+        t.push_back(small ? 'I' : 'M'); t.push_back(t[0]); two(42); four(8); two(2); two(0x112); two(3); four(1); two(6); two(0); two(0x8769); two(4); four(1); four(38); four(0); two(1); two(0xA405); two(3); four(1); two(26); two(0); four(0);
         std::vector<uint8_t> f{0xFF, 0xD8, 0xFF, 0xE1, 0, uint8_t(t.size() + 8), 'E', 'x', 'i', 'f', 0, 0}; f.insert(f.end(), t.begin(), t.end()); f.insert(f.end(), {0xFF, 0xDA, 0, 2});
-        near(focalOf(f.data(), f.size()), 26, 0, "focal length of a file"); for (size_t n = 0; n < f.size() - 8; ++n) { const std::vector<uint8_t> cut(f.begin(), f.begin() + long(n)); focalOf(cut.data(), cut.size()); }
+        near(focalOf(f.data(), f.size()), 26, 0, "focal length of a file"); near(directionOf(f.data(), f.size()), 6, 0, "direction of a file"); for (size_t n = 0; n < f.size() - 8; ++n) { const std::vector<uint8_t> cut(f.begin(), f.begin() + long(n)); focalOf(cut.data(), cut.size()); }
         std::mt19937 r(3); for (int i = 0; i < 20000; ++i) { auto g = f; for (int k = 0; k < 3; ++k) g[12 + r() % t.size()] = uint8_t(r()); focalOf(g.data(), g.size()); }
     }
 }
@@ -153,18 +167,20 @@ static void sweep(unsigned from, unsigned to) {
     }
     printf("total: correct %d, not sure %d, incorrect %d, nothing %d\n", good, unsure, wrong, none);
 }
-static int read(const char* path) {
+static int read(const char* path, const char* to) {   // to: a file for the view from above, or null
     std::ifstream f(path, std::ios::binary); std::string k; int w, h, m; f >> k >> w >> h >> m; f.get(); if (k != "P6") return 1; std::vector<uint8_t> d(size_t(w) * size_t(h) * 3); f.read(reinterpret_cast<char*>(d.data()), long(d.size()));
     Photo p{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)}; for (size_t i = 0; i < d.size(); ++i) p.rgba[i / 3 * 4 + i % 3] = d[i]; const Gray g = gray(p); const auto c = edges(g);
     for (auto& q : c) printf("curve %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f\n", int(q.type), q.a.x, q.a.y, q.b.x, q.b.y, q.center.x, q.center.y, q.radius);
+    { const Frame q = frameOf(rulers(g), w, h); printf("frame %d, %.3f x %.3f mm, tilt %.3f, error %.2f, corners %.1f %.1f, %.1f %.1f, %.1f %.1f, %.1f %.1f\n", q.found, q.size.x, q.size.y, q.tilt, q.wrong, q.corners[0].x, q.corners[0].y, q.corners[1].x, q.corners[1].y, q.corners[2].x, q.corners[2].y, q.corners[3].x, q.corners[3].y);
+        if (q.found && to) { const Flat f = flatten(p, q.corners, q.size); std::ofstream o(to, std::ios::binary); o << "P6 " << f.photo.w << " " << f.photo.h << " 255\n"; for (size_t i = 0; i < f.photo.rgba.size(); i += 4) o.write(reinterpret_cast<const char*>(&f.photo.rgba[i]), 3); printf("view from above: %.4f mm for each pixel, camera %.0f mm\n", f.width / f.photo.w, f.camera.distance); } }
     for (auto& r : rulers(g)) printf("ruler %.1f %.1f %.1f %.1f count %d step %.4f sure %.2f stretch %.3f pixels %.3f\n", r.a.x, r.a.y, r.b.x, r.b.y, r.count, r.step, r.sure, r.stretch, r.pixels);
     for (auto& s : sheets(c, w, h)) printf("sheet %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f\n", s[0].x, s[0].y, s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
     return 0;
 }
 int main(int n, char** a) {
-    if (n > 2 && !strcmp(a[1], "read")) return read(a[2]);
+    if (n > 2 && !strcmp(a[1], "read")) return read(a[2], n > 3 ? a[3] : nullptr);
     if (n > 3 && !strcmp(a[1], "sweep")) { sweep(unsigned(atoi(a[2])), unsigned(atoi(a[3]))); return 0; }
     if (n > 1 && !strcmp(a[1], "bench")) { bench(); return 0; }
-    for (auto& [name, f] : std::initializer_list<std::pair<const char*, void (*)()>>{{"ruler", testRuler}, {"edges", testEdges}, {"sheet", testSheet}, {"file", testFile}}) if (n < 2 || !strcmp(a[1], name)) f();
+    for (auto& [name, f] : std::initializer_list<std::pair<const char*, void (*)()>>{{"ruler", testRuler}, {"frame", testFrame}, {"edges", testEdges}, {"sheet", testSheet}, {"file", testFile}}) if (n < 2 || !strcmp(a[1], name)) f();
     printf("photo_tests: %d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

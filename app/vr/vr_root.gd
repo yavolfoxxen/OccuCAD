@@ -1851,7 +1851,7 @@ func _import(f: String, shape: Variant = null) -> void:
 
 ## Puts a picture on the plane of the open sketch, or on a new sketch.
 func _import_picture(f: String) -> void:
-	var file := SketchPicture.read(_path(f))
+	var file := SketchPicture.read(_path(f), photo.direction_of(_path(f)))
 	if file.is_empty():
 		message("The app cannot read this picture", "The file \"%s\" is damaged, or it has a different type than its name. Save it as a JPG or PNG file." % f, [["Close", func() -> void: table.visible = false]])
 		return
@@ -2946,6 +2946,10 @@ func _on_table(id: String) -> void:
 			_show_table(k)
 		"pic":
 			photo.press(a)
+		"pic_real":
+			photo.sizes.ask(a.to_int())
+		"pic_remove":
+			photo.sizes.remove(a.to_int())
 		"pic_strength":
 			exec({"cmd": "picture.set", "strength": a.to_float() / 100.0})
 		"import":
