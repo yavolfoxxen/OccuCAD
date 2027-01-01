@@ -42,6 +42,8 @@ func prompt() -> String:
 		h = "Select the solid that the feature changes."
 	elif part.want() == "pin" and part.pins.is_lid(int(part.data["feature"])):
 		h = "Point into the opening. The trigger sets a screw, or removes the screw at this place. Push A to complete."
+	elif part.tool == "hole" and part.want() == "points":
+		h += part.places.how()
 	elif part.own.has(part.tool):
 		h = part.own[part.tool].how(part.want(), h)
 	if part.want() == "pull":

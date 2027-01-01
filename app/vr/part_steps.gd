@@ -166,10 +166,12 @@ func _take(h: Dictionary) -> void:
 		"points" when h["kind"] == "spot":
 			var v := SketchView.new()
 			ui.model.add_child(v)
-			v.load_sketch({"origin": h["origin"], "normal": h["normal"], "xdir": h["xdir"], "geos": [{"id": 1, "type": "point", "points": [{"pos": 3, "p": h["at"]}]}]})
+			v.load_sketch({"origin": h["origin"], "normal": h["normal"], "xdir": h["xdir"], "geos": h.get("all", [Vector2(h["at"][0], h["at"][1])]).map(func(p: Vector2) -> Dictionary: return {"id": 1, "type": "point", "points": [{"pos": 3, "p": [p.x, p.y]}]})})
 			part.sketches[part.SPOT] = v
 			part.data["sketch"] = part.SPOT
 			part.data["spot"] = h["at"]
+			if h.has("plan"):
+				part.data["plan"] = h["plan"]
 			part.data["body"] = h["body"]
 			part.data["face"] = h["n"]
 		"points":

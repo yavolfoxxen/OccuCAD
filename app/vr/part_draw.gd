@@ -166,6 +166,8 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		for a: Vector3 in [f.basis.x, f.basis.y]:
 			r.seg3(part.hover["p"] - a * eye.distance_to(part.hover["p"]) * 0.03, part.hover["p"] + a * eye.distance_to(part.hover["p"]) * 0.03, w, c)
 		r.dot3(part.hover["p"], w * 3.5, c)
+		for q: Vector2 in part.hover.get("all", []):
+			r.dot3(f * Vector3(q.x, q.y, 0.0), w * 3.5, c)
 		info = part.hover["text"]
 		at = part.hover["p"]
 	elif w_ == "at" and part.hover != null:

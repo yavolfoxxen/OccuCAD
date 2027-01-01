@@ -4352,6 +4352,25 @@ static void hinges() {
         const int e = edge(s, b, 0, 10); CHECK(e > 0); const int h = ok(s, {{"cmd", "feature.add"}, {"type", "hinge"}, {"body", b}, {"edges", {e}}})["feature"]; CHECK(error(s, h) == "The hinge has no free space to turn. Select an outer edge");
     }
 }
+static void faceCornersTest() {
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "5"}, {"op", "new"}})["feature"]; noErrors(s);
+    auto top = [&](int body) { for (int f = 1; f < 40; ++f) { const json i = s.exec({{"cmd", "face_info"}, {"body", body}, {"face", f}}); if (i.value("planar", false) && i["normal"][2] > 0.9) return f; } return 0; };
+    auto is = [&](int body, size_t n, double most) {
+        const json r = ok(s, {{"cmd", "face_corners"}, {"body", body}, {"face", top(body)}}); CHECK(r["corners"].size() == n); NEAR(r["most"], most, 1e-6);
+        for (auto& c : r["corners"]) for (int k : {0, 1}) { NEAR(std::hypot(c["in"][k][0].get<double>(), c["in"][k][1].get<double>()), 1, 1e-9); CHECK(c["edges"][k] > 0); }
+        return r; };
+    json r = is(b, 4, 20);
+    for (auto& c : r["corners"]) { NEAR(std::abs(c["at"][0].get<double>()), 30, 1e-6); NEAR(std::abs(c["at"][1].get<double>()), 20, 1e-6);   // The directions go to the center.
+        CHECK(c["at"][0].get<double>() * (c["in"][0][0].get<double>() + c["in"][1][0].get<double>()) < 0); CHECK(c["at"][1].get<double>() * (c["in"][0][1].get<double>() + c["in"][1][1].get<double>()) < 0); }
+    std::vector<int> up; for (int e = 1; e <= 12; ++e) { const json i = ok(s, {{"cmd", "edge_info"}, {"body", b}, {"edge", e}}); if (std::abs(i["length"].get<double>() - 5) < 1e-6) up.push_back(e); }
+    ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", up}, {"radius", "6"}}); noErrors(s); is(b, 4, 20);   // The corners stay where the lines cross.
+    ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}});   // An L shape: 5 of the 6 corners are outside.
+    const double l[][2] = {{0, 0}, {40, 0}, {40, 20}, {20, 20}, {20, 50}, {0, 50}}; for (int i = 0; i < 6; ++i) ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{l[i][0], l[i][1]}, {l[(i + 1) % 6][0], l[(i + 1) % 6][1]}}}});
+    const int k = s.state()["active_sketch"]; ok(s, {{"cmd", "sketch.close"}}); const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}, {"op", "new"}})["feature"]; noErrors(s); is(p, 5, 10);
+    ok(s, {{"cmd", "new"}}); const int q = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "15"}, {"height", "5"}, {"op", "new"}})["feature"]; noErrors(s);
+    r = is(q, 0, 0); CHECK(r["centers"].size() == 1); NEAR(r["round"]["radius"], 15, 1e-9); CHECK(r["round"]["edge"] > 0);
+    for (int f = 1; f < 4; ++f) if (ok(s, {{"cmd", "face_info"}, {"body", q}, {"face", f}})["kind"] == "cylinder") CHECK(!s.exec({{"cmd", "face_corners"}, {"body", q}, {"face", f}})["ok"].get<bool>());
+}
 static void gridBoxes() {
     {   // "Lid" on this "Grid box" stopped the app. See scripts/patches/occt-missing-section-edge.patch.
         Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "grid_box"}, {"at", {-29.0, 3.0, -3.0}}, {"auto_body", true}, {"columns", "3"}, {"floor", "3.5"}, {"magnets", true}, {"op", "add"}, {"rows", "1"}, {"spaces_x", "2"}, {"units", "3"}})["feature"]; noErrors(s);
@@ -4561,7 +4580,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
     {"wrap", wraps},
         {"fill of round faces", roundFills},
         {"printed hinges", hinges},
-        {"grid boxes", gridBoxes},
+        {"grid boxes", gridBoxes}, {"corners of a face", faceCornersTest},
         {"pipes", pipes},
         {"fills", fills},
         {"large radius", largeRadius},
