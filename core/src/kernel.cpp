@@ -1387,7 +1387,7 @@ TopoDS_Shape draft(const TopoDS_Shape& solid, const std::vector<int>& faces, int
         return r;
     });
 }
-TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t) {
+static TopoDS_Shape generalShell(const TopoDS_Shape& s, const std::vector<int>& open, double t) {
     if (t <= 0) fail("The wall must be more than zero");
     return guard("Shell", [&] {
         TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m);
@@ -1420,6 +1420,11 @@ TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t
         BRepExtrema_DistShapeShape d(compound(in), compound(stay)); if (!d.IsDone() || d.Value() < t * 0.999) fail(thick);
         return r;
     });
+}
+TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t) {
+    const bool curved = t > 0 && curvedWalls(s); bool thick = false;
+    if (curved) { if (TopoDS_Shape r = prismShell(s, open, t, &thick); !r.IsNull()) return r; if (thick) fail("The wall is too thick for this solid. Use a thinner wall"); }
+    try { return generalShell(s, open, t); } catch (const KernelError&) { if (curved || t <= 0) throw; if (auto* q = stopNow(); q && q->ask()) throw; if (TopoDS_Shape r = prismShell(s, open, t); !r.IsNull()) return r; throw; }
 }
 static void positive(std::initializer_list<double> v) { for (double x : v) if (!(x > 1e-6)) fail("The size must be more than zero"); }
 double exitOf(const TopoDS_Shape& s, const gp_Pnt& p, const gp_Dir& d) {

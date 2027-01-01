@@ -72,8 +72,9 @@ TopoDS_Face faceAt(const Cell& c, V2 m, const gp_Ax3& ax) {
     BRepBuilderAPI_MakePolygon w; for (auto& q : c.bone) w.Add(P(q.x, q.y)); w.Close(); return BRepBuilderAPI_MakeFace(plane, w.Wire()).Face();
 }
 double areaOf(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::SurfaceProperties(s, g); return std::fabs(g.Mass()); }
+}
 // The area without its border. The result can have some faces.
-TopoDS_Shape shrunk(const TopoDS_Shape& area, double border) {
+TopoDS_Shape smallerArea(const TopoDS_Shape& area, double border) {
     if (border < 1e-6) return area;
     BRep_Builder b; TopoDS_Compound out; b.MakeCompound(out);
     for (TopExp_Explorer e(area, TopAbs_FACE); e.More(); e.Next()) {
@@ -89,7 +90,6 @@ TopoDS_Shape shrunk(const TopoDS_Shape& area, double border) {
         }
     }
     return out;
-}
 }
 TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillShape& f, int* count, std::vector<std::vector<Vec3>>* lines) {
     if (!(f.size >= 0.01)) fail("The size of the shapes must be more than zero");
@@ -127,7 +127,7 @@ TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillS
             lines->push_back(l); } };
         for (auto& c : full) add(faceAt(cell, c, ax));
         if (!part.empty()) {
-            const TopoDS_Shape region = shrunk(area, f.border); TopTools_ListOfShape tools, args; for (TopExp_Explorer e(region, TopAbs_FACE); e.More(); e.Next()) tools.Append(e.Current()); for (auto& c : part) args.Append(faceAt(cell, c, ax));
+            const TopoDS_Shape region = smallerArea(area, f.border); TopTools_ListOfShape tools, args; for (TopExp_Explorer e(region, TopAbs_FACE); e.More(); e.Next()) tools.Append(e.Current()); for (auto& c : part) args.Append(faceAt(cell, c, ax));
             if (!tools.IsEmpty()) {
                 BRepAlgoAPI_Common o; o.SetArguments(args); o.SetTools(tools); o.SetNonDestructive(true); o.Build(); if (o.HasErrors()) fail("The border is not possible for this face. Use only full shapes");
                 for (TopExp_Explorer e(o.Shape(), TopAbs_FACE); e.More(); e.Next()) if (areaOf(e.Current()) > 0.1 * cell.area) add(TopoDS::Face(e.Current()));   // A very small opening is not useful.

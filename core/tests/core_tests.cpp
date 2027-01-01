@@ -1716,6 +1716,19 @@ static void thinShell() {   // The quick volume of this shell is 9% too small. "
     const double want = full - 4 * (full / 5 - length + M_PI);   // The area inside a wall of 1 mm is A - L + pi.
     CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - want) < 0.005 * want);
 }
+static void gearShell() {   // A solid with many curved walls that has the same outline at each height (#337). The old method needed 7 s and gave an error.
+    for (auto [teeth, bore, wall] : {std::tuple{"12", "0", 1.5}, std::tuple{"8", "0", 1.0}, std::tuple{"16", "8", 2.0}}) {
+        Session s; const int g = ok(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"module", "2"}, {"teeth", teeth}, {"height", "10"}, {"bore", bore}, {"op", "new"}})["feature"]; const TopoDS_Shape before = s.wait()->bodies.at(g).shape; const double full = volume(before);
+        int top = 0, down = 0; TopTools_IndexedMapOfShape m; TopExp::MapShapes(before, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto q = faceInfo(before, i); q.planar) { if (q.normal.z > 0.9) top = i; if (q.normal.z < -0.9) down = i; }
+        // The area of all points that have a distance of more than "wall" from the outline, on a grid of 0.2 mm
+        const Mesh o = tessellate(subFace(before, top), 0.002); struct Line { double x, y, u, v; }; std::vector<Line> l; for (auto& e : o.edges) for (size_t i = 0; i + 5 < e.size(); i += 3) l.push_back({e[i], e[i + 1], e[i + 3], e[i + 4]});
+        double area = 0; const double d = 0.2; for (double x = -20.03; x < 20; x += d) for (double y = -20.03; y < 20; y += d) { bool in = false; double best = 1e9; for (auto& q : l) { if ((q.y > y) != (q.v > y) && x < q.x + (y - q.y) / (q.v - q.y) * (q.u - q.x)) in = !in; const double a = q.u - q.x, b = q.v - q.y, t = std::clamp(((x - q.x) * a + (y - q.y) * b) / std::max(1e-12, a * a + b * b), 0.0, 1.0); best = std::min(best, std::hypot(x - q.x - a * t, y - q.y - b * t)); } if (in && best > wall) area += d * d; }
+        const auto t0 = std::chrono::steady_clock::now(); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", g}, {"faces", {top}}, {"thickness", std::to_string(wall)}})["feature"]; noErrors(s); CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < 20);
+        CHECK(std::fabs(vol(s, g) - (full - area * (10 - wall))) < 0.01 * full); CHECK(BRepCheck_Analyzer(s.wait()->bodies.at(g).shape).IsValid());
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", {top, down}}}); noErrors(s); CHECK(std::fabs(vol(s, g) - (full - area * 10)) < 0.01 * full);   // Open at the two ends
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", {top}}, {"thickness", "10"}}); CHECK(s.wait()->errors.count(f));   // Too thick
+    }
+}
 static void solidLooks() {
     Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "5"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "h"}})["feature"];
     const int b = ok(s, {{"cmd", "feature.add"}, {"type", "copy"}, {"body", a}, {"dx", "50"}, {"ry", "90"}})["feature"]; noErrors(s); CHECK(s.wait()->bodies.size() == 2 && about(vol(s, b), 1000));
@@ -4057,7 +4070,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell},
+        {"thin shell", thinShell}, {"gear shell", gearShell},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},
