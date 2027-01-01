@@ -1,0 +1,436 @@
+{
+	"angle_sketch": {
+		"asked": [
+			"Angle of the plane = 45"
+		],
+		"features": [
+			"{angle: 45, edge_body: 1, face_body: 1, id: 8, name: Sketch 5, suppressed: false, type: sketch}"
+		]
+	},
+	"areas": {
+		"asked": [],
+		"features": [
+			"{area_count: 1, body: 3, id: 9, length: 12, name: Pad 1, op: add, reversed: false, sketch: 8, suppressed: false, symmetric: false, type: pad}"
+		]
+	},
+	"bolt": {
+		"asked": [
+			"Diameter of the thread. 6 = M6 = 6",
+			"Length without the head = 20",
+			"Gap between the threads. 0 = no gap = 0.2"
+		],
+		"features": [
+			"{at: [20.0, 15.0, 20.0], clearance: (0.2) / 2, diameter: 6, id: 8, length: 20, name: Bolt 1, op: new, suppressed: false, type: bolt, usual: {height: 4.0, pitch: 1.0, width: 10.0}}",
+			"{at: [(20) + 2.5 * (6), 15.0, 20.0], clearance: (0.2) / 2, diameter: 6, id: 9, name: Nut 1, op: new, suppressed: false, type: nut, usual: {height: 5.2, pitch: 1.0, width: 10.0}}"
+		]
+	},
+	"box": {
+		"asked": [
+			"Size X = 20",
+			"Size Y = 20",
+			"Size Z = 20"
+		],
+		"features": [
+			"{at: [20.0, 15.0, 20.0], id: 8, name: Box 3, op: new, suppressed: false, type: box, x: 20, y: 20, z: 20}"
+		]
+	},
+	"chamfer": {
+		"asked": [
+			"Size of the chamfer = 2"
+		],
+		"features": [
+			"{body: 1, edge_count: 4, id: 8, name: Chamfer 1, radius: 2, suppressed: false, type: chamfer}",
+			"{body: 1, edges: [2, 6, 10, 12], faces: [], path_edges: []}"
+		]
+	},
+	"change_plane": {
+		"asked": [],
+		"features": [
+			"{face_body: 1, id: 4, name: Sketch 1, suppressed: false, type: sketch}"
+		]
+	},
+	"common": {
+		"asked": [],
+		"features": [
+			"{body2: 2, body: 1, id: 8, name: Boolean 1, op: intersect, suppressed: false, type: boolean}"
+		]
+	},
+	"cone": {
+		"asked": [
+			"Radius = 10",
+			"Radius at the top = 5",
+			"Height = 20"
+		],
+		"features": [
+			"{at: [20.0, 15.0, 20.0], height: 20, id: 8, name: Cone 1, op: new, radius2: 5, radius: 10, suppressed: false, type: cone}"
+		]
+	},
+	"copy_sketch": {
+		"asked": [],
+		"features": [
+			"{face_body: 1, id: 8, name: Copy of Sketch 1, suppressed: false, type: sketch}"
+		]
+	},
+	"copy_solid": {
+		"asked": [],
+		"features": [
+			"{body: 1, dx: 50, dy: -5, dz: 10, id: 8, name: Copy 1, rx: 0, ry: 0, rz: 0, suppressed: false, type: copy}"
+		]
+	},
+	"cylinder": {
+		"asked": [
+			"Radius = 10",
+			"Height = 20"
+		],
+		"features": [
+			"{at: [20.0, 15.0, 20.0], height: 20, id: 8, name: Cylinder 2, op: new, radius: 10, suppressed: false, type: cylinder}"
+		]
+	},
+	"draft": {
+		"asked": [
+			"Angle = 3"
+		],
+		"features": [
+			"{angle: 3, body: 1, id: 8, name: Draft 1, suppressed: false, type: draft}",
+			"{body: 1, edges: [], faces: [6], path_edges: []}"
+		]
+	},
+	"edit_body": {
+		"asked": [],
+		"features": [
+			"{at: [20, 15, 0], body: 2, height: 25, id: 8, name: Cylinder 2, op: cut, radius: 5, suppressed: false, type: cylinder}"
+		]
+	},
+	"edit_corner": {
+		"asked": [],
+		"features": [
+			"{body: 1, factor: 2, fixed: corner, id: 8, name: Scale 1, suppressed: false, type: scale}"
+		]
+	},
+	"edit_edges": {
+		"asked": [],
+		"features": [
+			"{body: 1, edge_count: 5, id: 8, name: Fillet 1, radius: 2, suppressed: false, type: fillet}",
+			"{body: 1, edges: [1, 2, 6, 10, 12], faces: [], path_edges: []}"
+		]
+	},
+	"edit_faces": {
+		"asked": [],
+		"features": [
+			"{body: 1, id: 8, name: Shell 1, suppressed: false, thickness: 2, type: shell}",
+			"{body: 1, edges: [], faces: [3], path_edges: []}"
+		]
+	},
+	"edit_path": {
+		"asked": [],
+		"features": [
+			"{id: 8, name: Sweep 1, op: new, path: 5, sketch: 4, suppressed: false, type: sweep}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"edit_points": {
+		"asked": [],
+		"features": [
+			"{bend: 0, diameter: 6, id: 8, name: Pipe 1, op: new, points: [[0.0, 100.0, 0.0], [0, 90, 0], [40, 90, 0], [40.0, 100.0, 0.0], [40.0, 140.0, 0.0]], suppressed: false, type: pipe, wall: 0}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"edit_sections": {
+		"asked": [],
+		"features": [
+			"{id: 9, name: Loft 1, op: new, sketch2: 7, sketch: 4, sketches: [4, 7, 8], suppressed: false, type: loft}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"far_sketch": {
+		"asked": [
+			"Distance from the plane = 20"
+		],
+		"features": [
+			"{id: 8, name: Sketch 5, offset: 20, plane: XY, suppressed: false, type: sketch}"
+		]
+	},
+	"fill_pattern": {
+		"asked": [
+			"Size of one shape = 8",
+			"Wall between the shapes = 2",
+			"Border without shapes = 3",
+			"Depth. Minus: raised shapes. 0: through all = 2"
+		],
+		"features": [
+			"{body: 1, border: 3, depth: 2, id: 8, name: Fill 1, shape: honeycomb, shapes: 3, size: 8, suppressed: false, type: fill, wall: 2}",
+			"{body: 1, edges: [], faces: [6], path_edges: []}"
+		]
+	},
+	"fillet": {
+		"asked": [
+			"Radius = 2"
+		],
+		"features": [
+			"{body: 1, edge_count: 4, id: 8, name: Fillet 1, radius: 2, suppressed: false, type: fillet}",
+			"{body: 1, edges: [2, 6, 10, 12], faces: [], path_edges: []}"
+		]
+	},
+	"gear": {
+		"asked": [
+			"Module: size of the teeth = 1",
+			"Number of teeth = 20",
+			"Thickness of the gear = 8"
+		],
+		"features": [
+			"{at: [20.0, 15.0, 20.0], backlash: 0.1, height: 8, id: 8, module: 1, name: Gear 1, op: new, pitch_diameter: 20.0, root_diameter: 17.5, suppressed: false, teeth: 20, tip_diameter: 22.0, type: gear}"
+		]
+	},
+	"groove": {
+		"asked": [
+			"Angle = 360"
+		],
+		"features": [
+			"{angle: 360, axis: {geo: 3, pos: 0}, id: 8, name: Groove 1, sketch: 4, suppressed: false, type: groove}"
+		]
+	},
+	"helix": {
+		"asked": [
+			"Pitch: distance between two turns = 5",
+			"Number of turns = 5"
+		],
+		"features": [
+			"{axis: {geo: 3, pos: 0}, id: 8, name: Helix 1, op: add, pitch: 5, sketch: 4, suppressed: false, turns: 5, type: helix}"
+		]
+	},
+	"hole": {
+		"asked": [
+			"Diameter of the hole = 5"
+		],
+		"features": [
+			"{face_body: 1, id: 8, name: Sketch 5, suppressed: false, type: sketch}",
+			"{body: 1, countersink: false, diameter: 5, id: 9, name: Hole 1, sketch: 8, suppressed: false, through: true, type: hole}"
+		]
+	},
+	"join": {
+		"asked": [],
+		"features": [
+			"{body2: 2, body: 1, id: 8, name: Boolean 1, op: add, suppressed: false, type: boolean}"
+		]
+	},
+	"lid": {
+		"asked": [],
+		"features": [
+			"{body: 1, distance: 5.003, id: 8, lip: 4, lip_gap: 0.2, lip_width: 1.5, name: Lid 1, plane_body: 1, plane_face: true, suppressed: false, thickness: 2, type: lid}"
+		]
+	},
+	"linear3d": {
+		"asked": [
+			"Number of copies, with the first = 4",
+			"Distance between copies = 20"
+		],
+		"features": [
+			"{axis: X, body: 3, count: 4, id: 8, name: Linear pattern 1, source: 0, step: 20, suppressed: false, type: linear}"
+		]
+	},
+	"loft": {
+		"asked": [],
+		"features": [
+			"{body: 3, id: 8, name: Loft 1, op: add, sketch2: 7, sketch: 4, sketches: [4, 7], suppressed: false, type: loft}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"mirror3d": {
+		"asked": [],
+		"features": [
+			"{body: 3, id: 8, name: Mirror 1, plane: XY, source: 0, suppressed: false, type: mirror}"
+		]
+	},
+	"model_plane": {
+		"asked": [],
+		"features": [
+			"{face_body: 1, id: 8, mid_body: 2, name: Sketch 5, plane_kind: middle, suppressed: false, type: sketch}"
+		]
+	},
+	"move_faces": {
+		"asked": [],
+		"features": [
+			"{body: 1, distance: 0, id: 8, name: Move faces 1, suppressed: false, type: move_faces}",
+			"{body: 1, edges: [], faces: [6], path_edges: []}"
+		]
+	},
+	"move_solid": {
+		"asked": [],
+		"features": [
+			"{body: 1, dx: 50, dy: -5, dz: 10, id: 8, name: Move 1, rx: 0, ry: 0, rz: 0, suppressed: false, type: transform}"
+		]
+	},
+	"new_sketch": {
+		"asked": [],
+		"features": [
+			"{face_body: 1, id: 8, name: Sketch 5, suppressed: false, type: sketch}"
+		]
+	},
+	"pad": {
+		"asked": [],
+		"features": [
+			"{body: 3, id: 8, length: 12, name: Pad 1, op: add, reversed: false, sketch: 4, suppressed: false, symmetric: false, type: pad}"
+		]
+	},
+	"path3d": {
+		"asked": [
+			"Number of copies, with the first = 4"
+		],
+		"features": [
+			"{body: 3, count: 4, id: 8, name: Path pattern 1, path: 4, source: 0, suppressed: false, type: path_pattern}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"pins": {
+		"asked": [],
+		"features": [
+			"{id: 9, name: Pins 1, pin_depth: 5, pin_gap: 0.1, pin_size: 5, places: auto, split: 8, suppressed: false, type: pins}"
+		]
+	},
+	"pipe": {
+		"asked": [
+			"Diameter of the pipe = 5",
+			"Radius of the corners. 0: sharp corners = 5",
+			"Wall. 0 makes a pipe without a hole = 0"
+		],
+		"features": [
+			"{bend: 5, body: 3, diameter: 5, id: 8, name: Pipe 1, op: add, points: [[0.0, 100.0, 0.0], [40.0, 100.0, 0.0], [40.0, 140.0, 0.0]], suppressed: false, type: pipe, wall: 0}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"place": {
+		"asked": [],
+		"features": [
+			"{body: 1, flips: [false], id: 8, name: Place 1, pair_count: 1, suppressed: false, to_body: 2, type: place}"
+		]
+	},
+	"pocket": {
+		"asked": [],
+		"features": [
+			"{id: 8, length: 12, name: Pocket 1, reversed: false, sketch: 4, suppressed: false, symmetric: false, type: pocket}"
+		]
+	},
+	"points3d": {
+		"asked": [],
+		"features": [
+			"{base: 2, body: 3, id: 8, name: Point pattern 1, sketch: 6, source: 0, suppressed: false, type: point_pattern}"
+		]
+	},
+	"points_sketch": {
+		"asked": [],
+		"features": [
+			"{corner_body: 1, id: 8, name: Sketch 5, suppressed: false, type: sketch}"
+		]
+	},
+	"polar3d": {
+		"asked": [
+			"Number of copies, with the first = 4",
+			"Angle = 360"
+		],
+		"features": [
+			"{angle: 360, axis: X, body: 3, count: 4, id: 8, name: Polar pattern 1, source: 0, suppressed: false, type: polar}"
+		]
+	},
+	"remove_faces": {
+		"asked": [],
+		"features": [
+			"{body: 1, id: 8, name: Remove faces 1, suppressed: false, type: remove_faces}",
+			"{body: 1, edges: [], faces: [6], path_edges: []}"
+		]
+	},
+	"revolve": {
+		"asked": [
+			"Angle = 360"
+		],
+		"features": [
+			"{angle: 360, axis: {geo: 3, pos: 0}, body: 3, id: 8, name: Revolve 1, op: add, sketch: 4, suppressed: false, type: revolve}"
+		]
+	},
+	"rib": {
+		"asked": [
+			"Wall thickness = 2"
+		],
+		"features": [
+			"{id: 8, name: Rib 1, sketch: 4, suppressed: false, thickness: 2, type: rib}"
+		]
+	},
+	"scale": {
+		"asked": [
+			"Scale factor. 1.5 is 150 % = 2"
+		],
+		"features": [
+			"{body: 1, factor: 2, id: 8, name: Scale 1, suppressed: false, type: scale}"
+		]
+	},
+	"shell": {
+		"asked": [
+			"Wall thickness = 2"
+		],
+		"features": [
+			"{body: 1, id: 8, name: Shell 1, suppressed: false, thickness: 2, type: shell}",
+			"{body: 1, edges: [], faces: [6], path_edges: []}"
+		]
+	},
+	"sphere": {
+		"asked": [
+			"Radius = 10"
+		],
+		"features": [
+			"{at: [20.0, 15.0, 20.0], id: 8, name: Sphere 1, op: new, radius: 10, suppressed: false, type: sphere}"
+		]
+	},
+	"split": {
+		"asked": [],
+		"features": [
+			"{body: 1, distance: 0, id: 8, name: Split 1, plane: XY, suppressed: false, type: split}"
+		]
+	},
+	"subtract": {
+		"asked": [
+			"Gap around the second solid. 0 = no gap = 0"
+		],
+		"features": [
+			"{body2: 2, body: 1, id: 8, name: Boolean 1, op: cut, suppressed: false, type: boolean}"
+		]
+	},
+	"sweep": {
+		"asked": [],
+		"features": [
+			"{id: 8, name: Sweep 1, op: add, path: 5, sketch: 4, suppressed: false, type: sweep}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"sweep_cut": {
+		"asked": [],
+		"features": [
+			"{id: 8, name: Sweep 1, op: cut, path: 5, sketch: 4, suppressed: false, type: sweep}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"thread": {
+		"asked": [
+			"Pitch: distance between two turns = 0.4"
+		],
+		"features": [
+			"{body: 1, id: 8, name: Thread 1, pitch: 0.4, suppressed: false, type: thread}",
+			"{body: 1, edges: [], faces: [6], path_edges: []}"
+		]
+	},
+	"torus": {
+		"asked": [
+			"Radius = 10",
+			"Radius of the tube = 5"
+		],
+		"features": [
+			"{at: [20.0, 15.0, 20.0], id: 8, name: Torus 1, op: new, radius2: 5, radius: 10, suppressed: false, type: torus}"
+		]
+	},
+	"wall": {
+		"asked": [
+			"Thickness of the wall = 2"
+		],
+		"features": [
+			"{body: 3, id: 8, length: 12, name: Pad 1, op: add, reversed: false, sketch: 4, suppressed: false, symmetric: false, thin: 2, thin_side: both, type: pad}"
+		]
+	}
+}

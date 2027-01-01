@@ -58,7 +58,7 @@ func volume() -> float:
 
 ## Points down to the top of the box.
 func top() -> Variant:
-	return part._find(lo + Vector3(20, 20, 100), Vector3.FORWARD)
+	return part.pick._find(lo + Vector3(20, 20, 100), Vector3.FORWARD)
 
 
 func sizes(size: String, wall: String, border: String) -> void:
@@ -145,7 +145,7 @@ func t_change() -> void:
 	part.change_elements(id)
 	await ui.ready_()
 	check(part.picks.size() == 1, "the present face is selected: %s" % [part.picks])
-	part.picks.append(part._find(lo + Vector3(30, -100, 2), Vector3.UP))
+	part.picks.append(part.pick._find(lo + Vector3(30, -100, 2), Vector3.UP))
 	check(part.picks[1]["n"] != part.picks[0]["n"], "a side of the box: %s" % [part.picks])
 	ui.exec({"cmd": "feature.edit", "feature": id, "size": "1", "wall": "1", "border": "0.5"})
 	part.next()

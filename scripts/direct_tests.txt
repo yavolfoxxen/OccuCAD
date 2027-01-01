@@ -16,3 +16,4 @@ photo/test/photo_tools_test
 tests/posture_test
 tests/lid_tool_test
 tests/tables_test
+tests/part_tools_test
