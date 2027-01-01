@@ -9,7 +9,7 @@ No person has tested this app with a headset. The tests use text only.
 
 **Ubuntu, Debian, Mint:** download the `.deb` file. Then run this command in its folder:
 
-`sudo apt install ./occucad-diagnostics_1.0.0_all.deb`
+`sudo apt install ./occucad-diagnostics_1.1.0_all.deb`
 
 It also installs `adb`, Tk and the rules for the USB access. Start "OccuCAD diagnostics" from the list of programs.
 
