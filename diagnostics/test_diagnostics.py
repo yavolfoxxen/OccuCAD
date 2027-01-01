@@ -135,6 +135,16 @@ class Analysis(unittest.TestCase):
         self.assertIn("too weak: 1 of 2", out)
         self.assertIn("usually 95 ms", out)
 
+    def test_second_real_report(self):
+        """Lines as in the second report (0.13.0-test1)."""
+        line = "01-01 07:05:%02d.000 22323 21525 I VrApi   : FPS=%d/72,Prd=24ms,Tear=0,Early=0,Stale=%d,Stale2/5/10/max=%s,App=%sms,LCnt=1(DR72,LM0)\n"
+        r = analyze.examine({"logcat.txt": line % (3, 1, 0, "0/0/0/0", "158186.52") + line % (21, 45, 47, "0/0/1/110", "2.95") + line % (24, 72, 4, "2/0/0/4", "4.10"),
+                             "exits.txt": "ApplicationExitInfo #0:\n timestamp=2027-01-01 06:59:26.393 pid=1\n reason=16 (PACKAGE UPDATED) status=0\n"})
+        self.assertEqual(["gpu_ms" in f for f in r["headset_frames"]], [False, True, True])
+        self.assertEqual(analyze.freezes(r), [{"time": "01-01 07:05:21.000", "ms": 1528}])
+        self.assertEqual(r["problems"], ["Stops of the picture of 139 ms or more: 1. The longest: 1.5 s at 01-01 07:05:21.000."])
+        self.assertEqual(r["exits"][0]["reason"], "An update closed the app")
+
     def test_crash_and_exit(self):
         c, = analyze.crashes(analyze.logcat(analyze.only_our_app(LOGCAT)))
         self.assertIn("SIGSEGV", c["reason"])

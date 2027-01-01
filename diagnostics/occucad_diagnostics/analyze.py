@@ -12,6 +12,8 @@ SHORT_SOUND = 0.5       # Seconds. A shorter sound has no word, so its time has 
 MOST_FRAME = 111        # ms. Godot does not count more than 8 steps of 1/72 s for one frame, so a longer stop has approximately this time in the log. A version that writes the time of the start uses the clock.
 SLOW_START = 2000       # ms
 LONG_STOP = 300         # ms
+FROZEN = 10             # Pictures that the headset showed again without a break. At 72 Hz, this is 0.14 s.
+MOST_GPU = 1000         # ms. A larger time for one frame is an error of the headset.
 HOT = 45.0              # Degrees Celsius. This value is an estimate.
 
 # ---- The log of the app (app/main.gd, function note) ----
@@ -136,7 +138,7 @@ def only_our_crashes(text):
 
 def vrapi(lines, ours=()):
     """The frame data of the headset: one line each second. A field that is missing stays missing."""
-    fields = {"fps": r"FPS=(\d+)", "rate": r"FPS=\d+/(\d+)", "stale": r"Stale=(\d+)", "tear": r"Tear=(\d+)", "gpu_ms": r"App=([\d.]+)ms",
+    fields = {"fps": r"FPS=(\d+)", "rate": r"FPS=\d+/(\d+)", "stale": r"Stale=(\d+)", "stop": r"Stale2/5/10/max=\d+/\d+/\d+/(\d+)", "tear": r"Tear=(\d+)", "gpu_ms": r"App=([\d.]+)ms",
               "gpu": r"GPU%=([\d.]+)", "cpu": r"CPU%=([\d.]+)", "temperature": r"Temp=([\d.]+)C", "free_mb": r"Free=(\d+)MB"}
     out = []
     lines = [l for l in lines if l["tag"] == "VrApi" and "FPS=" in l["text"]]
@@ -148,6 +150,8 @@ def vrapi(lines, ours=()):
             for k, r in fields.items():
                 if m := re.search(r"(?<![\w&])" + r, l["text"]):
                     row[k] = float(m[1])
+            if row.get("gpu_ms", 0) > MOST_GPU:
+                del row["gpu_ms"]
             out.append(row)
     return out
 
@@ -201,7 +205,8 @@ EXITS = {1: ("The app closed itself", False), 2: ("A signal of the system stoppe
          4: ("Crash in Java code", True), 5: ("Crash in native code (C++)", True), 6: ("The app did not answer", True),
          7: ("The app did not start", True), 8: ("A permission changed", False), 9: ("The app used too much of the headset", True),
          10: ("The user or an update closed the app", False), 11: ("The user account stopped", False),
-         12: ("A different process stopped", True), 13: ("The system closed the app", False)}
+         12: ("A different process stopped", True), 13: ("The system closed the app", False), 14: ("The system stopped the paused app", False), 15: ("The state of the package changed", False),
+         16: ("An update closed the app", False)}
 
 
 def exits(text):
@@ -279,9 +284,14 @@ def stopped(r):
         last = i + 1 == len(r["sessions"])
         ends = [e for e in r["exits"] if e["time"] >= s["start"] and (last or e["time"] <= r["sessions"][i + 1]["start"])]
         # Android gives the newest reason. If the user closed the app, or an update did it, this is not a problem.
-        if (s["stopped_by"] or s["commands"] and not s["closed"]) and (ends[0]["code"] != 10 if ends else not last or r["ended"]):
+        if (s["stopped_by"] or s["commands"] and not s["closed"]) and (ends[0]["code"] not in (10, 16) if ends else not last or r["ended"]):
             out.append(s)
     return out
+
+
+def freezes(r):
+    """Stops of the picture, from the frame data of the headset. This is more exact than the log of the app."""
+    return [{"time": f["time"], "ms": round(1000 * f["stop"] / f.get("rate", 72))} for f in r["headset_frames"] if f.get("stop", 0) >= FROZEN]
 
 
 def problems(r):
@@ -318,6 +328,10 @@ def problems(r):
     if stops:
         worst = max(stops, key=lambda f: f["longest"])
         out.append(f"The picture stopped for more than {LONG_STOP / 1000:g} s. Number of periods of 30 s with such a stop: {len(stops)}. The longest: {worst['longest'] / 1000:.1f} s, before {worst['time']}.")
+    frozen = freezes(r)
+    if frozen:
+        worst = max(frozen, key=lambda f: f["ms"])
+        out.append(f"Stops of the picture of {1000 * FROZEN / 72:.0f} ms or more: {len(frozen)}. The longest: {worst['ms'] / 1000:.1f} s at {worst['time']}.")
     solids = [s for x in r["sessions"] for s in x["solids"] if s["ms"] > SLOW_SOLID]
     if solids:
         worst = max(solids, key=lambda s: s["ms"])
@@ -402,6 +416,8 @@ def summary(r, missing=()):
             if v:
                 rows.append([name, f"{min(v):g}", f"{statistics.median(v):g}", f"{max(v):g}"])
         o += _table(["Value", "Smallest", "Usual", "Largest"], rows)
+    if frozen := freezes(r):
+        o += ["## Stops of the picture", "", "The headset writes the line up to two seconds after the stop.", ""] + _table(["Time", "Length (ms)"], [[f["time"], f["ms"]] for f in frozen[-40:]])
     details = [d for s in r["sessions"] for d in s["details"]]
     if details:
         o += ["## Frame times with details", "", "The user set \"Show the frame times\" to on.", ""] + _table(["Time", "Data"], [[d["time"], d["text"]] for d in details[-40:]])
