@@ -220,6 +220,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
 | `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), `path_edges` and `path_body` for a path of edges, and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
+| `fill.preview` | `feature` (a `fill`), or `face` with `body`, or `sketch` with `areas`; and the fields `shape`, `size`, `wall`, `border`, `partial`, `length`, `angle` | `count` (the number of shapes), `lines` (for each outline an Array of positions) and `error` (why a pattern is not possible, or `""`). It needs much less time than the feature. This command does not change the part. |
 | `pipe.line` | `feature` (a pipe) or `points`, `bend`, `smooth` | `points`: for each point `p` (the position) and `on` (`""`, `corner` or `center`). `line`: the positions of the line for the display. `error`: why a pipe is not possible through these points, or `""`. This command does not change the part. If all points are positions, it does not wait for the calculation. |
 | `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. If a chamfer has two sizes or an angle, the arrow is on the face that has this size. `side` = 2 then gives the arrow for `radius2`. A symmetric pad extends half of `value` in each direction. `scale` is 1, or smaller or larger if a later `scale` changed the solid: a movement of `d` mm in the model changes the value by `scale * d`. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. Other features give an error, also a feature with `through` or `to_face`. |
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
@@ -249,6 +250,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, and `path` (a second sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
+| `fill` | `faces` (one flat face) with `body`, or `sketch` (also with `areas`), `shape`, `size`, `wall`, `border`, `depth` or `through`, `partial`, `length`, `angle`, `reversed`. See "A pattern that fills a face". |
 | `pipe` | `points`, `diameter`, `wall` (optional; without it, the pipe has no hole), `bend` (optional: the radius of the corners), `smooth` (optional), `sketch` (optional: a closed sketch as the section, in place of `diameter` and `wall`). See "A pipe through points". |
 | `loft` | `sketches` (Array of two or more sketch ids, in sequence), `smooth`, `closed`. The older form `sketch`, `sketch2` also works. See "Loft". |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
@@ -284,6 +286,18 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **A path of edges.** `path_edges` is an Array of edge numbers of the solid `path_body`, in each sequence. The edges must make one line without branches. The line can be closed, and it can be not flat. Use `edge_group` to find the edges that continue smoothly. The path follows the solid when a size changes. `path` removes the edges, and `path_edges` removes the sketch. In the state, `path_count` is the number of edges. `feature.show_before` gives `path_edges` and `path_body`. A path that is not flat turns the copies of `path_pattern` only as much as the path turns.
+
+**A pattern that fills a face.** A `fill` puts equal shapes in a flat area and cuts them from the solid. These are its fields:
+
+- `shape`: `honeycomb` (if you do not give it), `round`, `slot` or `diamond`.
+- `size` (expr): the distance between two parallel sides of a honeycomb cell or a diamond, the diameter of a round hole, or the width of a slot. `length` (expr) is the full length of a slot. Without it, the length is 4 times the width.
+- `wall` (expr): the material between two shapes. `border` (expr, 0 if you do not give it): the distance from the edge of the area and from its holes.
+- `partial` (true): the pattern also uses the parts of the shapes at the border. It does not use a part that is smaller than 10 % of the shape. Without `partial`, it uses only full shapes.
+- `depth` (expr) or `through` (true). A negative `depth` makes raised shapes. `depth` removes `through`, and `through` removes `depth`.
+- `angle` (expr, degrees): the turn of the pattern. Its middle is the middle of the area.
+- `reversed` (true): only for a `sketch`. The cut goes in the direction of the normal.
+
+`faces` removes `sketch`, and `sketch` removes `faces`. A `fill` has no `op`. The maximum is 3000 shapes. In the state, `shapes` is the number of shapes.
 
 **A pipe through points.** `points` is an Array of 2 to 200 items. Each item is one of these:
 
@@ -418,7 +432,7 @@ A pin that comes out of the solid, two pins that touch, and a cut face that is t
 
 `lost` is true if the feature uses an area that is not there now. The command also operates with a sketch that has open ends.
 
-`pad`, `pocket`, `revolve`, `groove`, `helix` and `sweep` accept `areas`: an Array with one point `[x, y]` for each area. Use `at`. `feature.add` and `feature.edit` find the area at each point, and the core then keeps the area, not the point. An empty Array selects all shapes. A new `sketch` also removes the selection. Areas with a common line become one shape. In the state, `area_count` is the number of selected areas. If an area is gone after a change of the sketch, the feature shows an error.
+`pad`, `pocket`, `revolve`, `groove`, `helix`, `sweep` and `fill` accept `areas`: an Array with one point `[x, y]` for each area. Use `at`. `feature.add` and `feature.edit` find the area at each point, and the core then keeps the area, not the point. An empty Array selects all shapes. A new `sketch` also removes the selection. Areas with a common line become one shape. In the state, `area_count` is the number of selected areas. If an area is gone after a change of the sketch, the feature shows an error.
 
 **Files of other programs.**
 

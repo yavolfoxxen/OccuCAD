@@ -15,6 +15,8 @@ The newest version is first. No version has had a test in a headset.
 - "Hollow" makes an empty space in a sculpture, with the wall that you type. "Hole for resin" makes openings, and "Show the wall" shows a cut through the clay. You can continue to shape the clay, and the wall keeps its thickness. Exported files contain the empty space. An older app cannot open such a part (#307).
 - "Shell" on a solid with a cone could calculate for some minutes. Now it needs less than one second on a PC, and "Undo" stops it (#294).
 - New tool: "Pipe" makes a pipe, a cable or a bent wire through points in space. A sketch is not necessary. The corners are round or sharp, or the pipe is one smooth curve. A point on a corner or at the centre of a round edge follows the solid. "Change points" moves, adds and removes points later (#305). An older app cannot open a part with a pipe.
+- New tool: "Fill with pattern" fills a flat face with a honeycomb, round holes, slots or diamonds. It keeps the border and the holes of the face free. You see the shapes and their number before the calculation. A negative depth makes raised shapes, for example for a grip (#304). An older app cannot open a part with this pattern.
+- Cuts with flat faces are quicker, for example "Pocket". The app calculated each of them two times (#304).
 - "Sweep" and "Path pattern" can use a pipe as their path (#305).
 - "Subtract" can leave a gap around the second solid, for parts that go into each other. The space can be open to one side, and the second solid can stay. An older app cannot open a part that uses a gap (#297).
 

@@ -220,6 +220,7 @@ private:
     json inputs(int feature);
     json faceHandle(int body, int face);
     json pipeLine(const json& c);
+    json fillPreview(const json& c);
     json sculptureCmd(const std::string& op, const json& c);
     // The print plate
     struct PlateObject { int id = 0; std::string name, color; bool gone = false; TriMesh mesh; Vec3 lo, hi; };   // gone: the print side is gone. lo, hi: the box

@@ -107,7 +107,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 |---|---|
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe |
-| Cut | Pocket, Hole, Revolve cut, Sweep cut |
+| Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
@@ -132,6 +132,13 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - The path follows the solid when a size changes. "Change path" selects a different path later.
   - The table opens after the sweep. "Twist" turns the shape along the path. "Scale at the end" makes the end smaller or larger: 0.5 is half of the size. "The shape" sets if the shape turns with the path, keeps its direction, or stays upright. Only a shape that turns with the path can have a twist.
   - A path with a corner cannot have a twist. On a closed path, the twist must be a full turn, for example 360.
+- **Fill with pattern:** use it for a grille, a light wall or a grip.
+  - Point to a flat face and pull the trigger. The pattern does not go over the border and the holes of the face. As an alternative, select a closed sketch. "Select shapes" on the hand panel then uses only some of its shapes.
+  - Type the size of one shape, the wall between the shapes, and the border. The face then shows the shapes and their number.
+  - Move the thumbstick left or right to select honeycomb, round holes, slots or diamonds. Move it up or down to also use parts of shapes at the border.
+  - The pattern goes through all. Push the thumbstick in to type a depth. A negative depth makes raised shapes, for example for a grip.
+  - Pull the trigger to accept. With more than 300 shapes, the app first tells you their number, because the calculation can need more than one minute. Pull the trigger again to start it. The maximum is 3000 shapes.
+  - The table changes all sizes later. It also has the length of a slot and the turn of the pattern. The pattern follows the face when its size changes. "Change faces" puts the pattern on a different face.
 - **Pipe:** use it for a pipe, a cable, a bent wire or a bar. A sketch is not necessary.
   - Pull the trigger at each point. In free space, the point is before your hand. On a solid, it is on the surface. A point on a corner, or at the centre of a round edge, follows the solid when a size changes.
   - Keep the trigger pulled to move a point. B removes the last point.

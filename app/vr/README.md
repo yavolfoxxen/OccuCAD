@@ -91,6 +91,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
+| `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
 | `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |

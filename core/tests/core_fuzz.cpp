@@ -96,6 +96,9 @@ int main(int n, char** a) {
                 if (t == "sweep" && !Z(3)) {   // A pipe in place of the sweep
                     json w = json::array(); for (int k = 2 + Z(4); k > 0; --k) { const int b = bo.empty() ? 0 : bo[(size_t)Z((int)bo.size())]; if (b && !Z(4)) w.push_back({{"edge", 1 + Z(12)}, {"body", b}}); else if (b && !Z(3)) w.push_back({{"corner", {Z(40) - 20, Z(40) - 20, Z(40) - 20}}, {"body", b}}); else w.push_back({Z(60) - 30, Z(60) - 30, Z(60) - 30}); }
                     const json op = c.value("op", json()), sk = c.value("sketch", json()); c = {{"cmd", "feature.add"}, {"type", "pipe"}, {"points", w}, {"diameter", std::to_string(1 + Z(5))}}; if (!op.is_null()) c["op"] = op; if (!Z(3)) c["bend"] = std::to_string(1 + Z(8)); if (!Z(3)) c["smooth"] = true; if (!Z(3)) c["wall"] = "0.4"; if (!Z(4) && !sk.is_null()) c["sketch"] = sk;
+                } else if (t == "sweep" && !Z(3)) {   // A pattern that fills a face or a sketch
+                    const char* o[] = {"honeycomb", "round", "slot", "diamond"}; const json sk = c.value("sketch", json()); c = {{"cmd", "feature.add"}, {"type", "fill"}, {"shape", o[Z(4)]}, {"size", std::to_string(3 + Z(8))}, {"wall", std::to_string(1 + Z(3))}, {"border", std::to_string(Z(5))}};
+                    if (!bo.empty() && Z(3)) { c["body"] = bo[(size_t)Z((int)bo.size())]; c["faces"] = {1 + Z(8)}; } else c["sketch"] = sk; if (Z(2)) c["through"] = true; else c["depth"] = std::to_string(Z(12) - 4); if (Z(2)) c["partial"] = true; if (!Z(3)) c["angle"] = std::to_string(15 * Z(8));
                 } else if (t == "sweep") { const char* o[] = {"path", "fixed", "upright"}; if (!Z(3)) c["orientation"] = o[Z(3)]; if (!Z(3)) c["twist"] = std::to_string(30 * (Z(30) - 15)); if (!Z(3)) c["scale_end"] = std::to_string(0.25 * (1 + Z(12))); }
             }
             log.push_back(c); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, i, c.dump().c_str()); std::fflush(stdout); }

@@ -38,26 +38,27 @@ const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
+const FillTool := preload("fill_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
-const SIZES_OF := {"boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+const SIZES_OF := {"boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"clearance": "0.2", "distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
+const OPTIONS := {"partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"], "pipe": ["smooth"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -1370,6 +1371,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
 				if o == "closed" and parts.size() < 3:
 					continue
+				if o == "reversed" and f.get("type") == "fill" and not f.has("sketch"):   # On a face, the cut always goes into the solid.
+					continue
 				if o == "flip" and not f.has("radius2") and not f.has("angle"):
 					continue
 				if o == "countersink" and str(f.get("screw", "")) != "":
@@ -1409,6 +1412,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Point that does not move", "w": 0.5}, {"id": "fixed", "text": FIXED[f.get("fixed", "center")], "w": 0.5}])
 			if f.get("type") == "sweep":
 				rows.append([{"text": "The shape", "w": 0.5}, {"id": "orientation", "text": PartEditor.TURNS[f.get("orientation", "path")], "w": 0.5}])
+			if f.get("type") == "fill":
+				rows.append([{"text": "Shape", "w": 0.5}, {"id": "fill_shape", "text": FillTool.SHAPES[f.get("shape", "honeycomb")], "w": 0.5}])
+				rows.append([{"text": "Number of shapes", "w": 0.5}, {"text": str(int(f["shapes"])) if f.has("shapes") and str(f.get("error", "")) == "" else "", "w": 0.5, "col": U.C_ACCENT}])
 			if f.get("type") == "pipe":
 				rows.append([{"text": "Section", "w": 0.5}, {"id": "pipe_section", "text": "Round" if int(f.get("sketch", 0)) == 0 else _feature(int(f["sketch"])).get("name", ""), "w": 0.5}])
 				for i: int in f["points"].size():
@@ -2379,6 +2385,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return (["bend"] if not f.get("smooth", false) and f["points"].size() > 2 else []) + (["wall"] if int(f.get("sketch", 0)) == 0 else [])
 		"boolean":
 			return ["clearance"] if f.get("op") == "cut" else []
+		"fill":
+			return ["angle"] + (["length"] if f.get("shape") == "slot" else [])
 		"place":
 			return ["distance", "angle", "x", "y"]
 		"pins":
@@ -2443,7 +2451,7 @@ func _pipe_points(id: int, n: int, to: Variant) -> Array:
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
-	return f.get("type") in ["pocket", "groove", "hole", "rib"] or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") in ["import", "mesh"]) and not f.get("op", "new") in ["new", "replace"])
+	return f.get("type") in ["pocket", "groove", "hole", "rib"] or (f.get("type") == "fill" and int(f.get("sketch", 0)) != 0) or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") in ["import", "mesh"]) and not f.get("op", "new") in ["new", "replace"])
 
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):
@@ -2539,6 +2547,9 @@ func _on_table(id: String) -> void:
 				exec({"cmd": "feature.edit", "feature": _shown, "points": _pipe_points(_shown, int(a), {"at": r["points"][int(a)]["p"]})})
 		"pipe_off":
 			exec({"cmd": "feature.edit", "feature": _shown, "points": _pipe_points(_shown, int(a), null)})
+		"fill_shape":
+			var kinds: Array = FillTool.SHAPES.keys()
+			exec({"cmd": "feature.edit", "feature": _shown, "shape": kinds[(kinds.find(_feature(_shown).get("shape", "honeycomb")) + 1) % kinds.size()]})
 		"pipe_section":   # Each push gives the next closed sketch before the pipe.
 			var f := _feature(_shown)
 			var all: Array = [0]
@@ -2726,7 +2737,10 @@ func _on_table(id: String) -> void:
 		"option":
 			var now: bool = _feature(_shown).get(a, false)
 			var cmd := {"cmd": "feature.edit", "feature": _shown, a: not now}
-			if a == "through" and now and str(_feature(_shown).get("length", "")) == "":
+			if a == "through" and now and _feature(_shown).get("type") == "fill":
+				var fill_id := _shown
+				ask("Depth. Minus: raised shapes", U.start_value("2", "mm"), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": fill_id, "depth": e}))
+			elif a == "through" and now and str(_feature(_shown).get("length", "")) == "":
 				ask("Length", U.start_value("10", "mm"), func(e: String) -> void:
 					cmd["length"] = e
 					exec(cmd))

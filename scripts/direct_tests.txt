@@ -1,6 +1,7 @@
 tests/cad_node_test
 tests/part_test
 tests/plate_test
+tests/fill_tool_test
 tests/pipe_tool_test
 tests/gap_tool_test
 tests/joint_test

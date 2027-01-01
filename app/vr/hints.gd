@@ -80,6 +80,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"hole": "Makes holes for screws, nuts or pins.",
 	"groove": "Turns a sketch around an axis to cut the solid.",
 	"pipe": "Makes a pipe or a cable through points in space.",
+	"fill_pattern": "Fills a face with a honeycomb, holes, slots or diamonds.",
 	"edit_points": "Moves, adds and removes the points of a pipe.",
 	"sweep_cut": "Cuts along a sketch or along edges, for example for a seal.",
 	"areas": "Selects only some of the shapes in a sketch.",
