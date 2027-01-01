@@ -7,6 +7,7 @@ const Actions := preload("actions.gd")
 const HandPanel := preload("hand_panel.gd")
 const SketchView := preload("sketch_view.gd")
 const Letters := preload("letters.gd")
+const PartOffers := preload("part_offers.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
 const EXACT := 1 | 2 | 4 | 8 | 16
@@ -601,6 +602,11 @@ func suggestions() -> Array[String]:
 			out.append("sketch_cut")
 			if ui.section.in_sketch:
 				out.append("cut_lines")
+		if placed.is_empty() and out.size() < 3:   # The next step after the sketch
+			var next_: Array = PartOffers.after_sketch(view, not ui.part.bodies.is_empty()).filter(func(t: String) -> bool: return t in ["pad", "pocket", "hole"])
+			if not next_.is_empty():
+				out.append("finish_sketch")
+				out.append_array(next_)
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")

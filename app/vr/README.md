@@ -144,6 +144,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |
 | `lesson.gd` | The panel of the lessons, and the lesson for the first part |
+| `lesson_skip.gd` | "Skip": the app does a step of a lesson |
 | `lessons.gd` | The list of the lessons, and the steps of the other lessons |
 | `view_cube.gd` | Small cube for the standard views |
 | `picture.gd` | Picture of a part for the Files panel |
