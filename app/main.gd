@@ -155,6 +155,7 @@ func _exit_tree() -> void:
 
 ## Frame times for the log. The headset needs 72 frames each second.
 ## The engine makes "delta" shorter after a long stop, so this function reads the clock.
+## After a pause the measurement restarts (_frame_at = 0), so a pause is not shown as a long frame.
 func _measure() -> void:
 	var now := Time.get_ticks_usec()
 	var delta := (now - _frame_at) / 1.0e6 if _frame_at > 0 else 0.0
@@ -176,6 +177,7 @@ func _measure() -> void:
 
 
 ## The memory of the app in MB, or 0 if it is not known.
+## On Android the /proc file may be unavailable; the native heap size is used as a fallback (graphics memory is not included).
 static func memory() -> int:
 	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
 	while f != null and not f.eof_reached():
