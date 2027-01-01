@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field.
+# The voice module (app/voice) changes the sound into words. voice_fields.gd finds the number that the user wants to change.
+# Other files use ui.voice_command().
+extends RefCounted
+
+const U := preload("util.gd")
+const Actions := preload("actions.gd")
+const Keypad := preload("keypad.gd")
+const PartEditor := preload("part_editor.gd")
+const SketchEditor := preload("sketch_editor.gd")
+const ScanEditor := preload("res://cloud/scan_editor.gd")
+const ViewCube := preload("view_cube.gd")
+const VoiceFields := preload("voice_fields.gd")
+
+var ui: Node3D
+var _listening := false    # The microphone is on.
+var _talk := false         # The user holds the voice trigger.
+var _field := Callable()   # Opens the number pad for the number that the user pointed to at the start of the words.
+var _level := 0.0
+
+func _voice(dt: float) -> void:
+	if ui.voice == null:
+		return
+	if ui.off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
+		_talk = true
+		_field = VoiceFields.find(ui)   # The pointer can move while the user speaks.
+		ui.voice.start_listening(VoiceFields.mode(ui.keypad, _field))
+	elif _talk and not ui.off.trigger_held:
+		_talk = false
+		ui.voice.stop_listening()
+	ui._bar.visible = _listening
+	if _listening:
+		# The bar below the message shows the volume of the microphone.
+		var b: Basis = ui._prompt.global_basis.orthonormalized()
+		var at: Vector3 = ui._prompt.global_position - b.y * 0.035
+		ui._bar.global_transform = Transform3D(b.scaled_local(Vector3(0.02 + 0.2 * _level, 1, 1)), at)
+		ui._toast_t = maxf(ui._toast_t, dt * 2.0)
+
+## The microphone needs a short time to start. Tell the user to speak only when it is ready.
+func _on_listening(on: bool) -> void:
+	_listening = on
+	_level = 0.0
+	if on:
+		ui.toast("Speak now.")
+		ui.tick(0.5, 0.05)
+
+func _on_voice(mode: String, text: String, value: Variant) -> void:
+	if mode == "value":   # The number pad is open.
+		if ui.keypad.blocks() and not ui.keypad.name_mode:
+			match str(value["id"]):
+				"cancel":
+					ui.keypad.key("cancel")
+				"ok":
+					var title: String = ui.keypad.title
+					if not ui.keypad.accepts():
+						ui.toast("The value for \"%s\" is not correct. Say it again." % title, true)
+					ui.keypad.key("ok")
+				_:
+					ui.keypad.enter(value["expr"], true)
+		return
+	if mode == "size" and value["id"] == "value":
+		if VoiceFields.use(ui.keypad, _field, value["expr"]):
+			ui.toast("\"%s\"%s" % [text, ". Say \"okay\", or push OK." if ui.keypad.blocks() or ui.keypad.visible and ui.keypad.confirm else ""])
+		elif not _field.is_valid():   # If not, the tool told the reason.
+			ui.toast("There is no number to change now.", true)
+		return
+	if not mode in ["command", "size"]:
+		if ui.keypad.visible:
+			if ui.keypad.free:   # The voice module gives a name, such as "part_two".
+				text = text.replace("_", " ")
+				text = text.left(1).to_upper() + text.substr(1)
+			ui.keypad.enter(text, true)
+		return
+	var v: Dictionary = value if value is Dictionary else {"id": _phrases().get(text.to_lower(), "")}
+	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")), str(v.get("expr2", "")))
+
+## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
+func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "") -> void:
+	if ui.keypad.visible and ui.keypad.optional:
+		if id == "ok" or (id == "dimension" and expr != ""):   # "okay", or "size twenty"
+			if expr != "":
+				ui.keypad.enter(expr, true)
+			ui.toast("\"%s\"" % text)
+			ui.keypad.key("ok")
+			return
+		if id == "cancel" and ui.keypad.confirm:
+			ui.keypad.cancel()
+			return
+	match id:
+		"":
+			ui.toast("No command agrees with \"%s\". \"Help\", then \"Tools\" shows the names." % text, true)
+			return
+		"var.set":   # The module can hear a wrong value. Thus the user must accept it.
+			ui.offer("Set %s? Say \"okay\", or push OK." % name_, expr, func(e: String) -> void:
+				if ui.exec({"cmd": "var.set", "name": name_, "expr": e}).get("ok", false):
+					ui.toast("%s = %s" % [name_, e]), Keypad.VARIABLE, true)
+			return
+		"ok":
+			if ui.active != 0:
+				ui.sketch.next()
+			elif ui.mesh.active:
+				ui.mesh.accept()
+			elif ui.added_mode() == null:
+				ui.part.next()
+		"cancel":
+			ui._back(ui.main.grip.origin)
+		"unlock_view", "lock_view":
+			if ui.view.locked != (id == "lock_view"):
+				ui._toggle_lock()
+		_ when ui.added_mode() != null:
+			ui._toast_t = 0.0
+			ui.action(id)
+			if ui.mesh.active and expr != "" and not ui.keypad.blocks():   # For example "extrude ten"
+				ui.mesh.size(float(ui.cad.exec({"cmd": "eval", "expr": U.pad_input(expr, "mm") if id in ["mesh_extrude", "mesh_inset", "mesh_bevel"] else expr}).get("value", 0.0)))
+			if expr != "" and ui.keypad.blocks():   # The tool asks for its size immediately.
+				ui.keypad.enter(expr, true)
+				ui.keypad.key("ok")
+		_:
+			if not Actions.LIST.has(id):
+				ui.toast("No command agrees with \"%s\"." % text, true)
+				return
+			ui._toast_t = 0.0
+			var uses := true
+			if ui.active == 0:
+				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper", "lid"]
+				ui.part.spoken = expr if uses else ""
+				ui.part.spoken2 = expr2 if uses else ""
+				ui.action(id)
+			else:
+				ui.action(id)
+				if expr != "" and id == "dimension" and not ui.sketch._dim.is_empty():
+					ui.sketch._ask_distance("distance", ui.sketch._dim)
+				if expr != "" and ui.keypad.blocks():   # The tool asks for its size immediately.
+					ui.keypad.enter(expr, true)
+					ui.keypad.key("ok")
+				elif ui.sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id in SketchEditor.CORNERS):
+					ui.sketch.spoken = U.pad_input(expr, "mm")
+					ui.sketch.spoken2 = U.pad_input(expr2, "mm")
+				else:
+					uses = false
+			if expr != "" and not uses:
+				ui.toast("%s does not use the spoken size now." % Actions.label(id), true)
+	if ui._toast_t <= 0.0:
+		ui.toast("\"%s\"" % text)
+
+func _phrases() -> Dictionary:
+	var out := Actions.phrases(ui.active != 0)
+	if ui.added_mode() != null:   # The words of the mode have priority. Commands for the part are not necessary.
+		for k: String in out.keys():
+			if not out[k] in ui._also() and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
+				out.erase(k)
+		out.merge(ui.added_mode().phrases(), true)
+	elif ui.scan.colored() and ui.active == 0:
+		var words := ScanEditor.phrases()
+		for k: String in words:
+			if words[k] == "scan_mark":
+				out[k] = "scan_mark"
+	return out

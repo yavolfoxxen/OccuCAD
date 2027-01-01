@@ -51,7 +51,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Exact points.** `_snap_point()` in `part_editor.gd` finds a corner, the middle of an edge or a centre in 0.015 radians of the ray. The last flat face stays in `_spots`, so the centre of a hole is available when the ray goes into the hole. `_ghost` shows the lines of a solid at its new position.
 - **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
 - **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
-- **Import.** `_import()` in `vr_root.gd` sends `save_needed`, and the start scene saves the part. `importing` contains the id of the import until the worker is ready. The start scene does not save in that time, because the file can stop the app. `_is_mesh()` reads the start of a PLY file: a file without triangles is a scan.
+- **Import.** `_import()` in `exchange.gd` sends `save_needed`, and the start scene saves the part. `importing` contains the id of the import until the worker is ready. The start scene does not save in that time, because the file can stop the app. `_is_mesh()` reads the start of a PLY file: a file without triangles is a scan.
 - **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A box, a cylinder or a cone that cuts from a top face gets the core field `down`. It then goes from its position in the direction of -Z, and a new height changes the depth.
 - **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
@@ -62,7 +62,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Magnifier.** `magnifier.gd` draws the meshes of the model again. The shader makes them larger around the pointer and keeps only a round field. It uses no second camera, so each eye gets the correct picture. While it is on, the headset draws the model two times.
 - **Files.** The Files panel saves `.vrcad` files, and reads and writes the files of other programs, in `files_dir`. [INTERFACE.md](../../docs/INTERFACE.md) has the list of types. `main.gd` sets this folder on the headset.
 - **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. `_switches` has one record for each "open" and "new part", so Undo and Redo of these steps also change the name. `_signature()` compares the parts. If the name is not certain (`_sure`), the app asks before it replaces a file. `message()` shows a text with buttons.
-- **List of files.** `_files()` in `vr_root.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
+- **List of files.** `_files()` in `part_files.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
 - **Lesson.** `lesson.gd` finds the current step from the part and the tools. It keeps no position, so Undo and other tools cannot stop it. `tools` contains the tools that get a frame on the wheel and on the hand panel.
 - **More lessons.** `lessons.gd` has the list, the objects at the start and the steps of the other lessons. To add a lesson, add a row to `LIST`, the objects to `prepare()` and a function to `find()`. `l.did` keeps only what the part does not show. Then add its simulated hands to `short_lessons()` in `run_core_test.gd`.
 - **Rows of buttons.** `row()` in `panel.gd` puts names on two lines and gives a long name a wider button, so that the text does not become too small. The rules are in [INTERFACE.md](../../docs/INTERFACE.md).
@@ -94,6 +94,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
 | `part_editor.gd` | Display and selection of solids, commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
+| `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |
 | `voice_fields.gd` | Finds the number that a spoken number changes |
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |
@@ -107,7 +108,13 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `weight.gd` | The materials, the weight, and the mark at the centre of gravity |
 | `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `pins.gd` | "Pins": the cut face of a divided solid, and the places of the pins. Also the places of the screws of a lid |
-| `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. `vr_root.gd` has the other tables. |
+| `part_files.gd` | The files of the parts and the scans, the Files panel, and the name of the open part. `vr_root.gd` keeps `part_name()`, `restored()` and `recover()` for the start scene |
+| `module_links.gd` | The links between the part and the modes for meshes, sculptures and scans: it starts these modes and operates their rows in the history |
+| `questions.gd` | The number pad, the letter pad, the messages with buttons, and the table of the variables. Other files call `ui.ask()`, `ui.ask_text()`, `ui.ask_live()`, `ui.offer()` and `ui.message()` |
+| `exchange.gd` | Import and export, pictures, saved parts in a part, and the folder Download. `vr_root.gd` keeps `importing` for the start scene |
+| `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. |
+| `solid_table.gd` | The tables of the solids: names, colors, materials and weight |
+| `history_table.gd` | The history: the sequence of the features, and the place for new features |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |

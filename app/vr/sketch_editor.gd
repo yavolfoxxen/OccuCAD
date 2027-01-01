@@ -1122,7 +1122,7 @@ func name_dimension(start: String = "") -> void:
 	var result: bool = k.get("reference", false)
 	var e: String = str(k.get("name", "")) if result else str(form["value"])
 	var old: bool = e != "" if result else _variable(e) != null
-	var first: String = start if start != "" else e if old else ui._free_variable("angle" if k["type"] == "angle" else "size")
+	var first: String = start if start != "" else e if old else ui.questions._free_variable("angle" if k["type"] == "angle" else "size")
 	ui.ask("New name for %s" % e if old else "Name for the dimension %s" % (U.num(float(k["value"])) if result else e), first, func(n: String) -> void:
 		if n == e:
 			return

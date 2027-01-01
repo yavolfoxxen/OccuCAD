@@ -215,10 +215,10 @@ func export_check() -> void:
 	check(str(bad["error"]) != "", "a feature has an error")
 	ui._show_table("exports")
 	press_item(ui.table, "export:obj")
-	check(ui._table_kind == "message" and last("export").is_empty() and str(ui._message["text"]).contains(bad["name"]), "the app names the error: %s" % [ui._message.get("text")])
+	check(ui._table_kind == "message" and last("export").is_empty() and str(ui.questions._message["text"]).contains(bad["name"]), "the app names the error: %s" % [ui.questions._message.get("text")])
 	press_item(ui.table, "answer:0")
 	check(ui._table_kind == "feature" and ui._shown == int(bad["id"]), "a button shows the feature")
-	ui._export("obj")
+	ui.exchange._export("obj")
 	press_item(ui.table, "answer:1")
 	check(str(last("export").get("path", "")).ends_with(".obj"), "the user can continue")
 	cad.doc["features"][-1]["error"] = ""
@@ -250,7 +250,7 @@ func t_files() -> void:
 	check(not last("save").is_empty(), "the same part: no question")
 	ui.table.visible = false
 	cad.log_.clear()
-	check(ui._phrases().get("save") == "save" and ui._phrases().get("save as") == "save_as", "spoken words")
+	check(ui.spoken._phrases().get("save") == "save" and ui.spoken._phrases().get("save as") == "save_as", "spoken words")
 	ui.action("save")
 	check(not last("save").is_empty() and not ui.table.visible, "the spoken word saves and shows no panel")
 	write("other.vrcad")
@@ -260,7 +260,7 @@ func t_files() -> void:
 	check(ui.part_name() == "other", "open a part")
 	# Undo and Redo of "Open" and "New part" also change the name.
 	ui.action("undo")
-	check(ui.part_name() == "part_1" and not ui._dirty, "undo of \"open\" gives the name before: " + ui.part_name())
+	check(ui.part_name() == "part_1" and not ui.part_files._dirty, "undo of \"open\" gives the name before: " + ui.part_name())
 	ui.action("files")
 	check(ui.table.items[0]["text"] == "Files: part_1", "the panel shows the correct name: " + ui.table.items[0]["text"])
 	press_item(ui.table, "save_as")
@@ -282,15 +282,15 @@ func t_files() -> void:
 	press_item(ui.table, "answer:1")
 	check(ui.part_name() == "", "a new part has no name")
 	ui.action("undo")
-	check(ui.part_name() == "other" and ui._dirty, "undo of \"new part\" gives the name and the changes back")
+	check(ui.part_name() == "other" and ui.part_files._dirty, "undo of \"new part\" gives the name and the changes back")
 	ui.action("undo")
 	ui.action("undo")
 	check(ui.part_name() == "part_1", "two steps back: " + ui.part_name())
 	ui.action("redo")
 	check(ui.part_name() == "other", "and one step forward")
 	# If the list of steps is not complete, the app asks.
-	ui._lost_switch = true
-	ui._switches.clear()
+	ui.part_files._lost_switch = true
+	ui.part_files._switches.clear()
 	ui.action("undo")
 	check(ui.part_name() == "", "the name is not certain")
 	cad.log_.clear()
@@ -306,7 +306,7 @@ func t_files() -> void:
 	check(ui._table_kind == "message" and last("export").is_empty(), "the same question for an STL file")
 	press_item(ui.table, "answer:1")
 	check(not last("export").is_empty(), "replace the STL file")
-	if ui._changed():
+	if ui.part_files._changed():
 		press_item(ui.table, "clear")
 		press_item(ui.table, "answer:1")
 	else:
@@ -328,14 +328,14 @@ func t_files() -> void:
 	# More functions for one file.
 	ui.table.visible = false
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30"})
-	ui._file = "other"
-	ui._save_as("other")   # The mock core does not write the file.
+	ui.part_files._file = "other"
+	ui.part_files._save_as("other")   # The mock core does not write the file.
 	write("other.vrcad")
-	check(not ui._dirty, "after Save there are no changes")
+	check(not ui.part_files._dirty, "after Save there are no changes")
 	if shots != "":
 		for i in 6:
 			await process_frame
-		check(ui._picture_of("other.vrcad") != null, "a picture of the part")
+		check(ui.part_files._picture_of("other.vrcad") != null, "a picture of the part")
 		frames(2)
 		await shot("files_list")
 	# "Save" in the question writes the file and continues.
@@ -343,10 +343,10 @@ func t_files() -> void:
 	cad.log_.clear()
 	ui._on_table("open:other")
 	press_item(ui.table, "answer:0")
-	check(not last("save").is_empty() and not last("load").is_empty() and ui.part_name() == "other" and not ui._dirty, "save, then open: %s" % [cad.log_.map(func(c: Dictionary) -> String: return c["cmd"])])
+	check(not last("save").is_empty() and not last("load").is_empty() and ui.part_name() == "other" and not ui.part_files._dirty, "save, then open: %s" % [cad.log_.map(func(c: Dictionary) -> String: return c["cmd"])])
 	ui.action("undo")
-	ui._file = ""
-	ui._dirty = true
+	ui.part_files._file = ""
+	ui.part_files._dirty = true
 	ui._on_table("clear")
 	press_item(ui.table, "answer:0")
 	check(ui.keypad.visible, "a part without a name: type it first")
@@ -354,11 +354,11 @@ func t_files() -> void:
 	type("fresh")
 	check(str(last("save").get("path", "")).ends_with("/fresh.vrcad") and not last("new").is_empty() and ui.part_name() == "", "save with a name, then the new part")
 	ui.action("undo")
-	ui._file = "other"
-	ui._sure = true
+	ui.part_files._file = "other"
+	ui.part_files._sure = true
 	ui.action("files")
 	ui.exec({"cmd": "var.set", "name": "w", "expr": "3"})
-	check(ui._dirty and ui.table.items[0]["text"].contains("not saved"), "the panel shows that there are changes: " + ui.table.items[0]["text"])
+	check(ui.part_files._dirty and ui.table.items[0]["text"].contains("not saved"), "the panel shows that there are changes: " + ui.table.items[0]["text"])
 	press_item(ui.table, "file:other")
 	press_item(ui.table, "frename")
 	type("Part_1")
@@ -625,13 +625,13 @@ func t_lesson() -> void:
 	at(10, "")
 	await shot("lesson_10")
 	press_item(ui.lesson, "back")
-	check(not ui.lesson.on and not ui.lesson.visible and ui._dirty, "the lesson is complete, and the part before it still has changes")
+	check(not ui.lesson.on and not ui.lesson.visible and ui.part_files._dirty, "the lesson is complete, and the part before it still has changes")
 	check(str(last("load").get("path", "")) == copy and not FileAccess.file_exists(copy), "the part before the lesson is open, and its copy is gone")
 	# Undo back to the start also stops the lesson.
 	cad.exec({"cmd": "new"})
 	block()
-	ui._file = "gear"
-	ui._dirty = false
+	ui.part_files._file = "gear"
+	ui.part_files._dirty = false
 	cad.log_.clear()
 	ui.start_lesson("part")
 	check(ui.lesson.on and last("save").is_empty() and ui.part_name() == "", "a saved part needs no copy")
@@ -640,7 +640,7 @@ func t_lesson() -> void:
 	push("low", ui.left)
 	check(not ui.lesson.on and ui.part_name() == "gear" and cad.get_state()["features"].size() == parts, "Undo brings the part back and stops the lesson")
 	# "Keep the plate" keeps the copy.
-	ui._dirty = true
+	ui.part_files._dirty = true
 	ui.start_lesson("part")
 	write("before_lesson_1.vrcad")
 	ui.lesson.stop(false)
@@ -726,13 +726,13 @@ func t_marker() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("marker_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
 	cad.log_.clear()
-	ui._export("stl")
+	ui.exchange._export("stl")
 	check(ui._table_kind == "message" and last("export").is_empty(), "a question before an export")
 	await shot("marker_export")
 	press_item(ui.table, "answer:1")
 	check(not last("export").is_empty() and cad.get_state()["marker"] == ids[1], "export the visible part")
 	cad.log_.clear()
-	ui._export("stl")
+	ui.exchange._export("stl")
 	press_item(ui.table, "answer:0")
 	check(not last("export").is_empty() and cad.get_state()["marker"] == 0, "export the full part")
 	DirAccess.remove_absolute(ui.files_dir)

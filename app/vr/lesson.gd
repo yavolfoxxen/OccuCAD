@@ -32,21 +32,21 @@ func start(which := "part") -> void:
 		_before = {}
 	elif not ui.state.get("features", []).is_empty() or not ui.state.get("sculptures", []).is_empty() or not ui.state.get("variables", []).is_empty() or not (ui.state.get("scan", {}) as Dictionary).is_empty():
 		var n: String = ui.part_name()
-		before = {"name": n, "dirty": ui._dirty or n == "", "path": ui._path(n + ".vrcad"), "copy": ""}
+		before = {"name": n, "dirty": ui.part_files._dirty or n == "", "path": ui.part_files._path(n + ".vrcad"), "copy": ""}
 		if before["dirty"]:   # Keep the changes in a file. Thus the part is safe also if the app stops.
 			DirAccess.make_dir_recursive_absolute(ui.files_dir)
-			before["copy"] = ui._free_name("before_lesson")
-			before["path"] = ui._path(before["copy"] + ".vrcad")
+			before["copy"] = ui.part_files._free_name("before_lesson")
+			before["path"] = ui.part_files._path(before["copy"] + ".vrcad")
 			if not ui.exec({"cmd": "save", "path": before["path"]}).get("ok", false):
 				return
-	var from: Dictionary = ui._switch_start()
+	var from: Dictionary = ui.part_files._switch_start()
 	ui.exec({"cmd": "group.begin"})   # One Undo removes the full part of the lesson.
 	var ok: bool = ui.exec({"cmd": "new"}).get("ok", false) and Lessons.prepare(which, ui)
 	ui.exec({"cmd": "group.end" if ok else "group.cancel"}, true)
 	if not ok:
 		_before = before
 		return
-	ui._switch_end(from, "")
+	ui.part_files._switch_end(from, "")
 	ui.part.cancel()
 	ui.part.sel.clear()
 	ui.supports.on = false
@@ -56,7 +56,7 @@ func start(which := "part") -> void:
 		Lessons.write_scan()
 		ui.open_scan(ProjectSettings.globalize_path(Lessons.SCAN_FILE))
 	id = which
-	did = {"files": ui._exported.duplicate()}
+	did = {"files": ui.exchange._exported.duplicate()}
 	_before = before
 	_from = {} if second else from
 	on = true
@@ -69,7 +69,7 @@ func stop(back: bool) -> void:
 	if back and not _before.is_empty():
 		var b := _before
 		_close_mode()
-		var from: Dictionary = ui._switch_start()
+		var from: Dictionary = ui.part_files._switch_start()
 		if ui.active != 0:
 			ui.exec({"cmd": "sketch.close"}, true)
 		if not ui.exec({"cmd": "load", "path": b["path"]}).get("ok", false):
@@ -77,7 +77,7 @@ func stop(back: bool) -> void:
 		if b["copy"] != "":
 			DirAccess.remove_absolute(b["path"])
 		_before = {}
-		ui._switch_end(from, b["name"], b["dirty"])   # This also ends the lesson.
+		ui.part_files._switch_end(from, b["name"], b["dirty"])   # This also ends the lesson.
 		ui.part.cancel()
 		ui.fit()
 		ui.toast("Your part is open again.")
@@ -100,7 +100,7 @@ func renamed(from: String, to: String) -> void:
 				_before = {}
 			else:
 				_before["copy"] = to
-				_before["path"] = ui._path(to + ".vrcad")
+				_before["path"] = ui.part_files._path(to + ".vrcad")
 		elif from == _before["name"]:
 			_before["name"] = to
 			if to == "":
@@ -112,7 +112,7 @@ func renamed(from: String, to: String) -> void:
 				_before = {}
 				return
 			_before[k] = to
-			_before["path"] = ui._path(to + ".vrcad")
+			_before["path"] = ui.part_files._path(to + ".vrcad")
 
 ## The lesson ends, and the current part stays. The file with the part before the lesson also stays.
 func leave() -> void:

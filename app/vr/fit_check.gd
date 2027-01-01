@@ -8,6 +8,8 @@ const Weight := preload("weight.gd")
 const RED := Color(1.0, 0.12, 0.12, 0.8)
 const ORANGE := Color(1.0, 0.65, 0.1, 0.75)
 
+const BUTTONS := ["fit_pair", "fit_gap", "fit_stop", "fit_again", "fit_end"]
+
 var ui: Node3D
 var on := false
 var gap := "0"                   # The smallest permitted gap: a number or an expression in millimetres. 0: only the overlaps.
@@ -138,3 +140,39 @@ func _show() -> void:
 	r.commit(_mesh)
 	if ui.table.visible and ui._table_kind == "fits":
 		ui._show_table("fits", false)
+
+## The table with the results: [title, rows, the buttons at the bottom]
+func fit_rows() -> Array:
+	var rows: Array = []
+	var foot: Array = []
+	var title := ""
+	title = "Examine fit"
+	for l: String in ui.hand_panel._wrap(text(), 730.0, 28):
+		rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
+	for i in pairs().size():
+		var p: Dictionary = pairs()[i]
+		rows.append([{"id": "fit_pair:%d" % i, "text": "%s and %s" % [ui.part.solid_name(int(p["a"])), ui.part.solid_name(int(p["b"]))], "w": 0.6, "bg": U.C_ON if chosen == i else U.C_KEY},
+			{"text": result(p), "w": 0.4, "col": U.C_BAD if p["kind"] == "overlap" else U.C_TEXT}])
+	foot = [{"id": "fit_gap", "text": "Smallest gap: %s" % ("not used" if _gap() <= 0.0 else U.length(_gap())), "w": 0.45, "align": 1},
+		{"id": "fit_stop", "text": "Stop", "w": 0.2, "align": 1} if running() else {"id": "fit_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "fit_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
+	return [title, rows, foot]
+
+## The buttons of this table. k: the first part of the id, a: the rest
+func press(k: String, a: String) -> void:
+	match k:
+		"fit_pair":
+			choose(int(a))
+		"fit_gap":
+			ui.ask("Smallest permitted gap. 0: not used", U.pad_value("0.2" if _gap() <= 0.0 else gap, "mm"), func(e: String) -> void:
+				var v: Dictionary = ui.cad.exec({"cmd": "eval", "expr": e})
+				if not v.get("ok", false) or float(v["value"]) < 0.0 or float(v["value"]) > 100.0:
+					ui.toast("Type a distance from 0 to %s." % U.length(100.0), true)
+					return
+				gap = e)
+		"fit_stop":
+			stop()
+		"fit_again":
+			again()
+		"fit_end":
+			end()
+			ui.table.visible = false

@@ -507,7 +507,7 @@ func run() -> void:
 	check(ui.part.hover != null and ui.part.hover.get("id") == open_id and ui.part.hover.has("open"), "Pad marks the open sketch: %s" % [ui.part.hover])
 	pull()
 	# Pad offers a wall along the open lines (issue 233).
-	check(ui.part.tool == "select" and ui.table.visible and "2 open ends" in ui._message["text"], "Pad offers a wall for the open sketch")
+	check(ui.part.tool == "select" and ui.table.visible and "2 open ends" in ui.questions._message["text"], "Pad offers a wall for the open sketch")
 	press_item(ui.table, "answer:2")
 	check(not ui.table.visible and ui.part.tool == "select", "Cancel closes the question")
 	ui.part.select_sketch(open_id)
@@ -1417,7 +1417,7 @@ func reference_sizes() -> void:
 	type("diag")
 	check(text.call(id) == "(diag = 50)", "a reference with a name: %s" % text.call(id))
 	await shot("reference")
-	check(ui._names().is_empty() and ui.state["sizes"].size() == 1, "this sketch cannot use its own result")
+	check(ui.questions._names().is_empty() and ui.state["sizes"].size() == 1, "this sketch cannot use its own result")
 	# A dimension becomes a reference, and back
 	var d: int = st()["sketches"].values()[0]["constraints"].filter(func(k: Dictionary) -> bool: return k["expr"] == "40")[0]["id"]
 	pick.call(d)
@@ -1435,7 +1435,7 @@ func reference_sizes() -> void:
 	check(refs.call().size() == 2, "a reference for the selected line")
 	ui.action("finish_sketch")
 	frames()
-	check(ui._names().size() == 1, "a feature can use the name")
+	check(ui.questions._names().size() == 1, "a feature can use the name")
 	ui.action("variables")
 	await shot("reference_table")
 	ui.table.visible = false
@@ -1984,7 +1984,7 @@ func files() -> void:
 	ui.exec({"cmd": "new"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new"})
 	await solid("box for the files")
-	ui._save_as("cube")
+	ui.part_files._save_as("cube")
 	var saves := [0]
 	ui.save_needed.connect(func() -> void: saves[0] += 1)
 	for t: String in ["step", "iges", "brep", "3mf", "stl", "obj", "ply", "glb"]:
@@ -1995,7 +1995,7 @@ func files() -> void:
 			stick(Vector2(0, -1))
 		press_item(ui.table, "export:" + t)
 		check(FileAccess.file_exists(ui.files_dir.path_join("cube." + t)), "export of " + t)
-	check(ui._files().size() == 1, "a PLY file with triangles is not a scan: %s" % [ui._files()])
+	check(ui.part_files._files().size() == 1, "a PLY file with triangles is not a scan: %s" % [ui.part_files._files()])
 	for t: String in ["step", "iges", "brep", "3mf", "stl", "obj", "ply"]:
 		ui.exec({"cmd": "new"})
 		ui.action("files")
@@ -2007,7 +2007,7 @@ func files() -> void:
 			if ui.importing == 0:
 				break
 		check(ui.importing == 0 and absf(volume() - 6000.0) < 1.0, "import of %s: %f" % [t, volume()])
-		check((ui.table.visible and ui._table_kind == "message") == ui.MESHES.has(t), "a question about the unit only for a mesh: " + t)
+		check((ui.table.visible and ui._table_kind == "message") == ui.exchange.MESHES.has(t), "a question about the unit only for a mesh: " + t)
 	check(saves[0] == 7, "the app saves the part before each import")
 	await shot("import_unit")
 	press_item(ui.table, "answer:1")
@@ -2034,13 +2034,13 @@ func files() -> void:
 	f.store_string("solid bad")
 	f.close()
 	var n: int = st()["features"].size()
-	ui._import("bad.stl")
+	ui.exchange._import("bad.stl")
 	for i in 300:
 		await process_frame
 		if ui.importing == 0:
 			break
 	check(ui._table_kind == "message" and ui.table.visible and st()["features"].size() == n + 1, "a message for a bad file")
-	print("  message: ", ui._message["text"])
+	print("  message: ", ui.questions._message["text"])
 	await shot("import_error")
 	press_item(ui.table, "answer:0")
 	check(st()["features"].size() == n, "remove the bad import")
@@ -2051,7 +2051,7 @@ func files() -> void:
 	ui.exec({"cmd": "save", "path": other})
 	ui.exec({"cmd": "new"})
 	ui.table.visible = false
-	ui._import("cube.stl")
+	ui.exchange._import("cube.stl")
 	check(ui.importing == 1, "the import is feature 1")
 	ui.exec({"cmd": "load", "path": other})
 	check(ui.importing == 0, "a different part forgets the import")
@@ -2074,7 +2074,7 @@ func files() -> void:
 	for i in 2:
 		ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "at": [i * 30, 0, 0], "op": "new"})
 	await solid("two solids for the export")
-	ui._file = "pair"
+	ui.part_files._file = "pair"
 	ui._show_table("exports")
 	press_item(ui.table, "which")
 	check(ui.table.find("which")["text"] == "One file for each", "without a selection, the next type is one file for each solid")
@@ -2083,18 +2083,18 @@ func files() -> void:
 	check(have.has("pair_Box_1.stl") and have.has("pair_Box_2.stl") and not have.has("pair.stl"), "two files: %s" % [have])
 	var second: int = ui.part.bodies.keys()[1]
 	ui.part.sel.assign([{"kind": "face", "body": second, "n": 1, "p": Vector3.ZERO}])
-	ui._which = 1
+	ui.exchange._which = 1
 	ui._show_table("exports")
 	check(ui.table.find("which")["text"] == "Selected solid", "the selected solid")
 	press_item(ui.table, "export:brep")
 	have = DirAccess.get_files_at(ui.files_dir)
 	check(have.has("pair_Box_2.brep") and not have.has("pair_Box_1.brep"), "one file: %s" % [have])
 	ui.part.sel.clear()
-	ui._which = 0
+	ui.exchange._which = 0
 	ui.table.visible = false
-	ui._file = ""
+	ui.part_files._file = ""
 	ui.exec({"cmd": "new"})
-	ui._import(dxf)
+	ui.exchange._import(dxf)
 	check(ui.active != 0 and ui.sketch.view.lines.size() == 4, "import of a DXF file makes a sketch: %d" % ui.sketch.view.lines.size())
 	check(not ui._toast.contains("did not import"), "all curves came in: " + ui._toast)
 	# A file with two items that the core cannot read.
@@ -2104,9 +2104,9 @@ func files() -> void:
 	var g := FileAccess.open(ui.files_dir.path_join("part_skip.dxf"), FileAccess.WRITE)
 	g.store_string(text_.left(at) + "0\n3DSOLID\n8\n0\n0\n3DSOLID\n8\n0\n" + text_.substr(at))
 	g.close()
-	ui._import("part_skip.dxf")
+	ui.exchange._import("part_skip.dxf")
 	check(ui._toast.ends_with("The app did not import 2 curves.") and ui._toast_bad, "the number of curves that did not come in: " + ui._toast)
-	ui._import("cube.step")
+	ui.exchange._import("cube.step")
 	check(ui.importing == 0, "a solid cannot come into an open sketch")
 	ui.action("finish_sketch")
 	for x in DirAccess.get_files_at(ui.files_dir):
@@ -2117,11 +2117,11 @@ func names() -> void:
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
 	ui.table.visible = false
 	ui.keypad.visible = false
-	ui._save_as("b_part")
+	ui.part_files._save_as("b_part")
 	ui.exec({"cmd": "new"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new"})
 	await solid("box")
-	ui._save_as("a_part")
+	ui.part_files._save_as("a_part")
 	ui._on_table("open:b_part")
 	await solid("open")
 	var v := volume()
@@ -2208,7 +2208,7 @@ func lesson() -> void:
 	check(absf(volume() - (16000.0 - PI * 62.5)) < 5.0, "volume of the plate with a hole: %f" % volume())
 	press_item(ui.lesson, "back")
 	await solid("part after the lesson")
-	check(absf(volume() - 6000.0) < 1.0 and ui._dirty and not ui.lesson.on, "the part before the lesson is open: %f" % volume())
+	check(absf(volume() - 6000.0) < 1.0 and ui.part_files._dirty and not ui.lesson.on, "the part before the lesson is open: %f" % volume())
 	check(not DirAccess.get_files_at(ui.files_dir).has("before_lesson_1.vrcad"), "the copy is gone")
 	ui.action("undo")
 	await solid("undo after the lesson")
@@ -2564,7 +2564,7 @@ func cancel_pad() -> void:
 		ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "at": [i * 30, 0, 0], "op": "new"})
 	ui.exec({"cmd": "undo"})
 	await solid("one box")
-	ui._dirty = false
+	ui.part_files._dirty = false
 	ui._shown = int(st()["features"][0]["id"])
 	ui._show_table("feature")
 	press_item(ui.table, "size:z")
@@ -2573,7 +2573,7 @@ func cancel_pad() -> void:
 	check(st()["features"][0]["z"] == "30", "the model shows the new value")
 	ui.keypad.key("cancel")
 	frames()
-	check(st()["features"][0]["z"] == "10" and st()["can_redo"] and not ui._dirty and ui._live.is_empty(), "the old value and Redo come back: %s" % st()["features"][0])
+	check(st()["features"][0]["z"] == "10" and st()["can_redo"] and not ui.part_files._dirty and ui.questions._live.is_empty(), "the old value and Redo come back: %s" % st()["features"][0])
 	ui.table.visible = false
 	ui.action("redo")
 	await solid("Redo after Cancel")
@@ -3001,11 +3001,11 @@ func solid_looks() -> void:
 	ui._show_table("exports")
 	check(ui.table.find("export:dxf").get("off", true) == false, "a flat face can be a DXF file")
 	await shot("export_face")
-	ui._file = "plate"
+	ui.part_files._file = "plate"
 	press_item(ui.table, "export:dxf")
 	check(FileAccess.get_file_as_string(ui.files_dir.path_join("plate.dxf")).count("LINE") >= 4, "the DXF file has the outline")
 	ui._show_table("exports")
-	ui._which = 1
+	ui.exchange._which = 1
 	press_item(ui.table, "export:stl")
 	var made := DirAccess.get_files_at(ui.files_dir)
 	check(made.size() == 2, "the STL file: %s" % [made])
@@ -3020,7 +3020,7 @@ func solid_looks() -> void:
 					low = minf(low, z)
 					high = maxf(high, z)
 			check(absf(low) < 1e-3 and absf(high - 40.0) < 1e-3, "the plate stands on its side: %s to %s" % [low, high])
-	ui._which = 0
+	ui.exchange._which = 0
 	ui._show_table("solids")
 	press_item(ui.table, "bprint:%d" % a)
 	check(not part.look(a).has("print_face"), "no print side")
@@ -3063,13 +3063,13 @@ func solid_looks() -> void:
 ## A saved part in the open part.
 func saved_part() -> void:
 	ui.exec({"cmd": "new"})
-	ui._file = ""
+	ui.part_files._file = ""
 	ui.exec({"cmd": "var.set", "name": "h", "expr": "8"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "h", "op": "new"})
 	await solid("a part for the library")
-	ui._save_as("knob")
+	ui.part_files._save_as("knob")
 	ui.exec({"cmd": "new"})
-	ui._file = ""
+	ui.part_files._file = ""
 	ui.exec({"cmd": "var.set", "name": "h", "expr": "3"})
 	ui._show_table("imports")
 	check(ui.table.find("import:knob.vrcad").get("text", "") == "knob", "the list has the saved part")
@@ -3083,11 +3083,11 @@ func saved_part() -> void:
 	check(ui.table.visible and ui._table_kind == "feature" and not ui.table.find("place:0").is_empty() and not ui.table.find("reload").is_empty(), "the table has the position and \"Read again\"")
 	await shot("saved_part")
 	# The saved part changes.
-	ui._save_as("open_one")
-	ui._open_part("knob")
+	ui.part_files._save_as("open_one")
+	ui.part_files._open_part("knob")
 	ui.exec({"cmd": "var.set", "name": "h", "expr": "15"})
-	ui._save_as("knob")
-	ui._open_part("open_one")
+	ui.part_files._save_as("knob")
+	ui.part_files._open_part("open_one")
 	await solid("the open part again")
 	check(is_equal_approx(box_of(id).size.z, 8.0), "the open part keeps the old solid")
 	ui._shown = id
@@ -3110,7 +3110,7 @@ func downloads() -> void:
 	var down := OS.get_user_data_dir().path_join("download_%d" % OS.get_process_id())
 	ui.transfer.folder = down.path_join("OccuCAD")
 	ui.exec({"cmd": "new"})
-	ui._file = "peg"
+	ui.part_files._file = "peg"
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "4", "op": "new"})
 	await solid("a part for the download")
 	ui._show_table("exports")
@@ -3119,7 +3119,7 @@ func downloads() -> void:
 	await shot("to_download")
 	press_item(ui.table, "answer:0")
 	check(await copied(), "the copy has an end")
-	check(FileAccess.get_md5(down.path_join("OccuCAD/peg.stl")) == FileAccess.get_md5(ui.files_dir.path_join("peg.stl")) and ui._message["title"] == "The copy is complete", "the file is in Download")
+	check(FileAccess.get_md5(down.path_join("OccuCAD/peg.stl")) == FileAccess.get_md5(ui.files_dir.path_join("peg.stl")) and ui.questions._message["title"] == "The copy is complete", "the file is in Download")
 	# A copy that does not work keeps the file that is there.
 	var TC: GDScript = ui.transfer.get_script()
 	var destination := down.path_join("OccuCAD/kept.vrcad")
@@ -3154,22 +3154,22 @@ func downloads() -> void:
 	await solid("an import from Download")
 	check(FileAccess.file_exists(ui.files_dir.path_join("my knob.stl")) and st()["features"].size() == 1 and st()["features"][0]["type"] == "import", "the import: %s" % [st()["features"]])
 	# No file, a different type, no selector, no answer
-	ui._receive_file("")
+	ui.exchange._receive_file("")
 	check(ui._toast == "No file is selected.", "no file")
 	FileAccess.open(down.path_join("a.pdf"), FileAccess.WRITE).store_string("text")
-	ui._receive_file(down.path_join("a.pdf"))
-	check(ui._message["title"] == "The app cannot read this file", "a type that the app cannot read")
-	ui._receive_file(down.path_join("lost.stl"))
+	ui.exchange._receive_file(down.path_join("a.pdf"))
+	check(ui.questions._message["title"] == "The app cannot read this file", "a type that the app cannot read")
+	ui.exchange._receive_file(down.path_join("lost.stl"))
 	check(await copied(), "the end of a bad copy")
-	check(ui._message["title"] == "The copy did not work" and not FileAccess.file_exists(ui.files_dir.path_join("lost.stl")), "a lost file")
+	check(ui.questions._message["title"] == "The copy did not work" and not FileAccess.file_exists(ui.files_dir.path_join("lost.stl")), "a lost file")
 	ui.transfer.show_selector = func(_b: Callable) -> int: return ERR_UNAVAILABLE
-	ui._pick_file()
-	check(ui._message["title"] == "The file selector does not open" and not ui.transfer.picking, "no selector")
+	ui.exchange._pick_file()
+	check(ui.questions._message["title"] == "The file selector does not open" and not ui.transfer.picking, "no selector")
 	ui.transfer.show_selector = func(_b: Callable) -> int: return OK
-	ui._pick_file()
+	ui.exchange._pick_file()
 	ui.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	ui.frame(5.0)
-	check(ui.table.visible and ui._message["title"] == "There is no file from the selector", "no answer from the selector")
+	check(ui.table.visible and ui.questions._message["title"] == "There is no file from the selector", "no answer from the selector")
 	ui.transfer._picked(false, PackedStringArray(), 0)
 	check(not ui.transfer.picking and ui._toast == "No file is selected.", "a late answer")
 	var T: GDScript = ui.transfer.get_script()
@@ -3680,7 +3680,7 @@ func full_task() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("task_files_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
 	ui.transfer.folder = ui.files_dir.path_join("Download")
-	ui._new_part()
+	ui.part_files._new_part()
 	ui.action("select")
 	await solid("an empty part")
 	side_view()
@@ -3744,7 +3744,7 @@ func full_task() -> void:
 	check(ui.keypad.visible, "the name of the part")
 	ui.keypad.key("ok")
 	frames()
-	check(ui._files().size() == 1 and not ui._changed(), "the part is saved")
+	check(ui.part_files._files().size() == 1 and not ui.part_files._changed(), "the part is saved")
 	ui.table.visible = false
 	ui.transfer.folder = ""
 

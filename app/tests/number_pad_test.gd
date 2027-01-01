@@ -57,7 +57,7 @@ func one(f: Dictionary, k: String, typed: Array, ok: bool) -> void:
 	for t: String in typed:
 		ui.keypad.enter(t.replace("old", str(f[k])), true)
 		for i in 3:   # The model shows the value when it does not change for 0.3 seconds.
-			ui._live_update(0.2, false)
+			ui.questions._live_update(0.2, false)
 	if ok:
 		ui.keypad.key("ok")
 		frames()
