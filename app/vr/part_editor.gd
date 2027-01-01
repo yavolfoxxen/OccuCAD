@@ -18,6 +18,7 @@ const PlaceTool := preload("place_tool.gd")
 const PartMeasure := preload("part_measure.gd")
 const PartCommands := preload("part_commands.gd")
 const PartSizes := preload("part_sizes.gd")
+const PartOffers := preload("part_offers.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -67,6 +68,7 @@ var placing := PlaceTool.new()
 var sizes := PartMeasure.new()
 var commands := PartCommands.new()
 var asking := PartSizes.new()
+var offers := PartOffers.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -88,6 +90,8 @@ func setup() -> void:
 	commands.part = self
 	asking.ui = ui
 	asking.part = self
+	offers.ui = ui
+	offers.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -551,152 +555,11 @@ func _begin(t: String, start := {}) -> void:
 	sel.clear()
 
 func can(t: String) -> bool:
-	match t:
-		"areas":
-			if selected_feature() != 0:
-				return can_areas(selected_feature())
-			var id := int(data.get("sketch", 0)) if tool in AREA_TOOLS else _selected_sketch()
-			return sketches.has(id) and area_pick._areas(id).size() > (1 if (sketches[id] as SketchView).closed else 0)
-		"pad", "pocket", "revolve", "groove", "helix":
-			return not sketches.is_empty()
-		"hole":
-			return not sketches.is_empty() or not bodies.is_empty()
-		"fill_pattern":
-			return not bodies.is_empty()
-		"sweep", "sweep_cut":   # The path is a second sketch, or edges of a solid.
-			return sketches.size() > 1 or not sketches.is_empty() and not bodies.is_empty()
-		"loft":
-			return sketches.size() > 1
-		"change_plane", "copy_sketch", "wall":
-			return not sketches.is_empty()
-		"rib":
-			return not sketches.is_empty() and not bodies.is_empty()
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
-			return not bodies.is_empty()
-		"print_plate":
-			return not bodies.is_empty() or not ui.clay.listed().is_empty()
-		"model_plane":
-			return not bodies.is_empty() or not sketches.is_empty()
-		"pipe":
-			return true
-		"join", "subtract", "common", "place", "fit_check":
-			return bodies.size() > 1
-		"thin_walls":
-			return ui.thin.on or not ui.thin.solids().is_empty() or not ui.thin.clays().is_empty()
-		"pins":
-			return pins.split_of(selected_solids(), _pulled) != 0
-		"edit_mesh", "insert_part":
-			return true
-		"edit_sketch":
-			return _target_sketch() != 0
-		"delete":
-			return _selected_sketch() != 0 or selected_feature() != 0
-		"edit_feature":
-			return target() != 0
-		"hide_feature":
-			return selected_feature() != 0
-		"copy_feature":
-			return not _copied().is_empty()
-		"hide_solid", "only_solid":
-			return not selected_solids().is_empty()
-		"show_solids":
-			return hidden_solids() > 0
-		"supports":
-			return ui.supports.on or not ui.supports.solids().is_empty() or can("print_side")
-		"print_side":
-			return tool == "select" and sel.size() == 1 and sel[0]["kind"] == "face" and pick._is_flat(sel[0]["body"], sel[0]["n"])
-		"taper":
-			return want() == "pull" and tool in ["pad", "pocket", "wall"] or tool == "select" and ui._feature(target()).get("type") in ["pad", "pocket"]
-		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points":
-			return selected_feature() != 0 and EDITS.get(ui._feature(selected_feature()).get("type")) == t
-		"smooth_edges":
-			return _edges_of_list().size() > 0
-		"edit_body":
-			return ui._uses_solid(ui._feature(selected_feature()))
-	return true
+	return offers.can(t)
 
 func suggestions() -> Array[String]:
-	var out: Array[String] = []
-	if tool == "select" and sel.is_empty() and ui.section.on:
-		out.append("section")
-	if tool == "select" and ui.supports.on and sel.is_empty():
-		out.append_array(["supports", "support_limit"])
-	if tool == "select" and ui.fits.on and sel.is_empty():   # To the list, which also ends the check.
-		out.append("fit_check")
-	if tool == "select" and ui.thin.on and sel.is_empty():
-		out.append("thin_walls")
-	if tool == "select" and sel.is_empty() and ui._feature(_pulled).get("type") == "split" and can("pins"):
-		out.append("pins")
-	if want() == "edge?":
-		out.append_array(["all_edges"] if picks.is_empty() else ["smooth_edges", "all_edges"])
-	if tool == "areas" and not data.has("feature") and not picks.is_empty():
-		out.append_array(["pad", "pocket", "revolve", "groove"])
-	if want() == "pull" and tool in ["pad", "pocket"] and not data.has("thin") or tool == "areas" and not data.has("feature") and not (sketches[int(data["sketch"])] as SketchView).closed:
-		out.append("wall")
-	if want() in ["pull", "line"] and can("areas"):
-		out.append("areas")
-	if want() == "pull" and can("taper"):
-		out.append("taper")
-	if tool != "select":
-		return out
-	if sel.is_empty():   # The first steps, and the last feature.
-		if _lost_sketch() != 0:
-			out.append("change_plane")
-		if last_feature() == 0:
-			return out + (["new_sketch", "box", "cylinder", "sculpture", "open_part", "import", "lessons"] as Array[String])
-		out.append_array(["new_sketch", "files"] if hidden_solids() == 0 else ["show_solids", "new_sketch", "files"])
-		for t: String in ["edit_feature", "edit_sketch"]:
-			if can(t):
-				out.append(t)
-		return out
-	match sel[-1]["kind"]:
-		"sketch":
-			if _lost_sketch(sel[0]["id"]) != 0:   # First the plane. The other tools do not operate without it.
-				return ["change_plane", "edit_sketch", "copy_sketch", "delete"]
-			out.append_array(["pad", "pocket", "hole", "revolve", "areas", "edit_sketch", "delete"] if (sketches[sel[0]["id"]] as SketchView).closed else ["wall", "rib", "areas", "hole", "edit_sketch", "delete"])
-			out.append_array(["change_plane", "copy_sketch"])
-		"face":
-			facts()
-			var two := _group().size() == 2 and float(sizes._between().get("angle", 90.0)) < 0.01 and _group().all(func(s: Dictionary) -> bool: return pick._is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
-			out.append_array(["thread", "shell"] if sel[-1].get("round", false) else ["model_plane" if two else "new_sketch", "hole", "shell"])
-			if sel.size() > 1 or not handle.valid:   # No size controls this face, for example in an import.
-				out.append_array(["move_faces", "remove_faces"])
-			elif bodies.size() > 1:
-				out.append("place")
-			if ui._feature(_made(sel[-1])).get("type") == "shell" and pick._is_flat(sel[-1]["body"], sel[-1]["n"]):
-				out.push_front("lid")
-		"edge":
-			out.append_array(["fillet", "chamfer"])
-	if ui._feature(selected_feature()).get("type") == "mesh":
-		out.push_front("edit_mesh")
-	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
-		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
-	elif sel.size() > 1:
-		out.append("copy_feature")
-	if not measured().is_empty():
-		out.append("make_variable")
-	out = out.filter(func(t: String) -> bool: return can(t))
-	out = fit_row(out, ui.mine.tools("part"))
-	if is_print_side():   # The user prepares a print.
-		out.push_front("supports")
-		for t: String in ["hide_feature", "copy_feature", "edit_faces"]:
-			if out.size() > 7:
-				out.erase(t)
-	for t: String in ["hide_solid", "print_side"]:   # Only if there is a free place.
-		if out.size() < 7 and can(t) and (t != "hide_solid" or bodies.size() > 1):
-			out.append(t)
-	if out.size() < 7 and sel.size() == 1 and sel[0]["kind"] == "edge":
-		out.append("model_plane")
-	return out
+	return offers.suggestions()
 
-## The panel has 7 places. The wheel or the voice also has the tools that go away.
-## First the tools with little use go away, then the tools that are also in the row "My tools" (mine).
-static func fit_row(tools: Array[String], mine: Array) -> Array[String]:
-	var out := tools.duplicate()
-	for t: String in ["taper", "copy_sketch", "change_plane", "place"] + mine + ["shell", "hole", "make_variable"]:
-		if out.size() > 7:
-			out.erase(t)
-	return out
 
 ## The feature that made the selected face or edge, or 0.
 func selected_feature() -> int:

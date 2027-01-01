@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# The tools that are possible now, and the tools on the hand panel.
+extends RefCounted
+
+const SketchView := preload("sketch_view.gd")
+
+var ui: Node3D
+var part: RefCounted
+
+func can(t: String) -> bool:
+	match t:
+		"areas":
+			if part.selected_feature() != 0:
+				return part.can_areas(part.selected_feature())
+			var id: int = int(part.data.get("sketch", 0)) if part.tool in part.AREA_TOOLS else part._selected_sketch()
+			return part.sketches.has(id) and part.area_pick._areas(id).size() > (1 if (part.sketches[id] as SketchView).closed else 0)
+		"pad", "pocket", "revolve", "groove", "helix":
+			return not part.sketches.is_empty()
+		"hole":
+			return not part.sketches.is_empty() or not part.bodies.is_empty()
+		"fill_pattern":
+			return not part.bodies.is_empty()
+		"sweep", "sweep_cut":   # The path is a second sketch, or edges of a solid.
+			return part.sketches.size() > 1 or not part.sketches.is_empty() and not part.bodies.is_empty()
+		"loft":
+			return part.sketches.size() > 1
+		"change_plane", "copy_sketch", "wall":
+			return not part.sketches.is_empty()
+		"rib":
+			return not part.sketches.is_empty() and not part.bodies.is_empty()
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
+			return not part.bodies.is_empty()
+		"print_plate":
+			return not part.bodies.is_empty() or not ui.clay.listed().is_empty()
+		"model_plane":
+			return not part.bodies.is_empty() or not part.sketches.is_empty()
+		"pipe":
+			return true
+		"join", "subtract", "common", "place", "fit_check":
+			return part.bodies.size() > 1
+		"thin_walls":
+			return ui.thin.on or not ui.thin.solids().is_empty() or not ui.thin.clays().is_empty()
+		"pins":
+			return part.pins.split_of(part.selected_solids(), part._pulled) != 0
+		"edit_mesh", "insert_part":
+			return true
+		"edit_sketch":
+			return part._target_sketch() != 0
+		"delete":
+			return part._selected_sketch() != 0 or part.selected_feature() != 0
+		"edit_feature":
+			return part.target() != 0
+		"hide_feature":
+			return part.selected_feature() != 0
+		"copy_feature":
+			return not part._copied().is_empty()
+		"hide_solid", "only_solid":
+			return not part.selected_solids().is_empty()
+		"show_solids":
+			return part.hidden_solids() > 0
+		"supports":
+			return ui.supports.on or not ui.supports.solids().is_empty() or can("print_side")
+		"print_side":
+			return part.tool == "select" and part.sel.size() == 1 and part.sel[0]["kind"] == "face" and part.pick._is_flat(part.sel[0]["body"], part.sel[0]["n"])
+		"taper":
+			return part.want() == "pull" and part.tool in ["pad", "pocket", "wall"] or part.tool == "select" and ui._feature(part.target()).get("type") in ["pad", "pocket"]
+		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points":
+			return part.selected_feature() != 0 and part.EDITS.get(ui._feature(part.selected_feature()).get("type")) == t
+		"smooth_edges":
+			return part._edges_of_list().size() > 0
+		"edit_body":
+			return ui._uses_solid(ui._feature(part.selected_feature()))
+	return true
+
+func suggestions() -> Array[String]:
+	var out: Array[String] = []
+	if part.tool == "select" and part.sel.is_empty() and ui.section.on:
+		out.append("section")
+	if part.tool == "select" and ui.supports.on and part.sel.is_empty():
+		out.append_array(["supports", "support_limit"])
+	if part.tool == "select" and ui.fits.on and part.sel.is_empty():   # To the list, which also ends the check.
+		out.append("fit_check")
+	if part.tool == "select" and ui.thin.on and part.sel.is_empty():
+		out.append("thin_walls")
+	if part.tool == "select" and part.sel.is_empty() and ui._feature(part._pulled).get("type") == "split" and can("pins"):
+		out.append("pins")
+	if part.want() == "edge?":
+		out.append_array(["all_edges"] if part.picks.is_empty() else ["smooth_edges", "all_edges"])
+	if part.tool == "areas" and not part.data.has("feature") and not part.picks.is_empty():
+		out.append_array(["pad", "pocket", "revolve", "groove"])
+	if part.want() == "pull" and part.tool in ["pad", "pocket"] and not part.data.has("thin") or part.tool == "areas" and not part.data.has("feature") and not (part.sketches[int(part.data["sketch"])] as SketchView).closed:
+		out.append("wall")
+	if part.want() in ["pull", "line"] and can("areas"):
+		out.append("areas")
+	if part.want() == "pull" and can("taper"):
+		out.append("taper")
+	if part.tool != "select":
+		return out
+	if part.sel.is_empty():   # The first steps, and the last feature.
+		if part._lost_sketch() != 0:
+			out.append("change_plane")
+		if part.last_feature() == 0:
+			return out + (["new_sketch", "box", "cylinder", "sculpture", "open_part", "import", "lessons"] as Array[String])
+		out.append_array(["new_sketch", "files"] if part.hidden_solids() == 0 else ["show_solids", "new_sketch", "files"])
+		for t: String in ["edit_feature", "edit_sketch"]:
+			if can(t):
+				out.append(t)
+		return out
+	match part.sel[-1]["kind"]:
+		"sketch":
+			if part._lost_sketch(part.sel[0]["id"]) != 0:   # First the plane. The other tools do not operate without it.
+				return ["change_plane", "edit_sketch", "copy_sketch", "delete"]
+			out.append_array(["pad", "pocket", "hole", "revolve", "areas", "edit_sketch", "delete"] if (part.sketches[part.sel[0]["id"]] as SketchView).closed else ["wall", "rib", "areas", "hole", "edit_sketch", "delete"])
+			out.append_array(["change_plane", "copy_sketch"])
+		"face":
+			part.facts()
+			var two: bool = part._group().size() == 2 and float(part.sizes._between().get("angle", 90.0)) < 0.01 and part._group().all(func(s: Dictionary) -> bool: return part.pick._is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
+			out.append_array(["thread", "shell"] if part.sel[-1].get("round", false) else ["model_plane" if two else "new_sketch", "hole", "shell"])
+			if part.sel.size() > 1 or not part.handle.valid:   # No size controls this face, for example in an import.
+				out.append_array(["move_faces", "remove_faces"])
+			elif part.bodies.size() > 1:
+				out.append("place")
+			if ui._feature(part._made(part.sel[-1])).get("type") == "shell" and part.pick._is_flat(part.sel[-1]["body"], part.sel[-1]["n"]):
+				out.push_front("lid")
+		"edge":
+			out.append_array(["fillet", "chamfer"])
+	if ui._feature(part.selected_feature()).get("type") == "mesh":
+		out.push_front("edit_mesh")
+	if part.selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
+		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
+	elif part.sel.size() > 1:
+		out.append("copy_feature")
+	if not part.measured().is_empty():
+		out.append("make_variable")
+	out = out.filter(func(t: String) -> bool: return can(t))
+	out = fit_row(out, ui.mine.tools("part"))
+	if part.is_print_side():   # The user prepares a print.
+		out.push_front("supports")
+		for t: String in ["hide_feature", "copy_feature", "edit_faces"]:
+			if out.size() > 7:
+				out.erase(t)
+	for t: String in ["hide_solid", "print_side"]:   # Only if there is a free place.
+		if out.size() < 7 and can(t) and (t != "hide_solid" or part.bodies.size() > 1):
+			out.append(t)
+	if out.size() < 7 and part.sel.size() == 1 and part.sel[0]["kind"] == "edge":
+		out.append("model_plane")
+	return out
+
+## The panel has 7 places. The wheel or the voice also has the tools that go away.
+## First the tools with little use go away, then the tools that are also in the row "My tools" (mine).
+static func fit_row(tools: Array[String], mine: Array) -> Array[String]:
+	var out := tools.duplicate()
+	for t: String in ["taper", "copy_sketch", "change_plane", "place"] + mine + ["shell", "hole", "make_variable"]:
+		if out.size() > 7:
+			out.erase(t)
+	return out
