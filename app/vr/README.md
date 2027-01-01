@@ -95,6 +95,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `part_display.gd` | How the user sees the solids: colors, edges, hidden solids, section |
 | `part_pick.gd` | Finds the element of the part on the line of the pointer |
 | `part_draw.gd` | Draws the preview of the open tool and the selected elements |
+| `part_tools.gd` | The steps, instructions, questions and option names of the tools for solids |
 | `part_editor.gd` | The selection, the steps of the tools for solids, and the commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |
@@ -133,7 +134,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `transfer.gd` | Files from and to the folder Download |
 | `util.gd` | Geometry and line drawing |
 
-To add a tool: add it to `LIST` and to a wheel in `actions.gd`, and add its sentence to `hints.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_editor.gd`.
+To add a tool: add it to `LIST` and to a wheel in `actions.gd`, and add its sentence to `hints.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_tools.gd`.
 
 ## Tests
 
