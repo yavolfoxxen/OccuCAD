@@ -184,7 +184,32 @@ Dictionary VrCloud::exec(const Dictionary& c) {
         if (cmd == "front") { const bool at = c.has("point"); const D3 p = d3(c.get("point", Vector3())); return start(cmd, [=](Cloud& a, Task& t) { return fitted(a.front(t, at ? &p : nullptr)); }); }
         if (cmd == "fit") { const std::string s = String(c.get("shape", "plane")).utf8().get_data(); const double q = num("tolerance", 0); const bool at = c.has("point"); const D3 p = d3(c.get("point", Vector3())); return start(cmd, [=](Cloud& a, Task& t) { return fitted(at ? a.fitAt(s, p, q, t) : a.fit(s, q, t)); }); }
 
+        if (cmd == "surface") {
+            occucloud::SurfaceOptions o;
+            o.detail = int(num("detail", 128)); o.flat = c.get("flat", false);
+            return start(cmd, [this, o](Cloud& a, Task& t) {
+                const occucloud::Skin f = a.surface(o, t);
+                const std::vector<V3> n = f.normals();
+                PackedVector3Array p, q, faces; PackedColorArray k; PackedInt32Array i;
+                p.resize(int64_t(f.pos.size())); q.resize(p.size()); k.resize(p.size()); i.resize(int64_t(f.tri.size())); faces.resize(i.size());
+                Vector3 *pw = p.ptrw(), *qw = q.ptrw(), *fw = faces.ptrw(); Color* kw = k.ptrw(); int32_t* iw = i.ptrw();
+                for (size_t j = 0; j < f.pos.size(); ++j) { pw[j] = v3(f.pos[j]); qw[j] = v3(n[j]); kw[j] = f.away[j] > f.limit ? Color(1.0f, 0.48f, 0.1f) : Color(0.72f, 0.76f, 0.8f); }
+                for (size_t j = 0; j < f.tri.size(); ++j) { fw[j] = pw[f.tri[j]]; iw[j] = int32_t(f.tri[j - j % 3 + (3 - j % 3) % 3]); }   // Godot has the opposite sequence.
+                faces_ = faces;
+                Dictionary d = found(f.tri.size() / 3);
+                d["points"] = p; d["normals"] = q; d["colors"] = k; d["indices"] = i;
+                d["step"] = f.step; d["area"] = f.area; d["empty"] = f.empty; d["volume"] = f.volume; d["pieces"] = int64_t(f.pieces);
+                return d;
+            });
+        }
+
         // Fast commands
+        if (cmd == "surface.faces") {
+            Dictionary d = found(size_t(faces_.size() / 3));
+            d["faces"] = faces_;
+            return d;
+        }
+        if (cmd == "surface.clear") { faces_ = PackedVector3Array(); return good(); }
         if (cmd == "fit.flat") {
             const PackedVector2Array a = c.get("points", PackedVector2Array());
             std::vector<V3> p(static_cast<size_t>(a.size()));

@@ -75,12 +75,17 @@ func _end(done: Callable, result: Variant) -> void:
 	if done.is_valid():
 		done.call(result)
 
-## The full file must arrive. If not, no part of it stays.
+## The full file must arrive. If not, no part of it stays, and a file that is there does not change.
 static func copy(from: String, to: String) -> bool:
 	var a := FileAccess.open(from, FileAccess.READ)
 	if a == null:
 		return false
-	var b := FileAccess.open(to, FileAccess.WRITE)
+	var temp := to + ".copy"
+	var i := 1
+	while FileAccess.file_exists(temp) or DirAccess.dir_exists_absolute(temp):
+		temp = "%s.copy%d" % [to, i]
+		i += 1
+	var b := FileAccess.open(temp, FileAccess.WRITE)
 	if b == null:
 		return false
 	var ok := true
@@ -93,9 +98,14 @@ static func copy(from: String, to: String) -> bool:
 		n += d.size()
 	ok = ok and n > 0 and n >= a.get_length()
 	b.close()
-	if not ok:
-		DirAccess.remove_absolute(to)
-	return ok
+	a.close()
+	if ok and DirAccess.rename_absolute(temp, to) == OK:
+		return true
+	# The shared memory of the headset can refuse to replace a file. The new copy is complete, so remove the old file first.
+	if ok and FileAccess.file_exists(to) and DirAccess.remove_absolute(to) == OK:
+		return DirAccess.rename_absolute(temp, to) == OK
+	DirAccess.remove_absolute(temp)
+	return false
 
 ## The name of a file from the selector. The address does not always contain it.
 static func name_of(uri: String) -> String:

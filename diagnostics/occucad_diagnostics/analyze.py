@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Reads the data of a report and finds problems. This file needs no headset and no window."""
+import re
+import statistics
+
+from . import PACKAGE
+
+LATE_PART = 0.02        # More late frames than this are visible to the user.
+SLOW_SOLID = 1000       # ms
+SLOW_VOICE = 1500       # ms
+HOT = 45.0              # Degrees Celsius. This value is an estimate.
+
+# ---- The log of the app (app/main.gd, function note) ----
+LINE = re.compile(r"(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)  (.*)")
+START = re.compile(r"Start of version (\S+) on (.*), OpenXR (\w+)")
+FRAMES = re.compile(r"(\d+) frames per second, (\d+) slow frames of (\d+), longest (\d+) ms, (\d+) draw calls, (\d+) MB")
+DETAILS = re.compile(r"\s+\d+ frames per second, \d+ slow of \d+, longest")
+SOLIDS = re.compile(r"Solids: (\d+) ms")
+VOICE = re.compile(r"Voice: (\d+) ms for ([\d.]+) s of sound, mode (\w+), (\w+)")
+
+
+def app_log(text):
+    """Gives one session for each start of the app."""
+    sessions = []
+    for raw in text.splitlines():
+        m = LINE.match(raw)
+        if not m:
+            continue
+        time, words = f"{m[1]} {m[2]}", m[3]
+        s = START.match(words)
+        if s or not sessions:
+            sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
+                             "frames": [], "details": [], "solids": [], "voice": [], "other": []})
+        now = sessions[-1]
+        now["end"] = time
+        if s:
+            continue
+        if f := FRAMES.match(words):
+            now["frames"].append(dict(zip(("fps", "slow", "count", "longest", "draw_calls", "mb"), map(int, f.groups())), time=time))
+        elif DETAILS.match(words):
+            now["details"].append({"time": time, "text": words.strip()})
+        elif f := SOLIDS.match(words):
+            now["solids"].append({"time": time, "ms": int(f[1])})
+        elif f := VOICE.match(words):
+            now["voice"].append({"time": time, "ms": int(f[1]), "sound": float(f[2]), "accepted": f[4] == "accepted"})
+        else:
+            now["other"].append({"time": time, "text": words})
+    return sessions
+
+
+# ---- The Android log (logcat -v threadtime) ----
+LOGCAT = re.compile(r"(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\s+(\d+)\s+(\d+) ([VDIWEFA]) (.*?)\s*: ?(.*)")
+
+
+def logcat(text):
+    out = []
+    for raw in text.splitlines():
+        if m := LOGCAT.match(raw):
+            out.append({"time": m[1], "pid": int(m[2]), "level": m[4], "tag": m[5], "text": m[6], "raw": raw})
+    return out
+
+
+def only_our_app(text):
+    """Removes lines of other apps from the Android log. They are private and do not help."""
+    lines = logcat(text)
+    ours = {l["pid"] for l in lines if l["tag"].lower() == "godot"}
+    # A stop of the app: the system process that writes the stack is not ours, but it writes the name of our app.
+    stops = {(l["tag"], l["pid"]) for l in lines if l["tag"] in ("DEBUG", "AndroidRuntime") and PACKAGE in l["text"]}
+    vrapi = any(l["tag"] == "VrApi" and l["pid"] in ours for l in lines)
+    keep = []
+    for l in lines:
+        if l["pid"] in ours or (l["tag"], l["pid"]) in stops or PACKAGE in l["text"] or (l["tag"] == "VrApi" and not vrapi):
+            keep.append(l["raw"])
+    return "".join(k + "\n" for k in keep)
+
+
+def only_our_crashes(text):
+    """The same for the crash list. Lines of "=" divide its entries."""
+    return ("=" * 40 + "\n").join(e for e in re.split(r"^={10,}\n", text, flags=re.M) if PACKAGE in e)
+
+
+def vrapi(lines):
+    """The frame data of the headset: one line each second. A field that is missing stays missing."""
+    fields = {"fps": r"FPS=(\d+)", "rate": r"FPS=\d+/(\d+)", "stale": r"Stale=(\d+)", "tear": r"Tear=(\d+)", "gpu_ms": r"App=([\d.]+)ms",
+              "gpu": r"GPU%=([\d.]+)", "cpu": r"CPU%=([\d.]+)", "temperature": r"Temp=([\d.]+)C", "free_mb": r"Free=(\d+)MB"}
+    out = []
+    for l in lines:
+        if l["tag"] == "VrApi" and "FPS=" in l["text"]:
+            row = {"time": l["time"]}
+            for k, r in fields.items():
+                if m := re.search(r"(?<![\w&])" + r, l["text"]):
+                    row[k] = float(m[1])
+            out.append(row)
+    return out
+
+
+def messages(lines):
+    """Errors and warnings of the engine and of the scripts. Equal messages are one row with a count."""
+    found = {}
+    last = {}
+    for l in lines:
+        if l["tag"].lower() != "godot":
+            continue
+        if re.match(r"\s*at: ", l["text"]):   # The engine writes the place in the next line.
+            if last.get(l["pid"]) is not None and not last[l["pid"]]["place"]:
+                last[l["pid"]]["place"] = l["text"].strip()[4:]
+            continue
+        m = re.match(r"(?:USER )?((?:SCRIPT |SHADER )?ERROR|WARNING): (.*)", l["text"])
+        if not m and l["level"] not in "EFA":
+            last[l["pid"]] = None
+            continue
+        kind, text = (m[1], m[2]) if m else ("ERROR", l["text"].strip())
+        if not m and re.match(r"(\[\d+\]|GDScript backtrace)", text):   # Lines of a call list
+            continue
+        row = found.setdefault((kind, text), {"kind": kind, "text": text, "place": "", "count": 0, "first": l["time"]})
+        row["count"] += 1
+        row["last"] = l["time"]
+        last[l["pid"]] = row
+    return sorted(found.values(), key=lambda r: (r["kind"] == "WARNING", -r["count"]))
+
+
+def crashes(lines):
+    """Stops of the app in the Android log, with the first lines of the call list."""
+    out, now = [], {}
+    for l in lines:
+        key = (l["tag"], l["pid"])
+        if l["tag"] == "DEBUG" or l["tag"] == "AndroidRuntime":
+            if re.search(r"\*\*\* \*\*\*|FATAL EXCEPTION", l["text"]):
+                now[key] = {"time": l["time"], "reason": "", "stack": []}
+                out.append(now[key])
+            c = now.get(key)
+            if c is None:
+                continue
+            if m := re.match(r"(signal \d+.*|Abort message: .*|[\w.$]+(?:Exception|Error)\b.*)", l["text"].strip()):
+                c["reason"] = "; ".join(filter(None, [c["reason"], m[1]]))
+            elif re.match(r"\s*(#\d\d pc |at )", l["text"]) and len(c["stack"]) < 12:
+                c["stack"].append(l["text"].strip())
+    return out
+
+
+# Reasons of Android for the end of an app (ApplicationExitInfo). True: the user did not want it.
+EXITS = {1: ("The app closed itself", False), 2: ("A signal of the system stopped the app", True), 3: ("The headset had too little memory", True),
+         4: ("Crash in Java code", True), 5: ("Crash in native code (C++)", True), 6: ("The app did not answer", True),
+         7: ("The app did not start", True), 8: ("A permission changed", False), 9: ("The app used too much of the headset", True),
+         10: ("The user or an update closed the app", False), 11: ("The user account stopped", False),
+         12: ("A different process stopped", True), 13: ("The system closed the app", False)}
+
+
+def exits(text):
+    out = []
+    for block in re.split(r"ApplicationExitInfo #\d+", text)[1:]:
+        def field(pattern):
+            m = re.search(pattern, block)
+            return m[1].strip() if m else ""
+        code = int(field(r"\breason=(\d+)") or 0)
+        name, bad = EXITS.get(code, ("Not known", False))
+        words = field(r"description=(.*?)(?:\s+state=|\n|$)")
+        out.append({"time": field(r"timestamp=(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)"), "code": code, "reason": name, "bad": bad,
+                    "status": field(r"status=(-?\d+)"), "memory": field(r"\brss=(\S+)"), "description": "" if words == "null" else words})
+    return sorted(out, key=lambda e: e["time"], reverse=True)
+
+
+def examine(files):
+    """files: name of the file and its text. Gives all results in one dictionary."""
+    lines = logcat(files.get("logcat.txt", ""))
+    # A recording can have the same lines as the Android log. Use each line one time.
+    seen = {l["raw"] for l in lines}
+    lines += [l for l in logcat(files.get("recording.txt", "")) if l["raw"] not in seen]
+    lines.sort(key=lambda l: l["time"])
+    device = dict(re.findall(r"^(ro\.\S+?)=(.*)$", files.get("device.txt", ""), re.M))
+    version = re.search(r"versionName=(\S+)", files.get("app-version.txt", ""))
+    sessions = app_log(files.get("app-log.txt", ""))
+    r = {"app_version": version[1] if version else sessions[-1]["version"] if sessions else "", "model": device.get("ro.product.model", ""),
+         "android": device.get("ro.build.version.release", ""), "system": device.get("ro.build.display.id", ""),
+         "sessions": sessions, "messages": messages(lines), "crashes": crashes(lines),
+         "exits": exits(files.get("exits.txt", "")), "headset_frames": vrapi(lines)}
+    r["problems"] = problems(r)
+    return r
+
+
+def problems(r):
+    """The most important results, in full sentences. The worst comes first."""
+    out = []
+    for e in r["exits"]:
+        if e["bad"]:
+            out.append(f"{e['time']}: the app stopped. {e['reason']}." + (f" {e['description']}" if e["description"] else ""))
+    if r["crashes"] and not any(e["bad"] for e in r["exits"]):
+        out += [f"{c['time']}: the app stopped. {c['reason']}" for c in r["crashes"]]
+    errors = [m for m in r["messages"] if m["kind"] != "WARNING"]
+    if errors:
+        out.append(f"Different error messages: {len(errors)}. The most frequent ({errors[0]['count']} times): {errors[0]['text']}")
+    frames = [f for s in r["sessions"] for f in s["frames"]]
+    count = sum(f["count"] for f in frames)
+    slow = sum(f["slow"] for f in frames)
+    if count and slow / count > LATE_PART:
+        worst = max(frames, key=lambda f: f["slow"] / max(1, f["count"]))
+        out.append(f"{100 * slow / count:.1f} % of the frames were late. Worst period: {worst['time']}, {worst['fps']} frames per second, {worst['draw_calls']} draw calls.")
+    solids = [s for x in r["sessions"] for s in x["solids"] if s["ms"] > SLOW_SOLID]
+    if solids:
+        worst = max(solids, key=lambda s: s["ms"])
+        out.append(f"Calculations of solids longer than {SLOW_SOLID / 1000:g} s: {len(solids)}. The longest: {worst['ms'] / 1000:.1f} s at {worst['time']}.")
+    voice = [v["ms"] for s in r["sessions"] for v in s["voice"]]
+    if voice and statistics.median(voice) > SLOW_VOICE:
+        out.append(f"The voice answer is slow: usually {statistics.median(voice):.0f} ms.")
+    hot = [f["temperature"] for f in r["headset_frames"] if f.get("temperature", 0) >= HOT]
+    if hot:
+        out.append(f"The headset was hot: {max(hot):.0f} °C.")
+    if any(s["openxr"] == "off" for s in r["sessions"]):
+        out.append("At one or more starts, OpenXR was off. The app was then not in 3D.")
+    return out
+
+
+def _table(head, rows):
+    clean = lambda v: str(v).replace("|", "\\|").replace("\n", " ")
+    return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(clean, x)) + " |" for x in rows] + [""]
+
+
+def summary(r, missing=()):
+    """Writes the results as Markdown."""
+    o = ["# OccuCAD diagnostic report", ""]
+    o += [f"- App: {r['app_version'] or 'not known'}", f"- Headset: {r['model'] or 'not known'}, Android {r['android'] or 'not known'}, system {r['system'] or 'not known'}", ""]
+    o += ["## Problems", ""]
+    if r["problems"]:
+        o += [f"{i}. {p}" for i, p in enumerate(r["problems"], 1)]
+    elif r["sessions"] or r["headset_frames"]:
+        o += ["The analysis found no problem in this data."]
+    else:
+        o += ["There is no data of the app to examine."]
+    o += [""]
+    if missing:
+        o += ["## Data that is missing", ""] + [f"- `{n}`: {why}" for n, why in missing] + [""]
+    if r["sessions"]:
+        o += ["## Starts of the app", ""]
+        rows = []
+        for s in r["sessions"][-20:][::-1]:
+            f = s["frames"]
+            n = sum(x["count"] for x in f)
+            rows.append([s["start"], s["end"][11:], s["version"], round(statistics.median(x["fps"] for x in f)) if f else "", f"{100 * sum(x['slow'] for x in f) / n:.1f} %" if n else "",
+                         max((x["longest"] for x in f), default=""), max((x["draw_calls"] for x in f), default=""), max((x["mb"] for x in f), default=""),
+                         max((x["ms"] for x in s["solids"]), default=""), round(statistics.median(x["ms"] for x in s["voice"])) if s["voice"] else ""])
+        o += _table(["Start", "Last line", "Version", "Frames per second", "Late frames", "Longest frame (ms)", "Draw calls", "Memory (MB)", "Slowest solid (ms)", "Voice (ms)"], rows)
+    if r["headset_frames"]:
+        o += ["## Frame data of the headset", "", "The system writes one line each second. A stale frame is a picture that the headset showed again, because the next one was late.", ""]
+        rows = []
+        for k, name in (("fps", "Frames per second"), ("stale", "Stale frames in one second"), ("gpu_ms", "Graphics time for one frame (ms)"),
+                        ("gpu", "Use of the graphics processor (0 to 1)"), ("cpu", "Use of the processor (0 to 1)"), ("temperature", "Temperature (°C)"), ("free_mb", "Free memory (MB)")):
+            v = [x[k] for x in r["headset_frames"] if k in x]
+            if v:
+                rows.append([name, f"{min(v):g}", f"{statistics.median(v):g}", f"{max(v):g}"])
+        o += _table(["Value", "Smallest", "Usual", "Largest"], rows)
+    details = [d for s in r["sessions"] for d in s["details"]]
+    if details:
+        o += ["## Frame times with details", "", "The user set \"Show the frame times\" to on.", ""] + _table(["Time", "Data"], [[d["time"], d["text"]] for d in details[-40:]])
+    if r["exits"]:
+        o += ["## Ends of the app", ""] + _table(["Time", "Reason", "Status", "Memory", "Description"], [[e["time"], e["reason"], e["status"], e["memory"], e["description"]] for e in r["exits"]])
+    for c in r["crashes"]:
+        o += [f"## Stop of the app at {c['time']}", "", c["reason"], "", "```"] + c["stack"] + ["```", ""]
+    if r["messages"]:
+        o += ["## Errors and warnings", ""] + _table(["Type", "Count", "First time", "Message", "Place"], [[m["kind"], m["count"], m["first"], m["text"], m["place"]] for m in r["messages"][:60]])
+    return "\n".join(o)

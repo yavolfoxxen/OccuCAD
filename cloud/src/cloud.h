@@ -4,6 +4,7 @@
 #pragma once
 #include "geom.h"
 #include "parallel.h"
+#include "surface.h"
 #include <deque>
 #include <functional>
 #include <map>
@@ -107,6 +108,7 @@ public:
     // Measurement
     FitResult fit(const std::string& shape, double tolerance, Task& t) const;
     FitResult fitAt(const std::string& shape, D3 seed, double tolerance, Task& t) const;   // The shape that contains the point at the seed, and the points that touch.
+    Skin surface(const SurfaceOptions& o, Task& t) const;                // A closed surface through all visible points. The selection has no effect, because it often contains bad points.
     std::vector<V3> slice(D3 point, D3 normal, double thickness, size_t max_points) const;
     // Three corners for each triangle, counterclockwise from outside. The display shows the distances as colors until the points move.
     Comparison compare(const std::vector<V3>& triangles, Task& t, double range = 0);   // Range 0: automatic

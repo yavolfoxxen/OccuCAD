@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OccuCAD diagnostics
+Comment=Get logs and diagnostic data of OccuCAD from the headset
+Exec=occucad-diagnostics
+Icon=occucad-diagnostics
+Categories=Development;Debugger;
+StartupWMClass=occucad-diagnostics

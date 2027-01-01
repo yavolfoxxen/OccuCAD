@@ -25,7 +25,10 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <gp_Lin.hxx>
+#include <BRepBuilderAPI_FindPlane.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <GeomAdaptor_Curve.hxx>
+#include <Law_Linear.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -680,7 +683,12 @@ TopoDS_Shape rib(const TopoDS_Shape& body, const Sketch& s, const gp_Ax3& ax, do
         return found[other ? 1 : 0].second;
     });
 }
-std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed) {
+// Turns v by the smallest rotation that moves the direction a to the direction b.
+static gp_Vec turned(const gp_Vec& v, const gp_Vec& a, const gp_Vec& b) {
+    const gp_Vec x = a.Crossed(b); const double c = a.Dot(b); if (c < -1 + 1e-9) return v;
+    return v * c + x.Crossed(v) + x * (x.Dot(v) / (1 + c));
+}
+std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir* normal, const TopoDS_Shape& from, int n, double step, bool turn, bool reversed) {
     if (step < 0) fail("The step must not be negative");
     std::vector<gp_Trsf> out;
     guard("The path", [&]() -> TopoDS_Shape {
@@ -712,10 +720,22 @@ std::vector<gp_Trsf> alongPath(const TopoDS_Shape& path, const gp_Dir& normal, c
         } else { if (at(L).first.Distance(m) < at(0).first.Distance(m) - 1e-9) back = !back; start = back ? L : 0; }
         if (step == 0) step = closed ? L / n : L / (n - 1);
         else if (step * (closed ? n : n - 1) > L + 1e-6) fail("The path is too short for this count and step");
+        // Without a normal: the direction to the side turns only as much as the path does.
+        std::vector<std::pair<double, gp_Vec>> sides; std::vector<gp_Vec> dirs;
+        if (!normal) {
+            for (auto& p : parts) { const int m = p.c.GetType() == GeomAbs_Line ? 1 : 200; for (int i = 0; i <= m; ++i) {
+                const double s = p.from + p.length * (i == 0 ? 1e-5 : i == m ? 1 - 1e-5 : (double)i / m); const gp_Vec t = at(s).second.Normalized();
+                sides.push_back({s, sides.empty() ? gp_Vec(gp_Ax2(gp_Pnt(), gp_Dir(t)).XDirection()) : turned(sides.back().second, dirs.back(), t)}); dirs.push_back(t);
+            } }
+        }
+        auto side = [&](double s, const gp_Vec& v) {
+            size_t i = std::lower_bound(sides.begin(), sides.end(), s, [](auto& a, double b) { return a.first < b; }) - sides.begin(); if (i == sides.size() || (i && s < sides[i].first - 1e-6 && s > sides[i - 1].first)) --i;
+            return gp_Dir(turned(sides[i].second, dirs[i], v.Normalized()));
+        };
         auto frame = [&](int i) {
             double s = start + (back ? -step : step) * i;
             if (closed) { s = std::fmod(s, L); if (s < 0) s += L; if (s > L - 1e-6) s = 0; }
-            auto [p, v] = at(std::clamp(s, 0.0, L)); return gp_Ax3(p, normal, gp_Dir(v));
+            s = std::clamp(s, 0.0, L); auto [p, v] = at(s); return gp_Ax3(p, normal ? *normal : side(s, v), gp_Dir(v));
         };
         const gp_Ax3 a = frame(0);
         for (int i = 1; i < n; ++i) { const gp_Ax3 b = frame(i); gp_Trsf t; if (turn) t.SetDisplacement(a, b); else t.SetTranslation(a.Location(), b.Location()); out.push_back(t); }
@@ -890,8 +910,11 @@ static bool foldsAlong(const TopoDS_Face& face, const TopoDS_Wire& path) {
     }
     if (parts.empty() || N.Magnitude() < 0.5) return false;   // A straight path
     // The profile keeps its position relative to the nearest point of the path.
-    BRepExtrema_DistShapeShape near(face, path); if (!near.IsDone() || !near.NbSolution()) return false;
-    const gp_Vec P(near.PointOnShape2(1).XYZ()); gp_Vec T = parts[0].in; double low = 1e300;
+    gp_Vec P; bool found = false; auto nearTo = [&](const TopoDS_Shape& q) { BRepExtrema_DistShapeShape near(q, path); found = near.IsDone() && near.NbSolution(); if (found) P = gp_Vec(near.PointOnShape2(1).XYZ()); };
+    try { nearTo(face); } catch (const Standard_Failure&) {   // For example, a side of the shape is parallel to the axis of an arc, and touches the arc.
+        GProp_GProps g; BRepGProp::SurfaceProperties(face, g); nearTo(BRepBuilderAPI_MakeVertex(g.CentreOfMass()));
+    }
+    if (!found) return false; gp_Vec T = parts[0].in; double low = 1e300;
     for (auto& q : parts) for (size_t i = 0; i < q.at.size(); ++i) {
         double d = (q.at[i][0] - P).Magnitude();
         if (q.length && i + 1 < q.at.size()) d = std::fabs((P - q.at[i][0]).Dot(q.in) - std::clamp((P - q.at[i][0]).Dot(q.in), 0.0, q.length)) + (P - q.at[i][0]).Crossed(q.in).Magnitude();
@@ -916,22 +939,172 @@ static bool foldsAlong(const TopoDS_Face& face, const TopoDS_Wire& path) {
     }
     return false;
 }
-TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path) {
+// The curves of a path in their sequence. Each curve goes in the direction of the path.
+static std::vector<Handle(Geom_Curve)> curvesOf(const TopoDS_Wire& w) {
+    std::vector<Handle(Geom_Curve)> out;
+    for (BRepTools_WireExplorer e(w); e.More(); e.Next()) {
+        double a, b; Handle(Geom_Curve) c = BRep_Tool::Curve(e.Current(), a, b); if (c.IsNull()) continue;
+        c = new Geom_TrimmedCurve(c, a, b); if (e.Current().Orientation() == TopAbs_REVERSED) c = c->Reversed(); out.push_back(c);
+    }
+    return out;
+}
+static TopoDS_Wire wireOf(const std::vector<Handle(Geom_Curve)>& l) {
+    auto first = [](auto& c) { return c->Value(c->FirstParameter()); }; auto last = [](auto& c) { return c->Value(c->LastParameter()); };
+    std::vector<TopoDS_Vertex> v; for (auto& c : l) v.push_back(BRepBuilderAPI_MakeVertex(first(c)));
+    TopoDS_Vertex end = last(l.back()).Distance(first(l.front())) < 1e-4 ? v[0] : TopoDS_Vertex(BRepBuilderAPI_MakeVertex(last(l.back())));
+    BRep_Builder b; TopoDS_Wire w; b.MakeWire(w);
+    for (size_t i = 0; i < l.size(); ++i) {
+        const TopoDS_Vertex& to = i + 1 < l.size() ? v[i + 1] : end; b.UpdateVertex(to, std::max(1e-7, 1.01 * BRep_Tool::Pnt(to).Distance(last(l[i]))));
+        BRepBuilderAPI_MakeEdge e(l[i], v[i], to, l[i]->FirstParameter(), l[i]->LastParameter()); if (!e.IsDone()) fail("The path is not correct"); b.Add(w, e.Edge());
+    }
+    w.Closed(end.IsSame(v[0])); return w;
+}
+TopoDS_Shape edgePath(const TopoDS_Shape& solid, const std::vector<int>& edges) {
+    return guard("The path", [&]() -> TopoDS_Shape {
+        TopTools_IndexedMapOfShape m; TopExp::MapShapes(solid, TopAbs_EDGE, m); std::vector<Handle(Geom_Curve)> rest, l;
+        for (int i : std::set<int>(edges.begin(), edges.end())) {
+            if (i < 1 || i > m.Extent()) fail("The edge does not exist"); double a, b; Handle(Geom_Curve) c = BRep_Tool::Curve(TopoDS::Edge(m(i)), a, b);
+            if (c.IsNull()) fail("This edge cannot be a path"); rest.push_back(new Geom_TrimmedCurve(c, a, b));
+        }
+        if (rest.empty()) fail("Select one edge or more");
+        auto first = [](auto& c) { return c->Value(c->FirstParameter()); }; auto last = [](auto& c) { return c->Value(c->LastParameter()); };
+        std::vector<gp_Pnt> ends; for (auto& c : rest) for (auto& p : {first(c), last(c)}) ends.push_back(p);
+        for (auto& p : ends) if (std::count_if(ends.begin(), ends.end(), [&](auto& q) { return q.Distance(p) < 1e-4; }) > 2) fail("The path must be one line without branches");
+        l.push_back(rest[0]); rest.erase(rest.begin());
+        for (bool more = true; more && !rest.empty();) {
+            more = false;
+            for (size_t i = 0; i < rest.size() && !more; ++i) for (bool back : {false, true}) {
+                Handle(Geom_Curve) c = back ? rest[i]->Reversed() : rest[i];
+                if (first(c).Distance(last(l.back())) < 1e-4) l.push_back(c); else if (last(c).Distance(first(l.front())) < 1e-4) l.insert(l.begin(), c); else continue;
+                rest.erase(rest.begin() + (long)i); more = true; break;
+            }
+        }
+        if (!rest.empty()) fail("The path must be one connected line");
+        return wireOf(l);
+    });
+}
+// The movement of the shape along a path: a position and three directions at each sample. A new part starts at each corner.
+struct Rail {
+    struct Sample { gp_Vec p, t, x, y, z; double size, k; };   // t: the direction of the path. z: the direction that is normal to the shape, if the shape was normal to the path. k: 0 to 1 along the path.
+    std::vector<std::vector<Sample>> parts; double length = 0; bool closed = false, smooth = true;
+};
+constexpr const char* kUp = "The path must not go up or down vertically for this direction of the shape";
+static Rail railOf(const std::vector<Handle(Geom_Curve)>& l, const SweepStyle& style) {
+    Rail r; std::vector<double> at; double L = 0;
+    for (auto& c : l) {
+        GeomAdaptor_Curve g(c); const double u0 = c->FirstParameter(), u1 = c->LastParameter(), len = GCPnts_AbscissaPoint::Length(g, 1e-7); const int n = g.GetType() == GeomAbs_Line && style.plain() ? 1 : 100;
+        std::vector<Rail::Sample> v; for (int i = 0; i <= n; ++i) { gp_Pnt p; gp_Vec d; c->D1(u0 + (u1 - u0) * i / n, p, d); if (d.Magnitude() < 1e-9) continue; Rail::Sample s{gp_Vec(p.XYZ()), d.Normalized(), {}, {}, {}, (L + len * i / n), 0}; v.push_back(s); }
+        if (v.empty()) fail("The path has no direction at one point");
+        if (!r.parts.empty() && r.parts.back().back().t.Angle(v.front().t) > 1e-3) r.smooth = false; r.parts.push_back(v); L += len;
+    }
+    r.length = L; auto &a = r.parts.front().front(), &b = r.parts.back().back(); r.closed = (a.p - b.p).Magnitude() < 1e-4; if (r.closed && a.t.Angle(b.t) > 1e-3) r.smooth = false;
+    const gp_Ax2 first(gp_Pnt(), gp_Dir(a.t)); gp_Vec x(first.XDirection()), t = a.t; const gp_Vec up(0, 0, 1);
+    for (auto& v : r.parts) for (auto& s : v) {
+        x = turned(x, t, s.t); t = s.t; const double k = s.k = s.size / L; s.size = 1 + (style.scale - 1) * k;
+        if (style.turn == SweepStyle::Fixed) { s.z = a.t; s.x = gp_Vec(first.XDirection()); }
+        else if (style.turn == SweepStyle::Upright) { s.x = up.Crossed(s.t); if (s.x.Magnitude() < 0.02) fail(kUp); s.x.Normalize(); s.z = s.x.Crossed(up); if (&s != &v.front() && s.z.Dot((&s)[-1].z) < 0) fail(kUp); }
+        else { s.z = s.t; s.x = x.Rotated(gp_Ax1(gp_Pnt(), gp_Dir(s.t)), style.twist * M_PI / 180 * k); }
+        s.y = s.z.Crossed(s.x);
+    }
+    if (r.closed && r.smooth && style.turn == SweepStyle::Path && r.parts.front().front().z.Magnitude() > 0.5) {   // On a path that is not flat, the side has a different direction after one turn. Divide this angle along the path.
+        const gp_Vec x1 = turned(r.parts.back().back().x.Rotated(gp_Ax1(gp_Pnt(), gp_Dir(t)), -style.twist * M_PI / 180), t, a.t); const double rest = std::atan2(x1.Crossed(a.x).Dot(a.t), x1.Dot(a.x));
+        for (auto& v : r.parts) for (auto& s : v) { s.x = s.x.Rotated(gp_Ax1(gp_Pnt(), gp_Dir(s.t)), rest * s.k); s.y = s.z.Crossed(s.x); }
+    }
+    return r;
+}
+// The sample that is nearest to the middle of a shape
+static const Rail::Sample& nearest(const Rail& r, const TopoDS_Shape& shape) {
+    GProp_GProps g; BRepGProp::LinearProperties(shape, g); const gp_Vec mid(g.CentreOfMass().XYZ());
+    const Rail::Sample* n = nullptr; for (auto& v : r.parts) for (auto& s : v) if (!n || (s.p - mid).Magnitude() < (n->p - mid).Magnitude() - 1e-9) n = &s;
+    return *n;
+}
+// The same check as foldsAlong, for each path and each movement. The shape must always move to its front side.
+static bool foldsOn(const TopoDS_Face& face, const Rail& r) {
+    std::vector<gp_Vec> shape; for (TopExp_Explorer e(BRepTools::OuterWire(face), TopAbs_EDGE); e.More(); e.Next()) {
+        BRepAdaptor_Curve c(TopoDS::Edge(e.Current())); const int m = c.GetType() == GeomAbs_Line ? 1 : 24; for (int i = 0; i <= m; ++i) shape.push_back(gp_Vec(c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * i / m).XYZ()));
+    }
+    const Rail::Sample* near = &nearest(r, BRepTools::OuterWire(face));
+    auto local = [&](const gp_Vec& v) { return gp_Vec(v.Dot(near->x), v.Dot(near->y), v.Dot(near->z)); }; auto world = [](const Rail::Sample& s, const gp_Vec& v) { return s.x * v.X() + s.y * v.Y() + s.z * v.Z(); };
+    gp_Vec n = local(gp_Vec(BRepAdaptor_Surface(face).Plane().Axis().Direction())); if (world(*near, n).Dot(near->t) < 0) n.Reverse(); for (auto& q : shape) q = local(q - near->p) / near->size;
+    for (size_t i = 0; i < r.parts.size(); ++i) {
+        auto& v = r.parts[i];
+        for (size_t k = 0; k + 1 < v.size(); ++k) { auto &a = v[k], &b = v[k + 1]; const gp_Vec m = world(a, n) + world(b, n); for (auto& q : shape) if ((b.p + world(b, q) * b.size - a.p - world(a, q) * a.size).Dot(m) < 1e-9 * (b.p - a.p).Magnitude()) return true; }
+        // At a corner, the shape stops at the plane in the middle of the two directions.
+        const auto *before = i ? &r.parts[i - 1].back() : r.closed ? &r.parts.back().back() : nullptr, *after = i + 1 < r.parts.size() ? &r.parts[i + 1].front() : r.closed ? &r.parts.front().front() : nullptr;
+        auto cut = [&](const Rail::Sample& s, const gp_Vec& other, const gp_Vec& q) { const gp_Vec m = s.t + other; const double c = s.t.Dot(m); return c < 1e-6 ? 0.0 : -world(s, q).Dot(m) * s.size / c; };
+        double len = 0; for (size_t k = 0; k + 1 < v.size(); ++k) len += (v[k + 1].p - v[k].p).Magnitude();
+        for (auto& q : shape) if (len + (after ? cut(v.back(), after->t, q) : 0) - (before ? cut(v.front(), before->t, q) : 0) < 1e-9) return true;
+    }
+    return false;
+}
+// OpenCASCADE turns the shape to a second line. This line turns around the path.
+static TopoDS_Wire twistLine(const Rail& r, double radius, size_t from, size_t to) {
+    std::vector<gp_Pnt> q; const double step = std::max(1.0, r.length) * 1e-6;
+    for (size_t i = from; i < to; ++i) for (auto& s : r.parts[i]) { const gp_Pnt p((s.p + s.x * radius).XYZ()); if (q.empty() || q.back().Distance(p) > step) q.push_back(p); }
+    Handle(TColgp_HArray1OfPnt) h = new TColgp_HArray1OfPnt(1, (int)q.size()); for (size_t i = 0; i < q.size(); ++i) h->SetValue((int)i + 1, q[i]);
+    GeomAPI_Interpolate c(h, false, 1e-7); c.Perform(); if (!c.IsDone()) fail("The twist did not work"); return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(c.Curve())).Wire();
+}
+TopoDS_Shape sweep(const TopoDS_Shape& face, const TopoDS_Shape& path, const SweepStyle& style) {
     return guard("Sweep", [&]() -> TopoDS_Shape {
-        std::vector<TopoDS_Shape> parts;
+        std::vector<TopoDS_Shape> parts; std::vector<Handle(Geom_Curve)> line = curvesOf(TopoDS::Wire(path)); if (line.empty()) fail("The path must be one connected line");
+        auto flat = [&] { return BRepBuilderAPI_FindPlane(path, 1e-5).Found() || line.size() == 1; };   // One straight line has no plane.
+        const bool plain = style.plain() && flat(); Rail rail; TopoDS_Wire way = TopoDS::Wire(path);
+        if (!plain) {
+            rail = railOf(line, style);
+            if (rail.closed && style.scale != 1) fail("A closed path cannot have a different size at its end");
+            if (rail.closed && std::fabs(std::remainder(style.twist, 360)) > 1e-6) fail("The twist of a closed path must be a full turn, for example 360");
+            if (rail.closed && style.turn == SweepStyle::Fixed) fail("On a closed path, the shape must turn with the path");
+            if (style.twist != 0 && !rail.smooth) fail("A path with a corner cannot have a twist. Make the corner round");
+            if (style.scale != 1 && !rail.smooth && style.turn != SweepStyle::Fixed) fail("A path with a corner cannot have a different size at its end. Make the corner round");
+            if (!rail.closed) {   // The start is near the shape.
+                const TopoDS_Shape a = BRepBuilderAPI_MakeVertex(gp_Pnt(rail.parts.front().front().p.XYZ())), b = BRepBuilderAPI_MakeVertex(gp_Pnt(rail.parts.back().back().p.XYZ()));
+                if (BRepExtrema_DistShapeShape(face, b).Value() < BRepExtrema_DistShapeShape(face, a).Value() - 1e-6) { std::reverse(line.begin(), line.end()); for (auto& c : line) c = c->Reversed(); rail = railOf(line, style); }
+            }
+            if (rail.closed && rail.smooth) {   // The path starts at the shape. Thus the shape has its correct position on each half. See "loop".
+                GProp_GProps g; BRepGProp::SurfaceProperties(face, g); const gp_Pnt mid = g.CentreOfMass(); size_t at = 0; double low = 1e300, u = 0;
+                for (size_t i = 0; i < line.size(); ++i) {
+                    auto take = [&](double t) { if (const double d = line[i]->Value(t).Distance(mid); d < low - 1e-9) { low = d; at = i; u = t; } };
+                    take(line[i]->FirstParameter()); GeomAPI_ProjectPointOnCurve q(mid, line[i]); if (q.NbPoints()) take(q.LowerDistanceParameter());
+                }
+                const Handle(Geom_Curve) c = line[at]; const double a = c->FirstParameter(), b = c->LastParameter(); const gp_Pnt p = c->Value(u);
+                std::rotate(line.begin(), line.begin() + (long)at, line.end());
+                if (p.Distance(c->Value(a)) > 1e-3 && p.Distance(c->Value(b)) > 1e-3) { line[0] = new Geom_TrimmedCurve(c, u, b); line.push_back(new Geom_TrimmedCurve(c, a, u)); }
+                else if (p.Distance(c->Value(a)) > 1e-3) std::rotate(line.begin(), line.begin() + 1, line.end());
+                else if (line.size() == 1) line = {new Geom_TrimmedCurve(c, a, (a + b) / 2), new Geom_TrimmedCurve(c, (a + b) / 2, b)};
+                rail = railOf(line, style);
+            }
+            way = wireOf(line);
+        }
+        // OpenCASCADE cannot close such a path. Thus the two halves are separate, and a fuse connects them.
+        const bool loop = !plain && rail.closed && rail.smooth && style.turn == SweepStyle::Path && (style.twist != 0 || !flat());
+        const char* const bad = style.turn == SweepStyle::Upright && !rail.smooth ? "Sweep did not work. Make the corners of the path round" : !plain && rail.closed && !rail.smooth ? "The shape does not meet itself on this closed path. Use only a part of the path" : "Sweep did not work. Use a smaller profile or a smoother path";
         for (TopExp_Explorer fe(face, TopAbs_FACE); fe.More(); fe.Next()) {
             TopoDS_Face f = TopoDS::Face(fe.Current());
-            if (foldsAlong(f, TopoDS::Wire(path))) fail("The path turns too tightly for this shape. Use a larger radius or a smaller shape");
+            if (plain ? foldsAlong(f, way) : foldsOn(f, rail)) fail(style.turn == SweepStyle::Fixed ? "The path moves to the side of the shape. Let the shape turn with the path" : "The path turns too tightly for this shape. Use a larger radius or a smaller shape");
             TopoDS_Wire outer = BRepTools::OuterWire(f);
-            auto pipe = [&](const TopoDS_Wire& w) {
-                BRepOffsetAPI_MakePipeShell p(TopoDS::Wire(path));
-                p.SetMode(false); p.SetTransitionMode(BRepBuilderAPI_RightCorner);
-                p.Add(w); p.Build();
-                if (!p.IsDone() || !p.MakeSolid()) fail("Sweep did not work. Use a smaller profile or a smoother path");
+            auto piece = [&](const TopoDS_Wire& w, const TopoDS_Wire& way, size_t from, size_t to) {
+                BRepOffsetAPI_MakePipeShell p(way);
+                if (style.twist != 0 || loop) p.SetMode(twistLine(rail, std::min(1.0, rail.length / 20), from, to), false, BRepFill_NoContact);
+                else if (style.turn == SweepStyle::Fixed) p.SetMode(gp_Ax2(gp_Pnt(), gp_Dir(0, 0, 1)));
+                else if (style.turn == SweepStyle::Upright) p.SetMode(gp_Dir(0, 0, 1));
+                else p.SetMode(false);
+                p.SetTransitionMode(BRepBuilderAPI_RightCorner);
+                if (style.scale != 1) { Handle(Law_Linear) law = new Law_Linear(); law->Set(0, 1, 1, style.scale); p.SetLaw(w, law); } else p.Add(w);
+                p.Build();
+                if (!p.IsDone() || !p.MakeSolid()) fail(bad);
                 TopoDS_Shape s = p.Shape();
                 if (volume(s) < 0) s.Reverse();
-                if (!BRepCheck_Analyzer(s).IsValid()) fail("Sweep did not work. Use a smaller profile or a smoother path");   // For example, a shell with an opening
+                if (!BRepCheck_Analyzer(s).IsValid()) fail(bad);   // For example, a shell with an opening
                 return s;
+            };
+            auto pipe = [&](const TopoDS_Wire& w) {
+                if (!loop) return piece(w, way, 0, rail.parts.size());
+                const size_t half = line.size() / 2; std::vector<TopoDS_Shape> s;
+                for (auto [from, to] : {std::pair{size_t(0), half}, std::pair{half, line.size()}}) {
+                    const Rail::Sample &a = rail.parts[0].front(), &b = rail.parts[from].front(); gp_Trsf t; t.SetDisplacement(gp_Ax3(gp_Pnt(a.p.XYZ()), gp_Dir(a.z), gp_Dir(a.x)), gp_Ax3(gp_Pnt(b.p.XYZ()), gp_Dir(b.z), gp_Dir(b.x)));
+                    s.push_back(piece(TopoDS::Wire(BRepBuilderAPI_Transform(w, t, true).Shape()), wireOf({line.begin() + (long)from, line.begin() + (long)to}), from, to));
+                }
+                return boolean(s[0], s[1], '+');
             };
             TopoDS_Shape s = pipe(outer);
             for (TopExp_Explorer we(f, TopAbs_WIRE); we.More(); we.Next())

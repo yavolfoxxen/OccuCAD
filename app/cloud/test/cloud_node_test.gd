@@ -112,6 +112,32 @@ func run() -> void:
 	check(cloud.get_state().origin == [0.0, 0.0, 0.0], "a scan near zero has the origin zero")
 	r = await slow({"cmd": "load", "path": path + ".missing"})
 	check(not r.get("ok", true) and cloud.get_state().alive == 300000, "a missing file gives an error and keeps the scan")
+	# A closed surface, and the same triangles as clay and as a mesh
+	r = await slow({"cmd": "surface", "detail": 96})
+	check(r.get("ok", false) and r.points.size() == r.colors.size() and r.indices.size() == r.count * 3 and r.pieces == 1, "surface: %s" % [r.get("error", "")])
+	check(absf(r.volume / (4.0 / 3.0 * PI * 1e6) - 1.0) < 0.05 and r.empty < r.area * 0.01, "volume of the surface: %f, empty %f" % [r.volume, r.empty])
+	var faces: PackedVector3Array = cloud.exec({"cmd": "surface.faces"}).faces
+	var v := 0.0
+	for i in range(0, faces.size(), 3):
+		v += faces[i].dot(faces[i + 1].cross(faces[i + 2])) / 6.0
+	check(absf(v / r.volume - 1.0) < 0.001, "the corners are counterclockwise: %f" % v)
+	if ClassDB.class_exists("VrMesh"):
+		var mesh: Object = ClassDB.instantiate("VrMesh")
+		var m: Dictionary = mesh.call("exec", {"cmd": "triangles", "triangles": faces, "join": "quads", "most": 6000})
+		var state: Dictionary = mesh.call("get_state")
+		check(m.ok and state.closed and not state.crossing and state.triangles <= 6000, "the mesh is closed: %s, %s" % [m, state])
+		if mesh is Node:
+			mesh.free()
+	if ClassDB.class_exists("VrClay"):
+		var clay: Node3D = ClassDB.instantiate("VrClay")
+		root.add_child(clay)
+		clay.call("exec", {"cmd": "clear", "step": 1.5})
+		clay.call("exec", {"cmd": "solid", "faces": faces})
+		clay.call("wait")
+		check(not clay.call("get_state")["empty"], "the clay is not empty")
+		clay.queue_free()
+	cloud.exec({"cmd": "surface.clear"})
+	check(cloud.exec({"cmd": "surface.faces"}).count == 0, "surface.clear")
 	# Cancel
 	cloud.exec({"cmd": "smooth", "radius": 20.0})
 	check(not cloud.exec({"cmd": "delete"}).ok, "the node refuses a command while it is busy")
