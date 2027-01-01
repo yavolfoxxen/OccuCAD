@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
 #include "plate.h"
+#include "sparse_pivot.h"
+#include "sparse_step.h"
+#include "qp_eq.h"
 #include <iterator>
 #include <gp_Vec.hxx>
 #include <gp_Circ.hxx>
@@ -1773,6 +1776,45 @@ static void curvedShells() {   // Solids with one random curved wall, and some w
         const double all = exactVolume(solid); const TopoDS_Shape s = prismShell(solid, open, wall); CHECK(!s.IsNull());
         if (!s.IsNull()) { CHECK(BRepCheck_Analyzer(s).IsValid()); CHECK(std::fabs(exactVolume(s) - (all - area * (both ? h : h - wall))) < 0.006 * all + 0.5); }
     }
+}
+static void sparseMatrices() {   // third_party/shims: the same result as the dense functions of Eigen and planegcs
+    std::mt19937 g(3); auto R = [&](int n) { return (int)(g() % (unsigned)n); };
+    for (int n = 0; n < 60; ++n) {
+        const int r = 1 + R(40), c = 1 + R(40); Eigen::MatrixXd a = Eigen::MatrixXd::Zero(r, c);
+        for (int i = 0; i < r; ++i) { if (i && !R(15)) { a.row(i) = a.row(R(i)); continue; } for (int k = 1 + R(3); k > 0; --k) a(i, R(c)) = R(2) ? 1 - 2 * R(2) : std::cos(R(1000)); }
+        if (n % 5 == 0) a.setZero();
+        const Eigen::FullPivLU<Eigen::MatrixXd> lu(a); const GCS::QuickLU quick(a);
+        CHECK(lu.rank() == quick.rank() && lu.matrixLU() == quick.matrixLU() && lu.permutationP().indices() == quick.permutationP().indices() && lu.permutationQ().indices() == quick.permutationQ().indices());
+        Eigen::FullPivHouseholderQR<Eigen::MatrixXd> qr(a), fast; fast = GCS::QuickQR(a); qr.setThreshold(1e-10); fast.setThreshold(1e-10);
+        const Eigen::MatrixXd upper = fast.matrixQR().triangularView<Eigen::Upper>(), back = fast.matrixQ() * upper * fast.colsPermutation().inverse();
+        CHECK(qr.rank() == fast.rank()); CHECK((back - a).cwiseAbs().maxCoeff() < 1e-12);
+    }
+    for (int n = 0; n < 20; ++n) {   // Some steps of the pull, with the changes of B between them
+        const int size = 20 + R(40), rows = 1 + R(size - 1); GCS::SparseStep step(size); Eigen::MatrixXd b = Eigen::MatrixXd::Identity(size, size), y, z;
+        for (int i = 0; i < 5; ++i) {
+            Eigen::MatrixXd a = Eigen::MatrixXd::Zero(rows, size); for (int j = 0; j < rows; ++j) { a(j, j) = 1 + R(3); a(j, R(size)) += 0.3; }
+            Eigen::VectorXd v = Eigen::VectorXd::Random(size), c = Eigen::VectorXd::Random(rows), x, w; CHECK(step.set(a)); CHECK(step.step(v, c, x)); CHECK(qp_eq(b, v, a, c, w, y, z) == 0);
+            CHECK((x - w).norm() < 1e-9 * (1 + w.norm())); CHECK((step.multipliers(v) - y.transpose() * v).norm() < 1e-9 * (1 + v.norm())); CHECK((step.least(c) - y * c).norm() < 1e-9 * (1 + c.norm()));
+            const Eigen::VectorXd h = Eigen::VectorXd::Random(size), u = h + 0.2 * Eigen::VectorXd::Random(size), q = b * h; step.change(u, h); b += u * u.transpose() / u.dot(h); b -= q * q.transpose() / h.dot(q);
+            CHECK((step.dense() - b).norm() < 1e-9 * b.norm());
+        }
+    }
+}
+static void largeSketch() {   // A plate with 40 slots. One step of a pull was 2.4 s on a PC, and a change of a size 0.7 s.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "group.begin"}});
+    const int edge = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {300, 200}}}})["ids"][0]; std::vector<int> arcs; int size = 0;
+    for (int i = 0; i < 40; ++i) {
+        const double x = 12 + i % 10 * 28, y = 12 + i / 10 * 18; const json ids = ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{x, y}, {x + 12, y}}}, {"radius", "3"}})["ids"];
+        int arc = 0; const json now = sk(s, k); for (auto& g : now["geos"]) for (auto& id : ids) if (!arc && g["id"] == id && g["type"] == "arc") arc = id;
+        arcs.push_back(arc); for (bool h : {true, false}) { const int c = ok(s, {{"cmd", "sketch.constrain"}, {"type", h ? "distance_x" : "distance_y"}, {"a", {{"geo", edge}, {"pos", 1}}}, {"b", {{"geo", arc}, {"pos", 3}}}, {"expr", h ? x : y}})["constraint"]; if (!size) size = c; }
+    }
+    ok(s, {{"cmd", "group.end"}}); const auto start = std::chrono::steady_clock::now();
+    auto at = [&](int id) { const json now = sk(s, k); for (auto& g : now["geos"]) if (g["id"] == id) return g; return json(); };
+    for (int i = 1; i <= 10; ++i) ok(s, {{"cmd", "sketch.drag"}, {"live", true}, {"geo", edge}, {"pos", 1}, {"to", {i, 2 * i}}});
+    ok(s, {{"cmd", "group.end"}}); json corner = at(edge);
+    for (int i = 0; i < 40; i += 7) { const json c = at(arcs[(size_t)i])["points"][2]["p"]; NEAR(c[0].get<double>() - corner["points"][0]["p"][0].get<double>(), 12 + i % 10 * 28, 1e-6); NEAR(c[1].get<double>() - corner["points"][0]["p"][1].get<double>(), 12 + i / 10 * 18, 1e-6); }
+    NEAR(corner["points"][0]["p"][0], 10, 1e-3); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", size}, {"expr", "15"}}); corner = at(edge); NEAR(at(arcs[0])["points"][2]["p"][0].get<double>() - corner["points"][0]["p"][0].get<double>(), 15, 1e-6);
+    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 12);   // Approximately 1 s
 }
 static void sketchSplit() {   // The shape stays, and the new point can move.
     auto P = [](int g, int p) { return json{{"geo", g}, {"pos", p}}; };
@@ -4394,7 +4436,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"sparse matrices", sparseMatrices}, {"large sketch", largeSketch}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},

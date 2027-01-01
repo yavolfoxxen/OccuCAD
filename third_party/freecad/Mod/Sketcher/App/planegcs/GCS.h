@@ -245,6 +245,7 @@ public:
     QRAlgorithm qrAlgorithm;
     bool autoChooseAlgorithm;
     int autoQRThreshold;
+    int sparseStepThreshold = 60;   // OccuCAD: number of unknowns, see sparse_step.h
     DogLegGaussStep dogLegGaussStep;
     double qrpivotThreshold;
     DebugMode debugMode;

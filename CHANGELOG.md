@@ -6,6 +6,12 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 - The first voice command after a change of a variable, or after you open or close a sketch, gives its answer faster (#389).
 
+## Not released
+
+- "Split" in a sketch divides a line or a curve at a point. The two parts stay connected, so you can pull the new point to make a corner (#367).
+- "Wrap" and "Fill with pattern": select "Raised" or "Cut" on the number pad, and type a size more than zero (#372). Older files give the same solid.
+- Large sketches are much quicker. In a plate with 40 slots, one step of a pull needs 0.07 seconds and not 2.4 seconds on a PC. Other changes of this sketch are 2 to 8 times quicker (#390).
+
 ## 0.13.0 (2027-01-01)
 
 - Correction of a serious fault: the app did not show the controllers, the wheels and the panel on the hand, and the buttons did nothing. The app asked Godot for the controller positions with incorrect names. All earlier versions have this fault.
