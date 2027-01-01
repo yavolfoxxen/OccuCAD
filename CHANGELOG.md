@@ -4,6 +4,8 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Import" reads SVG files, for example a logo or a drawing from Inkscape. "One shape" puts it into the sketch as one object with a width. "Separate lines" lets you change each line (maximum: 500).
+- The green tools on the hand panel do not repeat "My tools" if there are more than 7. Thus "Shell" is on the panel after you select the top face of a box (#278).
 - The names on the wheel and in "My tools" are larger. A long name has two lines.
 - Correction: a dimension in the middle of a sketch could jump to the other side.
 

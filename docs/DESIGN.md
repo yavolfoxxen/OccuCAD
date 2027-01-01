@@ -251,6 +251,8 @@ For the solver, an ellipse is three points: the center and one end of each axis.
 
 A text is a line with outlines (`Geometry::outline`). The outlines move, turn and change their size with the line. Thus the solver, the snap and the constraints need no new code for a text. The solver sees only two points.
 
+**SVG files.** `svg.cpp` is our own small reader, without a library. A logo can have thousands of curves, and the solver is too slow for them. Thus "One shape" uses the outlines of a text with no words. Separate lines stay possible for a simple drawing. Curves of the third degree and arcs become curves of the second degree, because an outline has only these.
+
 - **Letters:** the interface gets the contours from the font of Godot. The core gets lines and quadratic curves, which are the shapes in a TrueType font. The solid has the same curves, with no approximation.
 - **Holes in letters:** the core finds them in the same way as all other closed shapes in a sketch.
 

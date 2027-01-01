@@ -1175,6 +1175,49 @@ static void partInfo() {
 }
 static std::string fileText(const std::string& p) { std::ifstream f(p, std::ios::binary); return {std::istreambuf_iterator<char>(f), {}}; }
 static bool about(double a, double b) { return std::fabs(a - b) < 1e-3 * std::max(1.0, std::fabs(b)); }
+static void svgFiles() {   // A drawing as one object, and as separate lines
+    auto file = [](const std::string& head, const std::string& d) { std::ofstream f("d.svg"); f << "<?xml version=\"1.0\"?>\n<!DOCTYPE svg [ <!ENTITY a \"b\"> ]>\n<!-- <svg> -->\n<svg xmlns=\"http://www.w3.org/2000/svg\" " << head << ">" << d << "</svg>\n"; };
+    const std::string page = "width=\"100mm\" height=\"100mm\" viewBox=\"0 0 100 100\"";
+    auto area = [](Session& s, int k) { ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}}); noErrors(s); return vol(s); };
+    // Each drawing has the same area in the two forms.
+    auto both = [&](const std::string& head, const std::string& d, double exact, int lines, double tol = 1e-3) {
+        file(head, d);
+        for (bool shape : {true, false}) {
+            Session s; json r = ok(s, {{"cmd", "import"}, {"path", "d.svg"}, {"shape", shape}}); CHECK((int)r["ids"].size() == (shape ? 1 : lines)); const double a = area(s, r["sketch"]);
+            if (std::fabs(a - exact) > tol * exact) { std::printf("  %s: area %.6f, correct %.6f\n", d.substr(0, 60).c_str(), a, exact); CHECK(false); }
+        }
+    };
+    both(page, "<rect x=\"10\" y=\"10\" width=\"30\" height=\"20\"/>", 600, 4);
+    both(page, "<rect x=\"10\" y=\"10\" width=\"30\" height=\"20\" rx=\"5\"/>", 600 - (4 - PI) * 25, 8);
+    both(page, "<circle cx=\"50\" cy=\"50\" r=\"20\"/><circle cx=\"50\" cy=\"50\" r=\"10\"/>", PI * 300, 2);
+    both(page, "<ellipse cx=\"50\" cy=\"50\" rx=\"20\" ry=\"10\" transform=\"rotate(30 50 50) scale(.5)\"/>", PI * 50, 1);
+    both(page, "<polygon points=\"0,0 10,0 10,10\"/><polyline points=\"20 0 30 0 30 10\"/>", 100, 6);   // The color closes the second one.
+    both(page, "<path d=\"M10 10h20v20h-20z m5 5v10h10v-10z\"/>", 300, 8);                        // A hole. After z, the start is the start of the last shape.
+    both(page, "<path d=\"M0,0L10-0 10,10.5.0 10.5Z\"/>", 105 - 0.25, 4, 1e-2);                    // Numbers without a space
+    both(page, "<path d=\"M10 50a20 20 0 1040 0 20 20 0 10-40 0\"/>", PI * 400, 2);                // Flags without a space
+    both(page, "<path d=\"M10,50 A20,10 0 0 1 50,50 Z\"/>", PI * 100, 2);
+    both(page, "<path d=\"M0 0Q10 20 20 0T40 0V50H0Z\"/>", 2000, 5);                                  // Two parabolas on the two sides
+    both(page, "<path d=\"M0 0C0 20 30 20 30 0S60-20 60 0V50H0z\"/>", 3000, 5);
+    both("width=\"2in\" viewBox=\"0 0 2 2\"", "<g fill=\"none\"><path d=\"M0 0h1v1h-1z\"/></g>", 25.4 * 25.4, 4);
+    both("", "<rect width=\"96\" height=\"96\"/>", 25.4 * 25.4, 4);                                // 96 units for each inch
+    both("width=\"100%\" viewBox=\"0 0 96 96\"", "<path d=\"M1 1h48v48h-48z\"/>", 12.7 * 12.7, 4);
+    both(page, "<style>/* x */ .a, #b { fill: none } .no{display:none}</style><defs><path id=\"k\" d=\"M0 0h10v10h-10z\"/></defs><use xlink:href=\"#k\" x=\"5\"/><use href=\"#k\" transform=\"translate(40) scale(2)\"/><rect class=\"no\" width=\"5\" height=\"90\"/><g style=\"display:none\"><circle r=\"9\"/></g>", 500, 8);
+    both(page, "<symbol id=\"k\" viewBox=\"0 0 1 1\"><rect width=\"1\" height=\"1\"/></symbol><use href=\"#k\" width=\"10\" height=\"10\"/>", 100, 4);
+    both(page, "<rect width=\"100\" height=\"100\" fill=\"white\"/><path d=\"M10 10h10v10h-10z\"/><path d=\"M10 10h10v10h-10z\" fill=\"none\" stroke=\"red\"/>", 100, 4);   // The background and a second copy
+    { // The object is at the origin, and its base line sets the size.
+        file(page, "<path d=\"M10 90h40v-20z\"/><path d=\"M0 0L9 9\" fill=\"none\"/><text>A</text>"); Session s; json r = ok(s, {{"cmd", "import"}, {"path", "d.svg"}, {"shape", true}}); CHECK(r["skipped"] == 2);
+        json t = sk(s, r["sketch"]); CHECK(t["geos"][0]["text"] == "" && t["geos"][0]["outline"].size() == 1);
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r["ids"][0]}, {"pos", 0}}}, {"expr", "100"}}); Session z; const json data = s.exec({{"cmd", "save"}, {"path", "d.vrcad"}}); CHECK(data["ok"] == true);
+        const double a = area(s, r["sketch"]); ok(z, {{"cmd", "load"}, {"path", "d.vrcad"}}); CHECK(sk(z, r["sketch"])["geos"][0]["outline"].size() == 1); CHECK(a > 400); std::remove("d.vrcad");
+    }
+    for (const char* d : {"<text>A</text>", "", "<path d=\"M0 0L9 9\" fill=\"none\"/>", "<path d=\"\"/>", "<use href=\"#a\" id=\"a\"/>", "<g id=\"a\"><use href=\"#a\"/><use href=\"#a\"/></g>", "<path d=\"M0 0h1e99v3z\"/>", "<path d=\"M0 0h1e-9v1e-9z\"/>"}) {
+        file(page, d); Session s; err(s, {{"cmd", "import"}, {"path", "d.svg"}, {"shape", true}}); CHECK(s.state()["sketches"].empty());
+    }
+    // Damaged files must not stop the app.
+    file(page, "<g transform=\"rotate(20)\"><path d=\"M0 0C0 20 30 20 30 0S60-20 60 0zm5 5a9 4 20 1 0 8 8z\"/><rect width='9' height='5' rx='2'/></g><!-- a --><style><![CDATA[.a{fill:none}]]></style><use href='#q'/>"); const std::string whole = fileText("d.svg"); std::mt19937 gen(5);
+    for (int i = 0; i < 400; ++i) { std::string t = whole; for (int k = 0; k < 1 + i % 4; ++k) { const size_t at = gen() % t.size(); if (i % 3 == 0) t.erase(at, gen() % 9); else if (i % 3 == 1) t[at] = "<>\"/=0-.eMz# "[gen() % 13]; else t.resize(std::max<size_t>(1, at)); } { std::ofstream f("d.svg"); f << t; } Session s; s.exec({{"cmd", "import"}, {"path", "d.svg"}, {"shape", i % 2 == 0}}); }
+    std::remove("d.svg");
+}
 static void faceDxf() {   // The file of a face, read again as a sketch, gives the same area.
     Session s; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "5"}});
     ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "6"}, {"height", "5"}, {"at", {10, 0, 0}}, {"op", "cut"}}); s.wait();
@@ -3171,7 +3214,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"flat faces", flatFaces},
         {"closed", closedTest},
         {"areas", areaTest},
-        {"face drawing", faceDxf},
+        {"face drawing", faceDxf}, {"svg files", svgFiles},
         {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"chamfer with two sizes", twoSizeChamfer}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"edited meshes", editedMeshes},

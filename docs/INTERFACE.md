@@ -82,7 +82,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `save`, `load` | `path`. For `save`, also `background` (bool, optional) | With `background`, a different thread writes the file, and the command does not wait. The result then has `last_error`: the error of an earlier save of this type, or "". A later `save` without `background`, a `load` and the end of the app wait until the file is complete. |
 | `export` | `path`, `body` (optional, for one solid), `meshes` and `skip` (optional), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". `meshes` adds objects from PLY files, for example sculptures: `path`, `name`, `color` and `body` (optional: the solid that gives the print side). A STEP, IGES or BREP file cannot contain them. `skip` has the bodies that do not go into the file. |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
-| `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`, and possibly `skipped`. |
+| `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF or an SVG file: `sketch`, `ids`, and possibly `skipped`. Only for SVG: the optional field `shape`. |
 | `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
 | `group.cancel` | | Closes the group and brings back the part, the open sketch and the Redo steps from the time of `group.begin`. It is not an undo step. |
 | `mesh.get` | `feature` (of the type `mesh`) | `points`, `sizes`, `corners`, `sharp` and `smooth`. See "Meshes". This command does not change the part. |
@@ -111,7 +111,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.preview_plane` | the fields of `sketch.begin`, and optionally `sketch` | `origin`, `normal`, `xdir`, and `angle` or `end`. It changes nothing. |
 | `sketch.set_plane` | `sketch`, and the plane as in `sketch.begin`. Also, or only: `turn` (0, 90, 180 or 270) and `over` (bool) | Puts a finished sketch on a different plane. See "Sketch planes" below. |
 | `sketch.release` | `sketch` | Makes a copy independent. |
-| `sketch.import` | `path` of a DXF file | `ids`, and possibly `skipped`. See "Files of other programs". |
+| `sketch.import` | `path` of a DXF or an SVG file, and for SVG optional: `shape` | `ids`, and possibly `skipped`. See "Files of other programs". |
 | `sketch.close` | | |
 | `sketch.add` | `kind`, `points`, `refs` (optional, one Ref or null for each point), `radius`, `sides`, `construction` | `ids` |
 | `sketch.delete` | `ids` | |
@@ -362,6 +362,7 @@ If the plane or the line does not divide the solid, the feature shows an error. 
 | `stl`, `obj`, `ply` | yes | yes | Triangles. They have no unit, and the core uses millimetres. |
 | `vrcad` | no (use `save`) | yes | The solids of a saved part. All its features must be correct. Its variables do not come into the open part. |
 | `glb` | yes | no | Triangles for a viewer. The unit is the metre. |
+| `svg` | no | yes | A drawing or a logo for a sketch. |
 | `dxf` | yes | yes | The curves of one sketch. With `body` and `face`, the export has the outline and the holes of a flat face, and you see it from the outside. Lines, circles and arcs stay exact. Other curves become straight pieces that are at most 0.005 mm from the curve. |
 
 `import` makes a feature of the type `import`. The command itself only makes sure that the file exists and that this build can read its type. The worker thread then reads the file, and a problem becomes the error of the feature. The document keeps the solid, so the original file is not necessary after that. All solids of a file are one body. The field `file` in the state has the name of the file, without the folder.
@@ -369,6 +370,8 @@ If the plane or the line does not divide the solid, the feature shows an error. 
 The triangles of a mesh become a solid only if the mesh is closed. The maximum is 20,000 triangles. Triangles on one plane become one face. If a mesh has holes or too many triangles, the error tells it. A PLY file that has only points belongs to the [point cloud module](POINT_CLOUDS.md).
 
 `import` of a DXF file adds its curves to the open sketch. If no sketch is open, it makes a new sketch, and `plane` selects the plane. It reads lines, circles, arcs, ellipses, points, polylines, splines and blocks, and connects the ends that touch. It ignores the curves on the paper of a print layout, unless the model has no curves. A part of an ellipse becomes a spline. The largest difference is approximately 0.001 mm. The maximum is 500 curves. It ignores text, dimensions, hatches and pictures. If it cannot read other parts of the drawing, the result has `skipped`, their number.
+
+`import` of an SVG file also adds its curves to the open sketch or to a new sketch. The center of the drawing is at the origin of the sketch. The size comes from `width`, `height` and `viewBox`. Without a unit, 96 units are one inch. It reads paths, rectangles, circles, ellipses, lines, polygons, copies (`use`), transformations and simple styles. It removes a rectangle that fills the page behind the drawing, and a second copy of the same shape. It ignores text and pictures, and counts them in `skipped`. With `shape` = true, the closed shapes become one object: a construction line with an `outline` and an empty `text`. The length of the line is the width of the drawing. The largest difference from the exact curve is 0.01 % of the size. Without `shape`, the result is lines, arcs and splines, with a maximum of 500.
 
 A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE can stop the app if a complete file has incorrect data. Thus the interface must save the part before it sends `import`.
 

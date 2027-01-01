@@ -31,7 +31,7 @@ func run() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(DIR)
 	for t: String in ["bracket", "flange", "shaft", "enclosure", "pipe", "two_solids", "plate_with_holes", "undo_all", "files", "variables",
-			"incorrect_input", "large_change", "overlap", "same_shape", "ellipse", "text", "other_files", "loft_hole", "thick_shell", "history_order", "quick_changes", "damaged_file"]:
+			"incorrect_input", "large_change", "overlap", "same_shape", "ellipse", "text", "other_files", "svg", "panel_row", "loft_hole", "thick_shell", "history_order", "quick_changes", "damaged_file"]:
 		if cad != null:
 			cad.free()
 		cad = ClassDB.instantiate("VrCad")
@@ -493,6 +493,37 @@ func t_other_files() -> void:
 		ok("feature.edit", {"feature": i, "scale": "2"})
 		near(volume(), v * 8.0, "import of %s, two times larger" % f, 0, 16.0 if mesh else 0.1)
 		no_errors("import of " + f)
+
+
+## A drawing as one shape and as separate lines
+func t_svg() -> void:
+	var f := FileAccess.open(path("logo.svg"), FileAccess.WRITE)
+	f.store_string('<svg width="40mm" viewBox="0 0 40 20"><path d="M0 0h40v20h-40z"/><circle cx="20" cy="10" r="5"/></svg>')
+	f.close()
+	check(load("res://vr/transfer.gd").type_of(path("logo.svg")) == "svg", "the type of a file without a name")
+	for one: bool in [true, false]:
+		ok("new")
+		var r := ok("import", {"path": path("logo.svg"), "shape": one})
+		check(r["ids"].size() == (1 if one else 5), "parts of the drawing: %s" % [r["ids"]])
+		if one:
+			ok("sketch.constrain", {"type": "distance", "a": {"geo": r["ids"][0], "pos": 0}, "expr": "80"})   # The width
+		ok("sketch.close")
+		feature("pad", {"sketch": r["sketch"], "length": "2"})
+		near(volume(), (800.0 - PI * 25.0) * 2.0 * (4.0 if one else 1.0), "the pad of a drawing", 0, 0.5)
+		no_errors("svg")
+
+
+## The hand panel keeps "Shell" when "My tools" already has the other tools of the face (#278).
+func t_panel_row() -> void:
+	var editor: GDScript = load("res://vr/part_editor.gd")
+	var mine: Array = load("res://vr/my_tools.gd").START["part"]
+	var face: Array[String] = ["new_sketch", "hole", "shell", "edit_feature", "edit_sketch", "copy_feature", "hide_feature", "delete", "taper"]
+	var row: Array = editor.fit_row(face, mine)
+	check("shell" in row and not "new_sketch" in row and row.size() == 7, "the row for a face: %s" % [row])
+	var few: Array[String] = ["new_sketch", "hole", "shell"]
+	check(editor.fit_row(few, mine) == few, "a short row stays")
+	var drawing: Array[String] = ["pad", "pocket", "hole", "revolve", "areas", "edit_sketch", "delete", "change_plane", "copy_sketch"]
+	check("pad" in editor.fit_row(drawing, mine), "a sketch keeps Pad, because the lesson uses it")
 
 
 func t_loft_hole() -> void:

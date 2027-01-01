@@ -1600,9 +1600,9 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "import") {
         const std::string path = text(c, "path"), format = extensionOf(path);
-        if (format == "dxf") {   // Curves for the open sketch, or for a new sketch
+        if (format == "dxf" || format == "svg") {   // Curves for the open sketch, or for a new sketch
             json r = json::object(); if (!active_) { json b = c; b["cmd"] = "sketch.begin"; r = dispatch(b); }
-            json d = dispatch({{"cmd", "sketch.import"}, {"path", path}}); if (d.contains("skipped")) r["skipped"] = d["skipped"]; r["sketch"] = active_; return r;
+            json d = dispatch({{"cmd", "sketch.import"}, {"path", path}, {"shape", flag(c, "shape")}}); r["ids"] = d["ids"]; if (d.contains("skipped")) r["skipped"] = d["skipped"]; r["sketch"] = active_; return r;
         }
         if (!canImport(format)) bad("The app cannot import this type of file");
         if (!std::ifstream(path, std::ios::binary)) bad("The app cannot read the file");
@@ -2047,7 +2047,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         g->outline = outlineFrom(c.value("outline", json::array())); g->text = text(c, "text");
     }
     else if (op == "import") {
-        auto d = readDxf(text(c, "path"), s); out["ids"] = d.ids; if (d.skipped) out["skipped"] = d.skipped;
+        const std::string path = text(c, "path"); auto d = extensionOf(path) == "svg" ? readSvg(path, s, flag(c, "shape")) : readDxf(path, s); out["ids"] = d.ids; if (d.skipped) out["skipped"] = d.skipped;
     }
     else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
     else if (op == "add_point") { if (const std::string e = s.addKnot(num(c, "geo"), pt(c.at("point"))); !e.empty()) bad(e); }

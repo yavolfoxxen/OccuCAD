@@ -539,6 +539,8 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if _text_selected() != 0:
 		return ["edit_text", "dimension", "horizontal", "vertical", "mirror2d", "delete"]
+	if _drawing_selected():
+		return ["dimension", "horizontal", "vertical", "mirror2d", "polar2d", "linear2d", "delete"]
 	if selection.is_empty():
 		if tool == "select" and not view.gaps().is_empty():
 			out.append("connect_ends")
@@ -661,7 +663,19 @@ func action(t: String) -> void:
 ## The selected text, or 0.
 func _text_selected() -> int:
 	var g := _geos()
-	return int(g[0]) if g.size() == 1 and selection.size() == 1 and view.texts.has(g[0]) else 0
+	return int(g[0]) if g.size() == 1 and selection.size() == 1 and is_text(g[0]) else 0
+
+## The element is a text that the user can edit. The drawing of a file also has a base line and outlines, but no words.
+func is_text(geo: int) -> bool:
+	return view.texts.has(geo) and view.texts[geo]["text"] != ""
+
+func _drawing_selected() -> bool:
+	var g := _geos()
+	return g.size() == 1 and selection.size() == 1 and view.texts.has(g[0]) and not is_text(g[0])
+
+## Offers the width of a drawing that comes from a file. The height keeps its relation to the width.
+func size_of_drawing(geo: int) -> void:
+	_ask_dimension([{"geo": geo, "pos": 0}], true)
 
 ## Asks for the words. done gets the shape of the text.
 func _ask_text(words: String, done: Callable) -> void:
@@ -873,7 +887,7 @@ func _apply(t: String, r: Array) -> void:
 	if t == "dimension" and letter(r[0]) == "E":
 		_ask_ellipse(int(r[0]["geo"]), false)
 		return
-	if t == "dimension" and r.size() == 1 and view.texts.has(int(r[0].get("geo", 0))):
+	if t == "dimension" and r.size() == 1 and is_text(int(r[0].get("geo", 0))):
 		_ask_height(int(r[0]["geo"]), false)
 		return
 	if t == "dimension":
@@ -930,7 +944,7 @@ func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0, refere
 		k += letter(q)
 	match k:
 		"L":
-			title = "Length of the line"
+			title = "Width of the drawing" if view.texts.has(int(r[0]["geo"])) else "Length of the line"
 			value = _line(r[0])[0].distance_to(_line(r[0])[1])
 		"C":
 			var circle: bool = view.types[int(r[0]["geo"])] == "circle"
@@ -1497,7 +1511,7 @@ func _size_of_last() -> void:
 		return
 	if letter({"geo": int(_last_ids[0]), "pos": 0}) == "E":
 		_ask_ellipse(int(_last_ids[0]), false)
-	elif view.texts.has(int(_last_ids[0])):
+	elif is_text(int(_last_ids[0])):
 		_ask_height(int(_last_ids[0]), false)
 	elif letter({"geo": int(_last_ids[0]), "pos": 0}) in ["L", "C"]:
 		_ask_dimension([{"geo": int(_last_ids[0]), "pos": 0}])

@@ -756,9 +756,7 @@ func suggestions() -> Array[String]:
 	if not measured().is_empty():
 		out.append("make_variable")
 	out = out.filter(func(t: String) -> bool: return can(t))
-	for t: String in ["taper", "copy_sketch", "change_plane", "place", "shell", "hole", "make_variable"]:   # The panel has 7 places. The wheel or the voice also has these tools.
-		if out.size() > 7:
-			out.erase(t)
+	out = fit_row(out, ui.mine.tools("part"))
 	if is_print_side():   # The user prepares a print.
 		out.push_front("supports")
 		for t: String in ["hide_feature", "copy_feature", "edit_faces"]:
@@ -769,6 +767,15 @@ func suggestions() -> Array[String]:
 			out.append(t)
 	if out.size() < 7 and sel.size() == 1 and sel[0]["kind"] == "edge":
 		out.append("model_plane")
+	return out
+
+## The panel has 7 places. The wheel or the voice also has the tools that go away.
+## First the tools with little use go away, then the tools that are also in the row "My tools" (mine).
+static func fit_row(tools: Array[String], mine: Array) -> Array[String]:
+	var out := tools.duplicate()
+	for t: String in ["taper", "copy_sketch", "change_plane", "place"] + mine + ["shell", "hole", "make_variable"]:
+		if out.size() > 7:
+			out.erase(t)
 	return out
 
 ## The feature that made the selected face or edge, or 0.
