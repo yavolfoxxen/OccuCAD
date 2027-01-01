@@ -5,6 +5,10 @@ extends RefCounted
 
 ## The app adds this sentence to the error.
 const NEXT := {   # One entry on each line. This prevents git conflicts.
+	"The edge of the lid hits the box. Use a lower edge or a larger gap": "Open the table of the lid and change \"Height of the edge\".",
+	"The opening is too small for the edge. Use a smaller width": "Open the table of the lid and change \"Width of the edge\".",
+	"The wall is too thin for the snap. Use a smaller snap or a thicker wall": "Open the table of the lid and change \"Size of the snap\".",
+	"The face of the lid is lost": "Delete the lid and make it again.",
 	"The sketch has an open end": "Edit the sketch and select \"Connect ends\", or draw the missing line.",
 	"The sketch has no closed shape": "Edit the sketch and close the shape, or use \"Thin wall\" for open lines.",
 	"The sketch has no curves": "Edit the sketch and draw a shape.",

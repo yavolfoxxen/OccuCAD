@@ -2309,6 +2309,57 @@ static void printPlate() {   // Places on the plate of a printer
     err(s, {{"cmd", "export"}, {"path", "plate.stl"}, {"plate", true}, {"skip", {d}}}); err(s, {{"cmd", "plate.arrange"}, {"width", 0}, {"depth", 5}}); err(s, {{"cmd", "plate.arrange"}, {"width", 200}, {"depth", 200}, {"copies", {{A, 101}}}}); err(s, {{"cmd", "plate.set"}, {"objects", {{"a", json::array()}}}}); err(s, {{"cmd", "plate.melt"}});
     ok(s, {{"cmd", "plate.clear"}}); CHECK(s.state()["plate"].empty()); std::remove("plate.stl"); std::remove("plate.ply");
 }
+static void lidTest() {   // A lid for a box (#303)
+    auto vol = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return volume(r->bodies.at(b).shape); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); const std::string e = r->errors.count(f) ? r->errors.at(f) : "no error"; if (e.find(text) == std::string::npos) std::printf("  %s: %s\n", text, e.c_str()); CHECK(e.find(text) != std::string::npos); };
+    auto top = [](Session& s, int b) { auto q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int out = 0; double best = -1e300; for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && f.normal.z > 0.99 && f.origin.z > best) best = f.origin.z, out = i; return out; };
+    auto box = [](Session& s, const char* x) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", x}, {"y", "40"}, {"z", "20"}, {"op", "new"}})["feature"].get<int>(); };
+    auto lid = [&](Session& s, int b, json more) { more.update({{"cmd", "feature.add"}, {"type", "lid"}, {"body", b}, {"plane_body", b}, {"plane_face", top(s, b)}}); return ok(s, more)["feature"].get<int>(); };
+    const double open = 60 * 40 * 20 - 56 * 36 * 18, edge = (55.6 * 35.6 - 52.6 * 32.6) * 4;
+    {   // An open box: a plate with an edge. All sizes are formulas, and the lid follows the box.
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}}); ok(s, {{"cmd", "var.set"}, {"name", "gap"}, {"expr", "0.2"}}); const int a = box(s, "w"); s.wait(); ok(s, {{"cmd", "solid.set"}, {"body", a}, {"color", "#ff0000"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {top(s, a)}}, {"thickness", "2"}}); NEAR(vol(s, a), open, 1e-6);
+        const int f = lid(s, a, {{"lip_gap", "gap"}}); NEAR(vol(s, a), open, 1e-6); NEAR(vol(s, f), 4800 + edge, 1e-6); CHECK(s.state()["solids"][std::to_string(f)]["color"] == "#ff0000");
+        Vec3 lo, hi; exactBounds(s.wait()->bodies.at(f).shape, lo, hi); NEAR(lo.z, 16, 1e-5); NEAR(hi.z, 22, 1e-5);
+        auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); CHECK(h["field"] == "thickness"); NEAR(h["value"].get<double>(), 2, 1e-9); NEAR(h["origin"][2].get<double>(), 22, 1e-6); NEAR(h["direction"][2].get<double>(), 1, 1e-9);
+        ok(s, {{"cmd", "var.set"}, {"name", "gap"}, {"expr", "0.3"}}); NEAR(vol(s, f), 4800 + (55.4 * 35.4 - 52.4 * 32.4) * 4, 1e-6); ok(s, {{"cmd", "var.set"}, {"name", "gap"}, {"expr", "0.2"}});
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "80"}}); NEAR(vol(s, f), 80 * 40 * 2 + (75.6 * 35.6 - 72.6 * 32.6) * 4, 1e-6); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}});
+        // The snap: a ridge on the edge and a groove in the wall. Each has the same distance from the other everywhere.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"kind", "snap"}}); const double groove = 2 * (184 * 0.18 + 4 * 0.072), ridge = 2 * (182.4 * 0.18 + 4 * 0.072);
+        NEAR(vol(s, a), open - groove, 1e-3); NEAR(vol(s, f), 4800 + edge + ridge, 1e-3);
+        { auto r = s.wait(); gp_Trsf up; up.SetTranslation(gp_Vec(0, 0, 1)); CHECK(!overlaps(r->bodies.at(a).shape, r->bodies.at(f).shape)); CHECK(overlaps(r->bodies.at(a).shape, r->bodies.at(f).shape.Moved(TopLoc_Location(up)))); }   // The ridge holds the lid.
+        json j; ok(s, {{"cmd", "save"}, {"path", "lid.vrcad"}}); std::ifstream("lid.vrcad") >> j; CHECK(j["version"] == 9); { Session q; ok(q, {{"cmd", "load"}, {"path", "lid.vrcad"}}); NEAR(vol(q, a), open - groove, 1e-3); NEAR(vol(q, f), 4800 + edge + ridge, 1e-3); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"snap", "1.7"}, {"lip", "10"}}); error(s, f, "too thin"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"snap", "0.4"}, {"lip", "1"}}); error(s, f, "too low"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"kind", "edge"}, {"lip", "4"}}); NEAR(vol(s, a), open, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"lip", "19"}}); error(s, f, "hits the box"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"lip", "4"}, {"lip_width", "30"}}); error(s, f, "too small"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"lip_width", "1.5"}});
+        CHECK(s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"kind", "glue"}})["ok"] == false); CHECK(s.exec({{"cmd", "feature.add"}, {"type", "lid"}, {"body", a}})["ok"] == false); NEAR(vol(s, f), 4800 + edge, 1e-6);
+        ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", f}, {"dz", "30"}}); NEAR(vol(s, f), 4800 + edge, 1e-6); NEAR(vol(s, a), open, 1e-6);
+    }
+    {   // A closed solid: a cut at a quarter of the height, and then the two parts become hollow. A shelf holds the edge.
+        Session s; const int a = box(s, "60"), f = lid(s, a, json::object()); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "5"}});
+        const double shelf = (56 * 36 - 52.6 * 32.6) * 1.5; NEAR(vol(s, a), 60 * 40 * 15 - 56 * 36 * 13, 1e-6); NEAR(vol(s, f), 60 * 40 * 5 - 56 * 36 * 3 + edge + shelf, 1e-6);
+        auto h = ok(s, {{"cmd", "feature.handle"}, {"feature", f}}); CHECK(h["field"] == "distance"); NEAR(h["value"].get<double>(), 5, 1e-9); NEAR(h["origin"][2].get<double>(), 15, 1e-6); NEAR(h["direction"][2].get<double>(), -1, 1e-9);
+        CHECK(ok(s, {{"cmd", "face_info"}, {"body", f}, {"face", top(s, f)}})["feature"] == a);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"kind", "snap"}}); vol(s, a); vol(s, f); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "25"}}); error(s, f, "does not cut"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "1"}}); CHECK(s.wait()->errors.count(f));
+    }
+    {   // A solid that is hollow already keeps its walls. Then an outline with an ellipse.
+        Session s; const int a = box(s, "60"); ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {top(s, a)}}, {"thickness", "3"}}); s.wait(); int down = 0; { auto q = s.wait()->bodies.at(a).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && f.normal.z < -0.99) down = i; }
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "lid"}, {"body", a}, {"plane_body", a}, {"plane_face", down}})["feature"]; ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"distance", "7"}});
+        NEAR(vol(s, a), (60 * 40 - 54 * 34) * 13, 1e-6); NEAR(vol(s, f), 60 * 40 * 7 - 54 * 34 * 4 + (53.6 * 33.6 - 50.6 * 30.6) * 4 + (54 * 34 - 50.6 * 30.6) * 1.5, 1e-6);
+        { const json st = s.state(); for (auto& x : st["features"]) if (x["id"] == f) CHECK(x["lip"] == "4" && x["lip_gap"] == "0.2" && x["thickness"] == "2" && !x.contains("snap")); }
+        for (const char* kind : {"snap"}) {   // Slow: some seconds
+            Session t; const int k = ok(t, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(t, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {30, 0}, {0, 18}}}}); ok(t, {{"cmd", "sketch.close"}}); const int b = ok(t, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "20"}, {"op", "new"}})["feature"]; t.wait();
+            const int g = lid(t, b, {{"kind", kind}, {"distance", "6"}}); const double all = vol(t, b) + vol(t, g); CHECK(all > 6000 && all < 18000);
+        }
+    }
+    for (const char* kind : {"edge", "snap"}) {   // Round vertical edges and a round top, and then a cylinder
+        Session s; const int a = box(s, "60"); std::vector<int> e; { auto q = s.wait()->bodies.at(a).shape; for (int i = 1; i <= 12; ++i) if (std::fabs(edgeSig(q, i).dir.z) > 0.9) e.push_back(i); } CHECK(e.size() == 4);
+        ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", a}, {"edges", e}, {"radius", "6"}}); s.wait(); const int f = lid(s, a, {{"distance", "8"}, {"kind", kind}});
+        const double pi = std::acos(-1.0), c = 4 - pi; auto area = [&](double d) { return (60 + 2 * d) * (40 + 2 * d) - c * (6 + d) * (6 + d); }; const double lip = (area(-2.2) - area(-3.7)) * 4, shelf = (area(-2) - area(-3.7)) * 1.5;
+        if (std::string(kind) == "edge") { NEAR(vol(s, a), area(0) * 12 - area(-2) * 10, 1e-3); NEAR(vol(s, f), area(0) * 8 - area(-2) * 6 + lip + shelf, 1e-3); } else { CHECK(vol(s, a) < area(0) * 12 - area(-2) * 10 - 30); CHECK(vol(s, f) > area(0) * 8 - area(-2) * 6 + lip + shelf + 30); }
+        Session t; const int b = ok(t, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "30"}, {"op", "new"}})["feature"]; ok(t, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", b}, {"faces", {top(t, b)}}, {"thickness", "2"}}); t.wait(); const int g = lid(t, b, {{"kind", kind}});
+        if (std::string(kind) == "edge") NEAR(vol(t, g), pi * (400 * 2 + (17.8 * 17.8 - 16.3 * 16.3) * 4), 1e-3); else vol(t, g);
+    }
+}
 static void jointsTest() {   // Solids that move on a hinge or a slide. The model does not change.
     Session s; auto add = [&](json c) { c["cmd"] = "feature.add"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
     auto face = [&](int b, auto test) { for (int f = 1; f <= 20; ++f) { json i = s.exec({{"cmd", "face_info"}, {"body", b}, {"face", f}}); if (i["ok"] == true && test(i)) return f; } return 0; };
@@ -3657,6 +3708,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"sculptures", sculptures},
         {"print plate", printPlate},
         {"joints", jointsTest},
+        {"lid", lidTest},
         {"pictures", pictures},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},

@@ -19,7 +19,7 @@ const STEPS := {
 	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
 	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"], "points3d": ["places", "base"],
-	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
+	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "lid": ["rim"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
 	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"], "wall": ["sketch_any", "thin", "pull"], "rib": ["sketch_any", "thickness"],
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 	"areas": ["area?"],
@@ -47,6 +47,7 @@ const HOW := {
 	"face2": "Select the second flat face. The plane is in the middle.", "axis": "Select the X, Y or Z axis, a straight or round edge, or a round face.",
 	"from": "Select a point of the solid to move, for example a corner.", "to": "Select the new position of this point. To type the distances, push A.",
 	"knife": "Select a plane, a flat face, or a line of a sketch. It divides the solid.",
+	"rim": "Select the flat face around the opening of a box, or the top of a closed solid.",
 	"own": "Select a face, a hole or a round edge of the solid that moves.", "other": "Select the face or the hole of the other solid.",
 	"place?": "Push A to accept. Thumbstick up or down: turn it over. Left or right: turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes.",
 	"corner": "Select the corner that does not move.",
@@ -80,6 +81,7 @@ const LINK_NAME := {"new": "Independent copy", "follow": "The copy follows the f
 const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirror or a pattern.
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
+const LIDS := {"edge": "With an edge", "snap": "With a snap"}
 const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": "Keep the back"}
 const TURNS := {"path": "Turns with the path", "fixed": "Keeps its direction", "upright": "Stays upright"}   # The shape of a sweep
 const LOFTS := ["Straight", "Smooth", "Straight, closed", "Smooth, closed"]   # "Closed" connects the last sketch to the first one.
@@ -577,7 +579,7 @@ func _copied() -> Array[int]:
 	return out
 
 static func can_copy(f: Dictionary) -> bool:
-	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "point_pattern", "draft", "thread", "transform", "place", "split", "scale", "remove_faces", "move_faces"]
+	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "point_pattern", "draft", "thread", "transform", "place", "split", "lid", "scale", "remove_faces", "move_faces"]
 
 ## The feature that made a face or an edge, or 0.
 func _made(s: Dictionary) -> int:
@@ -599,7 +601,7 @@ func _begin(t: String, start := {}) -> void:
 	step = 0
 	data = start.duplicate()
 	side = 0
-	op = "add" if t in COPIES or t in ["pad", "wall", "revolve", "sweep", "loft", "helix"] and not bodies.is_empty() else "both" if t == "split" else "new"
+	op = "add" if t in COPIES or t in ["pad", "wall", "revolve", "sweep", "loft", "helix"] and not bodies.is_empty() else "both" if t == "split" else "edge" if t == "lid" else "new"
 	picks.clear()
 	# Use the selection for the first steps.
 	head = 0
@@ -639,6 +641,11 @@ func _begin(t: String, start := {}) -> void:
 				_advance()   # The number pad opens.
 			else:
 				step = 1
+	elif first == "rim":
+		for s in _group():
+			if s["kind"] == "face" and _is_flat(s["body"], s["n"]):
+				_take(s)
+				break
 	elif first == "own":
 		for s in _group():
 			if s["kind"] in ["face", "edge"]:
@@ -677,7 +684,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"rib":
 			return not sketches.is_empty() and not bodies.is_empty()
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "scale", "weight", "joint":
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
 			return not bodies.is_empty()
 		"print_plate":
 			return not bodies.is_empty() or not ui.clay.listed().is_empty()
@@ -763,6 +770,8 @@ func suggestions() -> Array[String]:
 				out.append_array(["move_faces", "remove_faces"])
 			elif bodies.size() > 1:
 				out.append("place")
+			if ui._feature(_made(sel[-1])).get("type") == "shell" and _is_flat(sel[-1]["body"], sel[-1]["n"]):
+				out.push_front("lid")
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 	if ui._feature(selected_feature()).get("type") == "mesh":
@@ -1331,6 +1340,10 @@ func _take(h: Dictionary) -> void:
 						var q: Dictionary = ui.cad.exec({"cmd": "face_info", "body": h["body"], "face": h["n"]})
 						var n := U.v3(q["normal"])
 						data["distance"] = U.expr(-snappedf((U.v3(q["origin"]) - box.get_support(-n)).dot(n) * 0.5, 0.5))
+		"rim":
+			data["body"] = h["body"]
+			data["plane_body"] = h["body"]
+			data["plane_face"] = h["n"]
 		"hinge":
 			if h["kind"] == "axis":
 				data["axis"] = PLANE_AXES[data["plane"]][h["axis"]]
@@ -1663,6 +1676,11 @@ func _finish() -> void:
 			d["keep"] = op_
 			if not d.has("sketch"):
 				d["distance"] = typed if typed != "" else d.get("distance", "0")
+		"lid":   # The core finds if the solid needs a cut. Then the user pulls the arrow of the cut.
+			d["type"] = t
+			d["kind"] = op_
+			if typed != "":   # "Lid one": the gap
+				d["lip_gap"] = typed
 		"move_faces":   # The user then pulls the arrow of the feature.
 			d["type"] = t
 			var radius := _one_radius(d["body"], d["faces"])
@@ -1674,13 +1692,13 @@ func _finish() -> void:
 		_:
 			d["type"] = t
 	var r: Dictionary = ui.exec(d)
-	if r.get("ok", false) and (t == "move_faces" or t == "split" and not d.has("sketch")):
+	if r.get("ok", false) and (t == "move_faces" or t == "split" and not d.has("sketch") or t == "lid" and ui._feature(int(r["feature"])).has("distance")):
 		_pulled = int(r["feature"])
 		ui.tick(0.6)
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
+		if t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut", "lid"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
@@ -1790,10 +1808,10 @@ func _option() -> String:
 
 ## The operations that the thumbstick can select for this tool.
 func _ops() -> Array:
-	return KEEP.keys() if tool == "split" else LINK_NAME.keys() if tool == "copy_sketch" else OPS if tool in SHAPES else COPY_NAME.keys() if tool in COPIES else []
+	return KEEP.keys() if tool == "split" else LIDS.keys() if tool == "lid" else LINK_NAME.keys() if tool == "copy_sketch" else OPS if tool in SHAPES else COPY_NAME.keys() if tool in COPIES else []
 
 func _op_names() -> Dictionary:
-	return KEEP if tool == "split" else LINK_NAME if tool == "copy_sketch" else COPY_NAME if tool in COPIES else OP_NAME
+	return KEEP if tool == "split" else LIDS if tool == "lid" else LINK_NAME if tool == "copy_sketch" else COPY_NAME if tool in COPIES else OP_NAME
 
 func prompt() -> String:
 	if ui.section.moving:
@@ -1802,6 +1820,8 @@ func prompt() -> String:
 		if sel.is_empty() and handle.valid and _pulled != 0:
 			if ui._feature(_pulled).get("type") == "split":
 				return "Split solid: pull the arrow to move the plane, or push the thumbstick in to type the distance. Push B to stop."
+			if ui._feature(_pulled).get("type") == "lid":
+				return "Lid: pull the arrow to the height of the cut, or push the thumbstick in to type it. Push B to stop. The history has the other sizes."
 			return "Move faces: pull the arrow, or push the thumbstick in to type the %s. Push B to stop." % ("radius" if ui._feature(_pulled).has("radius") else "distance")
 		if sel.is_empty() and handle.valid:
 			return "Pull the arrow to change the size, or push the thumbstick in to type it."
@@ -2240,6 +2260,10 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			var q: Variant = _find_plane(o, d, INF)   # The base planes are visible through the solid.
 			if q != null:
 				return q
+			var f := _face_of(h) if not h.is_empty() else {}
+			return f if not f.is_empty() and f["n"] > 0 and _is_flat(f["body"], f["n"]) else null
+		"rim":
+			var h := _find_body(o, d)
 			var f := _face_of(h) if not h.is_empty() else {}
 			return f if not f.is_empty() and f["n"] > 0 and _is_flat(f["body"], f["n"]) else null
 		"body", "body2":

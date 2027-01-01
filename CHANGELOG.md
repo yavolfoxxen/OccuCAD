@@ -6,6 +6,7 @@ The newest version is first. No version has had a test in a headset.
 
 - "Print plate" shows all visible solids and sculptures on the plate of your 3D printer. Select the size of the printer one time. "Arrange" puts the solids on the plate without overlaps, and you can also pull and turn them, or print more copies of one. A solid that does not fit is red, and a text tells the size. STL, 3MF and OBJ files use these places. The model does not move (#300).
 - "Joint" lets you move the solids of a mechanism. Make a hinge, a slide, or the two together, and pull the solid. Red shows where it goes into a different solid. You can set limits, type an exact angle or distance, and connect two gears so that they turn together. The part and the exports keep the normal positions (#306).
+- "Lid" makes a lid that fits on a box, with an edge that goes into the opening, and optionally with a snap. On a closed solid, it cuts the lid from the solid and makes the two parts hollow. The lid changes with the box (#303). An older app cannot open a part with a lid.
 - "Find thin walls" shows the walls of solids, meshes and sculptures that are too thin for a 3D printer (#299). The start value is 0.8 mm. Push a row of the list to go to the thinnest place.
 - "Hollow" makes an empty space in a sculpture, with the wall that you type. "Hole for resin" makes openings, and "Show the wall" shows a cut through the clay. You can continue to shape the clay, and the wall keeps its thickness. Exported files contain the empty space. An older app cannot open such a part (#307).
 
