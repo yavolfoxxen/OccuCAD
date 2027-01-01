@@ -8,7 +8,7 @@ No person has done a test of these steps in a headset. The text comes from the c
 
 The first hand draws. The second hand holds the model. The first hand is the right hand. To change this, push the menu button and select "Draw with the left hand".
 
-Buttons A and B are on the first hand. Buttons X and Y are on the second hand. If you draw with the left hand, X and Y do the work of A and B, and A and B do the work of X and Y.
+Buttons A and B are on the first hand. Buttons X and Y are on the second hand. If you draw with the left hand, A changes places with X, and B changes places with Y.
 
 | Control of the first hand | Function |
 |---|---|
@@ -462,7 +462,7 @@ If the app does not find the part, it gives you the frame, and you can move its 
 
 ### Photo from an angle
 
-One row of marks gives the scale in only one direction. If the photo shows the two sides of a ruler with marks, "Find a ruler" corrects the angle. Without them, to correct the perspective, the app needs a flat rectangle of a known size, such as a sheet of paper or a bank card. It must be on the same surface as the object.
+One row of marks gives the scale in only one direction. If the photo shows the two sides of a ruler with marks, "Find a ruler" corrects the angle. Without them, the app needs a flat rectangle of a known size, such as a sheet of paper or a bank card. It must be on the same surface as the object.
 
 1. In the table of "Picture", push "Photo from an angle". Select the type of the rectangle, or type its size.
 2. A green frame shows the rectangle that the app found. Push "Yes", or push "Other frame".

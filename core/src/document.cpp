@@ -92,7 +92,7 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 10 (after app 0.11.0): a lid with screws. Version 9 (app 0.11.0): a sculpture with an empty space or a mask (a data format of 2 or more), an inserted part with its features, a combination with a gap or a direction, or the features in kNew9.
+// These features need file version 9. docs/FILE_FORMAT.md, "Versions", has the list for each version.
 static const std::set<std::string> kNew9 = {
     "bolt",
     "nut",
@@ -101,7 +101,7 @@ static const std::set<std::string> kNew9 = {
     "pipe",
     "fill",
 };
-// Version 8 (app 0.10.0): a path of edges, or a sweep with a twist, a different size at its end or a fixed direction. Version 7 (app 0.9.0): a sculpture, a mesh, a part of an ellipse, inclined sides, a loft with more than two sketches or with a point, a solid with a different scale, a pattern at the points of a sketch, a plane between two faces, on a round face or across a line, a chamfer with two sizes or an angle, or a gear. Version 6 (app 0.8.0): a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (f.type == "lid" && text(f.p, "kind", "edge") == "screws") return 10;
     for (auto& f : d.features) if (f.part && fileVersion(f.part->doc()) > 9) return fileVersion(f.part->doc());

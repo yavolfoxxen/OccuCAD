@@ -275,8 +275,8 @@ func gaps() -> Array:
 			out.append([q[1], q[2]])
 	return out
 
-## The text about the open ends when the user completes the sketch. It is empty for a closed sketch, for a
-## sketch of holes, and for one open line with its two ends far apart, because that can be a path.
+## The text about the open ends when the user completes the sketch. It is empty for a closed sketch and for a
+## sketch of holes. It is also empty for one open line with its two ends far apart, because that can be a path.
 func open_text() -> String:
 	var n := open_ends().size()
 	if closed or n == 0 or (n == 2 and gaps().is_empty()):

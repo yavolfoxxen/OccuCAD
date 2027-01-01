@@ -9,7 +9,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `10` if there is a `lid` with `kind` = `screws`, also in an inserted part. If not, `9` if there is a `boolean` with `clearance` or `exit`, a `bolt`, a `nut`, a `thread` with `clearance`, a `pipe`, a `fill`, `pins`, a `lid`, an import with `part`, or a sculpture with `format`. If not, `8` if there is a sweep with `path_sigs`, `twist`, `scale_end` or `orientation`. If not, `7` if there is a sculpture, a `mesh`, a pad or a pocket with `taper`, a loft with `more`, a loft to a sketch that has only one point, a chamfer with `radius2` or `angle`, a part of an ellipse, a `scale`, a `gear`, a `point_pattern`, a sketch plane with `mid_sig`, `round`, `across_sig` or `across_sketch`, or a `plane_sig2`. If not, `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | The number of the oldest format that can contain the part. See [Versions](#versions). |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -20,6 +20,22 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `joints` | Array of the joints. Each item has `id`, `body`, `to`, `kind`, `on` (the solid of the axis), `face` (`true` for a face, `false` for an edge), `sig` (the data of this element) and `t` (the movement of the solid `on`). It can have `angle`, `distance`, `flip`, `gear` and `ratio`. See [INTERFACE.md](INTERFACE.md). This key is not in the file if there is no joint. An old app does not read it, and removes it when it saves the part. |
 | `sculptures` | Array of sculptures. Each item has `id`, `name` and `data`: the clay as Base64 text (see [SCULPTING.md](SCULPTING.md)). It can have `color` (`"#rrggbb"`), `hidden` (`true`), `how` (its function in the final part: `add`, `cut` or `common`) and `replaces` (the bodies that are not in the final part, because the sculpture is a copy of them). `format` is the format of `data`, if it is 2 or more: a sculpture with an empty space or a mask has the format 2. The core does not read `data`. This key is not in the file if there is no sculpture. |
 | `pictures` | Array of the pictures on the planes of sketches. Each item has `sketch` (the id), `data` (a JPG or WebP file as Base64 text), `at` (center x, center y, width, height in mm, and angle in degrees), `strength` (0.05 to 1), `hidden` (`true`), and optionally `camera` (the position of the camera: x, y and distance, in widths of the picture). `sizes` is the optional list of the measured sizes (see `picture.set` in INTERFACE.md). An older app ignores `camera` and `sizes`, and does not write them. The picture keeps its scale, but the list of sizes is lost, and a second plane does not get the correct scale. This key is not in the file if there is no picture. An old app does not read it, and removes it when it saves the part. |
+
+## Versions
+
+The core writes the highest version that applies, and `1` if none applies. Thus an old app can read each file that it can calculate.
+
+| `version` | The file contains one of these |
+|---|---|
+| `10` | A `lid` with `kind` = `screws`, also in an inserted part |
+| `9` | A `boolean` with `clearance` or `exit`, a `bolt`, a `nut`, a `thread` with `clearance`, a `pipe`, a `fill`, `pins`, a `lid`, an import with `part`, or a sculpture with `format` |
+| `8` | A sweep with `path_sigs`, `twist`, `scale_end` or `orientation` |
+| `7` | A sculpture, a `mesh`, a pad or a pocket with `taper`, a loft with `more`, a loft to a sketch that has only one point, a chamfer with `radius2` or `angle`, a part of an ellipse, a `scale`, a `gear`, a `point_pattern`, a sketch plane with `mid_sig`, `round`, `across_sig` or `across_sketch`, or a `plane_sig2` |
+| `6` | A reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2` |
+| `5` | A `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint |
+| `4` | A hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at` |
+| `3` | A `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles |
+| `2` | `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it |
 
 ## Feature
 

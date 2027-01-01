@@ -13,7 +13,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | Delabella (in OpenCASCADE) | in 7.9.3 | MIT | A part of the OpenCASCADE library. The app does not use it. | Include the notice. |
 | [earcut.hpp](https://github.com/mapbox/earcut.hpp) | 2.2.4 | ISC | Triangles for flat faces (`third_party/earcut/`, one file, no change) | Include the notice (`app/licenses/earcut-ISC.txt`). |
 | [Eigen](https://gitlab.com/libeigen/eigen) | 3.4.0 | MPL-2.0. Some files are BSD, MINPACK or LGPL. | Matrix calculations for the solver | Include the notices. Tell the user where the source is. Set `EIGEN_MPL2_ONLY` in the build. |
-| [Boost](https://github.com/boostorg/boost) | 1.83, from the system package | BSL-1.0 | Headers for the solver | Keep the notice in the source. The license does not require a notice with only a binary. |
+| [Boost](https://github.com/boostorg/boost) | 1.83, from the system package | BSL-1.0 | Headers for the solver | Keep the notice in the source. A binary alone needs no notice. |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Save files | Include the notice. |
 | [puff, from zlib](https://github.com/madler/zlib/tree/master/contrib/puff) | 2.3 | Zlib | The method that reads Huffman codes, for compressed 3MF files. `inflate` in `core/src/formats_mesh.cpp` is our own text, but this part is almost the same as `decode` in `puff.c`. Thus we use the rules for a changed copy. | Include `zlib-puff.txt`. Name puff in a comment at `inflate`, and say that the code is changed. |
 | [Godot](https://github.com/godotengine/godot) | 4.8 | MIT. It contains more than 100 parts with other permissive licenses. | The 3D engine | Include `Godot-MIT.txt` and `Godot-COPYRIGHT.txt`. |
@@ -27,7 +27,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 1.6.4, from the Godot build | Apache-2.0 | Used by AndroidX | Include the license text. |
 | [libc++](https://github.com/llvm/llvm-project/tree/main/libcxx) from the Android NDK | NDK 29.0.14206865 | Apache-2.0 with LLVM exceptions. Old parts are MIT or NCSA. | `libc++_shared.so`, and a static copy in each of our libraries | Include `LLVM-libcxx.txt`. The exception covers the static copies, but `libc++_shared.so` is a separate file. |
 
-**Check of version 0.10.0 (2027-01-01).** We compared the APK of version 0.9.0 and the source of version 0.10.0 with this list. Manifold is the only new library. The mesh tools, "Make surface", the SVG reader, the gear and the diagnostics app are our own code, and the diagnostics app uses only the standard library of Python.
+**Check of version 0.10.0 (2027-01-01).** We compared the APK of version 0.9.0 and the source of version 0.10.0 with this list. Manifold is the only new library. The mesh tools, "Make surface", the SVG reader, the gear and the diagnostics app are our own code. The diagnostics app uses only the standard library of Python.
 
 **Check of the app package (2026-12-31).** We compared this list with all libraries and Java packages in the APK of version 0.6.0. JsonCpp, Kotlin, Kotlin coroutines and libc++ were not in the list before.
 
@@ -35,7 +35,7 @@ The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Ske
 
 `CMakeLists.txt` includes `third_party/shims/small_qr.h` before `GCS.cpp`. This stops the start of a thread for a small sketch. The FreeCAD file does not change.
 
-**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` were the same as the files in the FreeCAD tag 26.3. After that check, we changed `GCS.cpp` in two functions and added one function to `GCS.h`. [DESIGN.md](../DESIGN.md) gives the changes. The LGPL requires a notice with the date in these two files.
+**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` were the same as the files in the FreeCAD tag 26.3. After that check, we changed `GCS.cpp` in two functions and added one function to `GCS.h`. [DESIGN.md](../DESIGN.md) gives the changes. These two files must have a notice with the date (LGPL).
 
 **Note A: the official Godot OpenXR Vendors binary.** The build script of that project gets preview headers from the Meta OpenXR SDK. The release contains the file `LICENSE-SDK`, which refers to the Meta SDK license. That license is not a FOSS license. [Section 1.2.8](https://developers.meta.com/horizon/licenses/oculussdk/) does not let you put the SDK below an open source license.
 - The plug-in is a separate `.so` file, and the license lets you distribute it in an app for Meta headsets. Thus we found no conflict with the LGPL parts.
@@ -81,18 +81,18 @@ These parts go into our library `liboccucloud.so` as static code.
 
 | Project | Version | License | What the app uses | What we must do |
 |---|---|---|---|---|
-| [laz-perf](https://github.com/hobuinc/laz-perf) | 3.4.0 | Apache-2.0. Five files are BSD-3-Clause (Hobu). The arithmetic coder also has a BSD-2-Clause notice (Amir Said, William A. Pearlman). | LAZ files | Include `laz-perf-notices.txt` and `Apache-2.0.txt`. See note C. We change two files (2026-12-31): `scripts/patches/laz-perf-damaged-file.patch` prevents a crash for a damaged file. Each changed file has a notice, because the license requires it. |
+| [laz-perf](https://github.com/hobuinc/laz-perf) | 3.4.0 | Apache-2.0. Five files are BSD-3-Clause (Hobu). The arithmetic coder also has a BSD-2-Clause notice (Amir Said, William A. Pearlman). | LAZ files | Include `laz-perf-notices.txt` and `Apache-2.0.txt`. See note C. We change two files (2026-12-31): `scripts/patches/laz-perf-damaged-file.patch` prevents a crash for a damaged file. Each changed file must have a notice (license condition). |
 | [nanoflann](https://github.com/jlblancoc/nanoflann) | 1.10.0 | BSD-2-Clause | Search for near points | Include `nanoflann-BSD.txt`. |
 | [PoissonRecon](https://github.com/mkazhdan/PoissonRecon) | 18.76 | MIT | Only for a comparison. The app does not contain it. "Make surface" uses the published method (Kazhdan and Hoppe, 2013) with our own code. The idea to find the normals with repeated solutions is from "Iterative Poisson Surface Reconstruction" (Hou and others, 2022). | None |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | 3.11.3 | MIT | Meshroom scene files | The notice is included. |
 | [Alembic](https://github.com/alembic/alembic) | 1.8.13 | BSD-3-Clause | `.abc` files of Meshroom, without HDF5 | Include `Alembic-BSD.txt`. We change one file (2026-12-31): `scripts/patches/alembic-damaged-file.patch` prevents a crash for a damaged file. Each changed file has a notice. |
 | [Imath](https://github.com/AcademySoftwareFoundation/Imath) | 3.2.2 | BSD-3-Clause | Numbers and vectors for Alembic | Include `Imath-BSD.txt`. |
 
-The photo library (`photo/`) is our own code. It uses published methods: edges from Canny (1986) and Devernay (1995), circles from Pratt (1987), the perspective from Heckbert (1989), the separation of a part in a frame from Rother, Kolmogorov and Blake ("GrabCut", 2004), and the shortest border from Chambolle and Pock (2011). It does not use OpenCV.
+The photo library (`photo/`) is our own code. It uses published methods. Edges: Canny (1986) and Devernay (1995). Circles: Pratt (1987). Perspective: Heckbert (1989). A part in a frame: Rother, Kolmogorov and Blake ("GrabCut", 2004). The shortest border: Chambolle and Pock (2011). It does not use OpenCV.
 
 The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our own code. A file format is not a source project. If a person copies code from COLMAP, AliceVision or OpenUSD, add that project here first.
 
-**Changed files.** Pull request 218 adds `scripts/patches/alembic-damaged-file.patch` and `laz-perf-damaged-file.patch`. Section 4(b) of Apache-2.0 requires a notice in each changed file of laz-perf that says that we changed it. Use the same text as in the OpenCASCADE patches.
+**Changed files.** Pull request 218 adds `scripts/patches/alembic-damaged-file.patch` and `laz-perf-damaged-file.patch`. Each changed file of laz-perf must have a notice that we changed it (Apache-2.0, section 4(b)). Use the same text as in the OpenCASCADE patches.
 
 **Is a static link permitted?** Yes. BSD and MIT code can go into a library with the LGPL. Apache-2.0 is compatible with version 3 of the GNU licenses, but not with version 2. Our license is "2.1 or later", so the library with laz-perf can use version 3. Do not put OpenCASCADE code (version 2.1 only) into `liboccucloud.so`.
 

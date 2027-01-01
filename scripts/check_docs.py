@@ -10,6 +10,8 @@ import pathlib
 import re
 import sys
 
+import check_style
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 problems = []
 
@@ -175,6 +177,9 @@ for p in docs:
             problems.append(f"{p.relative_to(ROOT)}: the link {link} has no target")
         elif anchor and target.suffix == ".md" and anchor not in anchors(target):
             problems.append(f"{p.relative_to(ROOT)}: the link {link} has no heading")
+
+# Style of all text
+problems += [f"{p.relative_to(ROOT)}:{n}: {t}" for p in check_style.files([]) for n, t in check_style.problems(p)]
 
 for t in problems:
     print(t)

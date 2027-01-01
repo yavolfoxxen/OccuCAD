@@ -79,10 +79,14 @@ On 2026-12-31, we compared `docs/TOOLS.md` and the source of the core with the c
 | 48 | More shapes in a sketch: box at an angle, curved slot, closed spline | Each of these needs many constraints now, or is not possible. | FreeCAD 26.3 | **In the app** ([issue 244](https://github.com/yavolfoxxen/OccuCAD/issues/244)) | Core, VR |
 | 49 | Change the scale of a solid | The user can correct the shrinkage of a print or a casting, and make a model at a different scale. | FreeCAD 26.3 | **In the app** ([issue 245](https://github.com/yavolfoxxen/OccuCAD/issues/245)) | Core, VR |
 | 50 | Show the weight and the centre of gravity | The user can estimate the material for a print, and see if a part stands or falls. | FreeCAD 26.3 | **In the app** ([issue 246](https://github.com/yavolfoxxen/OccuCAD/issues/246)) | Core, VR |
-| 51 | Show the faces that need support on a 3D printer | The user can turn the part or change an angle before the print. In VR, the user can look below the part easily. | GK: 3D print programs | **In the app** ([issue 247](https://github.com/yavolfoxxen/OccuCAD/issues/247)) | VR |
+| 51 | Show the faces that need support on a 3D printer | The user can turn the part or change an angle before the print. In VR, it is easy to look below the part. | GK: 3D print programs | **In the app** ([issue 247](https://github.com/yavolfoxxen/OccuCAD/issues/247)) | VR |
 | 52 | Make a gear | Gears are frequent in printed machines, and a correct tooth is difficult to draw. | FreeCAD 26.3 | **In the app** ([issue 248](https://github.com/yavolfoxxen/OccuCAD/issues/248)) | Core, VR |
 
-**Not in the list.** We made no issue for these commands, because few parts need them, or because the app already has a different way: tools for the knots and the degree of a B-spline, parabola and hyperbola, the refraction constraint (Snell's law), ruled surfaces, cross sections, the shaft wizard, the sprocket, compounds and mesh conversion.
+**Not in the list.** We made no issue for these commands, because few parts need them, or because the app already has a different way:
+
+- knots and degree of a B-spline, parabola and hyperbola, the refraction constraint (Snell's law)
+- ruled surfaces, cross sections, compounds and mesh conversion
+- the shaft wizard and the sprocket
 
 ## Third list: for parts that come from a 3D printer
 
