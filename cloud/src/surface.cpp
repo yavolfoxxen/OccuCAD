@@ -8,7 +8,7 @@
 #include <numeric>
 namespace occucloud {
 namespace {
-struct Sample { V3 p, n; float area; };
+struct Sample { V3 p, n; float area; bool sure = true; };   // sure: the direction of the normal is known
 
 struct Level {
     int nx = 0, ny = 0, nz = 0; double h = 1;
@@ -50,6 +50,7 @@ public:
         const float k = float(1 / l.h);
         for (const Sample& q : s) {
             const float g[3] = {float((q.p.x - lo.x) * k), float((q.p.y - lo.y) * k), float((q.p.z - lo.z) * k)};
+            if (!q.sure) continue;
             const float a = q.area * k * k;                       // In squares of the grid
             float w[3][2]; int b[3];
             for (int d = 0; d < 3; ++d) { b[d] = int(std::floor(g[d] - 0.5f)); w[d][1] = g[d] - 0.5f - float(b[d]); w[d][0] = 1 - w[d][1]; }
@@ -240,26 +241,30 @@ Box boxOf(D3 lo, D3 hi, double h, bool flat = false) {
 }
 
 // The scanner saw each point from outside. Thus more rays go out of the scan from the outside of the surface.
-void look(std::vector<Sample>& s, const Box& b, double h, D3 middle, Task& t) {
+// The cubes around each point are also full. Thus the rays do not go through the gaps between the points.
+void look(std::vector<Sample>& s, const std::vector<Sample>& points, const Box& b, double h, D3 middle, Task& t) {
     std::vector<uint8_t> full(size_t(b.nx) * size_t(b.ny) * size_t(b.nz), 0);
     const auto cell = [&](D3 g) -> int64_t {
         const int x = int(std::floor(g.x)), y = int(std::floor(g.y)), z = int(std::floor(g.z));
         return x < 0 || y < 0 || z < 0 || x >= b.nx || y >= b.ny || z >= b.nz ? -1 : (int64_t(z) * b.ny + y) * b.nx + x;
     };
-    for (const Sample& q : s) { const int64_t c = cell((D3(q.p) - b.lo) * (1 / h)); if (c >= 0) full[size_t(c)] = 1; }
+    for (const Sample& q : points) for (int i = 0; i < 27; ++i) {
+        const int64_t c = cell((D3(q.p) - b.lo) * (1 / h) + D3(i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1));
+        if (c >= 0) full[size_t(c)] = 1;
+    }
     parallel(t, s.size(), [&](size_t a, size_t e) {
         for (size_t i = a; i < e; ++i) {
             const D3 g = (D3(s[i].p) - b.lo) * (1 / h), n(s[i].n);
             D3 u, v; frame(n, u, v);
             double score = 0;
-            for (int side = -1; side <= 1; side += 2) for (int r = 0; r < 24; ++r) {
-                const double z = 0.3 + 0.7 * (r + 0.5) / 24, w = std::sqrt(1 - z * z), f = r * 2.39996323;
+            for (int side = -1; side <= 1; side += 2) for (int r = 0; r < 96; ++r) {
+                const double z = (r + 0.5) / 96, w = std::sqrt(1 - z * z), f = r * 2.39996323;
                 const D3 d = n * (side * z) + u * (w * std::cos(f)) + v * (w * std::sin(f));
-                D3 p = g + d * 1.5;
+                D3 p = g + n * (side * 2.1);
                 for (;; p = p + d * 0.8) { const int64_t c = cell(p); if (c < 0) { score += side; break; } if (full[size_t(c)]) break; }
             }
-            if (score == 0) score = dot(n, D3(s[i].p) - middle);
-            if (score < 0) s[i].n = (n * -1).f();
+            s[i].sure = score != 0;
+            if (score < 0 || (score == 0 && dot(n, D3(s[i].p) - middle) < 0)) s[i].n = (n * -1).f();
         }
     }, 256);
 }
@@ -426,8 +431,8 @@ Skin makeSurface(const std::vector<V3>& points, double spacing, const SurfaceOpt
         for (size_t i = 0; i < q.size(); ++i) q[i] = fine[i].p;
         std::vector<Sample> s = samplesOf(q, coarse, t);
         const Box c = boxOf(lo, hi, coarse);
-        const double block = std::max(coarse, spacing * 2);       // Smaller cubes have gaps, and the rays go through them.
-        look(s, boxOf(lo, hi, block), block, (lo + hi) * 0.5, t);
+        const double block = std::max({side / 96, out.step, spacing});
+        look(s, fine, boxOf(lo, hi, block), block, (lo + hi) * 0.5, t);
         Solver g(c.lo, c.nx, c.ny, c.nz, coarse, t);
         const int most = 30;
         t.range(0.08f, 0.35f);
@@ -436,6 +441,7 @@ Skin makeSurface(const std::vector<V3>& points, double spacing, const SurfaceOpt
             g.clear(); g.splat(s, 0); g.solve(1);
             size_t turned = 0;
             for (Sample& q : s) if (dot(g.gradient(q.p, 1.0), D3(q.n)) < 0) { q.n = (D3(q.n) * -1).f(); ++turned; }
+            for (Sample& q : s) if (!q.sure) { q.sure = true; ++turned; }
             if (turned * 1000 <= s.size()) break;
         }
         for (Sample& q : fine) if (dot(g.gradient(q.p, 1.0), D3(q.n)) < 0) q.n = (D3(q.n) * -1).f();

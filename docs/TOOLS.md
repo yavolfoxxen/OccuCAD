@@ -285,6 +285,11 @@ These tools are on the wheel while a scan is open. To open a scan, select it in 
 | Set true size | Changes the size of the scan. Select two points and type their true distance. | Scan > Set true size | "set true size", "true size" |
 | Change unit | Uses the next unit for the file: mm, cm, m, inches or feet. | Scan > Change unit | "change unit", "unit" |
 | Open area | For a file with more than 5 million points. Hold the trigger at one corner of an area, and release it at the opposite corner. The app then reads all points of this area. Select it again to go back to the full file. | Scan > Open area | "open area", "area", "load area", "show all points", "full file" |
+| Make surface | Makes a closed surface through all visible points and shows it. Orange areas had no points. B goes back to the points. The cut plane removes the hidden points, and the selection has no effect. | Select > Surface > Make surface | "make surface", "surface", "make a surface", "surface from scan" |
+| Sculpt surface | Makes clay from the surface and starts the sculpt tools. | Select > Surface > Sculpt surface | "sculpt surface", "sculpt", "make clay", "sculpt scan" |
+| Edit as mesh | Makes a mesh from the surface and starts the mesh tools. The mesh has 6000 triangles or less. | Select > Surface > Edit as mesh | "edit as mesh", "make mesh", "edit mesh" |
+| Flat bottom | Ends the surface with a flat face at the lowest point. Select it again for a round end. | Select > Surface > Flat bottom | "flat bottom", "flat base" |
+| Surface detail | Uses the next detail: low, medium or high. | Select > Surface > Surface detail | "surface detail", "detail", "more detail" |
 | Make solid | Makes a solid from the cylinder or the sphere that the app found. The app proposes a usual size. | Measure > Make solid | "make solid", "solid", "make a solid" |
 | Sketch on plane | Makes a sketch on the plane that "Fit plane" found, or on the cut plane. A cylinder gives a sketch with a circle, and a sphere gives a sketch with a point. The app goes back to the part, and the scan stays visible. | Measure > Sketch on plane | "sketch on plane", "sketch", "new sketch" |
 | Make variable | Makes a variable from the diameter of a cylinder or a sphere. | Measure > Make variable | "make variable" |

@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- "Make surface" makes a closed surface from a scan. Areas without points are orange. Then sculpt it as clay, or edit it as a mesh. The bottom can be flat, and there are three levels of detail (#271).
+
 ## 0.9.0 (2026-12-31)
 
 - "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.

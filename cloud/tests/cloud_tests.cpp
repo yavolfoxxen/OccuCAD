@@ -1035,6 +1035,18 @@ static void test_surface() {
     const double box = 60 * 40 * 30 - 54 * 34 * 27;
     std::printf("open box: volume %.3f, %zu pieces, empty %.3f\n", s.volume / box, s.pieces, s.empty / s.area);
     CHECK(closed(s)); CHECK(s.pieces == 1); CHECK(close(s.volume / box, 1, 0.05));
+    // A cup with few points: from the bottom, only a small part of the directions goes out of the cup.
+    for (const int n : {15000, 30000}) {
+        p.clear();
+        const auto disc = [&](double r0, double r1, double z) { const double q = std::sqrt(r0 * r0 + (r1 * r1 - r0 * r0) * u(r)), a = 2 * pi * u(r); p.push_back(D3(q * std::cos(a), q * std::sin(a), z).f()); };
+        const auto tube = [&](double q, double z0, double z1) { const double a = 2 * pi * u(r); p.push_back(D3(q * std::cos(a), q * std::sin(a), z0 + (z1 - z0) * u(r)).f()); };
+        const double part[5] = {900, 676, 224, 4200, 3380}, all = 9380;   // The areas, divided by pi: under, floor, rim, outside, inside
+        for (int i = 0; i < n; ++i) { double k = u(r) * all; int j = 0; while (j < 4 && k > part[j]) k -= part[j++]; j == 0 ? disc(0, 30, 0) : j == 1 ? disc(0, 26, 5) : j == 2 ? disc(26, 30, 70) : j == 3 ? tube(30, 0, 70) : tube(26, 5, 70); }
+        c.set(p, {}, t); s = c.surface(o, t);
+        const double cup = pi * (900 * 70 - 676 * 65);
+        std::printf("cup with %d points: volume %.3f\n", n, s.volume / cup);
+        CHECK(closed(s)); CHECK(s.pieces == 1); CHECK(close(s.volume / cup, 1, 0.04));
+    }
     // Few points, a small area of the memory, an open sheet, and errors
     c.set(ball(500, -2), {}, t); s = c.surface(o, t); CHECK(closed(s)); CHECK(close(s.volume / full, 1, 0.08)); CHECK(s.step > 2);
     c.set(ball(200000, -2), {}, t); o.detail = 512; s = c.surface(o, t); CHECK(s.memory <= 200u << 20); CHECK(closed(s)); CHECK(close(s.volume / full, 1, 0.01));
