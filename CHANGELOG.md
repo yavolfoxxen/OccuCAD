@@ -9,6 +9,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - A change does not calculate the other curves of a sketch again. For example, a new line beside 600 connected curves needed 9 seconds on a PC, and now less than 0.01 seconds (#390).
 - "Offset", "Mirror" and the patterns refuse more curves than the app can calculate in some seconds. Before, the app stopped for minutes (#390).
 - Correction: rarely, "Parallel" or "Perpendicular" on two lines that cannot have this direction made the lines almost zero. Now it gives an error (#407).
+- The log tells more about a slow calculation of the solids: the number of calculated features, the slowest type and the time for the triangles (#141).
 
 ## 0.13.0 (2027-01-01)
 
