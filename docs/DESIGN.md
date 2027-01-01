@@ -420,6 +420,7 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 - After a long stop, Godot makes `delta` shorter. To measure a time, read the clock.
 - If a restored document stops the app, the app does not load it again. The file stays as `autosave.vrcad.stopped`.
 - If the app cannot read the document, the file stays as `autosave.vrcad.damaged`.
+- If such a file exists, the app adds a number to the name of the new file. When the interface starts, it copies these files to the Files panel. If a copy fails, the next start tries again.
 
 ## Use while lying down
 

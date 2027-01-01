@@ -29,3 +29,4 @@ tests/pull_release_test
 tests/lesson_test
 tests/hole_places_test
 tests/autosave_retry_test
+tests/recover_parts_test

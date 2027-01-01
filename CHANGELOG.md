@@ -12,6 +12,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: with an open number pad, a longer push of B did nothing. Now it also cancels the number pad (#437).
 - "Hole" tells if a face has no corners for "A hole at each corner" (#438).
 - "Pipe": B during a pull of a point puts the point back. The thumbstick does not change the pipe while you use a panel (#439).
+## Not released
+
+- Correction: a part that did not open at the start could delete an earlier part that the app kept for the same reason. Now the app keeps each file and copies earlier files to the Files panel at the next start.
 
 ## 0.15.0 (2027-01-01)
 

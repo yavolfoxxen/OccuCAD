@@ -114,7 +114,7 @@ func restored(name_: String, path: String) -> void:
 	_dirty = name_ == "" or FileAccess.get_md5(path) != FileAccess.get_md5(ui.files_dir.path_join(name_ + ".vrcad"))
 
 ## The start scene calls this function if the last part did not open. It puts the file in the Files panel.
-func recover(path: String, reason: String) -> void:
+func recover(path: String, reason: String, show := true) -> void:
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
 	var n := _free_name("recovered")
 	var text := reason
@@ -122,8 +122,12 @@ func recover(path: String, reason: String) -> void:
 		DirAccess.remove_absolute(path)
 		text += " The file is not lost. Its name is \"%s\" in the Files panel. You can try to open it there, or copy it to a PC." % n
 	else:
+		# A copy that stopped can leave a part of the file. The original file stays for the next start.
+		if FileAccess.file_exists(_path(n + ".vrcad")):
+			DirAccess.remove_absolute(_path(n + ".vrcad"))
 		text += " The app cannot copy the file to the Files panel. The free storage is possibly not sufficient."
-	ui.message("The last part did not open", text, [["Files", func() -> void: ui._show_table("files", false)], ["Continue", func() -> void: ui.table.visible = false]])
+	if show:
+		ui.message("The last part did not open", text, [["Files", func() -> void: ui._show_table("files", false)], ["Continue", func() -> void: ui.table.visible = false]])
 
 ## The files that the panel shows: {name, path, type, time}. The newest file is first.
 func _files() -> Array[Dictionary]:
