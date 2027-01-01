@@ -2,6 +2,13 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).
+- A sweep can have a twist and a different scale at its end. You select if the shape turns with the path, keeps its direction, or stays upright (#240). An older app cannot open a part that uses these paths or options.
+- Correction: a fillet of two edges could stop the app, for example near the line between a box and a cone. Also rarely, a different fillet stopped it.
+- Correction: a sweep along an arc could give the error "Sweep did not work" if a side of the shape touched the arc.
+
 ## 0.9.0 (2026-12-31)
 
 - "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.

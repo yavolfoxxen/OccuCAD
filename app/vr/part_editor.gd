@@ -11,7 +11,7 @@ const PullHandle := preload("pull_handle.gd")
 const STEPS := {
 	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"], "hole": ["points", "diameter", "pull"],
 	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
-	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketches?"], "edit_sections": ["sketches?"],
+	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketches?"], "edit_sections": ["sketches?"], "edit_path": ["path"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
 	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "gear": ["at", "module", "teeth", "height"], "far_sketch": ["plane", "offset"],
 	"angle_sketch": ["plane", "hinge", "tilt"], "model_plane": ["guide"], "points_sketch": ["corner1", "corner2", "corner3"],
@@ -31,9 +31,10 @@ const SKETCH_PLANES := ["new_sketch", "change_plane", "copy_sketch"]
 const PLANE_KEYS := ["plane", "body", "face", "face2", "body2", "at", "angle", "across", "across_sketch", "end"]
 const COPIES := ["mirror3d", "polar3d", "linear3d", "path3d", "points3d"]
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
-const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "loft": "edit_sections"}
+const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "loft": "edit_sections",
+	"sweep": "edit_path", "path_pattern": "edit_path"}
 const HOW := {
-	"sketch_any": "Select a sketch.", "sketch": "Select a closed sketch.", "sketches?": "Select two sketches or more, in sequence. The first or the last one can have only one point. Then push A.", "path": "Select the sketch of the path.",
+	"sketch_any": "Select a sketch.", "sketch": "Select a closed sketch.", "sketches?": "Select two sketches or more, in sequence. The first or the last one can have only one point. Then push A.", "path": "Select the sketch of the path, or edges of a solid.",
 	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",
 	"places": "Select a sketch with points or circles. Each one gets a copy.",
 	"base": "Select the point of the first shape. For the pink point, push A.",
@@ -80,6 +81,7 @@ const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirro
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
 const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": "Keep the back"}
+const TURNS := {"path": "Turns with the path", "fixed": "Keeps its direction", "upright": "Stays upright"}   # The shape of a sweep
 const LOFTS := ["Straight", "Smooth", "Straight, closed", "Smooth, closed"]   # "Closed" connects the last sketch to the first one.
 const WALL_SIDES := {"both": "Thickness on the two sides", "one": "Thickness on one side", "other": "Thickness on the other side"}
 const SHAPES := ["pad", "wall", "revolve", "sweep", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus", "gear"]
@@ -419,11 +421,11 @@ func action(t: String) -> void:
 		"taper":
 			_ask_taper()
 			return
-		"edit_edges", "edit_faces", "edit_sections":
+		"edit_edges", "edit_faces", "edit_sections", "edit_path":
 			if can(t):
 				change_elements(selected_feature())
 			else:
-				ui.toast("Select a face of a loft first." if t == "edit_sections" else "Select a face of a fillet, a chamfer, a shell, a draft or a thread first.", true)
+				ui.toast("Select a face of a loft first." if t == "edit_sections" else "Select a face of a sweep or a path pattern first." if t == "edit_path" else "Select a face of a fillet, a chamfer, a shell, a draft or a thread first.", true)
 			return
 		"edit_body":
 			if can(t):
@@ -611,6 +613,11 @@ func _begin(t: String, start := {}) -> void:
 			sketch = _lost_sketch()
 		if sketch != 0:
 			_take({"kind": "sketch", "id": sketch})
+	elif "path" in STEPS[t] and sources.is_empty() and not sel.is_empty() and sel[-1]["kind"] == "edge":   # The selected edges are the path.
+		var l := _group()
+		_add_path(l[0]["body"], l.map(func(s: Dictionary) -> int: return s["n"]))
+		if first == "path":
+			next()
 	elif first == "edge?" or first == "face?":
 		for s in _group():
 			if s["kind"] == first.left(-1) and (picks.is_empty() or picks[0]["body"] == s["body"]):
@@ -659,7 +666,9 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"hole":
 			return not sketches.is_empty() or not bodies.is_empty()
-		"sweep", "sweep_cut", "loft":
+		"sweep", "sweep_cut":   # The path is a second sketch, or edges of a solid.
+			return sketches.size() > 1 or not sketches.is_empty() and not bodies.is_empty()
+		"loft":
 			return sketches.size() > 1
 		"change_plane", "copy_sketch", "wall":
 			return not sketches.is_empty()
@@ -693,7 +702,7 @@ func can(t: String) -> bool:
 			return tool == "select" and sel.size() == 1 and sel[0]["kind"] == "face" and _is_flat(sel[0]["body"], sel[0]["n"])
 		"taper":
 			return want() == "pull" and tool in ["pad", "pocket", "wall"] or tool == "select" and ui._feature(target()).get("type") in ["pad", "pocket"]
-		"edit_edges", "edit_faces", "edit_sections":
+		"edit_edges", "edit_faces", "edit_sections", "edit_path":
 			return selected_feature() != 0 and EDITS.get(ui._feature(selected_feature()).get("type")) == t
 		"smooth_edges":
 			return _edges_of_list().size() > 0
@@ -750,7 +759,7 @@ func suggestions() -> Array[String]:
 	if ui._feature(selected_feature()).get("type") == "mesh":
 		out.push_front("edit_mesh")
 	if selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
-		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
+		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
 	elif sel.size() > 1:
 		out.append("copy_feature")
 	if not measured().is_empty():
@@ -841,7 +850,7 @@ func _selected_sketch() -> int:
 
 ## True while the user changes the edges or the faces of a finished feature.
 func changing() -> bool:
-	return tool in ["edit_edges", "edit_faces", "edit_body", "edit_corner", "edit_sections"] or (tool in ["areas", "change_plane"] and data.has("feature"))
+	return tool in ["edit_edges", "edit_faces", "edit_body", "edit_corner", "edit_sections", "edit_path"] or (tool in ["areas", "change_plane"] and data.has("feature"))
 
 ## True if this finished feature can use only some shapes of its sketch.
 func can_areas(id: int) -> bool:
@@ -1005,6 +1014,9 @@ func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"),
 	tool = t
 	step = 0
 	data = {"feature": id, "body": int(r.get("body", 0))}
+	if t == "edit_path":   # The first sketch of the sweep cannot be the path.
+		data["sketch"] = int(ui._feature(id).get("sketch", 0))
+		data["body"] = int(r.get("path_body", 0))
 	if t in ["edit_body", "edit_corner"]:
 		return
 	if t == "edit_sections":
@@ -1012,10 +1024,11 @@ func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"),
 			if sketches.has(s):
 				picks.append({"kind": "sketch", "id": s})
 		return
-	for n: Variant in r.get("edges" if t == "edit_edges" else "faces", []):
-		picks.append({"kind": "edge" if t == "edit_edges" else "face", "body": data["body"], "n": int(n), "p": Vector3.ZERO})
+	var edges := t in ["edit_edges", "edit_path"]
+	for n: Variant in r.get("path_edges" if t == "edit_path" else "edges" if edges else "faces", []):
+		picks.append({"kind": "edge" if edges else "face", "body": data["body"], "n": int(n), "p": Vector3.ZERO})
 	if int(r.get("lost", 0)) > 0:
-		ui.toast("%d of the %s are not in the model now. Select new ones." % [int(r["lost"]), "edges" if t == "edit_edges" else "faces"], true)
+		ui.toast("%d of the %s are not in the model now. Select new ones." % [int(r["lost"]), "edges" if edges else "faces"], true)
 
 ## The user selects a different point for the first shape of a finished pattern.
 func change_base(id: int) -> void:
@@ -1089,6 +1102,17 @@ func next() -> void:
 	match want():
 		"area?":
 			_areas_done()
+		"path":
+			if picks.is_empty():
+				ui.toast("Select a sketch or an edge first.", true)
+				return
+			var path := {"path_body": picks[0]["body"], "path_edges": picks.map(func(p: Dictionary) -> int: return p["n"])}
+			if changing():
+				_new_path(path)
+				return
+			data.merge(path, true)
+			picks.clear()
+			_advance()
 		"place?":
 			ui.toast("Put on solid: complete. The table of the feature has more sizes.")
 			ui.tick(0.6)
@@ -1212,6 +1236,9 @@ func _take(h: Dictionary) -> void:
 							open_sketch(id)], ["Cancel", func() -> void: ui.table.visible = false]])
 					return
 				ui.toast(NOT_CLOSED if n == 0 else "This sketch has %d open ends. Select a closed sketch, or select \"Edit sketch\" and connect them." % n, true)
+				return
+			if tool == "edit_path":
+				_new_path({"path": h["id"]})
 				return
 			data[want()] = h["id"]
 		"sketch_any":
@@ -1395,7 +1422,9 @@ func _advance() -> void:
 			_ask_wall()
 		return
 	var w := want()
-	if w == "":
+	if w == "path" and not picks.is_empty():   # The user selected the edges before the tool.
+		next()
+	elif w == "":
 		_finish()
 	elif spoken != "" and (w == "pull" or ASK.has(w)):
 		length = 1.0
@@ -1635,7 +1664,7 @@ func _finish() -> void:
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t in ["move_solid", "copy_solid", "rib", "scale", "gear"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
+		if t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
@@ -1777,6 +1806,8 @@ func prompt() -> String:
 		h = "Select a point of the solid to copy, for example a corner."
 	elif tool == "loft":
 		h += "  Thumbstick left or right: %s." % LOFTS[loft_type].to_lower()
+	elif want() == "path" and not picks.is_empty():
+		h = "%d edges are the path. Select more edges, or push A." % picks.size() if picks.size() > 1 else "One edge is the path. Select more edges, or push A."
 	elif tool == "edit_body":
 		h = "Select the solid that the feature changes."
 	if want() == "pull":
@@ -1916,6 +1947,12 @@ func _click() -> void:
 			return
 		_flip(picks, hover)
 		ui.tick(0.4)
+	elif want() == "path" and hover["kind"] == "edge":
+		if not picks.is_empty() and picks[0]["body"] != hover["body"]:
+			ui.toast("Select edges of the same solid.", true)
+			return
+		_add_path(hover["body"], [hover["n"]], true)
+		ui.tick(0.4)
 	elif want().ends_with("?"):
 		if changing() and hover["body"] != data["body"]:
 			ui.toast("Select elements of the same solid.", true)
@@ -1928,16 +1965,29 @@ func _click() -> void:
 	else:
 		_take(hover)
 
+## Adds edges to the path, with the edges that continue smoothly.
+func _add_path(body: int, edges: Array, flip := false) -> void:
+	_add_edges(body, {"edges": edges}, flip, picks)
+
+func _new_path(path: Dictionary) -> void:
+	# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
+	if ui.exec({"cmd": "feature.edit", "feature": data["feature"]}.merged(path)).get("ok", false):
+		ui.toast("The feature uses the new path.")
+		ui.tick(0.6)
+
+## True if the user selects many elements, and A completes the list.
+func listing() -> bool:
+	return want().ends_with("?") or want() == "path" and not picks.is_empty()
+
 func _edges_of_list() -> Array:
 	return (picks if want() == "edge?" else sel).filter(func(s: Dictionary) -> bool: return s["kind"] == "edge")
 
 ## Adds a group of edges to the list: the edges of a face, the edges that continue smoothly, or all edges.
 ## flip: if the list already has all of them, this removes them.
-func _add_edges(body: int, group: Dictionary, flip: bool = false) -> void:
+func _add_edges(body: int, group: Dictionary, flip: bool = false, list: Array[Dictionary] = picks if want() == "edge?" else sel) -> void:
 	var r: Dictionary = ui.exec({"cmd": "edge_group", "body": body}.merged(group))
 	if not r.get("ok", false):
 		return
-	var list := picks if want() == "edge?" else sel
 	if not list.is_empty() and (list[0]["kind"] != "edge" or list[0]["body"] != body):
 		list.clear()
 	var have := list.map(func(s: Dictionary) -> int: return s["n"])
@@ -2104,8 +2154,12 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 	match w:
 		"points":
 			return _find_spot(o, d)
-		"sketch", "path":
-			return _find_sketch(o, d, INF, w != "path", w == "sketch")
+		"sketch":
+			return _find_sketch(o, d, INF, true, true)
+		"path":   # An edge has priority over a sketch that a feature already uses, because this sketch is often on the same edge.
+			var e: Variant = _find_edge(o, d, 0)
+			var s: Variant = _find_sketch(o, d, INF if e == null else (e["p"] as Vector3).distance_to(o) + 0.5, false)
+			return e if s == null or e != null and (_used.has(s["id"]) or not picks.is_empty()) else s
 		"sketches?":
 			return _find_sketch(o, d, INF, true)
 		"sketch_any", "places":
