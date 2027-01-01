@@ -40,9 +40,10 @@ const ScanEditor := preload("res://cloud/scan_editor.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const FillTool := preload("fill_tool.gd")
+const LidTool := preload("lid_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
@@ -1361,7 +1362,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			var more_rows: Array = []
 			for s: String in _more_sizes(f):
 				if not _feature_sizes(f).has(s):
-					more_rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": "From the table" if s in ["insert_diameter", "nut_width", "nut_depth"] else "0.2 mm" if s == "nut_gap" else "20\u00b0" if s == "pressure" else "2.5 modules" if s == "rim" else "Not used", "w": 0.5, "col": U.C_DIM}])
+					more_rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": "Automatic: %s" % U.length(float(f["sizes"][s])) if f.get("sizes", {}).has(s) else "From the table" if s in ["insert_diameter", "nut_width", "nut_depth"] else "0.2 mm" if s == "nut_gap" else "20\u00b0" if s == "pressure" else "2.5 modules" if s == "rim" else "Not used", "w": 0.5, "col": U.C_DIM}])
 			if f.get("type") != "hole":   # In a hole, the type of the screw and of the nut is first.
 				rows.append_array(more_rows)
 			var flips: Array = f.get("flips", [])
@@ -1440,7 +1441,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			if f.get("type") == "split":
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
 			if f.get("type") == "lid":
-				rows.append([{"text": "Type", "w": 0.5}, {"id": "lid_kind", "text": PartEditor.LIDS[f.get("kind", "edge")], "w": 0.5}])
+				rows = rows.slice(0, sizes_at) + [[{"text": "Type", "w": 0.4}, {"id": "lid_kind", "text": PartEditor.LIDS[f.get("kind", "edge")], "w": 0.6}]] + LidTool.rows(f) + rows.slice(sizes_at)   # The type is more important than the sizes.
 			if f.get("type") == "pins":
 				var pins: Dictionary = PartEditor.Pins.SHAPES
 				rows.append([{"text": "Shape", "w": 0.4}, {"id": "pin_shape", "text": pins[f.get("shape", "round")], "w": 0.6}])
@@ -1480,8 +1481,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
 			if PartEditor.EDITS.has(f.get("type")) and parts.is_empty() and PartEditor.EDITS[f["type"]] != "edit_path":
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
-			if f.get("type") == "pins":
-				foot.append({"id": "pin_set", "text": "Set or remove pins", "w": 0.4, "align": 1, "bg": Color("20734a")})
+			if f.get("type") == "pins" or LidTool.has_screws(f):
+				foot.append({"id": "pin_set", "text": "Set or remove pins" if f["type"] == "pins" else "Set or remove screws", "w": 0.4, "align": 1, "bg": Color("20734a")})
 			if f.get("type") == "split" and not f.has("sketch") and f.get("keep", "both") == "both":
 				foot.append({"id": "pin_new", "text": "Pins", "w": 0.2, "align": 1, "bg": Color("20734a")})
 			if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
@@ -1551,10 +1552,14 @@ func _show_table(kind: String, place: bool = true) -> void:
 				{"id": "thin_stop", "text": "Stop", "w": 0.2, "align": 1} if thin.running() else {"id": "thin_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "thin_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
 		"screws":
 			title = "Screw size of the hole"
-			for s: Dictionary in _screws():
+			var lid: bool = part.want() != "diameter" and LidTool.has_screws(_feature(_shown))
+			if lid:
+				title = "Screw size of the lid"
+				rows = LidTool.screws(_screws(), U.length)
+			for s: Dictionary in [] if lid else _screws():
 				rows.append([{"text": s["screw"], "w": 0.14}, {"id": "screw:%s:normal" % s["screw"], "text": "Screw " + U.length(s["normal"]), "w": 0.3},
 					{"id": "screw:%s:thread" % s["screw"], "text": "Thread " + U.length(s["thread"]), "w": 0.28}, {"id": "screw:%s:insert" % s["screw"], "text": "Insert " + U.length(s["insert"]) if float(s["insert"]) > 0.0 else "", "w": 0.28}])
-			foot = [{"id": "screw:", "text": "Type the diameter", "w": 0.4, "align": 1}]
+			foot = [] if lid else [{"id": "screw:", "text": "Type the diameter", "w": 0.4, "align": 1}]
 		"files":
 			title = "Files" if _file == "" else "Files: " + _file
 			if _changed():
@@ -2432,6 +2437,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["angle"] + (["length"] if f.get("shape") == "slot" else [])
 		"place":
 			return ["distance", "angle", "x", "y"]
+		"lid":
+			return ["post", "post_depth"] if LidTool.has_screws(f) else []
 		"pins":
 			return ["pin_angle"] if f.get("shape", "round") != "round" else []
 		"sweep":
@@ -2526,7 +2533,8 @@ func _on_table(id: String) -> void:
 			else:
 				var f := _feature(_shown)
 				var cmd := {"cmd": "feature.edit", "feature": _shown, "screw": name_}
-				cmd.merge(_fit(f, a.get_slice(":", 1)))
+				if f["type"] != "lid":
+					cmd.merge(_fit(f, a.get_slice(":", 1)))
 				if str(f.get("screw", "")) == "":   # Keep the type of the head.
 					cmd["head"] = "countersink" if f.get("countersink", false) else "counterbore" if str(f.get("head_diameter", "")) != "" else "none"
 				exec(cmd)
@@ -2568,7 +2576,7 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask_live(_size_name(_feature(id_), a), str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] or _feature(id_).get("type") == "sketch" else MORE.get(a, "10"))), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a, str(_feature(id_).get("type"))))
+			ask_live(_size_name(_feature(id_), a), str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] or _feature(id_).get("type") == "sketch" else U.num(float(_feature(id_)["sizes"][a])) if _feature(id_).get("sizes", {}).has(a) else MORE.get(a, "10"))), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a, str(_feature(id_).get("type"))))
 		"place":
 			var pid := _shown
 			var i := int(a)
@@ -2639,8 +2647,8 @@ func _on_table(id: String) -> void:
 		"exit":   # The direction in which the second solid goes in
 			var ways: Array = PartEditor.WAYS.keys()
 			exec({"cmd": "feature.edit", "feature": _shown, "exit": ways[(ways.find(_feature(_shown).get("exit", "")) + 1) % ways.size()]})
-		"lid_kind":
-			exec({"cmd": "feature.edit", "feature": _shown, "kind": "edge" if _feature(_shown).get("kind", "edge") == "snap" else "snap"})
+		"lid_kind", "lid_fit", "lid_head":
+			exec({"cmd": "feature.edit", "feature": _shown}.merged(LidTool.next(_feature(_shown), k, PartEditor.LIDS.keys())))
 		"pin_shape", "pin_on":
 			var key := k.trim_prefix("pin_")
 			var all: Array = (PartEditor.Pins.SHAPES if key == "shape" else PartEditor.Pins.ON).keys()
@@ -2651,7 +2659,7 @@ func _on_table(id: String) -> void:
 			else:
 				var now: Array = cad.exec({"cmd": "pins.info", "feature": _shown}).get("places", [])
 				if now.is_empty():
-					toast("There are no places. Use a smaller size, or push \"Set or remove pins\".", true)
+					toast("There are no places. Use a smaller size, or push the green button at the bottom.", true)
 				else:
 					exec({"cmd": "feature.edit", "feature": _shown, "places": now})
 		"pin_set":

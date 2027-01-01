@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # "Pins": the user sets pins on the cut face of a divided solid, so that the two sides fit together.
 # The feature "pins" of the core has the sizes. Each change is a step of Undo.
+# The screws of a lid use the same tool.
 extends RefCounted
 
 const U := preload("util.gd")
@@ -54,6 +55,13 @@ func read(id: int, now: Array) -> void:
 		face[i] = Vector2(r["face"][2 * i], r["face"][2 * i + 1])
 	places = r["places"].map(func(p: Array) -> Vector2: return U.v2(p))
 
+func is_lid(id: int) -> bool:
+	return ui._feature(id).get("type") == "lid"
+
+## The diameter of a pin, or of the post for a screw
+func _size(f: Dictionary) -> float:
+	return float(f.get("sizes", {}).get("post", 6.0)) if f.get("type") == "lid" else _value(f, "pin_size")
+
 func _value(f: Dictionary, k: String) -> float:
 	return float(ui.cad.exec({"cmd": "eval", "expr": str(f.get(k, START[k]))}).get("value", 0.0))
 
@@ -64,7 +72,7 @@ func find(id: int, o: Vector3, d: Vector3) -> Variant:
 		return null
 	var l: Vector3 = frame.affine_inverse() * (p as Vector3)
 	var q := Vector2(l.x, l.y)
-	var near := maxf(_value(ui._feature(id), "pin_size") * 0.5, (p as Vector3).distance_to(o) * 0.02)
+	var near := maxf(_size(ui._feature(id)) * 0.5, (p as Vector3).distance_to(o) * 0.02)
 	var n := -1
 	for i in places.size():
 		if (places[i] as Vector2).distance_to(q) < near:
@@ -79,6 +87,9 @@ func inside(q: Vector2) -> bool:
 	for i in range(0, face.size() - 2, 3):
 		if Geometry2D.point_is_inside_triangle(q, face[i], face[i + 1], face[i + 2]):
 			return true
+		for k in 3:   # A point on the line between two triangles is also in the face.
+			if Geometry2D.get_closest_point_to_segment(q, face[i + k], face[i + (k + 1) % 3]).distance_to(q) < 0.001:
+				return true
 	return false
 
 ## Sets a pin at a new place, or removes the pin at this place.
@@ -86,7 +97,7 @@ func flip(id: int, h: Dictionary) -> void:
 	var l := places.duplicate()
 	if h["n"] >= 0:
 		if l.size() == 1:
-			ui.toast("One pin is necessary. To remove all pins, delete the feature.", true)
+			ui.toast("One screw is necessary. For a lid without screws, change its type in the table." if is_lid(id) else "One pin is necessary. To remove all pins, delete the feature.", true)
 			return
 		l.remove_at(h["n"])
 	else:
@@ -104,7 +115,7 @@ func draw(id: int, r: Variant, w: float, hover: Variant) -> void:
 		var c := [0, 1, 2].map(func(k: int) -> Vector3: return frame * Vector3(face[i + k].x, face[i + k].y, 0.0))
 		r.quad3(c[0], c[1], c[2], c[2], Color(U.C_ACCENT, 0.2))
 	var f: Dictionary = ui._feature(id)
-	var size := _value(f, "pin_size")
+	var size := _size(f)
 	var turn := deg_to_rad(float(ui.cad.exec({"cmd": "eval", "expr": str(f.get("pin_angle", "0"))}).get("value", 0.0)))
 	for i in places.size():
 		var on: bool = hover != null and hover["kind"] == "pin" and hover["n"] == i

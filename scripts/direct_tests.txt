@@ -12,3 +12,4 @@ sculpt/test/clay_keep_test
 sculpt/test/clay_hollow_test
 sculpt/test/clay_mask_test
 tests/posture_test
+tests/lid_tool_test

@@ -101,7 +101,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `section.gd`, `magnifier.gd` | Section view (also "Cut at sketch") and magnifier |
 | `weight.gd` | The materials, the weight, and the mark at the centre of gravity |
 | `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
-| `pins.gd` | "Pins": the cut face of a divided solid, and the places of the pins |
+| `pins.gd` | "Pins": the cut face of a divided solid, and the places of the pins. Also the places of the screws of a lid |
+| `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |
 | `thin_walls.gd` | "Find thin walls": the colors and the list of the smallest walls |
