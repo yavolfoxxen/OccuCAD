@@ -152,19 +152,14 @@ func row(buttons: Array, x: float, y: float, w: float, h: float, least := 1) -> 
 		need.clear()
 		sum = 0.0
 		for it: Dictionary in buttons:
-			var best := PackedStringArray([it["text"]])
-			var words: PackedStringArray = (it["text"] as String).split(" ")
-			var wide := _width(it["text"], fs)
-			for k in range(1, words.size()):
-				var two := PackedStringArray([" ".join(words.slice(0, k)), " ".join(words.slice(k))])
-				var z := maxf(_width(two[0], fs), _width(two[1], fs))
-				if z < wide:
-					wide = z
-					best = two
+			var best := split_name(it["text"], fs)
+			var wide := 0.0
+			for l in best:
+				wide = maxf(wide, _width(l, fs))
 			it["lines"] = best
 			it["size"] = fs
-			need.append(wide + 6.0 + GAP)
-			sum += wide + 6.0 + GAP
+			need.append(wide + 4.0 + GAP)
+			sum += wide + 4.0 + GAP
 		if sum <= w or fs <= 10:
 			break
 		fs -= 1
@@ -187,6 +182,19 @@ func row(buttons: Array, x: float, y: float, w: float, h: float, least := 1) -> 
 		buttons[i]["rect"] = Rect2(x, y, b - GAP, h)
 		items.append(buttons[i])
 		x += b
+
+## The name on two lines, at the space that gives the smallest width. One word stays on one line.
+func split_name(t: String, fs: int) -> PackedStringArray:
+	var best := PackedStringArray([t])
+	var words := t.split(" ")
+	var wide := _width(t, fs)
+	for k in range(1, words.size()):
+		var two := PackedStringArray([" ".join(words.slice(0, k)), " ".join(words.slice(k))])
+		var z := maxf(_width(two[0], fs), _width(two[1], fs))
+		if z < wide:
+			wide = z
+			best = two
+	return best
 
 func _width(t: String, fs: int) -> float:
 	return ThemeDB.fallback_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x

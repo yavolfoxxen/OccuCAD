@@ -5,7 +5,7 @@ extends "panel.gd"
 const FIXED := ["undo", "redo", "lock_view", "auto_snap", "solid_snap", "variables", "history", "help", "magnifier"]
 const TOGGLES := {"auto_snap": "Auto snap", "solid_snap": "Solid snap"}
 const MOST := 7   # Commands for the selection.
-const KEY := 84.0  # Height of the row "My tools"
+const KEY := 80.0  # Height of the row "My tools"
 var _key := ""
 
 func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary, marks: Array = [], mine: Array = []) -> void:
@@ -30,11 +30,11 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	elif fits.is_empty():
 		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
-	var own := []   # Each tool: {id, dim, favorite}. It keeps its place.
-	for m: Dictionary in mine:
+	var own := []
+	for m: Dictionary in mine:   # Each tool: {id, dim, favorite}. It keeps its place.
 		own.append({"id": m["id"], "text": Actions.label(m["id"]), "icon": Actions.icon(m["id"]), "bg": Color("5a4a1c") if m["favorite"] else Color("26313f"), "dim": m["dim"]})
-	if not own.is_empty():
-		row(own, 16, y, 572, KEY, MOST)
+	row(own, 9, y, 586, KEY, MOST)
+	if not mine.is_empty():
 		y += KEY + 8
 	var fixed := []
 	for i in FIXED.size():
