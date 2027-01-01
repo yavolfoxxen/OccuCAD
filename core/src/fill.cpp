@@ -11,14 +11,12 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepGProp.hxx>
-#include <BRepOffsetAPI_MakeOffset.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <GCPnts_TangentialDeflection.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GProp_GProps.hxx>
-#include <ShapeFix_Face.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -72,24 +70,6 @@ TopoDS_Face faceAt(const Cell& c, V2 m, const gp_Ax3& ax) {
     BRepBuilderAPI_MakePolygon w; for (auto& q : c.bone) w.Add(P(q.x, q.y)); w.Close(); return BRepBuilderAPI_MakeFace(plane, w.Wire()).Face();
 }
 double areaOf(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::SurfaceProperties(s, g); return std::fabs(g.Mass()); }
-}
-// The area without its border. The result can have some faces.
-TopoDS_Shape smallerArea(const TopoDS_Shape& area, double border) {
-    if (border < 1e-6) return area;
-    BRep_Builder b; TopoDS_Compound out; b.MakeCompound(out);
-    for (TopExp_Explorer e(area, TopAbs_FACE); e.More(); e.Next()) {
-        const TopoDS_Face f = TopoDS::Face(e.Current()); BRepOffsetAPI_MakeOffset o(f, GeomAbs_Arc); o.Perform(-border); if (!o.IsDone()) fail("The border is not possible for this face. Use only full shapes"); if (o.Shape().IsNull()) continue;
-        // Each outer wire gets its holes.
-        std::vector<TopoDS_Face> w; for (TopExp_Explorer k(o.Shape(), TopAbs_WIRE); k.More(); k.Next()) { const gp_Pln p = BRepAdaptor_Surface(f).Plane(); BRepBuilderAPI_MakeFace m(p, TopoDS::Wire(k.Current()), true); if (m.IsDone()) w.push_back(m.Face()); }
-        std::vector<int> depth(w.size()); std::vector<std::vector<size_t>> in(w.size()); const gp_Ax3 ax = BRepAdaptor_Surface(f).Plane().Position(); std::vector<std::vector<Seg>> l; for (auto& x : w) l.push_back(borderOf(x, ax));
-        for (size_t i = 0; i < w.size(); ++i) for (size_t j = 0; j < w.size(); ++j) if (i != j && !l[i].empty() && inside(l[j], l[i][0].a)) { ++depth[i]; in[i].push_back(j); }
-        for (size_t i = 0; i < w.size(); ++i) if (depth[i] % 2 == 0) {
-            BRepBuilderAPI_MakeFace m(BRepAdaptor_Surface(f).Plane(), BRepTools::OuterWire(w[i]), true);
-            for (size_t j = 0; j < w.size(); ++j) if (depth[j] == depth[i] + 1 && std::count(in[j].begin(), in[j].end(), i)) m.Add(TopoDS::Wire(BRepTools::OuterWire(w[j]).Reversed()));
-            ShapeFix_Face x(m.Face()); x.FixOrientation(); b.Add(out, x.Face());
-        }
-    }
-    return out;
 }
 TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillShape& f, int* count, std::vector<std::vector<Vec3>>* lines) {
     if (!(f.size >= 0.01)) fail("The size of the shapes must be more than zero");

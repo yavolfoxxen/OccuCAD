@@ -3,6 +3,11 @@
 #include "plate.h"
 #include <iterator>
 #include <gp_Vec.hxx>
+#include <gp_Circ.hxx>
+#include <gp_Pln.hxx>
+#include <GeomAPI_Interpolate.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <TColgp_HArray1OfPnt.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <TopoDS.hxx>
@@ -1731,6 +1736,27 @@ static void thinShell() {   // The quick volume of this shell is 9% too small. "
     double length = 0; const int n = 20000; for (int i = 0; i < n; ++i) { const double a = 2 * M_PI * i / n; length += std::hypot(78.1 * std::sin(a), 8.9626 * std::cos(a)) * 2 * M_PI / n; }
     const double want = full - 4 * (full / 5 - length + M_PI);   // The area inside a wall of 1 mm is A - L + pi.
     CHECK(std::fabs(ok(s, {{"cmd", "measure"}, {"body", f}})["volume"].get<double>() - want) < 0.005 * want);
+}
+static void curvedShells() {   // Solids with one random curved wall, and some with a hole. Before, many of them gave an error or an incorrect solid, and some stopped the app.
+    for (unsigned seed = 1; seed <= 16; ++seed) {
+        std::mt19937 r(seed); auto at = [&](double a, double b) { return a + (b - a) * (r() % 10000) / 9999.; };
+        const int k = 8 + (int)(r() % 8), lobes = 2 + (int)(r() % 3); const double deep = at(0, 0.75), h = at(8, 20), wall = at(0.5, 3.5), turn = at(0, 6); Handle(TColgp_HArray1OfPnt) p = new TColgp_HArray1OfPnt(1, 2 * k);
+        for (int i = 0; i < 2 * k; ++i) { const double a = M_PI * i / k, l = 15 * (1 - deep * (0.5 + 0.5 * std::cos(lobes * a + turn))) * at(0.95, 1.05); p->SetValue(i + 1, gp_Pnt(l * std::cos(a), l * std::sin(a), 0)); }
+        GeomAPI_Interpolate g(p, true, 1e-6); g.Perform(); BRepBuilderAPI_MakeFace f(gp_Pln(), BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(g.Curve())), true);
+        if (r() % 2) f.Add(TopoDS::Wire(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(1.5, 0, 0), gp_Dir(0, 0, 1)), at(0.5, 2)))).Wire().Reversed()));
+        const TopoDS_Shape solid = extrude(f.Face(), gp_Dir(0, 0, 1), 0, h); std::vector<int> open; TopTools_IndexedMapOfShape m; TopExp::MapShapes(solid, TopAbs_FACE, m); const bool both = r() % 3 == 0;
+        for (int i = 1; i <= m.Extent(); ++i) if (const FaceInfo q = faceInfo(solid, i); q.planar && (q.normal.z > 0 || both)) open.push_back(i);
+        // The area of all points that have a distance of more than "wall" from the outline, on a grid of 0.35 mm
+        const Mesh o = tessellate(f.Face(), 0.002); struct Line { double x, y, u, v; }; std::vector<Line> l; for (auto& e : o.edges) for (size_t i = 0; i + 5 < e.size(); i += 3) l.push_back({e[i], e[i + 1], e[i + 3], e[i + 4]});
+        double area = 0; const double d = 0.35;
+        for (double x = -18.03; x < 18; x += d) for (double y = -18.03; y < 18; y += d) {
+            bool in = false; double best = 1e9;
+            for (auto& e : l) { if ((e.y > y) != (e.v > y) && x < e.x + (y - e.y) / (e.v - e.y) * (e.u - e.x)) in = !in; const double a = e.u - e.x, b = e.v - e.y, t = std::clamp(((x - e.x) * a + (y - e.y) * b) / std::max(1e-12, a * a + b * b), 0., 1.); best = std::min(best, std::hypot(x - e.x - a * t, y - e.y - b * t)); }
+            if (in && best > wall) area += d * d;
+        }
+        const double all = exactVolume(solid); const TopoDS_Shape s = prismShell(solid, open, wall); CHECK(!s.IsNull());
+        if (!s.IsNull()) { CHECK(BRepCheck_Analyzer(s).IsValid()); CHECK(std::fabs(exactVolume(s) - (all - area * (both ? h : h - wall))) < 0.006 * all + 0.5); }
+    }
 }
 static void gearShell() {   // A solid with many curved walls that has the same outline at each height (#337). The old method needed 7 s and gave an error.
     for (auto [teeth, bore, wall] : {std::tuple{"12", "0", 1.5}, std::tuple{"8", "0", 1.0}, std::tuple{"16", "8", 2.0}}) {
@@ -4098,7 +4124,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},
