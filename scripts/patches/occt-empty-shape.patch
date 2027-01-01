@@ -1,11 +1,16 @@
 diff --git a/src/BRep/BRep_Tool.cxx b/src/BRep/BRep_Tool.cxx
-index d43cab78..4833ae0f 100644
+index d43cab78..c991a4c3 100644
 --- a/src/BRep/BRep_Tool.cxx
 +++ b/src/BRep/BRep_Tool.cxx
-@@ -62,6 +62,14 @@
+@@ -61,6 +61,18 @@
+ #include <TopTools_MapOfShape.hxx>
  #include <TopTools_ShapeMapHasher.hxx>
  #include <BRep_GCurve.hxx>
- 
++#include <Geom_Line.hxx>
++#include <Geom_BSplineCurve.hxx>
++#include <Geom2d_Line.hxx>
++#include <Geom2d_BSplineCurve.hxx>
++
 +// Changed by the OccuCAD contributors on 2026-12-31: an empty shape stopped the program in ChFi3d_Builder::PerformIntersectionAtEnd. Now it gives an exception.
 +static const TopoDS_TShape* notNull(const TopoDS_Shape& theShape)
 +{
@@ -13,11 +18,10 @@ index d43cab78..4833ae0f 100644
 +    throw Standard_NullObject("BRep_Tool: the shape is empty");
 +  return theShape.TShape().get();
 +}
-+
+ 
  // modified by NIZNHY-PKV Fri Oct 17 14:13:29 2008f
  static Standard_Boolean IsPlane(const Handle(Geom_Surface)& aS);
- 
-@@ -75,7 +83,7 @@ static Standard_Boolean IsPlane(const Handle(Geom_Surface)& aS);
+@@ -75,7 +87,7 @@ static Standard_Boolean IsPlane(const Handle(Geom_Surface)& aS);
  
  const Handle(Geom_Surface)& BRep_Tool::Surface(const TopoDS_Face& F, TopLoc_Location& L)
  {
@@ -26,7 +30,7 @@ index d43cab78..4833ae0f 100644
    L                    = F.Location() * TF->Location();
    return TF->Surface();
  }
-@@ -88,7 +96,7 @@ const Handle(Geom_Surface)& BRep_Tool::Surface(const TopoDS_Face& F, TopLoc_Loca
+@@ -88,7 +100,7 @@ const Handle(Geom_Surface)& BRep_Tool::Surface(const TopoDS_Face& F, TopLoc_Loca
  
  Handle(Geom_Surface) BRep_Tool::Surface(const TopoDS_Face& F)
  {
@@ -35,7 +39,7 @@ index d43cab78..4833ae0f 100644
    const Handle(Geom_Surface)& S  = TF->Surface();
  
    if (S.IsNull())
-@@ -111,7 +119,7 @@ const Handle(Poly_Triangulation)& BRep_Tool::Triangulation(const TopoDS_Face&
+@@ -111,7 +123,7 @@ const Handle(Poly_Triangulation)& BRep_Tool::Triangulation(const TopoDS_Face&
                                                             const Poly_MeshPurpose theMeshPurpose)
  {
    theLocation              = theFace.Location();
@@ -44,7 +48,7 @@ index d43cab78..4833ae0f 100644
    return aTFace->Triangulation(theMeshPurpose);
  }
  
-@@ -121,7 +129,7 @@ const Poly_ListOfTriangulation& BRep_Tool::Triangulations(const TopoDS_Face& the
+@@ -121,7 +133,7 @@ const Poly_ListOfTriangulation& BRep_Tool::Triangulations(const TopoDS_Face& the
                                                            TopLoc_Location&   theLocation)
  {
    theLocation              = theFace.Location();
@@ -53,7 +57,7 @@ index d43cab78..4833ae0f 100644
    return aTFace->Triangulations();
  }
  
-@@ -132,7 +140,7 @@ const Poly_ListOfTriangulation& BRep_Tool::Triangulations(const TopoDS_Face& the
+@@ -132,7 +144,7 @@ const Poly_ListOfTriangulation& BRep_Tool::Triangulations(const TopoDS_Face& the
  
  Standard_Real BRep_Tool::Tolerance(const TopoDS_Face& F)
  {
@@ -62,7 +66,7 @@ index d43cab78..4833ae0f 100644
    Standard_Real           p    = TF->Tolerance();
    constexpr Standard_Real pMin = Precision::Confusion();
    if (p > pMin)
-@@ -148,7 +156,7 @@ Standard_Real BRep_Tool::Tolerance(const TopoDS_Face& F)
+@@ -148,7 +160,7 @@ Standard_Real BRep_Tool::Tolerance(const TopoDS_Face& F)
  
  Standard_Boolean BRep_Tool::NaturalRestriction(const TopoDS_Face& F)
  {
@@ -71,7 +75,7 @@ index d43cab78..4833ae0f 100644
    return TF->NaturalRestriction();
  }
  
-@@ -167,7 +175,7 @@ const Handle(Geom_Curve)& BRep_Tool::Curve(const TopoDS_Edge& E,
+@@ -167,7 +179,7 @@ const Handle(Geom_Curve)& BRep_Tool::Curve(const TopoDS_Edge& E,
                                             Standard_Real&     Last)
  {
    // find the representation
@@ -80,7 +84,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -216,7 +224,7 @@ Handle(Geom_Curve) BRep_Tool::Curve(const TopoDS_Edge& E, Standard_Real& First,
+@@ -216,7 +228,7 @@ Handle(Geom_Curve) BRep_Tool::Curve(const TopoDS_Edge& E, Standard_Real& First,
  //=======================================================================
  Standard_Boolean BRep_Tool::IsGeometric(const TopoDS_Face& F)
  {
@@ -89,7 +93,7 @@ index d43cab78..4833ae0f 100644
    const Handle(Geom_Surface)& S  = TF->Surface();
    return !S.IsNull();
  }
-@@ -230,7 +238,7 @@ Standard_Boolean BRep_Tool::IsGeometric(const TopoDS_Face& F)
+@@ -230,7 +242,7 @@ Standard_Boolean BRep_Tool::IsGeometric(const TopoDS_Face& F)
  Standard_Boolean BRep_Tool::IsGeometric(const TopoDS_Edge& E)
  {
    // find the representation
@@ -98,7 +102,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -260,7 +268,7 @@ static const Handle(Poly_Polygon3D) nullPolygon3D;
+@@ -260,7 +272,7 @@ static const Handle(Poly_Polygon3D) nullPolygon3D;
  const Handle(Poly_Polygon3D)& BRep_Tool::Polygon3D(const TopoDS_Edge& E, TopLoc_Location& L)
  {
    // find the representation
@@ -107,7 +111,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -325,7 +333,7 @@ Handle(Geom2d_Curve) BRep_Tool::CurveOnSurface(const TopoDS_Edge&          E,
+@@ -325,7 +337,7 @@ Handle(Geom2d_Curve) BRep_Tool::CurveOnSurface(const TopoDS_Edge&          E,
      *theIsStored = Standard_True;
  
    // find the representation
@@ -116,7 +120,57 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -428,7 +436,7 @@ void BRep_Tool::CurveOnSurface(const TopoDS_Edge&    E,
+@@ -396,6 +408,49 @@ Handle(Geom2d_Curve) BRep_Tool::CurveOnPlane(const TopoDS_Edge&          E,
+     l                    = C3D->TransformedParameter(l, aTrsf);
+   }
+ 
++  // Changed by the OccuCAD contributors on 2027-01-01: quick and exact methods for a line in the plane and for a B-spline curve
++  {
++    Handle(Geom_Curve)              aBasis = C3D;
++    const Handle(Geom_TrimmedCurve) aTrim  = Handle(Geom_TrimmedCurve)::DownCast(aBasis);
++    if (!aTrim.IsNull())
++      aBasis = aTrim->BasisCurve();
++    const gp_Pln    aPln = GP->Pln();
++    Standard_Real   aU, aV;
++    const Geom_Line* aLine = dynamic_cast<const Geom_Line*>(aBasis.get());
++    if (aLine != nullptr)
++    {
++      const gp_Ax3& anAx  = aPln.Position();
++      const gp_Dir& aDir = aLine->Position().Direction();
++      if (Abs(aDir.Dot(anAx.Direction())) < Precision::Angular())
++      {
++        ElSLib::Parameters(aPln, aLine->Position().Location(), aU, aV);
++        return new Geom2d_Line(gp_Pnt2d(aU, aV),
++                               gp_Dir2d(aDir.Dot(anAx.XDirection()), aDir.Dot(anAx.YDirection())));
++      }
++    }
++    const Geom_BSplineCurve* aSpline = dynamic_cast<const Geom_BSplineCurve*>(aBasis.get());
++    if (aSpline != nullptr && !aSpline->IsPeriodic())
++    {
++      const TColgp_Array1OfPnt& aPoles = aSpline->Poles();
++      TColgp_Array1OfPnt2d      aPoles2d(aPoles.Lower(), aPoles.Upper());
++      for (Standard_Integer i = aPoles.Lower(); i <= aPoles.Upper(); ++i)
++      {
++        ElSLib::Parameters(aPln, aPoles(i), aU, aV);
++        aPoles2d(i).SetCoord(aU, aV);
++      }
++      if (aSpline->IsRational())
++        return new Geom2d_BSplineCurve(aPoles2d,
++                                       *aSpline->Weights(),
++                                       aSpline->Knots(),
++                                       aSpline->Multiplicities(),
++                                       aSpline->Degree());
++      return new Geom2d_BSplineCurve(aPoles2d,
++                                     aSpline->Knots(),
++                                     aSpline->Multiplicities(),
++                                     aSpline->Degree());
++    }
++  }
++
+   // Perform projection
+   Handle(Geom_Curve) ProjOnPlane =
+     GeomProjLib::ProjectOnPlane(new Geom_TrimmedCurve(C3D, f, l, Standard_True, Standard_False),
+@@ -428,7 +483,7 @@ void BRep_Tool::CurveOnSurface(const TopoDS_Edge&    E,
                                 Standard_Real&        Last)
  {
    // find the representation
@@ -125,7 +179,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -467,7 +475,7 @@ void BRep_Tool::CurveOnSurface(const TopoDS_Edge&     E,
+@@ -467,7 +522,7 @@ void BRep_Tool::CurveOnSurface(const TopoDS_Edge&     E,
  
    Standard_Integer i = 0;
    // find the representation
@@ -134,7 +188,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
    for (; itcr.More(); itcr.Next())
    {
-@@ -538,7 +546,7 @@ Handle(Poly_Polygon2D) BRep_Tool::PolygonOnSurface(const TopoDS_Edge&          E
+@@ -538,7 +593,7 @@ Handle(Poly_Polygon2D) BRep_Tool::PolygonOnSurface(const TopoDS_Edge&          E
    Standard_Boolean Eisreversed = (E.Orientation() == TopAbs_REVERSED);
  
    // find the representation
@@ -143,7 +197,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -565,7 +573,7 @@ void BRep_Tool::PolygonOnSurface(const TopoDS_Edge&      E,
+@@ -565,7 +620,7 @@ void BRep_Tool::PolygonOnSurface(const TopoDS_Edge&      E,
                                   TopLoc_Location&        L)
  {
    // find the representation
@@ -152,7 +206,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -598,7 +606,7 @@ void BRep_Tool::PolygonOnSurface(const TopoDS_Edge&      E,
+@@ -598,7 +653,7 @@ void BRep_Tool::PolygonOnSurface(const TopoDS_Edge&      E,
    Standard_Integer i = 0;
  
    // find the representation
@@ -161,7 +215,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -644,7 +652,7 @@ const Handle(Poly_PolygonOnTriangulation)& BRep_Tool::PolygonOnTriangulation(
+@@ -644,7 +699,7 @@ const Handle(Poly_PolygonOnTriangulation)& BRep_Tool::PolygonOnTriangulation(
    Standard_Boolean Eisreversed = (E.Orientation() == TopAbs_REVERSED);
  
    // find the representation
@@ -170,7 +224,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -671,7 +679,7 @@ void BRep_Tool::PolygonOnTriangulation(const TopoDS_Edge&                   E,
+@@ -671,7 +726,7 @@ void BRep_Tool::PolygonOnTriangulation(const TopoDS_Edge&                   E,
                                         TopLoc_Location&                     L)
  {
    // find the representation
@@ -179,7 +233,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -705,7 +713,7 @@ void BRep_Tool::PolygonOnTriangulation(const TopoDS_Edge&                   E,
+@@ -705,7 +760,7 @@ void BRep_Tool::PolygonOnTriangulation(const TopoDS_Edge&                   E,
    Standard_Integer i = 0;
  
    // find the representation
@@ -188,7 +242,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -772,7 +780,7 @@ Standard_Boolean BRep_Tool::IsClosed(const TopoDS_Edge&          E,
+@@ -772,7 +827,7 @@ Standard_Boolean BRep_Tool::IsClosed(const TopoDS_Edge&          E,
    TopLoc_Location l = L.Predivided(E.Location());
  
    // find the representation
@@ -197,7 +251,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -803,7 +811,7 @@ Standard_Boolean BRep_Tool::IsClosed(const TopoDS_Edge&                E,
+@@ -803,7 +858,7 @@ Standard_Boolean BRep_Tool::IsClosed(const TopoDS_Edge&                E,
    TopLoc_Location l = L.Predivided(E.Location());
  
    // find the representation
@@ -206,7 +260,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -823,7 +831,7 @@ Standard_Boolean BRep_Tool::IsClosed(const TopoDS_Edge&                E,
+@@ -823,7 +878,7 @@ Standard_Boolean BRep_Tool::IsClosed(const TopoDS_Edge&                E,
  
  Standard_Real BRep_Tool::Tolerance(const TopoDS_Edge& E)
  {
@@ -215,7 +269,7 @@ index d43cab78..4833ae0f 100644
    Standard_Real           p    = TE->Tolerance();
    constexpr Standard_Real pMin = Precision::Confusion();
    if (p > pMin)
-@@ -839,7 +847,7 @@ Standard_Real BRep_Tool::Tolerance(const TopoDS_Edge& E)
+@@ -839,7 +894,7 @@ Standard_Real BRep_Tool::Tolerance(const TopoDS_Edge& E)
  
  Standard_Boolean BRep_Tool::SameParameter(const TopoDS_Edge& E)
  {
@@ -224,7 +278,7 @@ index d43cab78..4833ae0f 100644
    return TE->SameParameter();
  }
  
-@@ -850,7 +858,7 @@ Standard_Boolean BRep_Tool::SameParameter(const TopoDS_Edge& E)
+@@ -850,7 +905,7 @@ Standard_Boolean BRep_Tool::SameParameter(const TopoDS_Edge& E)
  
  Standard_Boolean BRep_Tool::SameRange(const TopoDS_Edge& E)
  {
@@ -233,7 +287,7 @@ index d43cab78..4833ae0f 100644
    return TE->SameRange();
  }
  
-@@ -861,7 +869,7 @@ Standard_Boolean BRep_Tool::SameRange(const TopoDS_Edge& E)
+@@ -861,7 +916,7 @@ Standard_Boolean BRep_Tool::SameRange(const TopoDS_Edge& E)
  
  Standard_Boolean BRep_Tool::Degenerated(const TopoDS_Edge& E)
  {
@@ -242,7 +296,7 @@ index d43cab78..4833ae0f 100644
    return TE->Degenerated();
  }
  
-@@ -870,7 +878,7 @@ Standard_Boolean BRep_Tool::Degenerated(const TopoDS_Edge& E)
+@@ -870,7 +925,7 @@ Standard_Boolean BRep_Tool::Degenerated(const TopoDS_Edge& E)
  void BRep_Tool::Range(const TopoDS_Edge& E, Standard_Real& First, Standard_Real& Last)
  {
    //  set the range to all the representations
@@ -251,7 +305,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -909,7 +917,7 @@ void BRep_Tool::Range(const TopoDS_Edge&          E,
+@@ -909,7 +964,7 @@ void BRep_Tool::Range(const TopoDS_Edge&          E,
    TopLoc_Location l = L.Predivided(E.Location());
  
    // find the representation
@@ -260,7 +314,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -954,7 +962,7 @@ void BRep_Tool::UVPoints(const TopoDS_Edge&          E,
+@@ -954,7 +1009,7 @@ void BRep_Tool::UVPoints(const TopoDS_Edge&          E,
    Standard_Boolean Eisreversed = (E.Orientation() == TopAbs_REVERSED);
  
    // find the representation
@@ -269,7 +323,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -1056,7 +1064,7 @@ void BRep_Tool::SetUVPoints(const TopoDS_Edge&          E,
+@@ -1056,7 +1111,7 @@ void BRep_Tool::SetUVPoints(const TopoDS_Edge&          E,
    Standard_Boolean Eisreversed = (E.Orientation() == TopAbs_REVERSED);
  
    // find the representation
@@ -278,7 +332,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -1146,7 +1154,7 @@ Standard_Boolean BRep_Tool::HasContinuity(const TopoDS_Edge&          E,
+@@ -1146,7 +1201,7 @@ Standard_Boolean BRep_Tool::HasContinuity(const TopoDS_Edge&          E,
    TopLoc_Location        l2   = L2.Predivided(Eloc);
  
    // find the representation
@@ -287,7 +341,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    while (itcr.More())
-@@ -1194,7 +1202,7 @@ GeomAbs_Shape BRep_Tool::Continuity(const TopoDS_Edge&          E,
+@@ -1194,7 +1249,7 @@ GeomAbs_Shape BRep_Tool::Continuity(const TopoDS_Edge&          E,
  
  Standard_Boolean BRep_Tool::HasContinuity(const TopoDS_Edge& E)
  {
@@ -296,7 +350,7 @@ index d43cab78..4833ae0f 100644
    BRep_ListIteratorOfListOfCurveRepresentation itcr(TE->Curves());
  
    for (; itcr.More(); itcr.Next())
-@@ -1236,7 +1244,7 @@ GeomAbs_Shape BRep_Tool::MaxContinuity(const TopoDS_Edge& theEdge)
+@@ -1236,7 +1291,7 @@ GeomAbs_Shape BRep_Tool::MaxContinuity(const TopoDS_Edge& theEdge)
  
  gp_Pnt BRep_Tool::Pnt(const TopoDS_Vertex& V)
  {
@@ -305,7 +359,7 @@ index d43cab78..4833ae0f 100644
  
    if (TV == 0)
    {
-@@ -1259,7 +1267,7 @@ gp_Pnt BRep_Tool::Pnt(const TopoDS_Vertex& V)
+@@ -1259,7 +1314,7 @@ gp_Pnt BRep_Tool::Pnt(const TopoDS_Vertex& V)
  
  Standard_Real BRep_Tool::Tolerance(const TopoDS_Vertex& V)
  {
@@ -314,7 +368,7 @@ index d43cab78..4833ae0f 100644
  
    if (aTVert == 0)
    {
-@@ -1347,7 +1355,7 @@ Standard_Boolean BRep_Tool::Parameter(const TopoDS_Vertex& theV,
+@@ -1347,7 +1402,7 @@ Standard_Boolean BRep_Tool::Parameter(const TopoDS_Vertex& theV,
      L                           = L.Predivided(theV.Location());
      if (!C.IsNull() || BRep_Tool::Degenerated(theE))
      {
@@ -323,7 +377,7 @@ index d43cab78..4833ae0f 100644
        BRep_ListIteratorOfListOfPointRepresentation itpr(TV->Points());
  
        while (itpr.More())
-@@ -1398,7 +1406,7 @@ Standard_Boolean BRep_Tool::Parameter(const TopoDS_Vertex& theV,
+@@ -1398,7 +1453,7 @@ Standard_Boolean BRep_Tool::Parameter(const TopoDS_Vertex& theV,
        Handle(Geom_Surface) S;
        BRep_Tool::CurveOnSurface(theE, PC, S, L, f, l);
        L                      = L.Predivided(theV.Location());
@@ -332,7 +386,7 @@ index d43cab78..4833ae0f 100644
        BRep_ListIteratorOfListOfPointRepresentation itpr(TV->Points());
  
        while (itpr.More())
-@@ -1511,7 +1519,7 @@ Standard_Real BRep_Tool::Parameter(const TopoDS_Vertex&        V,
+@@ -1511,7 +1566,7 @@ Standard_Real BRep_Tool::Parameter(const TopoDS_Vertex&        V,
    else
    {
      Handle(Geom2d_Curve) PC = BRep_Tool::CurveOnSurface(E, S, L, f, l);
@@ -341,7 +395,7 @@ index d43cab78..4833ae0f 100644
      BRep_ListIteratorOfListOfPointRepresentation itpr(TV->Points());
  
      while (itpr.More())
-@@ -1529,7 +1537,7 @@ Standard_Real BRep_Tool::Parameter(const TopoDS_Vertex&        V,
+@@ -1529,7 +1584,7 @@ Standard_Real BRep_Tool::Parameter(const TopoDS_Vertex&        V,
    L1                          = L1.Predivided(V.Location());
    if (!C.IsNull() || Degenerated(E))
    {
@@ -350,7 +404,7 @@ index d43cab78..4833ae0f 100644
      BRep_ListIteratorOfListOfPointRepresentation itpr(TV->Points());
  
      while (itpr.More())
-@@ -1581,7 +1589,7 @@ gp_Pnt2d BRep_Tool::Parameters(const TopoDS_Vertex& V, const TopoDS_Face& F)
+@@ -1581,7 +1636,7 @@ gp_Pnt2d BRep_Tool::Parameters(const TopoDS_Vertex& V, const TopoDS_Face& F)
    TopLoc_Location             L;
    const Handle(Geom_Surface)& S = BRep_Tool::Surface(F, L);
    L                             = L.Predivided(V.Location());
