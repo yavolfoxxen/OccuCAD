@@ -2,7 +2,7 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.12.0 (2027-01-01)
 
 - Correction: rarely, the app stopped when you opened the table of a feature while it calculated a change of the part (#342).
 - "Lid" has a third type: "With screws". The box gets posts with holes, and the lid gets the holes for the screws. Select the screw size, and a thread, a heat-set insert or a nut. The head of the screw can go into the lid. The app puts the screws in the corners, and you can set or remove them (#321). An older app cannot open a part with such a lid.
