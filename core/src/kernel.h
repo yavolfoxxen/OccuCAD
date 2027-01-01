@@ -90,7 +90,7 @@ struct Section { TopoDS_Shape face; gp_Pnt at; std::string name; };
 TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& w, const std::vector<gp_Pnt>& at, bool smooth, bool closed);   // One solid of a loft. An empty wire is the point "at".
 bool crossesItself(const TopoDS_Shape& s);   // Examines the triangles. Quick, but not exact.
 TopoDS_Shape loft(const std::vector<Section>& all, bool smooth, bool closed);   // closed: the last section continues to the first one.
-TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'
+TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool apart = false);  // '+' '-' '&'. apart: the solids of b do not touch each other. Not for '+', because OpenCASCADE then gives an incorrect result.
 bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the two solids have a common volume.
 bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b);
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.

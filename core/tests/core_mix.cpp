@@ -68,7 +68,7 @@ int main(int n, char** a) {
                 c["cmd"] = "feature.add";
             }
             last = c; const auto t = std::chrono::steady_clock::now(); const json q = run(c); auto now = s.wait(); const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); ++done; const std::string type = c["type"];
-            if (ms > 8000) std::printf("slow: seed %d step %d %.0f ms %s\n", seed, step, ms, c.dump().substr(0, 400).c_str()); worst = std::max(worst, ms);
+            if (ms > 5000) std::printf("slow: seed %d step %d %.0f ms %s\n", seed, step, ms, c.dump().substr(0, 400).c_str()); worst = std::max(worst, ms);
             if (q["ok"] != true) { ++used[type][q.value("error", "")]; continue; } const int id = q.value("feature", 0);
             if (auto e = now->errors.find(id); e != now->errors.end()) { ++used[type]["F: " + e->second]; if (getenv("TRACE")) std::printf("  %s\n", e->second.c_str()); if (now->errors.size() > e0.size() + 1) fault("an error in a different feature"); run({{"cmd", "feature.delete"}, {"feature", id}}); if (!near(v0, sizes())) fault("different after the delete of a feature with an error"); continue; }
             ++used[type]["ok"];
