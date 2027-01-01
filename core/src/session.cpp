@@ -290,8 +290,9 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 8 (after app 0.9.0): a path of edges, or a sweep with a twist, a different size at its end or a fixed direction. Version 7 (app 0.9.0): a sculpture, a mesh, a part of an ellipse, inclined sides, a loft with more than two sketches or with a point, a solid with a different scale, a pattern at the points of a sketch, a plane between two faces, on a round face or across a line, a chamfer with two sizes or an angle, or a gear. Version 6 (app 0.8.0): a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
+// Version 9 (after app 0.10.0): a sculpture with an empty space (a data format of 2 or more). Version 8 (app 0.10.0): a path of edges, or a sweep with a twist, a different size at its end or a fixed direction. Version 7 (app 0.9.0): a sculpture, a mesh, a part of an ellipse, inclined sides, a loft with more than two sketches or with a point, a solid with a different scale, a pattern at the points of a sketch, a plane between two faces, on a round face or across a line, a chamfer with two sizes or an angle, or a gear. Version 6 (app 0.8.0): a reference dimension, a wall, a rib, a closed smooth spline, a sketch with a changed plane or a copy that follows, a line where a sketch plane cuts a face, a divided solid, removed or moved faces, a solid on a different solid, a pocket for a nut, a hole for an insert, or a feature with a second direction or a distance before a face. Version 5 (app 0.7.0): a copied solid, a pattern that makes a new solid, a feature with only some areas of a sketch, a pattern of more than one feature, or a line pattern in a sketch. Version 4 (app 0.6.0): a hole for a screw, a moved solid, or an axis or a plane from the model. Version 3: a pattern along a path, a draft, a helix, a thread, a shape that goes down, an inclined sketch plane, a copied corner, or a text. Version 2: a feature that selects its solid, an ellipse, or a spline with end directions or with a point on it. An old app cannot read it.
 static int fileVersion(const Document& d) {
+    for (auto& s : d.sculptures) if (s.format > 1) return 9;
     for (auto& f : d.features) for (auto* k : {"path_sigs", "twist", "scale_end", "orientation"}) if (f.p.contains(k)) return 8;
     if (!d.sculptures.empty()) return 7;   // An older app would remove the sculptures.
     for (auto& f : d.features) { if (f.type == "scale" || f.type == "gear" || f.type == "mesh" || f.type == "point_pattern" || f.p.contains("plane_sig2") || (f.type == "chamfer" && (f.p.contains("radius2") || f.p.contains("angle")))) return 7; if (f.type == "sketch") for (auto* k : {"mid_sig", "round", "across_sig", "across_sketch"}) if (f.p.contains(k)) return 7; if (f.sketch) for (auto& g : f.sketch->geos) if (g.part()) return 7; }
@@ -328,7 +329,7 @@ json documentToJson(const Document& d) {
     json out = {{"format", "vrcad"}, {"version", fileVersion(d)}, {"vars", v}, {"features", f}, {"next", d.nextId}}; if (d.marker) out["marker"] = d.marker;
     if (!d.scan.empty()) out["scan"] = d.scan;
     if (!d.solids.empty()) out["solids"] = d.solids;
-    for (auto& s : d.sculptures) { json o = {{"id", s.id}, {"name", s.name}, {"data", *s.data}}; if (!s.color.empty()) o["color"] = s.color; if (s.hidden) o["hidden"] = true; if (!s.how.empty()) o["how"] = s.how; if (!s.replaces.empty()) o["replaces"] = s.replaces; out["sculptures"].push_back(std::move(o)); }
+    for (auto& s : d.sculptures) { json o = {{"id", s.id}, {"name", s.name}, {"data", *s.data}}; if (!s.color.empty()) o["color"] = s.color; if (s.hidden) o["hidden"] = true; if (s.format > 1) o["format"] = s.format; if (!s.how.empty()) o["how"] = s.how; if (!s.replaces.empty()) o["replaces"] = s.replaces; out["sculptures"].push_back(std::move(o)); }
     for (auto& p : d.pictures) { json o = {{"sketch", p.sketch}, {"data", *p.data}, {"at", {p.x, p.y, p.w, p.h, p.angle}}, {"strength", p.strength}}; if (p.hidden) o["hidden"] = true; out["pictures"].push_back(std::move(o)); }
     return out;
 }
@@ -375,13 +376,14 @@ static void checkPicture(Picture& p) {
     if (std::min(p.w, p.h) < 0.01) bad("The picture is too small");
     p.angle = std::remainder(p.angle, 360.0); p.strength = std::clamp(p.strength, 0.05, 1.0);
 }
+static int sculptFormat(const json& j) { if (!j.contains("format")) return 1; if (!j["format"].is_number_integer()) bad("The format of the sculpture is not correct"); const auto n = j["format"].get<int64_t>(); if (n < 1 || n > 1000) bad("The format of the sculpture is not correct"); return int(n); }
 static void sculptureUse(const json& j, Sculpture& s) {
     if (j.contains("how")) { s.how = text(j, "how"); if (s.how != "" && s.how != "add" && s.how != "cut" && s.how != "common") bad("This function of the sculpture is not known"); }
     if (j.contains("replaces")) { s.replaces = j["replaces"].get<std::vector<int>>(); if (s.replaces.size() > 1000) bad("The sculpture replaces too many solids"); }
 }
 Document documentFromJson(const json& j) {
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 8) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 9) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {
@@ -398,7 +400,7 @@ Document documentFromJson(const json& j) {
     }
     if (j.contains("scan")) d.scan = scanLink(j["scan"]);
     if (j.contains("sculptures")) for (auto& x : j["sculptures"]) {
-        const json look = solidLook(x); Sculpture s{x.at("id").get<int>(), text(look, "name"), text(look, "color"), flag(look, "hidden"), sculptData(x.at("data")), "", {}, ++sculptStamp}; sculptureUse(x, s);
+        const json look = solidLook(x); Sculpture s{x.at("id").get<int>(), text(look, "name"), text(look, "color"), flag(look, "hidden"), sculptData(x.at("data")), "", {}, sculptFormat(x), ++sculptStamp}; sculptureUse(x, s);
         if (s.id < 1 || s.id >= d.nextId || d.find(s.id) || std::any_of(d.sculptures.begin(), d.sculptures.end(), [&](auto& q) { return q.id == s.id; })) bad("The file is damaged");
         d.sculptures.push_back(std::move(s));
     }
@@ -1388,7 +1390,7 @@ json Session::sculptureCmd(const std::string& op, const json& c) {
     if (id && it == doc_.sculptures.end()) bad("The sculpture does not exist");
     if (op == "set") {
         const json look = solidLook(c); Sculpture s; if (id) s = *it;
-        if (c.contains("data")) { s.data = sculptData(c["data"]); s.stamp = ++sculptStamp; } else if (!id) bad("The sculpture has no data");
+        if (c.contains("data")) { s.data = sculptData(c["data"]); s.format = sculptFormat(c); s.stamp = ++sculptStamp; } else if (!id) bad("The sculpture has no data");
         if (look.contains("name")) s.name = text(look, "name");
         if (c.contains("color")) s.color = text(look, "color");
         if (c.contains("hidden")) s.hidden = flag(c, "hidden");

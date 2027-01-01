@@ -92,7 +92,35 @@ static void files() {
     for (int i = 0; i < 200; ++i) { std::vector<uint8_t> x = d; if (i % 3 == 0) x.resize(r() % x.size()); else for (int k = 0; k < 4; ++k) x[i % 3 == 1 ? r() % 64 : r() % x.size()] = uint8_t(r()); Clay f(1); try { f.load(x.data(), x.size()); f.changed(); } catch (const Error&) { ++bad; } }
     check(bad > 60, "damaged files", bad);
 }
+static Mesh boxMesh(V3 lo, V3 hi) { Mesh m; m.pos = box(lo, hi); for (size_t i = 0; i < m.pos.size(); ++i) m.tri.push_back(uint32_t(i)); return m; }   // Each triangle has its own corners, as at the common edges of the faces of a solid.
+static void hollows() {
+    Clay c(4); c.step = 1; c.origin = {0.3f, 0.1f, 0.2f}; c.ball({}, 30); const double v = volume(c), one = 4. / 3 * kPi; const auto bad = [](const auto& f) { try { f(); } catch (const Error&) { return true; } return false; };
+    for (float w : {2.f, 3.3f, 7.f, 15.f}) { c.setHollow({w, {}}); const Inside i = c.inside(); close(volume(i.mesh), one * (27000 - std::pow(30 - w, 3)), 0.012, "hollow ball"); check(closed(i.mesh), "hollow ball closed"); check(i.closed == 1 && i.empty, "one closed space", double(i.closed), 1); double least = 1e9, most = 0; for (V3 p : i.mesh.pos) if (p.length() < 29) { least = std::min(least, 30 - double(p.length())); most = std::max(most, 30 - double(p.length())); } check(least > w - 0.15 && most < w + 0.15, "the wall of a ball", least, most); }
+    close(volume(c), v, 1e-9, "the grid keeps the full clay"); c.setHollow({35, {}}); { const Inside i = c.inside(); check(!i.empty && !i.closed, "no empty space"); close(volume(i.mesh), v, 1e-9, "thick wall"); }
+    check(bad([&] { c.setHollow({1.5f, {}}); }) && c.hollow.wall == 35, "thin wall"); check(bad([&] { c.setHollow({3, {{{0, 0, 30}, {0, 0, -1}, 1}}}); }), "small opening"); check(bad([&] { c.setHollow({NAN, {}}); }), "incorrect wall");
+    // Openings. Each one goes only through the near wall.
+    V3 at, n; check(c.ray({0, 0, 90}, {0, 0, -1}, at, n) && std::fabs(at.z - 30) < 0.1f && n.z > 0.99f, "line to the surface", at.z, 30); check(!c.ray({0, 50, 90}, {0, 0, -1}, at, n), "line beside the clay");
+    c.setHollow({3, {{at, {0, 0, -1}, 4}}}); c.ray({0, 0, 90}, {0, 0, -1}, at, n); Hollow h{3, {{at, n * -1, 4}}}; c.setHollow(h); Inside i = c.inside(); check(i.closed == 0 && i.unused == 0 && i.empty, "one opening", double(i.closed)); check(closed(i.mesh), "opening closed"); close(volume(i.mesh), one * (27000 - 27 * 27 * 27) - kPi * 16 * 3, 0.015, "volume of the opening");
+    { float low = 0; int near = 0; for (V3 p : i.mesh.pos) { low = std::min(low, p.z); if (std::hypot(p.x, p.y) < 3.5f && p.z > 20) ++near; } check(low < -29.8f && near == 0, "only the near wall is open", near); int far = 0; for (V3 p : i.mesh.pos) far += std::hypot(p.x, p.y) < 3 && p.z < 0; check(far > 20, "the far wall is there", far); }
+    for (V3 d : {V3{1, 0, 0}, V3{0.6f, 0, 0.8f}, V3{-0.48f, 0.64f, 0.6f}}) { c.setHollow({5, {{d * 30, d * -1, 3}}}); check(c.inside().closed == 0, "opening in a different direction"); }
+    c.setHollow(h); h.holes.push_back({{200, 0, 0}, {-1, 0, 0}, 4}); c.setHollow(h); check(c.inside().unused == 1, "opening beside the clay"); c.undo(); check(c.hollow.holes.size() == 1, "undo of an opening"); c.redo(); check(c.hollow.holes.size() == 2, "redo of an opening"); c.undo();
+    Stroke s; stroke(c, s, {0, 0, 32}, {0, 0, 32}, 9, 1, 2); i = c.inside(); check(i.closed == 0 && closed(i.mesh), "clay above the opening", double(i.closed)); c.undo();
+    // The file, the position and the resolution
+    std::vector<uint8_t> d = c.save(); Clay e(4); e.load(d.data(), d.size()); check(e.hollow == c.hollow && e.save() == d && d[4] == 2, "file of a hollow sculpture"); { Clay f(1); f.ball({}, 5); check(f.save()[4] == 1, "the file of full clay does not change"); }
+    std::mt19937 r(3); int wrong = 0; for (int k = 0; k < 120; ++k) { std::vector<uint8_t> x = d; if (k % 3 == 0) x.resize(x.size() - 1 - r() % 44); else x[x.size() - 1 - r() % 44] = uint8_t(r()); Clay f(1); try { f.load(x.data(), x.size()); } catch (const Error&) { ++wrong; } } check(wrong > 50, "damaged openings", wrong); { std::vector<uint8_t> x = d; x[4] = 3; check(bad([&] { e.load(x.data(), x.size()); }) && e.hollow == c.hollow, "newer file"); }
+    e.place({{0, 1, 0}, {-1, 0, 0}, {0, 0, 1}}, {5, 0, 0}, 1.4f); check(e.hollow.wall == 3 && std::fabs(e.hollow.holes[0].at.z - 42) < 0.2f, "opening after a movement"); check(e.inside().closed == 0, "open after a movement"); check(bad([&] { e.place(M3(), {}, 3); }) && e.hollow.wall == 3, "the wall is too thin for a large size"); close(e.step, 1.4, 1e-5, "the size stays"); e.undo(); check(e.hollow == c.hollow, "undo of a movement");
+    e.resample(0.6f); i = e.inside(); close(volume(i.mesh), one * (27000 - 27 * 27 * 27) - kPi * 16 * 3, 0.01, "finer hollow"); check(bad([&] { e.resample(2); }), "the wall is too thin for less fine clay");
+    c.setHollow({}); check(c.hollow.holes.empty(), "full again"); close(volume(c.inside().mesh), v, 1e-9, "full volume");
+    // Organic clay: each corner of the empty space has the distance of the wall from the surface.
+    std::mt19937 g(5); std::uniform_real_distribution<float> u(-1, 1); for (int k = 0; k < 24; ++k) { s.tool = Tool(k % 8); s.reverse = k % 5 == 0; const V3 a{u(g) * 26, u(g) * 26, u(g) * 26}; stroke(c, s, a, a + V3{u(g), u(g), u(g)} * 12, 5 + std::fabs(u(g)) * 8, 1, 12); }
+    for (float w : {2.5f, 6.f}) { c.setHollow({w, {}}); i = c.inside(); check(closed(i.mesh) && i.empty, "organic hollow"); const Mesh m = c.mesh(); std::unordered_set<Key, KeyHash> outer; for (V3 p : m.pos) outer.insert(keyOf(int(std::floor(p.x * 200)), int(std::floor(p.y * 200)), int(std::floor(p.z * 200)))); double least = 1e9, most = 0; size_t k = 0; for (V3 p : i.mesh.pos) if (!outer.count(keyOf(int(std::floor(p.x * 200)), int(std::floor(p.y * 200)), int(std::floor(p.z * 200)))) && ++k % 7 == 0) { float q = 1e9f; for (V3 o : m.pos) q = std::min(q, (o - p).dot(o - p)); least = std::min(least, double(std::sqrt(q))); most = std::max(most, double(std::sqrt(q))); } check(k > 500 && least > w - 0.3 && most < w + 0.3, "organic wall", least, most); }
+    c.stop = true; check(bad([&] { c.inside(); }), "stop"); c.stop = false;
+    // The final combination contains the empty space.
+    std::atomic<bool> stop{false}; std::atomic<float> progress{0}; Clay b(4); b.step = 0.5f; b.ball({0, 0, 40}, 12); b.setHollow({2, {}}); const Combination q = combine({{1, true, Join::Add, false, boxMesh({-20, -20, 0}, {20, 20, 30})}, {2, false, Join::Add, false, b.inside().mesh}}, stop, progress); check(q.objects.size() == 1 && closed(q.objects[0].mesh), "join a hollow sculpture");
+    const double lid = kPi * 4 * (12 - 2. / 3); check(volume(q.objects[0].mesh) < 48000 + one * 1728 - lid - 0.8 * one * 1000, "the empty space stays in the final part", volume(q.objects[0].mesh));
+}
 static void bench() {
+    for (float step : {0.8f, 0.4f}) for (float w : {2.f, 8.f}) { Clay c(1); c.step = step; c.ball({}, 50); c.setHollow({w, {}}); const auto t = std::chrono::steady_clock::now(); const Inside i = c.inside(); std::printf("hollow, step %.1f, wall %.0f: %.0f ms, %zu triangles\n", step, w, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(), i.mesh.tri.size() / 3); }
     { Clay c(1); c.step = 0.4f; c.ball({0, 0, 20}, 40); std::atomic<bool> stop{false}; std::atomic<float> q{0}; const Mesh m = c.mesh(); Clay d(1); d.step = 0.1f; d.solid(box({-20, -20, 0}, {20, 20, 20}), Join::Add);
       const auto t = std::chrono::steady_clock::now(); combine({{1, true, Join::Add, false, d.mesh()}, {2, false, Join::Cut, false, m}}, stop, q); std::printf("combine %zu and %zu triangles: %.0f ms\n", d.triangles(), m.tri.size() / 3, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count()); }
     using T = std::chrono::steady_clock; const auto ms = [](T::time_point a) { return std::chrono::duration<double, std::milli>(T::now() - a).count(); };
@@ -111,7 +139,6 @@ static void bench() {
         t = T::now(); const size_t n = c.save().size(); std::printf("  save %.0f ms, %.1f MB", ms(t), n / 1e6); t = T::now(); c.resample(step * 0.7f); std::printf(", finer %.0f ms\n", ms(t));
     }
 }
-static Mesh boxMesh(V3 lo, V3 hi) { Mesh m; m.pos = box(lo, hi); for (size_t i = 0; i < m.pos.size(); ++i) m.tri.push_back(uint32_t(i)); return m; }   // Each triangle has its own corners, as at the common edges of the faces of a solid.
 static void combinations() {
     std::atomic<bool> stop{false}; std::atomic<float> progress{0};
     Clay c(4); c.step = 0.5f; c.ball({0, 0, 20}, 12); const double ball = 4. / 3 * kPi * 1728, half = ball / 2, cube = 40 * 40 * 20;
@@ -138,7 +165,7 @@ static void combinations() {
 }
 int main(int n, char** a) {
     if (n > 1 && !std::strcmp(a[1], "bench")) { bench(); return 0; }
-    shapes(); position(); strokes(); limits(); distances(); files(); combinations();
+    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); combinations();
     std::printf("%d checks, %d faults\n", checks, failed);
     return failed != 0;
 }

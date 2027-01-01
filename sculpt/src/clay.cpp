@@ -186,7 +186,7 @@ void Clay::put(Key k, BlockPtr b) {
     if (b) blocks[k] = std::move(b); else if (it != blocks.end()) blocks.erase(it);
 }
 
-void Clay::clear() { blocks.clear(); undo_.clear(); redo_.clear(); drawing_ = stepping_ = false; allChanged(); }
+void Clay::clear() { blocks.clear(); hollow = {}; undo_.clear(); redo_.clear(); drawing_ = stepping_ = false; allChanged(); }
 
 void Clay::ball(V3 centre, float radius) {
     const V3 c = grid(centre); const float r = radius / step;
@@ -203,11 +203,11 @@ float Clay::at(V3 g) const { return Reader(blocks).line(g); }
 
 // --- Undo ---
 
-void Clay::startStep() { now_ = {{}, step, origin}; stepping_ = true; }
+void Clay::startStep() { now_ = {{}, step, origin, hollow}; stepping_ = true; }
 void Clay::endStep() {
     stepping_ = false;
     for (auto it = now_.old.begin(); it != now_.old.end();) { const auto b = blocks.find(it->first); if ((b == blocks.end() ? nullptr : b->second) == it->second) it = now_.old.erase(it); else ++it; }
-    if (now_.old.empty() && now_.step == step && now_.origin.x == origin.x && now_.origin.y == origin.y && now_.origin.z == origin.z) return;
+    if (now_.old.empty() && now_.step == step && now_.origin == origin && now_.hollow == hollow) return;
     undo_.push_back(std::move(now_));
     redo_.clear();
     size_t n = 0, keep = 0;                      // Approximately 160 MB for the old blocks
@@ -221,7 +221,7 @@ bool Clay::swapStep(std::vector<Step>& from, std::vector<Step>& to) {
     startStep();
     const bool moved = s.step != step || s.origin.x != origin.x || s.origin.y != origin.y || s.origin.z != origin.z;
     for (auto& [k, b] : s.old) put(k, b);
-    step = s.step; origin = s.origin;
+    step = s.step; origin = s.origin; hollow = s.hollow;
     if (moved) allChanged();
     stepping_ = false;
     to.push_back(std::move(now_));

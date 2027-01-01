@@ -45,6 +45,8 @@ The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and face
 | One thread for each sculpture | The display never waits for the clay. |
 | Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
 | The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
+| The grid always has the full clay. The empty space is only a thickness and a list of openings | The empty space follows each change of the surface, and the user can fill the clay again. The app calculates the empty space for a view and for a file. |
+| The empty space uses the distance to the corners of the surface | The grid has distances only up to 4 steps. A wall can have more steps. |
 | Manifold for the combination, not OpenCASCADE | OpenCASCADE is much too slow for 100 000 faces. Manifold always gives a closed surface. |
 | Manifold is only in the library of the sculptures | Its license is Apache-2.0. OpenCASCADE has the LGPL 2.1 only. See [LICENSE_RULES.md](research/LICENSE_RULES.md). |
 

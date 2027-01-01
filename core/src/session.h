@@ -40,6 +40,7 @@ struct Sculpture {
     std::shared_ptr<const std::string> data;
     std::string how;              // Its function in the final part: "" (a separate object), "add", "cut" or "common"
     std::vector<int> replaces;    // Solids that are not in the final part, because this sculpture is a copy of them
+    int format = 1;               // Of the data. The core does not read the data, but an old app cannot read a format of 2 or more.
     int stamp = 0;                // Different for each data. It tells the interface that the clay is different.
 };
 // A picture on the plane of a sketch, to draw over it. The core only keeps the data. All copies of the document share it.
