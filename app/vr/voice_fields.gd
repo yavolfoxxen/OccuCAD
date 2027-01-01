@@ -4,7 +4,7 @@ extends RefCounted
 
 ## The cells of a table that open the number pad. A new cell with a number must be in this list.
 ## The list has the start of the id, to the last ":". "screw:" is a full id: the other cells of that table select a screw.
-const CELLS := ["size", "place", "pipe_at", "value", "pvar", "percent", "density", "second_gear", "fit_gap", "thin_limit", "screw:",
+const CELLS := ["size", "dim", "place", "pipe_at", "value", "pvar", "percent", "density", "second_gear", "fit_gap", "thin_limit", "screw:",
 	"pic:width", "pic:plane", "pic:offset", "pic:camera", "pic_real",
 	"plate:x", "plate:y", "plate:z", "plate:gap", "plate:copies", "joint:value", "joint:angle0", "joint:angle1", "joint:distance0", "joint:distance1"]
 
@@ -30,7 +30,7 @@ static func find(ui: Node) -> Callable:
 ## The names of the sizes that the shape or the tool in progress can use, for example ["length", "angle"]. Empty if there is none.
 ## An open pad must belong to the tool: size_pad() of the editor tells this.
 static func sizes(ui: Node) -> Array:
-	if ui.table.visible and ui.table.hover >= 0:
+	if ui.table.visible and ui.table.hover >= 0 and (ui.active != 0 or is_number(ui.table.items[ui.table.hover].get("id", ""))):   # The user points to one number.
 		return []
 	var e: Variant = ui.editor()
 	if ui.keypad.blocks() and (ui.keypad.name_mode or e == null or not e.has_method("size_pad") or not e.size_pad()):

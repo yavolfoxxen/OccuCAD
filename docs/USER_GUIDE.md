@@ -429,6 +429,15 @@ The arrow of a face can change a size of the feature, a dimension in its sketch,
 
 To type the size, push the thumbstick in. The table of a feature in the history also shows the arrow. A feature that stops at a face, or goes through all, has no arrow.
 
+To say new sizes:
+
+1. Select a face of the feature, or open the table of the feature. The hand panel tells which sizes you can say.
+2. Hold the trigger of the second hand and say them in one phrase, for example "diameter six depth ten". The solid changes immediately, and one undo puts all sizes back.
+
+If a number replaces a variable, the app tells you. A number without a name is for the arrow.
+
+The table of a feature also shows the dimensions of its sketch. Point to a dimension: the model shows its line in white. Pull the trigger to change it. The sketch does not open.
+
 You can also change all other features from the model:
 
 1. Stop the tool with B.

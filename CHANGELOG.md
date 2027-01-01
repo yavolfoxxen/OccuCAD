@@ -9,6 +9,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Voice: the app needs less time for the first answer after you open a sketch or change a variable.
 - Corrections for spoken sizes: the number pad of a shape accepts all sizes of the shape (#464). A spoken depth does not open a pad behind the table of the screws (#465). A sketch with open ends keeps the spoken sizes (#466).
 - The help and the first two lessons tell that you can say the sizes. The app shows these texts only if voice operates (#467).
+- Voice: change a finished feature with one phrase. Select its face, or open its table, and say for example "diameter six depth ten" (#468). No person tested this in a headset.
+- The table of a feature shows the dimensions of its sketch. You can change them there, and the sketch does not open. The model shows the line of the dimension that you point to (#469). No person tested this in a headset.
 
 ## 0.18.0 (2027-01-01)
 

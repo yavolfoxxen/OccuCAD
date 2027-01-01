@@ -34,6 +34,7 @@ func run() -> void:
 	await t_hole()
 	await t_edges()
 	t_solids()
+	await t_finished()
 	t_refuse()
 	check(s.errors.is_empty(), "no errors: %s" % [s.errors])
 	print("solid_sizes_test: %d checks, %d failures" % [count, fails])
@@ -206,3 +207,40 @@ func t_refuse() -> void:
 	use([["depth", "5"]])
 	s.part.cancel()
 	check(s.part.saying.said.is_empty(), "B removes the spoken sizes")
+
+
+## The user selects a finished feature, or opens its table, and says its new sizes.
+func t_finished() -> void:
+	s.exec({"cmd": "var.set", "name": "w", "expr": "5"})
+	s.part.action("hole")
+	use([["diameter", "5"]])
+	s.part._take(spot(face(10), 20, 15))
+	s.part.side = 2
+	s.part._pull_done("")
+	var hole := int(last()["id"])
+	check(last().get("through", false), "a hole through all: %s" % last())
+	await s.ready_()
+	check(s.part.size_names().is_empty(), "nothing is selected")
+	s.table["visible"] = true   # The table of the feature
+	s.part.marked = hole
+	check(s.part.size_names() == ["diameter", "depth"], "the sizes of the hole: %s" % [s.part.size_names()])
+	check(use([["diameter", "6"], ["depth", "4"]]) and [s._feature(hole)["diameter"], s._feature(hole)["length"], s._feature(hole).get("through", false)] == ["6", "4", false], "new sizes: %s" % s._feature(hole))
+	s.exec({"cmd": "undo"})
+	check(s._feature(hole)["diameter"] == "5" and s._feature(hole).get("through", false), "one Undo puts the two sizes back")
+	s.exec({"cmd": "feature.edit", "feature": hole, "diameter": "w"})
+	check(use([["diameter", "6"]]) and s.said.contains("Before, it was \"w\""), "the app tells that the variable is gone: " + s.said)
+	check(not use(["6"]) and s.said.contains("name"), "a number alone is not clear: " + s.said)
+	check(not use([["radius", "1/0"]]) and not use([["teeth", "4"]]), "incorrect sizes: " + s.said)
+	s.part.marked = 0
+	s.table["visible"] = false
+	await s.ready_()
+	# A selected face of the pad: a number alone is for its arrow.
+	s.part.sel.assign([{"kind": "face", "body": s.part.bodies.keys()[0], "n": face(0), "p": Vector3(5, 5, 0)}])
+	var pad := s.part.selected_feature()
+	check(s._feature(pad).get("type") == "pad" and s.part.size_names() == ["length", "angle"], "the pad: %s" % [s.part.size_names()])
+	check(use([["length", "12"]]) and s._feature(pad)["length"] == "12", "the length of the pad: %s" % s._feature(pad))
+	s.part.sel.clear()
+	s.exec({"cmd": "undo"})
+	# Each word must belong to a size of the core.
+	for k: String in SolidSizes.FIELDS:
+		check(preload("res://vr/feature_table.gd").SIZES.has(k), "the table has the size %s" % k)

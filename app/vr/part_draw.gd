@@ -57,6 +57,10 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var v: SketchView = part.sketches[part._sketch_of(part.marked)]
 		for g: int in v.lines:
 			r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_SNAP)
+	var dim: Array = ui.sketch_dims.marked()
+	if not dim.is_empty():   # The dimension that the pointer shows in the table
+		for l: PackedVector2Array in dim[1]:
+			r.path3(_lift(dim[0], l, 0.0), w * 3.0, Color.WHITE)
 	var al: float = part.pick._axis_length()
 	for a: String in part.AXES:
 		var c: Color = part.AXIS_COL[a]

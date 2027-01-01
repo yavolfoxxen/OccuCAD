@@ -201,6 +201,7 @@ func feature_rows() -> Array:
 		rows.append([{"text": "Path: %s" % (("%d edges" if int(f["path_count"]) > 1 else "%d edge") % int(f["path_count"]) if f.has("path_count") else ui._feature(int(f.get("path", 0))).get("name", "")), "w": 0.5}, {"id": "elements", "text": Actions.label("edit_path"), "w": 0.5, "align": 1, "bg": Color("20734a")}])
 	if f.get("type") == "thread":
 		rows.append([{"text": "Use the full face", "w": 0.5}, {"id": "full_face", "text": "Yes" if str(f.get("length", "")) == "" else "No", "w": 0.5}])
+	rows.append_array(ui.sketch_dims.rows(f))
 	foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
 	if f.get("type") == "sketch":
 		if not f.has("plane_kind") and (float(str(f["angle"])) != 0.0 or not str(f["angle"]).is_valid_float()):
