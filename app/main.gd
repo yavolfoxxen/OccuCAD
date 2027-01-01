@@ -30,10 +30,13 @@ func _ready() -> void:
 	var dir := "/storage/emulated/0/Android/data/io.github.occucad/files/parts"   # A PC can read this folder through USB. The app does not need a permission for it.
 	if not OS.has_feature("android") or DirAccess.make_dir_recursive_absolute(dir) != OK:
 		dir = ""
+	var stop := AppLog.stopped_by()
 	OS.add_logger(_log)
 	_start_xr()
 	var first := "Start of version %s on %s, OpenXR %s" % [ProjectSettings.get_setting("application/config/version"), OS.get_model_name(), "on" if get_viewport().use_xr else "off"]
 	_log.open("user://log.txt" if dir == "" else dir.get_base_dir() + "/log.txt", first)
+	if stop != "":
+		note("Last command before the stop: " + stop)
 	cad.command_started.connect(_log.command)
 	cad.command_failed.connect(_log.command_error)
 	_restore()
@@ -109,6 +112,7 @@ func note(text: String) -> void:
 
 
 func _exit_tree() -> void:
+	_log.pause(true)
 	OS.remove_logger(_log)
 
 
@@ -140,9 +144,9 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		note("Pause")
+		_log.pause(true)
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		note("Resume")
+		_log.pause(false)
 	# The headset can stop the app at any time after a pause.
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and (_save_timer > 0.0 or _changed):
 		_save_timer = 0.0

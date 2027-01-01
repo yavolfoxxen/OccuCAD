@@ -6,17 +6,20 @@ extends Logger
 
 const SIZE := 500000        # Bytes. A larger file becomes log.old.txt.
 const AGAIN := 1000         # ms. In this time, the log does not show an equal command again. A pull sends one in each frame.
+const MARK := "user://last_command.txt"   # Always the exact last command, or nothing after a usual end.
 const MOST := 500           # Different errors
 
 var path := ""
 var _file: FileAccess
 var _lock := Mutex.new()
+var _mark: FileAccess
+var _paused := false
 var _waiting: Array[String] = []
 var _busy := false          # An error of this file must not start this file again.
 var _errors := {}           # Text -> count
 var _last := {}             # Command -> time
 var _quoted := RegEx.create_from_string("\"[^\"]*\"|'[^']*'")
-var _paths := RegEx.create_from_string("(user://|(?<![\\w/:])/)[^\\s'\",)]+")
+var _paths := RegEx.create_from_string("(user://|(?<![\\w/:])/)([^\"]*\\.\\w{2,5}|[^\\s'\",)]+)")
 
 ## Before this call, the log keeps its lines. They come after the first line.
 func open(to: String, first := "") -> void:
@@ -41,11 +44,34 @@ func note(text: String) -> void:
 
 ## The app writes the name before the command starts. Thus the last line shows the command that stopped the app.
 func command(name: String) -> void:
+	if not _paused:
+		_set_mark(name)
 	var now := Time.get_ticks_msec()
 	var before: int = _last.get(name, -AGAIN)
 	_last[name] = now
 	if now - before >= AGAIN:
 		note("Command: " + name)
+
+## The headset can end the app after a pause. This is a usual end.
+func pause(on: bool) -> void:
+	note("Pause" if on else "Resume")
+	_paused = on
+	if on:
+		_set_mark("")
+
+## The command that stopped the app before this start, or "".
+static func stopped_by() -> String:
+	return FileAccess.get_file_as_string(MARK).strip_edges() if FileAccess.file_exists(MARK) else ""
+
+## The text has always 40 characters, so that one short write replaces it.
+func _set_mark(name: String) -> void:
+	if _mark == null:
+		_mark = FileAccess.open(MARK, FileAccess.WRITE)
+		if _mark == null:
+			return
+	_mark.seek(0)
+	_mark.store_string(name.left(40).rpad(40))
+	_mark.flush()
 
 func command_error(name: String, text: String) -> void:
 	if name == "eval":   # The user types. An incomplete value is not an error of the app.
@@ -59,8 +85,8 @@ func command_error(name: String, text: String) -> void:
 
 ## Removes private text: paths, and the names in quotation marks.
 func clean(text: String, names: bool) -> String:
-	var t := _paths.sub(text.replace("\n", " "), "<path>", true)
-	return (_quoted.sub(t, "\"...\"", true) if names else t).left(400)
+	var t := text.replace("\n", " ")
+	return _paths.sub(_quoted.sub(t, "\"...\"", true) if names else t, "<path>", true).left(400)
 
 func _log_error(function: String, file: String, line: int, code: String, rationale: String, _notify: bool, type: int, backtraces: Array[ScriptBacktrace]) -> void:
 	var kind: String = {ERROR_TYPE_WARNING: "WARNING", ERROR_TYPE_SCRIPT: "SCRIPT ERROR", ERROR_TYPE_SHADER: "SHADER ERROR"}.get(type, "ERROR")

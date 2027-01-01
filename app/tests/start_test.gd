@@ -28,10 +28,15 @@ func test_log(main: Node) -> bool:
 	log_.open(path)
 	for i in 30:
 		main.cad.exec({"cmd": "sketch.add"})
-		push_warning("A test warning for \"Secret part\" in /storage/emulated/0/Secret/file.vrcad")
+		push_warning("A test warning for \"Secret part\" in /storage/emulated/0/My Secret parts/a Secret file.vrcad")
 	main.cad.exec({"cmd": "load", "path": "/storage/Secret/none.vrcad"})
 	var t := FileAccess.get_file_as_string(path)
-	var good := t.count("Command: sketch.add") == 1 and t.count("Command error: sketch.add: ") == 1 and t.contains("Command: load") and not t.contains("Secret")
+	var last: String = log_.stopped_by()
+	log_.pause(true)
+	main.cad.exec({"cmd": "sketch.add"})
+	var ends: bool = log_.stopped_by() == ""
+	log_.pause(false)
+	var good := last == "load" and ends and t.count("Command: sketch.add") == 1 and t.count("Command error: sketch.add: ") == 1 and t.contains("Command: load") and not t.contains("Secret")
 	good = good and t.count("A test warning") == 2 and t.contains("WARNING, 10 times: A test warning") and t.contains("start_test.gd")
 	var line := "x".repeat(1000)
 	for i in 520:
