@@ -87,6 +87,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
 | `group.cancel` | | Closes the group and brings back the part, the open sketch and the Redo steps from the time of `group.begin`. It is not an undo step. |
 | `mesh.get` | `feature` (of the type `mesh`) | `points`, `sizes`, `corners`, `sharp` and `smooth`. See "Meshes". This command does not change the part. |
+| `mesh.read` | `path` (`.stl`, `.obj`, `.ply` or `.3mf`), `scale` (optional), `most` (optional, 4 to 20000; 6000 without it) | The same fields as `mesh.get`, but not `smooth`. Also `triangles` (their number in the file) and `fewer` (true if the core decreased their number). Use it for a file that `import` refuses, for example because it has holes. The faces point to the outside. The file can have a maximum of 100 000 triangles. This command does not change the part, and it waits for the result. |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |

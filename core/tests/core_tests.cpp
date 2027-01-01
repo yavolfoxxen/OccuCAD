@@ -1171,6 +1171,30 @@ static void editedMeshes() {
     // The time for a large mesh
     for (int n : {10, 25}) { m = ball(30, n); auto t0 = std::chrono::steady_clock::now(); ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", cageOf(m)}}); noErrors(s); auto t1 = std::chrono::steady_clock::now(); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "80"}, {"at", {0, 0, -40}}, {"op", "cut"}}); noErrors(s); std::printf("  %zu triangles: solid %.0f ms, cut %.0f ms\n", m.triangles(), std::chrono::duration<double, std::milli>(t1 - t0).count(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count()); }
 }
+// A damaged file with triangles goes to the mesh tools.
+static void repairFiles() {
+    using namespace occumesh; Session s;
+    auto write = [](const std::string& path, const occumesh::Mesh& m, size_t skip, size_t turn) {   // Without "skip" triangles at the end. "turn" triangles at the start have the opposite direction.
+        std::ofstream f(path); f << "solid a\n"; auto t = triangulate(m); t.resize(t.size() - skip);
+        for (size_t i = 0; i < t.size(); ++i) { if (i < turn) std::swap(t[i][0], t[i][1]); f << "facet normal 0 0 0\nouter loop\n"; for (int k : t[i]) { auto& p = m.points[(size_t)k]; f << "vertex " << p.x << " " << p.y << " " << p.z << "\n"; } f << "endloop\nendfacet\n"; }
+        f << "endsolid a\n";
+    };
+    auto problem = [&](int id) { auto r = s.wait(); return r->errors.count(id) ? r->errors.at(id) : std::string(); };
+    write("hole.stl", box({20, 20, 20}, 1), 2, 3);
+    int a = ok(s, {{"cmd", "import"}, {"path", "hole.stl"}})["feature"]; CHECK(problem(a) == "The mesh has holes. Repair it with the mesh tools"); ok(s, {{"cmd", "undo"}});
+    json r = ok(s, {{"cmd", "mesh.read"}, {"path", "hole.stl"}, {"scale", "25.4"}}); CHECK(r["triangles"] == 10 && r["fewer"] == false && r["sizes"].size() == 5); CHECK(s.state()["features"].empty());
+    r = ok(s, {{"cmd", "mesh.read"}, {"path", "hole.stl"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", r}})["feature"]; CHECK(problem(a).find("Close holes") != std::string::npos);
+    occumesh::Mesh m = cageFrom(r)->mesh; CHECK(check(m).turned == 0); Selection q; closeHoles(m, q); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(m)}}); noErrors(s); NEAR(vol(s, a), 8000, 1e-6);
+    // Too many triangles, without and with a hole
+    for (size_t skip : {(size_t)0, (size_t)1}) {
+        const occumesh::Mesh big = torus(20, 8, 400, 249); write("big.stl", big, skip, 0); ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "import"}, {"path", "big.stl"}})["feature"]; CHECK(problem(a).find("The mesh tools can make it simpler") != std::string::npos);
+        const auto t0 = std::chrono::steady_clock::now(); r = ok(s, {{"cmd", "mesh.read"}, {"path", "big.stl"}}); std::printf("  %zu triangles: %.0f ms\n", r["triangles"].get<size_t>(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        m = cageFrom(r)->mesh; CHECK(r["fewer"] == true && m.triangles() <= 6000 && check(m).open == (skip ? 3 : 0)); closeHoles(m, q);
+        ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", cageOf(m)}})["feature"]; noErrors(s); NEAR(vol(s, a), 2 * PI * PI * 20 * 64, 150);
+    }
+    // Commands that are not correct
+    write("none.stl", box({20, 20, 20}, 1), 12, 0); for (json c : {json{{"path", "none.stl"}}, json{{"path", "gone.stl"}}, json{{"path", "hole.step"}}, json{{"path", "hole.stl"}, {"scale", "0"}}, json{{"path", "hole.stl"}, {"most", 1}}, json{{"path", "hole.stl"}, {"scale", "10000"}, {"most", 99999}}}) { c["cmd"] = "mesh.read"; err(s, c); }
+}
 static void partInfo() {
     Session s; auto info = [&](int b = 0) { return ok(s, {{"cmd", "part_info"}, {"body", b}}); };
     CHECK(info()["solids"] == 0 && !info().contains("min"));
@@ -3339,6 +3363,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"chamfer with two sizes", twoSizeChamfer}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
         {"edited meshes", editedMeshes},
+        {"repair of files", repairFiles},
         {"part info", partInfo},
         {"quick drag", quickDrag},
         {"cache", cache},

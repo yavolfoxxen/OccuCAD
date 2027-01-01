@@ -465,13 +465,22 @@ The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.st
 
 The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). You can also use the solid with other tools, for example Fillet or Subtract.
 
-- A file with triangles must have a closed surface and a maximum of 20,000 triangles.
+- A file with triangles must have a closed surface and a maximum of 20,000 triangles. If not, repair it in the app. See below.
 - A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch. A message tells you if the app cannot read some curves.
 - A PLY file that has only points is a scan. Open it from the first list of the Files panel.
 - If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
 - The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature. Its variables do not come with it, so your variables do not change. The table then opens, and you can type its position.
 - If the file changed, select the import in the history and push "Read again". The later features stay. The file must be in the same folder.
 - The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
+
+To repair a file with triangles, for example an STL file with a hole:
+
+1. Import the file. The message "The import did not work" tells you what is wrong.
+2. Push "Repair the mesh". Select the unit of the file.
+3. The mesh tools open. The open edges are red. Push "Close holes" on the hand panel. The text on the panel tells you if there is a different problem. [Meshes](#meshes) has the other tools.
+4. Select "Finish mesh". The mesh is now a solid, and you can export it.
+
+If you selected "Keep it" before, open the row of the import in the history. Its table has the same button. Undo brings the import back. If the file has many triangles, the app uses fewer, a maximum of 6000. Thus small details can be different. The app cannot repair a file with more than 100,000 triangles.
 
 ### Move files without a cable
 
@@ -611,7 +620,7 @@ A mesh is a shape from points, edges and flat faces. You can hold each of them a
 To start:
 
 1. Select "Mesh" on the wheel in "Solid", then "More".
-2. Select a simple shape, for example "Box", and type its size. To change a solid, select one of its faces first, and then select "Change" the solid "into a mesh". To edit a finished mesh, select "Edit" and its name.
+2. Select a simple shape, for example "Box", and type its size. To repair a file, see [Import](#import). To change a solid, select one of its faces first, and then select "Change" the solid "into a mesh". To edit a finished mesh, select "Edit" and its name.
 
 To change the shape:
 
@@ -641,6 +650,7 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first. Point to it, and the text below the wheel tells you what. |
 | You cannot find a tool | Push "Help", then "Tools". You can also say the name of the tool. |
+| The import of an STL file gives an error | Push "Repair the mesh". See [Import](#import). |
 | A mesh has an error in the history | Edit the mesh. The hand panel shows the problem. Usually, "Close holes" or "Outside" corrects it. |
 | "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
 | The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |

@@ -1333,7 +1333,7 @@ json Session::exec(const json& c) {
             return {{"ok", true}};
         }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "mesh.get", "sculpture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "part_info", "fit.start", "fit.stop", "fit.state", "measure", "measure_between", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "sculpture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "part_info", "fit.start", "fit.stop", "fit.state", "measure", "measure_between", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -1692,6 +1692,11 @@ json Session::dispatch(const json& c) {
     if (cmd == "screw_sizes") {
         json a = json::array(); for (auto& s : kScrews) a.push_back({{"screw", s.name}, {"fine", s.fine}, {"normal", s.normal}, {"coarse", s.coarse}, {"thread", s.thread}, {"counterbore", s.bore}, {"countersink", s.sink}, {"nut", s.nut}, {"nut_depth", s.nutHeight}, {"insert", s.insert}, {"insert_outside", s.insertOutside}, {"insert_short", s.insertShort}, {"insert_long", s.insertLong}});
         return {{"sizes", a}};
+    }
+    if (cmd == "mesh.read") {   // The user repairs the triangles of a file.
+        const std::string path = text(c, "path"); if (!std::ifstream(path, std::ios::binary)) bad("The app cannot read the file");
+        const double scale = c.contains("scale") ? value(c, "scale", vars()) : 1, most = num(c, "most", 6000); if (!(scale >= 1e-4 && scale <= 1e4)) bad("The scale must be from 0.0001 to 10000"); if (!(most >= 4 && most <= 20000)) bad("The number of triangles must be from 4 to 20000");
+        return readCage(path, scale, (size_t)most);
     }
     if (cmd == "mesh.get") { const Feature* f = doc_.find(num(c, "feature")); if (!f || !f->cage) bad("Select a mesh"); json r = cageJson(*f->cage, false); r["smooth"] = num(f->p, "smooth"); return r; }
     if (cmd == "face_features") {

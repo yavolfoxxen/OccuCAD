@@ -6,6 +6,7 @@ The newest version is first. No version has had a test in a headset.
 
 - "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).
 - A sweep can have a twist and a different scale at its end. You select if the shape turns with the path, keeps its direction, or stays upright (#240). An older app cannot open a part that uses these paths or options.
+- "Repair the mesh": if the app cannot import an STL, OBJ, PLY or 3MF file because it has holes or too many triangles, the message has a button that opens the file in the mesh tools. Before, the app told you to use a PC (#277).
 - Correction: a fillet of two edges could stop the app, for example near the line between a box and a cone. Also rarely, a different fillet stopped it.
 - Correction: a sweep along an arc could give the error "Sweep did not work" if a side of the shape touched the arc.
 - The names on the wheel and in "My tools" are larger. A long name has two lines.
