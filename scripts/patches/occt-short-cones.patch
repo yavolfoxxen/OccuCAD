@@ -1,0 +1,131 @@
+diff --git a/src/BRepOffset/BRepOffset_MakeOffset.cxx b/src/BRepOffset/BRepOffset_MakeOffset.cxx
+index e3e874a4..511e9970 100644
+--- a/src/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -24,6 +24,8 @@
+ #include <BRep_PointRepresentation.hxx>
+ #include <BRep_TEdge.hxx>
+ #include <BRep_Tool.hxx>
++#include <Bnd_Box.hxx>
++#include <BRepBndLib.hxx>
+ #include <BRep_TVertex.hxx>
+ #include <BRepAdaptor_Curve.hxx>
+ #include <BRepAdaptor_Curve2d.hxx>
+@@ -845,6 +847,16 @@ void BRepOffset_MakeOffset::SetFacesWithOffset()
+ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRange)
+ {
+   myDone = Standard_False;
++
++  // Faces do not become much larger than the shape.
++  struct Extension
++  {
++    ~Extension() { BRepOffset_Tool::SetLargestExtension(Precision::Infinite()); }
++  } anExtension;
++  Bnd_Box aBox;
++  BRepBndLib::Add(myShape, aBox, Standard_False);
++  if (!aBox.IsVoid() && !aBox.IsOpen())
++    BRepOffset_Tool::SetLargestExtension(10. * (Sqrt(aBox.SquareExtent()) + Abs(myOffset)));
+   //
+ 
+   // check if shape consists of only planar faces
+@@ -2085,7 +2097,7 @@ void BRepOffset_MakeOffset::BuildOffsetByArc(const Message_ProgressRange& theRan
+   // Extended faces are ordered in DS and removed from MapSF.
+   //------------------------------------------------------------
+   if (!myFaces.IsEmpty())
+-    ToContext(MapSF);
++    ToContext(MapSF, aPSOuter);
+ 
+   //------------------------------------------------------
+   // MAJ SD.
+@@ -2171,7 +2183,8 @@ void BRepOffset_MakeOffset::SelfInter(TopTools_MapOfShape& /*Modif*/)
+ 
+ //=================================================================================================
+ 
+-void BRepOffset_MakeOffset::ToContext(BRepOffset_DataMapOfShapeOffset& MapSF)
++void BRepOffset_MakeOffset::ToContext(BRepOffset_DataMapOfShapeOffset& MapSF,
++                                      const Message_ProgressScope&     theScope)
+ {
+   TopTools_DataMapOfShapeShape       Created;
+   TopTools_DataMapOfShapeShape       MEF;
+@@ -2253,6 +2266,11 @@ void BRepOffset_MakeOffset::ToContext(BRepOffset_DataMapOfShapeOffset& MapSF)
+ 
+   for (j = 1; j <= FacesToBuild.Extent(); j++)
+   {
++    if (theScope.UserBreak())
++    {
++      myError = BRepOffset_UserBreak;
++      return;
++    }
+     const TopoDS_Shape& S = FacesToBuild(j);
+     BRepOffset_Offset   BOF;
+     BOF = MapSF(S);
+diff --git a/src/BRepOffset/BRepOffset_MakeOffset.hxx b/src/BRepOffset/BRepOffset_MakeOffset.hxx
+index 32ec382c..de01911d 100644
+--- a/src/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -191,7 +191,8 @@ private:
+ 
+   Standard_EXPORT void MakeSolid(const Message_ProgressRange& theRange);
+ 
+-  Standard_EXPORT void ToContext(BRepOffset_DataMapOfShapeOffset& MapSF);
++  Standard_EXPORT void ToContext(BRepOffset_DataMapOfShapeOffset& MapSF,
++                                 const Message_ProgressScope&     theScope);
+ 
+   //! Private method use to update the map face<->offset
+   Standard_EXPORT void UpdateFaceOffset();
+diff --git a/src/BRepOffset/BRepOffset_Tool.cxx b/src/BRepOffset/BRepOffset_Tool.cxx
+index a9ad3a77..55ceffbf 100644
+--- a/src/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/BRepOffset/BRepOffset_Tool.cxx
+@@ -63,6 +63,7 @@
+ #include <Geom_BSplineCurve.hxx>
+ #include <Geom_Conic.hxx>
+ #include <Geom_ConicalSurface.hxx>
++#include <Geom_CylindricalSurface.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Line.hxx>
+ #include <Geom_OffsetSurface.hxx>
+@@ -119,6 +120,13 @@
+ // decreased to values less than 1.e-7.
+ const Standard_Real TheInfini = 1.e+7;
+ 
++static thread_local Standard_Real LargestExtension = 1.e+7;
++
++void BRepOffset_Tool::SetLargestExtension(const Standard_Real theLength)
++{
++  LargestExtension = Min(theLength, TheInfini);
++}
++
+ // tma: for new boolean operation
+ #ifdef DRAW
+   #include <DBRep.hxx>
+@@ -3387,6 +3395,14 @@ Standard_Boolean BRepOffset_Tool::EnLargeFace(const TopoDS_Face&     F,
+     }
+   }
+ 
++  if (theExtensionMode == 1 && LargestExtension < TheInfini
++      && (theSurf->DynamicType() == STANDARD_TYPE(Geom_ConicalSurface)
++          || theSurf->DynamicType() == STANDARD_TYPE(Geom_CylindricalSurface)))
++  {
++    VV1 = Max(VV1, VF1 - LargestExtension);
++    VV2 = Min(VV2, VF2 + LargestExtension);
++  }
++
+   if (!theEnlargeU)
+   {
+     UU1 = UF1;
+diff --git a/src/BRepOffset/BRepOffset_Tool.hxx b/src/BRepOffset/BRepOffset_Tool.hxx
+index 6d923fec..a6a83624 100644
+--- a/src/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/BRepOffset/BRepOffset_Tool.hxx
+@@ -141,6 +141,10 @@ public:
+   //! <theLenBeforeUfirst>, <theLenAfterUlast>, <theLenBeforeVfirst>, <theLenAfterVlast>
+   //! set the values of enlargement on correspondent directions.
+   //! If some of them equals -1, the default value of enlargement is used.
++  //! The largest length that EnLargeFace adds to a cone or a cylinder, in this thread.
++  //! Without it, these faces become 1e7 long, and their intersections are very slow.
++  Standard_EXPORT static void SetLargestExtension(const Standard_Real theLength);
++
+   Standard_EXPORT static Standard_Boolean EnLargeFace(
+     const TopoDS_Face&     F,
+     TopoDS_Face&           NF,

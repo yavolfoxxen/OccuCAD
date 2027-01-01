@@ -40,6 +40,7 @@ The newest version is first. No version has had a test in a headset.
 - Clay has a maximum size. Before, a very large clay could use all memory of the headset, or the app could not save it. Now you get an error, and the clay stays as it was.
 - The mesh tools are quicker for faces with many corners. A face with 200 corners is approximately 30 times quicker.
 - Correction: the import of an OBJ or PLY file keeps the shape of faces with corners that go into the face, for example an L.
+- "Shell" on a solid with a cone could calculate for some minutes. Now it needs less than one second on a PC, and "Undo" stops it (#294).
 
 ## 0.9.0 (2026-12-31)
 
