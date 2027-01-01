@@ -138,6 +138,36 @@ static void testSheet() {
     }
     bool no = false; try { flatten(Photo{100, 100, std::vector<uint8_t>(40000)}, {P2{0, 0}, P2{50, 0}, P2{20, 0}, P2{0, 50}}, {10, 10}); } catch (const Error&) { no = true; } check(no, "incorrect corners give an error");
 }
+// A rough frame around a part. The scene gives a color, and the sizes are in mm.
+static Photo takeColors(const std::function<std::array<double, 3>(P2)>& f, const Matrix& m, const Shot& s, unsigned seed) {
+    Photo p; for (size_t c = 0; c < 3; ++c) { Photo q = take([&](P2 x) { return f(x)[c]; }, m, s, seed + unsigned(c)); if (!c) p = q; else for (size_t i = c; i < q.rgba.size(); i += 4) p.rgba[i] = q.rgba[i]; } return p;
+}
+static void testPart() {
+    using C = std::array<double, 3>; Shot s; s.w = 900; s.h = 700; s.focal = 1800; s.at = {0, 0, 150}; s.look = {0, 0}; const Matrix m = matrixOf(s), back = inverse(m);
+    const auto wood = [](P2 p) { const double v = 12 * std::sin(p.y * 3 + 2 * std::sin(p.x * 0.3)) + 8 * std::sin(p.y * 11 + p.x * 0.5); return C{190 + v, 140 + v, 70 + v * 0.7}; };
+    const double turn = 0.12; const P2 d{std::cos(turn), std::sin(turn)}, e{-d.y, d.x};
+    const auto count = [](const Part& q, Curve::Type t) { return std::count_if(q.outline.begin(), q.outline.end(), [&](auto& k) { return k.type == t; }); };
+    const auto closed = [](const Part& q) { for (size_t i = 0; i < q.outline.size(); ++i) { const Curve &a = q.outline[i], &b = q.outline[(i + 1) % q.outline.size()]; if (std::min({length(a.a - b.a), length(a.a - b.b), length(a.b - b.a), length(a.b - b.b)}) > 1e-6) return false; } return !q.outline.empty(); };
+    // A board of 32 x 22 mm with round corners. It has three small holes with a ring, and a large hole. A dark cylinder hides half of the large hole. A shadow is on one side.
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        const double w = 16, h = 11, r = 3; const P2 at{double(seed) - 2, 1};
+        const auto board = [&](P2 x, double big) { const double u = std::fabs(dot(x - at, d)), v = std::fabs(dot(x - at, e)); return std::hypot(std::max(u - w + r, 0.0), std::max(v - h + r, 0.0)) < r + big && u < w + big && v < h + big; };
+        const auto color = [&](P2 x) { const P2 q{dot(x - at, d), dot(x - at, e)}; C k = wood(x); if (!board(x, 0)) { if (board(x - P2{0.7, 0.9}, 0)) for (double& v : k) v *= 0.55; return k; }
+            if (length(q - P2{-3, 0}) < 6.5) return C{40, 40, 42}; for (double y : {-5.0, 0.0, 5.0}) { const double l = length(q - P2{13, y}); if (l < 0.6) return C{60, 45, 30}; if (l < 0.85) return C{235, 205, 120}; }
+            const double l = length(q - P2{-11, 5}); if (l < 2) return k; if (l < 2.4) return C{235, 205, 120}; return C{170, 40, 130}; };
+        const P2 mid = m(at); const Part q = partOf(takeColors(color, m, s, seed), mid - P2{245 + 8.0 * seed, 185}, mid + P2{240, 180 + 8.0 * seed}); const std::string n = "board " + std::to_string(seed);
+        check(closed(q), n + " is closed"); check(count(q, Curve::Line) == 4 && count(q, Curve::Arc) == 4, n + ": " + std::to_string(count(q, Curve::Line)) + " lines, " + std::to_string(count(q, Curve::Arc)) + " arcs");
+        double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (auto& k : q.outline) for (P2 x : {k.a, k.b}) { const P2 u = back(x) - at; x0 = std::min(x0, dot(u, d)); x1 = std::max(x1, dot(u, d)); y0 = std::min(y0, dot(u, e)); y1 = std::max(y1, dot(u, e)); }
+        near(x1 - x0, 2 * w, 0.25, n + " length"); near(y1 - y0, 2 * h, 0.25, n + " width"); for (auto& k : q.outline) if (k.type == Curve::Arc) near(k.radius / 12, r, 0.6, n + " corner");
+        check(q.circles.size() == 5, n + " has 4 holes and the cylinder: " + std::to_string(q.circles.size())); const auto hole = [&](P2 o, double rad) { const P2 x = m(at + d * o.x + e * o.y); const Curve* b = nullptr; for (auto& k : q.circles) if (length(k.center - x) < 6) b = &k; check(b, n + " hole"); if (b) near(b->radius / 12, rad, 0.06, n + " radius of a hole"); };
+        hole({-11, 5}, 2); for (double y : {-5.0, 0.0, 5.0}) hole({13, y}, 0.6);
+    }
+    // A grey part with six corners on a light table, and a round part
+    { const auto color = [&](P2 x) { const bool in = (x.x > -12 && x.x < 14 && x.y > -9 && x.y < 0) || (x.x > -12 && x.x < 0 && x.y >= 0 && x.y < 10); return in ? C{90, 92, 95} : C{220, 220, 215}; };
+      const Part q = partOf(takeColors(color, m, s, 9), m(P2{-15, -12}), m(P2{17, 13})); check(closed(q) && q.outline.size() == 6 && count(q, Curve::Line) == 6, "L shape: " + std::to_string(q.outline.size()) + " curves"); for (P2 c : {P2{-12, -9}, P2{14, -9}, P2{14, 0}, P2{0, 0}, P2{0, 10}, P2{-12, 10}}) { double l = 1e9; for (auto& k : q.outline) l = std::min({l, length(k.a - m(c)), length(k.b - m(c))}); check(l < 2, "corner of the L shape: " + num(l)); } }
+    { const auto color = [&](P2 x) { const double l = length(x - P2{2, 1}); return l < 4 || l > 10 ? wood(x) : C{60, 110, 160}; }; const Part q = partOf(takeColors(color, m, s, 12), m(P2{-11, -11}), m(P2{15, 14})); check(q.outline.size() == 1 && q.outline[0].type == Curve::Circle, "a washer is a circle"); if (q.outline.size() == 1) near(q.outline[0].radius / 12, 10, 0.08, "radius of the washer"); check(q.circles.size() == 1, "one hole: " + std::to_string(q.circles.size())); if (!q.circles.empty()) near(q.circles[0].radius / 12, 4, 0.06, "hole of the washer"); }
+    { const Photo flat{200, 200, std::vector<uint8_t>(160000, 128)}; for (const P2 b : {P2{150, 150}, P2{12, 12}, P2{500, 500}}) { try { const Part q = partOf(flat, {10, 10}, b); check(q.outline.size() < 20, "an empty picture"); } catch (const Error&) { check(true, ""); } } }
+}
 static void testFile() {
     for (bool small : {true, false}) {
         std::vector<uint8_t> t; const auto two = [&](uint32_t v) { if (small) { t.push_back(uint8_t(v)); t.push_back(uint8_t(v >> 8)); } else { t.push_back(uint8_t(v >> 8)); t.push_back(uint8_t(v)); } }; const auto four = [&](uint32_t v) { if (small) { two(v & 0xFFFF); two(v >> 16); } else { two(v >> 16); two(v & 0xFFFF); } };
@@ -181,6 +211,6 @@ int main(int n, char** a) {
     if (n > 2 && !strcmp(a[1], "read")) return read(a[2], n > 3 ? a[3] : nullptr);
     if (n > 3 && !strcmp(a[1], "sweep")) { sweep(unsigned(atoi(a[2])), unsigned(atoi(a[3]))); return 0; }
     if (n > 1 && !strcmp(a[1], "bench")) { bench(); return 0; }
-    for (auto& [name, f] : std::initializer_list<std::pair<const char*, void (*)()>>{{"ruler", testRuler}, {"frame", testFrame}, {"edges", testEdges}, {"sheet", testSheet}, {"file", testFile}}) if (n < 2 || !strcmp(a[1], name)) f();
+    for (auto& [name, f] : std::initializer_list<std::pair<const char*, void (*)()>>{{"ruler", testRuler}, {"frame", testFrame}, {"edges", testEdges}, {"sheet", testSheet}, {"part", testPart}, {"file", testFile}}) if (n < 2 || !strcmp(a[1], name)) f();
     printf("photo_tests: %d checks, %d failures\n", checks, failed); return failed ? 1 : 0;
 }

@@ -77,6 +77,7 @@ const HOW := {
 	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
 	"picture_edges": "Point to an orange edge. Trigger: copy it. Thumbstick in: copy the full outline.",
 	"picture_sizes": "Set two points, or point to a line or a circle. To correct a size, point to its number.",
+	"picture_part": "Set two opposite corners of a rough frame around the part.",
 	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend.",
 	"extend": "Point to a line or an arc, near its end. Pull the trigger. Thumbstick left or right: Trim.",
 	"spline_points": "Point to a spline to add a point there. Point to a point of a spline to remove it. Pull the trigger.",
@@ -185,7 +186,7 @@ func changed() -> void:
 			left.append(s)
 	selection = left
 	# Undo or "Delete" removed the elements that the tool copies, or the picture that it moves.
-	if (tool in COPIES + ["mirror2d", "polar2d"] and _geos().is_empty()) or ((ON_PICTURE.has(tool) or tool in ["picture_edges", "picture_sizes"]) and ui.pictures.of(ui.active).is_empty()):
+	if (tool in COPIES + ["mirror2d", "polar2d"] and _geos().is_empty()) or ((ON_PICTURE.has(tool) or tool in ["picture_edges", "picture_sizes", "picture_part"]) and ui.pictures.of(ui.active).is_empty()):
 		set_tool("select")
 	# A command can remove the element below the pointer, for example Trim on a full line.
 	if hover is Dictionary and int(hover.get("geo", 0)) > 0 and not view.lines.has(int(hover["geo"])):
@@ -297,7 +298,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan", "picture_edges", "picture_sizes"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan", "picture_edges", "picture_sizes", "picture_part"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -613,7 +614,7 @@ func can(t: String) -> bool:
 		return _text_selected() != 0
 	if t == "delete":
 		return not selection.is_empty()
-	if ON_PICTURE.has(t) or t in ["picture_edges", "picture_sizes"]:
+	if ON_PICTURE.has(t) or t in ["picture_edges", "picture_sizes", "picture_part"]:
 		return not ui.pictures.of(ui.active).is_empty()
 	return true
 
@@ -669,7 +670,7 @@ func action(t: String) -> void:
 					if ui.exec({"cmd": "sketch.offset", "ids": g, "distance": e}).get("ok", false):
 						selection.clear()
 						_dirty = true)
-		"picture_size", "picture_move", "picture_level", "picture_corners", "picture_edges", "picture_sizes":
+		"picture_size", "picture_move", "picture_level", "picture_corners", "picture_edges", "picture_sizes", "picture_part":
 			var p: Dictionary = ui.pictures.of(ui.active)
 			if p.is_empty():
 				ui.toast(ui.need(t), true)
@@ -679,6 +680,7 @@ func action(t: String) -> void:
 			if t in ["picture_edges", "picture_sizes"] and not ui.photo.edges_on:
 				ui.photo.show_edges(true)
 			ui.photo.sizes.begin()
+			ui.photo.part.begin()
 			selection.clear()
 			set_tool(t)
 		"mirror2d", "polar2d", "linear2d", "copy2d", "turn2d":
@@ -1210,6 +1212,15 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		if main.trigger_down:
 			ui.photo.sizes.click(p, _radius() * 2.0)
 			ui.tick(0.3)
+		return
+	if tool == "picture_part":
+		if main.trigger_down:
+			ui.photo.part.click(p, _radius() * 2.0)
+			ui.tick(0.3)
+		elif main.click_down:
+			_last_ids = ui.photo.part.copy()
+			_last_tool = tool
+			_dirty = true
 		return
 	if tool == "picture_edges":
 		if main.trigger_down or main.click_down:
@@ -1827,7 +1838,7 @@ func back() -> bool:
 			_arc = false
 		_dirty = true
 		return true
-	if tool == "picture_sizes" and ui.photo.sizes.back():
+	if (tool == "picture_sizes" and ui.photo.sizes.back()) or (tool == "picture_part" and ui.photo.part.back()):
 		return true
 	if tool != "select":
 		set_tool("select")
@@ -2046,6 +2057,8 @@ func _draw_overlay(at: Variant) -> void:
 			r.path(l, _w * 2.0, U.C_ACCENT)
 	elif at != null and tool == "picture_sizes":
 		info = ui.photo.sizes.draw(r, at, _w, _radius() * 2.0)
+	elif at != null and tool == "picture_part":
+		info = ui.photo.part.draw(r, at, _w, _radius() * 2.0)
 	elif at != null and tool == "picture_edges":
 		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
 		var i: int = ui.photo.edge_at(at, _radius() * 2.0)

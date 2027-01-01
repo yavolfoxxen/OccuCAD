@@ -62,6 +62,18 @@ struct Snap { enum Kind { End = 1, Middle = 2, Center = 4, On = 128 } kind = End
 // The places near p on the curves. The best one is first: ends, centres, middles, and then the nearest place on a curve.
 std::vector<Snap> snaps(const std::vector<Curve>& c, P2 p, double radius);
 
+// A closed line of points becomes the smallest number of lines and arcs. Each curve ends exactly where the next one starts. noise: the usual distance of a point from the shape
+std::vector<Curve> shapeOf(std::vector<P2> closed, double noise);
+
+// --- A part on a background ---
+struct Part {
+    std::vector<Curve> outline;            // Closed, and without the holes
+    std::vector<Curve> circles;            // Inside the outline, the largest one first
+    std::vector<P2> line;                  // The points of the outline before the curves
+};
+// a, b: two opposite corners of a rough frame around the part. It uses the colors, so the part must have a different color than the area around the frame.
+Part partOf(const Photo& p, P2 a, P2 b, const Stop* stop = nullptr);
+
 // --- Ruler ---
 struct Ruler {
     P2 a, b;                               // The first and the last mark
