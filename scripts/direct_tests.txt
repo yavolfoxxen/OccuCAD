@@ -32,3 +32,4 @@ tests/same_hole_test
 tests/autosave_retry_test
 tests/recover_parts_test
 tests/controller_labels_test
+tests/steady_pull_test
