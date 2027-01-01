@@ -165,6 +165,7 @@ struct Sketch {
     SolveResult solveOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);
     SolveResult dragOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last);
     SolveResult dragTo(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last);
+    static inline double liveSeconds = 0.25;   // The longest time of one live pull. Only a very dense sketch needs more.
     static inline thread_local size_t mostEquations = 0;   // Not 0: solve() refuses a group of connected curves with more equations.
     static inline thread_local bool shareValues = true;   // Only a test sets this to false.
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().

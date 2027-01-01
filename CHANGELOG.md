@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- A pull in a sketch with hundreds of connected curves is much quicker. One step needed 11 seconds on a PC in a random sketch, and now 0.3 seconds. One step has a time limit, and the sketch then follows your hand in more steps (#433).
+
 ## 0.15.0 (2027-01-01)
 
 - For "Remove faces", one face of a hole, a pocket, a letter or a shape of a pattern is sufficient. The full shape goes if the app cannot close the solid without only this face. Before, this was an error. It is immediate if you select all faces of the shape (#405).
