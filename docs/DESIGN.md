@@ -13,7 +13,7 @@ app/main.gd            |                              |-- expr:    expressions a
                                                       +-- session: document, commands, undo, history
 ```
 
-`core/` does not use Godot. Thus the tests can run on a PC in less than one second.
+`core/` does not use Godot. Thus the tests can run on a PC in approximately two minutes.
 
 The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its own node and its own undo steps. [Point clouds](POINT_CLOUDS.md) describes it.
 
@@ -22,6 +22,32 @@ The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its
 The photo module (`photo/`, `app/photo/`) measures in photos. It is also a separate library with its own node. [Photos](PHOTOS.md) describes it.
 
 The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and faces. It does not use Godot or OpenCASCADE. The core uses it for the feature `mesh`, and the node `VrMesh` uses it for the display. [Mesh editing](MESH_EDITING.md) describes it.
+
+### Files of the session
+
+Each file in `core/src/` has one function group. The session has these files:
+
+| File | Content |
+|---|---|
+| `session.h` | The document and the class `Session`. All other code uses only this file. |
+| `session.cpp` | The threads, the undo steps, and the general commands |
+| `document.cpp` | The version of the file, and how the core reads and writes it |
+| `evaluate.cpp` | `Evaluator`: it calculates the solids from the features |
+| `inserted.cpp` | A saved part in the open part |
+| `screws.cpp` | The sizes of screws, nuts and bolts |
+| `cmd_sketch.cpp` | The commands `sketch.*` |
+| `cmd_feature.cpp` | The commands `feature.*`, and the checks of a feature |
+| `cmd_table.cpp` | The commands for the print plate, the joints and the sculptures |
+| `pictures.cpp` | The pictures on the sketches |
+| `state.cpp` | The state for the interface, and the search for the place where the user points |
+| `session_util.h`, `session_util.cpp` | The functions and the tables that two or more of these files use. Only these files include it. |
+
+To add a feature:
+
+1. Put its geometry in a new file, for example `core/src/lid.cpp`. Put the declaration in `kernel.h`. This file does not know the document.
+2. Add its type to the tables in `session_util.h`. Each table has one line for each type, so two new features cause no conflict.
+3. Add its calculation in `evaluate.cpp` and its checks in `cmd_feature.cpp`.
+4. If an older app cannot open the new data, add it to the tables of the file version in `document.cpp`.
 
 ## Decisions
 
@@ -292,6 +318,8 @@ A loft connects each shape and each hole with the nearest one in the next sketch
 
 OpenCASCADE can make an incorrect shell without an error if the wall is too thick. Thus the core measures the distance between the new inner faces and the outer faces.
 
+The general function for a shell compares all pairs of walls in 3D. A gear with 12 teeth needed 7 s and gave an error, because the inner walls of a tooth meet. Thus `hollow.cpp` has a second method for a solid with the same outline at each height: the hollow space is a pad of the smaller outline. The core uses it first if a wall is a spline, and after an error of the general function for all other walls. It measures the distance of the two outlines, because OpenCASCADE can make an incorrect outline without an error. 140 older parts with a shell have the same volumes as before.
+
 A feature can also use only some areas of the sketch. `sketchAreas` divides all curves where they meet (`BRepAlgoAPI_BuilderAlgo`), and then makes the smallest areas (`BOPAlgo_BuilderFace`). The core identifies an area by the curves of its outer border and the side of each curve. The size of the sketch does not change them. If two areas have the same curves, the core uses the nearest one. If the user adds or removes a curve, for example a round corner, the core uses the area at the last position, but only if all old curves that exist are at its border. If not, the feature gets an error. A different area without a message would be worse than an error.
 
 ## Splines
@@ -319,7 +347,7 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 
 **Pictures.** The picture of a sketch is in the document, not in a separate file, so a part stays complete when you copy it. All undo steps share its data. The interface makes a large photo smaller (maximum 2048 pixels) before it sends it. The core does not read the picture. It changes only the numbers of its position. A picture has no effect on the solids. An old app ignores pictures, so the file version stays the same.
 
-**Measures in pictures.** The library in `photo/` finds rulers, sheets and edges. We did not use OpenCV, because we need only some of its functions, and our own code is small. The app always asks before it uses a scale or a frame, because a false one makes an incorrect part. The edges are not in the document. The app calculates them again when it is necessary, and only the copies are curves of the sketch. The perspective needs a rectangle of a known size, or a ruler with marks at its two sides. One row of marks gives the scale only along the ruler. A real size that the user gives changes the scale of the picture and not the curves of the sketch, because these can have constraints. The result replaces the photo, so the rest of the app needs no perspective. The position of the camera stays as three numbers. For a parallel plane, these give the correct picture with only a different size and position, because the lines from the camera keep the shape on parallel planes.
+**Measures in pictures.** The library in `photo/` finds rulers, sheets and edges. We did not use OpenCV, because we need only some of its functions, and our own code is small. The app always asks before it uses a scale or a frame, because a false one makes an incorrect part. The edges are not in the document. The app calculates them again when it is necessary, and only the copies are curves of the sketch. The edges do not know which lines are one part. For a full outline, the user sets a rough frame, because this step is short and it removes most incorrect results. Then the colors separate the part from the background. The user can correct each corner before the copy. The perspective needs a rectangle of a known size, or a ruler with marks at its two sides. One row of marks gives the scale only along the ruler. A real size that the user gives changes the scale of the picture and not the curves of the sketch, because these can have constraints. The result replaces the photo, so the rest of the app needs no perspective. The position of the camera stays as three numbers. For a parallel plane, these give the correct picture with only a different size and position, because the lines from the camera keep the shape on parallel planes.
 
 - **Letters:** the interface gets the contours from the font of Godot. The core gets lines and quadratic curves, which are the shapes in a TrueType font. The solid has the same curves, with no approximation.
 - **Holes in letters:** the core finds them in the same way as all other closed shapes in a sketch.

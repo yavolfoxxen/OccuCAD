@@ -10,7 +10,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(GODOT_CPP "" CACHE PATH "Source folder of godot-cpp. Without it, only the tests are built.")
 find_package(Threads REQUIRED)
-add_library(photo_core STATIC src/image.cpp src/edges.cpp src/plane.cpp src/ruler.cpp)
+add_library(photo_core STATIC src/image.cpp src/edges.cpp src/plane.cpp src/part.cpp src/ruler.cpp)
 # -fno-math-errno lets the compiler calculate some square roots at the same time.
 target_compile_options(photo_core PRIVATE -Wall -Wextra -O3 -fno-math-errno -fno-trapping-math)
 add_executable(photo_tests EXCLUDE_FROM_ALL tests/photo_tests.cpp)

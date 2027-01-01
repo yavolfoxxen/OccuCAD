@@ -1,6 +1,6 @@
 # Screw sizes
 
-Date of the last check: 2026-12-31. The table is `kScrews` in `core/src/session.cpp`. All sizes are in millimetres.
+Date of the last check: 2026-12-31. The table is `kScrews` in `core/src/session_util.h`. All sizes are in millimetres.
 
 | Screw | Fine | Normal | Coarse | Thread | Counterbore | Depth | Countersink |
 |---|---|---|---|---|---|---|---|

@@ -7,6 +7,7 @@ extends RefCounted
 const U := preload("res://vr/util.gd")
 const SketchPicture := preload("res://vr/sketch_picture.gd")
 const PhotoSizes := preload("photo_sizes.gd")
+const PhotoPart := preload("photo_part.gd")
 const SHEETS := [["A4 paper", 297.0, 210.0], ["Letter paper", 279.4, 215.9], ["Bank card", 85.6, 53.98]]
 const C_EDGE := Color(1.0, 0.62, 0.15)
 const C_MARK := Color(0.2, 0.95, 0.35)
@@ -21,7 +22,10 @@ var ui: Node:
 		ui = v
 		sizes.ui = v
 		sizes.photo = self
+		part.ui = v
+		part.photo = self
 var sizes := PhotoSizes.new()
+var part := PhotoPart.new()
 var page := ""             # Of the table: "" or "sizes"
 var node: Object           # VrPhoto
 var edges_on := false      # Shows the edges of the picture of the open sketch.
@@ -201,12 +205,15 @@ func copy(list: PackedInt32Array) -> Array:
 	if list.size() > MOST_COPIES:
 		ui.toast("This outline has %d parts. The limit is %d. Copy single edges." % [list.size(), MOST_COPIES], true)
 		return []
+	return copy_curves(Array(list).map(func(i: int) -> Dictionary: return node.curve(i)), "Picture edges")
+
+## The same for a list of curves, as VrPhoto.curve() gives them. name_: of the undo step
+func copy_curves(list: Array, name_: String) -> Array:
 	var m := map(picture())
 	var ids: Array = []
 	var ends: Array = []   # [point on the plane, geo, pos]
-	ui.exec({"cmd": "group.begin", "name": "Picture edges"}, true)
-	for i in list:
-		var c: Dictionary = node.curve(i)
+	ui.exec({"cmd": "group.begin", "name": name_}, true)
+	for c: Dictionary in list:
 		var a: Vector2 = m * (c["a"] as Vector2)
 		var b: Vector2 = m * (c["b"] as Vector2)
 		var cmd := {"cmd": "sketch.add", "kind": "line", "points": [U.arr(a), U.arr(b)]}
@@ -442,6 +449,7 @@ func rows(p: Dictionary) -> Array:
 	out.append([{"text": "Measure", "w": 0.24}, {"id": "pic:measure", "text": "Measure a size", "w": 0.4, "align": 1}, {"id": "pic:sizes", "text": "%d size%s" % [n, "" if n == 1 else "s"], "w": 0.36, "align": 1, "off": n == 0}])
 	out.append([{"text": "Edges", "w": 0.24}, {"id": "pic:edges", "text": "Hide" if edges_on else "Show", "w": 0.18, "align": 1, "on": edges_on, "off": not lib}, {"id": "pic:copy", "text": "Copy edges", "w": 0.28, "align": 1, "off": not lib},
 		{"id": "pic:fewer", "text": "Fewer", "w": 0.15, "align": 1, "off": not edges_on or detail == 0}, {"id": "pic:more", "text": "More", "w": 0.15, "align": 1, "off": not edges_on or detail == DETAILS.size() - 1}])
+	out.append([{"text": "Part", "w": 0.24}, {"id": "pic:part", "text": "Find the outline of a part", "w": 0.76, "align": 1, "off": not lib}])
 	out.append([{"text": "Plane", "w": 0.24}, {"id": "pic:plane", "text": "Add a second plane", "w": 0.4, "align": 1}, {"id": "pic:offset", "text": "Move this plane", "w": 0.36, "align": 1}])
 	out.append([{"text": "Position", "w": 0.24}, {"id": "pic:move", "text": "Move a point", "w": 0.26, "align": 1}, {"id": "pic:level", "text": "Make straight", "w": 0.28, "align": 1}, {"id": "pic:turn", "text": "Turn 90\u00b0", "w": 0.22, "align": 1}])
 	var cells: Array = [{"text": "Strength", "w": 0.24}]
@@ -457,7 +465,7 @@ func press(what: String) -> void:
 	var p := picture()
 	if p.is_empty():
 		return
-	if p["hidden"] and what in ["ruler", "sheet", "edges", "copy", "measure"]:
+	if p["hidden"] and what in ["ruler", "sheet", "edges", "copy", "measure", "part"]:
 		ui.exec({"cmd": "picture.set", "hidden": false})
 	match what:
 		"measure":
@@ -479,6 +487,9 @@ func press(what: String) -> void:
 		"copy":
 			ui.table.visible = false
 			ui.action("picture_edges")
+		"part":
+			ui.table.visible = false
+			ui.action("picture_part")
 		"plane":
 			ask_plane()
 		"offset":

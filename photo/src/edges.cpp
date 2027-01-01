@@ -95,7 +95,7 @@ Fit arcOf(const Sums& s, size_t i, size_t j) {   // The smallest sum of (distanc
     const double e = qq + 4 * (c.x * c.x * xx + 2 * c.x * c.y * xy + c.y * c.y * yy) + k * k - 4 * (c.x * xz + c.y * yz) + 2 * k * z;
     f.rms = std::sqrt(std::max(0.0, e)) / (2 * f.r); return f;
 }
-struct Part { size_t i, j; Fit f; };
+struct Piece { size_t i, j; Fit f; };
 bool good(const Fit& f, const std::vector<P2>& p, size_t i, size_t j) {
     if (f.rms > 0.45) return false;
     size_t bad = 0; for (size_t k = i; k < j; ++k) if (f.off(p[k]) > kTol) { if (f.off(p[k]) > 2 * kTol || ++bad > 1 + (j - i) / 50) return false; }
@@ -109,8 +109,8 @@ template <class F> size_t longest(const std::vector<P2>& p, size_t i, size_t lea
     for (;; step *= 2) { const size_t j = std::min(n, i + step * 2); if (j == ok) return ok; if (test(j)) { ok = j; continue; }
         size_t bad = j; while (bad - ok > 1) { const size_t k = (ok + bad) / 2; (test(k) ? ok : bad) = k; } return ok; }
 }
-std::vector<Part> divide(const std::vector<P2>& p, const Sums& s) {
-    std::vector<Part> out; size_t i = 0;
+std::vector<Piece> divide(const std::vector<P2>& p, const Sums& s) {
+    std::vector<Piece> out; size_t i = 0;
     while (i + 5 <= p.size()) {
         const auto lf = [&](size_t a, size_t b) { return lineOf(s, a, b); }; const auto af = [&](size_t a, size_t b) { return arcOf(s, a, b); };
         const size_t l = longest(p, i, 5, lf), a = longest(p, i, 8, af);
@@ -121,23 +121,23 @@ std::vector<Part> divide(const std::vector<P2>& p, const Sums& s) {
     // Put each limit between two parts at the best place. The first search always goes too far.
     const auto fit = [&](bool line, size_t a, size_t b) { return line ? lineOf(s, a, b) : arcOf(s, a, b); };
     for (int pass = 0; pass < 2; ++pass) for (size_t k = 0; k + 1 < out.size(); ++k) {
-        Part &a = out[k], &b = out[k + 1]; if (b.i != a.j) continue;
+        Piece &a = out[k], &b = out[k + 1]; if (b.i != a.j) continue;
         const size_t lo = std::max(a.i + (a.f.line ? 4 : 7), a.j > 40 ? a.j - 40 : 0), hi = std::min(b.j - (b.f.line ? 4 : 7), a.j + 40); size_t at = a.j; double least = 1e18;
         for (size_t c = lo; c <= hi && lo < hi; ++c) { const Fit f = fit(a.f.line, a.i, c), g = fit(b.f.line, c, b.j); const double e = f.rms * f.rms * double(c - a.i) + g.rms * g.rms * double(b.j - c); if (e < least) { least = e; at = c; } }
         if (at != a.j) { a.j = b.i = at; a.f = fit(a.f.line, a.i, a.j); b.f = fit(b.f.line, b.i, b.j); }
     }
     // One curve is better than two.
     for (size_t k = 0; k + 1 < out.size();) {
-        Part &a = out[k], &b = out[k + 1]; bool one = false;
+        Piece &a = out[k], &b = out[k + 1]; bool one = false;
         if (b.i == a.j) for (bool line : {true, false}) { const Fit f = fit(line, a.i, b.j); if (!one && good(f, p, a.i, b.j)) { a.j = b.j; a.f = f; one = true; } }
         if (one) { out.erase(out.begin() + long(k) + 1); if (k) --k; } else ++k;
     }
     // The blur makes a corner round, so the last points before a corner are not correct.
-    for (Part& q : out) { const size_t cut = std::min<size_t>(3, (q.j - q.i) / 6); if (cut) { const Fit f = fit(q.f.line, q.i + cut, q.j - cut); if (f.rms < 1e8) q.f = f; } }
+    for (Piece& q : out) { const size_t cut = std::min<size_t>(3, (q.j - q.i) / 6); if (cut) { const Fit f = fit(q.f.line, q.i + cut, q.j - cut); if (f.rms < 1e8) q.f = f; } }
     return out;
 }
 P2 on(const Fit& f, P2 p) { return f.line ? f.c + f.d * dot(p - f.c, f.d) : f.c + unit(p - f.c) * f.r; }
-Curve curveOf(const Part& q, const std::vector<P2>& p) {
+Curve curveOf(const Piece& q, const std::vector<P2>& p) {
     Curve c; c.a = on(q.f, p[q.i]); c.b = on(q.f, p[q.j - 1]); if (q.f.line) return c;
     c.type = Curve::Arc; c.center = q.f.c; c.radius = q.f.r; double sum = 0;
     for (size_t k = q.i; k + 1 < q.j; ++k) sum += std::remainder(angle(c.center, p[k + 1]) - angle(c.center, p[k]), 2 * kPi);
@@ -235,11 +235,11 @@ std::vector<Curve> edges(const Gray& g, const EdgeOptions& o, const Stop* stop) 
             for (size_t i = 0; i < n; ++i) { const double v = 1 - dot(unit(c.p[i] - c.p[(i + n - k) % n]), unit(c.p[(i + k) % n] - c.p[i])); if (v > most) { most = v; at = i; } }
             std::rotate(c.p.begin(), c.p.begin() + long(at), c.p.end());
             // Without a corner, this is possibly the middle of a curve. The end of the longest part is a better start.
-            size_t end = 0, longest = 0; for (const Part& q : divide(c.p, Sums(c.p))) if (q.j - q.i > longest) { longest = q.j - q.i; end = q.j; }
+            size_t end = 0, longest = 0; for (const Piece& q : divide(c.p, Sums(c.p))) if (q.j - q.i > longest) { longest = q.j - q.i; end = q.j; }
             std::rotate(c.p.begin(), c.p.begin() + long(end % n), c.p.end()); c.p.push_back(c.p.front());
         }
         const Sums s(c.p);
-        for (const Part& q : divide(c.p, s)) { const Curve k = curveOf(q, c.p); if (k.size() >= 5) out.push_back(k); }
+        for (const Piece& q : divide(c.p, s)) { const Curve k = curveOf(q, c.p); if (k.size() >= 5) out.push_back(k); }
     }
     if (out.size() > o.most * 3) { std::sort(out.begin(), out.end(), [](auto& a, auto& b) { return a.size() > b.size(); }); out.resize(o.most * 3); }
     join(out, std::max(8.0, small * 0.5));
@@ -248,6 +248,56 @@ std::vector<Curve> edges(const Gray& g, const EdgeOptions& o, const Stop* stop) 
     std::erase_if(out, [&](const Curve& c) { return c.size() < std::min(small, 12.0); });
     std::sort(out.begin(), out.end(), [](auto& a, auto& b) { return a.size() > b.size(); });
     if (out.size() > o.most) out.resize(o.most);
+    return out;
+}
+
+std::vector<Curve> shapeOf(std::vector<P2> p, double noise) {
+    // Points with equal distances
+    const auto even = [](const std::vector<P2>& q, size_t n) {
+        std::vector<double> l{0}; for (size_t i = 0; i < q.size(); ++i) l.push_back(l.back() + length(q[(i + 1) % q.size()] - q[i]));
+        std::vector<P2> r; size_t k = 0; for (size_t i = 0; i < n; ++i) { const double at = l.back() * double(i) / double(n); while (k + 1 < q.size() && l[k + 1] <= at) ++k; const double s = l[k + 1] - l[k]; r.push_back(q[k] + (q[(k + 1) % q.size()] - q[k]) * (s > 0 ? (at - l[k]) / s : 0)); } return r; };
+    if (p.size() < 12) return {};
+    p = even(p, std::min<size_t>(360, p.size())); const size_t n = p.size(); noise = std::max(noise, 0.2);
+    { const Sums s(p); const Fit f = arcOf(s, 0, n); if (f.rms < 1.5 * noise) { Curve k; k.type = Curve::Circle; k.center = f.c; k.radius = f.r; k.a = k.b = f.c + P2{f.r, 0}; return {k}; } }
+    // The best division: the sum of the errors, and a price for each curve. An arc has one more number than a line.
+    struct Step { size_t from = 0; bool line = true; }; const double price = 9, more = 14;
+    const auto divideAll = [&](const std::vector<P2>& q) {
+        const Sums s(q); const size_t m = q.size(); std::vector<double> cost(m + 1, 1e18); std::vector<Step> step(m + 1); cost[0] = 0;
+        for (size_t j = 3; j <= m; ++j) for (size_t i = 0; i + 3 <= j; ++i) { if (cost[i] >= 1e18) continue;
+            // The errors of five neighbours are almost the same.
+            const double k = double(j - i) / (5 * noise * noise); const Fit l = lineOf(s, i, j); double e = cost[i] + price + l.rms * l.rms * k; if (e < cost[j]) { cost[j] = e; step[j] = {i, true}; }
+            if (j - i >= 5 && cost[i] + price + more < cost[j]) { const Fit a = arcOf(s, i, j); e = cost[i] + price + more + a.rms * a.rms * k; if (e < cost[j] && a.r < 20.0 * double(m)) { cost[j] = e; step[j] = {i, false}; } } }
+        std::vector<Piece> out; for (size_t j = m; j > 0; j = step[j].from) { const size_t i = step[j].from; out.push_back({i, j, step[j].line ? lineOf(s, i, j) : arcOf(s, i, j)}); if (!step[j].from) break; }
+        std::reverse(out.begin(), out.end()); return out; };
+    std::vector<Piece> l = divideAll(p); size_t best = 0; for (size_t i = 0; i < l.size(); ++i) if (l[i].j - l[i].i > l[best].j - l[best].i) best = i;
+    std::rotate(p.begin(), p.begin() + long(l[best].i), p.end()); l = divideAll(p);   // The start is a corner now.
+    if (l.size() < 2) return {};
+    // The places where two curves meet
+    std::vector<Curve> c, out; for (const Piece& q : l) c.push_back(curveOf(q, p));
+    std::vector<P2> corner(l.size()); for (size_t i = 0; i < l.size(); ++i) { const size_t j = (i + 1) % l.size(); const P2 mid = (on(l[i].f, p[l[i].j - 1]) + on(l[j].f, p[l[j].i])) * 0.5; corner[i] = mid; P2 x; const double step = length(p[1] - p[0]); if (meet(c[i], c[j], mid, 6 * step + 3 * noise, x)) corner[i] = x; }
+    // A short curve between two straight sides is a round corner that touches the two sides, or a cut corner.
+    std::vector<P2> middle(l.size()); for (size_t i = 0; i < l.size(); ++i) middle[i] = on(l[i].f, p[(l[i].i + l[i].j) / 2]);
+    const double step = length(p[1] - p[0]);
+    if (l.size() > 3) for (size_t i = 0; i < l.size(); ++i) {
+        const Piece &a = l[(i + l.size() - 1) % l.size()], &b = l[(i + 1) % l.size()]; const size_t m = l[i].j - l[i].i; if (!a.f.line || !b.f.line || m >= a.j - a.i || m >= b.j - b.i) continue;
+        const double k = cross(a.f.d, b.f.d); if (std::fabs(k) < 0.35) continue;
+        const P2 x = a.f.c + a.f.d * (cross(b.f.c - a.f.c, b.f.d) / k), da = unit(on(a.f, p[a.i]) - x), db = unit(on(b.f, p[b.j - 1]) - x); const double most = 0.6 * std::min(length(p[a.i] - x), length(p[b.j - 1] - x));
+        const double half = std::acos(std::clamp(dot(da, db), -1.0, 1.0)) / 2, reach = std::min(most, 3.0 * step * double(m)); std::vector<P2> q; for (int e = -int(m / 3) - 2; e < int(m + m / 3) + 2; ++e) q.push_back(p[size_t(int(l[i].i) + e + int(n)) % n]);
+        const auto sides = [&](P2 v, double ta, double tb, double cut) { const double u = dot(v - x, da), w = dot(v - x, db), ea = u > ta ? std::fabs(cross(da, v - x)) : 1e9, eb = w > tb ? std::fabs(cross(db, v - x)) : 1e9; return std::min({ea, eb, cut, 3 * noise}); };
+        double round = 1e18, cut = 1e18, t = 0, ca = 0, cb = 0;
+        for (int g = 0; g <= 60; ++g) { const double at = reach * g / 60, rad = at * std::tan(half); const P2 o = x + unit(da + db) * (rad / std::sin(half)); double e = 0; for (P2 v : q) e += sides(v, at, at, std::fabs(length(v - o) - rad)); if (e < round) { round = e; t = at; } }
+        for (int g = 1; g <= 24; ++g) for (int h = 1; h <= 24; ++h) { const double ta = reach * g / 24, tb = reach * h / 24; const P2 u = x + da * ta, w = unit(x + db * tb - u); double e = 0; for (P2 v : q) e += sides(v, ta, tb, std::fabs(cross(w, v - u))); if (e < cut) { cut = e; ca = ta; cb = tb; } }
+        const size_t before = (i + l.size() - 1) % l.size(); const bool arc = round < cut; if (std::min(round, cut) > 1.5 * noise * double(q.size())) continue;
+        corner[before] = x + da * (arc ? t : ca); corner[i] = x + db * (arc ? t : cb); l[i].f.line = !arc; const double rad = t * std::tan(half); if (arc) middle[i] = x + unit(da + db) * (rad / std::sin(half) - rad);
+    }
+    for (size_t i = 0; i < l.size(); ++i) {
+        const P2 a = corner[(i + l.size() - 1) % l.size()], b = corner[i]; Curve k; k.a = a; k.b = b;
+        if (!l[i].f.line) {                 // Through the two corners, and through the middle of the fit
+            const P2 m = middle[i], u = m - a, v = b - a; const double d = 2 * cross(u, v);
+            if (std::fabs(d) > 1e-6) { k.type = Curve::Arc; k.center = a + P2{v.y * dot(u, u) - u.y * dot(v, v), u.x * dot(v, v) - v.x * dot(u, u)} * (1 / d); k.radius = length(k.center - a); if (d < 0) std::swap(k.a, k.b); }
+        }
+        out.push_back(k);
+    }
     return out;
 }
 

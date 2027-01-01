@@ -110,6 +110,9 @@ TopoDS_Shape roundFaces(const TopoDS_Shape& s, const std::vector<int>& faces, do
 Vec3 faceOut(const TopoDS_Shape& s, int face);   // The direction out of the solid at the middle of a face
 TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const char* text);   // Gives the error "text" if the solid is not correct or cuts itself.
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);
+TopoDS_Shape prismShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, bool* thick = nullptr);   // Null if the solid does not have the same outline at each height, or if the function does not work
+bool curvedWalls(const TopoDS_Shape& s);   // True if a face is not a plane, a cylinder, a cone, a ball or a ring
+TopoDS_Shape smallerArea(const TopoDS_Shape& area, double border);   // The area without its border. The result can have some faces or none.
 TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z);
 TopoDS_Shape makeCylinder(const gp_Ax3& p, double r, double h);
 TopoDS_Shape makeSphere(const gp_Ax3& p, double r);

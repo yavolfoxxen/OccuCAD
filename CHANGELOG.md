@@ -11,10 +11,12 @@ The newest version is first. No version has had a test in a headset.
 - "Add a second plane" puts the same photo on a parallel plane. If the app knows the distance of the camera, the size is correct for the height of this plane (#323).
 - "Correct the angle" after "Find a ruler" uses the two rows of marks of a ruler to correct a photo that is not from straight above (#323).
 - "Measure a size" shows sizes in a photo. Type or say the real value of a size, and the app corrects the scale and all other sizes (#323).
+- "Part in picture" finds the full outline and the round holes of one part in a photo. Set a rough frame around the part, correct the corners, and copy the part into the sketch (#323).
 - The app reads the rotation mark in a JPG file, so a photo from a telephone does not lie on its side (#323).
 - "Offset", "Mirror" and the patterns of a sketch are quicker for many connected curves. One example needed 56 seconds on a PC, and now it needs one second (#313).
 - Voice: you can say only a number. Point to a number in a table, to the arrow of a feature or to a dimension, and say "twenty". For a selected line or circle, the number makes its dimension. It also operates during a pull, and after the first point of a shape. The number pad shows the number. Then say "okay" or "cancel" (#334).
 - Voice: for the size of a new shape, "twenty" is sufficient. "Size twenty" also operates.
+- "Shell" and "Lid" are much quicker for a solid with curved walls, for example a gear, and they work if a part of it is too narrow for a hollow space. That part stays full. Before, the app gave an error after some seconds, or needed minutes (#337).
 
 ## 0.11.0 (2027-01-01)
 

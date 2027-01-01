@@ -94,6 +94,9 @@ func main_lines() -> PackedStringArray:
 				l.append("Thumbstick, push in: %s" % Actions.label(ui._last["sketch"]))
 		elif s.tool == "picture_sizes":
 			l.append("Trigger: set a point, or select a line, a circle or a number")
+		elif s.tool == "picture_part":
+			l.append("Trigger: set a corner of the frame, or move a corner of the outline")
+			l.append("Thumbstick, push in: copy the part to the sketch")
 		elif s.tool == "picture_edges":
 			l.append("Trigger: copy the edge")
 			l.append("Thumbstick, push in: copy the full outline")

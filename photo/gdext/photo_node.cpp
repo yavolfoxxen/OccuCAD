@@ -58,6 +58,14 @@ Dictionary VrPhoto::exec(const Dictionary& c) {
     if (cmd == "ruler") { const double focal = c.get("focal", 0.0); return add(cmd, [this, ready, focal](Done& d) {
         ready(); Array a; const auto all = occuphoto::rulers(gray_, &stop_); for (const auto& r : all) { Dictionary q; q["a"] = v2(r.a); q["b"] = v2(r.b); q["count"] = r.count; q["step"] = r.step; q["sure"] = r.sure; q["stretch"] = r.stretch; a.push_back(q); } d.result["rulers"] = a;
         const auto f = occuphoto::frameOf(all, gray_.w, gray_.h, focal); Dictionary q; if (f.found) { q["corners"] = points(f.corners); q["size"] = Vector2(float(f.size.x), float(f.size.y)); q["tilt"] = f.tilt; q["row"] = f.row; q["other"] = f.other; } d.result["frame"] = q; }); }
+    if (cmd == "part") { const P2 a = p2(c.get("a", Vector2())), b = p2(c.get("b", Vector2())); return add(cmd, [this, ready, a, b](Done& d) {
+        ready(); occuphoto::Part part; try { part = occuphoto::partOf(photo_, a, b, &stop_); } catch (const occuphoto::Stopped&) { throw; } catch (const occuphoto::Error&) {}   // No part: the lists are empty.
+        PackedVector2Array ends, mid; PackedVector3Array round; const auto& l = part.outline; const auto circle = [&](const Curve& k) { round.push_back(Vector3(float(k.center.x), float(k.center.y), float(k.radius))); };
+        if (l.size() == 1) circle(l[0]);
+        else if (!l.empty()) { const auto near = [&](P2 p) { return std::min(length(p - l[1].a), length(p - l[1].b)); }; P2 at = near(l[0].a) < near(l[0].b) ? l[0].b : l[0].a;   // The start of the first curve is not on the second one.
+            for (const Curve& k : l) { ends.push_back(v2(at)); mid.push_back(v2(k.middle())); at = length(at - k.a) < length(at - k.b) ? k.b : k.a; } }
+        for (const Curve& k : part.circles) circle(k);
+        d.result["corners"] = ends; d.result["middles"] = mid; d.result["circles"] = round; }); }
     if (cmd == "sheet") return add(cmd, [this, ready, usual](Done& d) { ready(); Array a; for (const auto& q : occuphoto::sheets(*usual(), gray_.w, gray_.h)) a.push_back(points(q)); d.result["sheets"] = a; });
     if (cmd == "flatten") {
         const PackedVector2Array q = c.get("corners", PackedVector2Array()); if (q.size() != 4) return answer(false, "The sheet must have four corners");

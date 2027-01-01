@@ -128,6 +128,7 @@ func run() -> void:
 	ruler()
 	edges()
 	sizes()
+	part()
 	plane(first)
 	directions()
 	sheet()
@@ -139,7 +140,7 @@ func run() -> void:
 	quit(1 if fails > 0 else 0)
 
 func ruler() -> void:
-	check(ui.photo.rows(ui.photo.picture())[0].size() == 8, "the table has all rows")
+	check(ui.photo.rows(ui.photo.picture())[0].size() == 9, "the table has all rows")
 	ui.photo.press("ruler")
 	calculate()
 	check(ui.box.get("title", "") == "Ruler in the picture", "the app found a ruler: %s" % [ui.box])
@@ -201,6 +202,11 @@ func sizes() -> void:
 	ui.photo.update(0.3)
 	check(s._labels.size() == 3 and s._labels[0].visible and s._labels[0].text == s.text(l[0]), "the numbers are on the picture")
 	check(s.draw(SketchView.U.Ribbons.new(), (l[0]["a"] + l[0]["b"]) * 0.5, 0.1, 1.0) != "", "the number can be selected")
+	# A spoken number goes to the size below the pointer.
+	ui.sketch.cursor = {"p": ((l[0]["a"] + l[0]["b"]) * 0.5)}
+	check(ui.sketch.number_field().is_valid(), "a spoken number goes to this size")
+	ui.sketch.cursor = {"p": Vector2(5, 5)}
+	check(not ui.sketch.number_field().is_valid(), "no size is below the pointer")
 	# The trigger on a number opens the pad. A small change corrects all sizes at once.
 	s.click((l[0]["a"] + l[0]["b"]) * 0.5, 1.0)
 	check(ui.pad.get("title", "").begins_with("Real size"), "the pad for the real size")
@@ -248,6 +254,70 @@ func sizes() -> void:
 	ui.answer("0")
 	check(ui.said.begins_with("The size must be more"), "0 is not a size")
 	ui.exec({"cmd": "picture.set", "x": before["x"], "y": before["y"], "width": before["width"], "height": before["height"], "sizes": []})
+	ui.sketch.set_tool("select")
+
+## A rough frame around the plate. The app finds the outline and the hole, and the user corrects the corners.
+func part() -> void:
+	var t: RefCounted = ui.photo.part
+	var n := ui.sketch.view.types.size()
+	ui.photo.press("part")
+	check(ui.sketch.tool == "picture_part", "the tool for a part starts")
+	check(t.copy().is_empty() and ui.said.begins_with("Set a frame"), "no copy without a part")
+	t.click(Vector2(180, 600 - 280) / K, 1.0)
+	check(t.from != null and ui.sketch.back() and t.from == null, "B stops the frame")
+	t.click(Vector2(180, 600 - 280) / K, 1.0)
+	check(t.draw(SketchView.U.Ribbons.new(), Vector2(60, 20), 0.1, 1.0).begins_with("Set the opposite"), "the frame")
+	t.click(Vector2(520, 600 - 500) / K, 1.0)
+	calculate()
+	check(t.corners.size() == 4 and t.circles.size() == 1, "the plate has 4 corners and 1 hole: %s %s" % [t.corners, t.circles])
+	near(t.size().x, 50.0, 0.15, "length of the part")
+	near(t.size().y, 30.0, 0.15, "width of the part")
+	# Move a corner, and move it back with B
+	var c := Vector2(200, 300) / K
+	var q := Vector2(c.x + 3, c.y - 4)
+	t.click(c + Vector2(0.2, 0.2), 1.0)
+	check(t.hold >= 0, "the corner is selected")
+	check(ui.sketch.back() and t.hold < 0 and t._corner_at(Vector2(200, 300), 2.0) >= 0, "B keeps the corner")
+	t.click(c, 1.0)
+	t.click(q, 1.0)
+	check(t.corners.size() == 4 and t._corner_at(Vector2(218, 324), 0.1) >= 0, "the corner has a new position")
+	t.click(q, 1.0)
+	t.click(c, 1.0)
+	# A new corner on a line, and remove it
+	t.click(Vector2(350, 300) / K, 1.0)
+	check(t.corners.size() == 5 and t.hold >= 0, "a new corner")
+	t.click(c, 1.0)
+	check(t.corners.size() == 4, "a corner on the next corner goes away")
+	near(t.size().x, 50.0, 0.3, "the length is the same")
+	# The hole off and on
+	var hole := Vector2(290, 600 - 390) / K
+	t.click(hole, 1.0)
+	check(not t.circles[0][2], "the hole is off")
+	t.click(hole, 1.0)
+	check(t.draw(SketchView.U.Ribbons.new(), hole, 0.1, 1.0).contains("do not use"), "the hole is on")
+	# Arcs keep their shape when the calculation divides them.
+	for h: float in [0.2, -0.3, 0.5]:
+		t.corners.assign([Vector2(0, 0), Vector2(100, 0), Vector2(50, 300)])
+		t.bulges.assign([h, 0.0, 0.0])
+		var a: Dictionary = t._curve(0)
+		var pts: PackedVector2Array = t._points(0)
+		near(Vector2(50, -100 * h).distance_to(pts[pts.size() / 2]), 0.0, 3.0, "the middle of the arc %s" % h)
+		t._change(a["center"] + Vector2(20, -signf(h) * 100.0).normalized() * a["radius"], 5.0)
+		for i in 2:
+			var b: Dictionary = t._curve(i)
+			near((b["center"] as Vector2).distance_to(a["center"]), 0.0, 0.05, "the center of a divided arc %s" % h)
+		t.hold = -1
+	# Again from the photo, and then the copy
+	t.corners.clear()
+	t.circles.clear()
+	t.click(Vector2(520, 600 - 280) / K, 1.0)
+	t.click(Vector2(180, 600 - 500) / K, 1.0)
+	calculate()
+	var ids: Array = t.copy()
+	check(ids.size() == 5 and ui.sketch.view.types.size() == n + 5 and ui.sketch.view.closed, "the sketch has the closed part: %s" % ui.said)
+	check(not t.has_shape(), "the copy completes the shape")
+	ui.exec({"cmd": "undo"})
+	check(ui.sketch.view.types.size() == n, "the copy of the part is one undo step")
 	ui.sketch.set_tool("select")
 
 ## A file with the eight directions of a camera

@@ -24,6 +24,7 @@
 4. Make small commits. Each commit must run.
 5. Tell the owner of `core` when a change is ready. This owner does the tests and merges the branch into `main`.
 6. Get the new `main` into your branch frequently.
+7. Put a new function group in a new file. Do not make a large file larger. `docs/DESIGN.md` tells where new code for the core goes.
 
 Do not commit binary libraries (`.so`), APK files, keys, passwords or personal data. The repository is public.
 Small data files that the app must have, such as a speech model, are permitted. Ask before you add a file larger than 40 MB.
