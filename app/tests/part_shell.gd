@@ -53,6 +53,11 @@ class FeatureTable extends RefCounted:
 		return field
 
 
+class SketchDims extends RefCounted:   # The pointer shows no dimension
+	func marked() -> Array:
+		return []
+
+
 ## The number pad has only the purple key here.
 class Keypad:
 	var visible := false
@@ -81,6 +86,7 @@ var thin := Off.new()
 var weight := Weight.new()
 var mine := Mine.new()
 var feature_table := FeatureTable.new()
+var sketch_dims := SketchDims.new()
 var keypad := Keypad.new()
 var main := {"low": false}
 var _table_kind := ""

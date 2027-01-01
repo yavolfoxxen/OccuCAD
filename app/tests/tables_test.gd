@@ -53,5 +53,51 @@ func run() -> void:
 	v._shown = 9999
 	v._show_table("feature")
 	check(v._table_kind == "history", "a feature that does not exist gives the history")
+	_dimensions(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
+
+
+## The dimensions of a sketch are in the table of its feature.
+func _dimensions(v: Node) -> void:
+	v.exec({"cmd": "sketch.begin", "plane": "XY"})
+	var sk := int(v.state["active_sketch"])
+	var box: Array = v.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [40, 20]]})["ids"]
+	var hole := int(v.exec({"cmd": "sketch.add", "kind": "circle", "points": [[10, 10], [13, 10]]})["ids"][0])
+	v.exec({"cmd": "var.set", "name": "dia", "expr": "6"})
+	var length := int(v.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": box[0], "pos": 0}, "expr": "40"})["constraint"])
+	var dia := int(v.exec({"cmd": "sketch.constrain", "type": "diameter", "a": {"geo": hole, "pos": 0}, "expr": "dia"})["constraint"])
+	var gap := int(v.exec({"cmd": "sketch.constrain", "type": "distance_x", "a": {"geo": box[0], "pos": 1}, "b": {"geo": hole, "pos": 3}, "expr": "10"})["constraint"])
+	v.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": box[1], "pos": 0}, "reference": true})
+	v.exec({"cmd": "sketch.close"})
+	var pad := int(v.exec({"cmd": "feature.add", "type": "pad", "sketch": sk, "length": "5"})["feature"])
+	check(v.part.sketches.has(sk), "the part has the sketch")
+	var rows: Array = v.sketch_dims.rows(v._feature(pad))
+	check(rows.size() == 4 and rows[0][0]["text"].begins_with("Dimensions of "), "a title and three dimensions, without the reference: %s" % [rows])
+	if rows.size() == 4:
+		check([rows[1][0]["text"], rows[2][0]["text"], rows[3][0]["text"]] == ["Length", "Diameter", "Distance in X"], "the names: %s" % [rows])
+		check(rows[1][1]["id"] == "dim:%d:%d" % [sk, length], "the id of the cell: %s" % [rows[1][1]])
+	check(v.sketch_dims.rows(v._feature(sk)).size() == 3, "the table of the sketch has the same dimensions")
+	var l: Array = v.sketch_dims.lines("%d:%d" % [sk, gap])
+	check(l.size() == 2 and l[1].size() == 1 and l[1][0][1].distance_to(Vector2(10, 10)) < 0.01, "the line between two points: %s" % [l])
+	check(v.sketch_dims.lines("%d:%d" % [sk, dia])[1].size() == 1, "the circle of the diameter")
+	v._shown = pad
+	v._show_table("feature")
+	v._on_table("dim:%d:%d" % [sk, length])
+	check(v.keypad.visible, "the number pad opens")
+	v.keypad.enter("50", true)
+	v.keypad.key("ok")
+	check(_dim(v, sk, length)["expr"] == "50" and int(v.state["active_sketch"]) == 0, "a new length, and the sketch stays closed: %s" % [_dim(v, sk, length)])
+	v._on_table("dim:%d:%d" % [sk, dia])
+	v.keypad.enter("8", true)
+	v.keypad.key("ok")
+	check(_dim(v, sk, dia)["expr"] == "dia" and absf(_dim(v, sk, dia)["value"] - 8.0) < 1e-6, "a dimension with a name changes the variable: %s" % [_dim(v, sk, dia)])
+	v._on_table("dim:%d:999" % sk)
+	check(not v.keypad.visible, "a dimension that does not exist opens nothing")
+	v.exec({"cmd": "undo"})
+	v.exec({"cmd": "undo"})
+	check(_dim(v, sk, length)["expr"] == "40", "each change is one undo step: %s" % [_dim(v, sk, length)])
+
+
+func _dim(v: Node, sk: int, id: int) -> Dictionary:
+	return v.state["sketches"][str(sk)]["constraints"].filter(func(k: Dictionary) -> bool: return int(k["id"]) == id)[0]

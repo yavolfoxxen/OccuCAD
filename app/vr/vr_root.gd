@@ -47,6 +47,7 @@ const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const FillTool := preload("fill_tool.gd")
 const LidTool := preload("lid_tool.gd")
 const FeatureTable := preload("feature_table.gd")
+const SketchDims := preload("sketch_dims.gd")
 const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
 const Questions := preload("questions.gd")
@@ -101,6 +102,7 @@ var wheel := Wheel.new()
 var keypad := Keypad.new()
 var table := Table.new()
 var feature_table := FeatureTable.new()
+var sketch_dims := SketchDims.new()
 var part_files := PartFiles.new()
 var exchange := Exchange.new()
 var questions := Questions.new()
@@ -160,7 +162,7 @@ var _tables := {
 	"thin": thin.thin_rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, part_files, exchange, questions, links, solid_table, history_table, fits, thin]
+var _owners: Array = [feature_table, sketch_dims, part_files, exchange, questions, links, solid_table, history_table, fits, thin]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -223,6 +225,7 @@ func _build() -> void:
 	sketch.ui = self
 	part.ui = self
 	feature_table.ui = self
+	sketch_dims.ui = self
 	part_files.ui = self
 	exchange.ui = self
 	questions.ui = self
@@ -1511,7 +1514,7 @@ func _show_prompt(dt: float) -> void:
 	if active == 0 and mode == null and part.listing():
 		hint = "Push A to continue"
 	var fact: String = part.facts() if active == 0 and mode == null else ""
-	if can_speak() and active == 0 and mode == null and part.tool != "select" and part.size_hint() != "":
+	if can_speak() and active == 0 and mode == null and part.size_hint() != "":
 		hint = part.size_hint() if not part.listing() else "%s. %s" % [hint, part.size_hint()]
 	if weight.on and active == 0 and mode == null and part.tool == "select" and part.sel.is_empty():
 		fact = weight.hint()

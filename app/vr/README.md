@@ -92,7 +92,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `posture.gd` | Sit, stand or lie down: the position of the room around the user |
 | `view_control.gd` | Position, turn and size of the model. Locked view. |
 | `sketch_editor.gd` | Snap, sketch tools, selection, constraints |
-| `solid_sizes.gd` | The sizes that the user says while a tool for solids is in progress. A new step with a number needs a word in `WORDS`. |
+| `solid_sizes.gd` | The sizes that the user says for a tool for solids, or for a finished feature. A new step with a number needs a word in `WORDS`, and a new size of a feature needs a word in `FIELDS`. |
 | `sketch_sizes.gd` | The sizes that the user says while a shape is in progress. A new drawing tool needs an entry in `SIZES`. |
 | `letters.gd` | The shapes of the letters for the tool "Text" |
 | `../photo/photo_tools.gd` | Measures in these pictures: ruler, perspective, edges, second plane, and the table "Picture" |
@@ -138,6 +138,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `module_links.gd` | The links between the part and the modes for meshes, sculptures and scans: it starts these modes and operates their rows in the history |
 | `questions.gd` | The number pad, the letter pad, the messages with buttons, and the table of the variables. Other files call `ui.ask()`, `ui.ask_text()`, `ui.ask_live()`, `ui.offer()` and `ui.message()` |
 | `exchange.gd` | Import and export, pictures, saved parts in a part, and the folder Download. `vr_root.gd` keeps `importing` for the start scene |
+| `sketch_dims.gd` | The dimensions of a sketch in the table of its feature. |
 | `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. |
 | `solid_table.gd` | The tables of the solids: names, colors, materials and weight |
 | `history_table.gd` | The history: the sequence of the features, and the place for new features |

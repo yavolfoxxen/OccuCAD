@@ -737,6 +737,7 @@ A table belongs to the file that owns its data. This file has one function that 
 - `SIZES` gives the names of the sizes, `SIZES_OF` gives a different name for one type of feature, and `_more_sizes()` gives the optional sizes. `usual` in the state gives the value that the core uses for an optional size.
 - `feature_rows()` adds the other rows. If there are many, put them in the file of the tool, for example `rows()` in `lid_tool.gd`.
 - `BUTTONS` has the first part of the id of each button, and `press()` has its function. The ids are common to all tables.
+- `sketch_dims.gd` adds the dimensions of the sketch. A new feature with the field `sketch` gets them automatically.
 - If a button opens the number pad, add its id to `CELLS` in `voice_fields.gd`, so that the user can say the number.
 
 ### Modes of the VR interface
