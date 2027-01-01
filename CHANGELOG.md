@@ -2,6 +2,11 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Voice: you can say only a number. Point to a number in a table, to the arrow of a feature or to a dimension, and say "twenty". It also operates during a pull, and after the first point of a shape. The number pad shows the number. Then say "okay" or "cancel" (#334).
+- Voice: for the size of a new shape, "twenty" is sufficient. "Size twenty" also operates.
+
 ## 0.11.0 (2027-01-01)
 
 - You can use the app while you lie down, and in a small space. Look where you want to work, for example at the ceiling, and hold the menu button. The model and the panels go there, and this direction is then the front. You can also say "in front of me". The app does the same at the start, and after a reset of the view with the Meta button (#326).

@@ -248,8 +248,11 @@ P newName(Grammar& g) {
 }
 }
 void buildNumber(Grammar& g, const std::vector<std::string>& v) { g.finish(expression(g, v)); }
+void buildValue(Grammar& g, const std::vector<std::string>& v) {
+    g.finish(g.alt({expression(g, v), g.phrase("o k"), g.word("okay"), g.seq({g.word("cancel"), g.opt(g.noise())})}));
+}
 void buildName(Grammar& g) { g.finish(newName(g)); }
-void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vector<std::pair<std::string, std::string>>& commands) {
+void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vector<std::pair<std::string, std::string>>& commands, bool number) {
     std::vector<P> all, plain, noValue, tool;
     std::vector<std::vector<P>> sized(sizeRules().size());
     for (const auto& c : commands) {
@@ -291,6 +294,7 @@ void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vect
     const P target = v.empty() ? newName(g) : g.alt({variable(g, v), newName(g)});
     all.push_back(g.seq({g.opt(g.any({"set", "make", "new variable", "variable"})), target,
                          g.any({"equals", "equal to", "to", "is"}), expression(g, v)}));
+    if (number) all.push_back(expression(g, v));
     g.finish(g.alt(all));
 }
 }

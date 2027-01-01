@@ -58,7 +58,8 @@ private:
 // The spoken words for a variable name. "wall_thickness" gives "wall thickness".
 std::vector<std::string> spokenForms(const std::string& name);
 void buildNumber(Grammar& g, const std::vector<std::string>& variables);
+void buildValue(Grammar& g, const std::vector<std::string>& variables);  // A number, "okay" or "cancel".
 void buildName(Grammar& g);
 void buildCommand(Grammar& g, const std::vector<std::string>& variables,
-                  const std::vector<std::pair<std::string, std::string>>& commands);
+                  const std::vector<std::pair<std::string, std::string>>& commands, bool number = false);
 }

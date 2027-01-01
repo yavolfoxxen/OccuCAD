@@ -44,5 +44,5 @@ private:
     bool words_changed_ = true, stop_ = false, busy_ = false;
     std::string error_;
     std::atomic<int> state_{LOADING};
-    std::unique_ptr<occuvoice::Grammar> grammars_[3];  // Only the second thread uses these.
+    std::unique_ptr<occuvoice::Grammar> grammars_[5];  // Only the second thread uses these.
 };

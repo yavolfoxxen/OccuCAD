@@ -73,16 +73,25 @@ Understood understand(Mode mode, const Heard& h, const std::vector<std::string>&
     }
     if (mode == Mode::Number) {
         u.ok = !h.words.empty() && h.loss <= kMaxLoss && wordsToExpr(h.words, vars, u.text);
-    } else if (!h.words.empty() && wordsToCommand(h.words, vars, commands, u.command)) {
+    } else if (mode == Mode::Value && (h.words == "okay" || h.words == "o k" || h.words == "cancel")) {
+        // "okay" changes the part, so a noise must not start it.
+        u.command.id = h.words == "cancel" ? "cancel" : "ok";
+        u.ok = h.loss <= (u.command.id == "ok" ? kMaxLossStrict : kMaxLossAction);
+        u.text = h.words;
+    } else if (mode != Mode::Value && !h.words.empty() && wordsToCommand(h.words, vars, commands, u.command)) {
         // A noise can sound like "okay", and "delete" removes work. The user can easily undo an incorrect tool, so its limit is larger.
         const std::string& id = u.command.id;
         const bool oneWord = h.words.find(' ') == std::string::npos;
         u.ok = h.loss <= (oneWord && (id == "ok" || id == "delete") ? kMaxLossStrict : isAction(id) ? kMaxLossAction : !u.command.expr.empty() ? kMaxLoss : oneWord ? kMaxLossToolWord : kMaxLossTool);
         u.text = h.words;
+    } else if (mode != Mode::Command && !h.words.empty() && wordsToExpr(h.words, vars, u.command.expr)) {
+        u.command.id = kValueId;
+        u.ok = h.loss <= kMaxLoss;
+        u.text = h.words;
     }
     // The words without a grammar are better for a name that is not in the list of words.
     Command c;
-    if (mode == Mode::Command && (!u.ok || h.loss > kMaxLossNewName) && newVariable(h.free, vars, c)) {
+    if ((mode == Mode::Command || mode == Mode::Size) && (!u.ok || h.loss > kMaxLossNewName) && newVariable(h.free, vars, c)) {
         u.command = c;
         u.ok = true;
         u.words = u.text = h.free;

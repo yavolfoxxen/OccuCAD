@@ -70,6 +70,18 @@ int main() {
         const Understood u = understand(Mode::Command, {"", t[0], 0}, v, k);
         same(t[0], u.ok ? u.command.name + "," + u.command.expr : "?", t[1]);
     }
+    // With an open number pad: a number, "okay" or "cancel". Without one: a command, or a number alone.
+    struct { Mode mode; const char* words; double loss; const char* want; } n[] = {
+        {Mode::Value, "twenty", 0, "value,20"}, {Mode::Value, "an inch and a half", 0, "value,1.5 in"}, {Mode::Value, "width over two", 0, "value,width / 2"},
+        {Mode::Value, "zero", 0, "value,0"}, {Mode::Value, "okay", 0, "ok,"}, {Mode::Value, "o k", 1, "ok,"}, {Mode::Value, "okay", 5, "?"}, {Mode::Value, "cancel", 5, "cancel,"},
+        {Mode::Value, "circle", 0, "?"}, {Mode::Value, "undo", 0, "?"}, {Mode::Value, "twenty", 9, "?"}, {Mode::Value, "", 0, "?"},
+        {Mode::Size, "twenty", 0, "value,20"}, {Mode::Size, "minus five", 0, "value,-5"}, {Mode::Size, "circle twenty", 0, "circle,20"}, {Mode::Size, "circle", 0, "circle,"},
+        {Mode::Size, "undo", 0, "undo,"}, {Mode::Size, "set width to forty", 0, "var.set,40"}, {Mode::Size, "twenty", 9, "?"}, {Mode::Size, "hello", 0, "?"},
+        {Mode::Command, "twenty", 0, "?"}, {Mode::Command, "circle twenty", 0, "circle,20"}};
+    for (const auto& t : n) {
+        const Understood u = understand(t.mode, {t.words, t.words, t.loss}, v, k);
+        same(t.words, u.ok ? u.command.id + "," + u.command.expr : "?", t.want);
+    }
     std::printf(failed ? "%d tests failed\n" : "All phrase tests passed\n", failed);
     return failed != 0;
 }

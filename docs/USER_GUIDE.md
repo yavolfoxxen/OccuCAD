@@ -497,14 +497,16 @@ The headset asks for permission to use the microphone the first time. If voice d
 
 | When | Say |
 |---|---|
-| The number pad is open | A value: "twelve point five", "one and three eighths inches", "an inch and a half", "width divided by two". Then push OK. |
+| The number pad is open | A value: "twelve point five", "one and three eighths inches", "an inch and a half", "width divided by two". Then say "okay" or push OK. Say "cancel" to stop. |
+| You point to a number in a table, to the arrow of a feature or to a dimension | Only the number: "twenty". The number pad opens and shows it. Say "okay" or push OK. |
+| You pull a length, or you draw a shape after its first point | Only the number: "twenty". Then say "okay". The number of sides or copies operates in the same way. |
 | The letter pad is open | A name: "wall thickness", or the words of a text |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
 | No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. If you say the unit one time, as in "box two by three inches", it is for the two sizes. |
 | No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
 | No pad is open | "again" to start the last tool again |
-| The pad for the size of a new shape is open | A size: "size twenty". Also all commands. |
+| The pad for the size of a new shape is open | Only the number: "twenty". The shape gets this size immediately. Also all commands. |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
 
 Look at each value before you accept it. [The voice document](../app/voice/README.md) has more examples and the test results.

@@ -1279,6 +1279,14 @@ func next() -> void:
 				data.erase("through2")
 				_pull_done(e))
 
+## The function that opens the number pad for the number that the user can change now. It is not valid if there is no number.
+func number_field() -> Callable:
+	if want() in ["pull", "fill"]:
+		return next
+	if tool == "select" and (handle.valid or handle2.hover):
+		return (handle2 if handle2.hover or not handle.valid else handle).type_value
+	return Callable()
+
 func _areas_done() -> void:
 	var at := _points_of(picks)
 	var id := int(data["sketch"])

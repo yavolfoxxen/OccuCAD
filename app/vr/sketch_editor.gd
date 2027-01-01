@@ -95,6 +95,8 @@ var auto_snap := true
 var solid_snap := true          # The snap also finds the edges, corners and hole centers of the solid.
 var group := "All"
 
+## The numbers of set points at which next() opens the number pad. All other tools use it after the first point, or never ([]).
+const TYPED := {"slot": [1, 2], "rect3": [1, 2], "arc_slot": [1, 2, 3], "arc_center": [2], "turn2d": [1, 2], "circle3": [], "arc3": [], "ellipse": [], "picture_size": [], "picture_level": [], "picture_move": []}
 const SPOKEN_SIZE := ["line", "circle", "rect", "rect_center", "slot"]   # These shapes can use a spoken size.
 
 var spoken2 := ""         # Second spoken size, for example the height of a box.
@@ -1335,6 +1337,39 @@ func _end_press() -> void:
 	_drag = false
 	_press = null
 	_pressed = false
+
+## The function that opens the number pad for the number that the user can change now. It is not valid if there is no number.
+func number_field() -> Callable:
+	if tool == "select":   # The dimension below the pointer, or the selected one
+		var cid: int = int(hover["constraint"]) if hover != null and hover.has("constraint") else int(_dimension_selected().get("id", 0))
+		for k: Dictionary in view.data.get("constraints", []):
+			if int(k["id"]) == cid and k["type"] in SketchView.DIMS:
+				return edit_constraint.bind(cid)
+		return Callable()
+	if not _dim.is_empty():
+		return func() -> void: _ask_distance(_dim_kind(cursor["p"]), _dim)
+	if tool == "polygon":   # The thumbstick changes these two numbers.
+		return _ask_number.bind("Number of sides", "sides", 3, 24)
+	if tool == "linear2d" and placed.is_empty():
+		return _ask_number.bind("Number of copies, with the first", "copies", 2, 100)
+	if not DRAW.has(tool) or tool == "spline":
+		return Callable()
+	if placed.is_empty():
+		if _last_ids.is_empty() or not view.lines.has(int(_last_ids[0])):
+			return Callable()
+		return _size_of_last if is_text(int(_last_ids[0])) or letter({"geo": int(_last_ids[0]), "pos": 0}) in ["E", "L", "C"] else Callable()
+	if TYPED.get(tool, [1]).has(placed.size()):
+		return next
+	return Callable()
+
+## Asks for the number of sides or copies. field is the variable of this script.
+func _ask_number(title: String, field: String, least: int, most: int) -> void:
+	ui.ask(title, str(get(field)), func(e: String) -> void:
+		var v := _value(e)
+		if v != roundf(v) or v < least or v > most:
+			ui.toast("Type a whole number from %d to %d." % [least, most], true)
+		else:
+			set(field, int(v)), "")
 
 ## Thumbstick push. It completes a spline, or it opens the number pad for the size.
 func next() -> void:
