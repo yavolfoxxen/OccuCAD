@@ -1243,6 +1243,7 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         TopTools_ListOfShape args, tools; args.Append(a);
         for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(e.Current());
         if (op != '&') joinNear(tools);
+        if (threadsCross(a, b)) fail("Two threads with a different pitch or direction are at the same place");
         BRepAlgoAPI_BooleanOperation* o;
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
         o = op == '+' ? (BRepAlgoAPI_BooleanOperation*)&f : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&c : &m;

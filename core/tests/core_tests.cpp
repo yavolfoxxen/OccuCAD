@@ -1780,6 +1780,13 @@ static void sketchResults() {   // Faults that sketch_fuzz found (#357, #359)
         const SolveResult r = s.solve({}); CHECK(!r.ok);
     }
 }
+static void crossedThreads() {   // A join of a right-hand and a left-hand thread at the same place gives an error quickly (#358). Before, it needed more than a minute.
+    for (const char* type : {"bolt", "nut"}) {
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", type}, {"op", "new"}, {"diameter", "20"}, {"length", type[0] == 'b' ? "40" : "16"}, {"clearance", "0.2"}})["feature"];
+        const auto start = std::chrono::steady_clock::now(); const int m = ok(s, {{"cmd", "feature.add"}, {"type", "mirror"}, {"body", b}, {"plane", "XZ"}})["feature"]; CHECK(s.wait()->errors.count(m)); CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 10);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", m}, {"plane", "XY"}}); noErrors(s);   // The two threads touch only at the ends, or they are not at the same place.
+    }
+}
 static void threadedShell() {   // "Shell" on a solid with a thread (#353). Before, each of these gave an error, some after 30 s.
     auto ends = [](const TopoDS_Shape& s, int sign) { TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m); int best = 0; double most = -1e9; for (int i = 1; i <= m.Extent(); ++i) if (const FaceInfo q = faceInfo(s, i); q.planar && q.normal.z * sign > 0.9 && q.origin.z * sign > most) { most = q.origin.z * sign; best = i; } return best; };
     for (auto [r, h, pitch, wall, length] : {std::tuple{15., 20., "3", 4., ""}, {15., 20., "3", 1., ""}, {30., 30., "4", 5., ""}, {15., 40., "3", 2., "12"}, {5., 20., "2", 1., ""}}) {
@@ -4212,7 +4219,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"crossed threads", crossedThreads},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},

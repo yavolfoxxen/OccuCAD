@@ -4,10 +4,11 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- "Wrap" puts a text or a shape of a sketch on a cylinder, a cone or in a round hole, raised or cut. The height is equal at all points (#350). An older app cannot open a part with this feature.
+- "Wrap" puts a text or a shape of a sketch on a cylinder, a cone or in a round hole, raised or cut. The height is equal at all points. It is in "Add", then "Sweep" (#350). An older app cannot open a part with this feature.
 - "Shell" operates on a solid with a thread, for example a bottle neck, a bolt or a nut. The hollow space does not follow the thread. Before, the app calculated for 1 to 30 seconds and then gave an error (#353).
 - Correction: a sketch command could accept a result that does not fulfil all constraints, for example two connected points with a distance between them (#357).
 - Correction: "Symmetric" with two points at the same place showed false conflicts after you opened the part (#359).
+- A join of two threads that cross, for example "Mirror" of a bolt through its own axis, gives an error quickly. Before, it could calculate for more than a minute (#358).
 
 ## 0.12.0 (2027-01-01)
 
@@ -26,7 +27,6 @@ The newest version is first. No version has had a test in a headset.
 - Voice: for the size of a new shape, "twenty" is sufficient. "Size twenty" also operates.
 - "Shell" and "Lid" are much quicker for a solid with curved walls, for example a gear. If a part of it is too narrow for a hollow space, that part stays full. Before, the app gave an error after some seconds, or needed minutes (#337).
 - "Shell", "Lid" and the border of "Fill with pattern" use our own calculation of the smaller outline. Before, some curved outlines gave an error or an incorrect wall, and some stopped the app.
-- "Wrap" puts a text or a shape of a sketch on a cylinder, a cone or in a round hole, raised or cut. The height is equal at all points. It is in "Add", then "Sweep" (#350). An older app cannot open a part with this feature.
 - "Remove faces" on one face of a thread removes the full thread, also from an imported bolt or nut. Before, it calculated for minutes and then gave an error (#332).
 - Correction: "Thread" below the head of a bolt made a very small cut in the head.
 
