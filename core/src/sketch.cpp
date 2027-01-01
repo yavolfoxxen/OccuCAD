@@ -942,7 +942,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         GCS::VEC_I part; sys.getPartiallyRedundant(part);
         if (!part.empty() || !res.redundant.empty() || !res.conflicting.empty()) { shared->loop = true; res.error = "Use the full examination"; return res; }
     }
-    {   // The solver gives the parameters that it cannot fix. They tell which geometry can move.
+    {   // The solver gives the free parameters. They tell which geometry can move.
         GCS::VEC_pD open; sys.getDependentParams(open);
         std::set<double*> o(open.begin(), open.end());
         auto isFree = [&](Slot& t) {
@@ -1742,10 +1742,10 @@ static bool sameCurve(const Geometry& a, const Geometry& b) {
 SolveResult Sketch::addWishes(const Wish& wish, const std::map<std::string, double>& vars) {
     SolveResult now = solve(vars); if (!now.ok || wish.empty()) return now;
     // Most wishes are good. Thus try all of them first. Then remove the redundant ones, until the solver finds no more of them.
-    // Each attempt solves the full sketch, so the number of attempts must be small.
+    // Each step solves the full sketch, so the number of steps must be small.
     auto test = [&](const Wish& w, SolveResult& r) { Sketch q = *this; for (auto& k : w) q.addConstraint(k.type, k.a, k.b, k.c, k.expr); r = q.solve(vars); return q; };
     Wish good = wish; const int first = nextId; int dof = 0;
-    if (wish.size() > 8) {   // For many wishes, calculate which of them are good. Then one attempt is sufficient.
+    if (wish.size() > 8) {   // For many wishes, calculate which of them are good. Then one step is sufficient.
         SolveResult r; Sketch q = test(wish, r); if (r.ok && r.redundant.size() <= now.redundant.size()) { *this = q; return r; }
         Pick pick{first, {}}; { struct Mark { Mark(Pick* p) { tPick = p; } ~Mark() { tPick = nullptr; } } mark(&pick); Sketch z = *this; for (auto& k : wish) z.addConstraint(k.type, k.a, k.b, k.c, k.expr); z.solveOnce(vars, {}); }
         Wish some; for (size_t i = 0; i < wish.size(); ++i) if (pick.good.count(first + (int)i)) some.push_back(wish[i]);

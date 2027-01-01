@@ -23,7 +23,7 @@ namespace vrcad {
 namespace {
 [[noreturn]] void fail(const std::string& s) { throw KernelError{s}; }
 int solids(const TopoDS_Shape& s) { int n = 0; for (TopExp_Explorer e(s, TopAbs_SOLID); e.More(); e.Next()) ++n; return n; }
-// The origin is the point of the plane that is nearest to the origin of the part, and X goes along an axis of the part. Thus the places of the screws stay if the face changes.
+// The origin is the point of the plane that is nearest to the origin of the part. X goes along an axis of the part. Thus the places of the screws stay if the face changes.
 gp_Ax3 frameOf(const FaceInfo& q, double z) {
     const gp_Dir n(q.normal.x, q.normal.y, q.normal.z); const gp_Vec v(n); const gp_Pnt o = gp_Pnt(0, 0, 0).Translated(v * (gp_Vec(q.origin.x, q.origin.y, q.origin.z).Dot(v) + z));
     return gp_Ax3(o, n, std::fabs(n.X()) > 0.9 ? gp_Dir(0, 1, 0) : gp_Dir(1, 0, 0));

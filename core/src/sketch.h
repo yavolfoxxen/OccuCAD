@@ -139,7 +139,7 @@ struct Sketch {
     bool trimSpline(const Geometry& o, V2 p);
     bool trimEllipse(const Geometry& o, V2 p);
     void sameEllipse(int id, int other);   // Constraints: the two parts have the same center and axes.
-    void lockEdge(int id);        // Fixes a projected edge again after a change of "cut".
+    void lockEdge(int id);        // Locks a projected edge again after a change of "cut".
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);

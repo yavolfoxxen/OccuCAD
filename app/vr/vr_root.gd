@@ -1218,7 +1218,7 @@ func _process(dt: float) -> void:
 	frame(dt)
 	frame_times.update(dt, (Time.get_ticks_usec() - t) / 1000.0)
 
-## At the start, after a reset of the view by the headset, and when the user holds the menu button, the front is where the user looks.
+## The front is where the user looks at the start, after a reset of the view, or after a long push of the menu button.
 func _follow_posture(dt: float) -> void:
 	var raw: Transform3D = _cam.transform   # In the space of the headset
 	var free := not (left.trigger_held or right.trigger_held or left.squeeze_held or right.squeeze_held)
