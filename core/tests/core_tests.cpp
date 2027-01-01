@@ -1760,6 +1760,26 @@ static void curvedShells() {   // Solids with one random curved wall, and some w
         if (!s.IsNull()) { CHECK(BRepCheck_Analyzer(s).IsValid()); CHECK(std::fabs(exactVolume(s) - (all - area * (both ? h : h - wall))) < 0.006 * all + 0.5); }
     }
 }
+static void sketchResults() {   // Faults that sketch_fuzz found (#357, #359)
+    auto P = [](int g, int p) { return json{{"geo", g}, {"pos", p}}; };
+    {   // Two points at the same place on their mirror line. Before, the next calculation told that all constraints are in conflict.
+        for (bool line : {true, false}) {
+            Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json r = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{1, 2}, {21, 12}}}}); int a = ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 5}}}})["ids"][0], b = ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{0, 5}}}})["ids"][0];
+            if (!line) { ok(s, {{"cmd", "sketch.drag"}, {"geo", a}, {"pos", 1}, {"to", {0, 0}}}); ok(s, {{"cmd", "sketch.drag"}, {"geo", b}, {"pos", 1}, {"to", {0, 0}}}); }
+            const int dof = sk(s, k)["dof"]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "symmetric"}, {"a", P(a, 1)}, {"b", P(b, 1)}, {"c", line ? P(-2, 0) : P(-1, 1)}}); CHECK(sk(s, k)["dof"] == dof - 2);
+            ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance_x"}, {"a", P(r["ids"][0], 0)}, {"expr", "30"}}); ok(s, {{"cmd", "sketch.drag"}, {"geo", a}, {"pos", 1}, {"to", {7, 3}}}); V2 p, q; const json now = sk(s, k); for (auto& g : now["geos"]) { const json v = g["points"][0]["p"]; if (g["id"] == a) p = {v[0], v[1]}; if (g["id"] == b) q = {v[0], v[1]}; }
+            NEAR(p.x, 7, 1e-6); NEAR(q.x, -7, 1e-6); NEAR(q.y, line ? 3 : -3, 1e-6);
+        }
+    }
+    {   // The same element two times
+        Session s; ok(s, {{"cmd", "sketch.begin"}}); const int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 3}}}})["ids"][0]; for (const char* t : {"perpendicular", "parallel", "equal"}) CHECK(s.exec({{"cmd", "sketch.constrain"}, {"type", t}, {"a", P(l, 0)}, {"b", P(l, 0)}})["ok"] == false);
+    }
+    {   // Two groups that are not connected. The first one has no solution, the second one has.
+        Sketch s; const int a = s.addLine({0, 0}, {10, 0}), b = s.addLine({10, 0}, {12, 9}), c = s.addLine({12, 9}, {0, 0}), d = s.addLine({50, 0}, {60, 4}); s.addConstraint(Con::Coincident, {a, End}, {b, Start}); s.addConstraint(Con::Coincident, {b, End}, {c, Start}); s.addConstraint(Con::Coincident, {c, End}, {a, Start});
+        for (auto [g, v] : {std::pair{a, "10"}, {b, "10"}, {c, "50"}, {d, "20"}}) s.addConstraint(Con::Distance, {g, Edge}, {}, {}, v);
+        const SolveResult r = s.solve({}); CHECK(!r.ok);
+    }
+}
 static void crossedThreads() {   // A join of a right-hand and a left-hand thread at the same place gives an error quickly (#358). Before, it needed more than a minute.
     for (const char* type : {"bolt", "nut"}) {
         Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", type}, {"op", "new"}, {"diameter", "20"}, {"length", type[0] == 'b' ? "40" : "16"}, {"clearance", "0.2"}})["feature"];
@@ -4238,7 +4258,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"crossed threads", crossedThreads},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"crossed threads", crossedThreads},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},
