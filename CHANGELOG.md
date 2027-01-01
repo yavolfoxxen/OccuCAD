@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.16.0 (2027-01-01)
 
 - Correction: if the automatic save could not write the file, the app did not try again until the part changed. Now the app tries again automatically.
 - Correction: when a variable got a new name, the app changed numeric values of features into text and rounded them. Now the numeric values stay the same.
