@@ -22,6 +22,9 @@
  *                                                                         *
  ***************************************************************************/
 
+// Changed by the OccuCAD contributors on 2026-12-31: quicker solution in solve_LM and solve_DL, and
+// solve keeps the worst status of all subsystems.
+
 #ifdef _MSC_VER
 # pragma warning(disable : 4251)
 # pragma warning(disable : 4244)
