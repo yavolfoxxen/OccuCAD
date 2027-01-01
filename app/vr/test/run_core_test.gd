@@ -3424,11 +3424,11 @@ func two_directions() -> void:
 	aim3(Vector3(0, 0, 12))
 	frames(2)
 	stick(Vector2(-1, 0))
-	check(part._option() == "Two lengths", "the thumbstick has two lengths: %s" % part._option())
+	check(part.texts._option() == "Two lengths", "the thumbstick has two lengths: %s" % part.texts._option())
 	push("click")
 	ui.keypad.text = "15"
 	ui.keypad.key("ok")
-	check(part.want() == "pull" and part.data.has("second") and part._option() == "Second length", "the second length is next")
+	check(part.want() == "pull" and part.data.has("second") and part.texts._option() == "Second length", "the second length is next")
 	frames(2)
 	push("click")
 	ui.keypad.text = "5"
@@ -3495,7 +3495,7 @@ func nuts() -> void:
 	aim3(Vector3(0, 0, 5))
 	frames(2)
 	stick(Vector2(0, 1))
-	check(part.head == part.NUT and part._option().contains("Nut"), "the thumbstick has the nut: %s" % part._option())
+	check(part.head == part.NUT and part.texts._option().contains("Nut"), "the thumbstick has the nut: %s" % part.texts._option())
 	pull()
 	await solid("a hole with a nut")
 	var f: Dictionary = st()["features"][-1]

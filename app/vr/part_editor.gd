@@ -19,6 +19,7 @@ const PartMeasure := preload("part_measure.gd")
 const PartCommands := preload("part_commands.gd")
 const PartSizes := preload("part_sizes.gd")
 const PartOffers := preload("part_offers.gd")
+const PartPrompt := preload("part_prompt.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -69,6 +70,7 @@ var sizes := PartMeasure.new()
 var commands := PartCommands.new()
 var asking := PartSizes.new()
 var offers := PartOffers.new()
+var texts := PartPrompt.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -92,6 +94,8 @@ func setup() -> void:
 	asking.part = self
 	offers.ui = ui
 	offers.part = self
+	texts.ui = ui
+	texts.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -1121,68 +1125,13 @@ func result(errors: Dictionary) -> void:
 		ui.exec({"cmd": "undo"}, true)
 
 
-func _option() -> String:
-	if data.has("thin"):
-		return WALL_SIDES[wall_side]
-	if data.has("second"):
-		return "Second direction through all" if data.get("through2", false) else "Second length"
-	return SIDES[side] if tool != "hole" else "%s, %s" % ["Through all" if side == 2 else "Depth", HEADS[head]]
-
 ## The operations that the thumbstick can select for this tool.
 func _ops() -> Array:
 	return KEEP.keys() if tool == "split" else LIDS.keys() if tool == "lid" else LINK_NAME.keys() if tool == "copy_sketch" else OPS if tool in SHAPES else COPY_NAME.keys() if tool in COPIES else []
 
-func _op_names() -> Dictionary:
-	return KEEP if tool == "split" else LIDS if tool == "lid" else LINK_NAME if tool == "copy_sketch" else COPY_NAME if tool in COPIES else OP_NAME
 
 func prompt() -> String:
-	if ui.section.moving:
-		return "Section view: move and turn the second hand. Pull the trigger to stop the plane. Push B to remove it."
-	if tool == "select":
-		if sel.is_empty() and handle.valid and _pulled != 0:
-			if ui._feature(_pulled).get("type") == "split":
-				return "Split solid: pull the arrow to move the plane, or push the thumbstick in to type the distance. Push B to stop."
-			if ui._feature(_pulled).get("type") == "lid":
-				return "Lid: pull the arrow to the height of the cut, or push the thumbstick in to type it. Push B to stop. The history has the other sizes."
-			return "Move faces: pull the arrow, or push the thumbstick in to type the %s. Push B to stop." % ("radius" if ui._feature(_pulled).has("radius") else "distance")
-		if sel.is_empty() and handle.valid:
-			return "Pull the arrow to change the size, or push the thumbstick in to type it."
-		if sel.is_empty():
-			var id := last_feature()
-			return "Start with a sketch or a solid, or open a part. Hold B for more tools." if id == 0 else "Select an item, or hold B for the tools. The last feature is %s." % ui._feature(id).get("name", "")
-		return "%d selected. The hand panel shows the commands that fit." % sel.size()
-	var h: String = HOW.get(want(), "Type the value.")
-	if want() == "face?":
-		h = FACES.get(tool, h)
-	elif want() == "plane" and tool in SKETCH_PLANES:
-		h = "Select a plane or a face. For a line, an edge or the middle of two faces, push A."
-	elif want() == "guide" and not tool in SKETCH_PLANES:
-		h = "Select the first of two flat faces."
-	elif want() in ["plane", "knife"] and tool in ["mirror3d", "split"]:
-		h += " For the middle of two faces, push A."
-	elif tool == "copy_solid" and want() == "from":
-		h = "Select a point of the solid to copy, for example a corner."
-	elif tool == "loft":
-		h += "  Thumbstick left or right: %s." % LOFTS[loft_type].to_lower()
-	elif want() == "path" and not picks.is_empty():
-		h = "%d edges are the path. Select more edges, or push A." % picks.size() if picks.size() > 1 else "One edge is the path. Select more edges, or push A."
-	elif tool == "edit_body":
-		h = "Select the solid that the feature changes."
-	elif want() == "pin" and pins.is_lid(int(data["feature"])):
-		h = "Point into the opening. The trigger sets a screw, or removes the screw at this place. Push A to complete."
-	elif want() == "way":
-		h = ("Pull a point to move it, or pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it, or in a free place to accept." if pipe.changes
-			else "Pull the trigger at the first point." if pipe.points.is_empty() else h if pipe.points.size() == 1 else "%d points. Push the thumbstick in to complete the path. B removes the last point." % pipe.points.size())
-		h += "  Hold A: along an axis.  Thumbstick left or right: %s." % ("smooth curve" if pipe.smooth else "straight parts")
-	elif want() == "fill":
-		h += "  Thumbstick left, right, up or down: %s." % filling.option().to_lower()
-	if want() == "pull":
-		if tool != "hole":
-			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."
-		h += "  Thumbstick: %s." % _option()
-	if not _ops().is_empty() and (tool == "copy_sketch" or not bodies.is_empty()):
-		h += "  Thumbstick up or down: %s." % _op_names()[op]
-	return "%s: %s" % [Actions.label("lid" if want() == "pin" and pins.is_lid(int(data["feature"])) else tool), h]
+	return texts.prompt()
 
 # --- Each frame ---
 
@@ -1227,7 +1176,7 @@ func update(main: Variant, can_point: bool) -> void:
 	var ops := _ops()
 	if can_point and not ops.is_empty() and main.step.y != 0 and (tool == "copy_sketch" or not bodies.is_empty()):
 		op = ops[posmod(ops.find(op) - main.step.y, ops.size())]
-		ui.toast(_op_names()[op])
+		ui.toast(texts._op_names()[op])
 		ui.tick(0.3)
 	if want() == "fill":
 		if can_point:

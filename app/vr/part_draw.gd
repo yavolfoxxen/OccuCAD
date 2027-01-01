@@ -134,7 +134,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var p1: Vector3 = v.transform * Vector3(m.x, m.y, part.length * n)
 		r.seg3(p0, p1, w * 1.2, Color.WHITE)
 		r.dot3(p1, w * 4.0, Color.WHITE)
-		info = ("Up to this face" if part.hover != null else "Point to a flat face") if part._to_face else part._option() if part.side == part.THROUGH or part.data.get("through2", false) else "%s   %s" % [U.length(absf(part.length)), part._option()]
+		info = ("Up to this face" if part.hover != null else "Point to a flat face") if part._to_face else part.texts._option() if part.side == part.THROUGH or part.data.get("through2", false) else "%s   %s" % [U.length(absf(part.length)), part.texts._option()]
 		if part.data.has("taper"):
 			info += "\nSides: %s\u00b0" % part.data["taper"]
 		at = p1
