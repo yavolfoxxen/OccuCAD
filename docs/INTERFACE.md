@@ -96,6 +96,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `fit.start` | `bodies` (optional: two ids or more; without it, all visible solids), `gap` (optional: the smallest permitted gap in mm, 0 to 100) | `total`: the number of pairs. See "Examine the fit". |
 | `fit.state` | | `running`, `done`, `total`, `pairs` |
 | `fit.stop` | `clear` (optional bool) | Stops the calculation. The pairs until now stay, but not with `clear`. |
+| `pins.info` | `feature` (a `pins` feature or a split) | `split`, `origin`, `x`, `y`, `normal` (the axes of the cut face, where this face is now), `face` (the triangles of the cut face: x and y of each corner) and `places` (the pins, also with "auto") |
 | `thin.start` | `limit` (the smallest permitted wall in mm, 0.01 to 100), `bodies` (optional; without it, all visible solids), `files` (optional: `{id, path}` of PLY files with the triangles of sculptures) | `total`: the number of objects. See "Find thin walls". |
 | `thin.state` | | `running`, `progress` (0 to 1), `total`, `objects` |
 | `thin.stop` | `clear` (optional bool) | Stops the calculation. The objects until now stay, but not with `clear`. |
@@ -263,6 +264,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
 | `scale` | `body`, and `factor` or `x`, `y`, `z` (0.001 to 1000). Optionally `fixed` and `corner`. See "Change the scale". |
 | `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face` (and optionally `plane_face2`, as in `mirror`), or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
+| `pins` | `split` (the id of the split), `places` ("auto" or a list of `[x, y]` in mm on the cut face). Optionally `shape`, `on`, `pin_size`, `pin_depth`, `pin_gap` and `pin_angle`. See "Pins between two sides". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
@@ -346,6 +348,15 @@ A wall is between two faces with an angle of 30 degrees or less between them. At
 - `keep` is `both` (default), `front` or `back`. If only one side stays, it keeps the id of `body`.
 
 If the plane or the line does not divide the solid, the feature shows an error. `face_info` gives the feature that made the face, also before the split.
+
+**Pins between two sides.** `pins` adds pins and holes to the two sides of a `split`. The split must have a plane or a flat face, and it must keep the two sides. The sides can move before or after the pins.
+
+- `shape` is `round` (default), `square` or `dovetail`. A dovetail goes through the full solid, and its two sides go outward by 15 degrees. Thus it holds without glue, and the two sides slide together.
+- `on` is the side with the pins: `back` (default) or `front`. The other side gets the holes. With `loose`, the two sides get holes, and the pins are a new solid. Its id is the id of the feature.
+- `pin_size` is the diameter, the side of the square, or the small width of the dovetail. The start value is 5 mm. `pin_depth` is the length in one side (5 mm). `pin_gap` is the distance between the pin and the hole on each side (0.1 mm). Thus a pin of 5 mm has a hole of 5.2 mm. `pin_angle` turns the squares and the dovetails on the cut face (0 degrees). All four are expressions.
+- `places` is in the axes of the plane. With "auto", the core selects two to four places that are far from each other, or one or two dovetails. Each one has a wall of a quarter of its size, and 1 mm or more. The places follow a change of the solid.
+
+A pin that comes out of the solid, two pins that touch, and a cut face that is too small for "auto" give an error. `feature.edit` with `places` adds, moves and removes pins.
 
 **A solid that moved.** Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
 

@@ -70,6 +70,7 @@ struct Document {
 };
 struct BodyResult { TopoDS_Shape shape; std::shared_ptr<const Mesh> mesh; };
 using Moves = std::map<int, gp_Trsf>;      // body to the sum of its movements (feature "transform")
+struct Cut { int back = 0; gp_Ax3 plane; TopoDS_Shape solid; gp_Trsf move; };   // A flat split: the solid before it, and the movement of this solid at that time
 struct Result {
     std::map<int, BodyResult> bodies;
     std::map<int, std::string> errors;     // feature id to text
@@ -80,6 +81,7 @@ struct Result {
     std::vector<std::pair<int, std::map<int, TopoDS_Shape>>> steps;   // The bodies after each feature
     std::vector<Moves> moves;              // The movements after each feature. The sequence is the same as in "steps".
     std::map<int, std::array<double, 6>> stretched;   // A scale with different factors: the feature, its factors and the point that stays
+    std::map<int, Cut> cuts;               // The flat splits that keep the two sides
     std::map<int, int> partOf;             // A solid that a split made: the solid before the split
     size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;
@@ -95,7 +97,7 @@ public:
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves);
 private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; };   // more: a pattern of more than one feature.
-    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; };
+    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; };
     std::vector<Step> steps_;
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;

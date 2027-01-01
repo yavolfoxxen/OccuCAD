@@ -110,7 +110,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit, Find thin walls |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -200,6 +200,19 @@ Use this before you print parts that go together.
 6. Push "Complete" to remove the colors.
 
 For a part with many solids, this can take some time. You can continue to work, or push "Stop". If you change the part, the app examines it again. To open the list again, push "Examine fit" on the hand panel.
+
+## Divide a part and add pins
+
+Use this for a part that is larger than your printer. The pins keep the two pieces in the correct position for the glue.
+
+1. Divide the solid with "Split solid". Use a plane or a flat face, and keep the two sides.
+2. Push "Pins" on the hand panel. You can also say "add pins". The solids become transparent. The app sets two to four pins automatically.
+3. To set a different pin, point to the cut face and pull the trigger. To remove a pin, point to it and pull the trigger.
+4. Push A. The table shows the diameter, the depth and the gap. The start value of the gap is 0.1 mm on each side.
+5. Push "Shape" for round pins, square pins or a dovetail. A dovetail goes through the full part. It holds without glue, and you slide the two pieces together.
+6. Push "Pins" to select the side with the pins. "Loose" makes holes in the two pieces, and the pins are a separate solid.
+
+If a pin comes out of the solid, the feature shows an error. Make the pin smaller, or move it. To change the pins later, open the history.
 
 ## Find walls that are too thin
 

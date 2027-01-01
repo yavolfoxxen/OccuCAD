@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Pins" adds pins and holes to a divided solid, so that the two pieces fit together: round, square or a dovetail, with a gap (#301). An older app cannot open a part with pins.
 - "Find thin walls" shows the walls of solids, meshes and sculptures that are too thin for a 3D printer (#299). The start value is 0.8 mm. Push a row of the list to go to the thinnest place.
 
 ## 0.10.0 (2026-12-31)

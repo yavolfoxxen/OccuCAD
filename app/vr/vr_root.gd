@@ -38,7 +38,7 @@ const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
@@ -47,7 +47,7 @@ const SIZES := {"length": "Length", "length2": "Second length", "taper": "Angle 
 ## The name is different for these features.
 const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
@@ -1339,6 +1339,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Type", "w": 0.5}, {"id": "chamfer_type", "text": PartEditor.CHAMFERS[_chamfer_type(f)], "w": 0.5}])
 			if f.get("type") == "split":
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
+			if f.get("type") == "pins":
+				var pins: Dictionary = PartEditor.Pins.SHAPES
+				rows.append([{"text": "Shape", "w": 0.4}, {"id": "pin_shape", "text": pins[f.get("shape", "round")], "w": 0.6}])
+				rows.append([{"text": "Pins", "w": 0.4}, {"id": "pin_on", "text": PartEditor.Pins.ON[f.get("on", "back")], "w": 0.6}])
+				rows.append([{"text": "Places", "w": 0.4}, {"id": "pin_auto", "text": "Selected: %d" % f["places"].size() if f.get("places") is Array else "Automatic", "w": 0.6}])
 			if f.get("type") == "point_pattern":
 				rows.append([{"text": "The first shape is at", "w": 0.5}, {"id": "base_point", "text": "Select a different point", "w": 0.5}])
 			if f.get("type") == "scale":
@@ -1365,6 +1370,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
 			if PartEditor.EDITS.has(f.get("type")) and parts.is_empty() and PartEditor.EDITS[f["type"]] != "edit_path":
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
+			if f.get("type") == "pins":
+				foot.append({"id": "pin_set", "text": "Set or remove pins", "w": 0.4, "align": 1, "bg": Color("20734a")})
+			if f.get("type") == "split" and not f.has("sketch") and f.get("keep", "both") == "both":
+				foot.append({"id": "pin_new", "text": "Pins", "w": 0.2, "align": 1, "bg": Color("20734a")})
 			if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
 				foot.append({"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
 			elif PartEditor.can_copy(f):
@@ -2285,6 +2294,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["angle2"]
 		"place":
 			return ["distance", "angle", "x", "y"]
+		"pins":
+			return ["pin_angle"] if f.get("shape", "round") != "round" else []
 		"sweep":
 			return (["twist"] if f.get("orientation", "path") == "path" else []) + ["scale_end"]
 		"gear":
@@ -2297,7 +2308,7 @@ static func _chamfer_type(f: Dictionary) -> int:
 	return 1 if f.has("radius2") else 2 if f.has("angle") else 0
 
 static func _size_name(f: Dictionary, k: String) -> String:
-	return SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
+	return "Width" if k == "pin_size" and f.get("shape", "round") != "round" else SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
 ## A gear that turns with this gear. It is on the X side of it, or inside a gear with internal teeth. All its sizes are formulas.
 static func _second_gear(f: Dictionary, teeth: String) -> Dictionary:
@@ -2325,7 +2336,7 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pin_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
@@ -2441,6 +2452,26 @@ func _on_table(id: String) -> void:
 					part.change_elements(_shown, "edit_corner")
 				_:
 					exec({"cmd": "feature.edit", "feature": _shown, "fixed": "center"})
+		"pin_shape", "pin_on":
+			var key := k.trim_prefix("pin_")
+			var all: Array = (PartEditor.Pins.SHAPES if key == "shape" else PartEditor.Pins.ON).keys()
+			exec({"cmd": "feature.edit", "feature": _shown, key: all[(all.find(_feature(_shown).get(key, all[0])) + 1) % all.size()]})
+		"pin_auto":   # Without automatic places, the pins stay where they are.
+			if _feature(_shown).get("places") is Array:
+				exec({"cmd": "feature.edit", "feature": _shown, "places": "auto"})
+			else:
+				var now: Array = cad.exec({"cmd": "pins.info", "feature": _shown}).get("places", [])
+				if now.is_empty():
+					toast("There are no places. Use a smaller size, or push \"Set or remove pins\".", true)
+				else:
+					exec({"cmd": "feature.edit", "feature": _shown, "places": now})
+		"pin_set":
+			part._start_pins(_shown)
+		"pin_new":
+			var made: int = part.pins.feature_of(_shown)
+			part.sel.clear()
+			part._pulled = _shown
+			part._start_pins(made)
 		"keep":
 			var sides := PartEditor.KEEP.keys()
 			exec({"cmd": "feature.edit", "feature": _shown, "keep": sides[(sides.find(_feature(_shown).get("keep", "both")) + 1) % 3]})

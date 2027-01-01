@@ -179,6 +179,14 @@ With one factor, the core uses a normal transformation (`gp_Trsf`). All faces ke
 
 With different factors, OpenCASCADE makes splines from all faces and edges (`BRepBuilderAPI_GTransform`). `core/src/scale.cpp` then makes the planes and the straight edges again, because a sketch or a hole needs a real plane. The numbers of the faces stay the same. This function stopped the app for a solid that has a triangle mesh on a spline face: OpenCASCADE 7.9.3 then makes a face without a surface. Thus the core uses a copy without meshes.
 
+## Pins between two sides
+
+`core/src/pins.cpp` makes each pin and its hole as two simple shapes with different sizes. An offset of a finished pin is not necessary. The pins are a feature of their own, not fields of the split: loose pins are a new solid and need an id, and the user can hide or delete the pins without a change of the split.
+
+The evaluator keeps the plane of each flat split and the solid before it (`Cut`). Thus the cut face does not change if later features change the two sides. If a side moved after the split, the core moves it back, adds the pins, and moves it again.
+
+Before the booleans, the core examines points around each hole. This gives a clear error for a hole that comes out of the solid. A very small opening between these points, for example a thin cross hole, can stay undetected.
+
 ## Examine the fit
 
 `core/src/fit.cpp` has its own thread, because an overlap of large solids can take many seconds, and the thread for the features must stay free. OpenCASCADE calculates the overlap (`BRepAlgoAPI_Common`). An average thickness of less than 0.0002 mm comes from tolerances, and is a touch.
