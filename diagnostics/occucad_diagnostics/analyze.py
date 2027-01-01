@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Reads the data of a report and finds problems. This file needs no headset and no window."""
+import datetime
 import re
 import statistics
 
@@ -11,6 +12,8 @@ SLOW_VOICE = 1500       # ms
 SHORT_SOUND = 0.5       # Seconds. A shorter sound has no word, so its time has no value.
 MOST_FRAME = 111        # ms. Godot does not count more than 8 steps of 1/72 s for one frame, so a longer stop has approximately this time in the log. A version that writes the time of the start uses the clock.
 SLOW_START = 2000       # ms
+SLOW_PICTURE = 0.6      # Part of the usual frame rate
+SLOW_TIME = 5           # Seconds with a slow picture
 LONG_STOP = 300         # ms
 FROZEN = 10             # Pictures that the headset showed again without a break. At 72 Hz, this is 0.14 s.
 MOST_GPU = 1000         # ms. A larger time for one frame is an error of the headset.
@@ -320,14 +323,45 @@ def stopped(r):
 
 def freezes(r):
     """Stops of the picture, from the frame data of the headset. This is more exact than the log of the app."""
-    return [{"time": f["time"], "ms": round(1000 * f["stop"] / f.get("rate", 72))} for f in r["headset_frames"] if f.get("stop", 0) >= FROZEN]
+    out = []
+    before = {}
+    for f in r["headset_frames"]:
+        # After a long time with few pictures, the headset gives all this time as one stop. slow_periods() has this time.
+        slow = before.get("fps", 0) > 1 and before.get("stale", 0) >= before.get("rate", 72)
+        if f.get("stop", 0) >= FROZEN and not slow:
+            out.append({"time": f["time"], "ms": round(1000 * f["stop"] / f.get("rate", 72))})
+        before = f
+    return out
+
+
+def slow_periods(r):
+    """Times with few pictures for SLOW_TIME seconds or more. A break of two seconds does not end a period."""
+    out, now, last = [], [], None
+    for f in r["headset_frames"] + [None]:
+        at = f and datetime.datetime.strptime("2000-" + f["time"][:14], "%Y-%m-%d %H:%M:%S")
+        if now and (f is None or (at - last).total_seconds() > 3):
+            if len(now) >= SLOW_TIME:
+                begin, end = now[0]["time"], now[-1]["time"]
+                out.append({"start": begin, "end": end, "seconds": len(now), "fps": statistics.median(x["fps"] for x in now), "gpu": statistics.median(x.get("gpu", 0) for x in now),
+                            "modes": sorted({m["mode"] for s in r["sessions"] for m in s["modes"] if m["start"][5:] <= end and (not m["end"] or m["end"][5:] >= begin[:14])})})
+            now = []
+        if f and 1 < f.get("fps", 0) < SLOW_PICTURE * f.get("rate", 72):
+            now.append(f)
+            last = at
+    return out
+
+
+def closed_by_system(r, e):
+    """Android also uses signal 9 to remove an app that is in the background. This is not a fault."""
+    before = [s for s in r["sessions"] if s["start"] <= e["time"]]
+    return e["code"] == 2 and e["status"] == "9" and bool(before) and before[-1]["closed"]
 
 
 def problems(r):
     """The most important results, in full sentences. The worst comes first."""
     out = []
     for e in r["exits"]:
-        if e["bad"]:
+        if e["bad"] and not closed_by_system(r, e):
             out.append(f"{e['time']}: the app stopped. {e['reason']}." + (f" {e['description']}" if e["description"] else ""))
     if r["crashes"] and not any(e["bad"] for e in r["exits"]):
         out += [f"{c['time']}: the app stopped. {c['reason']}" for c in r["crashes"]]
@@ -361,6 +395,11 @@ def problems(r):
     if slow:
         worst = max(slow, key=lambda m: m["ms"])
         out.append(f"The start of the mode {worst['mode']} stopped the picture for {worst['ms'] / 1000:.1f} s at {worst['start']}.")
+    slow = slow_periods(r)
+    if slow:
+        worst = max(slow, key=lambda p: p["seconds"])
+        out.append(f"The picture was slow for {sum(p['seconds'] for p in slow)} s. The longest period: {worst['seconds']} s from {worst['start'][:14]}, usually {worst['fps']:.0f} frames per second"
+                   + (f", mode {', '.join(worst['modes'])}" if worst["modes"] else "") + "." + (" The graphics processor had too much work." if worst["gpu"] > 0.9 else ""))
     frozen = freezes(r)
     if frozen:
         worst = max(frozen, key=lambda f: f["ms"])
@@ -462,6 +501,9 @@ def summary(r, missing=()):
             if v:
                 rows.append([name, f"{min(v):g}", f"{statistics.median(v):g}", f"{max(v):g}"])
         o += _table(["Value", "Smallest", "Usual", "Largest"], rows)
+    if slow := slow_periods(r):
+        o += ["## Periods with a slow picture", ""] + _table(["Start", "End", "Slow seconds", "Frames per second", "Use of the graphics processor (0 to 1)", "Mode"],
+                                                             [[p["start"][:14], p["end"][6:14], p["seconds"], round(p["fps"]), p["gpu"], ", ".join(p["modes"])] for p in slow[-20:]])
     if frozen := freezes(r):
         o += ["## Stops of the picture", "", "The headset writes the line up to two seconds after the stop.", ""] + _table(["Time", "Length (ms)"], [[f["time"], f["ms"]] for f in frozen[-40:]])
     details = [d for s in r["sessions"] for d in s["details"]]
