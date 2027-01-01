@@ -16,9 +16,8 @@ The newest version is first. No version has had a test in a headset.
 - "Offset", "Mirror" and the patterns of a sketch are quicker for many connected curves. One example needed 56 seconds on a PC, and now it needs one second (#313).
 - Voice: you can say only a number. Point to a number in a table, to the arrow of a feature or to a dimension, and say "twenty". For a selected line or circle, the number makes its dimension. It also operates during a pull, and after the first point of a shape. The number pad shows the number. Then say "okay" or "cancel" (#334).
 - Voice: for the size of a new shape, "twenty" is sufficient. "Size twenty" also operates.
-- "Shell" and "Lid" are much quicker for a solid with curved walls, for example a gear, and they work if a part of it is too narrow for a hollow space. That part stays full. Before, the app gave an error after some seconds, or needed minutes (#337).
-- "Shell", "Lid" and the border of "Fill with pattern" use our own calculation of the smaller outline. Before, some curved outlines gave an error or an incorrect wall, and some stopped the app.
 - "Shell" and "Lid" are much quicker for a solid with curved walls, for example a gear. If a part of it is too narrow for a hollow space, that part stays full. Before, the app gave an error after some seconds, or needed minutes (#337).
+- "Shell", "Lid" and the border of "Fill with pattern" use our own calculation of the smaller outline. Before, some curved outlines gave an error or an incorrect wall, and some stopped the app.
 - "Remove faces" on one face of a thread removes the full thread, also from an imported bolt or nut. Before, it calculated for minutes and then gave an error (#332).
 - Correction: "Thread" below the head of a bolt made a very small cut in the head.
 

@@ -50,7 +50,7 @@ struct Side {
     TopoDS_Edge edge; BRepAdaptor_Curve curve; double from = 0, to = 0, way = 1;
     std::vector<double> at; std::vector<V2> line;   // Points with an error of less than 0.001 mm
 };
-// turns: the places where the moved edge goes back, because the old edge has the radius t there
+// turns: the places where the moved edge goes back. The old edge has the radius t there
 // A moved edge, or the arc around an outer corner (side -1)
 struct Moved { int side = -1; V2 center; double from = 0, to = 0; std::vector<double> at, turns; std::vector<V2> line; };
 struct Part { int moved; double from, to; V2 a, b; int start = -1, end = -1; double length = 0; };
