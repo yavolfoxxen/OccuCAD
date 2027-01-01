@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Mesh files: STL, OBJ, PLY, 3MF and GLB. This is our own code from the public descriptions of the formats, but not the reading of the Huffman codes (see inflate).
 #include "formats.h"
+#include "mesh.h"
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRep_Builder.hxx>
@@ -46,17 +47,59 @@ TriMesh readStl(const std::string& d) {
     if (m.pos.empty() || m.pos.size() % 3) damaged();
     return m;
 }
+// OBJ and PLY can write a face with more than three corners. A PLY file can have the points after the faces.
+struct Polygons {
+    struct Face { size_t at, count; };   // The corners are in the triangles from the first corner.
+    std::vector<Face> list;
+    void add(TriMesh& m, const std::vector<int>& c) {
+        if (c.size() > 3) list.push_back({m.tri.size(), c.size()});
+        for (size_t i = 2; i < c.size(); ++i) m.tri.insert(m.tri.end(), {c[0], c[i - 1], c[i]});
+    }
+    // Triangles from the first corner can overlap or go outside a face with a corner that goes into the face.
+    void divide(TriMesh& m) {
+        double work = 0;
+        for (auto& f : list) {
+            std::vector<int> c{m.tri[f.at]};
+            for (size_t i = 1; i < f.count - 1; ++i) { const size_t t = f.at + 3 * (i - 1); c.push_back(m.tri[t + 1]); }
+            c.push_back(m.tri[f.at + 3 * (f.count - 2) - 1]);
+            bool known = true;
+            for (int i : c) if (i < 0 || i >= (int)m.pos.size() || !finite(m.pos[(size_t)i])) { known = false; break; }
+            if (!known) continue;   // The reader or readMesh refuses these points later.
+            occumesh::Mesh face; face.faces.resize(1);
+            for (int i : c) { const auto& q = m.pos[(size_t)i]; face.points.push_back({q.x, q.y, q.z}); face.faces[0].push_back((int)face.faces[0].size()); }
+            const auto& v = face.points; occumesh::V n;
+            for (size_t i = 1; i + 1 < v.size(); ++i) n += occumesh::cross(v[i] - v[0], v[i + 1] - v[0]);
+            const double l = occumesh::length(n); if (!(l > 1e-12)) continue;
+            n = n * (1 / l);
+            auto reversed = [&](occumesh::V a, occumesh::V b, occumesh::V d) { const auto x = b - a, y = d - b; return occumesh::dot(occumesh::cross(x, y), n) < -1e-9 * occumesh::length(x) * occumesh::length(y); };
+            bool concave = false;
+            for (size_t i = 0; i < v.size() && !concave; ++i) concave = reversed(v[(i + v.size() - 1) % v.size()], v[i], v[(i + 1) % v.size()]);
+            if (!concave) continue;
+            bool good = true;
+            for (size_t i = 2; i < v.size() && good; ++i) {
+                const auto x = v[i - 1] - v[0], y = v[i] - v[0];
+                good = occumesh::dot(occumesh::cross(x, y), n) >= -1e-9 * occumesh::length(x) * occumesh::length(y);
+            }
+            if (good) continue;
+            const double count = (double)v.size(); work += count == 4 ? 16 : count * count * count / 3;
+            // A very large face keeps the first triangles, so that the headset does not stop for a long time.
+            if (work > 2e8) continue;
+            const auto t = occumesh::triangulate(face);
+            for (size_t i = 0; i < t.size(); ++i) for (size_t k = 0; k < 3; ++k) m.tri[f.at + 3 * i + k] = c[(size_t)t[i][k]];
+        }
+    }
+};
 TriMesh readObj(const std::string& d) {
-    TriMesh m; std::istringstream f(d); std::string line;
+    TriMesh m; Polygons polygons; std::istringstream f(d); std::string line;
     while (std::getline(f, line)) {
         std::istringstream l(line); std::string w; l >> w;
         if (w == "v") { Vec3 p; if (!(l >> p.x >> p.y >> p.z)) damaged(); m.pos.push_back(p); }
         else if (w == "f") {
             std::vector<int> c; while (l >> w) { int i = std::atoi(w.c_str()); i = i < 0 ? (int)m.pos.size() + i : i - 1; if (i < 0 || i >= (int)m.pos.size()) damaged(); c.push_back(i); }
-            for (size_t i = 2; i < c.size(); ++i) m.tri.insert(m.tri.end(), {c[0], c[i - 1], c[i]});
+            polygons.add(m, c);
         }
     }
-    return m;
+    polygons.divide(m); return m;
 }
 TriMesh readPly(const std::string& d) {
     struct Prop { std::string name; int size, count; bool real, sign; }; struct El { std::string name; size_t n; std::vector<Prop> p; };
@@ -83,19 +126,20 @@ TriMesh readPly(const std::string& d) {
         if (size == 2) return sign ? as((int16_t)0) : as((uint16_t)0);
         return sign ? as((int32_t)0) : as((uint32_t)0);
     };
-    TriMesh m;
+    TriMesh m; Polygons polygons;
     for (auto& e : els) for (size_t i = 0; i < e.n; ++i) {
         Vec3 v; bool any = false;
         for (auto& p : e.p) {
             if (!p.count) { double x = read(p.size, p.real, p.sign); any = true; if (p.name == "x") v.x = x; else if (p.name == "y") v.y = x; else if (p.name == "z") v.z = x; continue; }
             any = true; double n = read(p.count, false, false); if (n < 0 || n > 1000) damaged();
             std::vector<int> c; for (int k = 0; k < (int)n; ++k) c.push_back((int)read(p.size, p.real, p.sign));
-            if (e.name == "face" && p.name.rfind("vert", 0) == 0) for (size_t k = 2; k < c.size(); ++k) m.tri.insert(m.tri.end(), {c[0], c[k - 1], c[k]});
+            if (e.name == "face" && p.name.rfind("vert", 0) == 0) polygons.add(m, c);
         }
         if (!any) break;
         if (e.name == "vertex") m.pos.push_back(v);
     }
     for (int i : m.tri) if (i < 0 || i >= (int)m.pos.size()) damaged();
+    polygons.divide(m);
     if (m.tri.empty() && !m.pos.empty()) fail("This file has only points, and no triangles");
     return m;
 }

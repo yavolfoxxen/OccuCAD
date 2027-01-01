@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Correction: the import of an OBJ or PLY file keeps the shape of faces with corners that go into the face, for example an L.
+
 ## 0.9.0 (2026-12-31)
 
 - "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.

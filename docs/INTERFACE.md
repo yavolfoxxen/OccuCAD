@@ -368,6 +368,8 @@ If the plane or the line does not divide the solid, the feature shows an error. 
 
 The triangles of a mesh become a solid only if the mesh is closed. The maximum is 20,000 triangles. Triangles on one plane become one face. If a mesh has holes or too many triangles, the error tells it. A PLY file that has only points belongs to the [point cloud module](POINT_CLOUDS.md).
 
+OBJ and PLY files can have faces with more than three corners. The core divides these faces into triangles that stay in the face, also if some corners go into the face.
+
 `import` of a DXF file adds its curves to the open sketch. If no sketch is open, it makes a new sketch, and `plane` selects the plane. It reads lines, circles, arcs, ellipses, points, polylines, splines and blocks, and connects the ends that touch. It ignores the curves on the paper of a print layout, unless the model has no curves. A part of an ellipse becomes a spline. The largest difference is approximately 0.001 mm. The maximum is 500 curves. It ignores text, dimensions, hatches and pictures. If it cannot read other parts of the drawing, the result has `skipped`, their number.
 
 A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE can stop the app if a complete file has incorrect data. Thus the interface must save the part before it sends `import`.

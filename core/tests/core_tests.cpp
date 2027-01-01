@@ -19,6 +19,8 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <TopExp_Explorer.hxx>
 #include "spline.h"
+#include "formats.h"
+#include <sstream>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 #include <filesystem>
@@ -2142,6 +2144,57 @@ static void noArea() {
     ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{5, -20}, {-35 - e, -10}, {-35 - h, -10}, {-35 - e, -10}, {5, -20}}}});
     s.state(); int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "5"}})["feature"]; CHECK(s.wait()->errors.count(p));
 }
+// OBJ and PLY files can have faces with corners that go into the face. Programs such as Blender write L-shaped faces.
+static void concavePolygons() {
+    const std::vector<std::vector<std::array<double, 2>>> shapes{
+        {{30, 0}, {30, 10}, {10, 10}, {10, 30}, {0, 30}, {0, 0}},   // L: 500 mm²
+        {{0, 10}, {20, 0}, {10, 10}, {20, 20}},                      // A corner that goes into the face: 100 mm²
+        {{0, 0}, {30, 0}, {30, 20}, {0, 20}}                         // Rectangle: 600 mm²
+    };
+    const double areas[] = {500, 100, 600};
+    for (size_t k = 0; k < shapes.size(); ++k) for (int shift = 0; shift < (int)shapes[k].size(); ++shift) for (std::string format : {"obj", "ply"}) {
+        const int n = (int)shapes[k].size();
+        std::vector<std::array<double, 2>> p; for (int i = 0; i < n; ++i) p.push_back(shapes[k][(size_t)((i + shift) % n)]);
+        std::vector<std::vector<int>> faces(2);
+        for (int i = n; i-- > 0;) faces[0].push_back(i);
+        for (int i = 0; i < n; ++i) faces[1].push_back(n + i);
+        for (int i = 0; i < n; ++i) { const int j = (i + 1) % n; faces.push_back({i, j, n + j, n + i}); }
+        std::ostringstream o;
+        if (format == "ply") o << "ply\nformat ascii 1.0\nelement vertex " << 2 * n << "\nproperty float x\nproperty float y\nproperty float z\nelement face " << faces.size() << "\nproperty list uchar int vertex_indices\nend_header\n";
+        for (int z = 0; z < 2; ++z) for (auto& q : p) o << (format == "obj" ? "v " : "") << q[0] << ' ' << q[1] << ' ' << 10 * z << '\n';
+        for (auto& f : faces) {
+            if (format == "obj") { o << 'f'; for (int i : f) o << ' ' << i + 1; }
+            else { o << f.size(); for (int i : f) o << ' ' << i; }
+            o << '\n';
+        }
+        const std::string path = "concave." + format;
+        { std::ofstream f(path, std::ios::binary); f << o.str(); }
+        const auto m = readMesh(o.str(), format).at(0);
+        double v = 0;
+        for (size_t i = 0; i + 2 < m.tri.size(); i += 3) {
+            const Vec3 a = m.pos[(size_t)m.tri[i]], b = m.pos[(size_t)m.tri[i + 1]], c = m.pos[(size_t)m.tri[i + 2]];
+            v += (a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)) / 6;
+        }
+        NEAR(v, areas[k] * 10, 1e-6);
+        // The triangles of the upper face must not overlap or go outside the face.
+        double top = 0; bool inside = true;
+        for (size_t i = 0; i + 2 < m.tri.size(); i += 3) {
+            const Vec3 a = m.pos[(size_t)m.tri[i]], b = m.pos[(size_t)m.tri[i + 1]], c = m.pos[(size_t)m.tri[i + 2]];
+            if (a.z != 10 || b.z != 10 || c.z != 10) continue;
+            const double area = ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2;
+            top += std::fabs(area);
+            const double x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3; bool in = false;
+            for (int j = 0, h = n - 1; j < n; h = j++) if ((p[j][1] > y) != (p[h][1] > y) && x < (p[h][0] - p[j][0]) * (y - p[j][1]) / (p[h][1] - p[j][1]) + p[j][0]) in = !in;
+            if (!in) inside = false;
+        }
+        NEAR(top, areas[k], 1e-6); CHECK(inside);
+        if (format == "obj" && (shift == 0 || k == 2)) {
+            Session s; ok(s, {{"cmd", "import"}, {"path", path}}); noErrors(s);
+            NEAR(vol(s), areas[k] * 10, 1e-6);
+        }
+        std::remove(path.c_str());
+    }
+}
 // Files of other programs. Each format must give the same solid after an export and an import.
 static void formats() {
     auto put = [](const std::string& p, const std::string& d) { std::ofstream f(p, std::ios::binary); f << d; };
@@ -3183,6 +3236,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"wishes", wishes},
         {"splines", splines},
         {"ellipses", ellipses},
+        {"concave polygons", concavePolygons},
         {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"draft beside a surface", draftBesideSurface}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
