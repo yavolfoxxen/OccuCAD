@@ -272,7 +272,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | From Download | Brings a part, a CAD file or a scan from the folder Download into the app. | Files panel: "Import", then "From Download". Select the file. | |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
 | Lessons | Shows five short lessons: a first part, holes and fillets, a scan, a sculpture, and a file for a 3D printer. The app keeps your part safe. | Push the menu button, then "Lessons: 2 to 5 minutes each". Or push "Lessons" on the hand panel when the part is empty. | "lessons", "lesson", "tutorial", "show me how" |
-| Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |
+| Button labels | Shows the function of a button at this time. | Look at the controller and put a finger on the button. For all buttons, look directly at the controller with no finger on a button. To hide the texts, push the menu button, then "Hide the button labels". | |
 | Frame times | Shows the frames per second, the late frames, and the time of the interface and the graphics. The log gets these numbers also. | Push the menu button, then "Show the frame times". | |
 | Inches | Shows and reads sizes in inches. | Push the menu button, then "Show sizes in inches". | |
 | Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |

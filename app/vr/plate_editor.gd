@@ -488,6 +488,10 @@ func prompt() -> String:
 		return "The plate is empty. \"Arrange\" puts the solids on it."
 	return "Pull a solid to move it. Thumbstick left or right: turn. \"Arrange\" puts all solids on the plate."
 
+## The texts at the controller. a: the name of the lower button
+func labels(a: String) -> Array:
+	return ["Trigger, hold: move a solid", "%s, hold: steps of 5 mm" % a, "Thumbstick left or right: turn"] + (["Thumbstick, push in: %s" % (LIST["plate_copies"]["label"] as String).to_lower()] if can("plate_copies") else [])
+
 func hint() -> String:
 	var n := _nodes.size()
 	if n == 0:

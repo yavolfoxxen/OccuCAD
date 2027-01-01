@@ -1,47 +1,140 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Short texts at each controller. They tell the function of each button at this time.
-# The user sees them only when the user looks at the controller.
+# Short texts at each controller. A finger on a button, without a push, shows the function of this button at this time.
+# The user sees them only when the user looks at the controller. The grip and the menu button cannot feel a finger.
+# Their texts come when the user looks directly at the controller for a short time.
 extends RefCounted
 
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const SketchEditor := preload("sketch_editor.gd")
 const PartEditor := preload("part_editor.gd")
+const ControllerModel := preload("controller_model.gd")
 const CONE := 0.84          # Cosine of the angle between the view direction and the controller (33 degrees).
+const DIRECT := 0.94        # The same for a direct look (20 degrees).
 const FAR := 0.8            # Maximum distance from the eye, in metres.
+const WAIT := 0.25          # Seconds. A quick push of a button shows no text.
+const STAY := 4.0           # The fingers stay on the buttons during the work, so the text goes away after this time.
+const LOOK := 0.5           # Seconds of a direct look
+const LINE := 0.0125        # Height of a line of text, in metres
+const BUTTONS := ["trigger", "stick", "low", "high", "rest", "grip", "menu"]
 
 var ui: Node3D
 var on := true
-var _nodes: Array[Label3D] = []
+var over: Node3D             # The panel below the pointer, or null
+var _sides: Array[Texts] = []   # Left, right
+
+## The texts of one controller
+class Texts:
+	var times := {}            # Button -> seconds since the finger is on it, or -1 if the user pushed it after that
+	var look := 0.0            # Seconds of a direct look
+	var labels := {}           # Button -> Label3D
+	var lines := {}            # Button -> MeshInstance3D, from the button to its text
+
+## Gives the buttons that show their text. touched: refer to hand.gd. near: the user sees the controller. direct: the user looks directly at it.
+static func shown(s: Texts, touched: Dictionary, near: bool, direct: bool, dt: float) -> Array:
+	for b: String in s.times.keys():
+		if not touched.has(b):
+			s.times.erase(b)
+	for b: String in touched:
+		var t: float = s.times.get(b, 0.0)
+		s.times[b] = -1.0 if touched[b] or t < 0.0 else t + dt
+	s.look = s.look + dt if direct and not touched.values().has(true) else 0.0
+	if not near:
+		return []
+	if s.look >= LOOK:
+		return BUTTONS.filter(func(b: String) -> bool: return touched.is_empty() or touched.has(b) or b in ["grip", "menu"])
+	return s.times.keys().filter(func(b: String) -> bool: return s.times[b] >= WAIT and s.times[b] < STAY)
 
 func setup() -> void:
+	var m := U.flat_material(true, 28)
+	m.albedo_color = Color(U.C_ACCENT, 0.8)
+	var box := BoxMesh.new()
+	box.size = Vector3(0.0008, 0.0008, 1.0)
 	for i in 2:
-		var l: Label3D = ui._label(30, 0.00034)
-		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		l.line_spacing = 4.0
-		l.visible = false
-		_nodes.append(l)
+		var s := Texts.new()
+		for b: String in BUTTONS:
+			var l: Label3D = ui._label(30, 0.00034)
+			l.line_spacing = 4.0
+			l.visible = false
+			s.labels[b] = l
+			var n := MeshInstance3D.new()
+			n.mesh = box
+			n.material_override = m
+			n.visible = false
+			ui.add_child(n)
+			s.lines[b] = n
+		_sides.append(s)
 
-func update() -> void:
+## models: the controller models, left and right
+func update(models: Array, dt: float) -> void:
 	var eye: Vector3 = ui.eye()
 	var look: Vector3 = -ui.head.basis.z.normalized()
-	var hands := [ui.main, ui.off]
 	for i in 2:
-		var l := _nodes[i]
-		var h: Variant = hands[i]
-		var g: Vector3 = h.grip.origin
-		var to := g - eye
-		l.visible = on and (h.valid or ui.simulated) and to.length() < FAR and look.dot(to.normalized()) > CONE
-		if not l.visible:
-			continue
-		var t := "\n".join(main_lines() if i == 0 else off_lines())
-		if l.text != t:
-			l.text = t
-		# The text is at the outer side of the controller, so it does not cover the hand panel or the work.
-		var out := -1.0 if h == ui.left else 1.0
-		var b := U.facing(g, eye)
+		var h: Variant = [ui.left, ui.right][i]
+		var s := _sides[i]
+		var model: ControllerModel = models[i]
+		model.visible = h.valid or ui.simulated
+		model.move(h)
+		var to: Vector3 = h.grip.origin - eye
+		var angle := look.dot(to.normalized())
+		var near: bool = on and model.visible and to.length() < FAR
+		var touched: Dictionary = h.touched()
+		var list := shown(s, touched, near and angle > CONE, near and angle > DIRECT, dt)
+		var t := {}
+		if not list.is_empty():
+			t = by_button(main_lines() if h == ui.main else off_lines(), _names(h))
+			if h == ui.main and ui.wheel.visible:
+				list = []   # The panel below the wheel has the text. A label here is behind the wheel.
+		list = list.filter(func(b: String) -> bool: return t.has(b) or touched.has(b))
+		model.mark(list.filter(func(b: String) -> bool: return touched.has(b) or b == "trigger"))
+		_place(s, list, t, h, model, eye)
+
+## Puts the texts at the outer side of the controller, so that they do not cover the hand panel or the work. The highest button has the highest text.
+func _place(s: Texts, list: Array, texts: Dictionary, h: Variant, model: ControllerModel, eye: Vector3) -> void:
+	for b: String in BUTTONS:
+		s.labels[b].visible = b in list
+		s.lines[b].visible = b in list
+	if list.is_empty():
+		return
+	var out := -1.0 if h == ui.left else 1.0
+	var b := U.facing(h.grip.origin, eye)
+	var up := b.y.normalized()
+	var side := b.x.normalized() * out
+	list.sort_custom(func(p: String, q: String) -> bool: return model.at(p).dot(up) > model.at(q).dot(up))
+	var high := 0.0
+	for k: String in list:
+		var l: Label3D = s.labels[k]
+		var text: String = texts.get(k, "%s: not used now" % name_of(k, _names(h)))
+		if l.text != text:
+			l.text = text
+		high += (text.count("\n") + 1.6) * LINE
+	var y := high * 0.5 + 0.02
+	for k: String in list:
+		var l: Label3D = s.labels[k]
+		var size := (l.text.count("\n") + 1.6) * LINE
+		var at: Vector3 = h.grip.origin + side * 0.075 + up * (y - size * 0.5)
+		y -= size
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if out > 0.0 else HORIZONTAL_ALIGNMENT_RIGHT
-		l.global_transform = Transform3D(b, g + b.x * 0.06 * out + b.y * 0.03)
+		l.global_transform = Transform3D(b, at)
+		var from := model.at(k)
+		var d := at - side * 0.003 - from
+		var z := d.normalized()
+		var x := (Vector3.UP if absf(z.y) < 0.98 else Vector3.RIGHT).cross(z).normalized()
+		s.lines[k].global_transform = Transform3D(Basis(x, z.cross(x), z * d.length()), from + d * 0.5)
+
+static func name_of(button: String, names: Array) -> String:
+	return {"trigger": "Trigger", "stick": "Thumbstick", "low": names[0], "high": names[1], "rest": "Flat pad", "grip": "Grip", "menu": "Menu"}[button]
+
+## Divides the lines between the buttons. A line starts with the name of its button. names: the two letters of the controller
+static func by_button(lines: PackedStringArray, names: Array) -> Dictionary:
+	var out := {}
+	for l in lines:
+		for b: String in BUTTONS:
+			var n := name_of(b, names)
+			if l.begins_with(n + ":") or l.begins_with(n + ",") or l.begins_with(n + " "):
+				out[b] = out[b] + "\n" + l if out.has(b) else l
+				break
+	return out
 
 ## The names of the buttons are different on the two controllers.
 func _names(h: Variant) -> Array:
@@ -60,6 +153,14 @@ func main_lines() -> PackedStringArray:
 			l.append("Thumbstick up or down: change the value")
 		l.append("%s: cancel" % b)
 		return l
+	if over != null:
+		l.append("Trigger: push the button")
+		if over == ui.table or over == ui.help:
+			l.append("Thumbstick up or down: %s" % ("more rows" if over == ui.table else "other page"))
+		elif over == ui.hand_panel:
+			l.append("Thumbstick, push in: add or remove a favorite")
+		l.append("%s: go back. Hold: tools" % b)
+		return l
 	if ui.mesh.active:
 		l.append_array(ui.mesh.labels(a))
 	elif ui.clay.active or ui.clay.viewing:
@@ -75,6 +176,11 @@ func main_lines() -> PackedStringArray:
 				l.append_array(["Trigger: keep the plane", "Thumbstick left or right: distance"])
 			_:
 				l.append("Trigger: select")
+	elif ui.added_mode() != null and ui.added_mode().has_method("labels"):
+		l.append_array(ui.added_mode().labels(a))
+	elif ui.active != 0 and ui.main.low:
+		l.append("Trigger: use this point")
+		l.append_array(["Thumbstick left or right: next point", "Thumbstick up or down: type of point"])
 	elif ui.active != 0:
 		var s: SketchEditor = ui.sketch
 		if SketchEditor.DRAW.has(s.tool):
@@ -90,6 +196,7 @@ func main_lines() -> PackedStringArray:
 		elif s.tool == "select":
 			l.append("Trigger: select, or pull to move")
 			l.append("Trigger on an empty area: box")
+			l.append("%s, hold: snap" % a)
 			if ui._last["sketch"] != "":
 				l.append("Thumbstick, push in: %s" % Actions.label(ui._last["sketch"]))
 		elif s.tool == "picture_sizes":
@@ -104,6 +211,8 @@ func main_lines() -> PackedStringArray:
 			l.append_array(["Trigger: add the shape", "Thumbstick left or right: line, circle or arc"])
 		else:
 			l.append("Trigger: select")
+			if s.tool in SketchEditor.CUTS:
+				l.append("Thumbstick left or right: trim, extend or split")
 	else:
 		var p: PartEditor = ui.part
 		var w := p.want()
@@ -118,11 +227,17 @@ func main_lines() -> PackedStringArray:
 		elif w == "pull":
 			l.append("Trigger: accept")
 			l.append("Thumbstick, push in: type the length")
-			l.append("Thumbstick left or right: %s" % p._option().to_lower())
+			l.append("Thumbstick left or right: %s" % p.texts._option().to_lower())
 			if p.tool == "hole":
 				l.append("Thumbstick up or down: type of head")
 			else:
 				l.append("%s, hold: stop at a face" % a)
+		elif w == "fill":
+			l.append_array(["Trigger: accept", "Thumbstick left or right: pattern", "Thumbstick up or down: shapes at the border"])
+		elif w == "way":
+			l.append_array(["Trigger: set a point, or pull a point", "Thumbstick left or right: smooth or straight", "Thumbstick, push in: continue, or remove a point"])
+		elif w == "points" and p.tool == "hole":
+			l.append_array(["Trigger: select", "Thumbstick left or right: %s" % p.places.text(), "Thumbstick up or down: number of holes", "%s: continue" % a])
 		elif w == "place?":
 			l.append("Trigger: select a second pair")
 			l.append("Thumbstick up or down: turn over")
@@ -135,25 +250,26 @@ func main_lines() -> PackedStringArray:
 				l.append("Thumbstick left or right: items behind")
 			if w.ends_with("?"):
 				l.append("%s: continue" % a)
-		if w == "knife":
-			l.append("Thumbstick up or down: %s" % (PartEditor.KEEP[p.op] as String).to_lower())
-		if w == "rim":
-			l.append("Thumbstick up or down: %s" % (PartEditor.LIDS[p.op] as String).to_lower())
-		if p.tool in PartEditor.SHAPES and not p.bodies.is_empty():
-			l.append("Thumbstick up or down: %s" % (PartEditor.OP_NAME[p.op] as String).to_lower())
+		if p.tool == "loft":
+			l.append("Thumbstick left or right: %s" % PartEditor.LOFTS[p.loft_type].to_lower())
+		if not p._ops().is_empty() and (p.tool == "copy_sketch" or not p.bodies.is_empty()):
+			l.append("Thumbstick up or down: %s" % str(p.texts._op_names()[p.op]).to_lower())
 	l.append("%s: go back. Hold: tools" % b)
 	l.append("Grip: slow pointer")
+	if ui.main == ui.left:
+		l.append("Menu: help.  Hold: in front of me")
 	return l
 
 func off_lines() -> PackedStringArray:
 	var n := _names(ui.off)
-	var l := PackedStringArray(["Trigger, hold: speak", "Grip: move the model", "Thumbstick up or down: size", "Thumb on the flat pad: hide the panel"])
+	var l := PackedStringArray(["Trigger, hold: speak", "Grip: move the model", "Thumbstick up or down: size", "Flat pad: hides the panel"])
 	if not ui.view.locked:
 		l.append("Thumbstick left or right: turn")
 	elif ui.active != 0:
 		l.append("Thumbstick left or right: %s" % ["free direction", "horizontal", "vertical"][ui.sketch.axis])
 	l.append("Thumbstick, push in: %s the view" % ("unlock" if ui.view.locked else "lock"))
-	l.append("%s: undo.  %s: redo" % [n[0], n[1]])
+	l.append("%s: undo" % n[0])
+	l.append("%s: redo" % n[1])
 	if ui.off == ui.left:
 		l.append("Menu: help.  Hold: in front of me")
 	return l

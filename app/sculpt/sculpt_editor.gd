@@ -1336,7 +1336,7 @@ func labels(a: String) -> Array:
 	if viewing:
 		return ["Trigger: go back"]
 	if not BRUSH.has(tool):
-		return ["Trigger, hold: move the clay"] if tool == "clay_place" else ["Trigger: make or remove an opening", "Thumbstick, push in: type the diameter"] if tool == "clay_hole" else ["Trigger, hold: move the cut", "B: go back"] if tool == "clay_inside" else ["Trigger: cut", "%s: other side" % a, "Thumbstick left or right: distance"] if tool == "clay_cut" else ["Trigger: select a solid"]
+		return ["Trigger, hold: move the clay"] if tool == "clay_place" else ["Trigger: make or remove an opening", "Thumbstick, push in: type the diameter"] if tool == "clay_hole" else ["Trigger, hold: move the cut"] if tool == "clay_inside" else ["Trigger: cut", "%s: other side" % a, "Thumbstick left or right: distance"] if tool == "clay_cut" else ["Trigger: select a solid"]
 	if tool == "clay_add" and tip == STAMP:
 		return ["Trigger: %s the stamp" % ("cut" if reverse else "add"), "%s: %s" % [a, "add" if reverse else "cut"], "Thumbstick up or down: size of the stamp", "Thumbstick, push in: type the size"]
 	var l := ["Trigger, hold: %s" % (BRUSH[tool][1 if reverse else 2] if BRUSH[tool][1] != "" else (LIST[tool]["label"] as String).to_lower()), "Thumbstick up or down: size of the brush", "Thumbstick left or right: distance", "Thumbstick, push in: type the size"]

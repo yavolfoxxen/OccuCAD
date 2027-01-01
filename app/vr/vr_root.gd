@@ -32,6 +32,7 @@ const PartOffers := preload("part_offers.gd")
 const Lessons := preload("lessons.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
+const ControllerModel := preload("controller_model.gd")
 const Supports := preload("supports.gd")
 const Weight := preload("weight.gd")
 const FitCheck := preload("fit_check.gd")
@@ -113,6 +114,7 @@ var lessons_done: Array = []
 var last_gap := "0"          # The gap of the last "Subtract"
 var room := Room.new()
 var hand_panel := HandPanel.new()
+var _models: Array[ControllerModel] = []   # Left, right
 var hand_labels := HandLabels.new()
 var frame_times := FrameTimes.new()
 var scan := ScanEditor.new()     # The scan mode. It is active while a point cloud is open.
@@ -253,7 +255,10 @@ func _build() -> void:
 		xr.connect("pose_recentered", posture.reset)
 	for s: String in ["left", "right"]:
 		_nodes[s] = [get_node("XROrigin3D/%sAim" % s.capitalize()), get_node("XROrigin3D/%sGrip" % s.capitalize())]
-		_nodes[s][1].add_child(_controller_mesh())
+		var m := ControllerModel.new()
+		m.setup(s == "left")
+		_nodes[s][1].add_child(m)
+		_models.append(m)
 	add_child(wheel)
 	wheel.build()
 	wheel.enabled = can
@@ -338,20 +343,6 @@ func _line_node(c: Color) -> MeshInstance3D:
 	n.material_override = U.flat_material(true, 80)
 	(n.material_override as StandardMaterial3D).albedo_color = c
 	add_child(n)
-	return n
-
-func _controller_mesh() -> Node3D:
-	var n := MeshInstance3D.new()
-	var m := CapsuleMesh.new()
-	m.radius = 0.016
-	m.height = 0.11
-	m.radial_segments = 16
-	m.rings = 4
-	n.mesh = m
-	n.rotation_degrees = Vector3(90, 0, 0)
-	var k := StandardMaterial3D.new()
-	k.albedo_color = Color("2a323d")
-	n.material_override = k
 	return n
 
 # --- Interface for the editors ---
@@ -1221,6 +1212,8 @@ func _process(dt: float) -> void:
 		_read_controllers(dt)
 		controllers.update(left.valid or right.valid, dt)
 		controllers.note_rest(left.rest, right.rest)
+		controllers.note_touch("left", left.touched())
+		controllers.note_touch("right", right.touched())
 	if not simulated:
 		_follow_posture(dt)
 	if not _placed and (simulated or _here):
@@ -1273,6 +1266,10 @@ func _read_controllers(dt: float) -> void:
 		h.click = a.is_button_pressed("primary_click")
 		h.menu = a.is_button_pressed("menu_button")
 		h.rest = a.is_button_pressed("thumbrest_touch")
+		h.on_trigger = a.is_button_pressed("trigger_touch")
+		h.on_stick = a.is_button_pressed("primary_touch")
+		h.on_low = a.is_button_pressed("ax_touch")
+		h.on_high = a.is_button_pressed("by_touch")
 
 ## One step of the interface. The tests call this function directly.
 func frame(dt: float) -> void:
@@ -1366,7 +1363,8 @@ func frame(dt: float) -> void:
 		_capture = false
 	_draw_pointer(o, d, over, hit_at)
 	_show_prompt(dt)
-	hand_labels.update()
+	hand_labels.over = over
+	hand_labels.update(_models, dt)
 
 func _wheel(dt: float) -> void:
 	var p := main.grip.origin

@@ -4,6 +4,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- The app shows models of the Quest 2 controllers, and their buttons move. Put a finger on a button, but do not push it: the button gets a different color, and a text tells what it does now (#449).
+- Correction: while you pulled a size, the texts at the controller did not change. The log got an error in each frame.
+- The modes "Joint" and "Print plate" have their own texts at the controller. Before, they showed the texts of the part.
 - Correction: if the automatic save could not write the file, the app did not try again until the part changed. Now the app tries again automatically.
 - Correction: when a variable got a new name, the app changed numeric values of features into text and rounded them. Now the numeric values stay the same.
 - A pull in a sketch with hundreds of connected curves is much quicker. One step needed 11 seconds on a PC in a random sketch, and now 0.3 seconds. One step has a time limit, and the sketch then follows your hand in more steps (#433).

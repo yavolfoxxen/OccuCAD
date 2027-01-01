@@ -758,6 +758,7 @@ An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `
 | `undo()`, `redo()`, `can_undo`, `can_redo` | The changes of the mode. They are not changes of the part. |
 | `need(id)` | Optional: the reason why a tool is dim. Without it, the text comes from `hints.gd`. |
 | `hint()` | Optional: the text on the hand panel if there are no tools to show. |
+| `labels(a)` | Optional: the texts at the buttons of the first controller, for example `["Trigger: cut"]`. Start each text with `Trigger`, `Thumbstick`, `Grip` or `a`, the name of the lower button. Without it, the texts are those of the part. |
 | `viewing` | Optional: true while the mode only shows a result. The mode then gets the trigger and B, but the wheel has the tools of the part. |
 | `bounds()` | The size of the data, for "Fit view". |
 | `number_field()` | Optional: the function that opens the number pad for the number that the user can change now, or an invalid `Callable`. A spoken number without a tool uses it (`app/vr/voice_fields.gd`). |
