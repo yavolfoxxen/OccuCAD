@@ -456,7 +456,7 @@ If a feature has an error, the app names it before it makes the file. Select "Sh
 
 ### Import
 
-The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.stl`, `.obj`, `.ply` and `.dxf` files.
+The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.stl`, `.obj`, `.ply`, `.dxf` and `.svg` files.
 
 1. Copy the file to the folder of the parts on the headset. The end of this section tells you how.
 2. Open the Files panel. Select "Import". Then select the file.
@@ -467,6 +467,7 @@ The import is a row in the history. Select the row to change the scale, the dire
 
 - A file with triangles must have a closed surface and a maximum of 20,000 triangles. If not, repair it in the app. See below.
 - A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch. A message tells you if the app cannot read some curves.
+- An SVG file is a logo or a drawing. It also goes into the open sketch or a new sketch, and the app asks how you want to use it. "One shape" is best for a logo: you can then type its width, and you move it as one object. "Separate lines" gives lines, arcs and splines that you can change, but a drawing can have 500 lines or less. The app does not read text and pictures in the file. In the program that made the file, change the text to paths first.
 - A PLY file that has only points is a scan. Open it from the first list of the Files panel.
 - If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
 - The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature. Its variables do not come with it, so your variables do not change. The table then opens, and you can type its position.

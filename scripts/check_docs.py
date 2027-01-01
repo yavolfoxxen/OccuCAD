@@ -129,7 +129,7 @@ need(re.findall(r'\bcmd == "([\w.]+)"', read("sculpt/gdext/clay_node.cpp")), "do
 need(re.findall(r'\bcmd == "([\w.]+)"', read("mesh/gdext/mesh_node.cpp")), "docs/MESH_EDITING.md", "command")
 
 # The advice for the errors of the core
-source = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "core/src").glob("*.cpp")))
+source = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "core/src").glob("*.[ch]*")))
 for text in re.findall(r'^\t"((?:[^"\\]|\\.)+)": "', read("app/vr/advice.gd"), re.M):
     if text not in source:
         problems.append(f"app/vr/advice.gd: the core has no error \"{text}\"")

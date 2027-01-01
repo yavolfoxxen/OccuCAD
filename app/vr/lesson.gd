@@ -233,7 +233,7 @@ func _hole_sketch() -> Array:
 func start_tool(n: int, tool: String, before := "") -> Array:
 	var mode: Object = ui._mode()
 	var list: Array = (mode if mode != null else ui.part).suggestions()
-	if list.has(tool):
+	if list.has(tool) or ui.mine.tools(ui.mode_name()).has(tool):
 		return [n, before + "Push \"%s\" on the hand panel." % Actions.label(tool), "trigger", [tool]]
 	var way: Array = _way(SculptEditor.WHEEL if mode == ui.clay else ScanEditor.WHEEL_SCAN if mode != null else Actions.WHEEL_PART, tool)
 	return [n, before + "Hold %s. Move the hand to %s. Release %s." % [_key("B"), ", then to ".join(way.map(func(t: String) -> String: return "\"%s\"" % t)), _key("B")], "B", [tool]]

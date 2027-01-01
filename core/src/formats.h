@@ -27,6 +27,8 @@ bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection,
 void writeDxf(const Sketch& s, const std::string& path);
 struct Drawing { std::vector<int> ids; int skipped = 0; };        // skipped: the number of curves that the app cannot read
 Drawing readDxf(const std::string& path, Sketch& s);              // Adds the curves to the sketch.
+// shape: the closed lines become one object, in the same way as a text. Its center, or the center of the curves, is at the origin.
+Drawing readSvg(const std::string& path, Sketch& s, bool shape);
 
 // The solid of an "import" feature. All copies of the document share it. The worker thread reads the file.
 TopoDS_Shape placed(const TopoDS_Shape& s, double scale, double rx, double ry, double rz, const gp_Pnt& at);   // Angles in radians. It turns around X, then Y, then Z.

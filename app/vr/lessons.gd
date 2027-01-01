@@ -93,7 +93,7 @@ static func _holes(l: Object) -> Array:
 			return [7, "The edge is selected. Push %s to continue." % l._key("A"), "A", []]
 		if part.tool != "select":
 			return _other(l, 6)
-		if part.suggestions().has("fillet"):
+		if not part.sel.is_empty() and part.sel[-1]["kind"] == "edge":
 			return l.start_tool(7, "fillet")
 		return [6, "Now round an edge. Point to an outer edge of the plate. Pull the trigger to select it.", "trigger", []]
 	var now := str(fillets[-1].get("radius", ""))
