@@ -57,7 +57,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
 - **Repeat.** `_last` in `vr_root.gd` contains the last tool of the part and of the sketch. `_repeats()` finds the push of the button. The editors do not get that push.
-- **Variable from a measurement.** `measured()` in `part_editor.gd` gives the name and the value. The variable contains a number, not a link to the solid.
+- **Variable from a measurement.** `measured()` in `part_measure.gd` gives the name and the value. The variable contains a number, not a link to the solid.
 - **Section view.** `section.gd` keeps the plane in the model. While it is on, the solids use a shader that removes the pixels in front of the plane. If the first visible surface is the back of a face, the ray came through the cut surface, so the shader makes it orange. `_find_body()` starts the ray at the plane.
 - **Magnifier.** `magnifier.gd` draws the meshes of the model again. The shader makes them larger around the pointer and keeps only a round field. It uses no second camera, so each eye gets the correct picture. While it is on, the headset draws the model two times.
 - **Files.** The Files panel saves `.vrcad` files, and reads and writes the files of other programs, in `files_dir`. [INTERFACE.md](../../docs/INTERFACE.md) has the list of types. `main.gd` sets this folder on the headset.
@@ -96,6 +96,9 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `part_pick.gd` | Finds the element of the part on the line of the pointer |
 | `part_draw.gd` | Draws the preview of the open tool and the selected elements |
 | `part_tools.gd` | The steps, instructions, questions and option names of the tools for solids |
+| `part_areas.gd` | Selects some shapes of a sketch for a tool |
+| `place_tool.gd` | "Put on solid": pairs of elements on two solids |
+| `part_measure.gd` | Sizes of the selected element, distance between two elements |
 | `part_editor.gd` | The selection, the steps of the tools for solids, and the commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |

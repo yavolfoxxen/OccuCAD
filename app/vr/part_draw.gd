@@ -213,7 +213,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			r.seg3(l[i], l[(i + 1) % l.size()], w * 1.2, U.C_ACCENT)
 		if l.size() == 3:
 			r.quad3(l[0], l[1], l[2], l[0], Color(U.C_ACCENT, 0.3))
-	var m: Dictionary = part._between()
+	var m: Dictionary = part.sizes._between()
 	if not m.is_empty() and float(m["distance"]) > 1e-6:
 		var a := U.v3(m["points"][0])
 		var b := U.v3(m["points"][1])

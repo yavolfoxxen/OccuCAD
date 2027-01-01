@@ -15,6 +15,7 @@ const PartPick := preload("part_pick.gd")
 const PartDraw := preload("part_draw.gd")
 const PartAreas := preload("part_areas.gd")
 const PlaceTool := preload("place_tool.gd")
+const PartMeasure := preload("part_measure.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -61,6 +62,7 @@ var pick := PartPick.new()
 var preview := PartDraw.new()
 var area_pick := PartAreas.new()
 var placing := PlaceTool.new()
+var sizes := PartMeasure.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -76,6 +78,8 @@ func setup() -> void:
 	area_pick.part = self
 	placing.ui = ui
 	placing.part = self
+	sizes.ui = ui
+	sizes.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -645,7 +649,7 @@ func suggestions() -> Array[String]:
 			out.append_array(["change_plane", "copy_sketch"])
 		"face":
 			facts()
-			var two := _group().size() == 2 and float(_between().get("angle", 90.0)) < 0.01 and _group().all(func(s: Dictionary) -> bool: return pick._is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
+			var two := _group().size() == 2 and float(sizes._between().get("angle", 90.0)) < 0.01 and _group().all(func(s: Dictionary) -> bool: return pick._is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
 			out.append_array(["thread", "shell"] if sel[-1].get("round", false) else ["model_plane" if two else "new_sketch", "hole", "shell"])
 			if sel.size() > 1 or not handle.valid:   # No size controls this face, for example in an import.
 				out.append_array(["move_faces", "remove_faces"])
@@ -1934,72 +1938,12 @@ func edge_at(main: Variant) -> Variant:
 
 ## Sizes of the selected element, or the measurement between two elements.
 func facts() -> String:
-	if tool != "select" or sel.is_empty() or sel[0]["kind"] == "sketch":
-		return ""
-	if sel.size() == 2:
-		var m := _between()
-		if m.is_empty():
-			return ""
-		var t := "Distance %s" % U.length(m["distance"], 2)
-		if m.has("angle"):
-			t += ", parallel" if absf(m["angle"]) < 0.005 else ", angle %s\u00b0" % U.num(m["angle"], 2)
-		return t
-	if sel.size() != 1:
-		return ""
-	var s := sel[0]
-	if not s.has("facts"):
-		var r: Dictionary = ui.cad.exec({"cmd": s["kind"] + "_info", "body": s["body"], s["kind"]: s["n"]})
-		var out := ""
-		if r.get("ok", false):
-			var radius := float(r.get("radius", 0.0))
-			out = "Diameter %s, " % U.length(radius * 2.0, 2) if radius > 0.0 else ""
-			s["feature"] = int(r.get("feature", 0))
-			s["round"] = s["kind"] == "face" and str(r.get("kind", "")) == "cylinder"
-			s["value"] = ["diameter", radius * 2.0] if radius > 0.0 else ["length", float(r["length"])] if s["kind"] == "edge" else ["area", float(r["area"])]
-			if s["kind"] == "edge":
-				out += "length %s" % U.length(r["length"], 2)
-			else:
-				out += "area %s in\u00b2" % U.num(float(r["area"]) / (U.INCH * U.INCH), 3) if U.inches else "area %s mm\u00b2" % U.num(r["area"], 1)
-				var b: Dictionary = ui.cad.exec({"cmd": "measure", "body": s["body"]})
-				if b.get("ok", false):
-					var v := float(b["volume"])
-					var g: float = ui.weight.grams(int(s["body"]))
-					if g > 0.0:
-						out += ", weight of the solid %s (%s)" % [ui.weight.text(g), ui.weight.name_of(look(int(s["body"])))]
-					var f: Dictionary = ui._feature(int(s["feature"]))
-					if f.has("pitch_diameter"):
-						out += ", pitch diameter of the gear %s" % U.length(float(f["pitch_diameter"]))
-					if U.inches:
-						out += ", volume of the solid %s in\u00b3" % U.num(v / (U.INCH * U.INCH * U.INCH), 3)
-					else:
-						out += ", volume of the solid %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
-			out = out.left(1).to_upper() + out.substr(1)
-		s["facts"] = out
-	return s["facts"]
+	return sizes.facts()
 
 ## Name and value of the measurement, for a variable. Two elements that touch give the angle. Gives [] if there is no measurement.
 func measured() -> Array:
-	if facts() == "":
-		return []
-	if sel.size() == 1:
-		return sel[0].get("value", [])
-	var m := _between()
-	if float(m["distance"]) < 1e-6:
-		return ["angle", float(m["angle"])] if m.has("angle") else []
-	return ["distance", float(m["distance"])]
+	return sizes.measured()
 
-## The core measures only one time for each pair.
-func _between() -> Dictionary:
-	if tool != "select" or sel.size() != 2 or sel[0]["kind"] == "sketch":
-		return {}
-	var key := str([sel[0]["kind"], sel[0]["body"], sel[0]["n"]])
-	var s := sel[1]
-	if s.get("pair", "") != key:
-		var q := sel.map(func(e: Dictionary) -> Dictionary: return {"body": e["body"], e["kind"]: e["n"]})
-		var r: Dictionary = ui.cad.exec({"cmd": "measure_between", "a": q[0], "b": q[1]})
-		s["pair"] = key
-		s["between"] = r if r.get("ok", false) else {}
-	return s["between"]
 
 ## Two different elements can be in the selection for a measurement. The tools use only the last kind.
 func _group() -> Array[Dictionary]:
