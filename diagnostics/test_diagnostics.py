@@ -123,6 +123,18 @@ class Analysis(unittest.TestCase):
         self.assertIn("The picture stopped for more than 0.3 s. Number of periods of 30 s with such a stop: 1. The longest: 1.2 s, before 2027-01-01 10:01:00.", r["problems"])
         self.assertIn("| 2327 |", analyze.summary(r))
 
+    def test_voice_level(self):
+        text = ("2027-01-01T10:00:00  Voice: the microphone is on after 95 ms\n2027-01-01T10:00:02  Voice: the microphone is off after 20 ms\n"
+                "2027-01-01T10:00:02  Voice: 120 ms for 1.6 s of sound, mode command, accepted\n2027-01-01T10:00:02  Voice: loudest 0.0312, noise 0.0011, longest frame 14 ms\n"
+                "2027-01-01T10:00:09  Voice: 5 ms for 1.8 s of sound, mode command, refused\n2027-01-01T10:00:09  Voice: loudest 0.0020, noise 0.0011, longest frame 15 ms\n")
+        s, = analyze.app_log(text)
+        self.assertEqual([(m["on"], m["ms"]) for m in s["microphone"]], [(True, 95), (False, 20)])
+        self.assertEqual([(v["loudest"], v["noise"], v["frame"], analyze._weak(v)) for v in s["voice"]], [(0.0312, 0.0011, 14, False), (0.002, 0.0011, 15, True)])
+        self.assertEqual(s["other"], [])
+        out = analyze.summary(analyze.examine({"app-log.txt": text}))
+        self.assertIn("too weak: 1 of 2", out)
+        self.assertIn("usually 95 ms", out)
+
     def test_crash_and_exit(self):
         c, = analyze.crashes(analyze.logcat(analyze.only_our_app(LOGCAT)))
         self.assertIn("SIGSEGV", c["reason"])
