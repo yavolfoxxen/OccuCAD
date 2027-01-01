@@ -35,12 +35,16 @@ var _good := 0.0
 var _time := 0
 var _busy := false          # The core calculates the solid of the last change.
 var _eye := Vector3.ZERO
+var _step := 0.5            # Grid step fixed at the start of the pull. Prevents jumps if the grip state changes mid-pull.
 
 ## The solid or the document changed. Read the position again.
 func refresh() -> void:
 	_stale = true
 
 func clear() -> void:
+	if held:
+		held = false
+		ui.exec({"cmd": "group.end"}, true)   # End the undo step if the arrow is removed while held.
 	feature = 0
 	face = []
 	own = false
@@ -105,7 +109,13 @@ func _along(d: Vector3) -> bool:   # The movement is not visible in this directi
 func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool) -> bool:
 	_eye = eye
 	if held:
-		_drag(o, d, main)
+		# Freeze the size while the pointer is on a panel or during zoom (can_point is false).
+		# Also end the undo group if the feature disappeared while held.
+		if feature == 0 or (not ui._feature(feature).is_empty() == false and ui._feature(feature).is_empty()):
+			clear()
+			return false
+		if can_point:
+			_drag(o, d, main)
 		return true
 	hover = false
 	if not valid or not can_point or _along(d):
@@ -121,6 +131,7 @@ func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool
 		_sent = value
 		_good = value
 		_busy = false
+		_step = U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
 		ui.tick(0.5)
 		if not _expr.trim_suffix("mm").trim_suffix("in").strip_edges().is_valid_float():
 			ui.toast("This replaces the expression %s. Undo puts it back." % _expr)
@@ -132,8 +143,7 @@ func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool
 func _drag(o: Vector3, d: Vector3, main: Variant) -> void:
 	if main.trigger_held:
 		if not _along(d):
-			var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
-			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, s), -5000.0 if _field in ["offset", "distance", "length2"] else s, 5000.0)
+			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, _step), -5000.0 if _field in ["offset", "distance", "length2"] else _step, 5000.0)
 			if v != value:
 				value = v
 				ui.tick(0.08)
