@@ -66,6 +66,7 @@ func run() -> void:
 	await _face_edges(v)
 	_rows_and_columns(v)
 	_delete_variable(v)
+	_against(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -120,6 +121,7 @@ func _ready_(v: Node) -> void:
 		await process_frame
 		if v.cad.calculating() == 0:
 			break
+	await process_frame   # The result can come after the node looked for it in this frame.
 	v.sync()
 
 
@@ -366,3 +368,16 @@ func _delete_variable(v: Node) -> void:
 	v._on_table("answer:0")
 	check(v.state["variables"].is_empty() and v._feature(id)["x"] == "12" and v._feature(id)["y"] == "12 + 1", "the sizes: %s" % [v._feature(id)])
 	check(v.table.visible and v._table_kind == "variables", "the variables are visible again")
+
+
+## The constraints that refuse a new one are red until the sketch changes.
+func _against(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "sketch.begin", "plane": "XY"})
+	var a := {"geo": int(v.exec({"cmd": "sketch.add", "kind": "line", "points": [[0, 0], [20, 2]]})["ids"][0]), "pos": 0}
+	var id := int(v.exec({"cmd": "sketch.constrain", "type": "horizontal", "a": a})["constraint"])
+	v.exec({"cmd": "sketch.constrain", "type": "angle", "a": a, "expr": "30"})
+	check(v.sketch.view.against == ([id] as Array[int]), "the cause is red: %s" % [v.sketch.view.against])
+	v.exec({"cmd": "sketch.unconstrain", "constraint": id})
+	check(v.sketch.view.against.is_empty(), "the next change removes the color")
+	v.exec({"cmd": "sketch.close"})

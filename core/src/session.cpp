@@ -177,8 +177,8 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
 }
 json Session::exec(const json& c) {
     absorb();
-    std::optional<Document> before; const int active = active_;
-    auto rollback = [&](const std::string& t) -> json { if (before) doc_ = *before; active_ = active; return {{"ok", false}, {"error", t}}; };
+    std::optional<Document> before; const int active = active_; against_.clear();
+    auto rollback = [&](const std::string& t) -> json { if (before) doc_ = *before; active_ = active; json r = {{"ok", false}, {"error", t}}; if (!against_.empty()) r["with"] = against_; return r; };
     std::string cmd;
     try {
         if (!c.is_object()) bad("The command is not correct");

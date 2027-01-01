@@ -21,6 +21,7 @@ var guides := {}         # Geometry id -> true for construction geometry
 var points: Array[Dictionary] = []   # {geo, pos, p}
 var tags: Array[Dictionary] = []     # Constraint marks: {id, type, p, text}
 var data := {}
+var against: Array[int] = []   # The constraints that refused the last command. They are red until the sketch changes.
 var closed := false
 
 var _drawn := {}         # Geometry id -> [line, width, color, dashed], vertices and colors of the last picture.
@@ -99,6 +100,7 @@ const ICONS := ["horizontal", "vertical", "parallel", "perpendicular", "tangent"
 
 func load_sketch(sk: Dictionary) -> void:
 	data = sk
+	against.clear()
 	var was := lines
 	lines = {}
 	boxes.clear()
@@ -367,6 +369,13 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = 
 	_tags(r, w, selected, not dimmed)
 	r.commit(_curves)
 
+## ids: the constraints that do not agree with a command. Only those with a mark are useful for the user.
+func show_against(ids: Array) -> void:
+	against.clear()
+	for k: Dictionary in data.get("constraints", []):
+		if (k["type"] in DIMS or k["type"] in ICONS) and ids.any(func(i: Variant) -> bool: return int(i) == int(k["id"])):
+			against.append(int(k["id"]))
+
 func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 	tags.clear()
 	var stack := {}
@@ -374,7 +383,7 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 	var icons: Array[Mark] = []
 	var same := true   # The icons are the same as in the last picture.
 	var bad := {}
-	for i: Variant in data.get("conflicts", []):
+	for i: Variant in data.get("conflicts", []) + against:
 		bad[int(i)] = true
 	for i: Variant in data.get("redundant", []):
 		bad[int(i)] = true

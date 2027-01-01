@@ -381,6 +381,9 @@ func exec(cmd: Dictionary, quiet: bool = false) -> Dictionary:
 			_show_table("files", false)
 	if not cmd.has("live") and c != "eval" and c != "group.begin" and (_depth == 0 or c in ["group.end", "group.cancel"]):
 		sync()
+	if active != 0 and r.has("with"):
+		sketch.view.show_against(r["with"])
+		sketch._dirty = true
 	if not r.get("ok", false) and not quiet:
 		toast(str(r.get("error", "The command did not work.")), true)
 		tick(0.9, 0.12)
@@ -1505,7 +1508,9 @@ func _show_prompt(dt: float) -> void:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
-		if can_speak() and c == 0 and not keypad.visible and not sketch.size_names().is_empty():
+		if c == 0 and not sketch.view.against.is_empty():
+			hint = "The red constraints do not agree with the last change. To permit it, delete one of them."
+		elif can_speak() and c == 0 and not keypad.visible and not sketch.size_names().is_empty():
 			hint = sketch.size_hint()
 	var mode := _mode()
 	if added_mode() != null:
