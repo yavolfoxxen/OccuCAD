@@ -796,4 +796,4 @@ func t_inches() -> void:
 	ui.keypad.key("ok")
 	check(last("var.set").get("expr") == "1 in", "a variable with a unit: %s" % last("var.set"))
 	ui._on_help("units")
-	check(not U.inches and ui._size_text({"x": "25.4"}, "x") == "25.4", "back to millimetres")
+	check(not U.inches and ui.feature_table._size_text({"x": "25.4"}, "x") == "25.4", "back to millimetres")

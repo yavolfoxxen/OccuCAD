@@ -625,6 +625,15 @@ Voice: `app/voice/voice_input.tscn`, root script with:
 
 If the voice module needs a native library, supply the arm64 `.so` files, the `.gdextension` file, the source code and the license.
 
+### Tables of the VR interface
+
+`app/vr/feature_table.gd` has the table of one feature. For a new feature, change only this file:
+
+- `SIZES` gives the names of the sizes, `SIZES_OF` gives a different name for one type of feature, and `_more_sizes()` gives the optional sizes. `usual` in the state gives the value that the core uses for an optional size.
+- `feature_rows()` adds the other rows. If there are many, put them in the file of the tool, for example `rows()` in `lid_tool.gd`.
+- `BUTTONS` has the first part of the id of each button, and `press()` has its function. The ids are common to all tables.
+- If a button opens the number pad, add its id to `CELLS` in `voice_fields.gd`, so that the user can say the number.
+
 ### Modes of the VR interface
 
 The app is always in exactly one mode: the part, a sketch, or an added mode such as the scan mode. **The mode that is open gets all inputs.** The wheel, the hand panel, Undo and Redo (X and Y), B and the voice always operate in the same way, but the tools are the tools of the mode. A new mode must obey these rules, so that the user learns the controls one time:

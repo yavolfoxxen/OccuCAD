@@ -5,6 +5,7 @@ extends SceneTree
 
 const PartEditor := preload("res://vr/part_editor.gd")
 const Root := preload("res://vr/vr_root.gd")
+const FeatureTable := preload("res://vr/feature_table.gd")
 const Shell := preload("part_shell.gd")
 
 var ui: Shell
@@ -155,11 +156,11 @@ func t_change() -> void:
 func t_table() -> void:
 	var id: int = await pattern()
 	var f := last()
-	check(Root._feature_sizes(f) == ["size", "border", "wall"], "sizes in the table: %s" % [Root._feature_sizes(f)])
-	check(Root._more_sizes(f) == ["angle", "length"], "a slot also has a length: %s" % [Root._more_sizes(f)])
-	check(Root._size_name(f, "wall") == "Wall between the shapes", "name of the wall")
-	for k: String in Root._more_sizes(f):
-		check(Root.MORE.has(k), "the number pad has a first value for %s" % k)
+	check(FeatureTable._feature_sizes(f) == ["size", "border", "wall"], "sizes in the table: %s" % [FeatureTable._feature_sizes(f)])
+	check(FeatureTable._more_sizes(f) == ["angle", "length"], "a slot also has a length: %s" % [FeatureTable._more_sizes(f)])
+	check(FeatureTable._size_name(f, "wall") == "Wall between the shapes", "name of the wall")
+	for k: String in FeatureTable._more_sizes(f):
+		check(FeatureTable.MORE.has(k), "the number pad has a first value for %s" % k)
 	check(not Root._uses_solid(f), "a pattern on a face has its solid")
 	ui.exec({"cmd": "feature.edit", "feature": id, "depth": "1"})
 	check(not last().has("through") and str(last()["depth"]) == "1", "a depth replaces \"Through all\": %s" % last())

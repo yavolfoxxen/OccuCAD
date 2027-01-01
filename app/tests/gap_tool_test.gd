@@ -202,8 +202,8 @@ func t_table() -> void:
 	var s := await start()
 	ui.answer("0.5")
 	await ready_()
-	var v: Node = load("res://vr/vr_root.gd").new()
-	v.state = ui.state
+	var v: RefCounted = load("res://vr/feature_table.gd").new()
+	v.ui = ui
 	check(v._feature_sizes(last()) == ["clearance"] and v._more_sizes(last()) == ["clearance"], "the size in the table: %s" % str(v._feature_sizes(last())))
 	check(v._size_name(last(), "clearance") == "Gap around the second solid", "its name")
 	for w: String in PartEditor.WAYS:
@@ -211,7 +211,6 @@ func t_table() -> void:
 	ui.exec({"cmd": "feature.edit", "feature": last()["id"], "exit": "z", "clearance": "0"})
 	await ready_()
 	check(absf(volume(s[0]) - 31000.0) < 1e-3, "the space is open to the top: %f" % volume(s[0]))
-	v.free()
 
 
 func t_bolt() -> void:
@@ -237,8 +236,8 @@ func t_bolt() -> void:
 func t_bolt_table() -> void:
 	ui.exec({"cmd": "feature.add", "type": "bolt", "op": "new", "diameter": "6", "length": "12", "plane": "YZ", "at": [1, 2, 3], "left": true})
 	await ready_()
-	var v: Node = load("res://vr/vr_root.gd").new()
-	v.state = ui.state
+	var v: RefCounted = load("res://vr/feature_table.gd").new()
+	v.ui = ui
 	var b := last()
 	check(v._feature_sizes(b) == ["length", "diameter"] and v._more_sizes(b) == ["pitch", "width", "height", "clearance"], "the sizes: %s" % str(v._feature_sizes(b)))
 	check(float(b["usual"]["width"]) == 10.0 and float(b["usual"]["pitch"]) == 1.0, "the usual sizes: %s" % str(b["usual"]))
@@ -247,4 +246,3 @@ func t_bolt_table() -> void:
 	ui.exec(n)
 	await ready_()
 	check(ui.errors.is_empty() and last()["error"] == "", "the core makes the nut: %s" % str(ui.errors))
-	v.free()
