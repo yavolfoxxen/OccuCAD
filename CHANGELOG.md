@@ -17,6 +17,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - If a change causes an error in a feature, the app shows the name, the reason and the advice. The red button on the hand panel opens the table of this feature (#472). No person tested this in a headset.
 - Correction: the hand panel now shows which sizes you can say for a selected feature.
 - A message stays longer if its text is long.
+- "Save as" starts with the next free name, for example "box_2". Before, it started with the name of the open part, and OK replaced this file (#475). No person tested this in a headset.
+- "More" in the Files panel shows the variables of the saved part beside those of the open part (#476). No person tested this in a headset.
 
 ## 0.18.0 (2027-01-01)
 

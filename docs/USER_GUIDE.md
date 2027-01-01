@@ -713,9 +713,9 @@ The list shows a picture and the date of each part. The newest part is first. Se
 
 | Button | Function |
 |---|---|
-| More | Renames, copies or deletes the file. A scan has no copy function. The app asks before it deletes a file. |
+| More | Renames, copies or deletes the file. It also shows the variables of the part. A scan has no copy function. The app asks before it deletes a file. |
 | Save | Saves the part as a `.vrcad` file. If the part has a name, the app asks nothing. You can also say "save". |
-| Save as | Asks for a name and saves the part with it. You can also say "save as". |
+| Save as | Saves the part with a new name. The pad starts with the next free name, for example "box_2" after "box". You can also say "save as". |
 | Import | Shows the files of other programs. Select a file to add it to the part. |
 | Export | Makes a file for a different program. You can export all solids, one solid, or one file for each solid. |
 | New part | Removes the current part. Undo brings it back, with its name. |
@@ -723,6 +723,16 @@ The list shows a picture and the date of each part. The newest part is first. Se
 If the part has changes and you open a different part or start a new one, the app asks: "Save", "Do not save" or "Cancel".
 
 If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
+
+### Make a variant of a part
+
+1. Open the part. Say "save as", and push OK. The variant is now open, and the first file stays the same.
+2. Push "Variables" on the hand panel and change the values. Or say "set width to sixty" and "okay".
+3. Say "save".
+
+To compare the values, push "More" beside the first file. The table shows the variables of that file and of the open part. Different values have a different color.
+
+To use two variants in one part, insert the saved part two times. See [Insert a saved part](#insert-a-saved-part).
 
 ### Export
 

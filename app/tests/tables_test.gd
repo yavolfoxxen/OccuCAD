@@ -55,6 +55,7 @@ func run() -> void:
 	check(v._table_kind == "history", "a feature that does not exist gives the history")
 	_dimensions(v)
 	await _errors(v)
+	_variants(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -136,3 +137,33 @@ func _errors(v: Node) -> void:
 	check(v.hand_panel.find("show_error").get("text", "").begins_with("Open "), "the button: %s" % [v.hand_panel.find("show_error")])
 	v.action("show_error")
 	check(v.table.visible and v._table_kind == "feature" and v._shown == pad, "the table of the feature")
+
+
+## "Save as" gives the next name, and the table of a file shows its variables beside those of the open part.
+func _variants(v: Node) -> void:
+	var next: Callable = preload("res://vr/part_variants.gd").next_name
+	var used := func(n: String) -> bool: return n in ["box_2", "a_3"]
+	check([next.call("box", used), next.call("box_2", used), next.call("box_9", used), next.call("a_2", used), next.call("top_plate", used), next.call("m_05", used)] == ["box_3", "box_3", "box_10", "a_4", "top_plate_2", "m_05_2"], "the next names")
+	var was: String = v.files_dir
+	v.files_dir = "user://variants_test"
+	for f in DirAccess.get_files_at(v.files_dir):
+		DirAccess.remove_absolute(v.files_dir.path_join(f))
+	DirAccess.make_dir_recursive_absolute(v.files_dir)
+	v._on_table("clear")
+	if v.table.visible and v._table_kind == "message":
+		v._on_table("answer:1")
+	v.exec({"cmd": "var.set", "name": "width", "expr": "40"})
+	v.exec({"cmd": "var.set", "name": "wall", "expr": "2"})
+	v.part_files._save_as("box")
+	v.exec({"cmd": "var.set", "name": "width", "expr": "60"})
+	v.action("save_as")
+	check(v.keypad.visible and v.keypad.text == "box_2", "the pad has the next name: " + v.keypad.text)
+	v.keypad.key("ok")
+	check(v.part_files._file == "box_2" and v._toast.ends_with("\"box\" stays the same."), "the variant is open: " + v._toast)
+	v.part_files.press("file", "box")
+	var rows: Array = v.part_files.file_rows()[1].slice(-2)
+	check([rows[0][0]["text"], rows[0][1]["text"], rows[0][2]["text"]] == ["width", "40", "60"] and rows[0][2]["col"] != rows[1][2]["col"], "the variables of the two parts: %s" % [rows])
+	check(v.part_files._variants.rows("user://no_file.vrcad", []).is_empty(), "no file, no rows")
+	for f in DirAccess.get_files_at(v.files_dir):
+		DirAccess.remove_absolute(v.files_dir.path_join(f))
+	v.files_dir = was

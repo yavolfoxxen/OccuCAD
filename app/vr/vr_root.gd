@@ -616,7 +616,7 @@ func action(id: String) -> void:
 		"save":
 			part_files._save()
 		"save_as":
-			part_files._ask_save(part_files._new_name())
+			part_files.ask_save_as()
 		"help":
 			_open_help()
 		"again":
