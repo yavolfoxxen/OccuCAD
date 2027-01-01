@@ -11,9 +11,10 @@ const Keypad := preload("keypad.gd")
 const FillTool := preload("fill_tool.gd")
 const LidTool := preload("lid_tool.gd")
 const HingeTool := preload("hinge_tool.gd")
+const GridBoxTool := preload("grid_box_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height in units", "spaces_x": "Spaces in X", "spaces_y": "Spaces in Y", "floor": "Floor", "grid": "Size of one cell", "unit": "Height of one unit", "magnet_diameter": "Diameter of a magnet", "magnet_depth": "Depth of a magnet", "size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
@@ -28,13 +29,13 @@ const MORE := {"border": "5", "count": "5", "length": "20", "bend": "5", "wall":
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
-const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
+const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
+const OPTIONS_OF := {"grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
 	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "bolt_head", "bolt_start", "bolt_nut",
-	"second_gear", "percent", "each_axis", "fixed", "exit", "hinge_space", "lid_kind", "lid_fit", "lid_head", "pin_shape", "pin_on",
+	"second_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
 	"plane_turn", "plane_over", "release", "plane_tool", "copy", "mesh_level"]
@@ -128,6 +129,8 @@ func feature_rows() -> Array:
 			continue
 		if o == "reversed" and f.get("type") == "fill" and not f.has("sketch"):   # On a face, the cut always goes into the solid.
 			continue
+		if o == "flat" and f.get("kind", "box") == "plate":   # Only a box can have this edge.
+			continue
 		if o == "flip" and not f.has("radius2") and not f.has("angle"):
 			continue
 		if o == "countersink" and str(f.get("screw", "")) != "":
@@ -158,6 +161,8 @@ func feature_rows() -> Array:
 		rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
 	if f.get("type") == "lid":
 		rows = rows.slice(0, sizes_at) + [[{"text": "Type", "w": 0.4}, {"id": "lid_kind", "text": PartEditor.LIDS[f.get("kind", "edge")], "w": 0.6}]] + LidTool.rows(f) + rows.slice(sizes_at)   # The type is more important than the sizes.
+	if f.get("type") == "grid_box":
+		rows = rows.slice(0, sizes_at) + GridBoxTool.rows(f) + rows.slice(sizes_at)
 	if f.get("type") == "hinge":
 		rows.append_array(HingeTool.rows(f))
 	if f.get("type") == "pins":
@@ -274,6 +279,8 @@ func press(k: String, a: String) -> void:
 			ui.exec(cmd)
 		"insert":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "insert": "long" if ui._feature(ui._shown).get("insert") == "short" else "short"})
+		"grid_kind":
+			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(GridBoxTool.other_kind(ui._feature(ui._shown))))
 		"hinge_space":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "touch": not ui._feature(ui._shown).get("touch", false)})
 		"unset":
@@ -476,6 +483,8 @@ static func _feature_sizes(f: Dictionary) -> Array:
 			return true
 		if k == "length2" and f.get("to_face2", false):
 			return true
+		if f.get("kind", "") == "plate" and k in GridBoxTool.BOX_ONLY:
+			return false
 		return f.has(k) and str(f[k]) != "" and not (k == "length" and f.get("through", false)))
 
 ## The sizes that the user can also add to this feature, or remove from it.
@@ -499,6 +508,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["distance", "angle", "x", "y"]
 		"hinge":
 			return ["border", "count"]
+		"grid_box":
+			return GridBoxTool.more_sizes(f)
 		"lid":
 			return ["post", "post_depth"] if LidTool.has_screws(f) else []
 		"pins":
@@ -543,7 +554,7 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pin_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pin_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["columns", "rows", "units", "spaces_x", "spaces_y", "count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
 
 ## The cells for the position of one point of a pipe
 static func _pipe_cells(n: int, q: Variant) -> Array:

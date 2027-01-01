@@ -308,6 +308,12 @@ With a gap, each surface of the thread moves into the material by this distance.
 - A boolean with many bent sides is slow: 100 openings in a tube needed 13 seconds. Thus a small shape has straight sides, and one boolean with a layer gives the exact depth. This needs 1.5 seconds.
 - To the axis, the space between the shapes becomes smaller. Thus the shapes also become smaller when the depth is large.
 
+## Grid boxes
+
+`core/src/gridbox.cpp` makes each shape from planes, cylinders and cones, because the booleans are then quick and exact. The feet and the edges have the sizes of Gridfinity. The tests put a box in a plate and on a second box, and measure the overlap.
+
+The sharp upper ends of the box and of the plate are 0.25 mm lower than in Gridfinity. A printer cannot make them.
+
 ## Gears
 
 `core/src/gear.cpp` has our own calculation. The idea and the default values of FreeCAD helped, but its code uses a straight line below the base circle. For a gear with less than 17 teeth, the tip of the other gear then goes into this line.

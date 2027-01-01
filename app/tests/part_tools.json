@@ -181,6 +181,16 @@
 			"{at: [20.0, 15.0, 20.0], backlash: 0.1, height: 8, id: 8, module: 1, name: Gear 1, op: new, pitch_diameter: 20.0, root_diameter: 17.5, suppressed: false, teeth: 20, tip_diameter: 22.0, type: gear}"
 		]
 	},
+	"grid_box": {
+		"asked": [
+			"Cells in X. One cell is 42 mm = 2",
+			"Cells in Y = 1",
+			"Height in units. One unit is 7 mm = 6"
+		],
+		"features": [
+			"{at: [20.0, 15.0, 20.0], columns: 2, id: 8, name: Grid box 1, op: new, outside: [83.5, 41.5, 46.15], rows: 1, spaces_x: 1, spaces_y: 1, suppressed: false, type: grid_box, units: 6, usual: {floor: 2.25, grid: 42.0, magnet_depth: 2.4, magnet_diameter: 6.5, unit: 7.0, wall: 1.2}}"
+		]
+	},
 	"groove": {
 		"asked": [
 			"Angle = 360"

@@ -4206,6 +4206,31 @@ static void hinges() {
         const int e = edge(s, b, 0, 10); CHECK(e > 0); const int h = ok(s, {{"cmd", "feature.add"}, {"type", "hinge"}, {"body", b}, {"edges", {e}}})["feature"]; CHECK(error(s, h) == "The hinge has no free space to turn. Select an outer edge");
     }
 }
+static void gridBoxes() {
+    auto add = [](Session& s, json c) { c["cmd"] = "feature.add"; c["type"] = "grid_box"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
+    auto exact = [](Session& s, int b) { GProp_GProps g; BRepGProp::VolumeProperties(s.wait()->bodies.at(b).shape, g, 1e-7); return g.Mass(); };
+    auto overlap = [](const TopoDS_Shape& a, const TopoDS_Shape& b, double x, double y, double z) { gp_Trsf t; t.SetTranslation(gp_Vec(x, y, z)); BRepAlgoAPI_Common c(a, BRepBuilderAPI_Transform(b, t, true).Shape()); GProp_GProps g; BRepGProp::VolumeProperties(c.Shape(), g); return g.Mass(); };
+    auto error = [](Session& s, json c) { c["cmd"] = "feature.add"; c["type"] = "grid_box"; c["op"] = "new"; return s.exec(c)["error"].get<std::string>(); };
+    // The area of a round rectangle with half sizes x and y, and the volume between two heights with sides of 45 degrees
+    auto area = [](double x, double y, double r, double in) { r -= in; return 4 * (x - in) * (y - in) - (4 - PI) * r * r; };
+    auto part = [&](double x, double y, double r, double a, double b, double h) { return h * (area(x, y, r, a) + 4 * area(x, y, r, (a + b) / 2) + area(x, y, r, b)) / 6; };
+    Session s; const int b = add(s, {{"columns", "3"}, {"rows", "2"}, {"units", "6"}}); noErrors(s); auto shape = [&](int k) { return s.wait()->bodies.at(k).shape; }; CHECK(BRepCheck_Analyzer(shape(b)).IsValid());
+    const double foot = part(20.75, 20.75, 3.75, 2.95, 2.15, 0.8) + part(20.75, 20.75, 3.75, 2.15, 2.15, 1.8) + part(20.75, 20.75, 3.75, 2.15, 0, 2.15), X = 62.75, Y = 41.75, e = 1;
+    const double space = part(X, Y, 3.75, 1.2 + e, 1.2, e) + part(X, Y, 3.75, 1.2, 1.2, 42 - 1.2 - 1.4 - 7 - e) + part(X, Y, 3.75, 1.2, 2.6, 1.4) + part(X, Y, 3.75, 2.6, 2.6, 1.2) + part(X, Y, 3.75, 2.6, 1.9, 0.7) + part(X, Y, 3.75, 1.9, 1.9, 1.8) + part(X, Y, 3.75, 1.9, 0.25, 1.65);
+    const double V = 6 * foot + part(X, Y, 3.75, 0, 0, 46.15 - 4.75) - space; NEAR(exact(s, b), V, 1e-2);
+    auto edit = [&](int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); noErrors(s); CHECK(BRepCheck_Analyzer(shape(f)).IsValid()); };
+    edit(b, {{"magnets", true}}); NEAR(exact(s, b), V - 24 * PI * 3.25 * 3.25 * 2.4, 1e-2); edit(b, {{"magnet_diameter", "6"}}); NEAR(exact(s, b), V - 24 * PI * 9 * 2.4, 1e-2); edit(b, {{"magnets", false}, {"spaces_x", "3"}, {"spaces_y", "2"}}); CHECK(exact(s, b) > V + 2 * 1.2 * 78 * 34 && [&] { int n = 0; for (TopExp_Explorer q(shape(b), TopAbs_SOLID); q.More(); q.Next()) ++n; return n; }() == 1);
+    const int p = add(s, {{"kind", "plate"}, {"columns", "3"}, {"rows", "2"}}); noErrors(s); CHECK(BRepCheck_Analyzer(shape(p)).IsValid());
+    NEAR(exact(s, p), 126 * 84 * 4.4 - (4 - PI) * 16 * 4.4 - 6 * (part(21, 21, 4, 2.85, 2.15, 0.7) + part(21, 21, 4, 2.15, 2.15, 1.8) + part(21, 21, 4, 2.15, 0.25, 1.9)), 1e-2);
+    CHECK(overlap(shape(p), shape(b), 0, 0, 0) < 1e-6); CHECK(overlap(shape(p), shape(b), 0.3, 0, 0) > 1); CHECK(overlap(shape(p), shape(b), 0, 0, -0.5) > 1);   // The box fits in the plate, and cannot move.
+    CHECK(overlap(shape(b), shape(b), 0, 0, 42) < 1e-6); CHECK(overlap(shape(b), shape(b), 0.3, 0, 42) > 1); CHECK(overlap(shape(b), shape(b), 0, 0, 41.5) > 1);   // One box fits on the other.
+    edit(p, {{"magnets", true}}); { Vec3 l, h; exactBounds(shape(p), l, h); NEAR(h.z - l.z, 7.6, 1e-6); } CHECK(overlap(shape(p), shape(b), 0, 0, 3.2) < 1e-6);
+    edit(b, {{"flat", true}}); { Vec3 l, h; exactBounds(shape(b), l, h); NEAR(h.z, 42, 1e-6); NEAR(h.x - l.x, 125.5, 1e-6); }
+    ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "2"}}); edit(b, {{"columns", "n"}, {"flat", false}, {"spaces_x", ""}, {"spaces_y", ""}, {"grid", "21*n"}}); ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "1"}}); { Vec3 l, h; exactBounds(shape(b), l, h); NEAR(h.x - l.x, 20.5, 1e-6); } ok(s, {{"cmd", "undo"}}); noErrors(s);
+    CHECK(error(s, {{"columns", "0"}}) == "A grid box must have 1 to 100 cells"); CHECK(error(s, {{"columns", "1.5"}}) == "The number of cells, units and spaces must be a whole number"); CHECK(error(s, {{"units", "1"}}) == "The box is too low. Use more units"); CHECK(error(s, {{"wall", "3"}}) == "The wall must be from 0.4 to 2.6 mm");
+    CHECK(error(s, {{"spaces_x", "20"}}) == "The spaces are too small. Use fewer spaces"); CHECK(error(s, {{"kind", "plate"}, {"magnets", true}, {"floor", "1"}}) == "The floor is too thin for the magnets"); CHECK(error(s, {{"kind", "bowl"}}) == "The type must be box or plate");
+    ok(s, {{"cmd", "save"}, {"path", "gridbox.vrcad"}}); std::ifstream in("gridbox.vrcad"); CHECK(json::parse(in)["version"] == 11); Session t; ok(t, {{"cmd", "load"}, {"path", "gridbox.vrcad"}}); noErrors(t); NEAR(exact(t, p), exact(s, p), 1e-3); std::remove("gridbox.vrcad");
+}
 static void pipes() {
     auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
     auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid() && !crossesItself(i->second.shape)); };
@@ -4364,6 +4389,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
     {"wrap", wraps},
         {"fill of round faces", roundFills},
         {"printed hinges", hinges},
+        {"grid boxes", gridBoxes},
         {"pipes", pipes},
         {"fills", fills},
         {"large radius", largeRadius},

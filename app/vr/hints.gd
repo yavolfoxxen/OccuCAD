@@ -96,6 +96,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"cone": "Makes a solid cone.",
 	"torus": "Makes a solid ring.",
 	"gear": "Makes a gear wheel.",
+	"grid_box": "Makes a storage box for a Gridfinity plate, or the plate.",
 	"bolt": "Makes a bolt and a nut with a thread, and a gap between them.",
 	"sculpture": "Makes an organic shape from digital clay.",
 	"insert_part": "Adds a saved part, with its own sizes.",

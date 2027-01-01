@@ -2,6 +2,12 @@
 // Calculates the solids from the features of the document.
 #include "session_util.h"
 namespace vrcad {
+GridShape gridOf(const json& p, const std::map<std::string, double>& v) {
+    auto whole = [&](const char* k, const char* def) { const double n = value(p, k, v, def); if (!(std::fabs(n - std::round(n)) <= 1e-6 && std::fabs(n) < 1e6)) bad("The number of cells, units and spaces must be a whole number"); return (int)std::lround(n); };
+    GridShape g; g.plate = text(p, "kind", "box") == "plate"; g.flat = flag(p, "flat"); g.magnets = flag(p, "magnets"); g.columns = whole("columns", "1"); g.rows = whole("rows", "1"); g.units = whole("units", "3"); g.spacesX = whole("spaces_x", "1"); g.spacesY = whole("spaces_y", "1");
+    g.grid = value(p, "grid", v, "42"); g.unit = value(p, "unit", v, "7"); g.wall = value(p, "wall", v, "1.2"); g.magnet = value(p, "magnet_diameter", v, "6.5"); g.magnetDepth = value(p, "magnet_depth", v, "2.4");
+    g.floor = p.contains("floor") ? value(p, "floor", v) : !g.plate ? 2.25 : g.magnets ? g.magnetDepth + 0.8 : 0; return g;
+}
 GearShape gearOf(const json& p, const std::map<std::string, double>& v) {
     const double n = value(p, "teeth", v); if (std::fabs(n - std::round(n)) > 1e-6) bad("The number of teeth must be a whole number");
     auto size = [&](const char* k, const char* def) { const double x = value(p, k, v, def); if (x < 0) bad("The sizes of a gear must not be negative"); return x; };
@@ -592,6 +598,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (flag(p, "down") && (f.type == "box" || f.type == "cylinder" || f.type == "cone" || f.type == "gear" || f.type == "bolt" || f.type == "nut")) a = gp_Ax3(a.Location(), a.Direction().Reversed(), a.XDirection());
         if (f.type == "box") t = makeBox(a, value(p, "x", vars), value(p, "y", vars), value(p, "z", vars));
         else if (f.type == "cylinder") t = makeCylinder(a, value(p, "radius", vars), value(p, "height", vars));
+        else if (f.type == "grid_box") t = makeGrid(a, gridOf(p, vars));
         else if (f.type == "gear") t = makeGear(a, gearOf(p, vars));
         else if (f.type == "bolt") t = makeBolt(a, boltOf(f, vars));
         else if (f.type == "nut") t = makeNut(a, boltOf(f, vars));

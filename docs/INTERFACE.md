@@ -240,6 +240,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `sphere` | `radius`, `at` |
 | `cone` | `plane`, `radius`, `radius2`, `height`, `at`, `down` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
+| `grid_box` | `plane`, `at`, `kind`, `columns`, `rows`, `units`, and optionally the sizes in "Grid boxes" |
 | `gear` | `plane`, `at`, `down`, `module`, `teeth`, `height`, and optionally `pressure`, `backlash`, `angle`, `internal`, `bore`, `rim`. See "Gears". |
 | `mesh` | `mesh` (Dictionary), and optionally `smooth` (0 to 3). `op` can also be `replace`. See "Meshes". |
 | `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. An inserted part also has `set`. |
@@ -361,6 +362,18 @@ The core only stores `material` and `density`. The weight in grams is `volume * 
 - `angle` (degrees): the direction of the middle of a tooth, from the X axis.
 
 An empty text removes an optional value. In the state, `pitch_diameter`, `tip_diameter` and `root_diameter` (mm) show the result. If the first gear has a tooth at the angle 0, a second gear on the X axis fits with `angle` = 180 + 180 / `teeth`. An internal gear around the first one fits with 180 / `teeth`.
+
+#### Grid boxes
+
+A `grid_box` is a storage box for a Gridfinity plate. With `kind` = `plate`, it is the plate. The middle of the bottom is at `at`.
+
+- `columns` and `rows` are the cells in X and Y (1), and `units` is the height of a box (3). They are whole numbers.
+- `spaces_x` and `spaces_y` divide the box with walls (1). `wall` is the thickness (1.2 mm). `floor` is the thickness above the feet (2.25 mm). For a plate, the start value of `floor` is 0, so it is open at the bottom.
+- `flat` (true) removes the edge at the top. Then no box fits on this box.
+- `magnets` (true) makes four holes in each cell, with `magnet_diameter` (6.5 mm) and `magnet_depth` (2.4 mm). A plate then gets a floor.
+- `grid` is the size of a cell (42 mm), and `unit` is the height of one unit (7 mm). Other values do not fit with Gridfinity parts.
+
+An empty text gives the start value. The state has the real values in `usual` and the outside size in `outside`. The edge at the top adds 4.15 mm to the height.
 
 #### One copy at each point
 
