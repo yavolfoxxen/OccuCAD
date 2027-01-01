@@ -98,12 +98,12 @@ double screwOf(const TopoDS_Face& f, const gp_Ax1& axis) {
 struct Screw { std::set<int> faces, tops; bool touches = false; double pitch = 0; };   // tops: the cylinders that stay. touches: the thread is adjacent, but the selection has no face of it.
 // All faces of the thread that contains one of the faces `on`: the sides, the bottom and the flat ends of the groove.
 Screw threadAt(const Solid& s, const std::set<int>& on) {
-    auto type = [&](int i) { return BRepAdaptor_Surface(s.face(i)).GetType(); };
+    auto type = [&](int i) { return BRepAdaptor_Surface(s.face(i), false).GetType(); };
     std::set<int> near = on; for (int n = 0; n < 2; ++n) for (int i : std::set<int>(near)) s.around(i, [&](const TopoDS_Edge&, int k) { near.insert(k); });
     for (int first : near) {
         if (type(first) != GeomAbs_Cylinder) continue;
         const gp_Cylinder c = BRepAdaptor_Surface(s.face(first)).Cylinder(); std::set<int> sides, rounds; std::vector<int> todo{first}; double pitch = 0;
-        auto sameAxis = [&](int k) { if (type(k) != GeomAbs_Cylinder) return false; const gp_Cylinder q = BRepAdaptor_Surface(s.face(k)).Cylinder(); return q.Axis().Direction().IsParallel(c.Axis().Direction(), 1e-6) && gp_Lin(c.Axis()).Distance(q.Location()) < 1e-5; };
+        auto sameAxis = [&](int k) { if (type(k) != GeomAbs_Cylinder) return false; const gp_Cylinder q = BRepAdaptor_Surface(s.face(k), false).Cylinder(); return q.Axis().Direction().IsParallel(c.Axis().Direction(), 1e-6) && gp_Lin(c.Axis()).Distance(q.Location()) < 1e-5; };
         rounds.insert(first);
         while (!todo.empty()) {
             const int i = todo.back(); todo.pop_back();
@@ -279,6 +279,8 @@ std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s) {
     for (int i = 1; i <= m.faces.Extent(); ++i) {
         if (done.count(i)) continue;
         const BRepAdaptor_Surface a(m.face(i), false); if (a.GetType() != GeomAbs_Cylinder) continue;
+        bool side = false; m.around(i, [&](const TopoDS_Edge&, int k) { if (!side && !done.count(k)) { const double h = screwOf(m.face(k), a.Cylinder().Axis()); side = h != 0 && h != kRound; } });
+        if (!side) continue;   // threadAt() is slow for a solid with many round faces.
         const Screw q = threadAt(m, {i}); if (q.faces.empty()) continue;
         done.insert(q.faces.begin(), q.faces.end()); done.insert(q.tops.begin(), q.tops.end());
         const TopoDS_Face top = m.face(*q.tops.begin()); const gp_Cylinder c = BRepAdaptor_Surface(top, false).Cylinder(); ThreadRing r; r.axis = c.Axis(); r.pitch = q.pitch; r.hole = isHole(top); r.top = r.groove.root = r.full.root = c.Radius();

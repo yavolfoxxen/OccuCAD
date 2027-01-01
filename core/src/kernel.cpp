@@ -1200,7 +1200,7 @@ TopoDS_Shape loft(const std::vector<Section>& all, bool smooth, bool closed) {
         return r;
     });
 }
-static bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     Vec3 l, h, m, k; bounds(a, l, h); bounds(b, m, k); const double e = 1e-4;
     return l.x < k.x + e && m.x < h.x + e && l.y < k.y + e && m.y < h.y + e && l.z < k.z + e && m.z < h.z + e;
 }
@@ -1208,10 +1208,6 @@ bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     if (!boxesMeet(a, b)) return false;
     if (threadsCross(a, b) == 2) return true;
     try { return volume(boolean(a, b, '&')) > 1e-7 * volume(b); } catch (const KernelError&) { return false; }
-}
-bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b) {
-    if (!boxesMeet(a, b)) return false;
-    return guard("Search for the solid", [&] { BRepExtrema_DistShapeShape d(a, b); return d.IsDone() && d.Value() < 1e-4; });
 }
 // For a small solid with simple faces, the start of the threads needs more time than the threads save.
 static bool manyFaces(const TopoDS_Shape& a, const TopoDS_Shape& b) {

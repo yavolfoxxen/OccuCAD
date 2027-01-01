@@ -1807,6 +1807,21 @@ static void sketchResults() {   // Faults that sketch_fuzz found (#357, #359)
         const SolveResult r = s.solve({}); CHECK(!r.ok);
     }
 }
+static void longEdge() {   // OpenCASCADE examined a very long edge in steps of 0.0001 mm and did not stop (#365).
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{-20, -40}, {10, 35}}}, {"radius", "10"}}); ok(s, {{"cmd", "sketch.close"}});
+    const int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "2"}, {"length2", "5"}, {"reversed", true}, {"taper", "-4"}, {"thin", "3.5"}, {"thin_side", "one"}})["feature"]; const double full = vol(s, b);
+    const auto start = std::chrono::steady_clock::now(); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", b}, {"faces", {10, 3}}, {"thickness", "1"}})["feature"];
+    const auto r = s.wait(); CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 20); CHECK(r->errors.count(f) || vol(s, b) < full);
+}
+static void nearThreads() {   // The search for the solid that touches a new feature needed minutes for two threads that are near each other, but do not touch.
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "12"}})["feature"];
+    auto round = [](Session& s, int b, double r) { auto q = s.wait(); for (int i = 1; i <= 20; ++i) try { EdgeSig e = faceSig(q->bodies.at(b).shape, i); if (e.kind == 12 && std::fabs(e.radius - r) < 1e-6) return i; } catch (const KernelError&) { break; } return 0; };
+    ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {round(s, b, 4)}}, {"pitch", "1.25"}}); noErrors(s); const TopoDS_Shape one = s.wait()->bodies.at(b).shape;
+    for (auto [x, y, z, yes] : {std::tuple{5.9, 5.9, 3.0, false}, {5.4, 5.4, 3.0, true}, {1.0, 1.0, 12.0, true}, {1.0, 1.0, 12.1, false}, {0.0, 0.0, 0.0, true}}) {
+        gp_Trsf t; t.SetTranslation({x, y, z}); const auto start = std::chrono::steady_clock::now(); CHECK(touches(one, one.Moved(t)) == yes); CHECK(touches(one.Moved(t), one) == yes);
+        CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 20);
+    }
+}
 static void crossedThreads() {   // A join of a right-hand and a left-hand thread at the same place gives an error quickly (#358). Before, it needed more than a minute.
     for (const char* type : {"bolt", "nut"}) {
         Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", type}, {"op", "new"}, {"diameter", "20"}, {"length", type[0] == 'b' ? "40" : "16"}, {"clearance", "0.2"}})["feature"];
@@ -4343,7 +4358,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"crossed threads", crossedThreads},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},

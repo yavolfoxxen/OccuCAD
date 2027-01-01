@@ -92,6 +92,7 @@ bool crossesItself(const TopoDS_Shape& s);   // Examines the triangles. Quick, b
 TopoDS_Shape loft(const std::vector<Section>& all, bool smooth, bool closed);   // closed: the last section continues to the first one.
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'
 bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the two solids have a common volume.
+bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b);
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
