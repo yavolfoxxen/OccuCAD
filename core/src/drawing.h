@@ -20,11 +20,12 @@ struct CurveWriter {
     Sketch& s; Drawing out;
     void keep(int id) { if (id) out.ids.push_back(id); if (out.ids.size() > 500) fail("The drawing has more than 500 lines"); }
     void line(V2 a, V2 b) { if (std::hypot(a.x - b.x, a.y - b.y) > 1e-6) keep(s.addLine(a, b)); }
+    static void check(V2 p) { if (!(std::fabs(p.x) < 1e7 && std::fabs(p.y) < 1e7)) fail("The file is damaged"); }   // Too large, or not a number.
     // Sends a curve that a function gives. end(t) gives the derivative at the ends.
     void curve(const std::vector<double>& knots, bool exact, const std::function<V2(double)>& at, const std::function<V2(double)>& slope) {
         std::vector<double> t = knots; Geometry g; g.type = Geo::Spline;
         for (;;) {
-            g.pts.clear(); g.pace.clear(); for (double u : t) g.pts.push_back(at(u));
+            g.pts.clear(); g.pace.clear(); for (double u : t) { g.pts.push_back(at(u)); check(g.pts.back()); }
             for (size_t i = 1; i < t.size(); ++i) { const double c = std::hypot(g.pts[i].x - g.pts[i - 1].x, g.pts[i].y - g.pts[i - 1].y); if (c < 2e-3) { if (t.size() == 2) return; g.pace.clear(); break; } g.pace.push_back((t[i] - t[i - 1]) / c); }
             if (g.pace.size() + 1 == t.size()) { g.tan[0] = slope(t.front()); g.tan[1] = slope(t.back()); }
             else {   // Points that are too near: use fewer of them.
@@ -32,7 +33,7 @@ struct CurveWriter {
                 if (q.size() < 2) return; q.back() = t.back(); if (q.size() == t.size()) return; t = q; exact = false; continue;
             }
             if (exact || t.size() > 100) break;
-            SplineCurve c(g); double off = 0; std::vector<double> q{t[0]};
+            SplineCurve c(g); if (!c.ok()) return; double off = 0; std::vector<double> q{t[0]};
             for (size_t i = 1; i < t.size(); ++i) { const double u = (t[i - 1] + t[i]) / 2; V2 a = at(u), b = c.at(u - t[0]); off = std::max(off, std::hypot(a.x - b.x, a.y - b.y)); q.push_back(u); q.push_back(t[i]); }
             if (off < 1e-3) break;   // One micrometre
             t = q;
@@ -41,6 +42,7 @@ struct CurveWriter {
     }
     // The curve c + u cos(t) + w sin(t), from t0 to t1. This is a part of a circle or of an ellipse.
     void round(V2 c, V2 u, V2 w, double t0, double t1) {
+        check(c); check(u); check(w);
         const double a = std::hypot(u.x, u.y), b = std::hypot(w.x, w.y), dot = u.x * w.x + u.y * w.y, turn = u.x * w.y - u.y * w.x; const bool full = t1 - t0 > 2 * kPi - 1e-9;
         if (std::fabs(a - b) < 1e-6 * a && std::fabs(dot) < 1e-6 * a * a) {
             const double at = std::atan2(u.y, u.x);

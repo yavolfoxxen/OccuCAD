@@ -28,7 +28,7 @@ std::vector<Box> together(std::vector<Box> b) {
 }
 // Union of two shapes with a round transition of size k
 float blend(float a, float b, float k) {
-    if (k <= 0) return std::min(a, b);
+    if (k <= 0 || std::min(a, b) >= kBand) return std::min(a, b);   // Far from the two shapes, the air stays air and needs no block.
     const float h = std::max(k - std::fabs(a - b), 0.f);
     return std::min(a, b) - h * h / (4 * k);
 }
@@ -267,7 +267,12 @@ void Clay::move(const Pose& pose) {
     if (!drawing_) return;
     const Pose p = toGrid(pose);
     if (first_) { last_ = p; }
-    if (stroke_.tool == Tool::Clay) { stamp(last_, p); last_ = p; first_ = false; return; }
+    if (stroke_.tool == Tool::Clay) {
+        // A long movement has some parts, because one box for all of it needs much memory. After a jump of the position, the stroke starts again.
+        const Pose a = last_; const float way = (p.at - a.at).length(); const int n = way < 8000 ? std::max(1, int(std::ceil(way / std::max(48.f, p.radius)))) : 0;
+        for (int i = 1; i < n; ++i) { Pose q = p; const float t = float(i) / float(n); q.at = a.at + (p.at - a.at) * t; q.radius = a.radius + (p.radius - a.radius) * t; stamp(last_, q); last_ = q; }
+        stamp(n ? last_ : p, p); last_ = p; first_ = false; return;
+    }
     if (stroke_.tool == Tool::Move) { if (!first_) drag(p); first_ = false; return; }
     // A fast movement of the hand must not leave holes.
     const float way = (p.at - last_.at).length();

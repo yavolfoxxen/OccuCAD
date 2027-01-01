@@ -72,6 +72,14 @@ static void strokes() {
     s.reverse = false; s.mirror = true;
     for (Tool t : {Tool::Clay, Tool::Smooth, Tool::Inflate, Tool::Move, Tool::Flatten, Tool::Crease, Tool::Pinch, Tool::Twist}) { s.tool = t; stroke(c, s, {30, 28, 0}, {4, 41, 5}, 10, 1, 40); check(asymmetry(c) < 0.12, "mirror", asymmetry(c), int(t)); check(closed(c.mesh()), "mirror closed"); c.undo(); }
 }
+static void limits() {
+    // A fast hand gives a long movement. It must give the same clay as a slow hand.
+    Clay c(2), d(2); Stroke s; stroke(c, s, {0, 0, 0}, {300, 200, 100}, 8, 1, 2); stroke(d, s, {0, 0, 0}, {300, 200, 100}, 8, 1, 60); close(volume(c), volume(d), 0.002, "long movement"); check(closed(c.mesh()), "long movement closed"); check(c.blocks.size() < 600, "the air near a stroke needs no blocks", double(c.blocks.size())); check(c.undo() && c.empty(), "a long movement is one step");
+    s.mirror = true; stroke(c, s, {40, 0, 0}, {400, 90, 0}, 8, 1, 2); check(asymmetry(c) < 0.12, "long movement, mirror", asymmetry(c)); c.clear(); s.mirror = false;
+    stroke(c, s, {0, 0, 0}, {90000, 0, 0}, 8, 1, 2); V3 lo, hi; check(c.bounds(lo, hi) && volume(c) < 3 * 4. / 3 * kPi * 512, "a jump makes no line", volume(c)); c.clear();
+    // Too many blocks: an error, and the clay stays as it was.
+    c.ball({}, 40); const double v = volume(c); for (int i = 0; i < 2; ++i) { bool ok = false; try { if (i) c.resample(0.02f); else c.solid(box({-900, -900, -900}, {900, 900, 900}), Join::Add); } catch (const Error&) { ok = true; } check(ok, "too large"); close(volume(c), v, 1e-9, "the clay stays"); check(c.step == 1 && !c.canUndo(), "no step"); }
+}
 static void distances() {
     Clay c(4); c.step = 1; c.ball({}, 40); check(error(c, 40) < 0.05, "distance of a ball", error(c, 40));
     Stroke s; s.tool = Tool::Inflate; for (int i = 0; i < 60; ++i) { const float a = i * 2.39996f, z = 1 - 2 * (i + 0.5f) / 60, q = std::sqrt(1 - z * z); const V3 p{40 * q * std::cos(a), 40 * q * std::sin(a), 40 * z}; stroke(c, s, p, p, 20, 1, 4); }
@@ -130,7 +138,7 @@ static void combinations() {
 }
 int main(int n, char** a) {
     if (n > 1 && !std::strcmp(a[1], "bench")) { bench(); return 0; }
-    shapes(); position(); strokes(); distances(); files(); combinations();
+    shapes(); position(); strokes(); limits(); distances(); files(); combinations();
     std::printf("%d checks, %d faults\n", checks, failed);
     return failed != 0;
 }

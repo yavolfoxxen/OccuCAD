@@ -34,6 +34,11 @@ The newest version is first. No version has had a test in a headset.
 - Correction: an export that cannot write the complete file keeps the old file. Before, it destroyed the old file.
 - New: "OccuCAD diagnostics", an app for a Linux PC. It gets the log, the errors, the frame rate and the reason of a stop from the headset through the USB cable, and makes a report. See `diagnostics/README.md`. OccuCAD does not need it.
 - The log on the headset now has the names of the last commands, and all errors and warnings. If the app stops, the report of the diagnostics app shows them (#281).
+- Correction: a damaged DXF file with a number that is too large could stop the app. Now it gives an error.
+- Correction: "Fill", "Close holes" and "Bridge" in the mesh tools used memory that was already free. This could stop the app.
+- Clay uses much less memory: a long stroke used approximately 560 MB, and now it uses 30 MB. Undo and the part file are also smaller.
+- Clay has a maximum size. Before, a very large clay could use all memory of the headset, or the app could not save it. Now you get an error, and the clay stays as it was.
+- The mesh tools are quicker for faces with many corners. A face with 200 corners is approximately 30 times quicker.
 
 ## 0.9.0 (2026-12-31)
 

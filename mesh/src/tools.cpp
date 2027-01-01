@@ -303,7 +303,7 @@ static std::vector<Face> openLoops(const Mesh& m, const std::set<Edge>* use) {
     while (!next.empty()) {   // At a point with two holes, the walk closes the first loop that it finds.
         Face w; std::map<int, size_t> pos; int i = next.begin()->first;
         for (;;) {
-            if (auto k = pos.find(i); k != pos.end()) { r.push_back(Face(w.begin() + (std::ptrdiff_t)k->second, w.end())); for (size_t q = k->second; q < w.size(); ++q) pos.erase(w[q]); w.resize(k->second); }
+            if (auto k = pos.find(i); k != pos.end()) { const size_t from = k->second; r.push_back(Face(w.begin() + (std::ptrdiff_t)from, w.end())); for (size_t q = from; q < w.size(); ++q) pos.erase(w[q]); w.resize(from); }
             auto it = next.find(i); if (it == next.end()) break; pos[i] = w.size(); w.push_back(i); const int n = it->second.back(); it->second.pop_back(); if (it->second.empty()) next.erase(it); i = n;
         }
     }
@@ -388,7 +388,7 @@ void symmetrize(Mesh& in, Selection& s, int axis, bool plus) {
 }
 void setSharp(Mesh& m, const Selection& s, bool on) { const auto e = converted(m, s, Kind::Edge).edges; if (e.empty()) throw Error("Select one edge or more"); for (auto& k : e) if (on) m.sharp.insert(k); else m.sharp.erase(k); }
 int addPoint(Mesh& m, Selection& s, V p) { if (s.kind != Kind::Point) s = {}; s.kind = Kind::Point; m.points.push_back(p); s.points.insert((int)m.points.size() - 1); return (int)m.points.size() - 1; }
-void joinMesh(Mesh& m, Selection& s, const Mesh& o) { const int k = (int)m.points.size(); s = {}; s.kind = Kind::Face; m.points.insert(m.points.end(), o.points.begin(), o.points.end()); for (Face f : o.faces) { for (int& i : f) i += k; s.faces.insert((int)m.faces.size()); m.faces.push_back(f); } for (auto& e : o.sharp) m.sharp.insert({e.first + k, e.second + k}); }
+void joinMesh(Mesh& m, Selection& s, Mesh o) { const int k = (int)m.points.size(); s = {}; s.kind = Kind::Face; m.points.insert(m.points.end(), o.points.begin(), o.points.end()); for (Face f : o.faces) { for (int& i : f) i += k; s.faces.insert((int)m.faces.size()); m.faces.push_back(f); } for (auto& e : o.sharp) m.sharp.insert({e.first + k, e.second + k}); }
 
 // --- Larger faces ---
 static void joinPairs(Mesh& m, double degrees, bool quads) {

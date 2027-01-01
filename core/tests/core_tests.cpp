@@ -1389,7 +1389,7 @@ static void nutsAndInserts() {   // Pockets for nuts, slots, and holes for heat-
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_offset", "9"}}); error(s, f, "does not fit");
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_slot", ""}, {"nut_offset", ""}, {"nut", "start"}}); noErrors(s); CHECK(!inside(s, b, 0, 3.8, 9)); CHECK(inside(s, b, 0, 3.8, 1));
         refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"head", "counterbore"}}, "not both");
-        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut", ""}}); noErrors(s); CHECK(about(vol(s, b), 16000 - 2 * disk(4.5) * 10)); for (auto& [n, x] : last(s).items()) CHECK(n.rfind("nut", 0) != 0);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut", ""}}); noErrors(s); CHECK(about(vol(s, b), 16000 - 2 * disk(4.5) * 10)); for (const json all = last(s); auto& [n, x] : all.items()) CHECK(n.rfind("nut", 0) != 0);
         refuse(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut", "middle"}}, "start or at the end");
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut", "end"}, {"nut_width", "4"}, {"nut_gap", "0"}}); error(s, f, "larger than the hole");
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"nut_width", "9"}, {"nut_depth", "4"}, {"diameter", "5"}, {"length", "8"}, {"through", false}}); noErrors(s); CHECK(about(vol(s, b), 16000 - 2 * (disk(5) * 4 + hexagon(9) * 4)));
@@ -1941,7 +1941,7 @@ static void largeChanges() {   // Issue 68: a line keeps its direction when only
     ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "40"}});
     for (double w : {60., 30., 60., 45., 80., 200., 60., 20., 500., 12., 60.}) {
         ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", std::to_string(w)}}); NEAR(vol(s), 40 * (w * 6 + (w * 2 / 3 - 6) * 6), 1e-3); noErrors(s);
-        const json g = sk(s, k)["geos"]; NEAR(g[3]["points"][0]["p"][0], 6, 1e-6); for (auto& c : sk(s, k)["constraints"]) if (c["type"] == "distance") CHECK(c["expr"] == "w" || c["expr"] == "t" || c["expr"] == "h");
+        const json g = sk(s, k)["geos"]; NEAR(g[3]["points"][0]["p"][0], 6, 1e-6); for (const json all = sk(s, k); auto& c : all["constraints"]) if (c["type"] == "distance") CHECK(c["expr"] == "w" || c["expr"] == "t" || c["expr"] == "h");
     }
     // The height becomes less than the thickness. Line 5 must turn, but the other lines keep their directions, and the L comes back.
     ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "7"}}); NEAR(sk(s, k)["geos"][3]["points"][0]["p"][0], 6, 1e-6);
@@ -2082,7 +2082,7 @@ static void largeRadius() {   // A fillet or a chamfer that is too large gives a
 }
 static void tangentArc() {   // A line chain continues with an arc that is tangent to the last part.
     auto geo = [](const json& st, int id) { for (auto& g : st["geos"]) if (g["id"] == id) return g; return json(); };
-    auto pt = [&](const json& st, int id, int pos) { for (auto& q : json(geo(st, id)["points"])) if (q["pos"] == pos) return q["p"]; return json(); };
+    auto pt = [&](const json& st, int id, int pos) { for (const json all = geo(st, id)["points"]; auto& q : all) if (q["pos"] == pos) return q["p"]; return json(); };
     auto tangents = [](const json& st) { int n = 0; for (auto& c : st["constraints"]) if (c["type"] == "tangent") ++n; return n; };
     auto arc = [](int from, int pos, json a, json b, json endRef = nullptr) { return json{{"cmd", "sketch.add"}, {"kind", "arc_tangent"}, {"points", {a, b}}, {"refs", json::array({json{{"geo", from}, {"pos", pos}}, endRef})}}; };
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
@@ -2190,7 +2190,7 @@ static void background() {
 // The solver can find a correct position that is very far away. A pull must not go there (#160).
 static void farPull() {
     unsigned seed = 7; auto U = [&](int a, int b) { seed = seed * 1103515245u + 12345u; return a + (int)((seed >> 8) % (unsigned)(b - a + 1)); };
-    auto largest = [](Session& s, int k) { double m = 0; for (auto& g : sk(s, k)["geos"]) for (auto& x : g) if (x.is_array()) for (auto& q : x.flatten()) if (q.is_number()) m = std::max(m, std::fabs(q.get<double>())); return m; };
+    auto largest = [](Session& s, int k) { double m = 0; for (const json all = sk(s, k); auto& g : all["geos"]) for (auto& x : g) if (x.is_array()) for (auto& q : x.flatten()) if (q.is_number()) m = std::max(m, std::fabs(q.get<double>())); return m; };
     for (int i = 0; i < 400; ++i) {
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const bool first = i == 0; const int x = U(-30, 30), y = U(-30, 30), a = first ? 1 : U(0, 3), g = first ? 1 : U(0, 3), pos = first ? 2 : U(1, 2);
         json p = first ? json{{0, -18}, {-19, 0}} : json{{x, y}, {x - U(5, 40), y + U(5, 40)}}, to = first ? json{5, -25} : json{U(-60, 60), U(-60, 60)}; json r = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", p}})["ids"];
@@ -2218,7 +2218,7 @@ static void sculptures() {
     const int body = bodyOf(s); int side = 0; for (int i = 1; i <= 6; ++i) { json f = ok(s, {{"cmd", "face_info"}, {"body", body}, {"face", i}}); if (f["normal"][0].get<double>() < -0.9) side = i; } CHECK(side > 0);
     ok(s, {{"cmd", "solid.set"}, {"body", body}, {"print_face", side}}); json w = m; w[0]["body"] = body; { std::ofstream f(ply); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n5 0 0\n35 0 0\n5 10 0\n5 0 10\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
     ok(s, {{"cmd", "export"}, {"path", "clay_out.stl"}, {"meshes", w}, {"skip", {body}}}); { double lo = 1e9, hi = -1e9; for (auto& t : readMesh(readFile("clay_out.stl"), "stl")) for (auto& p : t.pos) { lo = std::min(lo, p.z); hi = std::max(hi, p.z); } NEAR(lo, 0, 1e-5); NEAR(hi, 30, 1e-4); }
-    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "cut"}, {"replaces", {body}}}); ok(s, {{"cmd", "save"}, {"path", path}}); Session y; ok(y, {{"cmd", "load"}, {"path", path}}); for (auto& x : y.state()["sculptures"]) if (x["id"] == b) CHECK(x["how"] == "cut" && x["replaces"] == json({body})); err(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "melt"}});
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "cut"}, {"replaces", {body}}}); ok(s, {{"cmd", "save"}, {"path", path}}); Session y; ok(y, {{"cmd", "load"}, {"path", path}}); for (const json all = y.state(); auto& x : all["sculptures"]) if (x["id"] == b) CHECK(x["how"] == "cut" && x["replaces"] == json({body})); err(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "melt"}});
     for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) std::remove(("clay_out." + f).c_str()); std::remove(path.c_str()); std::remove(ply.c_str());
 }
 static void pictures() {   // A picture below the lines of a sketch
@@ -2405,6 +2405,9 @@ static void drawings() {
     Session z; int q = ok(z, {{"cmd", "import"}, {"path", "d.dxf"}})["sketch"]; json t = sk(z, q); CHECK(t["geos"].size() == 5 && t["closed"] == true); ok(z, {{"cmd", "sketch.close"}}); ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q}, {"length", "2"}}); NEAR(vol(z), v, 1e-4); noErrors(z);
     ok(z, {{"cmd", "undo"}}); ok(z, {{"cmd", "undo"}}); CHECK(z.state()["features"].empty());   // The import is one undo step.
     auto draw = [&](const std::string& d) { std::ofstream f("d.dxf"); f << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" << d << "0\nENDSEC\n0\nEOF\n"; f.close(); Session y; if (!y.exec({{"cmd", "import"}, {"path", "d.dxf"}})["ok"].get<bool>()) return -1.0; int i = y.state()["features"][0]["id"]; ok(y, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", i}, {"length", "1"}}); return y.wait()->errors.empty() ? vol(y) : -2.0; };
+    // A damaged number gives an error. It does not stop the app.
+    for (std::string v : {"1e308", "nan", "-inf", "99999999999"}) CHECK(draw("0\nCIRCLE\n10\n5\n20\n5\n40\n" + v + "\n") < 0 && draw("0\nCIRCLE\n10\n" + v + "\n20\n5\n40\n3\n") < 0 && draw("0\nLWPOLYLINE\n90\n2\n70\n" + v + "\n10\n0\n20\n0\n42\n1\n10\n5\n20\n0\n42\n1\n") < 0
+        && draw("0\nSPLINE\n71\n" + v + "\n40\n0\n40\n0\n40\n1\n40\n1\n10\n0\n20\n0\n10\n1\n20\n3\n") < 0 && draw("0\nELLIPSE\n10\n0\n20\n0\n11\n" + v + "\n21\n0\n40\n0.5\n41\n0\n42\n2\n") < 0);
     // Inches. A square of 2 x 2 with one round side
     NEAR(draw("0\nLWPOLYLINE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n42\n1\n10\n2\n20\n2\n10\n0\n20\n2\n"), (4 + PI / 2) * 25.4 * 25.4, 1e-3);
     // A spline of degree 1 is a line through its points.

@@ -32,6 +32,7 @@ struct M3 { V3 x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1}; V3 operator*(V3 v) const { re
 constexpr int kN = 16;              // A block has kN * kN * kN values.
 constexpr float kBand = 4;          // The largest distance in the field, in grid steps
 constexpr float kScale = 32767.f / kBand;
+constexpr size_t kMostBlocks = 32000;   // At the surface. The part file can contain 256 MB for one sculpture, and one block has 8 KB.
 struct Block { int16_t v[kN * kN * kN]; };
 using BlockPtr = std::shared_ptr<const Block>;
 using Key = uint64_t;
@@ -150,6 +151,6 @@ private:
     struct Tri { V3 a, b, c; };
     std::vector<Tri> tris_;
     std::unordered_map<Key, std::vector<uint32_t>, KeyHash> near_;           // The triangles near each block
-    struct Lines { int u0 = 0, v0 = 0, nu = 0, nv = 0; std::vector<std::vector<float>> hits; }; Lines lines_[3];
+    struct Lines { int u0 = 0, v0 = 0, nu = 0, nv = 0; std::vector<uint32_t> first; std::vector<float> hits; }; Lines lines_[3];   // The points of line i are hits[first[i]] to hits[first[i + 1]].
 };
 }

@@ -141,7 +141,7 @@ void symmetrize(Mesh& m, Selection& s, int axis, bool positive);   // Keeps one 
 void setSharp(Mesh& m, const Selection& s, bool on);
 int addPoint(Mesh& m, Selection& s, V p);
 int cutEdge(Mesh& m, Selection& s, Edge e, double t);   // A new point on an edge
-void joinMesh(Mesh& m, Selection& s, const Mesh& other);
+void joinMesh(Mesh& m, Selection& s, Mesh other);     // "other" can be the same mesh.
 
 // --- Pointer ---
 struct Hit { Kind kind = Kind::Face; int item = -1; Edge edge{-1, -1}; V at; double distance = 0; explicit operator bool() const { return item >= 0 || edge.first >= 0; } };

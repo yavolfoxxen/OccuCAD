@@ -120,6 +120,11 @@ static void surfaces() {
     Mesh c; c.points = {{0, 0, 0}, {10, 0, 0}, {10, 10, 0}, {7, 10, 0}, {7, 3, 0}, {3, 3, 0}, {3, 10, 0}, {0, 10, 0}}; c.faces = {{0, 1, 2, 3, 4, 5, 6, 7}}; planeCut(c, k, {0, 6, 0}, {0, 1, 0}); ok(c.faces.size() == 3 && check(c).crowded == 0, "cut a U shape: " + std::to_string(c.faces.size())); double area = 0; for (size_t f = 0; f < c.faces.size(); ++f) { Mesh q; q.points = c.points; q.faces = {c.faces[f]}; for (auto& x : triangulate(q)) area += dot(cross(q.points[(size_t)x[1]] - q.points[(size_t)x[0]], q.points[(size_t)x[2]] - q.points[(size_t)x[0]]), {0, 0, 1}) / 2; } near(area, 100 - 28, "area of the U shape");
 }
 // Random tools on random selections. A tool that is not possible must change nothing. A closed mesh stays closed, but not after "delete" and similar tools.
+static void manyCorners() {   // A round plate with many corners must be quick, because the pointer needs the triangles in each frame.
+    Mesh m; Face f; const int n = 2000; for (int i = 0; i < n; ++i) { const double a = 2 * 3.14159265358979 * i / n, r = i % 40 < 20 ? 50 : 48; m.points.push_back({r * std::cos(a), r * std::sin(a), 0}); f.push_back(i); } m.faces.push_back(f);
+    const auto t0 = std::chrono::steady_clock::now(); const auto t = triangulate(m); const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); ok(t.size() == (size_t)n - 2, "all triangles"); std::printf("a face with %d corners: %.1f ms\n", n, ms);
+    double area = 0, want = 0; for (auto& q : t) { const double k = cross(m.points[(size_t)q[1]] - m.points[(size_t)q[0]], m.points[(size_t)q[2]] - m.points[(size_t)q[0]]).z / 2; ok(k > -1e-9, "no turned triangle"); area += k; } for (int i = 0; i < n; ++i) want += cross(m.points[(size_t)i], m.points[(size_t)((i + 1) % n)]).z / 2; near(area, want, "area of the face");
+}
 static void randomRun(unsigned seed) {
     std::mt19937 r(seed); auto n = [&](int k) { return (int)(r() % (unsigned)k); }; auto x = [&] { return (double)r() / 4294967296.0; };
     Mesh m = seed % 4 == 0 ? box({10, 10, 10}, 2) : seed % 4 == 1 ? cylinder(5, 10, 7) : seed % 4 == 2 ? ball(6, 2) : torus(8, 3, 7, 5); Selection s; std::string log;
@@ -149,7 +154,7 @@ static void randomRun(unsigned seed) {
     ++checks;
 }
 int main(int argc, char** argv) {
-    const std::vector<std::pair<const char*, void (*)()>> all = {{"shapes", shapes}, {"moving", moving}, {"extruding", extruding}, {"insetting", insetting}, {"bevelling", bevelling}, {"cutting", cutting}, {"deleting", deleting}, {"joining", joining}, {"other", other}, {"selecting", selecting}, {"surfaces", surfaces}};
+    const std::vector<std::pair<const char*, void (*)()>> all = {{"shapes", shapes}, {"moving", moving}, {"extruding", extruding}, {"insetting", insetting}, {"bevelling", bevelling}, {"cutting", cutting}, {"deleting", deleting}, {"joining", joining}, {"other", other}, {"selecting", selecting}, {"many corners", manyCorners}, {"surfaces", surfaces}};
     for (auto& [name, f] : all) try { f(); } catch (const std::exception& e) { ok(false, std::string(name) + " stopped after " + std::to_string(checks) + " checks: " + e.what()); }
     const int runs = argc > 1 ? std::atoi(argv[1]) : 300, start = argc > 2 ? std::atoi(argv[2]) : 1; for (int i = start; i < start + runs && failed < 10; ++i) randomRun((unsigned)i);
     { Mesh m = smoothed(ball(50, 14), 1); auto time = [&](const char* n, const std::function<void()>& f) { auto t0 = std::chrono::steady_clock::now(); f(); std::printf("  %s: %.1f ms\n", n, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()); }; std::printf("  %zu faces\n", m.faces.size()); Selection s = faces({0}); time("extrude", [&] { extrude(m, s, 1, false); }); time("check", [&] { check(m); }); time("triangles", [&] { triangulate(m); }); time("smooth", [&] { smoothed(m, 1); }); time("crossing", [&] { crossing(m); }); time("pick an edge", [&] { pick(m, Kind::Edge, {0, 0, 200}, {0, 0, -1}, 0.02); }); time("soft movement", [&] { Mover k(m, s, 20, 0, {}); k.apply(m, {}); }); }

@@ -46,8 +46,13 @@ template <class F> void Clay::over(const std::vector<Key>& keys, const F& f) {
 
 template <class F> void Clay::change(const F& f) {
     if (drawing_) end();
+    const auto count = [&] { size_t n = 0; for (auto& b : blocks) n += b.second != full(); return n; };
+    const size_t was = count();
     startStep();
-    try { f(); } catch (...) {
+    try {
+        f();
+        if (const size_t n = count(); n > kMostBlocks && n > was) throw Error("The clay is too large for this resolution. Use a lower resolution.");
+    } catch (...) {
         stepping_ = false;
         for (auto& [k, b] : Blocks(std::move(now_.old))) put(k, b);
         step = now_.step; origin = now_.origin; allChanged();
@@ -79,13 +84,15 @@ Voxels::Voxels(const std::vector<V3>& t) {
             const V3 c{(x + 0.5f) * kN, (y + 0.5f) * kN, (z + 0.5f) * kN};
             if (std::fabs((c - q.a).dot(n)) <= kN * 0.87f + m) near_[keyOf(x, y, z)].push_back(uint32_t(i));
         }
+        if (near_.size() > 2 * kMostBlocks) throw Error("The solid is too large for this resolution. Use a lower resolution.");
     }
     for (int a = 0; a < 3; ++a) {
         Lines& g = lines_[a]; const int u = (a + 1) % 3, v = (a + 2) % 3;
         g.u0 = int(std::floor(axis(lo, u))) - 1; g.v0 = int(std::floor(axis(lo, v))) - 1;
         g.nu = int(std::ceil(axis(hi, u))) + 2 - g.u0; g.nv = int(std::ceil(axis(hi, v))) + 2 - g.v0;
-        g.hits.resize(size_t(g.nu) * size_t(g.nv));
-        for (const auto& q : tris_) {
+        // The first round counts the points of each line, and the second round keeps them.
+        g.first.assign(size_t(g.nu) * size_t(g.nv) + 1, 0);
+        for (int round = 0; round < 2; ++round) { for (const auto& q : tris_) {
             const double p[3][3] = {{axis(q.a, u), axis(q.a, v), axis(q.a, a)}, {axis(q.b, u), axis(q.b, v), axis(q.b, a)}, {axis(q.c, u), axis(q.c, v), axis(q.c, a)}};
             const double area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
             if (area == 0) continue;
@@ -97,10 +104,12 @@ Voxels::Voxels(const std::vector<V3>& t) {
                 const auto side = [&](int s, int e) { const bool swap = p[s][0] > p[e][0] || (p[s][0] == p[e][0] && p[s][1] > p[e][1]); if (swap) std::swap(s, e); const double k = (p[e][0] - p[s][0]) * (y - p[s][1]) - (p[e][1] - p[s][1]) * (x - p[s][0]); return swap ? -k : k; };
                 const double w0 = side(1, 2), w1 = side(2, 0), w2 = side(0, 1);
                 if (!((w0 > 0 && w1 > 0 && w2 > 0) || (w0 < 0 && w1 < 0 && w2 < 0))) continue;
-                g.hits[size_t(j - g.v0) * size_t(g.nu) + size_t(i - g.u0)].push_back(float((w0 * p[0][2] + w1 * p[1][2] + w2 * p[2][2]) / (w0 + w1 + w2)));
+                uint32_t& at = g.first[size_t(j - g.v0) * size_t(g.nu) + size_t(i - g.u0)];
+                if (round) g.hits[--at] = float((w0 * p[0][2] + w1 * p[1][2] + w2 * p[2][2]) / (w0 + w1 + w2)); else ++at;
             }
         }
-        for (auto& h : g.hits) std::sort(h.begin(), h.end());
+        if (!round) { std::partial_sum(g.first.begin(), g.first.end(), g.first.begin()); g.hits.resize(g.first.back()); } }
+        for (size_t i = 0; i + 1 < g.first.size(); ++i) std::sort(g.hits.begin() + g.first[i], g.hits.begin() + g.first[i + 1]);
     }
 }
 
@@ -112,10 +121,10 @@ void Voxels::block(Key key, float* out) const {
         for (int j = 0; j < kN; ++j) for (int i = 0; i < kN; ++i) {
             const int x = o[u] + i - g.u0, y = o[v] + j - g.v0;
             if (x < 0 || y < 0 || x >= g.nu || y >= g.nv) continue;
-            const auto& h = g.hits[size_t(y) * size_t(g.nu) + size_t(x)];
-            if (h.empty()) continue;
-            size_t n = size_t(std::lower_bound(h.begin(), h.end(), float(o[a])) - h.begin());
-            for (int k = 0; k < kN; ++k) { while (n < h.size() && h[n] < float(o[a] + k)) ++n; votes[i * stride[u] + j * stride[v] + k * stride[a]] += n & 1; }
+            const size_t line = size_t(y) * size_t(g.nu) + size_t(x); const float *h = g.hits.data() + g.first[line], *end = g.hits.data() + g.first[line + 1];
+            if (h == end) continue;
+            size_t n = size_t(std::lower_bound(h, end, float(o[a])) - h); const size_t all = size_t(end - h);
+            for (int k = 0; k < kN; ++k) { while (n < all && h[n] < float(o[a] + k)) ++n; votes[i * stride[u] + j * stride[v] + k * stride[a]] += n & 1; }
         }
     }
     float best[kN * kNN]; std::fill(std::begin(best), std::end(best), kBand * kBand);
@@ -218,6 +227,9 @@ void Clay::smoothAll(int times) {
 // --- Resolution and position ---
 
 void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, float scale) {
+    // Clay that is larger already can still get a lower resolution.
+    size_t edges = 0; for (auto& b : blocks) edges += b.second != full();
+    const size_t most = std::max(2 * kMostBlocks, 2 * edges);   // Approximately half of them are only near the surface. They are empty or full.
     const Blocks old = blocks; const float s0 = step; const V3 o0 = origin;
     const auto forward = [&](V3 g) { return ((turn * (o0 + g * s0)) * scale + shift - new_origin) * (1 / new_step); };
     const auto back = [&](V3 g) { return (turn.back(new_origin + g * new_step - shift) * (1 / scale) - o0) * (1 / s0); };
@@ -226,11 +238,11 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
         const I3 c = cellOf(k); V3 l{1e30f, 1e30f, 1e30f}, h{-1e30f, -1e30f, -1e30f};
         for (int i = 0; i < 8; ++i) { const V3 p = forward({float((c.x + (i & 1)) * kN), float((c.y + (i >> 1 & 1)) * kN), float((c.z + (i >> 2)) * kN)}); l = {std::min(l.x, p.x), std::min(l.y, p.y), std::min(l.z, p.z)}; h = {std::max(h.x, p.x), std::max(h.y, p.y), std::max(h.z, p.z)}; }
         lo = {std::min(l.x, lo.x), std::min(l.y, lo.y), std::min(l.z, lo.z)}; hi = {std::max(h.x, hi.x), std::max(h.y, hi.y), std::max(h.z, hi.z)};
-        if (b != full()) for (int z = blockOf(l.z - 1); z <= blockOf(h.z + 1); ++z) for (int y = blockOf(l.y - 1); y <= blockOf(h.y + 1); ++y) for (int x = blockOf(l.x - 1); x <= blockOf(h.x + 1); ++x) near.insert(keyOf(x, y, z));
+        if (b != full()) for (int z = blockOf(l.z - 1); z <= blockOf(h.z + 1); ++z) for (int y = blockOf(l.y - 1); y <= blockOf(h.y + 1); ++y) for (int x = blockOf(l.x - 1); x <= blockOf(h.x + 1); ++x) { near.insert(keyOf(x, y, z)); if (near.size() > most) throw Error("The clay is too large for this resolution. Use a lower resolution."); }
     }
     if (old.empty()) { step = new_step; origin = new_origin; return; }
     const I3 a{blockOf(lo.x), blockOf(lo.y), blockOf(lo.z)}, e{blockOf(hi.x), blockOf(hi.y), blockOf(hi.z)};
-    if (double(near.size()) > 60000 || double(e.x - a.x + 1) * (e.y - a.y + 1) * (e.z - a.z + 1) > 1e6) throw Error("The clay is too large for this resolution.");
+    if (double(e.x - a.x + 1) * (e.y - a.y + 1) * (e.z - a.z + 1) > 1e6) throw Error("The clay is too large for this resolution.");
     std::vector<Key> all, edge(near.begin(), near.end());
     for (int z = a.z; z <= e.z; ++z) for (int y = a.y; y <= e.y; ++y) for (int x = a.x; x <= e.x; ++x) if (!near.count(keyOf(x, y, z))) all.push_back(keyOf(x, y, z));
     all.insert(all.end(), edge.begin(), edge.end());

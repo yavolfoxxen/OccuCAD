@@ -130,7 +130,7 @@ Mesh sheet(double x, double y, int n) {
     return m;
 }
 struct Cell { int64_t x, y, z; bool operator==(const Cell& o) const { return x == o.x && y == o.y && z == o.z; } };
-struct CellHash { size_t operator()(const Cell& c) const { return (size_t)(c.x * 73856093 ^ c.y * 19349663 ^ c.z * 83492791); } };
+struct CellHash { size_t operator()(const Cell& c) const { return (size_t)((uint64_t)c.x * 73856093 ^ (uint64_t)c.y * 19349663 ^ (uint64_t)c.z * 83492791); } };
 Mesh fromTriangles(const std::vector<V>& c, double weld) {
     Mesh m; std::unordered_multimap<Cell, int, CellHash> grid; const double k = std::max(weld, 1e-9) * 2; std::vector<int> id;
     for (const V& p : c) {
@@ -161,19 +161,21 @@ static void ears(const Mesh& m, const Face& f, std::vector<std::array<int, 3>>& 
         if (b) { out.push_back({f[1], f[2], f[3]}); out.push_back({f[1], f[3], f[0]}); return; }
     }
     std::vector<size_t> left(f.size()); std::iota(left.begin(), left.end(), 0);
+    std::vector<double> good(f.size(), -1);   // A corner that can go away stays possible until one of its neighbours goes away. Thus a face with many corners is quick.
     while (left.size() > 3) {
         const size_t k = left.size(); double best = -1; size_t cut = k;
         for (size_t i = 0; i < k; ++i) {
+            if (const double g = good[left[i]]; g >= 0) { if (g > best) { best = g; cut = i; } continue; }
             const size_t a = left[(i + k - 1) % k], b = left[i], c = left[(i + 1) % k]; const double s = area(a, b, c); if (s <= eps) continue;
             bool in = false; for (size_t p : left) if (p != a && p != b && p != c && area(a, b, p) >= -eps && area(b, c, p) >= -eps && area(c, a, p) >= -eps) { in = true; break; }
             if (in) continue;
             auto len = [&](size_t x, size_t y) { return (q[x][0] - q[y][0]) * (q[x][0] - q[y][0]) + (q[x][1] - q[y][1]) * (q[x][1] - q[y][1]); };
-            const double good = s / (len(a, b) + len(b, c) + len(c, a)); if (good > best) { best = good; cut = i; }
+            good[b] = s / (len(a, b) + len(b, c) + len(c, a)); if (good[b] > best) { best = good[b]; cut = i; }
         }
         if (cut == k) {   // Only corners on a straight line are left, or the face crosses itself. A corner on a line that would give no area waits for a better one.
             cut = 0; double most = -std::numeric_limits<double>::max(); for (size_t i = 0; i < k; ++i) if (double s = area(left[(i + k - 1) % k], left[i], left[(i + 1) % k]); s > most) { most = s; cut = i; }
         }
-        out.push_back({f[left[(cut + k - 1) % k]], f[left[cut]], f[left[(cut + 1) % k]]}); left.erase(left.begin() + (std::ptrdiff_t)cut);
+        out.push_back({f[left[(cut + k - 1) % k]], f[left[cut]], f[left[(cut + 1) % k]]}); good[left[(cut + k - 1) % k]] = good[left[(cut + 1) % k]] = -1; left.erase(left.begin() + (std::ptrdiff_t)cut);
     }
     out.push_back({f[left[0]], f[left[1]], f[left[2]]});
 }

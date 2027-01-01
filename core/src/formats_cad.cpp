@@ -251,10 +251,13 @@ void writeDxf(const Sketch& s, const std::string& path) {
     completeExport(path, "dxf", [&](const std::string& tmp) { writeDxfFile(s, tmp); });
 }
 namespace {
-struct DxfPair { int code; std::string v; };
+struct DxfPair {
+    int code; std::string v;
+    double n() const { const double x = std::strtod(v.c_str(), nullptr); if (!(std::fabs(x) < 1e9)) fail("The file is damaged"); return x; }   // Also true for a value that is not a number.
+};
 struct DxfEntity {
     std::string type; std::vector<DxfPair> e; std::vector<DxfPair> chain;   // chain: the points of a POLYLINE
-    double n(int c, double def = 0) const { for (auto& q : e) if (q.code == c) return std::strtod(q.v.c_str(), nullptr); return def; }
+    double n(int c, double def = 0) const { for (auto& q : e) if (q.code == c) return q.n(); return def; }
     std::string s(int c) const { for (auto& q : e) if (q.code == c) return q.v; return ""; }
 };
 struct DxfBlock { V2 base; bool other = false; std::vector<DxfEntity> v; };   // other: the block is in a different file
@@ -264,7 +267,7 @@ struct DxfReader : CurveWriter {
     static double span(double a0, double a1) { double d = std::fmod(a1 - a0, 2 * kPi); if (d < 0) d += 2 * kPi; return d < 1e-9 ? 2 * kPi : d; }
     // A list of points with a "bulge" for arcs. The bulge is tan(angle / 4).
     void chain(const std::vector<DxfPair>& v, bool closed, const Place2& m) {
-        std::vector<std::array<double, 3>> p; for (auto& q : v) { double x = std::strtod(q.v.c_str(), nullptr); if (q.code == 10) p.push_back({x, 0, 0}); else if (p.empty()) continue; else if (q.code == 20) p.back()[1] = x; else if (q.code == 42) p.back()[2] = x; }
+        std::vector<std::array<double, 3>> p; for (auto& q : v) if (q.code == 10 || q.code == 20 || q.code == 42) { const double x = q.n(); if (q.code == 10) p.push_back({x, 0, 0}); else if (p.empty()) continue; else if (q.code == 20) p.back()[1] = x; else if (q.code == 42) p.back()[2] = x; }
         const double a = std::hypot(m.X.x, m.X.y), b = std::hypot(m.Y.x, m.Y.y); const bool same = std::fabs(a - b) < 1e-6 * a && std::fabs(m.X.x * m.Y.x + m.X.y * m.Y.y) < 1e-6 * a * a;
         for (size_t i = 0; i + (closed ? 0 : 1) < p.size(); ++i) {
             auto &q = p[i], &r = p[(i + 1) % p.size()]; const V2 u{q[0], q[1]}, w{r[0], r[1]}, U = m.at(u), W = m.at(w); const double k = q[2], dx = w.x - u.x, dy = w.y - u.y; if (std::hypot(U.x - W.x, U.y - W.y) < 1e-6) continue;
@@ -276,7 +279,7 @@ struct DxfReader : CurveWriter {
     }
     void spline(const DxfEntity& f, const Place2& m) {
         std::vector<double> kn, w; std::vector<V2> c, fit; const int deg = (int)f.n(71, 3);
-        for (auto& q : f.e) { double x = std::strtod(q.v.c_str(), nullptr); if (q.code == 40) kn.push_back(x); else if (q.code == 41) w.push_back(x); else if (q.code == 10) c.push_back({x, 0}); else if (q.code == 20 && !c.empty()) c.back().y = x; else if (q.code == 11) fit.push_back({x, 0}); else if (q.code == 21 && !fit.empty()) fit.back().y = x; }
+        for (auto& q : f.e) if (q.code == 40 || q.code == 41 || q.code == 10 || q.code == 20 || q.code == 11 || q.code == 21) { const double x = q.n(); if (q.code == 40) kn.push_back(x); else if (q.code == 41) w.push_back(x); else if (q.code == 10) c.push_back({x, 0}); else if (q.code == 20 && !c.empty()) c.back().y = x; else if (q.code == 11) fit.push_back({x, 0}); else if (q.code == 21 && !fit.empty()) fit.back().y = x; }
         for (auto* v : {&c, &fit}) for (V2& p : *v) p = m.at(p);
         const int n = (int)c.size();
         if (deg < 1 || deg > 9 || n <= deg || (int)kn.size() != n + deg + 1 || !std::is_sorted(kn.begin(), kn.end()) || !(kn[n] > kn[deg])) { if (fit.size() >= 2 && fit.size() <= 200) keep(s.addSpline(fit)); else ++out.skipped; return; }
