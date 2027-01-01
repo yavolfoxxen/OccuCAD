@@ -43,4 +43,5 @@ openxr/foveation_level=2
 openxr/foveation_dynamic=true
 openxr/foveation_eye_tracked=false
 openxr/startup_alert=false
+openxr/extensions/meta/passthrough=true
 shaders/enabled=true
