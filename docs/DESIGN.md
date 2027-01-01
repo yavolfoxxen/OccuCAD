@@ -309,6 +309,8 @@ A full hole, pocket or raised shape needs no intersection. Its border is an inne
 
 For 3222 removals on 130 random solids, no possible case was lost. The time decreased from 1077 to 764 s, and the slowest case from 121 to 25 s. Limit: a case with many adjacent faces can still need more than 10 s. "Undo" stops it. To compare the results of the two versions, use many random solids, because a single test does not show a lost case.
 
+OpenCASCADE examines each new solid, and compares each hole of a face with each other hole. On a flat face, `occt-quick-check.patch` skips a pair if the boxes of the two holes do not touch. The results are the same for 20,000 random faces, correct and incorrect ones.
+
 ## Helix and thread
 
 `BRepOffsetAPI_MakePipeShell` moves a profile along a helix. Each turn of the helix is a separate edge. With one edge for all turns, OpenCASCADE gives an incorrect solid without an error. The direction of the axis controls the profile, so it does not turn around the helix.
