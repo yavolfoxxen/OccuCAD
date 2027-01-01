@@ -147,6 +147,15 @@ class Analysis(unittest.TestCase):
         self.assertEqual(r["problems"], ["Stops of the picture of 139 ms or more: 1. The longest: 1.5 s at 01-01 07:05:21.000."])
         self.assertEqual(r["exits"][0]["reason"], "An update closed the app")
 
+    def test_modes(self):
+        text = ("2027-01-01T10:00:00  Mode clay: start\n2027-01-01T10:00:00  Command: clay.ball\n2027-01-01T10:00:01  Clay: ball 90 ms\n"
+                "2027-01-01T10:00:02  Start of mode clay: longest frame 1500 ms\n2027-01-01T10:05:00  Mode clay: end\n2027-01-01T10:06:00  Mode mesh: start\n")
+        r = analyze.examine({"app-log.txt": text})
+        self.assertEqual([(m["mode"], m["end"][11:], m["ms"]) for m in r["sessions"][0]["modes"]], [("clay", "10:05:00", 1500), ("mesh", "", None)])
+        self.assertEqual(r["sessions"][0]["commands"][0]["name"], "clay.ball")
+        self.assertIn("The start of the mode clay stopped the picture for 1.5 s at 2027-01-01 10:00:00.", r["problems"])
+        self.assertIn("| clay | 2027-01-01 10:00:00 | 10:05:00 | 1500 |", analyze.summary(r))
+
     def test_crash_and_exit(self):
         c, = analyze.crashes(analyze.logcat(analyze.only_our_app(LOGCAT)))
         self.assertIn("SIGSEGV", c["reason"])
