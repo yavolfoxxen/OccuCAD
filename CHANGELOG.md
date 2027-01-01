@@ -4,7 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- Correction: the picture could stop for 0.1 seconds when you start or stop to speak (#380). The probable cause was the start of the microphone, and a test in the headset must show that the correction is sufficient.
+- Correction: the picture could stop for 0.1 seconds when you start or stop to speak (#380). The probable cause was the start or the stop of the microphone, and a test in the headset must show that the correction is sufficient.
 - The log has the time to open and close the microphone, the volume and the longest frame for each spoken command. It does not have the words.
 
 ## 0.13.0 (2027-01-01)

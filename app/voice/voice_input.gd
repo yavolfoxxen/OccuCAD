@@ -54,6 +54,7 @@ var _loud := 0.0     # Largest volume of the sound, for the log.
 var _frame_at := 0   # Time of the last frame, in microseconds.
 var _longest := 0.0  # Longest frame from the start of the words to the answer, in milliseconds.
 var _busy := false   # From the start of the words to the answer.
+var _after := 0.0    # Time to measure the frames after the answer, in seconds.
 
 
 func _ready() -> void:
@@ -174,6 +175,10 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	if _busy and _frame_at > 0:
 		_longest = maxf(_longest, (now - _frame_at) / 1000.0)
+	elif _after > 0.0:
+		_after -= delta
+		if now - _frame_at > 30000:
+			_note("Voice: a frame of %d ms after the answer" % ((now - _frame_at) / 1000.0))
 	_frame_at = now
 	for t: Array in _mic.take_times():
 		_note("Voice: the microphone is %s after %d ms" % ["on" if t[0] else "off", t[1]])
@@ -255,6 +260,9 @@ func _read_results() -> void:
 		_note("Voice: %d ms for %.1f s of sound, mode %s, %s" % [r.ms, _seconds, _mode, "accepted" if r.ok else "refused"])
 		_note("Voice: loudest %.4f, noise %.4f, longest frame %d ms" % [_loud, _noise, _longest])
 		_busy = false
+		_after = 2.0
+		if not r.ok:   # Only the number of words, because the words are private.
+			_note("Voice: refused with %d words" % r.words.split(" ", false).size())
 		if not r.ok:
 			failed.emit(TEXT_NO_SPEECH if r.words == "" else TEXT_NOT_CLEAR % r.words)
 			return
