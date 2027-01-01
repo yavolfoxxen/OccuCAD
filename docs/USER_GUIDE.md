@@ -552,6 +552,15 @@ To see where the part and the scan are different:
 4. Two marks show the largest difference outside and inside. Push "Largest difference" to move the view to a mark. Push it again for the other mark.
 5. To correct the part, push "Close scan". The colors stay, and the part is transparent. Change the part. The app calculates the colors again after each change. The marks come back when the calculation is complete.
 6. To hide the scan, open the history and push "Hide" in the row of the scan. To see the normal colors again, push "Edit" in the same row, and select "Compare with part" again.
+To make a shape that you can change or print from a scan:
+
+1. Clean the scan. Delete the table and all points that are not part of the object.
+2. Push "Make surface" on the hand panel. B stops the calculation.
+3. Examine the surface. It is always closed. In the orange areas there were no points, so their shape is not from the scan. The hand panel tells you how large these areas are.
+4. If the object stood on a table, push "Flat bottom". For small details, push "Surface detail".
+5. Push "Sculpt surface" to change the shape with the clay tools, or "Edit as mesh" to move points, edges and faces. B goes back to the points.
+
+The scan does not change. To use it again, push "Edit" in its row in the history.
 
 If the size of the scan is wrong, use "Change unit". If the file has no true size, use "Set true size": select two points and type their distance.
 

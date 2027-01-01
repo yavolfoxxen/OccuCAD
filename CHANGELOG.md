@@ -10,6 +10,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a sweep along an arc could give the error "Sweep did not work" if a side of the shape touched the arc.
 - The names on the wheel and in "My tools" are larger. A long name has two lines.
 - Correction: a dimension in the middle of a sketch could jump to the other side.
+- "Make surface" makes a closed surface from a scan. Areas without points are orange. Then sculpt it as clay, or edit it as a mesh. The bottom can be flat, and there are three levels of detail (#271).
 
 ## 0.9.0 (2026-12-31)
 

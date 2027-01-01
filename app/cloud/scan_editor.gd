@@ -35,6 +35,11 @@ const LIST := {
 	"scan_range": {"label": "Color range", "icon": [["l", 0.8,3, 7.2,3, 7.2,5, 0.8,5, 0.8,3], ["l", 2.4,3, 2.4,5], ["l", 4,2.2, 4,5.8], ["l", 5.6,3, 5.6,5]]},
 	"scan_area": {"label": "Open area", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 3.4,2.4, 5.8,2.4, 5.8,4.8, 3.4,4.8, 3.4,2.4], ["d", 4.2,3.2], ["d", 5,3.2], ["d", 4.2,4], ["d", 5,4], ["d", 2,6]]},
 	"scan_mark": {"label": "Largest difference", "icon": [["l", 0.8,6.4, 2.6,6, 4,2.6, 5.4,6, 7.2,6.4], ["c", 4,2.6,1.6], ["d", 4,2.6]]},
+	"scan_surface": {"label": "Make surface", "icon": [["a", 4,4.4,3, 180,360], ["l", 1,4.4, 1,6.8, 7,6.8, 7,4.4], ["d", 2.4,3.4], ["d", 4,2.8], ["d", 5.6,3.4]]},
+	"scan_clay": {"label": "Sculpt surface", "icon": [["a", 3.6,4.6,2.6, 0,360], ["l", 5,3.2, 7.2,1]]},
+	"scan_mesh": {"label": "Edit as mesh", "icon": [["l", 1,6.4, 4,1.4, 7,6.4, 1,6.4], ["d", 1,6.4], ["d", 4,1.4], ["d", 7,6.4]]},
+	"scan_flat": {"label": "Flat bottom", "icon": [["a", 4,5.6,3, 180,360], ["l", 0.6,5.6, 7.4,5.6]]},
+	"scan_detail": {"label": "Surface detail", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,4, 7,4], ["l", 4,1, 4,7], ["l", 5.5,1, 5.5,4], ["l", 4,2.5, 7,2.5]]},
 	"scan_save": {"label": "Save scan", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"scan_close": {"label": "Close scan", "icon": [["l", 1,1, 1,7, 4.4,7], ["l", 1,1, 4.4,1], ["l", 3,4, 7,4], ["l", 5.6,2.6, 7,4, 5.6,5.4]]},
 }
@@ -48,17 +53,19 @@ const WHEEL_SCAN := [
 	["Scan", "scan_save", ["scan_save", "scan_level", "scan_front", "scan_zero", "scan_scale", "scan_unit", "scan_area", "scan_close"]],
 	"scan_cut",
 	"scan_delete",
-	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground", "scan_mark"]],
+	["Select", "scan_box", ["scan_box", "scan_grow", "scan_invert", "scan_clear", "scan_ground", "scan_mark", ["Surface", "scan_surface", ["scan_surface", "scan_clay", "scan_mesh", "scan_flat", "scan_detail"]]]],
 ]
 const WHEEL := WHEEL_SCAN
 ## More words that a user can say in the scan mode.
-const SPOKEN := {"sphere": "scan_sphere", "select with sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
+const SPOKEN := {"surface": "scan_surface", "make a surface": "scan_surface", "surface from scan": "scan_surface", "sculpt": "scan_clay", "make clay": "scan_clay", "sculpt scan": "scan_clay", "make mesh": "scan_mesh", "edit mesh": "scan_mesh",
+	"flat base": "scan_flat", "detail": "scan_detail", "more detail": "scan_detail",
+	"sphere": "scan_sphere", "select with sphere": "scan_sphere", "clean scan": "scan_clean", "remove table": "scan_table", "find the table": "scan_table", "delete": "scan_delete", "keep": "scan_keep",
 	"keep selection": "scan_keep", "keep these": "scan_keep", "keep these points": "scan_keep", "invert": "scan_invert", "select nothing": "scan_clear", "box": "scan_box", "cut": "scan_cut", "section": "scan_cut", "bottom": "scan_level", "front": "scan_front", "turn to front": "scan_front", "front side": "scan_front", "make this the front": "scan_front", "zero": "scan_zero", "set zero point": "scan_zero",
 	"compare": "scan_compare", "compare with solid": "scan_compare", "show differences": "scan_compare", "colour range": "scan_range", "show largest difference": "scan_mark", "next difference": "scan_mark",
 	"area": "scan_area", "load area": "scan_area", "show all points": "scan_area", "full file": "scan_area",
 	"solid": "scan_solid", "make a solid": "scan_solid", "sketch": "scan_sketch", "new sketch": "scan_sketch",
 	"true size": "scan_scale", "unit": "scan_unit", "fit a sphere": "scan_ball", "find sphere": "scan_ball", "smooth points": "scan_smooth", "smooth the scan": "scan_smooth", "save": "scan_save", "close": "scan_close", "finish": "scan_close", "done": "scan_close"}
-const BUSY := {"load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
+const BUSY := {"surface": "Make the surface", "load": "Open the scan", "save": "Save the scan", "mark.clean": "Find bad points", "mark.small_groups": "Find small groups", "mark.outliers": "Find single points",
 	"mark.plane": "Find the table", "downsample": "Remove points", "smooth": "Smooth the points", "select.grow": "Find touching points", "fit": "Find the shape", "level": "Turn the scan", "front": "Turn the scan", "compare": "Compare the scan with the part"}
 const UNITS := ["mm", "cm", "m", "in", "ft"]
 const C_ADD := Color("ffb22e")
@@ -67,6 +74,10 @@ const C_SLICE := Color(0.62, 0.45, 0.2)   # Darker than the lines of the sketch
 const MOST := 6000             # Largest number of points near a sketch.
 ## This file exists while the app reads a scan. If it exists at the next start, that scan stopped the app. The file contains the path.
 const MARK := "user://scan.mark"
+const DETAIL := [64, 128, 192]  # Grid steps along the longest side of the surface
+const DETAIL_NAMES := ["Low", "Medium", "High"]
+const FOR_MESH := 96           # The same for a mesh. A mesh has 6000 triangles or less, so more detail has no use.
+const SURFACE := ["scan_clay", "scan_mesh", "scan_flat", "scan_detail"]   # The tools for the surface that is visible
 const SIDES := ["outside", "inside"]
 const SHAPES := {"scan_plane": "plane", "scan_cylinder": "cylinder", "scan_ball": "sphere"}
 const CUT_STRAIGHT := 5.0      # The same for the cut plane, which the hand holds.
@@ -118,6 +129,12 @@ var _slice_for: Variant = null # Plane of `near`, or null
 var _saved := true
 var _save_to := ""             # File of the save that operates now
 var _quiet := false            # The part opens its scan. The scan mode does not start.
+var _skin: MeshInstance3D      # The surface through the points. The points are hidden while it is visible.
+var _skin_info := {}           # Its area, the area without points, and its volume
+var _detail := 1
+var _flat := false             # The surface has a flat bottom.
+var _more := false             # The user selected a different detail.
+var _to_mesh := false          # The next surface goes to the mesh mode.
 var _sure := false             # The user pushed "Close scan" one time.
 
 static func available() -> bool:
@@ -160,6 +177,15 @@ func setup() -> void:
 		dot.visible = false
 		node.add_child(dot)
 		_marks.append({"label": l, "dot": dot})
+	_skin = MeshInstance3D.new()
+	var k := StandardMaterial3D.new()
+	k.vertex_color_use_as_albedo = true
+	k.vertex_color_is_srgb = true
+	k.roughness = 0.8
+	_skin.material_override = k
+	_skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_skin.visible = false
+	ui.model.add_child(_skin)
 	_slice = MeshInstance3D.new()
 	var p := StandardMaterial3D.new()
 	p.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -559,6 +585,7 @@ func close() -> void:
 	ui.show_info(null, "", "")
 
 func _reset() -> void:
+	_drop_surface()
 	tool = "scan_sphere"
 	remove = false
 	_from = null
@@ -579,6 +606,7 @@ func _step(cmd: String) -> bool:
 	_end_stroke()
 	_fit = {}
 	_helper.visible = false
+	_drop_surface()
 	return _exec({"cmd": cmd}).get("ok", false)
 
 static func phrases() -> Dictionary:
@@ -623,6 +651,8 @@ func can(id: String) -> bool:
 			return _marked(0) or _marked(1)
 		"scan_ground":
 			return state.get("has_classes", false)
+		"scan_clay", "scan_mesh", "scan_flat", "scan_detail":
+			return not _skin_info.is_empty()
 		"scan_variable":
 			return _fit.get("radius", 0.0) > 0.0
 		"scan_sketch":
@@ -646,7 +676,23 @@ func action(id: String) -> void:
 	if not id in ["scan_variable", "scan_sketch", "scan_solid", "scan_zero", "scan_mark"]:
 		_fit = {}
 		_helper.visible = false
+	if not id in SURFACE and id != "scan_close":
+		_drop_surface()
 	match id:
+		"scan_surface":
+			_surface(DETAIL[_detail])
+		"scan_flat":
+			_flat = not _flat
+			_surface(DETAIL[_detail])
+		"scan_detail":
+			_detail = (_detail + 1) % DETAIL.size()
+			_more = true
+			_surface(DETAIL[_detail])
+		"scan_clay":
+			_sculpt()
+		"scan_mesh":
+			_to_mesh = true
+			_surface(mini(DETAIL[_detail], FOR_MESH))
 		"scan_sphere", "scan_box", "scan_grow", "scan_scale":
 			tool = id
 			_from = null
@@ -740,6 +786,53 @@ func action(id: String) -> void:
 				_sure = false
 				close()
 
+## Makes a closed surface through all visible points.
+func _surface(detail: int) -> void:
+	if not _exec({"cmd": "surface", "detail": detail, "flat": _flat}).get("ok", false):
+		_to_mesh = false
+
+func _show_surface(r: Dictionary) -> void:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = r["points"]
+	a[Mesh.ARRAY_NORMAL] = r["normals"]
+	a[Mesh.ARRAY_COLOR] = r["colors"]
+	a[Mesh.ARRAY_INDEX] = r["indices"]
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	_skin.mesh = m
+	_skin.visible = true
+	_skin_info = {"empty": r["empty"] / r["area"], "volume": r["volume"], "pieces": r["pieces"]}
+	node.visible = false
+	tool = "scan_surface"
+
+## The points are visible again.
+func _drop_surface() -> void:
+	if _skin_info.is_empty():
+		return
+	_skin_info = {}
+	_skin.visible = false
+	_skin.mesh = null
+	node.call("exec", {"cmd": "surface.clear"})
+	node.visible = true
+	if tool == "scan_surface":
+		tool = "scan_sphere"
+
+## Stops the scan mode and gives the triangles of the surface. The scan stays open, but it is hidden.
+func _take_surface() -> PackedVector3Array:
+	var f: PackedVector3Array = node.call("exec", {"cmd": "surface.faces"}).get("faces", PackedVector3Array())
+	close()
+	shown = false
+	return f
+
+func _sculpt() -> void:
+	if ui.clay.start_from_faces(_take_surface(), _base()):
+		ui.toast("The clay has the shape of the scan. The scan did not change, but it is hidden now.")
+
+func _edit_mesh() -> void:
+	if ui.mesh.start_with(_take_surface()):
+		ui.toast("The mesh has the shape of the scan, with fewer triangles. The scan did not change, but it is hidden now.")
+
 ## Finds a shape. at: a point on its surface. null: use the selection, or all points.
 func _find_shape(id: String, at: Variant = null) -> void:
 	_fit = {}
@@ -828,6 +921,7 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 		_diff = r if r.get("ok", false) else {}
 		return
 	if not r.get("ok", false):
+		_to_mesh = false
 		ui.toast(str(r.get("error", "")), true)
 		ui.tick(0.9, 0.12)
 		_quiet = false
@@ -875,6 +969,24 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 			ui.toast("Red points: %s. Examine them. Then select Delete points." % _many(r["count"]) if r["count"] > 0 else "There are no such points.")
 		"downsample":
 			ui.toast("%s points removed." % _many(r["count"]))
+		"surface":
+			if not active:
+				return
+			if _to_mesh:
+				_to_mesh = false
+				_edit_mesh()
+				return
+			_show_surface(r)
+			var part := float(_skin_info["empty"])
+			var t := "The surface is closed."
+			if _more and float(r["step"]) > bounds().get_longest_axis_size() / DETAIL[_detail] * 1.05:
+				t = "The scan does not have sufficient points for this detail. The surface uses the largest possible detail."
+			_more = false
+			if part > 0.005:
+				t += " Orange: there are no points here, %d %% of the surface. The app closed these areas with a smooth shape." % ceili(part * 100.0)
+			if _skin_info["pieces"] > 1:
+				t += " It has %d separate pieces." % _skin_info["pieces"]
+			ui.toast(t)
 		"level":
 			_fit_view()
 			ui.toast("The bottom of the scan is now at Z = 0." + _stay())
@@ -1103,6 +1215,9 @@ func back() -> bool:
 	if _stroke:
 		_end_stroke()
 		return true
+	if not _skin_info.is_empty():
+		_drop_surface()
+		return true
 	if _helper != null and _helper.visible:
 		_fit = {}
 		_from = null
@@ -1121,6 +1236,8 @@ func back() -> bool:
 func prompt() -> String:
 	if state.get("busy", false):
 		return "%s: %d %%. Push B to stop." % [BUSY.get(state["command"], "Wait"), int(float(state["progress"]) * 100.0)]
+	if not _skin_info.is_empty():
+		return "Surface. Detail: %s. Volume: %s. Select Sculpt surface or Edit as mesh. B: back to the points." % [DETAIL_NAMES[_detail].to_lower(), _volume(_skin_info["volume"])]
 	if not _fit.is_empty():
 		var e := "Usual error %s." % _length(_fit["rms"])
 		match _fit["shape"]:
@@ -1156,7 +1273,9 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if state.get("busy", false) or state.is_empty():
 		return out
-	if not _fit.is_empty():
+	if not _skin_info.is_empty():
+		out.append_array(["scan_clay", "scan_mesh", "scan_flat", "scan_detail"])
+	elif not _fit.is_empty():
 		out.append_array(["scan_solid", "scan_sketch", "scan_variable", "scan_zero"] if _fit["shape"] != "plane" else ["scan_sketch", "scan_level", "scan_front"])
 	elif state.get("selected", 0) > 0:
 		out.append_array(["scan_delete", "scan_keep", "scan_invert", "scan_clear", "scan_plane", "scan_cylinder", "scan_zero"])
@@ -1166,7 +1285,7 @@ func suggestions() -> Array[String]:
 		if state.get("clip", false):
 			out.append("scan_sketch")
 		out.append("scan_area")
-		out.append_array(["scan_clean", "scan_table", "scan_box", "scan_cut", "scan_level", "scan_save", "scan_close"])
+		out.append_array(["scan_clean", "scan_table", "scan_surface", "scan_cut", "scan_level", "scan_save", "scan_close"])
 	return out.filter(func(t: String) -> bool: return can(t))
 
 ## A sketch on the scan has a fixed position.
@@ -1179,6 +1298,9 @@ func _size() -> String:
 		return "%s x %s x %s" % [_length(s.x), _length(s.y), _length(s.z)]
 	var k := 0.001 if s[s.max_axis_index()] > 5000.0 else 1.0
 	return "%s x %s x %s %s" % [_text(s.x * k), _text(s.y * k), _text(s.z * k), "m" if k < 1.0 else "mm"]
+
+static func _volume(v: float) -> String:
+	return _text(v / pow(U.INCH, 3.0)) + " in\u00b3" if U.inches else _text(v / 1000.0) + " cm\u00b3"
 
 ## Three important digits are sufficient for a scan.
 static func _length(v: float) -> String:

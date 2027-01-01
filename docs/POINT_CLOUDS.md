@@ -58,6 +58,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `smooth` | `radius` | Moves the points to a smooth surface |
 | `fit` | `shape` ("plane", "cylinder", "sphere"), `tolerance`, `point` | `point`, `direction`, `radius`, `length`, `rms`. It uses the selection, or all points. With `point`, it finds the shape that contains this point of the surface. It uses only the points that touch, and ignores the selection. |
 | `compare` | `faces` (from `Mesh.get_faces()`), `range` (0: automatic), `threads` (maximum) | Colors each point by its distance to these triangles. `outside`, `inside` (less than 0), `outside_at`, `inside_at`, `usual` (median), `mean`, `range` |
+| `surface` | `detail` (grid steps along the longest side, 16 to 512, usually 128), `flat` (true: a flat bottom at the lowest point) | Makes a closed surface through the visible points. `count` (triangles), `points`, `normals`, `colors` and `indices` (for an `ArrayMesh`), `area`, `empty` (the area without points), `volume`, `pieces`, `step` (the size of a grid step). Orange points of the surface are in an area without points. |
 | `level` | `point` | Turns the scan. The selected plane, or the plane at `point`, becomes Z = 0. |
 | `front` | `point` | Turns the scan around Z. The selected plane, or the plane at `point`, then points to -Y. A horizontal plane gives an error. |
 | `test.make` | `count` | An artificial scan for tests. It ends as `load`. |
@@ -72,6 +73,7 @@ The commands in the first table are slow. They give `started` and operate on a s
 | `select.half` | `point`, `normal`, `mode` | Selects one side of a plane |
 | `select.class` | `classes`, `mode` | Selects classes of a lidar file. 2 is the ground. |
 | `select.invert`, `select.clear` | | Changes the selection |
+| `surface.faces`, `surface.clear` | - | `faces`: three corners for each triangle of the last surface, counterclockwise from outside. `surface.clear` releases its memory. |
 | `compare.range`, `compare.off` | `range` | Changes the distance with the full color, or shows the normal colors |
 | `delete`, `keep` | | Deletes the selected visible points, or all other visible points. Hidden points do not change. |
 | `transform` | `transform` | Moves, turns or scales the scan |
@@ -88,6 +90,31 @@ The properties `budget` (points on the display) and `point_scale` change the dis
 
 `origin` is an Array of three 64-bit numbers in millimetres. The position on the map is `origin` plus the position in the scan. Without `origin`, `load` selects one. The same points in a different sequence can then get a different origin. To open a saved scan at the same position again, give the `origin` and the `unit` from `get_state()`. The points must be near this origin, because positions far from it are not accurate.
 
+## The surface
+
+`cloud/src/surface.cpp` makes a closed surface with the method "Screened Poisson Surface Reconstruction", on a regular grid and with our own code.
+
+1. It uses the mean position of the points in each grid step, and finds the direction of the surface from the 12 nearest positions.
+2. It finds the outside. The scanner saw each point from outside, so it sends rays from the two sides of each point. The side with more free rays is the outside. A grid with larger steps corrects the points that are not clear, for example deep in a cup.
+3. It solves the Poisson equation with some grids of different size. The result is a number for each grid point: 0 is outside, and -1 is inside.
+4. It makes triangles where this number is -0.5. Each edge has exactly two triangles, and the faces do not go through each other.
+5. It removes pieces that are very small or that have no points.
+
+In an area without points, the surface continues with a smooth shape. An area has no points if the nearest point is more than 2.5 grid steps away, or 2.5 times the distance between points.
+
+The sculpt library gets the triangles with its command `solid`, and the mesh library with `triangles`. The scan mode makes the surface again with 96 steps for the mesh, because a mesh of 6000 triangles cannot show more.
+
+Time and memory on a PC with 4 threads, for 200 000 points of two usual test models (armadillo and bunny) with an error of 0.15 mm in 100 mm:
+
+| Program | Time | Largest memory | Triangles |
+|---|---|---|---|
+| Our code, 128 steps | 0.4 to 0.5 s | 75 MB for the full program, 53 MB for the grid | 78 000 to 113 000 |
+| Our code, 192 steps | 0.9 to 1.1 s | 167 to 191 MB for the grid | 181 000 to 257 000 |
+| PoissonRecon 18.76, depth 7 | 1.3 to 1.5 s with the files | 114 to 119 MB | 64 000 to 92 000 |
+| PoissonRecon 18.76, depth 8 | 2.7 to 3.6 s with the files | 157 to 180 MB | 263 000 to 372 000 |
+
+PoissonRecon also got the correct normals, and our code found them. The time on a Quest 2 is not measured. We estimate four times more. The grid uses a maximum of 200 MB. If it needs more, the steps become larger.
+
 ## Damaged files
 
 A damaged file gives an error, not a crash. `cloud/build.sh` applies two corrections for this from `scripts/patches/`: one for laz-perf and one for Alembic. The tests make random changes in small LAZ files. After a change of a reader, test it with more random changes and with `-fsanitize=address,undefined`.
@@ -99,6 +126,8 @@ While the scan mode reads a file, `user://scan.mark` contains its path. If this 
 - "Fit to scan" can fail if the radius of a circle or an arc is less than approximately 5 times the distance between points. If an arc continues in a straight line, the ends of the arc can be some degrees too long. The radius is more accurate.
 - The display shows 500 000 points at the same time. This number is an estimate. [Issue 37](https://github.com/yavolfoxxen/OccuCAD/issues/37) measures it.
 - "Clean" is for scans of objects. In an aerial lidar file it can also select trees. Examine the red points before you delete them.
+- "Make surface" needs walls that are thicker than approximately 3 times the distance between points. In a thinner wall, the two sides can become one. A point that is far from the object makes the grid steps too large, so clean the scan first.
+- A scan of only one side also gives a closed surface, but its back is only a smooth shape.
 - A point that is very far from the scan does not stop the scan tools. "Clean" selects it. "Fewer points" keeps it.
 - "Compare with part" uses the triangles of the display. On a round face, they are a small distance from the exact surface. A movement of the scan removes the colors. The saved file has the normal colors. While the colors follow the part, the calculation starts 0.3 seconds after the last change and uses a maximum of 2 threads. It stops for a new change or an open sketch.
 - The list of undo steps uses a maximum of 200 MB. Then the module removes the oldest steps.
