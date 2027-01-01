@@ -56,7 +56,7 @@ func main_lines() -> PackedStringArray:
 		return l   # The panel below the wheel has the text. A label here is behind the wheel.
 	if ui.keypad.blocks():
 		l.append("Trigger: push a key")
-		if not ui._live.is_empty():
+		if not ui.questions._live.is_empty():
 			l.append("Thumbstick up or down: change the value")
 		l.append("%s: cancel" % b)
 		return l

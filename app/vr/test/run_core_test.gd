@@ -507,7 +507,7 @@ func run() -> void:
 	check(ui.part.hover != null and ui.part.hover.get("id") == open_id and ui.part.hover.has("open"), "Pad marks the open sketch: %s" % [ui.part.hover])
 	pull()
 	# Pad offers a wall along the open lines (issue 233).
-	check(ui.part.tool == "select" and ui.table.visible and "2 open ends" in ui._message["text"], "Pad offers a wall for the open sketch")
+	check(ui.part.tool == "select" and ui.table.visible and "2 open ends" in ui.questions._message["text"], "Pad offers a wall for the open sketch")
 	press_item(ui.table, "answer:2")
 	check(not ui.table.visible and ui.part.tool == "select", "Cancel closes the question")
 	ui.part.select_sketch(open_id)
@@ -1417,7 +1417,7 @@ func reference_sizes() -> void:
 	type("diag")
 	check(text.call(id) == "(diag = 50)", "a reference with a name: %s" % text.call(id))
 	await shot("reference")
-	check(ui._names().is_empty() and ui.state["sizes"].size() == 1, "this sketch cannot use its own result")
+	check(ui.questions._names().is_empty() and ui.state["sizes"].size() == 1, "this sketch cannot use its own result")
 	# A dimension becomes a reference, and back
 	var d: int = st()["sketches"].values()[0]["constraints"].filter(func(k: Dictionary) -> bool: return k["expr"] == "40")[0]["id"]
 	pick.call(d)
@@ -1435,7 +1435,7 @@ func reference_sizes() -> void:
 	check(refs.call().size() == 2, "a reference for the selected line")
 	ui.action("finish_sketch")
 	frames()
-	check(ui._names().size() == 1, "a feature can use the name")
+	check(ui.questions._names().size() == 1, "a feature can use the name")
 	ui.action("variables")
 	await shot("reference_table")
 	ui.table.visible = false
@@ -2040,7 +2040,7 @@ func files() -> void:
 		if ui.importing == 0:
 			break
 	check(ui._table_kind == "message" and ui.table.visible and st()["features"].size() == n + 1, "a message for a bad file")
-	print("  message: ", ui._message["text"])
+	print("  message: ", ui.questions._message["text"])
 	await shot("import_error")
 	press_item(ui.table, "answer:0")
 	check(st()["features"].size() == n, "remove the bad import")
@@ -2573,7 +2573,7 @@ func cancel_pad() -> void:
 	check(st()["features"][0]["z"] == "30", "the model shows the new value")
 	ui.keypad.key("cancel")
 	frames()
-	check(st()["features"][0]["z"] == "10" and st()["can_redo"] and not ui.part_files._dirty and ui._live.is_empty(), "the old value and Redo come back: %s" % st()["features"][0])
+	check(st()["features"][0]["z"] == "10" and st()["can_redo"] and not ui.part_files._dirty and ui.questions._live.is_empty(), "the old value and Redo come back: %s" % st()["features"][0])
 	ui.table.visible = false
 	ui.action("redo")
 	await solid("Redo after Cancel")
@@ -3119,7 +3119,7 @@ func downloads() -> void:
 	await shot("to_download")
 	press_item(ui.table, "answer:0")
 	check(await copied(), "the copy has an end")
-	check(FileAccess.get_md5(down.path_join("OccuCAD/peg.stl")) == FileAccess.get_md5(ui.files_dir.path_join("peg.stl")) and ui._message["title"] == "The copy is complete", "the file is in Download")
+	check(FileAccess.get_md5(down.path_join("OccuCAD/peg.stl")) == FileAccess.get_md5(ui.files_dir.path_join("peg.stl")) and ui.questions._message["title"] == "The copy is complete", "the file is in Download")
 	# A copy that does not work keeps the file that is there.
 	var TC: GDScript = ui.transfer.get_script()
 	var destination := down.path_join("OccuCAD/kept.vrcad")
@@ -3158,18 +3158,18 @@ func downloads() -> void:
 	check(ui._toast == "No file is selected.", "no file")
 	FileAccess.open(down.path_join("a.pdf"), FileAccess.WRITE).store_string("text")
 	ui.exchange._receive_file(down.path_join("a.pdf"))
-	check(ui._message["title"] == "The app cannot read this file", "a type that the app cannot read")
+	check(ui.questions._message["title"] == "The app cannot read this file", "a type that the app cannot read")
 	ui.exchange._receive_file(down.path_join("lost.stl"))
 	check(await copied(), "the end of a bad copy")
-	check(ui._message["title"] == "The copy did not work" and not FileAccess.file_exists(ui.files_dir.path_join("lost.stl")), "a lost file")
+	check(ui.questions._message["title"] == "The copy did not work" and not FileAccess.file_exists(ui.files_dir.path_join("lost.stl")), "a lost file")
 	ui.transfer.show_selector = func(_b: Callable) -> int: return ERR_UNAVAILABLE
 	ui.exchange._pick_file()
-	check(ui._message["title"] == "The file selector does not open" and not ui.transfer.picking, "no selector")
+	check(ui.questions._message["title"] == "The file selector does not open" and not ui.transfer.picking, "no selector")
 	ui.transfer.show_selector = func(_b: Callable) -> int: return OK
 	ui.exchange._pick_file()
 	ui.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	ui.frame(5.0)
-	check(ui.table.visible and ui._message["title"] == "There is no file from the selector", "no answer from the selector")
+	check(ui.table.visible and ui.questions._message["title"] == "There is no file from the selector", "no answer from the selector")
 	ui.transfer._picked(false, PackedStringArray(), 0)
 	check(not ui.transfer.picking and ui._toast == "No file is selected.", "a late answer")
 	var T: GDScript = ui.transfer.get_script()

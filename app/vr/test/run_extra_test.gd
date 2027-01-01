@@ -215,7 +215,7 @@ func export_check() -> void:
 	check(str(bad["error"]) != "", "a feature has an error")
 	ui._show_table("exports")
 	press_item(ui.table, "export:obj")
-	check(ui._table_kind == "message" and last("export").is_empty() and str(ui._message["text"]).contains(bad["name"]), "the app names the error: %s" % [ui._message.get("text")])
+	check(ui._table_kind == "message" and last("export").is_empty() and str(ui.questions._message["text"]).contains(bad["name"]), "the app names the error: %s" % [ui.questions._message.get("text")])
 	press_item(ui.table, "answer:0")
 	check(ui._table_kind == "feature" and ui._shown == int(bad["id"]), "a button shows the feature")
 	ui.exchange._export("obj")

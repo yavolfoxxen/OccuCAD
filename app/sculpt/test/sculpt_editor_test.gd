@@ -255,7 +255,7 @@ func with_solids() -> void:
 		ui._show_table("exports")
 		press_item(ui.table, "export:stl")
 		if ui.table.visible and ui._table_kind == "message":   # The file is from the last export. This session made it, so there must be no question.
-			check(false, "no question: %s" % ui._message)
+			check(false, "no question: %s" % ui.questions._message)
 		await wait_for(func() -> bool: return not ui.clay.working, "the export is complete")
 		near(stl_volume(ui.files_dir.path_join("part.stl")), how[1], 0.01, "volume with \"%s\"" % how[0])
 		ui.table.visible = false

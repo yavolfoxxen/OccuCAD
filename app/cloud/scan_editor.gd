@@ -773,7 +773,7 @@ func action(id: String) -> void:
 				ui.toast("Unit of the file: %s. Size: %s%s" % [u, _size(), _stay()])
 		"scan_variable":
 			var v := _text(_fit["radius"] * 2.0) + (" mm" if U.inches else "")
-			ui._ask_new_name(ui._free_variable("diameter"), v)   # A name in use belongs to the part. Thus it does not change here.
+			ui.questions._ask_new_name(ui.questions._free_variable("diameter"), v)   # A name in use belongs to the part. Thus it does not change here.
 		"scan_save":
 			_save_to = ProjectSettings.globalize_path(_free_name())
 			_exec({"cmd": "save", "path": _save_to})

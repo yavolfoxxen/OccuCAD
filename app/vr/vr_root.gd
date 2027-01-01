@@ -45,6 +45,7 @@ const LidTool := preload("lid_tool.gd")
 const FeatureTable := preload("feature_table.gd")
 const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
+const Questions := preload("questions.gd")
 const VoiceFields := preload("voice_fields.gd")
 
 
@@ -94,6 +95,7 @@ var table := Table.new()
 var feature_table := FeatureTable.new()
 var part_files := PartFiles.new()
 var exchange := Exchange.new()
+var questions := Questions.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
 var lessons_done: Array = []
@@ -125,7 +127,6 @@ var _table_kind := ""
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
-var _message := {}         # Text and buttons of the message panel.
 var _listening := false    # The microphone is on.
 var _talk := false         # The user holds the voice trigger.
 var _field := Callable()   # Opens the number pad for the number that the user pointed to at the start of the words.
@@ -141,8 +142,6 @@ var _depth := 0            # Number of open groups.
 var modes: Array = [mesh, clay, scan]  # The added modes. docs/INTERFACE.md has the functions that a mode needs. add_mode() adds one.
 var mine := MyTools.new()
 var _mode_before: Variant = null   # The added mode of the last frame
-var _with_unit := RegEx.create_from_string("[0-9.] *(mm|cm|m|in)\\b")   # A variable with a unit is a length.
-var _live := {}            # The number pad shows its value in the model before OK.
 var _last := {"part": "", "sketch": ""}   # Last tool, for "again".
 
 func setup(cad_node: Node, voice_node: Node = null) -> void:
@@ -193,6 +192,7 @@ func _build() -> void:
 	feature_table.ui = self
 	part_files.ui = self
 	exchange.ui = self
+	questions.ui = self
 	part.setup()
 	section.ui = self
 	section.setup()
@@ -229,8 +229,8 @@ func _build() -> void:
 		add_child(p)
 	keypad.setup(Vector2(640, 600))
 	keypad.set_priority(70)
-	keypad.check = _check
-	keypad.wants_variable.connect(_variable_for_pad)
+	keypad.check = questions._check
+	keypad.wants_variable.connect(questions._variable_for_pad)
 	add_child(cube)
 	cube.chosen.connect(show_side)
 	table.pressed.connect(_on_table)
@@ -361,95 +361,21 @@ func tick(power: float, time: float = 0.02) -> void:
 		(_nodes["right" if main == right else "left"][0] as XRController3D).trigger_haptic_pulse("haptic", 0.0, power, time, 0.0)
 
 func ask(title: String, value: String, done: Callable, unit: String = "mm", cancel: Callable = Callable(), name_: bool = false) -> void:
-	if not _live.is_empty():   # A different pad replaces the preview.
-		_live_cancel()
-	keypad.variables = _names()
-	keypad.open(title, value, done, cancel, unit, name_)
-	_place_panel(keypad, 0.5, 0.05, -0.14)
+	questions.ask(title, value, done, unit, cancel, name_)
 
 ## Opens the letter pad for a text with all characters.
 func ask_text(title: String, value: String, done: Callable, cancel: Callable = Callable()) -> void:
-	ask(title, value, done, "", cancel, true)
-	keypad.free = true
-	keypad.shift = value == ""
-	keypad.refresh_keys()
+	questions.ask_text(title, value, done, cancel)
 
 ## Opens the number pad for a value that the model shows before OK. make gives the command for a value.
 ## The full change is one undo step. Cancel brings the old value back.
 func ask_live(title: String, value: String, make: Callable, unit: String = "mm") -> void:
-	if keypad.visible:
-		keypad.cancel()
-	ask(title, value, func(e: String) -> void:
-		if exec(make.call(e)).get("ok", false):
-			_live = {}
-			exec({"cmd": "group.end"}, true)
-		else:
-			_live_cancel(), unit, _live_cancel)
-	exec({"cmd": "group.begin"}, true)   # The core makes the name from the last value.
-	_live = {"dirty": part_files._dirty, "make": make, "sent": value, "seen": keypad.text, "t": 0.0, "count": unit == ""}
+	questions.ask_live(title, value, make, unit)
 
-func _live_cancel() -> void:
-	var was: bool = _live.get("dirty", true)
-	_live = {}
-	exec({"cmd": "group.cancel"}, true)   # The Redo steps come back too.
-	part_files._dirty = was
-
-## The thumbstick changes the value in steps. When the value stops, the model shows it.
-func _live_update(dt: float, steps: bool) -> void:
-	if _live.is_empty():
-		return
-	if not keypad.visible:
-		_live_cancel()
-		return
-	var text: String = keypad.text.strip_edges()
-	if steps and main.step.y != 0 and text.is_valid_float():
-		var v := float(text)
-		var s := 1.0 if _live["count"] else maxf(0.01, pow(10.0, floorf(log(maxf(absf(v), 0.011)) / log(10.0) + 1e-9) - 1.0))
-		keypad.enter(U.num(v + main.step.y * s), true)
-		tick(0.2)
-		text = keypad.text
-	if text != _live["seen"]:
-		_live["seen"] = text
-		_live["t"] = 0.0
-		return
-	_live["t"] += dt
-	var e: String = keypad.value()
-	if _live["t"] < 0.3 or e == _live["sent"] or text == "" or not _check(e, false).get("ok", false):
-		return
-	_live["sent"] = e
-	var c: Dictionary = _live["make"].call(e)
-	c["live"] = true
-	exec(c, true)
-
-## The user makes a variable while the number pad is open. Then the same pad opens again.
-func _variable_for_pad(name_: String) -> void:
-	var pad := keypad.keep()
-	var live := _live
-	if not live.is_empty():   # The new variable is a separate undo step. The preview starts again after it.
-		_live_cancel()
-	var again := func() -> void:
-		if not live.is_empty():
-			exec({"cmd": "group.begin"}, true)
-			_live = live
-			_live.merge({"sent": "", "seen": "", "dirty": part_files._dirty}, true)
-		keypad.variables = _names()
-		keypad.open_again(pad)
-	if name_ != "":
-		ask("Value of %s" % name_, U.start_value("10", pad["unit"]), func(e: String) -> void:
-			exec({"cmd": "var.set", "name": name_, "expr": e})
-			again.call(), pad["unit"], again)
-		return
-	_ask_new_name(_free_variable("size"), keypad.value(), again, func(n: String) -> void:
-		pad["text"] = n
-		again.call())
 
 ## Opens the number pad at the side of the work area. The user can ignore it: the next pull of the trigger closes it.
 func offer(title: String, value: String, done: Callable, unit: String = "mm", confirm: bool = false) -> void:
-	ask(title, value, done, unit)
-	keypad.optional = true
-	keypad.confirm = confirm
-	if not confirm:
-		_place_panel(keypad, 0.45, 0.35, -0.16)
+	questions.offer(title, value, done, unit, confirm)
 
 ## Shows a text near the pointer. at is a point in the world, or null.
 func show_info(at: Variant, info: String, snap: String) -> void:
@@ -690,7 +616,7 @@ func action(id: String) -> void:
 			if active != 0:
 				sketch.name_dimension()
 			else:
-				_make_variable()
+				questions._make_variable()
 		"lessons":
 			_show_table("lessons")
 		"fit_view":
@@ -909,42 +835,6 @@ func _phrases() -> Dictionary:
 				out[k] = "scan_mark"
 	return out
 
-## Makes a variable from the measurement on the hand panel. The name must be new, so no other size changes.
-func _make_variable() -> void:
-	var m: Array = part.measured() if active == 0 else []
-	if m.is_empty():
-		toast("Select a face or an edge first. You can also select two elements.", true)
-		return
-	_ask_new_name(_free_variable(m[0]), U.num(m[1], 6) + ("" if m[0] in ["angle", "area"] or not U.inches else " mm"))
-
-## The variables, and the named sizes that the present sketch or feature can use.
-func _names() -> Array:
-	var out: Array = state.get("variables", []).duplicate()
-	var before := {}
-	for f: Dictionary in state.get("features", []):
-		if int(f["id"]) == active:
-			break
-		before[int(f["id"])] = true
-	return out + state.get("sizes", []).filter(func(s: Dictionary) -> bool: return before.has(int(s["sketch"])))
-
-func _free_variable(start: String) -> String:
-	var used: Array = (state.get("variables", []) + state.get("sizes", [])).map(func(v: Dictionary) -> String: return v["name"])
-	var i := 1
-	while used.has("%s_%d" % [start, i]):
-		i += 1
-	return "%s_%d" % [start, i]
-
-func _ask_new_name(name_: String, value: String, cancel: Callable = Callable(), done: Callable = Callable()) -> void:
-	ask("Name for the value %s" % U.size_text(value.trim_suffix(" mm")), name_, func(n: String) -> void:
-		if state.get("variables", []).any(func(v: Dictionary) -> bool: return v["name"] == n):
-			_ask_new_name(n, value, cancel, done)
-			toast("The name %s is in use. Type a different name." % n, true)
-		elif exec({"cmd": "var.set", "name": n, "expr": value}).get("ok", false):
-			toast("%s = %s" % [n, value])
-			if done.is_valid():
-				done.call(n)
-		elif cancel.is_valid():
-			cancel.call(), "", cancel, true)
 
 ## The pointer on the model or on the sketch plane, in the world. Gives null if the pointer is not there.
 func _focus() -> Variant:
@@ -1110,11 +1000,6 @@ func _on_model(r: Dictionary) -> void:
 		tick(0.9, 0.12)
 		break
 
-func _check(t: String, is_name: bool) -> Dictionary:
-	if is_name:
-		var ok := t.is_valid_ascii_identifier()
-		return {"ok": ok, "error": "Start with a letter. Use letters, numbers and _ only."}
-	return cad.exec({"cmd": "eval", "expr": t})
 
 # --- Panels ---
 
@@ -1249,7 +1134,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var n: String = v["name"]
 				var e := str(v["expr"])
 				var val := U.num(float(v["value"]))
-				if U.inches and _with_unit.search(e) != null:
+				if U.inches and questions._with_unit.search(e) != null:
 					val = U.length(float(v["value"]))
 				rows.append([{"id": "name:" + n, "text": n, "w": 0.4}, {"id": "value:" + n, "text": e if e == val else "%s = %s" % [e, val], "w": 0.42},
 					{"id": "drop:" + n, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
@@ -1441,15 +1326,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"id": "learn:" + l, "text": row["title"], "w": 0.3, "bg": U.C_KEY if lessons_done.has(l) else Color("20734a")}, {"text": row["about"], "w": 0.56}, {"text": "Done" if lessons_done.has(l) else "%d min" % row["minutes"], "w": 0.14, "col": U.C_ACCENT if lessons_done.has(l) else U.C_DIM}])
 			rows.append([{"text": "The app keeps your part safe, and opens it again after the lesson.", "w": 1.0, "col": U.C_DIM}])
 		"message":
-			title = _message["title"]
-			for l: String in hand_panel._wrap(_message["text"], 730.0, 28):
-				rows.append([{"text": l, "w": 1.0}])
-			var b: Array = _message["buttons"]
-			for i in b.size():
-				if b.size() > 4:   # A long list has one row for each answer.
-					rows.append([{"id": "answer:%d" % i, "text": b[i][0], "w": 1.0, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY}])
-					continue
-				foot.append({"id": "answer:%d" % i, "text": b[i][0], "w": 1.0 / b.size(), "align": 1, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY})
+			var r: Array = questions.message_rows()
+			title = r[0]
+			rows = r[1]
+			foot = r[2]
 	table.show_rows(title, rows, foot)
 	if place:
 		table.top = 0
@@ -1509,10 +1389,7 @@ func _cut_lines() -> void:
 
 
 func message(title: String, text: String, buttons: Array) -> void:
-	if not _toast_bad:   # A text such as "Wait" is not correct now.
-		_toast_t = 0.0
-	_message = {"title": title, "text": text, "buttons": buttons}
-	_show_table("message")
+	questions.message(title, text, buttons)
 
 ## Name of the current part for the start scene. Gives "" if the name is not certain.
 func part_name() -> String:
@@ -1560,6 +1437,9 @@ func _on_table(id: String) -> void:
 		return
 	if k in Exchange.BUTTONS:
 		exchange.press(k, a)
+		return
+	if k in Questions.BUTTONS:
+		questions.press(k, a)
 		return
 	match k:
 		"close":
@@ -1719,9 +1599,6 @@ func _on_table(id: String) -> void:
 		"final_part":
 			table.visible = false
 			action("final_part")
-		"answer":
-			table.visible = false
-			(_message["buttons"][int(a)][1] as Callable).call()
 		"scan_show":
 			scan.shown = not scan.shown
 			if scan.shown:
@@ -1988,9 +1865,9 @@ func frame(dt: float) -> void:
 			tick(0.5)
 	if over == help and main.step.y != 0:
 		help.go("previous" if main.step.y > 0 else "next")
-	if over == table and main.step.y != 0 and _live.is_empty():
+	if over == table and main.step.y != 0 and questions._live.is_empty():
 		table.scroll(-main.step.y)
-	_live_update(dt, over != help)
+	questions._live_update(dt, over != help)
 	# The number pad stops the drawing tools until the user accepts or cancels it.
 	var free: bool = over == null and not _capture and not wheel.visible and not keypad.blocks() and not two and (main.valid or simulated)
 	if active != 0 and sketch.tool != "select":
