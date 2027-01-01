@@ -22,7 +22,7 @@
  *                                                                         *
  ***************************************************************************/
 
-// Changed by the OccuCAD contributors on 2027-01-01: constraints() gives the list of the constraints.
+// Changed by the OccuCAD contributors on 2027-01-01: constraints() gives the list of the constraints, and late() limits the time of a pull.
 
 #pragma once
 
@@ -245,6 +245,7 @@ public:
     QRAlgorithm qrAlgorithm;
     bool autoChooseAlgorithm;
     int autoQRThreshold;
+    bool (*late)() = nullptr;   // OccuCAD: a pull stops when this gives true.
     int sparseStepThreshold = 60;   // OccuCAD: number of unknowns, see sparse_step.h
     DogLegGaussStep dogLegGaussStep;
     double qrpivotThreshold;

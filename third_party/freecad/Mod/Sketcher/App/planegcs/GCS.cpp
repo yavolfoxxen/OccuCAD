@@ -4621,7 +4621,25 @@ SolveStatus System::solve(SubSystem* subsysA, SubSystem* subsysB, bool isRedunda
 
     double mu = 0;
     lambda.setZero();
+    Eigen::VectorXd begin = x;
+    const double wanted = subsysB->error();
     for (int iter = 1; iter < maxIterNumber; iter++) {
+        if (late && iter > 1 && late()) {
+            // OccuCAD: there is no more time. Go to the nearest position that fulfils subsysA. If it is not nearer to the
+            // target than the start, go back to the start.
+            for (int i = 0; i < 6 && subsysA->error() > smallF && quick.set(JA); i++) {
+                x -= quick.least(resA);
+                subsysA->setParams(plistAB, x);
+                subsysB->setParams(plistAB, x);
+                subsysA->calcJacobi(plistAB, JA);
+                subsysA->calcResidual(resA);
+            }
+            if (!(subsysA->error() <= smallF && subsysB->error() < wanted)) {
+                subsysA->setParams(plistAB, begin);
+                subsysB->setParams(plistAB, begin);
+            }
+            break;
+        }
         const bool sparse = xsize >= sparseStepThreshold && quick.set(JA) && quick.step(grad, resA, xdir);
         if (!sparse) {
             Eigen::MatrixXd B = quick.dense();

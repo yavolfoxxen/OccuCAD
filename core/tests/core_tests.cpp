@@ -1792,7 +1792,7 @@ static void sparseMatrices() {   // third_party/shims: the same result as the de
     for (int n = 0; n < 20; ++n) {   // Some steps of the pull, with the changes of B between them
         const int size = 20 + R(40), rows = 1 + R(size - 1); GCS::SparseStep step(size); Eigen::MatrixXd b = Eigen::MatrixXd::Identity(size, size), y, z;
         for (int i = 0; i < 5; ++i) {
-            Eigen::MatrixXd a = Eigen::MatrixXd::Zero(rows, size); for (int j = 0; j < rows; ++j) { a(j, j) = 1 + R(3); a(j, R(size)) += 0.3; }
+            Eigen::MatrixXd a = Eigen::MatrixXd::Zero(rows, size); for (int j = 0; j < rows; ++j) { a(j, j) = 1 + R(3); a(j, R(size)) += 0.3; if (n % 2) a.row(j) *= std::pow(10.0, R(8) - 4); }   // Angles and lengths have different sizes.
             Eigen::VectorXd v = Eigen::VectorXd::Random(size), c = Eigen::VectorXd::Random(rows), x, w; CHECK(step.set(a)); CHECK(step.step(v, c, x)); CHECK(qp_eq(b, v, a, c, w, y, z) == 0);
             CHECK((x - w).norm() < 1e-9 * (1 + w.norm())); CHECK((step.multipliers(v) - y.transpose() * v).norm() < 1e-9 * (1 + v.norm())); CHECK((step.least(c) - y * c).norm() < 1e-9 * (1 + c.norm()));
             const Eigen::VectorXd h = Eigen::VectorXd::Random(size), u = h + 0.2 * Eigen::VectorXd::Random(size), q = b * h; step.change(u, h); b += u * u.transpose() / u.dot(h); b -= q * q.transpose() / h.dot(q);
@@ -2211,6 +2211,21 @@ static void closedTest() {   // state() must give the same value of "closed" as 
         s.exec({{"cmd", "undo"}}); same(); s.exec({{"cmd", "redo"}}); same();
     }
     std::printf("  %d closed, %d open\n", closed, open); CHECK(closed > 20 && open > 100);
+}
+static void liveTime() {   // A live pull without time stops early. The constraints stay correct, and the sketch follows the hand in more steps.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; std::vector<int> l; const int n = 60;
+    for (int i = 0; i < n; ++i) {
+        json c = {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{i * 3.0, i % 2 * 4.0}, {i * 3 + 3.0, (i + 1) % 2 * 4.0}}}, {"refs", {i ? json{{"geo", l.back()}, {"pos", 2}} : json(nullptr), nullptr}}}; l.push_back(ok(s, c)["ids"][0]);
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", l.back()}, {"pos", 0}}}, {"expr", "5"}});
+    }
+    auto line = [&](int i) { std::map<int, SketchShown> m; s.state(&m); return *m[k].sketch->geo(l[i]); };
+    const V2 to{150, 40}; auto away = [&] { const V2 p = line(n - 1).at(End); return std::hypot(p.x - to.x, p.y - to.y); };
+    const double normal = Sketch::liveSeconds, first = away(); Sketch::liveSeconds = 0; ok(s, {{"cmd", "group.begin"}}); double last = first;
+    for (int i = 0; i < 30; ++i) {
+        s.exec({{"cmd", "sketch.drag"}, {"live", true}, {"geo", l.back()}, {"pos", 2}, {"to", {to.x, to.y}}}); const double d = away(); CHECK(d < last + 1e-6); last = d;
+        for (int j = 0; j < n; ++j) { const Geometry g = line(j); NEAR(std::hypot(g.v[2] - g.v[0], g.v[3] - g.v[1]), 5, 1e-5); if (j) { const V2 a = line(j - 1).at(End), b = g.at(Start); NEAR(std::hypot(a.x - b.x, a.y - b.y), 0, 1e-5); } }
+    }
+    Sketch::liveSeconds = normal; ok(s, {{"cmd", "group.end"}}); std::printf("  distance to the hand: %.3f, then %.3f mm\n", first, last); CHECK(last < 0.1 * first);
 }
 static void quickDrag() {   // A live drag in a large group uses the sparse method. The result must be the same as with the dense method.
     std::mt19937 r(11); auto n = [&](int k) { return (int)(r() % k); }; int moved = 0, refused = 0; double worst = 0;
@@ -4588,7 +4603,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"sparse matrices", sparseMatrices}, {"large sketch", largeSketch}, {"large offset", largeOffset}, {"short parallel", shortParallel}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"sparse matrices", sparseMatrices}, {"time of a pull", liveTime}, {"large sketch", largeSketch}, {"large offset", largeOffset}, {"short parallel", shortParallel}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},

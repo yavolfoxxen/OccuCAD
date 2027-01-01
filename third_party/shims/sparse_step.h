@@ -12,6 +12,7 @@ namespace GCS {
 class SparseStep {
     using Vector = Eigen::VectorXd; using Matrix = Eigen::MatrixXd; using Sparse = Eigen::SparseMatrix<double>;
     Sparse A, At; Eigen::SimplicialLDLT<Sparse> normal;
+    Vector scale;                                        // A has rows with the length 1. This is 1 / the initial length.
     Matrix U; Vector s; Eigen::Index n = 0, used = 0;   // B = I + U diag(s) U^T, with the first "used" columns. s is 1 or -1.
     Matrix toRows(const Matrix& v) const { return At * normal.solve(A * v); }   // The part of v in the space of the rows of A
 public:
@@ -35,19 +36,21 @@ public:
     }
     // False: the rows of A are almost dependent. Then qp_eq() must do the work, because A A^T squares the condition number.
     bool set(const Matrix& a) {
-        A = a.sparseView(); At = A.transpose(); normal.compute(Sparse(A * At));
+        A = a.sparseView(); scale = a.rowwise().norm(); if (!scale.size() || !(scale.minCoeff() > 0)) return false;
+        scale = scale.cwiseInverse(); A = scale.asDiagonal() * A;   // Lengths and angles have different units. Without this, the rows seem dependent.
+        At = A.transpose(); normal.compute(Sparse(A * At));
         if (normal.info() != Eigen::Success) return false;
         const Vector d = normal.vectorD(); return d.size() > 0 && d.minCoeff() > 1e-6 * d.maxCoeff();
     }
-    Vector least(const Vector& c) const { return At * normal.solve(c); }                     // The smallest x with A x = c
-    Vector multipliers(const Vector& v) const { return normal.solve(A * v); }
+    Vector least(const Vector& c) const { return At * normal.solve(scale.cwiseProduct(c)); }   // The smallest x with A x = c
+    Vector multipliers(const Vector& v) const { return scale.cwiseProduct(normal.solve(A * v)); }
     bool step(const Vector& g, const Vector& c, Vector& x) const {
         x = toRows(g) - g - least(c);
         if (used) {   // Woodbury: the effect of the vectors in U
             const auto u = U.leftCols(used); const Matrix p = u - toRows(u); Matrix k = u.transpose() * p; k.diagonal() += s.head(used);
             x -= p * k.fullPivLu().solve(u.transpose() * x);
         }
-        x -= least(A * x + c);   // Removes the rounding error.
+        x -= At * normal.solve(A * x + scale.cwiseProduct(c));   // Removes the rounding error.
         return x.allFinite();
     }
 };
