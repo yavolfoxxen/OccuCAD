@@ -4320,6 +4320,24 @@ static void pipes() {
         NEAR(vol(s, f), PI * 1.75 * std::hypot(20 * 19.5, 78), 8); std::printf("  40 points: %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
     }
 }
+static void mixedFeatures() {   // Faults that core_mix found (#399, #400, #404). Each text is one command.
+    auto run = [&](std::initializer_list<const char*> all) {
+        Session s; std::string last; auto use = [&](const json& c) { const json q = s.exec(c); last = q.value("error", std::string()); auto r = s.wait(); const int id = q.value("feature", 0); if (auto e = r->errors.find(id); id && e != r->errors.end()) last = e->second; };
+        for (const char* c : all) use(json::parse(c));
+        for (auto& [i, b] : s.wait()->bodies) { CHECK(BRepCheck_Analyzer(b.shape).IsValid()); CHECK(exactVolume(b.shape) > 0); }
+        return last;
+    };
+    // A wrapped shape with slanted lines is not a thread.
+    CHECK(run({R"({"cmd":"feature.add","type":"cylinder","op":"new","radius":"15","height":"30"})", R"({"cmd":"sketch.begin","body":1,"face":1})", R"({"cmd":"sketch.add","kind":"polygon","points":[[0,0],[5,1]],"sides":5})", R"({"cmd":"sketch.close"})",
+        R"({"cmd":"feature.add","type":"wrap","body":1,"faces":[1],"sketch":2,"height":"1","op":"add"})", R"({"cmd":"feature.add","type":"remove_faces","body":1,"faces":[3]})"}).find("thread") == std::string::npos);
+    // A draft must not turn the solid inside out.
+    CHECK(run({R"({"cmd":"sketch.begin","plane":"XY"})", R"({"cmd":"sketch.add","kind":"polygon","points":[[0,0],[15.94,10.1]],"radius":"8.12","sides":4})", R"({"cmd":"sketch.close"})", R"({"cmd":"feature.add","type":"pad","op":"new","sketch":1,"length":"25","taper":"4.88"})",
+        R"({"cmd":"feature.add","type":"box","op":"new","at":[4,0,0],"x":"39.2","y":"36.2","z":"23"})", R"({"cmd":"feature.add","type":"polar","body":2,"source":3,"plane":"YZ","count":"3","angle":"360"})", R"({"cmd":"feature.add","type":"shell","body":2,"faces":[4],"thickness":"2.14"})",
+        R"({"cmd":"feature.add","type":"draft","body":2,"faces":[11],"neutral_face":6,"angle":"2.08"})"}).find("draft") != std::string::npos);
+    // The gap around a ring on a cylinder uses triangles. Their solid must be valid.
+    CHECK(run({R"({"cmd":"feature.add","type":"cylinder","op":"new","radius":"10.6","height":"26.5"})", R"({"cmd":"sketch.begin","body":1,"face":1})", R"({"cmd":"sketch.add","kind":"circle","points":[[-0.68,-0.96]],"radius":"2.69"})", R"({"cmd":"sketch.add","kind":"circle","points":[[-0.68,-0.96]],"radius":"1.34"})", R"({"cmd":"sketch.close"})",
+        R"({"cmd":"feature.add","type":"wrap","body":1,"faces":[1],"sketch":2,"height":"1.85","op":"add"})", R"({"cmd":"feature.add","type":"cylinder","op":"new","at":[17,0,0],"radius":"18.8","height":"29.5"})", R"({"cmd":"feature.add","type":"boolean","op":"cut","body":4,"body2":1,"clearance":"0.2"})"}) == "");
+}
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     // Each run has its own folder for the files. If two runs use the same file, one of them reads a damaged STEP file, and OpenCASCADE can then stop the program.
@@ -4448,6 +4466,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"pattern references", patternRefs},
         {"pattern sources", patternSources},
         {"reuse moved", reuseMoved},
+        {"mixed features", mixedFeatures},
         {"speed", speed},
     };
     if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }

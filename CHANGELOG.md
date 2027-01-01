@@ -2,6 +2,15 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Correction: a shape of "Wrap" or "Fill with pattern" on a cylinder was a thread for "Remove faces", "Shell" and booleans, and they gave an error (#399).
+- Correction: rarely, "Draft" made a solid that was inside out. Now it gives an error (#400).
+- Correction: rarely, a pattern or "Mirror" left loose faces in the solid (#401).
+- Correction: rarely, "Remove faces" gave a different result after you opened the part again (#402).
+- Correction: rarely, the app stopped in "Boolean" with a clearance (#403).
+- Correction: rarely, a solid from an imported mesh, or "Boolean" with a clearance, was not valid (#404).
+
 ## 0.13.0 (2027-01-01)
 
 - Correction of a serious fault: the app did not show the controllers, the wheels and the panel on the hand, and the buttons did nothing. The app asked Godot for the controller positions with incorrect names. All earlier versions have this fault.
