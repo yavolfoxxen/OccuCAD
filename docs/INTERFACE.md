@@ -86,7 +86,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `save`, `load` | `path`. For `save`, also `background` (bool, optional) | With `background`, a different thread writes the file, and the command does not wait. The result then has `last_error`: the error of an earlier save of this type, or "". A later `save` without `background`, a `load` and the end of the app wait until the file is complete. |
 | `export` | `path`, `body` (optional, for one solid), `meshes` and `skip` (optional), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". The app replaces an old file only after it writes the complete new file. If the export fails, the old file stays. `meshes` adds objects from PLY files, for example sculptures: `path`, `name`, `color` and `body` (optional: the solid that gives the print side). A STEP, IGES or BREP file cannot contain them. `skip` has the bodies that do not go into the file. `plate` (optional bool): use the places of the print plate. Then each item of `meshes` without a `body` needs the `id` of the sculpture. |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
-| `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF or an SVG file: `sketch`, `ids`, and possibly `skipped`. Only for SVG: the optional field `shape`. |
+| `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at`. For a saved part also `set`, see "Inserted parts". | `feature`, `name`. For a DXF or an SVG file: `sketch`, `ids`, and possibly `skipped`. Only for SVG: the optional field `shape`. |
 | `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
 | `group.cancel` | | Closes the group and brings back the part, the open sketch and the Redo steps from the time of `group.begin`. It is not an undo step. |
 | `mesh.get` | `feature` (of the type `mesh`) | `points`, `sizes`, `corners`, `sharp` and `smooth`. See "Meshes". This command does not change the part. |
@@ -225,7 +225,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
 | `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `material` (a name), `density` (in g/cm³, 0 to 100), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
-| `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. |
+| `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. An inserted part also keeps each value of `set` whose name is still in the file. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
 | `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `format` (the format of `data`: 1 without this field), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. If `format` is 2 or more, the part file gets version 9, so that an older app does not open it. |
 | `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
@@ -259,7 +259,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `torus` | `plane`, `radius`, `radius2`, `at` |
 | `gear` | `plane`, `at`, `down`, `module`, `teeth`, `height`, and optionally `pressure`, `backlash`, `angle`, `internal`, `bore`, `rim`. See "Gears". |
 | `mesh` | `mesh` (Dictionary), and optionally `smooth` (0 to 3). `op` can also be `replace`. See "Meshes". |
-| `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. |
+| `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. An inserted part also has `set`. |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet` | `body`, `edges` (Array of edge numbers), `radius` |
 | `chamfer` | `body`, `edges`, `radius`. For two sizes, also `radius2`. For a size and an angle, also `angle` in degrees, from the first face. `flip` (bool) gives the first size to the other face. "" removes `radius2` or `angle`, and a new one replaces the other. The core selects the first face: the face that most of the edges share, then a flat face, then the face that points up. `feature.handle` gives the direction into the first face, and with `side` = 2 the direction into the second face. |
@@ -429,12 +429,22 @@ A pin that comes out of the solid, two pins that touch, and a cut face that is t
 | `brep`, `brp` | yes | yes | Exact solids, for FreeCAD and OpenCASCADE |
 | `3mf` | yes | yes | Triangles with a unit, one object for each solid |
 | `stl`, `obj`, `ply` | yes | yes | Triangles. They have no unit, and the core uses millimetres. |
-| `vrcad` | no (use `save`) | yes | The solids of a saved part. All its features must be correct. Its variables do not come into the open part. |
+| `vrcad` | no (use `save`) | yes | The solids of a saved part, with its features and variables. See "Inserted parts". |
 | `glb` | yes | no | Triangles for a viewer. The unit is the metre. |
 | `svg` | no | yes | A drawing or a logo for a sketch. |
 | `dxf` | yes | yes | The curves of one sketch. With `body` and `face`, the export has the outline and the holes of a flat face, and you see it from the outside. Lines, circles and arcs stay exact. Other curves become straight pieces that are at most 0.005 mm from the curve. |
 
 `import` makes a feature of the type `import`. The command itself only makes sure that the file exists and that this build can read its type. The worker thread then reads the file, and a problem becomes the error of the feature. The document keeps the solid, so the original file is not necessary after that. All solids of a file are one body. The field `file` in the state has the name of the file, without the folder.
+
+**Inserted parts.** `import` of a `.vrcad` file keeps the full saved part in the feature, but not its clay, pictures, scan and hidden solids. The command reads the file immediately, so an error in the file is the answer of the command.
+
+- `set` gives variables of the saved part a different value in this insert: `{"cmd": "import", "path": "/…/plate.vrcad", "set": {"width": "2 * w"}}`. A value is an expression with the variables of the **open** part. `feature.edit` with `set` changes only the names that it contains. The text `""` gives the value of the saved part again.
+- The variables of the saved part do not become variables of the open part. Equal names make no problem. `var.rename` also changes the expressions in `set`, and `var.delete` refuses a variable that they use.
+- The state gives `part_vars` for the feature: a list of `{"name", "expr", "value", "changed"}`. `expr` is the expression of `set` if `changed` is true. If not, it is the expression in the saved part, with the variables of that part.
+- Two inserts of one file can have different values. They use the data of the file one time in the memory.
+- If a feature of the saved part has an error, the import has the error "Error in the inserted part, in <name of the feature>: <text>".
+- An inserted part can contain inserted parts. The maximum is 5 levels. This also stops a part that contains itself.
+- An import from version 0.10.0 or before has only the solid. It has no `part_vars`, and `set` gives an error. `import.reload` makes it an inserted part.
 
 If a 3MF file mirrors a solid or a component, the core reverses its triangles. Thus closed empty spaces in the solid stay empty. The triangles of a mesh become a solid only if the mesh is closed. The maximum is 20,000 triangles. Triangles on one plane become one face. If a mesh has holes or too many triangles, the error tells it. A PLY file that has only points belongs to the [point cloud module](POINT_CLOUDS.md).
 

@@ -90,6 +90,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"torus": "Makes a solid ring.",
 	"gear": "Makes a gear wheel.",
 	"sculpture": "Makes an organic shape from digital clay.",
+	"insert_part": "Adds a saved part, with its own sizes.",
 	"edit_mesh": "Changes the points, the edges and the faces of a mesh.",
 	"lessons": "Opens the list of the short lessons.",
 	"final_part": "Shows the solids and the sculptures together, as one part.",
