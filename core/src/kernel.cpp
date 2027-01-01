@@ -35,6 +35,8 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <unordered_map>
+#include <BRepTools_ReShape.hxx>
 #include <BRep_CurveRepresentation.hxx>
 #include <BRep_ListOfCurveRepresentation.hxx>
 #include <BRep_TEdge.hxx>
@@ -1235,6 +1237,23 @@ static void joinNear(TopTools_ListOfShape& tools) {
         tools = next;
     }
 }
+// Rarely, a boolean with faces at the same place leaves single faces or closed shells without a volume inside the solid. Each edge of a closed solid is two times in its faces.
+static TopoDS_Shape withoutLoose(TopoDS_Shape r) {
+    for (int n = 0;; ++n) {
+        BRepTools_ReShape out; bool found = false;
+        for (TopExp_Explorer k(r, TopAbs_SOLID); k.More(); k.Next()) {
+            std::unordered_map<const TopoDS_TShape*, std::pair<int, TopoDS_Shape>> sides;   // For each edge: how many faces, and the last one
+            for (TopExp_Explorer f(k.Current(), TopAbs_FACE); f.More(); f.Next()) for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next())
+                if (const auto o = e.Current().Orientation(); (o == TopAbs_FORWARD || o == TopAbs_REVERSED) && !BRep_Tool::Degenerated(TopoDS::Edge(e.Current()))) { auto& q = sides[e.Current().TShape().get()]; ++q.first; q.second = f.Current(); }
+            for (auto& [e, q] : sides) if (q.first == 1) { out.Remove(q.second); found = true; }
+            TopTools_IndexedMapOfShape shells; TopExp::MapShapes(k.Current(), TopAbs_SHELL, shells);
+            for (int i = 1; i <= shells.Extent() && shells.Extent() > 1; ++i) { GProp_GProps v, q; BRepGProp::VolumeProperties(shells(i), v); BRepGProp::SurfaceProperties(shells(i), q); if (std::fabs(v.Mass()) < 1e-4 * q.Mass()) { out.Remove(shells(i)); found = true; } }
+        }
+        if (!found) { if (n && (!hasSolid(r) || !BRepCheck_Analyzer(r).IsValid())) fail("Boolean did not work"); return r; }
+        if (n > 5) fail("Boolean did not work");
+        r = out.Apply(r);
+    }
+}
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
         TopTools_ListOfShape args, tools; args.Append(a);
@@ -1269,7 +1288,7 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         // Threads of the same pitch can have the same surfaces, but not the same borders. Then OpenCASCADE gives an incorrect solid.
         if (threads && ((op != '-' && !hasSolid(r)) || !BRepCheck_Analyzer(r).IsValid())) fail("The threads of the two solids do not fit together");
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
-        return r;
+        return withoutLoose(r);
     });
 }
 // Some algorithms make all faces of the result again. A face is not new if an old face has the same surface and the same border.
@@ -1383,7 +1402,10 @@ TopoDS_Shape draft(const TopoDS_Shape& solid, const std::vector<int>& faces, int
         }
         d.Build(); if (!d.IsDone()) fail("The draft does not work with this angle. Use a smaller angle");
         TopoDS_Shape r = needSolid(d.Shape(), "Draft");
-        if (!BRepCheck_Analyzer(r).IsValid()) fail("The draft does not work with this angle. Use a smaller angle");
+        // A tilted face cannot move a point by more than the size of the solid times the tangent of the angle. Rarely, OpenCASCADE gives a solid that is inside out or much too large.
+        bounds(s, lo, hi); double area = 0; for (int i : faces) area += faceInfo(s, i).area;
+        const double size = std::sqrt((hi.x - lo.x) * (hi.x - lo.x) + (hi.y - lo.y) * (hi.y - lo.y) + (hi.z - lo.z) * (hi.z - lo.z)), v = volume(r);
+        if (!BRepCheck_Analyzer(r).IsValid() || v <= 0 || std::fabs(v - volume(s)) > 4 * area * size * std::tan(std::fabs(degrees) * kPi / 180) + 1) fail("The draft does not work with this angle. Use a smaller angle");
         return r;
     });
 }

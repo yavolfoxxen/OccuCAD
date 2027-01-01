@@ -14,9 +14,15 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - B stops a pull in all modes, and the element or the size goes back. Before, the wheel opened if the hand moved (#412).
 - Correction: a command during "Move all clay" left the clay at an incorrect place (#413).
 - Correction: a push of the thumbstick changed the size or the distance of the tool in clay, meshes and scans (#414).
-- A click on an element far away does not become a pull so easily, in meshes, joints and "Print plate" (#415).
+- A click on an element far away becomes a pull only after a larger movement, in meshes, joints and "Print plate" (#415).
 - Scans: A has no effect during a stroke, and the cut plane stays while you use a panel (#416).
 - Correction: the arrow of a feature could jump after you opened the grip. A command during the pull is now a different undo step (#417).
+- Correction: a shape of "Wrap" or "Fill with pattern" on a cylinder was a thread for "Remove faces", "Shell" and booleans, and they gave an error (#399).
+- Correction: rarely, "Draft" made a solid that was inside out. Now it gives an error (#400).
+- Correction: rarely, a pattern or "Mirror" left loose faces in the solid (#401).
+- Correction: rarely, "Remove faces" gave a different result after you opened the part again (#402).
+- Correction: rarely, the app stopped in "Boolean" with a clearance (#403).
+- Correction: rarely, a solid from an imported mesh, or "Boolean" with a clearance, was not valid (#404).
 
 ## 0.13.0 (2027-01-01)
 
