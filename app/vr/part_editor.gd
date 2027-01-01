@@ -7,6 +7,8 @@ const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const SketchView := preload("sketch_view.gd")
 const PullHandle := preload("pull_handle.gd")
+const SolidTool := preload("solid_tool.gd")
+const BoltTool := preload("bolt_tool.gd")
 const PipeTool := preload("pipe_tool.gd")
 const FillTool := preload("fill_tool.gd")
 const Pins := preload("pins.gd")
@@ -59,6 +61,7 @@ var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
+var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new()}   # Tool -> its object (solid_tool.gd)
 var _used := {}
 var _later := {}              # Features after the marker of the history. They have no effect.
 var pins := Pins.new()
@@ -75,8 +78,8 @@ var texts := PartPrompt.new()
 var steps := PartSteps.new()
 
 func setup() -> void:
-	pipe.part = self
-	filling.part = self
+	for o: SolidTool in own.values():
+		o.part = self
 	pins.setup(ui)
 	display.ui = ui
 	display.part = self
@@ -792,20 +795,8 @@ func update(main: Variant, can_point: bool) -> void:
 		op = ops[posmod(ops.find(op) - main.step.y, ops.size())]
 		ui.toast(texts._op_names()[op])
 		ui.tick(0.3)
-	if want() == "fill":
-		if can_point:
-			filling.turn(main.step.x, main.step.y)
-			if main.trigger_down and not pulls and filling.accept(data):
-				_finish()
-	elif want() == "way":
-		if can_point and main.trigger_down and not pulls and hover != null:
-			pipe.take(hover, o, d)
-		pipe.update(main, hover if can_point else null)
-		if can_point and main.click_down and pipe.held < 0:
-			if hover != null and hover.has("point") and (pipe.changes or hover["point"] < pipe.points.size() - 1):
-				pipe.remove(hover["point"])
-			else:
-				next()
+	if own.has(tool) and own[tool].control(main, o, d, can_point, pulls):
+		pass
 	elif can_point:
 		if want() == "pull":
 			if _to_face:

@@ -5,6 +5,7 @@ extends RefCounted
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const SketchView := preload("sketch_view.gd")
+const SolidTool := preload("solid_tool.gd")
 
 var ui: Node3D
 var part: RefCounted
@@ -20,8 +21,8 @@ func _begin(t: String, start := {}) -> void:
 	part.picks.clear()
 	# Use the selection for the first steps.
 	part.head = 0
-	part.pipe.clear()
-	part.filling.clear()
+	for o: SolidTool in part.own.values():
+		o.clear()
 	if part.tool == "pipe" and sketch != 0 and (part.sketches[sketch] as SketchView).closed:   # The selected sketch is the section.
 		part.data["sketch"] = sketch
 	var first: String = part.want()
@@ -87,26 +88,11 @@ func _begin(t: String, start := {}) -> void:
 ## Push A or the thumbstick: complete a list of elements, or type the length.
 func next() -> void:
 	ui.section.moving = false
+	if part.own.has(part.tool) and part.own[part.tool].next(part.want()):
+		return
 	match part.want():
 		"area?":
 			part.area_pick._areas_done()
-		"fill":
-			ui.ask("Depth. Minus: raised shapes. 0: through all", part.data.get("depth", "2"), func(e: String) -> void:
-				part.data["depth"] = e
-				if e.strip_edges() == "0":
-					part.data.erase("depth"))
-		"way":
-			if part.pipe.points.size() < 2:
-				ui.toast("A pipe needs two points or more.", true)
-			elif part.tool == "edit_points":
-				# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
-				if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"], "points": part.pipe.sends(), "smooth": part.pipe.smooth}).get("ok", false):
-					ui.toast("The pipe uses the new points.")
-					ui.tick(0.6)
-			else:
-				part.data["points"] = part.pipe.sends()
-				part.data["smooth"] = part.pipe.smooth
-				_advance()
 		"path":
 			if part.picks.is_empty():
 				ui.toast("Select a sketch or an edge first.", true)
@@ -353,8 +339,9 @@ func _take(h: Dictionary) -> void:
 	_advance()
 
 func _advance() -> void:
+	var own: SolidTool = part.own.get(part.tool)
 	part.step += 1
-	while part.tool == "pipe" and part.pipe.skips(part.want(), part.data):
+	while own != null and own.skips(part.want(), part.data):
 		part.step += 1
 	if part.want() == "pull" and part.data.has("thin") and not part.asking._show_wall():
 		if part.tool == "wall":
@@ -382,13 +369,15 @@ func _advance() -> void:
 		part.head = 0
 		part._pull_from = null
 		part._turn_to_side()
-	elif part.tool == "bolt" and part.BOLT.has(w):
-		part.asking._ask_bolt(w, {"diameter": "6", "length": U.start_value("20", "mm"), "clearance": "0.2"}[w])
+	elif own != null and own.ask(w):
+		pass
 	elif w == "radius" and part.tool == "chamfer":
 		part.chamfer_type = 0
 		part.asking._ask_chamfer(U.start_value("2", "mm"))
 	elif part.ASK.has(w):
-		var a: Array = part.ASK[w]
+		var a: Array = own.question(w) if own != null else []
+		if a.is_empty():
+			a = part.ASK[w]
 		var v: String = a[1]
 		if w == "radius":
 			v = "2" if part.tool == "fillet" else "10"
@@ -398,13 +387,11 @@ func _advance() -> void:
 			v = str(part.data.get("diameter", "5"))
 		elif part.tool == "gear" and w == "height":
 			v = "8"
-		elif part.tool == "fill_pattern" and w == "wall":
-			v = "2"
 		elif part.tool == "thread":
 			v = U.num(part.asking._pitch(part.data["body"], part.data["faces"][0]), 3)
 		elif w == "clearance":
 			v = ui.last_gap
-		var t: String = "Radius of the tube" if part.tool == "torus" and w == "radius2" else "Thickness of the gear" if part.tool == "gear" and w == "height" else "Diameter of the pipe" if part.tool == "pipe" and w == "diameter" else "Wall between the shapes" if part.tool == "fill_pattern" and w == "wall" else a[0]
+		var t: String = "Radius of the tube" if part.tool == "torus" and w == "radius2" else "Thickness of the gear" if part.tool == "gear" and w == "height" else a[0]
 		ui.ask(t, v if part.tool == "thread" or w in ["bend", "clearance"] else U.start_value(v, a[2]), func(e: String) -> void:
 			part.data[w] = e
 			_advance(), a[2], part.cancel)

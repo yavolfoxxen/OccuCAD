@@ -111,6 +111,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
+| `solid_tool.gd` | Base of a tool for solids that has its own file |
+| `bolt_tool.gd` | "Bolt and nut": questions, command, nut that fits |
 | `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
@@ -143,6 +145,12 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `util.gd` | Geometry and line drawing |
 
 To add a tool: add it to `LIST` and to a wheel in `actions.gd`, and add its sentence to `hints.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_tools.gd`.
+
+If a tool for solids needs more than usual steps, give it its own file:
+
+1. Extend `solid_tool.gd` and change only the functions that the tool needs. `bolt_tool.gd` is an example.
+2. Add its object to `own` in `part_editor.gd`.
+3. Run `part_tools_test` with `-- --write`. It adds the new tool to `part_tools.json`.
 
 ## Tests
 

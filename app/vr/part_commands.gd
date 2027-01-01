@@ -61,6 +61,8 @@ func _finish() -> void:
 		ui.exec({"cmd": "feature.edit", "feature": d["edit"], "base": d["base"]})
 		return
 	d["cmd"] = "feature.add"
+	if part.own.has(t):
+		part.own[t].command(t, d, op_)
 	match t:
 		"pad", "pocket", "wall":
 			d["type"] = "pad" if t == "wall" else t
@@ -92,12 +94,7 @@ func _finish() -> void:
 			if d.has("spot"):
 				_hole_on_face(d)
 				return
-		"fill_pattern":
-			d["type"] = "fill"
-			d["shape"] = part.filling.shape
-			d["partial"] = part.filling.partial
-			d["through"] = not d.has("depth")
-		"revolve", "sweep", "loft", "helix", "pipe":
+		"revolve", "sweep", "loft", "helix":
 			d["type"] = t
 			d["op"] = op_
 			if t == "loft":
@@ -115,10 +112,6 @@ func _finish() -> void:
 				d["down"] = true   # A new height then changes the depth, also with a variable.
 			if t == "gear":
 				d["backlash"] = "0.1"   # Printed gears need a small gap. The table shows it.
-		"bolt":   # Each thread gets half of the gap.
-			d["type"] = t
-			d["op"] = "new"
-			d["clearance"] = "(%s) / 2" % d["clearance"] if d["clearance"].to_float() != 0.0 or not d["clearance"].trim_suffix(" in").is_valid_float() else "0"
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
@@ -158,15 +151,9 @@ func _finish() -> void:
 			d["type"] = t
 			if typed != "":
 				d["radius2"] = typed
-		_:
+		_ when not part.own.has(t):
 			d["type"] = t
-	if t == "bolt":
-		ui.exec({"cmd": "group.begin", "name": "Bolt and nut"}, true)
-	var r: Dictionary = ui.exec(d)
-	if t == "bolt":
-		var both: bool = r.get("ok", false) and ui.exec(nut_for(d)).get("ok", false)
-		ui.exec({"cmd": "group.end" if both else "group.cancel"}, true)
-		r["ok"] = both
+	var r: Dictionary = part.own[t].send(d) if part.own.has(t) else ui.exec(d)
 	if r.get("ok", false) and (t == "move_faces" or t == "split" and not d.has("sketch") or t == "lid" and ui._feature(int(r["feature"])).has("distance")):
 		part._pulled = int(r["feature"])
 		ui.tick(0.6)
@@ -176,17 +163,6 @@ func _finish() -> void:
 		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "bolt", "sweep", "sweep_cut", "fill_pattern", "lid"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
-
-## The nut that fits to a bolt. It is beside the bolt, and its sizes are the same formulas.
-static func nut_for(f: Dictionary) -> Dictionary:
-	var at: Array = [0, 1, 2].map(func(i: int) -> Variant: return f["at"][i] if f.has("at") else 0)
-	var side_ := 1 if f.get("plane", "XY") == "YZ" else 0
-	at[side_] = "(%s) + 2.5 * (%s)" % [at[side_] if at[side_] is String else U.num(float(at[side_]), 5), f["diameter"]]
-	var c := {"cmd": "feature.add", "type": "nut", "op": "new", "at": at}
-	for k: String in ["plane", "diameter", "pitch", "clearance", "head", "chamfer", "left", "width"]:
-		if f.has(k):
-			c[k] = f[k]
-	return c
 
 ## The radius of these faces, if all are round and have the same radius. If not, 0.
 func _one_radius(body: int, faces: Array) -> float:

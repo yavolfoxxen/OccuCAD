@@ -178,13 +178,10 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		if not part.bodies.is_empty():
 			info += "\n" + part.OP_NAME[part.op]
 		at = p
-	elif part.tool == "fill_pattern" and part.data.has("wall"):
-		info = part.filling.draw(r, part.data, w)
-		at = o + d * 0.3 / ui.view.mm()
-	elif part.tool in ["pipe", "edit_points"]:
-		var q: Dictionary = part.pipe.draw(r, part.hover if w_ == "way" else null, w)
+	elif part.own.has(part.tool):
+		var q: Dictionary = part.own[part.tool].preview(r, w)
 		info = q.get("text", "")
-		at = q.get("at", part.pipe.points[-1]["p"] if info != "" else null)
+		at = q.get("at", o + d * 0.3 / ui.view.mm() if info != "" else null)
 	elif w_ in ["from", "to"] and part.hover != null:
 		at = part.hover["p"]
 		r.dot3(at, w * 3.5, U.C_SNAP if part.hover.has("text") else U.C_ACCENT)

@@ -327,7 +327,7 @@ func press(k: String, a: String) -> void:
 		"bolt_start":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "chamfer": not ui._feature(ui._shown).get("chamfer", true)})
 		"bolt_nut":
-			var made: Dictionary = ui.exec(PartEditor.PartCommands.nut_for(ui._feature(ui._shown)))
+			var made: Dictionary = ui.exec(PartEditor.BoltTool.nut_for(ui._feature(ui._shown)))
 			if made.get("ok", false):
 				ui._shown = int(made["feature"])
 				ui._show_table("feature", false)

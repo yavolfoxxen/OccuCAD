@@ -42,12 +42,8 @@ func prompt() -> String:
 		h = "Select the solid that the feature changes."
 	elif part.want() == "pin" and part.pins.is_lid(int(part.data["feature"])):
 		h = "Point into the opening. The trigger sets a screw, or removes the screw at this place. Push A to complete."
-	elif part.want() == "way":
-		h = ("Pull a point to move it, or pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it, or in a free place to accept." if part.pipe.changes
-			else "Pull the trigger at the first point." if part.pipe.points.is_empty() else h if part.pipe.points.size() == 1 else "%d points. Push the thumbstick in to complete the path. B removes the last point." % part.pipe.points.size())
-		h += "  Hold A: along an axis.  Thumbstick left or right: %s." % ("smooth curve" if part.pipe.smooth else "straight parts")
-	elif part.want() == "fill":
-		h += "  Thumbstick left, right, up or down: %s." % part.filling.option().to_lower()
+	elif part.own.has(part.tool):
+		h = part.own[part.tool].how(part.want(), h)
 	if part.want() == "pull":
 		if part.tool != "hole":
 			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."

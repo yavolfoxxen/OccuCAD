@@ -55,17 +55,6 @@ func _show_wall() -> bool:
 		ui.toast(str(r.get("error", "")), true)
 	return r.get("ok", false)
 
-## For the diameter, the purple key changes the shape of the head and of the nut.
-func _ask_bolt(w: String, v: String) -> void:
-	ui.ask(part.BOLT[w], v, func(e: String) -> void:
-		part.data[w] = e
-		part._advance(), "mm", part.cancel)
-	if w == "diameter":
-		var round_: bool = part.data.get("head", "") == "round"
-		ui.keypad.add_extra("Head: %s" % ("round" if round_ else "six sides"), func() -> void:
-			part.data["head"] = "hexagon" if round_ else "round"
-			_ask_bolt(w, ui.keypad.text))
-
 ## The purple key selects if the second solid stays. The user then sees the two parts together.
 func _ask_keep() -> void:
 	ui.keypad.add_extra("Second solid: %s" % ("stays" if part.data.get("keep", false) else "removed"), func() -> void:

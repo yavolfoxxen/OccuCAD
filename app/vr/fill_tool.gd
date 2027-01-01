@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # The last step of "Fill with pattern": the user sees the shapes on the face, and selects their type. The part editor uses this.
-extends RefCounted
+extends "solid_tool.gd"
 
-const U := preload("util.gd")
 const SHAPES := {"honeycomb": "Honeycomb", "round": "Round holes", "slot": "Slots", "diamond": "Diamonds"}
 const MANY := 300   # With more shapes, the app asks before the calculation.
 
-var part: RefCounted
 var shape := "honeycomb"
 var partial := false
 var count := 0
@@ -85,3 +83,38 @@ func draw(r: U.Ribbons3, data: Dictionary, w: float) -> String:
 	for l in _lines:
 		r.path3(l, w * (1.0 if count > MANY else 1.5), U.C_ACCENT if raised(data) else U.C_BAD)
 	return error if error != "" else "%d shapes\n%s" % [count, depth(data)]
+
+# --- Functions of solid_tool.gd ---
+
+func question(step: String) -> Array:
+	return ["Wall between the shapes", "2", "mm"] if step == "wall" else []
+
+func next(step: String) -> bool:
+	if step != "fill":
+		return false
+	part.ui.ask("Depth. Minus: raised shapes. 0: through all", part.data.get("depth", "2"), func(e: String) -> void:
+		part.data["depth"] = e
+		if e.strip_edges() == "0":
+			part.data.erase("depth"))
+	return true
+
+func how(step: String, text: String) -> String:
+	return text if step != "fill" else "%s  Thumbstick left, right, up or down: %s." % [text, option().to_lower()]
+
+func control(main: Variant, _o: Vector3, _d: Vector3, can_point: bool, pulls: bool) -> bool:
+	if part.want() != "fill":
+		return false
+	if can_point:
+		turn(main.step.x, main.step.y)
+		if main.trigger_down and not pulls and accept(part.data):
+			part._finish()
+	return true
+
+func preview(r: U.Ribbons3, w: float) -> Dictionary:
+	return {"text": draw(r, part.data, w)} if part.data.has("wall") else {}
+
+func command(_tool: String, d: Dictionary, _op: String) -> void:
+	d["type"] = "fill"
+	d["shape"] = shape
+	d["partial"] = partial
+	d["through"] = not d.has("depth")
