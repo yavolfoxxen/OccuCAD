@@ -1,0 +1,291 @@
+diff --git a/src/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index e2590cc1..c394def1 100644
+--- a/src/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -160,6 +160,13 @@ public:
+   //! Returns the flag to avoid building of p-curves of edges on faces
+   Standard_Boolean IsAvoidBuildPCurve() const { return myAvoidBuildPCurve; }
+ 
++  // Changed by the OccuCAD contributors on 2027-01-01: 
++  //! Sets the faces that an earlier operation already cut with each other.
++  //! The algorithm does not calculate their intersection curves again.
++  //! theOneSurface: all these faces are pieces of one face.
++  Standard_EXPORT void SetCutFaces(const TopTools_ListOfShape& theFaces,
++                                   const Standard_Boolean      theOneSurface);
++
+ protected:
+   typedef NCollection_DataMap<Handle(BOPDS_PaveBlock), Bnd_Box> BOPAlgo_DataMapOfPaveBlockBndBox;
+ 
+@@ -211,6 +218,9 @@ protected:
+ 
+   Standard_EXPORT virtual void PerformEF(const Message_ProgressRange& theRange);
+ 
++  //! Checks if the faces are already cut with each other, and have different surfaces
++  Standard_EXPORT Standard_Boolean IsCutFF(const TopoDS_Face& theF1, const TopoDS_Face& theF2);
++
+   Standard_EXPORT virtual void PerformFF(const Message_ProgressRange& theRange);
+ 
+   Standard_EXPORT void TreatVerticesEE();
+@@ -627,6 +637,8 @@ protected: //! Fields
+   BOPAlgo_GlueEnum         myGlue;
+ 
+   // clang-format off
++  TopTools_IndexedMapOfShape myCutFaces; //!< Faces that are already cut with each other
++  TopTools_IndexedMapOfShape myCutEdges; //!< Edges of these faces, if they are pieces of one face
+   BOPAlgo_DataMapOfIntegerMapOfPaveBlock myFPBDone; //!< Fence map of intersected faces and pave blocks
+   TColStd_MapOfInteger myIncreasedSS; //!< Sub-shapes with increased tolerance during the operation
+   TColStd_MapOfInteger myVertsToAvoidExtension; //!< Vertices located close to E/E or E/F intersection points
+diff --git a/src/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 8dfa3e94..f88071d1 100644
+--- a/src/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -272,6 +272,17 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+       bV2             = aMVIn.Contains(nV2) || aMVOn.Contains(nV2);
+       bExpressCompute = bV1 && bV2;
+       //
++      // Changed by the OccuCAD contributors on 2027-01-01: an edge of one piece
++      // of a face does not cross the other pieces. For a spline surface this took minutes.
++      if (!myCutEdges.IsEmpty() && myCutEdges.Contains(aE) && myCutFaces.Contains(aF))
++      {
++        BOPDS_MapOfPaveBlock* pDone = myFPBDone.ChangeSeek(nF);
++        if (!pDone)
++          pDone = myFPBDone.Bound(nF, BOPDS_MapOfPaveBlock());
++        pDone->Add(aPB);
++        continue;
++      }
++      //
+       BOPAlgo_EdgeFace& aEdgeFace = aVEdgeFace.Appended();
+       //
+       aEdgeFace.SetIndices(nE, nF);
+diff --git a/src/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index aba6a88d..0f742c29 100644
+--- a/src/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -53,6 +53,9 @@
+ #include <Geom2d_Curve.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
++#include <gp_Cone.hxx>
++#include <gp_Cylinder.hxx>
++#include <gp_Lin.hxx>
+ #include <gp_Pnt.hxx>
+ #include <IntSurf_ListOfPntOn2S.hxx>
+ #include <IntSurf_PntOn2S.hxx>
+@@ -70,6 +73,7 @@
+ #include <Precision.hxx>
+ #include <TColStd_ListOfInteger.hxx>
+ #include <TColStd_MapOfInteger.hxx>
++#include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Compound.hxx>
+@@ -285,6 +289,51 @@ typedef NCollection_Vector<BOPAlgo_FaceFace> BOPAlgo_VectorOfFaceFace;
+ 
+ //=================================================================================================
+ 
++// Changed by the OccuCAD contributors on 2027-01-01: the two methods for faces that are already cut.
++void BOPAlgo_PaveFiller::SetCutFaces(const TopTools_ListOfShape& theFaces,
++                                     const Standard_Boolean      theOneSurface)
++{
++  myCutFaces.Clear();
++  myCutEdges.Clear();
++  for (TopTools_ListIteratorOfListOfShape anIt(theFaces); anIt.More(); anIt.Next())
++  {
++    myCutFaces.Add(anIt.Value());
++    if (theOneSurface)
++      TopExp::MapShapes(anIt.Value(), TopAbs_EDGE, myCutEdges);
++  }
++}
++
++//=================================================================================================
++
++Standard_Boolean BOPAlgo_PaveFiller::IsCutFF(const TopoDS_Face& theF1, const TopoDS_Face& theF2)
++{
++  if (myCutFaces.IsEmpty() || !myCutFaces.Contains(theF1) || !myCutFaces.Contains(theF2))
++    return Standard_False;
++
++  // Faces on the same surface can overlap. Thus the full calculation is necessary.
++  const BRepAdaptor_Surface& aS1  = myContext->SurfaceAdaptor(theF1);
++  const BRepAdaptor_Surface& aS2  = myContext->SurfaceAdaptor(theF2);
++  const Standard_Real        aTol = 1.e-3;
++  if (aS1.GetType() != aS2.GetType())
++    return Standard_True;
++  if (aS1.GetType() == GeomAbs_Cylinder)
++  {
++    const gp_Cylinder aC1 = aS1.Cylinder(), aC2 = aS2.Cylinder();
++    return Abs(aC1.Radius() - aC2.Radius()) > aTol
++           || !aC1.Axis().Direction().IsParallel(aC2.Axis().Direction(), aTol)
++           || gp_Lin(aC1.Axis()).Distance(aC2.Location()) > aTol;
++  }
++  if (aS1.GetType() == GeomAbs_Cone)
++  {
++    const gp_Cone aC1 = aS1.Cone(), aC2 = aS2.Cone();
++    return !aC1.Axis().Direction().IsParallel(aC2.Axis().Direction(), aTol)
++           || aC1.Apex().Distance(aC2.Apex()) > aTol;
++  }
++  return Standard_False;
++}
++
++//=================================================================================================
++
+ void BOPAlgo_PaveFiller::PerformFF(const Message_ProgressRange& theRange)
+ {
+   // Update face info for all Face/Face intersection pairs
+@@ -394,6 +443,16 @@ void BOPAlgo_PaveFiller::PerformFF(const Message_ProgressRange& theRange)
+         }
+       }
+ 
++      // Changed by the OccuCAD contributors on 2027-01-01: faces that are already cut
++      // with each other share their intersection curves as edges.
++      if (IsCutFF(aF1, aF2))
++      {
++        BOPDS_InterfFF& aFF = aFFs.Appended();
++        aFF.SetIndices(nF1, nF2);
++        aFF.Init(0, 0);
++        continue;
++      }
++
+       // Check if there is an intersection between edges of the faces.
+       // If there is an intersection, check if there is a shift between the edges
+       // (intersection point is on some distance from the edges), and move one of
+diff --git a/src/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index 8449da0b..a1e32504 100644
+--- a/src/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -19,6 +19,7 @@
+ #include <BOPAlgo_Builder.hxx>
+ #include <BOPAlgo_BuilderSolid.hxx>
+ #include <BOPAlgo_MakerVolume.hxx>
++#include <BOPAlgo_PaveFiller.hxx>
+ #include <BOPAlgo_Tools.hxx>
+ 
+ #include <BOPTools_AlgoTools.hxx>
+@@ -33,6 +34,10 @@
+ 
+ #include <BRepLib.hxx>
+ 
++#include <Geom2d_Curve.hxx>
++
++#include <IntTools_Context.hxx>
++
+ #include <NCollection_Vector.hxx>
+ 
+ #include <ShapeUpgrade_UnifySameDomain.hxx>
+@@ -591,6 +596,43 @@ private: //! @name Private methods performing the operation
+     }
+   }
+ 
++  // Changed by the OccuCAD contributors on 2027-01-01: this method is new.
++  //! Checks if an edge of one split is in a different split. The splits are pieces of one face.
++  //! Usually they do not overlap, but the first intersection can miss an edge.
++  static Standard_Boolean HasOverlap(const TopTools_ListOfShape& theSplits)
++  {
++    IntTools_Context   aCtx;
++    TopTools_MapOfShape aDone;
++    for (TopTools_ListIteratorOfListOfShape anIt(theSplits); anIt.More(); anIt.Next())
++    {
++      const TopoDS_Face& aF = TopoDS::Face(anIt.Value());
++      for (TopExp_Explorer anExpE(aF, TopAbs_EDGE); anExpE.More(); anExpE.Next())
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(anExpE.Current());
++        if (BRep_Tool::Degenerated(aE) || !aDone.Add(aE))
++          continue;
++        Standard_Real              aT1, aT2;
++        const Handle(Geom2d_Curve) aC = BRep_Tool::CurveOnSurface(aE, aF, aT1, aT2);
++        if (aC.IsNull())
++          return Standard_True;
++        const gp_Pnt2d aP = aC->Value(0.5 * (aT1 + aT2));
++        for (TopTools_ListIteratorOfListOfShape anIt2(theSplits); anIt2.More(); anIt2.Next())
++        {
++          const TopoDS_Face& aF2 = TopoDS::Face(anIt2.Value());
++          if (!aCtx.IsPointInFace(aF2, aP))
++            continue;
++          // An edge of this face is on its border. A point on the border can also be "in".
++          TopExp_Explorer anExp2(aF2, TopAbs_EDGE);
++          while (anExp2.More() && !anExp2.Current().IsSame(aE))
++            anExp2.Next();
++          if (!anExp2.More())
++            return Standard_True;
++        }
++      }
++    }
++    return Standard_False;
++  }
++
+   //! Trim the extended faces by the bounds of the original face,
+   //! except those contained in the feature to remove.
+   void TrimFace(const TopoDS_Face&                               theFExt,
+@@ -621,7 +663,8 @@ private: //! @name Private methods performing the operation
+     }
+ 
+     // Trimming tool
+-    BOPAlgo_Builder aGFTrim;
++    BOPAlgo_PaveFiller aFiller;
++    BOPAlgo_Builder    aGFTrim;
+ 
+     // Get the splits of the face and add them for trimming
+     TopTools_ListOfShape anExtSplits;
+@@ -650,7 +693,22 @@ private: //! @name Private methods performing the operation
+     aGFTrim.SetRunParallel(myRunParallel);
+     aGFTrim.SetNonDestructive(Standard_True);
+ 
+-    aGFTrim.Perform();
++    // Changed by the OccuCAD contributors on 2027-01-01: do not intersect the splits with each
++    // other again. For a spline surface this took minutes.
++    if (anExtSplits.Extent() > 1 && !HasOverlap(anExtSplits))
++    {
++      aFiller.SetArguments(aGFTrim.Arguments());
++      aFiller.SetGlue(BOPAlgo_GlueShift);
++      aFiller.SetRunParallel(myRunParallel);
++      aFiller.SetNonDestructive(Standard_True);
++      aFiller.SetCutFaces(anExtSplits, Standard_True);
++      aFiller.Perform();
++      if (aFiller.HasErrors())
++        return;
++      aGFTrim.PerformWithFiller(aFiller);
++    }
++    else
++      aGFTrim.Perform();
+     if (aGFTrim.HasErrors())
+       return;
+ 
+@@ -963,6 +1021,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+     aBB.Add(anOrigF, aFacesToBeKept(i));
+ 
+   // Tool for solids reconstruction
++  BOPAlgo_PaveFiller  aFiller;
+   BOPAlgo_MakerVolume aMV;
+   aMV.SetRunParallel(myRunParallel);
+   aMV.SetAvoidInternalShapes(Standard_True);
+@@ -1003,7 +1062,30 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+   }
+ 
+   // Build solids
+-  aMV.Perform(aPS.Next(90));
++  // Changed by the OccuCAD contributors on 2027-01-01: the adjacent faces are already
++  // cut with each other. To calculate the curves of all the pieces again needed most of the time.
++  if (bFuseShapes)
++  {
++    TopTools_ListOfShape aLCut;
++    for (Standard_Integer i = 1; i <= aNbAF; ++i)
++    {
++      TopTools_ListOfShape aLF = theAdjFaces(i);
++      aLCut.Append(aLF);
++    }
++    aFiller.SetArguments(aMV.Arguments());
++    aFiller.SetRunParallel(myRunParallel);
++    aFiller.SetNonDestructive(Standard_True);
++    aFiller.SetCutFaces(aLCut, Standard_False);
++    aFiller.Perform(aPS.Next(70));
++    if (aFiller.HasErrors())
++    {
++      AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
++      return;
++    }
++    aMV.PerformWithFiller(aFiller, aPS.Next(20));
++  }
++  else
++    aMV.Perform(aPS.Next(90));
+   if (aMV.HasErrors())
+   {
+     // Add warning for the feature

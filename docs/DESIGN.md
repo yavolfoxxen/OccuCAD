@@ -285,6 +285,13 @@ OpenCASCADE can also move single faces (`BRepOffset_MakeOffset`). But in our tes
 
 The core examines each result. An error is better than an incorrect solid.
 
+To remove a face, OpenCASCADE makes the adjacent faces much larger and cuts them with each other. Before, two later steps cut all the pieces with each other again, which needed most of the time. `occt-quick-remove.patch` changes this (#370):
+
+- The last step does not calculate the curves between these pieces again. Faces on the same surface are an exception, because they can overlap.
+- The step that cuts one face with its old border does not examine its pieces against each other. If the pieces overlap, it uses the full calculation, because the first step then missed an edge. Without this exception, some possible removals gave an error.
+
+For 3222 removals on 130 random solids, no possible case was lost. The time decreased from 1077 to 764 s, and the slowest case from 121 to 25 s. Limit: a case with many adjacent faces can still need more than 10 s. "Undo" stops it. To compare the results of the two versions, use many random solids, because a single test does not show a lost case.
+
 ## Helix and thread
 
 `BRepOffsetAPI_MakePipeShell` moves a profile along a helix. Each turn of the helix is a separate edge. With one edge for all turns, OpenCASCADE gives an incorrect solid without an error. The direction of the axis controls the profile, so it does not turn around the helix.

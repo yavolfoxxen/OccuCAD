@@ -1,8 +1,52 @@
 diff --git a/src/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
-index a43cbfb7..56e92c6e 100644
+index a43cbfb7..c5c04e00 100644
 --- a/src/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
 +++ b/src/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
-@@ -3897,7 +3897,9 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+@@ -3367,6 +3367,10 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+         aPC1 = BRep_Tool::CurveOnSurface(EdgeWith2pcurves, F_RefFace, aFirst, aLast);
+         EdgeWith2pcurves.Reverse();
+         aPC2 = BRep_Tool::CurveOnSurface(EdgeWith2pcurves, F_RefFace, aFirst, aLast);
++        // Changed by the OccuCAD contributors on 2027-01-01: an edge can have no curve on this face.
++        // Before, this stopped the app.
++        if (aPC1.IsNull() || aPC2.IsNull())
++          throw Standard_NullValue("ShapeUpgrade_UnifySameDomain: no curve on the face");
+         gp_Pnt2d         aPnt1       = aPC1->Value(aFirst);
+         gp_Pnt2d         aPnt2       = aPC2->Value(aFirst);
+         Standard_Boolean anIsUclosed = (Abs(aPnt1.X() - aPnt2.X()) > Abs(aPnt1.Y() - aPnt2.Y()));
+@@ -3709,6 +3713,10 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+                 BRep_Tool::CurveOnSurface(CurEdge, F_RefFace, fpar, lpar);
+               CurParam = (CurEdge.Orientation() == TopAbs_FORWARD) ? lpar : fpar;
+               gp_Vec2d CurDir;
++              // Changed by the OccuCAD contributors on 2027-01-01: an edge can have no curve on this face.
++              // Before, this stopped the app.
++              if (CurPCurve.IsNull())
++                throw Standard_NullValue("ShapeUpgrade_UnifySameDomain: no curve on the face");
+               CurPCurve->D1(CurParam, CurPoint, CurDir);
+               CurDir.Normalize();
+               if (CurEdge.Orientation() == TopAbs_REVERSED)
+@@ -3721,6 +3729,10 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+                 Standard_Real aParam = (anEdge.Orientation() == TopAbs_FORWARD) ? fpar : lpar;
+                 gp_Pnt2d      aPoint;
+                 gp_Vec2d      aDir;
++                // Changed by the OccuCAD contributors on 2027-01-01: an edge can have no curve on this face.
++                // Before, this stopped the app.
++                if (aPCurve.IsNull())
++                  throw Standard_NullValue("ShapeUpgrade_UnifySameDomain: no curve on the face");
+                 aPCurve->D1(aParam, aPoint, aDir);
+                 aDir.Normalize();
+                 if (anEdge.Orientation() == TopAbs_REVERSED)
+@@ -3743,6 +3755,10 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+               Handle(Geom2d_Curve) aPCurve =
+                 BRep_Tool::CurveOnSurface(anEdge, F_RefFace, fpar, lpar);
+               Standard_Real aParam = (anEdge.Orientation() == TopAbs_FORWARD) ? fpar : lpar;
++              // Changed by the OccuCAD contributors on 2027-01-01: an edge can have no curve on this face.
++              // Before, this stopped the app.
++              if (aPCurve.IsNull())
++                throw Standard_NullValue("ShapeUpgrade_UnifySameDomain: no curve on the face");
+               gp_Pnt2d      aPoint = aPCurve->Value(aParam);
+               Standard_Real DiffU  = Abs(aPoint.X() - CurPoint.X());
+               Standard_Real DiffV  = Abs(aPoint.Y() - CurPoint.Y());
+@@ -3897,7 +3913,9 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
              for (; itl.More(); itl.Next())
              {
                TopoDS_Edge anEdge = TopoDS::Edge(itl.Value());

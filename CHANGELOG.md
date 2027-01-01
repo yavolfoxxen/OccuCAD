@@ -15,6 +15,8 @@ The newest version is first. No version has had a test in a headset.
 - New tool "Grid box": makes storage boxes and plates for the Gridfinity system, with spaces and holes for magnets (#364).
 - Correction: rarely, "Shell" calculated without end (#365).
 - Correction: a new shape near a bolt with a thread, but not in contact with it, could need some minutes. Now it needs approximately 2 seconds.
+- "Remove faces" is quicker for a solid with many faces, and gives its error earlier if the app cannot close the solid (#370).
+- Correction: rarely, the app stopped when it joined two solids, for example an extrusion with a draft angle (#374).
 
 ## 0.12.0 (2027-01-01)
 
