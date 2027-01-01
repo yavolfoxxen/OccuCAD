@@ -40,6 +40,9 @@ const DRAW := {
 	"spline": ["Set the first point.", "Set the next point.", "Set the next point. Push the thumbstick in to complete, or select the first point to close the curve."],
 	"point": ["Set the point."],
 	"text": ["Set the start of the text.", "Set the end of the text."],
+	"picture_size": ["Set the first of two points of the picture with a known distance.", "Set the second point. Then type the distance."],
+	"picture_move": ["Set a point of the picture.", "Set the new position of this point, for example the origin."],
+	"picture_level": ["Set the start of a line that must be horizontal or vertical.", "Set the end of the line."],
 	"linear2d": ["Set the first point of the direction, for example a point of the elements.", "Set the position of the next copy. Thumbstick up or down: number of copies."],
 	"copy2d": ["Set a point of the elements.", "Set the new position of this point."],
 	"turn2d": ["Set the centre.", "Set a point on the elements.", "Turn the elements to the new position."],
@@ -48,6 +51,7 @@ const DRAW := {
 const COPIES := ["linear2d", "copy2d", "turn2d"]
 ## Similar tools. The thumbstick changes between them before the first point.
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot", "rect3", "arc_slot"], ["arc3", "arc_center", "spline"]]
+const ON_PICTURE := {"picture_size": "size", "picture_move": "move", "picture_level": "level"}   # They change the picture, not the lines.
 const CORNERS := ["corner", "cut_corner"]   # They use one corner, or all corners of the selection.
 const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
 const TURNS := ["arc_center", "arc_slot"]   # The third point sets an angle. It can be more than 180 degrees.
@@ -284,7 +288,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan", "picture_size", "picture_level"] or (tool == "picture_move" and placed.is_empty()):   # The lines of a picture are not in the sketch.
 		hits.clear()
 		_lock_axis()
 		return
@@ -585,6 +589,8 @@ func can(t: String) -> bool:
 		return _text_selected() != 0
 	if t == "delete":
 		return not selection.is_empty()
+	if ON_PICTURE.has(t):
+		return not ui.pictures.of(ui.active).is_empty()
 	return true
 
 func _geos() -> Array:
@@ -1587,7 +1593,22 @@ func _turn(angle: String) -> void:
 func _has_constraint(t: String, geo: int) -> bool:
 	return view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] == t and int(k["a"]["geo"]) == geo)
 
+## The two points of the picture are complete.
+func _fit_picture() -> void:
+	var cmd := {"cmd": "picture.fit", "how": ON_PICTURE[tool], "a": U.arr(placed[0]["p"]), "b": U.arr(placed[1]["p"])}
+	var now: float = (placed[0]["p"] as Vector2).distance_to(placed[1]["p"])
+	set_tool("select")
+	if cmd["how"] != "size":
+		ui.exec(cmd)
+		return
+	ui.ask("Distance between the two points", U.expr(now), func(e: String) -> void:
+		cmd["distance"] = e
+		ui.exec(cmd))
+
 func _commit() -> void:
+	if ON_PICTURE.has(tool):
+		_fit_picture()
+		return
 	if tool == "text" and _text.is_empty():   # The user closed the pad.
 		set_tool("select")
 		return
@@ -1866,6 +1887,9 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(U.spline_points(PackedVector2Array(pts), closes), _w, g)
 					if closes:
 						info = "Close the curve"
+				"picture_size", "picture_move", "picture_level":
+					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
+					info = "%s\u00b0" % U.num(rad_to_deg((c - a).angle()), 1) if tool == "picture_level" else U.length(a.distance_to(c), 2)
 				"linear2d", "copy2d":
 					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
 					info = U.length(a.distance_to(c), 2)

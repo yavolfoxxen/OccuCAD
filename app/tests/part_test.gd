@@ -31,7 +31,7 @@ func run() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(DIR)
 	for t: String in ["bracket", "flange", "shaft", "enclosure", "pipe", "two_solids", "plate_with_holes", "undo_all", "files", "variables",
-			"incorrect_input", "large_change", "overlap", "same_shape", "ellipse", "text", "other_files", "svg", "panel_row", "loft_hole", "thick_shell", "history_order", "quick_changes", "damaged_file"]:
+			"incorrect_input", "large_change", "overlap", "same_shape", "ellipse", "text", "other_files", "svg", "picture", "panel_row", "loft_hole", "thick_shell", "history_order", "quick_changes", "damaged_file"]:
 		if cad != null:
 			cad.free()
 		cad = ClassDB.instantiate("VrCad")
@@ -511,6 +511,63 @@ func t_svg() -> void:
 		feature("pad", {"sketch": r["sketch"], "length": "2"})
 		near(volume(), (800.0 - PI * 25.0) * 2.0 * (4.0 if one else 1.0), "the pad of a drawing", 0, 0.5)
 		no_errors("svg")
+
+
+## Only the parts of the interface that the display of a picture uses
+class Shell extends Node:
+	var state := {}
+	var cad: Node
+	var part: Shell
+	var sketches := {}
+
+
+## A picture on the sketch plane: from the file to the display
+func t_picture() -> void:
+	var type: GDScript = load("res://vr/sketch_picture.gd")
+	var i := Image.create(3000, 1500, false, Image.FORMAT_RGB8)
+	i.fill(Color.RED)
+	i.save_jpg(path("photo.jpg"))
+	i.save_webp(path("photo.webp"))
+	var clear := Image.create(50, 100, false, Image.FORMAT_RGBA8)
+	clear.fill(Color(0, 1, 0, 0.5))
+	clear.save_png(path("plan.png"))
+	for f: String in ["photo.jpg", "photo.webp", "plan.png"]:
+		check(load("res://vr/transfer.gd").type_of(path(f)) == f.get_extension(), "the type of " + f)
+	var photo: Dictionary = type.read(path("photo.jpg"))
+	check(photo["width"] == 2048 and photo["height"] == 1024, "a large picture becomes smaller: %d x %d" % [photo["width"], photo["height"]])
+	check(type.read(path("logo.svg.jpg")).is_empty(), "a file that does not exist")
+	var plan: Dictionary = type.read(path("plan.png"))
+	var back: Image = type.image_of(plan["data"])
+	check(back != null and back.get_size() == Vector2i(50, 100) and absf(back.get_pixel(20, 20).a - 0.5) < 0.05, "a picture with transparent areas")
+	check(type.image_of("QUJD") == null, "data that is not a picture")
+
+	var id := sketch({"plane": "XY"})
+	ok("picture.set", type.command(id, photo, {}))
+	var ui := Shell.new()
+	ui.cad = cad
+	ui.part = Shell.new()
+	ui.part.sketches[id] = Node3D.new()
+	var shown: RefCounted = type.new()
+	shown.ui = ui
+	ui.state = cad.get_state()
+	shown.load_state(ui.state)
+	var node: MeshInstance3D = ui.part.sketches[id].get_child(0)
+	check(node.visible and (node.mesh as QuadMesh).size == Vector2(100, 50), "the display of the picture: %s" % (node.mesh as QuadMesh).size)
+	ok("picture.fit", {"how": "size", "a": [0, 0], "b": [10, 0], "distance": "20"})
+	ui.state = cad.get_state()
+	ok("picture.set", type.command(id, plan, shown.of(id)))   # A different file keeps the width.
+	ok("picture.set", {"strength": 0.25, "angle": 90.0})
+	ui.state = cad.get_state()
+	shown.load_state(ui.state)
+	check((node.mesh as QuadMesh).size == Vector2(200, 400) and node.material_override.albedo_texture.get_width() == 50, "a different file: %s" % (node.mesh as QuadMesh).size)
+	check(is_equal_approx(node.material_override.albedo_color.a, 0.25) and node.basis.x.is_equal_approx(Vector3.UP), "the strength and the direction")
+	ok("picture.delete")
+	ui.state = cad.get_state()
+	shown.load_state(ui.state)
+	check(node.is_queued_for_deletion() and shown.of(id).is_empty(), "the picture is gone")
+	ui.part.sketches[id].free()
+	ui.part.free()
+	ui.free()
 
 
 ## The hand panel keeps "Shell" when "My tools" already has the other tools of the face (#278).

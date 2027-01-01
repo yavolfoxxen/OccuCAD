@@ -257,6 +257,8 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 
 **SVG files.** `svg.cpp` is our own small reader, without a library. A logo can have thousands of curves, and the solver is too slow for them. Thus "One shape" uses the outlines of a text with no words. Separate lines stay possible for a simple drawing. Curves of the third degree and arcs become curves of the second degree, because an outline has only these.
 
+**Pictures.** The picture of a sketch is in the document, not in a separate file, so a part stays complete when you copy it. All undo steps share its data. The interface makes a large photo smaller (maximum 2048 pixels) before it sends it. The core does not read the picture. It changes only the numbers of its position. A picture has no effect on the solids. An old app ignores pictures, so the file version stays the same.
+
 - **Letters:** the interface gets the contours from the font of Godot. The core gets lines and quadratic curves, which are the shapes in a TrueType font. The solid has the same curves, with no approximation.
 - **Holes in letters:** the core finds them in the same way as all other closed shapes in a sketch.
 

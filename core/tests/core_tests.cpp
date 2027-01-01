@@ -2173,6 +2173,21 @@ static void sculptures() {
     ok(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "cut"}, {"replaces", {body}}}); ok(s, {{"cmd", "save"}, {"path", path}}); Session y; ok(y, {{"cmd", "load"}, {"path", path}}); for (auto& x : y.state()["sculptures"]) if (x["id"] == b) CHECK(x["how"] == "cut" && x["replaces"] == json({body})); err(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "melt"}});
     for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) std::remove(("clay_out." + f).c_str()); std::remove(path.c_str()); std::remove(ply.c_str());
 }
+static void pictures() {   // A picture below the lines of a sketch
+    Session s; err(s, {{"cmd", "picture.set"}, {"data", "QUJD"}}); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"], o = k; err(s, {{"cmd", "picture.set"}, {"width", 50}}); err(s, {{"cmd", "picture.get"}}); CHECK(s.state()["pictures"].empty());
+    auto p = [&](Session& t) { return t.state()["pictures"][0]; };
+    ok(s, {{"cmd", "picture.set"}, {"data", "QUJD"}, {"width", 100}, {"height", 50}}); json q = p(s); CHECK(q["sketch"] == o && q["width"] == 100 && q["hidden"] == false && !q.contains("data")); CHECK(ok(s, {{"cmd", "picture.get"}})["data"] == "QUJD");
+    // 20 mm in the picture are 50 mm. The first point stays.
+    ok(s, {{"cmd", "var.set"}, {"name", "d"}, {"expr", "25"}}); ok(s, {{"cmd", "picture.fit"}, {"how", "size"}, {"a", {10, 10}}, {"b", {10, 30}}, {"distance", "d*2"}}); q = p(s); NEAR(q["width"].get<double>(), 250, 1e-9); NEAR(q["height"].get<double>(), 125, 1e-9); NEAR(q["x"].get<double>(), -15, 1e-9); NEAR(q["y"].get<double>(), -15, 1e-9);
+    ok(s, {{"cmd", "picture.fit"}, {"how", "move"}, {"a", {10, 10}}, {"b", {0, 0}}}); q = p(s); NEAR(q["x"].get<double>(), -25, 1e-9); NEAR(q["y"].get<double>(), -25, 1e-9);
+    ok(s, {{"cmd", "picture.fit"}, {"how", "level"}, {"a", {0, 0}}, {"b", {10, 1}}}); q = p(s); NEAR(q["angle"].get<double>(), -std::atan(0.1) * 180 / PI, 1e-9); NEAR(std::hypot(q["x"].get<double>(), q["y"].get<double>()), std::hypot(25, 25), 1e-9); ok(s, {{"cmd", "undo"}}); CHECK(p(s)["angle"] == 0);
+    ok(s, {{"cmd", "picture.fit"}, {"how", "level"}, {"a", {0, 0}}, {"b", {1, -10}}}); NEAR(p(s)["angle"].get<double>(), -std::atan(0.1) * 180 / PI, 1e-9);
+    const json stamp = p(s)["stamp"]; ok(s, {{"cmd", "picture.set"}, {"strength", 0.3}, {"hidden", true}}); CHECK(p(s)["stamp"] == stamp && p(s)["hidden"] == true);
+    for (json c : {json{{"data", ""}}, json{{"data", "a b"}}, json{{"width", 0}}, json{{"width", 1e9}}, json{{"x", "1"}}, json{{"sketch", 99}}}) { c["cmd"] = "picture.set"; err(s, c); } err(s, {{"cmd", "picture.fit"}, {"how", "size"}, {"a", {1, 1}}, {"b", {1, 1}}, {"distance", "5"}}); err(s, {{"cmd", "picture.fit"}, {"how", "size"}, {"a", {1, 1}}, {"b", {1, 2}}, {"distance", "-5"}}); err(s, {{"cmd", "picture.fit"}, {"how", "x"}, {"a", {1, 1}}, {"b", {1, 2}}});
+    const json want = p(s); ok(s, {{"cmd", "save"}, {"path", "pic.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "pic.vrcad"}}); json got = p(z); got["stamp"] = want["stamp"]; CHECK(got == want); CHECK(ok(z, {{"cmd", "picture.get"}, {"sketch", k}})["data"] == "QUJD");
+    json d; { std::ifstream f("pic.vrcad"); d = json::parse(f); } for (int i = 0; i < 5; ++i) { json e = d; auto& x = e["pictures"]; if (i == 0) x[0]["sketch"] = 77; if (i == 1) x[0]["at"] = {1, 2}; if (i == 2) x[0]["data"] = "?"; if (i == 3) x.push_back(x[0]); if (i == 4) x[0]["at"][2] = -5; { std::ofstream f("pic.vrcad"); f << e; } Session y; err(y, {{"cmd", "load"}, {"path", "pic.vrcad"}}); } std::remove("pic.vrcad");
+    ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.delete"}, {"feature", k}}); CHECK(s.state()["pictures"].empty()); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["pictures"].size() == 1); ok(s, {{"cmd", "picture.delete"}, {"sketch", k}}); CHECK(s.state()["pictures"].empty());
+}
 // The link to a scan (#129), and a group that is cancelled (#155)
 static void scanAndCancel() {
     const std::string path = "scan.vrcad"; const double x = 2634567.123456789, y = 0.1 + 0.2; Session s; CHECK(s.state()["scan"] == json::object());
@@ -3395,7 +3410,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"shapes", shapes},
         {"damaged", damaged},
         {"limits", limits},
-        {"sculptures", sculptures}, {"scan and cancel", scanAndCancel},
+        {"sculptures", sculptures}, {"pictures", pictures}, {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
         {"background", background},
         {"large changes", largeChanges},

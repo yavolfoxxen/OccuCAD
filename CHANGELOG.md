@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Picture" puts a photo or a plan on the sketch plane, to draw over it. Set two points and type their distance, and the picture has the correct size. You can also move it, make it straight, hide it and change its strength.
 - "Import" reads SVG files, for example a logo or a drawing from Inkscape. "One shape" puts it into the sketch as one object with a width. "Separate lines" lets you change each line (maximum: 500).
 - The green tools on the hand panel do not repeat "My tools" if there are more than 7. Thus "Shell" is on the panel after you select the top face of a box (#278).
 - "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).

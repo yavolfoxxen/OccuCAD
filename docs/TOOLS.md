@@ -35,6 +35,7 @@ To stop a tool, push B or say "cancel".
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. To close it, set three points or more, and then select the first point. A closed spline is smooth there. | Curve > Spline > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Spline points | Adds a point to a spline, or removes a point. The other points stay. | Point to the curve to add a point there. Point to a point to remove it. Pull the trigger. | Curve > Spline > Spline points | "spline points", "edit spline", "add a point", "remove a point" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
+| Picture | Puts a photo or a plan on the sketch plane, to draw over it. A table sets its size, its position, its direction and its strength. | Select a JPG, PNG or WebP file. Push "From a distance that you know", set two points of the picture, and type their distance. | Curve > Picture | "picture", "photo", "image" |
 | Text | Draws letters. A pad makes them solid, and a pocket engraves them. | Type the text and push OK. Set the start and the end of the text. Then type the height of the letters, or ignore the pad. | Curve > Text | "text", "letters", "engrave" |
 | Fit to scan | Finds a line, a circle or an arc in the points of the scan below the sketch. A line that is almost horizontal or vertical becomes exactly horizontal or vertical. | Point to the points. Move the thumbstick left or right to change the shape. Pull the trigger to add it. Then type the size, or ignore the pad. The pad proposes a round value. | Curve > Fit to scan | "fit to scan", "fit to the scan", "fit scan", "find shape" |
 
@@ -57,6 +58,8 @@ To stop a tool, push B or say "cancel".
 | Horizontal distance | Sets the horizontal distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Horizontal distance | "horizontal distance" |
 | Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |
 | Select all | Selects all elements of the sketch. | Automatic | Constrain > More > Select all | "select all" |
+
+**Picture size**, **Move picture** and **Straighten picture** are only in the table of "Picture". You can also say these names, or "scale picture". Each tool uses two points of the picture.
 
 **Edit text** is only on the hand panel. It changes the words of a text. The height of the letters stays the same. Select a text first. You can also say "edit text" or "change text".
 
@@ -181,7 +184,7 @@ To stop a tool, push B or say "cancel".
 |---|---|---|---|---|
 | Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
 | History | Shows all features. You can change, move, hide and delete them. A marker shows an earlier state of the part. The model shows the feature of the row below the pointer. | Select a cell in the list. | Data > History | "history" |
-| Files | Saves, opens, renames, copies and deletes parts. Shows a picture and the date of each part. Imports STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF and SVG files. Exports the same types without SVG, and GLB: all solids, the selected solid, or one file for each solid. | Push a button of the panel. | Data > Files | "files", "open files" |
+| Files | Saves, opens, renames, copies and deletes parts. Shows a picture and the date of each part. Imports STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF and SVG files, and JPG, PNG and WebP pictures. Exports STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF and GLB: all solids, the selected solid, or one file for each solid. | Push a button of the panel. | Data > Files | "files", "open files" |
 | Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
 | Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "magnify", "make larger", "show larger" |
 | Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |

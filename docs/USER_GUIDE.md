@@ -89,7 +89,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
-| Curve | 3-point arc, Extend, Spline, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points |
+| Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
@@ -302,6 +302,19 @@ After a line, a circle, an ellipse, an arc or a box, a number pad opens at the s
 
 A text has a base line. You can move its ends, and use constraints on it as on a line. To change the words, select the text and push "Edit text" on the hand panel. "Dimension" changes the height.
 
+## Draw over a photo
+
+You can put a photo or a plan on the plane of a sketch, and then draw on it. For a photo, hold the camera straight above the object, and put a ruler next to it.
+
+1. Copy the picture to the headset. "Move files without a cable" tells you how.
+2. In a sketch, hold B and select "Curve", then "Picture". Push "Select a file". Without an open sketch, "Import" in the Files panel makes a new sketch for the picture.
+3. Push "From a distance that you know". Set two points of the picture, for example two marks of the ruler. Type their distance, and push OK. The picture then has the correct size.
+4. To put a point of the picture on the origin, push "Move a point of the picture". Set the point, and then the origin.
+5. If the picture is at an angle, push "Make a line straight". Set the two ends of an edge that must be horizontal or vertical.
+6. Draw over the picture. "Strength" makes the picture less or more transparent.
+
+To change or hide the picture later, select "Picture" again. Each sketch can have one picture. For a front view and a side view, use two sketches on different planes. The picture is in the file of the part. It is not in an export.
+
 ## Straight lines and a level model
 
 In a sketch, move the thumbstick of the second hand left or right. The direction changes between free, horizontal and vertical. The next line stays in this direction. A point that you pull also stays in this direction. Points at the side still give the length.
@@ -456,7 +469,7 @@ If a feature has an error, the app names it before it makes the file. Select "Sh
 
 ### Import
 
-The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.stl`, `.obj`, `.ply`, `.dxf` and `.svg` files.
+The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.stl`, `.obj`, `.ply`, `.dxf` and `.svg` files. It can also put a `.jpg`, `.png` or `.webp` picture on a sketch: see [Draw over a photo](#draw-over-a-photo).
 
 1. Copy the file to the folder of the parts on the headset. The end of this section tells you how.
 2. Open the Files panel. Select "Import". Then select the file.
