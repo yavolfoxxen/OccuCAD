@@ -106,6 +106,7 @@ struct Result {
 class Evaluator {
 public:
     StopLimits limits;                     // A feature that needs more time or more memory gets an error.
+    bool compare = true;                   // Compare the new solids with the old solids, to find faces and edges again.
     Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0, int view = 0);   // view: show the bodies before this feature
     // Calculates one feature again with other sizes. It gives the solids after the feature. Not for a feature that repeats another feature.
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves);
@@ -113,6 +114,9 @@ private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; TopoDS_Shape line = {}; };   // line: the path of a pipe, for a sweep or a pattern.   // more: a pattern of more than one feature.
     struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; };
     std::vector<Step> steps_;
+    struct Past { std::map<int, TopoDS_Shape> bodies; Moves moves; };
+    static constexpr size_t kPast = 3;
+    std::map<int, std::vector<Past>> past_;   // For each feature that uses a face or an edge: the solids before it in the last correct calculations. The newest is first.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     OwnCopies copies_;                     // The solids of a result are copies, because a different thread reads them.
@@ -133,7 +137,7 @@ public:
 private:
     Document with(const std::map<std::string, double>& set) const;
     Document doc_; int levels_ = 1;
-    std::mutex m_; Evaluator run_; std::deque<std::pair<std::map<std::string, double>, TopoDS_Shape>> done_;
+    std::mutex m_; Evaluator run_, again_; std::deque<std::pair<std::map<std::string, double>, TopoDS_Shape>> done_;
 };
 // The data of one sketch for the display. Session::state fills it.
 struct SketchShown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; int dof = -1; std::vector<int> conflicts, redundant, free; };

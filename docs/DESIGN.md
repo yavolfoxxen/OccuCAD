@@ -185,11 +185,14 @@ OpenCASCADE numbers change when the model changes. FreeCAD calls this the "topol
 The core keeps the data of each selected face and edge (`EdgeSig`): number, type, direction, center, size, and position in the box of the body. `core/src/refs.cpp` finds the item again in this order:
 
 1. The same item: nothing changed.
-2. The same number, if the numbers of faces and edges did not change, and the type and the direction agree. This is usual after a size change.
-3. An item on the same line, circle, plane or cylinder. This is usual after a new feature.
-4. An item at the same place in the box of the body, for example the top edge.
+2. The same item in the comparison of the old and the new solid (see "Comparison of two solids" below).
+3. The same number, if the numbers of faces and edges did not change, and the type and the direction agree. This is usual after a size change.
+4. An item on the same line, circle, plane or cylinder. This is usual after a new feature.
+5. An item at the same place in the box of the body, for example the top edge.
 
 If the core does not find an item, the feature shows an error. After each calculation, the core keeps the new data (`now`). Thus it compares each change only with the state immediately before it.
+
+**Comparison of two solids.** `track.cpp` uses the full solids, because the data of one edge is not sufficient after two changes together. For each feature, the evaluator keeps the solids before it in the last three correct calculations (`past_`). If the two solids have the same numbers and the same neighbors, each face keeps its number. If not, each pair of faces gets a value for its likeness: surface, position, size, and then the likeness of the neighbors. A face goes to the face with the highest value only if the second value is clearly lower. An edge is between two faces, and the faces at its ends show the correct one. If the result is not certain, steps 3 to 5 operate. A file does not contain the old solids. This is not a problem, because the part is calculated after it opens. An inserted part with changed sizes uses this comparison only if a feature has an error without it. Thus a part from an older version does not change.
 
 A `transform` or a `place` can turn a solid, and then no item has its old direction. So the core also keeps the movement of each solid in `now`. Before the search, it moves the old data by the difference between the old and the new movement. The search for the feature that made a face goes in the opposite direction: it moves the solid back.
 

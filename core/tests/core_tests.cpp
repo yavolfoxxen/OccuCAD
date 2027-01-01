@@ -4666,6 +4666,33 @@ static void mixedFeatures() {   // Faults that core_mix found (#399, #400, #404)
     CHECK(run({R"({"cmd":"feature.add","type":"cylinder","op":"new","radius":"10.6","height":"26.5"})", R"({"cmd":"sketch.begin","body":1,"face":1})", R"({"cmd":"sketch.add","kind":"circle","points":[[-0.68,-0.96]],"radius":"2.69"})", R"({"cmd":"sketch.add","kind":"circle","points":[[-0.68,-0.96]],"radius":"1.34"})", R"({"cmd":"sketch.close"})",
         R"({"cmd":"feature.add","type":"wrap","body":1,"faces":[1],"sketch":2,"height":"1.85","op":"add"})", R"({"cmd":"feature.add","type":"cylinder","op":"new","at":[17,0,0],"radius":"18.8","height":"29.5"})", R"({"cmd":"feature.add","type":"boolean","op":"cut","body":4,"body2":1,"clearance":"0.2"})"}) == "");
 }
+static void facesAfterTwoChanges() {   // All sizes change, and an early fillet goes away in the same step. The later features must find their face and edge. core_change does this with random parts.
+    Session s; ok(s, {{"cmd", "group.begin"}}); for (auto [k, x] : {std::pair{"w", "40"}, {"d", "30"}, {"h", "10"}, {"b", "5"}}) setVar(s, k, x); ok(s, {{"cmd", "group.end"}});
+    const int box = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "w"}, {"y", "d"}, {"z", "h"}, {"at", {0, 0, 0}}})["feature"];
+    auto edgeAt = [&](auto fits) { const TopoDS_Shape q = s.wait()->bodies.at(box).shape; for (int i = 1; i < 200; ++i) try { if (fits(edgeSig(q, i))) return i; } catch (const KernelError&) {} return 0; };
+    const int early = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", box}, {"edges", {edgeAt([](const EdgeSig& e) { return e.mid.x > 19 && e.mid.y > 14 && std::fabs(e.mid.z - 5) < 1e-6; })}}, {"radius", "4"}})["feature"];
+    int face = 0; for (int i = 1; i < 8 && !face; ++i) if (faceInfo(s.wait()->bodies.at(box).shape, i).normal.z > 0.9) face = i;
+    const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", box}, {"face", face}})["sketch"]; const int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", 5}})["ids"][0];
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", c}, {"pos", 0}}}, {"expr", "b"}}); ok(s, {{"cmd", "sketch.close"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"body", box}, {"length", "3"}, {"op", "add"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", box}, {"edges", {edgeAt([](const EdgeSig& e) { return std::fabs(e.mid.z - 13) < 1e-6 && e.radius > 4; })}}, {"radius", "1"}}); noErrors(s);
+    auto want = [](double w, double d, double h, double b, bool round) { return w * d * h + M_PI * b * b * 3 - M_PI * (b - 1. / 3) - (round ? (4 - M_PI) * 4 * h : 0); }; CHECK(std::fabs(vol(s) - want(40, 30, 10, 5, true)) < 0.01);
+    ok(s, {{"cmd", "group.begin"}}); ok(s, {{"cmd", "feature.suppress"}, {"feature", early}, {"on", true}}); for (auto [n, x] : {std::pair{"w", "52"}, {"d", "41"}, {"h", "17"}, {"b", "7"}}) setVar(s, n, x); ok(s, {{"cmd", "group.end"}});
+    noErrors(s); CHECK(std::fabs(vol(s) - want(52, 41, 17, 7, false)) < 0.01);
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", early}, {"on", false}}); noErrors(s); CHECK(std::fabs(vol(s) - want(52, 41, 17, 7, true)) < 0.01);
+    ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); noErrors(s); CHECK(std::fabs(vol(s) - want(40, 30, 10, 5, true)) < 0.01);
+}
+static void facesOfInsertedPart() {   // With other sizes, the round pad is wider than the plate. The chamfer must find its edge.
+    {   Session s; for (auto [k, x] : {std::pair{"d", "30"}, {"h", "10"}, {"b", "5"}}) setVar(s, k, x);
+        ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "40"}, {"y", "d"}, {"z", "h"}, {"at", {0, 0, 0}}}); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "add"}, {"radius", "b"}, {"height", "3"}, {"at", {0, 0, "h"}}});
+        int e = 0; const TopoDS_Shape q = s.wait()->bodies.begin()->second.shape; for (int i = 1; i <= 15 && !e; ++i) if (const EdgeSig k = edgeSig(q, i); k.kind == 2 && k.mid.z > 12) e = i;
+        ok(s, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", s.wait()->bodies.begin()->first}, {"edges", {e}}, {"radius", "1"}}); noErrors(s); ok(s, {{"cmd", "save"}, {"path", "round.vrcad"}}); }
+    auto want = [](double d, double h, double b) { return 40 * d * h + PI * b * b * 3 - PI * (b - 1. / 3); };
+    for (int t = 0; t < 2; ++t) {   // The result is the same when the sizes come first and when they come later.
+        Session s; json c = {{"cmd", "import"}, {"path", "round.vrcad"}}; const json sizes = {{"d", "8"}, {"h", "14"}, {"b", "6"}}; if (t) c["set"] = sizes; const int f = ok(s, c)["feature"]; if (!t) { noErrors(s); NEAR(vol(s, f), want(30, 10, 5), 1e-3); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"set", sizes}}); }
+        noErrors(s); NEAR(vol(s, f), want(8, 14, 6), 1e-3);
+    }
+}
 static void renameKeepsNumbers() {
     Session s;
     ok(s, {{"cmd", "var.set"}, {"name", "m"}, {"expr", "3"}});
@@ -4843,6 +4870,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"pattern sources", patternSources},
         {"reuse moved", reuseMoved},
         {"mixed features", mixedFeatures},
+        {"faces after two changes", facesAfterTwoChanges},
+        {"faces of an inserted part", facesOfInsertedPart},
         {"patterned shell", patternedShell}, {"tube openings", tubeOpenings}, {"remove a shape", removeShape},
         {"speed", speed},
     };
