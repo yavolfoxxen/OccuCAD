@@ -6,6 +6,7 @@ extends SceneTree
 const SketchEditor := preload("res://vr/sketch_editor.gd")
 const SketchView := preload("res://vr/sketch_view.gd")
 const SketchPicture := preload("res://vr/sketch_picture.gd")
+const PhotoTools := preload("res://photo/photo_tools.gd")
 
 
 ## The parts of the interface that the tools use. A number pad keeps its question until answer().
@@ -15,6 +16,7 @@ class Shell extends Node3D:
 	var active := 0
 	var sketch := SketchEditor.new()
 	var pictures := SketchPicture.new()
+	var photo := PhotoTools.new()
 	var part := {"sketches": {}, "bodies": {}}
 	var pad := {}
 	var errors: Array[String] = []
@@ -99,6 +101,7 @@ func run() -> void:
 		ed.view = SketchView.new()
 		ui.add_child(ed.view)
 		ui.pictures.ui = ui
+		ui.photo.ui = ui
 		ui.exec({"cmd": "sketch.begin", "plane": "XY"})
 		ed.begin(ui.active)
 		call("t_" + t)

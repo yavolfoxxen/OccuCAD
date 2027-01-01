@@ -21,6 +21,7 @@ const Section := preload("section.gd")
 const Magnifier := preload("magnifier.gd")
 const Picture := preload("picture.gd")
 const SketchPicture := preload("sketch_picture.gd")
+const PhotoTools := preload("res://photo/photo_tools.gd")
 const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
@@ -155,6 +156,7 @@ var _which := 0           # The solids of an export: see WHICH.
 var _dirty := false        # The part has changes that are not in its file.
 var _picture := Picture.new()
 var pictures := SketchPicture.new()   # On the planes of the sketches
+var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
 var _pictures := {}        # Path -> [time of the file, texture]
 var _shown_file := ""      # File in the table of one file.
@@ -265,6 +267,7 @@ func _build() -> void:
 	table.pressed.connect(_on_table)
 	table.picture = _picture_of
 	pictures.ui = self
+	photo.ui = self
 	add_child(_picture)
 	hand_panel.pressed.connect(_on_hand_panel)
 	hand_panel.set_priority(40)
@@ -1587,15 +1590,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([{"text": l, "w": 1.0}])
 				foot = [{"id": "imports", "text": "Select a file", "w": 0.4, "align": 1, "bg": Color("20734a"), "off": active == 0}]
 			else:
-				rows.append([{"text": "Size", "w": 0.3}, {"id": "pic:size", "text": "From a distance that you know", "w": 0.7, "bg": Color("20734a")}])
-				rows.append([{"text": "Width", "w": 0.3}, {"id": "pic:width", "text": U.length(float(p["width"]), 2), "w": 0.7}])
-				rows.append([{"text": "Position", "w": 0.3}, {"id": "pic:move", "text": "Move a point of the picture", "w": 0.7}])
-				rows.append([{"text": "Direction", "w": 0.3}, {"id": "pic:level", "text": "Make a line straight", "w": 0.45}, {"id": "pic:turn", "text": "Turn 90\u00b0", "w": 0.25, "align": 1}])
-				var cells: Array = [{"text": "Strength", "w": 0.3}]
-				for s: int in [25, 50, 75, 100]:
-					cells.append({"id": "pic_strength:%d" % s, "text": "%d %%" % s, "w": 0.175, "align": 1, "on": absf(float(p["strength"]) * 100.0 - s) < 1.0, "bg": U.C_KEY})
-				rows.append(cells)
-				foot = [{"id": "pic:hide", "text": "Show" if p["hidden"] else "Hide", "w": 0.22, "align": 1}, {"id": "imports", "text": "Different file", "w": 0.3, "align": 1}, {"id": "pic:delete", "text": "Delete", "w": 0.22, "align": 1, "bg": Color("4a3340")}]
+				var l: Array = photo.rows(p)
+				rows = l[0]
+				foot = l[1]
 		"imports", "parts":
 			title = "Import a file" if kind == "imports" else "Insert a saved part"
 			for f in _import_files().filter(func(f: Dictionary) -> bool: return kind == "imports" or f["type"] == "vrcad"):
@@ -1859,7 +1856,7 @@ func _import(f: String, shape: Variant = null) -> void:
 
 ## Puts a picture on the plane of the open sketch, or on a new sketch.
 func _import_picture(f: String) -> void:
-	var file := SketchPicture.read(_path(f))
+	var file := SketchPicture.read(_path(f), photo.direction_of(_path(f)))
 	if file.is_empty():
 		message("The app cannot read this picture", "The file \"%s\" is damaged, or it has a different type than its name. Save it as a JPG or PNG file." % f, [["Close", func() -> void: table.visible = false]])
 		return
@@ -1870,33 +1867,14 @@ func _import_picture(f: String) -> void:
 	if active == 0:
 		exec({"cmd": "sketch.begin", "plane": "XY"})
 		sync()
-	var ok: bool = active != 0 and exec(SketchPicture.command(active, file, pictures.of(active))).get("ok", false)
+	var cmd := SketchPicture.command(active, file, pictures.of(active))
+	cmd["camera"] = photo.camera_of(_path(f), file["width"], file["height"])
+	var ok: bool = active != 0 and exec(cmd).get("ok", false)
 	exec({"cmd": "group.end"}, true)
 	if ok:
 		sync()
 		fit()
 		_show_table("picture")
-
-## The buttons of the table for the picture.
-func _change_picture(what: String) -> void:
-	var p: Dictionary = pictures.of(active)
-	if p.is_empty():
-		return
-	match what:
-		"size", "move", "level":
-			table.visible = false
-			action("picture_" + what)
-		"width":
-			var ratio: float = float(p["height"]) / float(p["width"])
-			ask("Width of the picture", U.expr(float(p["width"])), func(e: String) -> void:
-				var v: float = cad.exec({"cmd": "eval", "expr": e}).get("value", 0.0)
-				exec({"cmd": "picture.set", "width": v, "height": v * ratio}))
-		"turn":
-			exec({"cmd": "picture.set", "angle": float(p["angle"]) + 90.0})
-		"hide":
-			exec({"cmd": "picture.set", "hidden": not p["hidden"]})
-		"delete":
-			exec({"cmd": "picture.delete"})
 
 ## Copies files of the app to Download/OccuCAD.
 func _send_files(names: Array) -> void:
@@ -2975,7 +2953,11 @@ func _on_table(id: String) -> void:
 		"imports", "exports":
 			_show_table(k)
 		"pic":
-			_change_picture(a)
+			photo.press(a)
+		"pic_real":
+			photo.sizes.ask(a.to_int())
+		"pic_remove":
+			photo.sizes.remove(a.to_int())
 		"pic_strength":
 			exec({"cmd": "picture.set", "strength": a.to_float() / 100.0})
 		"import":
@@ -3228,6 +3210,7 @@ func frame(dt: float) -> void:
 		sketch.update(main, free, dt)
 	else:
 		part.update(main, free)
+	photo.update(sketch._w)
 	if added_mode() != _mode_before:
 		_mode_changed()
 	part.show_mode(-1 if clay.hides_part() or (added_mode() != null and added_mode() != clay) else active)

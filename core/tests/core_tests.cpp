@@ -2653,6 +2653,28 @@ static void pictures() {   // A picture below the lines of a sketch
     json d; { std::ifstream f("pic.vrcad"); d = json::parse(f); } for (int i = 0; i < 5; ++i) { json e = d; auto& x = e["pictures"]; if (i == 0) x[0]["sketch"] = 77; if (i == 1) x[0]["at"] = {1, 2}; if (i == 2) x[0]["data"] = "?"; if (i == 3) x.push_back(x[0]); if (i == 4) x[0]["at"][2] = -5; { std::ofstream f("pic.vrcad"); f << e; } Session y; err(y, {{"cmd", "load"}, {"path", "pic.vrcad"}}); } std::remove("pic.vrcad");
     ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.delete"}, {"feature", k}}); CHECK(s.state()["pictures"].empty()); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["pictures"].size() == 1); ok(s, {{"cmd", "picture.delete"}, {"sketch", k}}); CHECK(s.state()["pictures"].empty());
 }
+// The same photo on a second plane: the scale is correct for the height of the plane (#323).
+static void pictureHeight() {
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}, {"offset", "5"}})["sketch"]; ok(s, {{"cmd", "picture.set"}, {"data", "QUJD"}, {"width", 200}, {"height", 100}, {"x", 10}, {"y", 20}, {"angle", 90}, {"camera", {0.1, -0.2, 2}}});
+    auto p = [&](Session& t, size_t i) { return t.state()["pictures"][i]; }; CHECK(p(s, 0)["camera"] == json::array({0.1, -0.2, 2.0}));
+    // The camera is 400 mm above the plane. Its foot is at the center + (20, -40), turned by 90 degrees: (50, 40). A plane 40 mm higher needs 90 % of the size.
+    ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "40"}}); ok(s, {{"cmd", "sketch.close"}}); const json r = ok(s, {{"cmd", "picture.copy"}, {"sketch", k}, {"distance", "h"}}); const int n = r["sketch"]; CHECK(n != k && r["scaled"] == true);
+    json q = p(s, 1); CHECK(q["sketch"] == n); NEAR(q["width"].get<double>(), 180, 1e-9); NEAR(q["height"].get<double>(), 90, 1e-9); NEAR(q["x"].get<double>(), 50 - 40 * 0.9, 1e-9); NEAR(q["y"].get<double>(), 40 - 20 * 0.9, 1e-9); CHECK(ok(s, {{"cmd", "picture.get"}, {"sketch", n}})["data"] == "QUJD");
+    auto origin = [&](int id) { return s.state()["sketches"][std::to_string(id)]["origin"][1].get<double>(); }; s.wait(); const double far = origin(n) - origin(k); NEAR(std::fabs(far), 40, 1e-9);
+    // A change of the distance also changes the scale. Back at the first height, all is as before.
+    ok(s, {{"cmd", "feature.edit"}, {"feature", n}, {"offset", "5"}}); q = p(s, 1); for (auto* f : {"x", "y", "width", "height"}) NEAR(q[f].get<double>(), p(s, 0)[f].get<double>(), 1e-9);
+    err(s, {{"cmd", "feature.edit"}, {"feature", n}, {"offset", "395"}}); err(s, {{"cmd", "picture.copy"}, {"sketch", k}, {"distance", "390"}}); err(s, {{"cmd", "picture.copy"}, {"sketch", k}, {"distance", "x y"}}); CHECK(s.state()["pictures"].size() == 2);
+    ok(s, {{"cmd", "save"}, {"path", "pic2.vrcad"}}); Session z; ok(z, {{"cmd", "load"}, {"path", "pic2.vrcad"}}); CHECK(p(z, 1)["camera"] == p(s, 1)["camera"] && p(z, 1)["width"] == p(s, 1)["width"]); std::remove("pic2.vrcad");
+    // A sketch that is turned over, and a picture without a camera: the size stays.
+    ok(s, {{"cmd", "sketch.set_plane"}, {"sketch", k}, {"over", true}}); ok(s, {{"cmd", "picture.set"}, {"sketch", k}, {"camera", {0, 0, 0}}}); const int m = ok(s, {{"cmd", "picture.copy"}, {"sketch", k}, {"distance", "40"}})["sketch"]; s.wait(); NEAR((origin(m) - origin(k)) * far, -1600, 1e-6); NEAR(p(s, 2)["width"].get<double>(), 200, 1e-9);
+    // The sizes that the user measures. A new photo and a second plane have none.
+    const json l = {{{"at", {0.1, 0.2, 0.3, 0.2}}, {"real", 41.5}, {"use", true}}, {{"at", {0, 0, 0.1, 0.1}}, {"circle", true}}}; const size_t steps = s.state()["pictures"].size(); ok(s, {{"cmd", "picture.set"}, {"sketch", k}, {"sizes", l}}); CHECK(p(s, 0)["sizes"] == l);
+    ok(s, {{"cmd", "picture.set"}, {"sketch", k}, {"sizes", l}, {"width", 210}, {"height", 105}}); CHECK(s.state()["undo_name"] == "Correct the size of the picture"); ok(s, {{"cmd", "undo"}}); NEAR(p(s, 0)["width"].get<double>(), 200, 1e-9); CHECK(p(s, 0)["sizes"] == l);
+    ok(s, {{"cmd", "save"}, {"path", "pic3.vrcad"}}); Session y; ok(y, {{"cmd", "load"}, {"path", "pic3.vrcad"}}); CHECK(p(y, 0)["sizes"] == l); std::remove("pic3.vrcad");
+    ok(s, {{"cmd", "picture.copy"}, {"sketch", k}, {"distance", "3"}}); CHECK(p(s, steps)["sizes"].empty()); ok(s, {{"cmd", "picture.set"}, {"sketch", k}, {"data", "QUJD"}}); CHECK(p(s, 0)["sizes"].empty());
+    for (json c : {json(1), json::array({1}), json::array({{{"at", {1, 2, 3}}}}), json::array({{{"at", {1, 2, 3, "a"}}}}), json::array({{{"at", {1, 2, 3, 4}}, {"real", -1}}})}) err(s, {{"cmd", "picture.set"}, {"sketch", k}, {"sizes", c}});
+    for (json c : {json{1, 2}, json{1, 2, "a"}, json{0, 0, -1}}) err(s, {{"cmd", "picture.set"}, {"sketch", k}, {"camera", c}});
+}
 // The link to a scan (#129), and a group that is cancelled (#155)
 static void scanAndCancel() {
     const std::string path = "scan.vrcad"; const double x = 2634567.123456789, y = 0.1 + 0.2; Session s; CHECK(s.state()["scan"] == json::object());
@@ -4071,7 +4093,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"joints", jointsTest},
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
-        {"pictures", pictures},
+        {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
         {"background", background},

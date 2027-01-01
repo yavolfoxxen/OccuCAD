@@ -31,6 +31,7 @@ const NEXT := {   # One entry on each line. This prevents git conflicts.
 	"The sketch has too many shapes that overlap": "Use fewer shapes, or trim them.",
 	"The sketch must have closed shapes or one connected line": "Edit the sketch and connect the ends.",
 	"The picture is too large": "Make it smaller in the program that made it.",
+	"The plane is too near to the camera of the picture": "Type a smaller distance, or correct the distance of the camera in the table of \"Picture\".",
 	"The sketch has no picture": "Select \"Picture\" first.",
 	"The drawing has too many parts": "Make it simpler in the program that made it.",
 	"The drawing is too small": "Make it larger in the program that made it.",

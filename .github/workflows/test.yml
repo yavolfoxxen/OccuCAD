@@ -98,6 +98,10 @@ jobs:
         run: |
           sculpt/build.sh host
           ../build/clay-host/clay_tests
+      - name: Build the photo library, and run its tests
+        run: |
+          photo/build.sh host
+          ../build/photo-host/photo_tests
       - name: Load the project in Godot
         # Godot 4.8 stops with a segmentation fault at the end of the first import, if the project has a native library.
         # The fault is in Godot, after the import is complete. The second import must be correct.

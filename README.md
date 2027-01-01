@@ -18,6 +18,7 @@ You draw sketches in 3D space, add constraints and named variables, and make sol
 | [docs/INTERFACE.md](docs/INTERFACE.md) | Commands and data of the CAD core |
 | [docs/POINT_CLOUDS.md](docs/POINT_CLOUDS.md) | Files and commands of the point cloud module |
 | [docs/SCULPTING.md](docs/SCULPTING.md) | Commands of the sculpt module, and the final combination of clay and solids |
+| [docs/PHOTOS.md](docs/PHOTOS.md) | Commands and limits of the measures in photos |
 | [docs/MESH_EDITING.md](docs/MESH_EDITING.md) | Commands and limits of the mesh tools |
 | [app/vr/README.md](app/vr/README.md) | Controls and the VR interface |
 | [app/voice/README.md](app/voice/README.md) | Voice entry |

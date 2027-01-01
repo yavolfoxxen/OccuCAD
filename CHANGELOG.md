@@ -5,6 +5,14 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Lid" has a third type: "With screws". The box gets posts with holes, and the lid gets the holes for the screws. Select the screw size, and a thread, a heat-set insert or a nut. The head of the screw can go into the lid. The app puts the screws in the corners, and you can set or remove them (#321). An older app cannot open a part with such a lid.
+- "Find a ruler" in the table of "Picture" finds the marks of a ruler in a photo, and proposes the scale. You confirm the unit or type a different length (#323).
+- "Photo from an angle" corrects the perspective of a photo with a sheet of paper, a bank card or a different rectangle of a known size (#323).
+- The app can show the edges in a photo. The lines that you draw snap to them, and "Picture edges" copies them into the sketch as lines, arcs and circles (#323).
+- "Add a second plane" puts the same photo on a parallel plane. If the app knows the distance of the camera, the size is correct for the height of this plane (#323).
+- "Correct the angle" after "Find a ruler" uses the two rows of marks of a ruler to correct a photo that is not from straight above (#323).
+- "Measure a size" shows sizes in a photo. Type or say the real value of a size, and the app corrects the scale and all other sizes (#323).
+- The app reads the rotation mark in a JPG file, so a photo from a telephone does not lie on its side (#323).
+- "Offset", "Mirror" and the patterns of a sketch are quicker for many connected curves. One example needed 56 seconds on a PC, and now it needs one second (#313).
 
 ## 0.11.0 (2027-01-01)
 
@@ -25,7 +33,6 @@ The newest version is first. No version has had a test in a headset.
 - Cuts with flat faces are quicker, for example "Pocket". The app calculated each of them two times (#304).
 - "Sweep" and "Path pattern" can use a pipe as their path (#305).
 - Correction: a path pattern on a closed path could move its copies a little after you opened the part again (#314).
-- "Offset", "Mirror" and the patterns of a sketch are quicker for many connected curves. One example needed 56 seconds on a PC, and now it needs one second (#313).
 - "Subtract" can leave a gap around the second solid, for parts that go into each other. The space can be open to one side, and the second solid can stay. An older app cannot open a part that uses a gap (#297).
 - New tool: "Bolt and nut" makes a bolt and the nut that fits, with the usual sizes and a gap for a 3D print. The head has six sides or is round. "Thread" can also have a gap (#298).
 - Correction: rarely, "Thread" did nothing and gave no error.

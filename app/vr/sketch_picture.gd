@@ -11,14 +11,37 @@ const ABOVE := 0.02       # The distance from the plane in mm. Without it, a fac
 var ui: Node
 var _shown := {}          # Sketch id -> {node, stamp}
 
-## Gives {data, width, height} of a picture file, or {} if the app cannot read it. The size is in pixels.
-static func read(path: String) -> Dictionary:
+## The image of a file, or null. direction: how the camera stored the picture, 1 to 8
+static func load_turned(path: String, direction: int) -> Image:
 	var i := Image.new()
 	if i.load(path) != OK or i.is_empty():
+		return null
+	match direction:   # A telephone stores the pixels on their side, and a mark in the file tells how.
+		2: i.flip_x()
+		3: i.rotate_180()
+		4: i.flip_y()
+		5:
+			i.rotate_90(CLOCKWISE)
+			i.flip_x()
+		6: i.rotate_90(CLOCKWISE)
+		7:
+			i.rotate_90(CLOCKWISE)
+			i.flip_y()
+		8: i.rotate_90(COUNTERCLOCKWISE)
+	return i
+
+## Gives {data, width, height} of a picture file, or {} if the app cannot read it. The size is in pixels. direction: how the camera stored the picture, 1 to 8
+static func read(path: String, direction: int = 1) -> Dictionary:
+	var i := load_turned(path, direction)
+	if i == null:
 		return {}
 	var k := float(MOST) / maxi(i.get_width(), i.get_height())
 	if k < 1.0:
 		i.resize(maxi(1, roundi(i.get_width() * k)), maxi(1, roundi(i.get_height() * k)), Image.INTERPOLATE_LANCZOS)
+	return pack(i)
+
+## The data of an image for the document
+static func pack(i: Image) -> Dictionary:
 	var bytes := i.save_webp_to_buffer(true, 0.85) if i.detect_alpha() != Image.ALPHA_NONE else i.save_jpg_to_buffer(0.85)
 	return {"data": Marshalls.raw_to_base64(bytes), "width": i.get_width(), "height": i.get_height()} if not bytes.is_empty() else {}
 

@@ -57,6 +57,9 @@ struct Picture {
     double strength = 0.6;        // 0 to 1. 1: the picture is not transparent.
     bool hidden = false;
     int stamp = 0;                // Different for each data
+    struct Size { double at[4]; bool circle; double real; bool use; };   // Two points: x in widths and y in heights, from the center. real: the true size in mm, or 0. use: the scale uses it
+    std::vector<Size> sizes;      // Sizes that the user measures in the picture
+    double eyeX = 0, eyeY = 0, eye = 0;   // The camera above the picture: from the center, along the sides of the picture, and the distance. The unit is the width. 0: not known
 };
 struct Document {
     std::vector<Variable> vars;

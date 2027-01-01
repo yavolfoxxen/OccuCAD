@@ -58,6 +58,9 @@ const LIST := {
 	"picture": {"label": "Picture", "icon": [["l", 0.8,1.4, 7.2,1.4, 7.2,6.6, 0.8,6.6, 0.8,1.4], ["l", 0.8,5.6, 3,3.4, 4.6,5, 5.6,4.2, 7.2,5.6], ["c", 5.4,2.8, 0.6]]},
 	"picture_size": {"label": "Picture size", "icon": [["l", 0.8,0.8, 7.2,0.8, 7.2,5, 0.8,5, 0.8,0.8], ["l", 1.6,6.8, 6.4,6.8], ["l", 1.6,6.2, 1.6,7.4], ["l", 6.4,6.2, 6.4,7.4]]},
 	"picture_move": {"label": "Move picture", "icon": [["l", 0.8,0.8, 5,0.8, 5,4, 0.8,4, 0.8,0.8], ["l", 3.4,5.4, 7,7], ["l", 5.6,7.2, 7,7, 6.6,5.6]]},
+	"picture_corners": {"label": "Corners in the picture", "icon": [["l", 2,1.6, 6.4,1, 7.2,6.4, 0.8,6.8, 2,1.6], ["d", 2,1.6], ["d", 6.4,1], ["d", 7.2,6.4], ["d", 0.8,6.8]]},
+	"picture_edges": {"label": "Picture edges", "icon": [["l", 0.8,1.4, 7.2,1.4, 7.2,6.6, 0.8,6.6, 0.8,1.4], ["l", 2,5.4, 2,3.4, 4,3.4], ["a", 4,4.9,1.5, -90,90], ["l", 4,6.4, 4,5.4]]},
+	"picture_sizes": {"label": "Measure picture", "icon": [["l", 0.8,0.8, 7.2,0.8, 7.2,4.6, 0.8,4.6, 0.8,0.8], ["c", 4,2.7, 1.2], ["l", 1.6,6.6, 6.4,6.6], ["l", 1.6,5.8, 1.6,7.4], ["l", 6.4,5.8, 6.4,7.4]]},
 	"picture_level": {"label": "Straighten picture", "icon": [["l", 1.2,2.6, 6.2,1, 7.2,4, 2.2,5.6, 1.2,2.6], ["l", 0.8,7, 7.2,7]]},
 	"finish_sketch": {"label": "Finish sketch", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]]},
 	# Part
@@ -190,7 +193,7 @@ const WHEEL_SKETCH := [
 	"finish_sketch",
 	["Change", "trim", ["trim", ["Corner", "corner", ["corner", "cut_corner"]], "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], ["Model", "project", ["project", "cut_lines", "sketch_cut", ""]], "construction", "delete"]],
 	["Box", "rect", ["rect", ["Centre box", "rect_center", ["rect_center", "rect3"]], "polygon", ["Slot", "slot", ["slot", "arc_slot"]]]],
-	["Curve", "arc3", ["arc3", "extend", ["Spline", "spline", ["spline", "spline_points"]], "picture", "arc_center", "fit_scan", "point", "text"]],
+	["Curve", "arc3", ["arc3", "extend", ["Spline", "spline", ["spline", "spline_points"]], ["Picture", "picture", ["picture", "picture_edges", "picture_sizes"]], "arc_center", "fit_scan", "point", "text"]],
 ]
 const WHEEL_PART := [
 	"new_sketch",
@@ -310,6 +313,12 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"photo": "picture",
 	"image": "picture",
 	"scale picture": "picture_size",
+	"picture edges": "picture_edges",
+	"photo edges": "picture_edges",
+	"copy picture edges": "picture_edges",
+	"picture corners": "picture_corners",
+	"measure picture": "picture_sizes",
+	"measure photo": "picture_sizes",
 	"engrave": "text",
 	"change text": "edit_text",
 	"hollow": "shell",

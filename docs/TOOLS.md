@@ -35,7 +35,9 @@ To stop a tool, push B or say "cancel".
 | Spline | Draws a smooth curve through points. | Set two points or more. Push the thumbstick in to complete the curve. To close it, set three points or more, and then select the first point. A closed spline is smooth there. | Curve > Spline > Spline | "spline", "curve", "draw a curve", "draw a spline" |
 | Spline points | Adds a point to a spline, or removes a point. The other points stay. | Point to the curve to add a point there. Point to a point to remove it. Pull the trigger. | Curve > Spline > Spline points | "spline points", "edit spline", "add a point", "remove a point" |
 | Point | Makes a point, for example the centre of a hole. | Set the point. | Curve > Point | "point" |
-| Picture | Puts a photo or a plan on the sketch plane, to draw over it. A table sets its size, its position, its direction and its strength. | Select a JPG, PNG or WebP file. Push "From a distance that you know", set two points of the picture, and type their distance. | Curve > Picture | "picture", "photo", "image" |
+| Picture | Puts a photo or a plan on the sketch plane, to draw over it. A table finds a ruler, corrects the perspective, shows the edges, and sets the size, the plane, the position and the strength. | Select a JPG, PNG or WebP file. Push "Find a ruler", or push "Two points" and type their distance. | Curve > Picture > Picture | "picture", "photo", "image" |
+| Measure picture | Measures in the photo. If you give the real value of a size, the scale and all other sizes change. | Point to a line or a circle, or set two points. Then point to a number to type or say the real size. | Curve > Picture > Measure picture | "measure picture", "measure photo" |
+| Picture edges | Copies edges of the photo into the sketch, as lines, arcs and circles. | Point to an orange edge and pull the trigger. Push the thumbstick in to copy the full outline. | Curve > Picture > Picture edges | "picture edges", "photo edges", "copy picture edges" |
 | Text | Draws letters. A pad makes them solid, and a pocket engraves them. | Type the text and push OK. Set the start and the end of the text. Then type the height of the letters, or ignore the pad. | Curve > Text | "text", "letters", "engrave" |
 | Fit to scan | Finds a line, a circle or an arc in the points of the scan below the sketch. A line that is almost horizontal or vertical becomes exactly horizontal or vertical. | Point to the points. Move the thumbstick left or right to change the shape. Pull the trigger to add it. Then type the size, or ignore the pad. The pad proposes a round value. | Curve > Fit to scan | "fit to scan", "fit to the scan", "fit scan", "find shape" |
 
@@ -59,7 +61,7 @@ To stop a tool, push B or say "cancel".
 | Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |
 | Select all | Selects all elements of the sketch. | Automatic | Constrain > More > Select all | "select all" |
 
-**Picture size**, **Move picture** and **Straighten picture** are only in the table of "Picture". You can also say these names, or "scale picture". Each tool uses two points of the picture.
+**Picture size**, **Move picture**, **Straighten picture** and **Corners in the picture** are only in the table of "Picture". You can also say these names, or "scale picture" and "picture corners". The first three use two points of the picture. "Corners in the picture" uses the four corners of a sheet, to correct the perspective.
 
 **Edit text** is only on the hand panel. It changes the words of a text. The height of the letters stays the same. Select a text first. You can also say "edit text" or "change text".
 

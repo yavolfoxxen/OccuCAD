@@ -88,6 +88,8 @@ These parts go into our library `liboccucloud.so` as static code.
 | [Alembic](https://github.com/alembic/alembic) | 1.8.13 | BSD-3-Clause | `.abc` files of Meshroom, without HDF5 | Include `Alembic-BSD.txt`. We change one file (2026-12-31): `scripts/patches/alembic-damaged-file.patch` prevents a crash for a damaged file. Each changed file has a notice. |
 | [Imath](https://github.com/AcademySoftwareFoundation/Imath) | 3.2.2 | BSD-3-Clause | Numbers and vectors for Alembic | Include `Imath-BSD.txt`. |
 
+The photo library (`photo/`) is our own code. It uses published methods: edges from Canny (1986) and Devernay (1995), circles from Pratt (1987), and the perspective from Heckbert (1989). It does not use OpenCV.
+
 The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our own code. A file format is not a source project. If a person copies code from COLMAP, AliceVision or OpenUSD, add that project here first.
 
 **Changed files.** Pull request 218 adds `scripts/patches/alembic-damaged-file.patch` and `laz-perf-damaged-file.patch`. Section 4(b) of Apache-2.0 requires a notice in each changed file of laz-perf that says that we changed it. Use the same text as in the OpenCASCADE patches.

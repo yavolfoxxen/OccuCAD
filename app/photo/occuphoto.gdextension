@@ -1,0 +1,9 @@
+[configuration]
+
+entry_symbol = "occuphoto_init"
+compatibility_minimum = "4.8"
+
+[libraries]
+
+linux.x86_64 = "res://photo/bin/liboccuphoto.linux.x86_64.so"
+android.arm64 = "res://photo/bin/liboccuphoto.android.arm64.so"
