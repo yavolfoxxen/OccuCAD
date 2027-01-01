@@ -22,6 +22,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Print side" accepts one flat face of each solid, in one step. The hand panel shows it first when you select the faces for the printer (#478). No person tested this in a headset.
 - The table "Export" tells you if the solid is larger than your printer (#479). No person tested this in a headset.
 - The user guide has the steps to print a part.
+- The table of a screw hole makes the hole for the thread in the solid below, at the same positions (#482). No person tested this in a headset.
 - The real sizes that you give in a photo become dimensions when you copy the outline or an edge (#480). No person tested this in a headset.
 - "Part in picture" asks before it makes a copy from a photo without a scale (#481). No person tested this in a headset.
 

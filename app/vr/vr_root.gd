@@ -49,6 +49,7 @@ const LidTool := preload("lid_tool.gd")
 const FeatureTable := preload("feature_table.gd")
 const ErrorWatch := preload("error_watch.gd")
 const SketchDims := preload("sketch_dims.gd")
+const NextHole := preload("next_hole.gd")
 const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
 const Questions := preload("questions.gd")
@@ -104,6 +105,7 @@ var keypad := Keypad.new()
 var table := Table.new()
 var feature_table := FeatureTable.new()
 var sketch_dims := SketchDims.new()
+var next_hole := NextHole.new()
 var errors := ErrorWatch.new()
 var part_files := PartFiles.new()
 var exchange := Exchange.new()
@@ -164,7 +166,7 @@ var _tables := {
 	"thin": thin.thin_rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, part_files, exchange, questions, links, solid_table, history_table, fits, thin]
+var _owners: Array = [feature_table, sketch_dims, next_hole, part_files, exchange, questions, links, solid_table, history_table, fits, thin]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -228,6 +230,7 @@ func _build() -> void:
 	part.ui = self
 	feature_table.ui = self
 	sketch_dims.ui = self
+	next_hole.ui = self
 	errors.ui = self
 	part_files.ui = self
 	exchange.ui = self

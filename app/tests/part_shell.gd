@@ -87,6 +87,7 @@ var weight := Weight.new()
 var mine := Mine.new()
 var feature_table := FeatureTable.new()
 var sketch_dims := SketchDims.new()
+var next_hole := preload("res://vr/next_hole.gd").new()
 var keypad := Keypad.new()
 var main := {"low": false}
 var _table_kind := ""
@@ -103,6 +104,7 @@ func exec(c: Dictionary, quiet: bool = false) -> Dictionary:
 	return r
 
 func sync() -> void:
+	next_hole.ui = self
 	state = cad.get_state()
 	part.load_state(state)
 

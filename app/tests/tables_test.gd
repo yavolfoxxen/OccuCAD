@@ -57,6 +57,7 @@ func run() -> void:
 	await _errors(v)
 	_variants(v)
 	await _print(v)
+	await _next_hole(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -204,3 +205,21 @@ func _print(v: Node) -> void:
 	check(not v.exchange.export_rows()[1][0][0]["text"].begins_with("This solid is larger"), "the small solid")
 	v.plate.chosen = false
 	v.exchange._which = 0
+
+
+## The table of a screw hole makes the hole for the thread in the solid below.
+func _next_hole(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var lid := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "40", "y": "40", "z": "5"})["feature"])
+	var base := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "40", "y": "40", "z": "30", "down": true})["feature"])
+	v.exec({"cmd": "sketch.begin", "plane": "XY", "offset": "5"})
+	var sk := int(v.state["active_sketch"])
+	v.exec({"cmd": "sketch.add", "kind": "point", "points": [[10, 10]]})
+	v.exec({"cmd": "sketch.close"})
+	v._shown = int(v.exec({"cmd": "feature.add", "type": "hole", "sketch": sk, "body": lid, "screw": "M3", "through": true})["feature"])
+	await _ready_(v)
+	v._show_table("feature")
+	check(v.feature_table.feature_rows()[1].any(func(r: Array) -> bool: return r.any(func(c: Dictionary) -> bool: return c.get("id", "") == "next_hole")), "the row for the solid below: %s" % [v._feature(v._shown)])
+	v._on_table("next_hole")
+	var f: Dictionary = v.state["features"][-1]
+	check(int(f["body"]) == base and f.get("fit", "") == "thread" and int(f["sketch"]) == sk, "the hole for the thread: %s" % f)
