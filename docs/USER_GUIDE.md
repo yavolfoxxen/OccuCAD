@@ -630,7 +630,7 @@ You can also make a variable while the number pad is open:
 - Type a name that does not exist, for example `wall * 2`. Push "Make "wall"" and type its value. Then the first pad opens again.
 - Type a number. Push "Name this value" and type a name. The size then uses the variable.
 
-When you change a variable, all sizes that use it change.
+When you change a variable, all sizes that use it change. If you delete a variable that is in use, the app can put its value in these sizes. The part then does not change.
 
 ## Voice
 

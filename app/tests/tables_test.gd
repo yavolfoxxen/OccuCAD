@@ -65,6 +65,7 @@ func run() -> void:
 	_long_history(v)
 	await _face_edges(v)
 	_rows_and_columns(v)
+	_delete_variable(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -352,3 +353,16 @@ func _rows_and_columns(v: Node) -> void:
 	v._on_table("pattern_way")
 	check(v._feature(flip).get("plane") == "YZ" and PartCopy.rows(v._feature(flip))[0][1]["text"] == "YZ", "a base plane after a face: %s" % [v._feature(flip)])
 	check(not v.PartEditor.can_copy(v._feature(solid)), "a pattern of a full solid has no feature to copy")
+
+
+## "Delete" of a variable that is in use asks, and then each size gets its value.
+func _delete_variable(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "var.set", "name": "w", "expr": "12"})
+	var id := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "w", "y": "w + 1", "z": "5"})["feature"])
+	v._show_table("variables")
+	v._on_table("drop:w")
+	check(v._table_kind == "message" and v.state["variables"].size() == 1, "a question before the change: %s" % v._table_kind)
+	v._on_table("answer:0")
+	check(v.state["variables"].is_empty() and v._feature(id)["x"] == "12" and v._feature(id)["y"] == "12 + 1", "the sizes: %s" % [v._feature(id)])
+	check(v.table.visible and v._table_kind == "variables", "the variables are visible again")

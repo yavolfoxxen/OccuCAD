@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## 0.20.0 (2027-01-01)
 
+- "Delete" of a variable that is in use can put its value in all sizes that use it (#500). No person tested this in a headset.
 - The table of a mirror, a round pattern or a line pattern changes its plane, axis or direction (#498). No person tested this in a headset.
 - A mirror or a pattern can copy a different pattern. Two line patterns make rows and columns (#497). No person tested this in a headset.
 - "Model edges": pull the trigger on a face to copy all its edges. The lines are then selected for "Offset" (#495). No person tested this in a headset.

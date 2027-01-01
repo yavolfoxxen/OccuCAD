@@ -4031,6 +4031,14 @@ static void moveSolid() {   // Issue 52
     for (auto* l : {"12", "14"}) { ok(c, {{"cmd", "feature.edit"}, {"feature", one}, {"x", l}}); noErrors(c); c.state(); corners(); }
     ok(c, {{"cmd", "feature.edit"}, {"feature", mv}, {"rz", "180"}}); noErrors(c); CHECK(!edgeAt(c, two, {40, -5, 5})); CHECK(edgeAt(c, two, {60, 5, 5})); NEAR(vol(c, two), part, 1e-6);
 }
+static void deleteVariable() {   // Each size gets the value of a deleted variable.
+    Session s; setVar(s, "w", "10 + 5"); setVar(s, "h", "w * 2"); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; const int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {7, 0}}}})["ids"][0];
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(l)}, {"expr", "w / 3"}}); ok(s, {{"cmd", "sketch.close"}}); const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"op", "new"}, {"length", "w"}})["feature"]; noErrors(s);
+    const double was = vol(s, p); NEAR(was, PI * 25 * 15, 1e-6); CHECK(!err(s, {{"cmd", "var.delete"}, {"name", "w"}}).empty());
+    ok(s, {{"cmd", "var.delete"}, {"name", "w"}, {"keep_value", true}}); noErrors(s); NEAR(vol(s, p), was, 1e-9); CHECK(s.state()["variables"].size() == 1); CHECK(s.state()["variables"][0]["expr"] == "(10 + 5) * 2"); NEAR(s.state()["variables"][0]["value"], 30, 1e-12);
+    for (auto& f : s.state()["features"]) if (f["id"] == p) CHECK(f["length"] == "10 + 5");
+    ok(s, {{"cmd", "undo"}}); CHECK(s.state()["variables"].size() == 2); setVar(s, "w", "30"); noErrors(s); NEAR(vol(s, p), PI * 100 * 30, 1e-6);
+}
 static void patternSources() {   // Issue 192: one pattern copies a boss and its hole.
     Session s; auto box = [&](const char* x, const char* z, json at, const char* op) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", x}, {"y", x}, {"z", z}, {"at", at}, {"op", op}})["feature"]; };
     const int plate = box("60", "5", {0, 0, 0}, "new"), boss = box("10", "10", {-20, 0, 0}, "add"), hole = box("4", "20", {-20, 0, -5}, "cut"); noErrors(s);
@@ -4760,6 +4768,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"import on the origin", importOnOrigin},
         {"largest sizes", largestSizes},
         {"face lines", faceLines},
+        {"delete a variable", deleteVariable},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},

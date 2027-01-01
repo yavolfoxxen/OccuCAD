@@ -551,6 +551,15 @@ json Session::dispatch(const json& c) {
     if (cmd == "var.delete") {
         std::string n = text(c, "name"); auto it = std::find_if(doc_.vars.begin(), doc_.vars.end(), [&](auto& v) { return v.name == n; });
         if (it == doc_.vars.end()) bad("Unknown variable: " + n);
+        if (flag(c, "keep_value")) {   // Each size that uses the variable gets its expression.
+            const std::string e = it->expr, in = e.find_first_not_of("0123456789.") == std::string::npos ? e : "(" + e + ")"; doc_.vars.erase(it); auto put = [&](const std::string& x) { const size_t a = x.find_first_not_of(' '), z = x.find_last_not_of(' '); return a != std::string::npos && x.substr(a, z - a + 1) == n ? e : renameIn(x, n, in); };
+            for (auto& v : doc_.vars) v.expr = put(v.expr);
+            for (auto& f : doc_.features) {
+                eachExpr(f.type, f.p, [&](json& x, const std::string&) { if (!x.is_number()) x = put(text(json{{"x", x}}, "x")); });
+                if (f.sketch) { Sketch s = *f.sketch; for (auto& k : s.cons) k.expr = put(k.expr); f.sketch = std::make_shared<Sketch>(s); }
+            }
+            resolveSketches(); return json::object();
+        }
         doc_.vars.erase(it); mustBeFree(n); return json::object();
     }
     bad("Unknown command: " + cmd);

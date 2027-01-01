@@ -68,7 +68,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `mesh.read` | `path` (`.stl`, `.obj`, `.ply` or `.3mf`), `scale` (optional), `most` (optional, 4 to 20000; 6000 without it) | The same fields as `mesh.get`, but not `smooth`. Also `triangles` (their number in the file) and `fewer` (true if the core decreased their number). Use it for a file that `import` refuses, for example because it has holes. The faces point to the outside. The file can have a maximum of 100 000 triangles. This command does not change the part, and it waits for the result. |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
-| `var.delete` | `name` | |
+| `var.delete` | `name`, `keep_value` (optional) | If a size uses the variable, there is an error. With `keep_value` (true), each of these sizes gets the expression of the variable. |
 | `measure` | `body` (optional) | `volume`, `center` (the centre of gravity), `min`, `max` |
 | `fit.start` | `bodies` (optional: two ids or more; without it, all visible solids), `gap` (optional: the smallest permitted gap in mm, 0 to 100) | `total`: the number of pairs. See "Examine the fit". |
 | `fit.state` | | `running`, `done`, `total`, `pairs` |
