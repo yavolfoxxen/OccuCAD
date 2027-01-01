@@ -74,6 +74,7 @@ class Analysis(unittest.TestCase):
         filled = [t.replace("%.1f", "1.5").replace("%d", "7").replace("%s", "accepted") for t in texts]
         for pattern in (analyze.START, analyze.FRAMES, analyze.SOLIDS, analyze.VOICE):
             self.assertTrue(any(pattern.match(t) for t in filled), pattern.pattern)
+        self.assertIn('note("Last command before the stop: " + ', main)
         self.assertIn(adb.FILES.replace("/files", "/files/parts"), main)
 
     def test_other_apps_are_removed(self):
@@ -174,6 +175,12 @@ class Connection(unittest.TestCase):
         self.assertEqual(len([p for p in r["problems"] if "without a pause" in p and '"import"' in p]), 1)
         out = analyze.summary(r)
         self.assertIn("This fillet is too large", out)
+        # From 0.10.0, the next start writes the exact last command of the session before it.
+        mark = text.replace("2027-01-01T11:00:02", "2027-01-01T11:00:00  Last command before the stop: sketch.drag\n2027-01-01T11:00:02")
+        r = analyze.examine({"app-log.txt": mark})
+        self.assertEqual([x["stopped_by"] for x in r["sessions"]], ["sketch.drag", "", ""])
+        self.assertEqual([p for p in r["problems"] if "without a pause" in p], ["2027-01-01 10:00:06: the app stopped without a pause. The last command was \"sketch.drag\"."])
+        self.assertIn("| At the stop | sketch.drag |", analyze.summary(r))
         # The report comes directly after the stop, and nobody started the app again.
         one = text[:text.index("2027-01-01T11")]
         count = lambda **more: len(analyze.stopped(analyze.examine({"app-log.txt": one, **{k + ".txt": v for k, v in more.items()}})))
