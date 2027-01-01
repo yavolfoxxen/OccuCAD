@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- The history opens at the last feature, or at the selected one. Hold the thumbstick to move quickly in a long list (#493). No person tested this in a headset.
 - If a fillet or a chamfer is too large, the error tells the largest size that works. One push in the table of the feature uses it (#491). No person tested this in a headset.
 - The automatic save comes after 30 seconds at the latest, also if the part changes without a pause (#490).
 - Sculptures: the app also saves the clay each 2 minutes if you work without a pause (#488). No person tested this in a headset.

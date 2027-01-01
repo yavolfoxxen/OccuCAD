@@ -704,7 +704,7 @@ Look at each value before you accept it. [The voice document](../app/voice/READM
 
 ## History
 
-Push "History" on the hand panel. The list shows each feature of the part.
+Push "History" on the hand panel. The list shows each feature of the part. It opens at the selected feature, or at the place for new features. Move the thumbstick up or down to move the list. Hold it to move quickly.
 
 - Select the name to change it.
 - Select the size to open the table of the feature. The table shows all sizes, and options such as "Through all" or "Two sides". Select a value to change it. The buttons below the table copy only this feature.

@@ -3,10 +3,13 @@
 extends "panel.gd"
 
 const ROWS := 7
+const NEXT := 250         # The thumbstick stays in its position if the next step comes in this time, in milliseconds.
 var title := ""
 var rows: Array = []     # Each row: Array of cells {id, text, w (part of the width), off, col}
 var footer: Array = []   # Cells below the rows.
 var top := 0
+var _steps := 0          # The steps since the user started to hold the thumbstick
+var _step_at := -NEXT
 var picture: Callable    # Gives the texture for the "picture" of a cell. The table reads only the pictures that are visible.
 
 func show_rows(title_: String, rows_: Array, footer_: Array) -> void:
@@ -19,6 +22,16 @@ func show_rows(title_: String, rows_: Array, footer_: Array) -> void:
 func scroll(n: int) -> void:
 	top += n
 	_layout()
+
+## One step of the thumbstick. If the user holds it, the list moves quicker after 4 steps.
+func step(way: int, now: int) -> void:
+	_steps = _steps + 1 if now - _step_at <= NEXT else 0
+	_step_at = now
+	scroll(way * (1 if _steps < 4 else 3))
+
+## Shows the row i, with some rows before it.
+func show_row(i: int) -> void:
+	top = maxi(0, i - 3)
 
 func _cells(cells: Array, y: float, h: float) -> void:
 	var x := 20.0

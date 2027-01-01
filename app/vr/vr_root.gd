@@ -1095,17 +1095,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var row: Dictionary = Lessons.LIST[l]
 				rows.append([{"id": "learn:" + l, "text": row["title"], "w": 0.3, "bg": U.C_KEY if lessons_done.has(l) else Color("20734a")}, {"text": row["about"], "w": 0.56}, {"text": "Done" if lessons_done.has(l) else "%d min" % row["minutes"], "w": 0.14, "col": U.C_ACCENT if lessons_done.has(l) else U.C_DIM}])
 			rows.append([{"text": "The app keeps your part safe, and opens it again after the lesson.", "w": 1.0, "col": U.C_DIM}])
-	table.show_rows(title, rows, foot)
 	if place:
 		help.visible = false
-		table.top = 0
-		if kind == "history":   # Show the row of the selected feature.
-			for i in rows.size():
-				if rows[i][0].get("bg") == U.C_ON:
-					table.top = maxi(0, i - 3)
-					break
-				if int(state.get("marker", 0)) != 0 and rows[i][-1].get("id") == "mark_end":
-					table.top = maxi(0, i - 3)
+		table.show_row(history_table.first_row(rows) if kind == "history" else 0)
+	table.show_rows(title, rows, foot)
+	if place:
 		_place_panel(table, 0.58, 0.0, -0.1)
 
 
@@ -1342,7 +1336,7 @@ func frame(dt: float) -> void:
 	if over == help and main.step.y != 0:
 		help.go("previous" if main.step.y > 0 else "next")
 	if over == table and main.step.y != 0 and questions._live.is_empty():
-		table.scroll(-main.step.y)
+		table.step(-main.step.y, Time.get_ticks_msec())
 	questions._live_update(dt, over != help)
 	# The number pad stops the drawing tools until the user accepts or cancels it.
 	var free: bool = over == null and not _capture and not wheel.visible and not keypad.blocks() and not two and (main.valid or simulated)
