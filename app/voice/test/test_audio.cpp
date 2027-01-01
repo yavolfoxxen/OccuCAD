@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
         len += double(s.size()) / rate;
         const Mode kind = mode == "number" ? Mode::Number : mode == "name" ? Mode::Name : mode == "value" ? Mode::Value : mode == "size" ? Mode::Size : Mode::Command;
         const Understood u = understand(kind, h, vars, commands);
-        const std::string out = !u.ok ? "?" : kind != Mode::Number && kind != Mode::Name ? u.command.id + "," + u.command.name + "," + u.command.expr + (u.command.expr2.empty() ? "" : "," + u.command.expr2) : u.text;
+        const std::string out = !u.ok ? "?" : kind != Mode::Number && kind != Mode::Name ? u.command.id + "," + u.command.name + "," + u.command.expr + (u.command.expr2.empty() ? "" : "," + u.command.expr2) + (u.command.expr3.empty() ? "" : "," + u.command.expr3) : u.text;
         std::printf("%s|%s|%s|%s|%.1f|%s\n", argv[i], u.words.c_str(), out.c_str(), h.free.c_str(), h.loss, h.words.c_str());
     }
     std::fprintf(stderr, "time/audio %.4f\n", cpu / len);

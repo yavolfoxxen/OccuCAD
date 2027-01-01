@@ -63,6 +63,13 @@ int main() {
         {"offset three by four", "?"}, {"circle three by four", "?"}, {"box forty by", "?"}, {"box by forty", "?"}, {"box height five", "?"},
         {"box one by two by three", "?"}};
     for (const auto& t : d) { Command x; same(t[0], wordsToCommand(t[0], v2, t2, x) ? x.id + "|" + x.expr + "|" + x.expr2 : "?", t[1]); }
+    const Commands t3 = {{"box", "box"}, {"cylinder", "cylinder"}};
+    const char* d3[][2] = {{"box sixty by forty by twenty", "60|40|20"}, {"make a box two by three by four inches", "2 in|3 in|4 in"},
+        {"box two millimeters by three by four inches", "2 mm|3|4 in"}, {"box width by three by height", "width|3|height"}, {"box sixty by forty", "60|40|"},
+        {"box sixty", "60||"}, {"box width sixty depth forty height twenty", "60|40|20"}, {"box length sixty by width forty and height twenty", "60|40|20"},
+        {"box width sixty height twenty", "60||20"}, {"box depth forty and width sixty", "60|40|"}, {"box height twenty width sixty", "60||20"}, {"box ten and a half by width divided by two by four", "10.5|width / 2|4"},
+        {"box one by two by three by four", "?"}, {"box one by two by", "?"}, {"box height five", "?"}, {"cylinder one by two by three", "?"}};
+    for (const auto& t : d3) { Command x; same(t[0], wordsToCommand(t[0], v2, t3, x) ? x.expr + "|" + x.expr2 + "|" + x.expr3 : "?", t[1]); }
     const char* h[][2] = {{"set antenna to for", "antenna,4"}, {"new variable gizmo is width over too", "gizmo,width / 2"},
         {"variable table equals one hundred", "table,100"}, {"set the bolt count two to three", "boltCount2,3"},
         {"set to three", "?"}, {"please go to three", "?"}, {"set antenna to hello", "?"}, {"set", "?"}, {"", "?"}};

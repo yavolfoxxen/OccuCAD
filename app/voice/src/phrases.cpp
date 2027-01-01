@@ -232,16 +232,17 @@ private:
 }
 const std::vector<SizeRule>& sizeRules() {
     static const std::vector<SizeRule> v = {
-        {{"rect", "rect_center", "box"}, {{"width", ""}, {"length", ""}}, {"height", "depth", "width"}},
-        {{"slot"}, {{"length", ""}}, {"width"}},
-        {{"cylinder"}, {{"radius", ""}, {"diameter", " / 2"}}, {"height", "length"}},
-        {{"chamfer"}, {{"size", ""}}, {"size"}},
-        {{"sphere"}, {{"radius", ""}, {"diameter", " / 2"}}, {}},
-        {{"circle", "hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {}}};
+        {{"rect", "rect_center"}, {{"width", ""}, {"length", ""}}, {"height", "depth", "width"}, {}},
+        {{"box"}, {{"width", ""}, {"length", ""}}, {"depth", "width"}, {"height"}},
+        {{"slot"}, {{"length", ""}}, {"width"}, {}},
+        {{"cylinder"}, {{"radius", ""}, {"diameter", " / 2"}}, {"height", "length"}, {}},
+        {{"chamfer"}, {{"size", ""}}, {"size"}, {}},
+        {{"sphere"}, {{"radius", ""}, {"diameter", " / 2"}}, {}, {}},
+        {{"circle", "hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {}, {}}};
     return v;
 }
 namespace {
-// Reads the sizes after a tool name. `expr2` stays empty if the user said one size.
+// Reads the sizes after a tool name. A size that the user did not say stays empty.
 bool readSizes(const std::string& id, const Words& w, const std::vector<std::string>& vars, Command& c) {
     const auto value = [&](size_t b, size_t e, std::string& out) {
         std::string s;
@@ -262,26 +263,46 @@ bool readSizes(const std::string& id, const Words& w, const std::vector<std::str
         }
         return false;
     };
-    const auto second = [&](size_t b, size_t e) {  // "height thirty"
-        for (const auto& s : rule->second) if (b < e && w[b] == s && value(b + 1, e, c.expr2)) return true;
+    const auto named = [&](const std::vector<std::string>& names, size_t b, size_t e, std::string& out) {  // "height thirty"
+        for (const auto& s : names) if (b < e && w[b] == s && value(b + 1, e, out)) return true;
         return false;
+    };
+    const auto second = [&](size_t b, size_t e) { return named(rule->second, b, e, c.expr2); };
+    const auto third = [&](size_t b, size_t e) { return named(rule->third, b, e, c.expr3); };
+    const auto after = [&](size_t i) { return w[i] == "by" || w[i] == "and" ? i + 1 : i; };
+    // "two by three inches": the unit is for all numbers.
+    const auto shareUnit = [](const std::string& last, std::initializer_list<std::string*> others) {
+        const auto number = [](const std::string& s) { return !s.empty() && s.find_first_not_of("-.0123456789") == std::string::npos; };
+        const size_t space = last.find(' ');
+        if (space == std::string::npos || !number(last.substr(0, space)) || last.find_first_not_of("abcdefghijklmnopqrstuvwxyz", space + 1) != std::string::npos) return;
+        for (auto* o : others) if (!number(*o)) return;
+        for (auto* o : others) *o += last.substr(space);
     };
     if (first(0, w.size())) return true;
     for (size_t i = 1; i + 1 < w.size(); ++i) {
-        const size_t next = w[i] == "by" || w[i] == "and" ? i + 1 : i;
+        const size_t next = after(i);
         if (w[i] == "by" && !rule->second.empty() && value(0, i, c.expr) && value(next, w.size(), c.expr2)) {
-            // "two by three inches": the unit is for the two numbers.
-            const auto number = [](const std::string& s) { return !s.empty() && s.find_first_not_of("-.0123456789") == std::string::npos; };
-            const size_t space = c.expr2.find(' ');
-            if (space != std::string::npos && number(c.expr) && number(c.expr2.substr(0, space)) &&
-                c.expr2.find_first_not_of("abcdefghijklmnopqrstuvwxyz", space + 1) == std::string::npos) c.expr += c.expr2.substr(space);
+            shareUnit(c.expr2, {&c.expr});
             return true;
         }
         if (first(0, i) && second(next, w.size())) return true;
         if (second(0, i) && first(next, w.size())) return true;
+        c.expr2.clear();
+        if (first(0, i) && third(next, w.size())) return true;
+        if (third(0, i) && first(next, w.size())) return true;
+        for (size_t j = i + 1; !rule->third.empty() && j + 1 < w.size(); ++j) {
+            const size_t last = after(j);
+            if (w[i] == "by" && w[j] == "by" && value(0, i, c.expr) && value(next, j, c.expr2) && value(last, w.size(), c.expr3)) {
+                shareUnit(c.expr3, {&c.expr, &c.expr2});
+                return true;
+            }
+            if (first(0, i) && second(next, j) && third(last, w.size())) return true;
+        }
+        c.expr3.clear();
     }
     c.expr.clear();
     c.expr2.clear();
+    c.expr3.clear();
     return false;
 }
 }
@@ -319,7 +340,7 @@ bool wordsToCommand(const std::string& words, const std::vector<std::string>& va
         if (p.size() <= best || from + p.size() > w.size() || !std::equal(p.begin(), p.end(), w.begin() + long(from))) continue;
         size_t at = from + p.size();
         if (at < w.size() && w[at] == "tool") ++at;
-        Command found{k.second, "", "", ""};
+        Command found{k.second, "", "", "", ""};
         const Words rest(w.begin() + long(at), w.end());
         if (!rest.empty() && (!takesValue(k.second) || !readSizes(k.second, rest, vars, found))) continue;
         best = p.size();
@@ -340,7 +361,7 @@ bool wordsToCommand(const std::string& words, const std::vector<std::string>& va
         std::string expr, id = wordsToName(name);
         for (const auto& v : vars) for (const auto& f : spokenForms(v)) if (f == name) id = v;
         if (id.empty() || !wordsToExpr(rest, vars, expr)) return false;
-        c = {"var.set", id, expr, ""};
+        c = {"var.set", id, expr, "", ""};
         return true;
     }
     return false;

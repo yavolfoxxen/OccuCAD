@@ -347,6 +347,12 @@ func _take(h: Dictionary) -> void:
 	ui.tick(0.5)
 	_advance()
 
+## The app used a spoken size, or the user did not say this one.
+func next_size() -> void:
+	part.spoken = part.spoken2
+	part.spoken2 = part.spoken3
+	part.spoken3 = ""
+
 func _advance() -> void:
 	var own: SolidTool = part.own.get(part.tool)
 	part.step += 1
@@ -366,15 +372,13 @@ func _advance() -> void:
 		part._finish()
 	elif part.tool == "wrap" and w == "height" and part.spoken != "" and preload("surface_choice.gd").negative(ui, U.pad_input(part.spoken, "mm")):
 		var said: String = part.spoken
-		part.spoken = part.spoken2
-		part.spoken2 = ""
+		next_size()
 		own.ask(w)
 		ui.keypad.enter(said, true)
 	elif part.spoken != "" and (w == "pull" or part.ASK.has(w)):
 		part.length = 1.0
 		part.data["length" if w == "pull" else w] = U.pad_input(part.spoken, "mm" if w == "pull" else part.ASK[w][2])
-		part.spoken = part.spoken2
-		part.spoken2 = ""
+		next_size()
 		_advance()
 	elif w == "pull":
 		if part.data.has("diameter"):
@@ -407,6 +411,7 @@ func _advance() -> void:
 		elif w == "clearance":
 			v = ui.last_gap
 		var t: String = "Radius of the tube" if part.tool == "torus" and w == "radius2" else "Thickness of the gear" if part.tool == "gear" and w == "height" else a[0]
+		next_size()   # "Box width sixty height twenty": the app asks only for the second size.
 		ui.ask(t, v if part.tool == "thread" or w in ["bend", "clearance"] else U.start_value(v, a[2]), func(e: String) -> void:
 			part.data[w] = e
 			_advance(), a[2], part.cancel)

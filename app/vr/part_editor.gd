@@ -52,6 +52,7 @@ var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
 
 var spoken2 := ""            # Second spoken size.
+var spoken3 := ""            # Third spoken size, only for a box.
 var chamfer_type := 0        # A number of CHAMFERS
 var loft_type := 0           # A number of LOFTS
 var op := "new"              # Add, cut or new solid.
@@ -646,6 +647,7 @@ func cancel() -> void:
 	sources.clear()
 	spoken = ""
 	spoken2 = ""
+	spoken3 = ""
 	tool = "select"
 	step = 0
 	data = {}

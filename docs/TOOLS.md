@@ -135,7 +135,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Box | Makes a solid box. | Set the position. Type the sizes X, Y and Z. | Solid > Box | "box", "make a box" |
+| Box | Makes a solid box. | Set the position. Type the sizes X, Y and Z, or say them: "box sixty by forty by twenty". | Solid > Box | "box", "make a box" |
 | Cylinder | Makes a solid cylinder. | Set the position. Type the radius and the height. | Solid > Cylinder | "cylinder", "make a cylinder" |
 | Sphere | Makes a solid sphere. | Set the position. Type the radius. | Solid > Sphere | "sphere", "make a sphere" |
 | Cone | Makes a solid cone. | Set the position. Type the radius, the radius at the top and the height. | Solid > Cone | "cone", "make a cone" |

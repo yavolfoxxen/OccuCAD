@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Voice: you can say the three sizes of a solid box, for example "box sixty by forty by twenty". The app then asks only for the position. "Box width sixty height twenty" now uses the height for Z, and the app asks for the depth (#446). No person tested this in a headset.
+
 ## 0.17.0 (2027-01-01)
 
 - The app shows models of the Quest 2 controllers, and their buttons move. Put a finger on a button, but do not push it: the button gets a different color, and a text tells what it does now (#449).

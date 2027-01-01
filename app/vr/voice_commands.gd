@@ -73,10 +73,10 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 			ui.keypad.enter(text, true)
 		return
 	var v: Dictionary = value if value is Dictionary else {"id": _phrases().get(text.to_lower(), "")}
-	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")), str(v.get("expr2", "")))
+	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")), str(v.get("expr2", "")), str(v.get("expr3", "")))
 
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
-func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "") -> void:
+func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "", expr3: String = "") -> void:
 	if ui.keypad.visible and ui.keypad.optional:
 		if id == "ok" or (id == "dimension" and expr != ""):   # "okay", or "size twenty"
 			if expr != "":
@@ -127,6 +127,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper", "lid"]
 				ui.part.spoken = expr if uses else ""
 				ui.part.spoken2 = expr2 if uses else ""
+				ui.part.spoken3 = expr3 if uses else ""
 				ui.action(id)
 			else:
 				ui.action(id)

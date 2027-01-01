@@ -288,6 +288,11 @@ void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vect
             sizes.push_back(g.seq({expression(g, v), g.word("by"), expression(g, v)}));
             sizes.push_back(g.seq({size(first), joint(), size(second)}));
             sizes.push_back(g.seq({size(second), joint(), size(first)}));
+            if (const auto& third = sizeRules()[i].third; !third.empty()) {
+                sizes.push_back(g.seq({expression(g, v), g.word("by"), expression(g, v), g.word("by"), expression(g, v)}));
+                sizes.push_back(g.seq({size(first), g.opt(g.seq({joint(), size(second)})), joint(), size(third)}));
+                sizes.push_back(g.seq({size(third), joint(), size(first)}));
+            }
         }
         addTools(sized[i], sizes);
     }

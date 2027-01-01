@@ -240,6 +240,22 @@ func t_part() -> void:
 	check(p.pad.get("title", "") == "Length", "the pull opens the pad for its length: %s" % [p.pad])
 	p.part.step = 0
 	check(not p.part.number_field().is_valid(), "the selection of a sketch has no number")
+	p.part.cancel()
+	# A box with three spoken sizes, and one without its second size
+	for s: Array in [["60", "40", "20"], ["60", "", "20"]]:
+		p.part.spoken = s[0]
+		p.part.spoken2 = s[1]
+		p.part.spoken3 = s[2]
+		p.pad = {}
+		p.part.action("box")
+		p.part._take({"kind": "place", "p": Vector3(100, 0, 0), "body": 0, "top": false})
+		if s[1] == "":
+			check(p.part.want() == "y" and p.pad.get("title", "") == "Size Y", "the app asks for the missing size: %s %s" % [p.part.want(), p.pad])
+			p.answer("15")
+		check(p.part.tool == "select" and p.pad.is_empty(), "the box is complete")
+		var f: Dictionary = p.state["features"][-1]
+		check([f["type"], f["x"], f["y"], f["z"]] == ["box", "60", s[1] if s[1] != "" else "15", "20"], "the sizes of the box: %s" % f)
+	check(p.part.spoken + p.part.spoken2 + p.part.spoken3 == "", "no size stays for the next tool")
 	p.queue_free()
 
 
@@ -276,5 +292,7 @@ func t_answers() -> void:
 	check(v.keypad.visible and v.keypad.confirm, "a command operates in the mode size")
 	v.spoken._on_voice("size", "okay", {"id": "ok", "name": "", "expr": "", "expr2": ""})
 	check(w.call() == "80", "okay accepts the variable: %s" % w.call())
+	v.spoken._on_voice("command", "box sixty by forty by twenty", {"id": "box", "name": "", "expr": "60", "expr2": "40", "expr3": "20"})
+	check(v.part.tool == "box" and [v.part.spoken, v.part.spoken2, v.part.spoken3] == ["60", "40", "20"], "the tool gets three sizes")
 	v.queue_free()
 	cad.queue_free()

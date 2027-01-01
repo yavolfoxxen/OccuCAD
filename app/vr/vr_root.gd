@@ -1194,8 +1194,8 @@ func _on_table(id: String) -> void:
 
 
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
-func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "") -> void:
-	spoken.voice_command(text, id, name_, expr, expr2)
+func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "", expr3: String = "") -> void:
+	spoken.voice_command(text, id, name_, expr, expr2, expr3)
 
 # --- Each frame ---
 
