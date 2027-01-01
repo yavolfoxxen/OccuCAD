@@ -24,6 +24,9 @@ The newest version is first. No version has had a test in a headset.
 - New tool: "Bolt and nut" makes a bolt and the nut that fits, with the usual sizes and a gap for a 3D print. The head has six sides or is round. "Thread" can also have a gap (#298).
 - Correction: rarely, "Thread" did nothing and gave no error.
 - Correction: after a cut through all of the clay, the app did not know that the sculpture was empty. A mask without clay also goes now.
+- Correction: a new joint removed the joints of solids that were hidden in the history or after the marker.
+- Correction: if you opened a sculpture that the app cannot read, before the app knew this, "Finish sculpture" deleted it. The sculpture now stays in the part.
+- Correction: for users who draw with the left hand, the app lost the other settings at the second start, for example the size of the print plate and the completed lessons.
 
 ## 0.10.0 (2026-12-31)
 

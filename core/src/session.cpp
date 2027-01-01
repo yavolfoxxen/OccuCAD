@@ -1619,7 +1619,7 @@ json Session::jointCmd(const std::string& op, const json& c) {
         }
         const int body = o["body"], to = o["to"]; if (!r->bodies.count(body) || (to && !r->bodies.count(to))) bad("The body does not exist"); if (body == to) bad("Select two different solids");
         o = jointData(o); if (at == all.size()) all.push_back(o); else all[at] = o;
-        for (auto i = all.begin(); i != all.end();) if (const int b = (*i)["body"], t = (*i)["to"]; r->bodies.count(b) && (!t || r->bodies.count(t))) ++i; else i = all.erase(i);   // Joints of solids that do not exist
+        for (auto i = all.begin(); i != all.end();) if (const int b = (*i)["body"], t = (*i)["to"]; doc_.find(b) && (!t || doc_.find(t))) ++i; else i = all.erase(i);   // Joints of deleted solids. A solid after the marker, or one with an error, can come back.
         for (auto& x : all) if (const int g = num(x, "gear"); g && std::none_of(all.begin(), all.end(), [&](auto& y) { return y["id"] == g; })) { if (x["id"] == o["id"] && c.contains("gear")) bad("Select the joint of the second gear"); x.erase("gear"); }
         const auto now = joints(all); if (const std::string e = wrongJoints(now); !e.empty()) bad(e);
         for (auto& j : now) if (j.id == o["id"] && j.gear && j.ratio == 0) bad("The app knows the ratio of two gears only. Type the ratio");

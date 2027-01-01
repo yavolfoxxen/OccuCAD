@@ -22,6 +22,8 @@ class Ui extends Node3D:
 			editor.load_state(state)
 	func toast(_t: String, _bad := false) -> void:
 		pass
+	func tick(_a: float, _b := 0.0) -> void:
+		pass
 	func show_info(_at: Variant, _a: String, _b: String) -> void:
 		pass
 
@@ -84,5 +86,16 @@ func run() -> void:
 		other.queue_free()
 		if e.active:
 			e.finish()
+	# Clay that this version cannot read. The user opens it immediately, before the app knows this. The part must keep the data.
+	var odd: Dictionary = ui.exec({"cmd": "sculpture.set", "data": "QUJDREVGR0g=", "name": "Odd", "how": "add"})
+	check(odd.get("ok", false), "the part keeps data that the app cannot read")
+	e.edit(int(odd.get("sculpture", 0)))
+	if e.active:
+		e.finish()
+	for i in 20:
+		await process_frame
+		OS.delay_msec(5)
+	check(not e.active, "the mode stops")
+	check(ui.cad.get_state()["sculptures"].any(func(q: Dictionary) -> bool: return q["name"] == "Odd"), "the sculpture is not deleted")
 	print("clay_keep_test: ", "OK" if fails == 0 else str(fails) + " failures")
 	quit(1 if fails > 0 else 0)
