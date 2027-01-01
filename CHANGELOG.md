@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## 0.18.0 (2027-01-01)
 
+- Voice: while a tool for solids is in progress, you can say its sizes in one phrase, for example "diameter five depth twelve" for a hole. Say them before you select the position, at the number pad or during the pull. The app asks only for the sizes that you did not say (#461). No person tested this in a headset.
 - Voice: while you draw a shape, hold the trigger of the second hand and say its sizes. Say "ten millimeters forty five degrees" after the first point of a line, or "forty by twenty" for a box. You can also say "line ten millimeters forty five degrees" before the first point (#457). No person tested this in a headset. The app completes the shape and adds the dimensions. This operates for 14 tools, and the hand panel tells which sizes you can say.
 - Voice: more tools accept the names of their sizes, for example "hole diameter five depth twelve" or "shell thickness two" (#461). No person tested this in a headset.
 - Voice: the app needs less time for the first answer after you open a sketch or change a variable.

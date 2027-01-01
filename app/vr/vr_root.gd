@@ -1507,6 +1507,8 @@ func _show_prompt(dt: float) -> void:
 	if active == 0 and mode == null and part.listing():
 		hint = "Push A to continue"
 	var fact: String = part.facts() if active == 0 and mode == null else ""
+	if voice != null and active == 0 and mode == null and part.tool != "select" and part.size_hint() != "":
+		hint = part.size_hint() if not part.listing() else "%s. %s" % [hint, part.size_hint()]
 	if weight.on and active == 0 and mode == null and part.tool == "select" and part.sel.is_empty():
 		fact = weight.hint()
 	if supports.on and active == 0 and mode == null and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):

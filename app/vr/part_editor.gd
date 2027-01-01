@@ -26,6 +26,7 @@ const PlaceTool := preload("place_tool.gd")
 const PartMeasure := preload("part_measure.gd")
 const PartCommands := preload("part_commands.gd")
 const PartSizes := preload("part_sizes.gd")
+const SolidSizes := preload("solid_sizes.gd")
 const PartOffers := preload("part_offers.gd")
 const PartPrompt := preload("part_prompt.gd")
 const PartSteps := preload("part_steps.gd")
@@ -81,6 +82,7 @@ var placing := PlaceTool.new()
 var sizes := PartMeasure.new()
 var commands := PartCommands.new()
 var asking := PartSizes.new()
+var saying := SolidSizes.new()
 var offers := PartOffers.new()
 var texts := PartPrompt.new()
 var steps := PartSteps.new()
@@ -106,6 +108,8 @@ func setup() -> void:
 	commands.part = self
 	asking.ui = ui
 	asking.part = self
+	saying.ui = ui
+	saying.part = self
 	offers.ui = ui
 	offers.part = self
 	texts.ui = ui
@@ -649,6 +653,7 @@ func cancel() -> void:
 	spoken = ""
 	spoken2 = ""
 	spoken3 = ""
+	saying.said.clear()
 	tool = "select"
 	step = 0
 	data = {}
@@ -724,6 +729,22 @@ func number_field() -> Callable:
 	if tool == "select" and (handle.valid or handle2.hover):
 		return (handle2 if handle2.hover or not handle.valid else handle).type_value
 	return Callable()
+
+
+## The names of the sizes that the user can say for the tool in progress. See solid_sizes.gd.
+func size_names() -> Array:
+	return saying.names()
+
+## True if the open number pad asks for a size of the tool.
+func size_pad() -> bool:
+	return saying.pad()
+
+func size_hint() -> String:
+	return saying.hint()
+
+## Uses spoken sizes for the tool in progress: a list of {name, expr}. Gives false if the tool cannot use them.
+func use_sizes(list: Array) -> bool:
+	return saying.use(list)
 
 
 func _take(h: Dictionary) -> void:
