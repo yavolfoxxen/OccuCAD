@@ -37,6 +37,7 @@ constexpr double kPi = 3.14159265358979323846;
 const char* const kOpen = "The app cannot close the solid without these faces. Select all faces of the hole, the round edge or the text";
 const char* const kNoMove = "The faces cannot move by this distance. Use a smaller distance, or also select the adjacent faces";
 const char* const kNoRadius = "This face cannot have this radius";
+const char* const kThread = "Delete the thread in the history. Remove faces is slow on the faces of a thread";
 
 struct Solid {   // The faces of a solid, and the faces at each edge
     TopTools_IndexedMapOfShape faces; TopTools_IndexedDataMapOfShapeListOfShape at;
@@ -75,6 +76,11 @@ bool isHole(const TopoDS_Face& f) {   // The material is outside a round face.
     BRepAdaptor_Surface a(f); double u0, u1, v0, v1; BRepTools::UVBounds(f, u0, u1, v0, v1); const gp_Pnt p = a.Value((u0 + u1) / 2, (v0 + v1) / 2);
     if (a.GetType() == GeomAbs_Sphere) return gp_Vec(a.Sphere().Location(), p).Dot(middle(f)) < 0;
     const gp_Vec z(a.Cylinder().Axis().Direction()), r(a.Cylinder().Location(), p); return (r - z * r.Dot(z)).Dot(middle(f)) < 0;
+}
+// Faces from a thread are helical (usually BSpline or other non-elementary surfaces). Defeaturing them can take minutes.
+bool isThreadFace(const TopoDS_Face& f) {
+    BRepAdaptor_Surface a(f); const auto t = a.GetType();
+    return t != GeomAbs_Plane && t != GeomAbs_Cylinder && t != GeomAbs_Sphere && t != GeomAbs_Cone && t != GeomAbs_Torus && t != GeomAbs_SurfaceOfExtrusion && t != GeomAbs_SurfaceOfRevolution;
 }
 TopoDS_Shape checked(const TopoDS_Shape& s, const TopoDS_Shape& r, const char* text) {
     if (r.IsNull()) fail(text);
@@ -224,6 +230,8 @@ TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces) {
     try {
         const Solid m(s); for (int i : faces) m.face(i);
         const std::set<int> on = withHalves(m, {faces.begin(), faces.end()}); if ((int)on.size() >= m.faces.Extent()) fail(kOpen);
+        // Refuse faces from a thread (or other free-form surfaces). Defeaturing them can take minutes (#332).
+        for (int i : on) if (isThreadFace(m.face(i))) fail(kThread);
         BRepAlgoAPI_Defeaturing d; d.SetShape(s); for (int i : on) d.AddFaceToRemove(m.faces(i)); d.SetRunParallel(true); Progress g; d.Build(g.range());
         if (!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed))) fail(kOpen);
         return checked(s, d.Shape(), kOpen);
