@@ -99,7 +99,12 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `part_areas.gd` | Selects some shapes of a sketch for a tool |
 | `place_tool.gd` | "Put on solid": pairs of elements on two solids |
 | `part_measure.gd` | Sizes of the selected element, distance between two elements |
-| `part_editor.gd` | The selection, the steps of the tools for solids, and the commands for features |
+| `part_steps.gd` | Steps of the open tool: start, selected element, next step |
+| `part_sizes.gd` | Questions of a tool that are more than one number |
+| `part_commands.gd` | Command for the core at the end of a tool |
+| `part_offers.gd` | Possible tools, tools on the hand panel |
+| `part_prompt.gd` | Instruction for the step that is in work |
+| `part_editor.gd` | Selection, open tool, actions, Undo, each frame |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |
 | `voice_fields.gd` | Finds the number that a spoken number changes |

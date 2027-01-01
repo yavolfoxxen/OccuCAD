@@ -20,6 +20,7 @@ const PartCommands := preload("part_commands.gd")
 const PartSizes := preload("part_sizes.gd")
 const PartOffers := preload("part_offers.gd")
 const PartPrompt := preload("part_prompt.gd")
+const PartSteps := preload("part_steps.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -71,6 +72,7 @@ var commands := PartCommands.new()
 var asking := PartSizes.new()
 var offers := PartOffers.new()
 var texts := PartPrompt.new()
+var steps := PartSteps.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -96,6 +98,8 @@ func setup() -> void:
 	offers.part = self
 	texts.ui = ui
 	texts.part = self
+	steps.ui = ui
+	steps.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -485,78 +489,7 @@ func _start_pins(feature := 0) -> void:
 
 ## start: values that are known before the first step.
 func _begin(t: String, start := {}) -> void:
-	var sketch := _sketch_now()
-	tool = t
-	step = 0
-	data = start.duplicate()
-	side = 0
-	op = "add" if t in COPIES or t in ["pad", "wall", "revolve", "sweep", "pipe", "loft", "helix"] and not bodies.is_empty() else "both" if t == "split" else "edge" if t == "lid" else "new"
-	picks.clear()
-	# Use the selection for the first steps.
-	head = 0
-	pipe.clear()
-	filling.clear()
-	if tool == "pipe" and sketch != 0 and (sketches[sketch] as SketchView).closed:   # The selected sketch is the section.
-		data["sketch"] = sketch
-	var first := want()
-	if first in ["sketch", "points", "path", "places", "filled"] and sketch != 0:
-		_take({"kind": "sketch", "id": sketch})
-		if tool == "areas":   # The sketch is not closed. The user selects the shapes first.
-			return
-	elif first == "sketches?":
-		if sketch != 0 and (_is_tip(sketch) or (sketches[sketch] as SketchView).closed):
-			picks.append({"kind": "sketch", "id": sketch})
-	elif first == "sketch_any":
-		if sketch == 0 and t == "change_plane":
-			sketch = _lost_sketch()
-		if sketch != 0:
-			_take({"kind": "sketch", "id": sketch})
-	elif "path" in STEPS[t] and sources.is_empty() and not sel.is_empty() and sel[-1]["kind"] == "edge":   # The selected edges are the path.
-		var l := _group()
-		_add_path(l[0]["body"], l.map(func(s: Dictionary) -> int: return s["n"]))
-		if first == "path":
-			next()
-	elif first == "edge?" or first == "face?":
-		for s in _group():
-			if s["kind"] == first.left(-1) and (picks.is_empty() or picks[0]["body"] == s["body"]):
-				picks.append(s)
-			elif first == "edge?" and s["kind"] == "face" and (picks.is_empty() or picks[0]["body"] == s["body"]):
-				_add_edges(s["body"], {"face": s["n"]})
-		if not picks.is_empty():
-			next()
-	elif tool in ["split", "scale"]:
-		var of := selected_solids()
-		if of.is_empty():
-			of.assign(bodies.keys().filter(func(id: int) -> bool: return bodies[id]["solid"]))
-		if of.size() == 1:
-			data["body"] = of[0]
-			if tool == "scale":
-				_advance()   # The number pad opens.
-			else:
-				step = 1
-	elif first in ["filled", "rim"]:
-		for s in _group():
-			if s["kind"] == "face" and pick._is_flat(s["body"], s["n"]):
-				_take(s)
-				break
-	elif first == "own":
-		for s in _group():
-			if s["kind"] in ["face", "edge"]:
-				_take(s)
-				break
-	elif first == "plane":
-		for s in _group():
-			if not sources.is_empty() and _made(s) in sources:   # A feature is not its own mirror plane.
-				continue
-			if s["kind"] == "face" and (tool != "mirror3d" or pick._is_flat(s["body"], s["n"])):
-				_take(s)
-				break
-	elif first == "axis":
-		for s in _group():
-			if pick._has_axis(s) and (sources.is_empty() or not _made(s) in sources):
-				_take(s)
-				break
-	sel.clear()
+	steps._begin(t, start)
 
 func can(t: String) -> bool:
 	return offers.can(t)
@@ -749,94 +682,7 @@ func back() -> bool:
 
 ## Push A or the thumbstick: complete a list of elements, or type the length.
 func next() -> void:
-	ui.section.moving = false
-	match want():
-		"area?":
-			area_pick._areas_done()
-		"fill":
-			ui.ask("Depth. Minus: raised shapes. 0: through all", data.get("depth", "2"), func(e: String) -> void:
-				data["depth"] = e
-				if e.strip_edges() == "0":
-					data.erase("depth"))
-		"way":
-			if pipe.points.size() < 2:
-				ui.toast("A pipe needs two points or more.", true)
-			elif tool == "edit_points":
-				# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
-				if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "points": pipe.sends(), "smooth": pipe.smooth}).get("ok", false):
-					ui.toast("The pipe uses the new points.")
-					ui.tick(0.6)
-			else:
-				data["points"] = pipe.sends()
-				data["smooth"] = pipe.smooth
-				_advance()
-		"path":
-			if picks.is_empty():
-				ui.toast("Select a sketch or an edge first.", true)
-				return
-			var path := {"path_body": picks[0]["body"], "path_edges": picks.map(func(p: Dictionary) -> int: return p["n"])}
-			if changing():
-				_new_path(path)
-				return
-			data.merge(path, true)
-			picks.clear()
-			_advance()
-		"pin":   # The table has the other sizes.
-			var id := int(data["feature"])
-			cancel()
-			ui._shown = id
-			ui._show_table("feature")
-			ui.tick(0.6)
-		"place?":
-			ui.toast("Put on solid: complete. The table of the feature has more sizes.")
-			ui.tick(0.6)
-			cancel()
-		"edge?", "face?":
-			if picks.is_empty():
-				ui.toast("Select one element or more.", true)
-				return
-			if changing() and ui._feature(int(data["feature"])).get("type") == "fill":
-				if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "body": picks[-1]["body"], "faces": [picks[-1]["n"]]}).get("ok", false):
-					ui.toast("The pattern is on the selected face.")
-					ui.tick(0.6)
-				return
-			if changing():
-				# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
-				if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "edges" if want() == "edge?" else "faces": picks.map(func(p: Dictionary) -> int: return p["n"])}).get("ok", false):
-					ui.toast("The feature uses the new selection.")
-					ui.tick(0.6)
-				return
-			data["body"] = picks[0]["body"]
-			data["edges" if want() == "edge?" else "faces"] = picks.map(func(p: Dictionary) -> int: return p["n"])
-			_advance()
-		"sketches?":
-			var l := picks.map(func(p: Dictionary) -> int: return p["id"])
-			var closed: bool = loft_type > 1 if tool == "loft" else ui._feature(int(data["feature"])).get("closed", false)
-			if l.size() < (3 if closed else 2):
-				ui.toast("A closed loft must have three sketches or more." if closed else "Select two sketches or more.", true)
-			elif changing():
-				# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
-				if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "sketches": l}).get("ok", false):
-					ui.toast("The feature uses the new selection.")
-					ui.tick(0.6)
-			else:
-				data["sketches"] = l
-				_advance()
-		"neutral":   # Without a face, the core uses the bottom.
-			_advance()
-		"plane", "knife" when tool in SKETCH_PLANES or tool in ["mirror3d", "split"]:
-			data["guide"] = 1
-		"base":
-			_take({"kind": "place", "geo": _nearest_place()})
-		"to":   # The table then shows the distances and the angles.
-			data["to"] = data["from"]
-			_advance()
-		"pull":
-			ui.ask("Second length" if data.has("second") else "Length", U.expr(absf(length)), func(e: String) -> void:
-				if side == THROUGH:   # The typed length has priority over "Through all".
-					side = 0
-				data.erase("through2")
-				_pull_done(e))
+	steps.next()
 
 ## The function that opens the number pad for the number that the user can change now. It is not valid if there is no number.
 func number_field() -> Callable:
@@ -848,181 +694,7 @@ func number_field() -> Callable:
 
 
 func _take(h: Dictionary) -> void:
-	match want():
-		"points" when h["kind"] == "spot":
-			var v := SketchView.new()
-			ui.model.add_child(v)
-			v.load_sketch({"origin": h["origin"], "normal": h["normal"], "xdir": h["xdir"], "geos": [{"id": 1, "type": "point", "points": [{"pos": 3, "p": h["at"]}]}]})
-			sketches[SPOT] = v
-			data["sketch"] = SPOT
-			data["spot"] = h["at"]
-			data["body"] = h["body"]
-			data["face"] = h["n"]
-		"points":
-			if (sketches[h["id"]] as SketchView).hole_points().is_empty():
-				ui.toast("This sketch has no points and no circles.", true)
-				return
-			data["sketch"] = h["id"]
-		"places":
-			if (sketches[h["id"]] as SketchView).hole_places().size() < 2:
-				ui.toast("This sketch must have two points or more. The first shape is at one of them.", true)
-				return
-			data["sketch"] = h["id"]
-			_mark = _sources_centre()
-		"base":
-			data["base"] = h["geo"]
-		"filled" when h["kind"] == "face":
-			data["body"] = h["body"]
-			data["faces"] = [h["n"]]
-		"sketch", "path", "filled":
-			var some: Array = _shapes["areas"] if want() in ["sketch", "filled"] and tool in AREA_TOOLS and _shapes.get("sketch", 0) == h["id"] else []
-			_shapes = {}
-			if not some.is_empty():
-				data["areas"] = some
-			elif want() in ["sketch", "filled"] and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not area_pick._areas(h["id"]).is_empty():
-				area_pick._open_areas(h["id"], [], 0, tool)
-				ui.toast("This sketch has open ends. Select the shapes to use.")
-				return
-			elif want() != "path" and not (sketches[h["id"]] as SketchView).closed:
-				var n := (sketches[h["id"]] as SketchView).open_ends().size()
-				if n > 0 and tool in ["pad", "pocket"]:
-					var t := tool
-					var id := int(h["id"])
-					var size := spoken   # "Extrude ten"
-					cancel()
-					ui.message(Actions.label(t), "This sketch has %d open ends. The tool can make a wall along its lines." % n, [
-						["Thin wall", func() -> void:
-							ui.table.visible = false
-							tool = t
-							data = {"sketch": id}
-							op = "new" if bodies.is_empty() else "add"
-							asking._ask_wall(size), Color("20734a")],
-						["Edit sketch", func() -> void:
-							ui.table.visible = false
-							open_sketch(id)], ["Cancel", func() -> void: ui.table.visible = false]])
-					return
-				ui.toast(NOT_CLOSED if n == 0 else "This sketch has %d open ends. Select a closed sketch, or select \"Edit sketch\" and connect them." % n, true)
-				return
-			if tool == "edit_path":
-				_new_path({"path": h["id"]})
-				return
-			data["path" if want() == "path" else "sketch"] = h["id"]
-		"sketch_any":
-			if tool == "change_plane":   # The planes are those of the solid before the sketch.
-				var r: Dictionary = ui.exec({"cmd": "feature.show_before", "feature": h["id"]})
-				if not r.get("ok", false):
-					cancel()
-					return
-				data["feature"] = h["id"]
-			data["sketch"] = h["id"]
-		"line":
-			data["axis"] = {"geo": h["geo"], "pos": 0}
-		"body" when tool == "edit_body":
-			# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
-			if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "body": h["body"]}).get("ok", false):
-				ui.toast("The feature changes the selected solid.")
-				ui.tick(0.6)
-			return
-		"corner":
-			if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "corner": [h["p"].x, h["p"].y, h["p"].z]}).get("ok", false):
-				ui.toast("This corner does not move.")
-				ui.tick(0.6)
-			return
-		"body", "body2":
-			if want() == "body2" and h["body"] == data["body"]:
-				ui.toast("Select a different solid.", true)
-				return
-			data[want()] = h["body"]
-		"axis":
-			if h["kind"] == "axis":
-				data["axis"] = h["axis"]
-			else:
-				data["axis_body"] = h["body"]
-				data["axis_" + h["kind"]] = h["n"]
-		"neutral":
-			if h["body"] != data["body"]:
-				ui.toast("Select a face of the same solid.", true)
-				return
-			data["neutral_face"] = h["n"]
-		"plane":
-			if h["kind"] == "plane":
-				data["plane"] = h["plane"]
-			elif tool == "mirror3d":
-				data["plane_body"] = h["body"]
-				data["plane_face"] = h["n"]
-			elif tool in SKETCH_PLANES and not pick._is_flat(h["body"], h["n"]):
-				if not _use_plane(h):
-					return
-			else:
-				data["body"] = h["body"]
-				data["face"] = h["n"]
-		"guide":
-			if h["kind"] == "face" and pick._is_flat(h["body"], h["n"]):
-				data["first"] = h
-				data["guide"] = 2
-				ui.tick(0.6)
-				return
-			if not _use_plane(h):
-				return
-		"face2":
-			if not _use_plane(h):
-				return
-		"knife":
-			match h["kind"]:
-				"plane":
-					data["plane"] = h["plane"]
-				"sketch":
-					data["sketch"] = h["id"]
-				_:
-					data["plane_body"] = h["body"]
-					data["plane_face"] = h["n"]
-					if h["body"] == data["body"]:   # A plane at the outer side does not divide the solid. Start in the middle.
-						var box: AABB = bodies[h["body"]]["mesh"].get_aabb()
-						var q: Dictionary = ui.cad.exec({"cmd": "face_info", "body": h["body"], "face": h["n"]})
-						var n := U.v3(q["normal"])
-						data["distance"] = U.expr(-snappedf((U.v3(q["origin"]) - box.get_support(-n)).dot(n) * 0.5, 0.5))
-		"rim":
-			data["body"] = h["body"]
-			data["plane_body"] = h["body"]
-			data["plane_face"] = h["n"]
-		"hinge":
-			if h["kind"] == "axis":
-				data["axis"] = PLANE_AXES[data["plane"]][h["axis"]]
-			else:
-				data["body"] = h["body"]
-				data["edge"] = h["n"]
-		"corner1", "corner2", "corner3":
-			var l: Array = data.get("points", [])
-			var q := l.map(func(a: Array) -> Vector3: return U.v3(a))
-			if q.any(func(a: Vector3) -> bool: return a.distance_to(h["p"]) < 1e-4):
-				ui.toast("Select a different corner.", true)
-				return
-			if q.size() == 2 and (q[1] - q[0]).normalized().cross((h["p"] - q[0]).normalized()).length() < 1e-4:
-				ui.toast("The three corners are on one line. Select a different corner.", true)
-				return
-			data["points"] = l + [[h["p"].x, h["p"].y, h["p"].z]]
-			data["body"] = h["body"]
-		"own":
-			data["body"] = h["body"]
-			data["own"] = {h["kind"]: h["n"]}
-			picks.append(h)
-		"other":
-			if h["body"] == data["body"]:
-				ui.toast("Select a face or a hole of a different solid.", true)
-				return
-			placing._place(h)
-			return
-		"from":
-			data["body"] = h["body"]
-			data["from"] = h["p"]
-		"to":
-			data["to"] = h["p"]
-		"at":
-			data["at"] = [h["p"].x, h["p"].y, h["p"].z]
-			data["on"] = h["body"]
-			data["top"] = h["top"]
-	ui.tick(0.5)
-	_advance()
+	steps._take(h)
 
 
 ## The sketches of a loft, in sequence. Other features have none.
@@ -1037,65 +709,7 @@ func _is_tip(id: int) -> bool:
 
 
 func _advance() -> void:
-	step += 1
-	while tool == "pipe" and pipe.skips(want(), data):
-		step += 1
-	if want() == "pull" and data.has("thin") and not asking._show_wall():
-		if tool == "wall":
-			step -= 2
-			_advance()   # The user types a different thickness.
-		else:
-			asking._ask_wall()
-		return
-	var w := want()
-	if w == "path" and not picks.is_empty():   # The user selected the edges before the tool.
-		next()
-	elif w == "":
-		_finish()
-	elif spoken != "" and (w == "pull" or ASK.has(w)):
-		length = 1.0
-		data["length" if w == "pull" else w] = U.pad_input(spoken, "mm" if w == "pull" else ASK[w][2])
-		spoken = spoken2
-		spoken2 = ""
-		_advance()
-	elif w == "pull":
-		if data.has("diameter"):
-			_size = float(_screw[data["fit"]]) if not _screw.is_empty() else float(ui.cad.exec({"cmd": "eval", "expr": data["diameter"]}).get("value", 5.0))
-		length = 10.0
-		side = 2 if tool == "hole" else 0
-		head = 0
-		_pull_from = null
-		_turn_to_side()
-	elif tool == "bolt" and BOLT.has(w):
-		asking._ask_bolt(w, {"diameter": "6", "length": U.start_value("20", "mm"), "clearance": "0.2"}[w])
-	elif w == "radius" and tool == "chamfer":
-		chamfer_type = 0
-		asking._ask_chamfer(U.start_value("2", "mm"))
-	elif ASK.has(w):
-		var a: Array = ASK[w]
-		var v: String = a[1]
-		if w == "radius":
-			v = "2" if tool == "fillet" else "10"
-		if tool == "draft":
-			v = "3"
-		elif w == "bend":   # Usual for a bent tube
-			v = str(data.get("diameter", "5"))
-		elif tool == "gear" and w == "height":
-			v = "8"
-		elif tool == "fill_pattern" and w == "wall":
-			v = "2"
-		elif tool == "thread":
-			v = U.num(asking._pitch(data["body"], data["faces"][0]), 3)
-		elif w == "clearance":
-			v = ui.last_gap
-		var t: String = "Radius of the tube" if tool == "torus" and w == "radius2" else "Thickness of the gear" if tool == "gear" and w == "height" else "Diameter of the pipe" if tool == "pipe" and w == "diameter" else "Wall between the shapes" if tool == "fill_pattern" and w == "wall" else a[0]
-		ui.ask(t, v if tool == "thread" or w in ["bend", "clearance"] else U.start_value(v, a[2]), func(e: String) -> void:
-			data[w] = e
-			_advance(), a[2], cancel)
-		if w == "clearance":
-			asking._ask_keep()
-		if w == "diameter" and tool == "hole":
-			ui.keypad.add_extra("Screw size", ui._show_table.bind("screws"))
+	steps._advance()
 
 
 func _no_arrows() -> void:
