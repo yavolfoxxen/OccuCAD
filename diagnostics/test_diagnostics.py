@@ -184,8 +184,8 @@ class Connection(unittest.TestCase):
         out = analyze.summary(analyze.examine({"app-log.txt": text}))
         self.assertIn("got no position of a controller", out)
         self.assertIn("## Controllers", out)
-        self.assertIn("Install a later version", say(start % "0.13.0"))
-        self.assertEqual(say(start % "0.14.0"), "")
+        self.assertIn("Install a later version", say(start % "0.12.0"))
+        self.assertEqual(say(start % "0.13.0"), "")
         source = HERE / "../app/vr/controller_check.gd"
         if source.exists():   # It comes with pull request 377.
             self.assertIn('"Controllers: %s. Left: %s. Right: %s" % ["found" if valid else "no position"', source.read_text(encoding="utf-8"))

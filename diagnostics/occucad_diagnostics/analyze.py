@@ -28,7 +28,7 @@ MARK = re.compile(r"Last command before the stop: (\S+)")   # In the log of the 
 # app/vr/controller_check.gd
 CONTROLLERS = re.compile(r"Controllers: (found|no position)\. Left: (.*)\. Right: (.*)")
 HAND = re.compile(r'type "([^"]*)", positions "([^"]*)"')
-NO_CONTROLLERS = (0, 13, 0)   # Up to this version, the app used incorrect names for the positions, and no controller operates.
+NO_CONTROLLERS = (0, 12, 0)   # Up to this version, the app used incorrect names for the positions, and no controller operates. The first test build of 0.13.0 has the correction.
 LAST = 15               # Commands before a stop
 
 
