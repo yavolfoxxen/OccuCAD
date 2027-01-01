@@ -99,7 +99,7 @@ func scan_mode() -> void:
 	frames()
 	check(int(ui.scan.state["alive"]) == 10020, "all points are open")
 	check(not ui.hand_panel.find("scan_clean").is_empty(), "the hand panel shows the scan tools")
-	check(ui._phrases().get("save") == "scan_save" and ui._phrases().get("undo") == "undo" and not ui._phrases().has("pad"), "spoken words of the scan mode")
+	check(ui.spoken._phrases().get("save") == "scan_save" and ui.spoken._phrases().get("undo") == "undo" and not ui.spoken._phrases().has("pad"), "spoken words of the scan mode")
 	await shot("scan_mode")
 	ui._open_wheel(ui.main.grip.origin, true)
 	frames()
@@ -383,7 +383,7 @@ func compare() -> void:
 	ui.action("scan_close")
 	frames(3)
 	check(not ui.scan.active and ui.scan.colored() and ui.scan.node.visible and ui.scan.state["compared"], "the colors stay with the part")
-	check(ui.part._mats[ui.part.SOLID_COLOR].albedo_color.a < 0.5 and ui.scan._marks[1]["label"].visible and ui._phrases().has("largest difference"), "the points in the solid and the marks are visible")
+	check(ui.part._mats[ui.part.SOLID_COLOR].albedo_color.a < 0.5 and ui.scan._marks[1]["label"].visible and ui.spoken._phrases().has("largest difference"), "the points in the solid and the marks are visible")
 	await shot("scan_follow")
 	var body: Dictionary = ui.part.bodies.values()[0]
 	var moved := BoxMesh.new()

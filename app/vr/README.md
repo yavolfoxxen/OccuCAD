@@ -94,6 +94,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
 | `part_editor.gd` | Display and selection of solids, commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
+| `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |
 | `voice_fields.gd` | Finds the number that a spoken number changes |
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |

@@ -250,7 +250,7 @@ func t_files() -> void:
 	check(not last("save").is_empty(), "the same part: no question")
 	ui.table.visible = false
 	cad.log_.clear()
-	check(ui._phrases().get("save") == "save" and ui._phrases().get("save as") == "save_as", "spoken words")
+	check(ui.spoken._phrases().get("save") == "save" and ui.spoken._phrases().get("save as") == "save_as", "spoken words")
 	ui.action("save")
 	check(not last("save").is_empty() and not ui.table.visible, "the spoken word saves and shows no panel")
 	write("other.vrcad")

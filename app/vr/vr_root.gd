@@ -49,6 +49,7 @@ const Questions := preload("questions.gd")
 const ModuleLinks := preload("module_links.gd")
 const SolidTable := preload("solid_table.gd")
 const HistoryTable := preload("history_table.gd")
+const VoiceCommands := preload("voice_commands.gd")
 const VoiceFields := preload("voice_fields.gd")
 
 
@@ -101,6 +102,7 @@ var questions := Questions.new()
 var links := ModuleLinks.new()
 var solid_table := SolidTable.new()
 var history_table := HistoryTable.new()
+var spoken := VoiceCommands.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
 var lessons_done: Array = []
@@ -154,10 +156,6 @@ var _owners: Array = [feature_table, part_files, exchange, questions, links, sol
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
-var _listening := false    # The microphone is on.
-var _talk := false         # The user holds the voice trigger.
-var _field := Callable()   # Opens the number pad for the number that the user pointed to at the start of the words.
-var _level := 0.0
 var _bar: MeshInstance3D
 var _placed := false
 var _here := false         # The headset gave the position of the head, and the room is around the user.
@@ -177,13 +175,13 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	cad.connect("state_changed", _on_state)
 	cad.connect("model_changed", _on_model)
 	if voice != null:
-		voice.connect("result", _on_voice)
+		voice.connect("result", spoken._on_voice)
 		voice.connect("partial", func(t: String) -> void: toast("\"%s\"" % t))
 		voice.connect("failed", func(t: String) -> void: toast(t, true))
 		if voice.has_signal("listening_changed"):
-			voice.connect("listening_changed", _on_listening)
+			voice.connect("listening_changed", spoken._on_listening)
 		if voice.has_signal("level"):
-			voice.connect("level", func(v: float) -> void: _level = v)
+			voice.connect("level", func(v: float) -> void: spoken._level = v)
 		if "auto_stop" in voice:   # The user holds the trigger, so a pause must not stop the microphone.
 			voice.auto_stop = false
 		if voice.has_method("set_commands"):
@@ -222,6 +220,7 @@ func _build() -> void:
 	links.ui = self
 	solid_table.ui = self
 	history_table.ui = self
+	spoken.ui = self
 	part.setup()
 	section.ui = self
 	section.setup()
@@ -745,25 +744,11 @@ func _mode_changed() -> void:
 	var last: Variant = _mode_before
 	_mode_before = added_mode()
 	if voice != null:
-		voice.set_commands(_phrases())
+		voice.set_commands(spoken._phrases())
 	if last == scan:
 		if not scan.shown:
 			view.least = view.SMALLEST
 		fit()
-
-func _phrases() -> Dictionary:
-	var out := Actions.phrases(active != 0)
-	if added_mode() != null:   # The words of the mode have priority. Commands for the part are not necessary.
-		for k: String in out.keys():
-			if not out[k] in _also() and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
-				out.erase(k)
-		out.merge(added_mode().phrases(), true)
-	elif scan.colored() and active == 0:
-		var words := ScanEditor.phrases()
-		for k: String in words:
-			if words[k] == "scan_mark":
-				out[k] = "scan_mark"
-	return out
 
 
 ## The pointer on the model or on the sketch plane, in the world. Gives null if the pointer is not there.
@@ -909,7 +894,7 @@ func _on_state(st: Dictionary) -> void:
 			names.append(v["name"])
 		voice.set_variables(names)
 		if (was != 0) != (active != 0):
-			voice.set_commands(_phrases())
+			voice.set_commands(spoken._phrases())
 
 func _on_model(r: Dictionary) -> void:
 	part.load_bodies(r.get("bodies", []), r.get("changed"))
@@ -1197,130 +1182,10 @@ func _on_table(id: String) -> void:
 
 # --- Voice ---
 
-func _voice(dt: float) -> void:
-	if voice == null:
-		return
-	if off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
-		_talk = true
-		_field = VoiceFields.find(self)   # The pointer can move while the user speaks.
-		voice.start_listening(VoiceFields.mode(keypad, _field))
-	elif _talk and not off.trigger_held:
-		_talk = false
-		voice.stop_listening()
-	_bar.visible = _listening
-	if _listening:
-		# The bar below the message shows the volume of the microphone.
-		var b := _prompt.global_basis.orthonormalized()
-		var at := _prompt.global_position - b.y * 0.035
-		_bar.global_transform = Transform3D(b.scaled_local(Vector3(0.02 + 0.2 * _level, 1, 1)), at)
-		_toast_t = maxf(_toast_t, dt * 2.0)
-
-## The microphone needs a short time to start. Tell the user to speak only when it is ready.
-func _on_listening(on: bool) -> void:
-	_listening = on
-	_level = 0.0
-	if on:
-		toast("Speak now.")
-		tick(0.5, 0.05)
-
-func _on_voice(mode: String, text: String, value: Variant) -> void:
-	if mode == "value":   # The number pad is open.
-		if keypad.blocks() and not keypad.name_mode:
-			match str(value["id"]):
-				"cancel":
-					keypad.key("cancel")
-				"ok":
-					var title: String = keypad.title
-					if not keypad.accepts():
-						toast("The value for \"%s\" is not correct. Say it again." % title, true)
-					keypad.key("ok")
-				_:
-					keypad.enter(value["expr"], true)
-		return
-	if mode == "size" and value["id"] == "value":
-		if VoiceFields.use(keypad, _field, value["expr"]):
-			toast("\"%s\"%s" % [text, ". Say \"okay\", or push OK." if keypad.blocks() or keypad.visible and keypad.confirm else ""])
-		elif not _field.is_valid():   # If not, the tool told the reason.
-			toast("There is no number to change now.", true)
-		return
-	if not mode in ["command", "size"]:
-		if keypad.visible:
-			if keypad.free:   # The voice module gives a name, such as "part_two".
-				text = text.replace("_", " ")
-				text = text.left(1).to_upper() + text.substr(1)
-			keypad.enter(text, true)
-		return
-	var v: Dictionary = value if value is Dictionary else {"id": _phrases().get(text.to_lower(), "")}
-	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")), str(v.get("expr2", "")))
 
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
 func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "") -> void:
-	if keypad.visible and keypad.optional:
-		if id == "ok" or (id == "dimension" and expr != ""):   # "okay", or "size twenty"
-			if expr != "":
-				keypad.enter(expr, true)
-			toast("\"%s\"" % text)
-			keypad.key("ok")
-			return
-		if id == "cancel" and keypad.confirm:
-			keypad.cancel()
-			return
-	match id:
-		"":
-			toast("No command agrees with \"%s\". \"Help\", then \"Tools\" shows the names." % text, true)
-			return
-		"var.set":   # The module can hear a wrong value. Thus the user must accept it.
-			offer("Set %s? Say \"okay\", or push OK." % name_, expr, func(e: String) -> void:
-				if exec({"cmd": "var.set", "name": name_, "expr": e}).get("ok", false):
-					toast("%s = %s" % [name_, e]), Keypad.VARIABLE, true)
-			return
-		"ok":
-			if active != 0:
-				sketch.next()
-			elif mesh.active:
-				mesh.accept()
-			elif added_mode() == null:
-				part.next()
-		"cancel":
-			_back(main.grip.origin)
-		"unlock_view", "lock_view":
-			if view.locked != (id == "lock_view"):
-				_toggle_lock()
-		_ when added_mode() != null:
-			_toast_t = 0.0
-			action(id)
-			if mesh.active and expr != "" and not keypad.blocks():   # For example "extrude ten"
-				mesh.size(float(cad.exec({"cmd": "eval", "expr": U.pad_input(expr, "mm") if id in ["mesh_extrude", "mesh_inset", "mesh_bevel"] else expr}).get("value", 0.0)))
-			if expr != "" and keypad.blocks():   # The tool asks for its size immediately.
-				keypad.enter(expr, true)
-				keypad.key("ok")
-		_:
-			if not Actions.LIST.has(id):
-				toast("No command agrees with \"%s\"." % text, true)
-				return
-			_toast_t = 0.0
-			var uses := true
-			if active == 0:
-				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper", "lid"]
-				part.spoken = expr if uses else ""
-				part.spoken2 = expr2 if uses else ""
-				action(id)
-			else:
-				action(id)
-				if expr != "" and id == "dimension" and not sketch._dim.is_empty():
-					sketch._ask_distance("distance", sketch._dim)
-				if expr != "" and keypad.blocks():   # The tool asks for its size immediately.
-					keypad.enter(expr, true)
-					keypad.key("ok")
-				elif sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id in SketchEditor.CORNERS):
-					sketch.spoken = U.pad_input(expr, "mm")
-					sketch.spoken2 = U.pad_input(expr2, "mm")
-				else:
-					uses = false
-			if expr != "" and not uses:
-				toast("%s does not use the spoken size now." % Actions.label(id), true)
-	if _toast_t <= 0.0:
-		toast("\"%s\"" % text)
+	spoken.voice_command(text, id, name_, expr, expr2)
 
 # --- Each frame ---
 
@@ -1408,7 +1273,7 @@ func frame(dt: float) -> void:
 			help.visible = false
 		else:
 			_open_help()
-	_voice(dt)
+	spoken._voice(dt)
 	_wheel(dt)
 	var o := main.aim.origin
 	var d := -main.aim.basis.z.normalized()
