@@ -31,6 +31,7 @@ const Supports := preload("supports.gd")
 const Weight := preload("weight.gd")
 const FitCheck := preload("fit_check.gd")
 const PlateEditor := preload("plate_editor.gd")
+const JointEditor := preload("joint_editor.gd")
 const ThinWalls := preload("thin_walls.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
@@ -40,7 +41,7 @@ const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const FillTool := preload("fill_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
@@ -49,7 +50,7 @@ const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "b
 ## The name is different for these features.
 const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"length": "20", "bend": "5", "wall": "1", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
@@ -105,6 +106,7 @@ var section := Section.new()
 var supports := Supports.new()
 var weight := Weight.new()
 var fits := FitCheck.new()
+var joint := JointEditor.new()   # Hinges and slides. It is an added mode.
 var plate := PlateEditor.new()   # The print plate. It is an added mode.
 var thin := ThinWalls.new()
 var magnifier := Magnifier.new()
@@ -225,6 +227,9 @@ func _build() -> void:
 	plate.ui = self
 	plate.setup()
 	add_mode(plate)
+	joint.ui = self
+	joint.setup()
+	add_mode(joint)
 	thin.ui = self
 	thin.setup()
 	magnifier.ui = self
@@ -589,6 +594,11 @@ func action(id: String) -> void:
 			_ask_sculpture()
 		"edit_mesh":
 			_ask_mesh()
+		"insert_part":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			else:
+				_show_table("parts")
 		"final_part":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -620,6 +630,14 @@ func action(id: String) -> void:
 			else:
 				part.cancel()
 				plate.start()
+		"joint":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif weight.solids().is_empty():
+				toast("Make a solid first. The joints show only visible solids.", true)
+			else:
+				part.cancel()
+				joint.start()
 		"fit_check":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -717,6 +735,8 @@ func action(id: String) -> void:
 				show_side(ViewCube.SIDES[id])
 		_ when ScanEditor.LIST.has(id):
 			toast("This command is for a scan. Open a scan in the Files panel first.", true)
+		_ when JointEditor.LIST.has(id):
+			toast("This command is for joints. Start the tool Joint first.", true)
 		_ when PlateEditor.LIST.has(id):
 			toast("This command is for the print plate. Start the tool Print plate first.", true)
 		_ when MeshEditor.LIST.has(id):
@@ -1044,6 +1064,7 @@ func _on_state(st: Dictionary) -> void:
 			view.least = 0.0002
 	mesh.load_state()
 	plate.load_state()
+	joint.load_state()
 	if table.visible:
 		_show_table(_table_kind, false)
 	if voice != null and voice.has_method("set_variables"):
@@ -1268,6 +1289,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
 			if f.get("type") == "import" and str(f.get("file", "")) != "":
 				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
+				for v: Dictionary in f.get("part_vars", []):   # The variables of an inserted part. They are not variables of this part.
+					var e := str(v["expr"])
+					var val := U.num(float(v["value"]))
+					rows.append([{"text": v["name"], "w": 0.5}, {"id": "pvar:" + str(v["name"]), "text": e if e == val else "%s = %s" % [e, val], "w": 0.28 if v["changed"] else 0.5}] + ([{"id": "pback:" + str(v["name"]), "text": "Back", "w": 0.22, "align": 1}] if v["changed"] else []))
 				if can_repair(int(f["id"]), str(f.get("error", ""))):
 					rows.append([{"id": "repair", "text": "Repair the mesh", "w": 1.0, "align": 1, "bg": Color("20734a")}])
 			if f.has("pitch_diameter"):
@@ -1360,6 +1385,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Type", "w": 0.5}, {"id": "chamfer_type", "text": PartEditor.CHAMFERS[_chamfer_type(f)], "w": 0.5}])
 			if f.get("type") == "split":
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
+			if f.get("type") == "pins":
+				var pins: Dictionary = PartEditor.Pins.SHAPES
+				rows.append([{"text": "Shape", "w": 0.4}, {"id": "pin_shape", "text": pins[f.get("shape", "round")], "w": 0.6}])
+				rows.append([{"text": "Pins", "w": 0.4}, {"id": "pin_on", "text": PartEditor.Pins.ON[f.get("on", "back")], "w": 0.6}])
+				rows.append([{"text": "Places", "w": 0.4}, {"id": "pin_auto", "text": "Selected: %d" % f["places"].size() if f.get("places") is Array else "Automatic", "w": 0.6}])
 			if f.get("type") == "point_pattern":
 				rows.append([{"text": "The first shape is at", "w": 0.5}, {"id": "base_point", "text": "Select a different point", "w": 0.5}])
 			if f.get("type") == "scale":
@@ -1394,6 +1424,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
 			if PartEditor.EDITS.has(f.get("type")) and parts.is_empty() and PartEditor.EDITS[f["type"]] != "edit_path":
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
+			if f.get("type") == "pins":
+				foot.append({"id": "pin_set", "text": "Set or remove pins", "w": 0.4, "align": 1, "bg": Color("20734a")})
+			if f.get("type") == "split" and not f.has("sketch") and f.get("keep", "both") == "both":
+				foot.append({"id": "pin_new", "text": "Pins", "w": 0.2, "align": 1, "bg": Color("20734a")})
 			if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
 				foot.append({"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
 			elif PartEditor.can_copy(f):
@@ -1495,13 +1529,13 @@ func _show_table(kind: String, place: bool = true) -> void:
 					cells.append({"id": "pic_strength:%d" % s, "text": "%d %%" % s, "w": 0.175, "align": 1, "on": absf(float(p["strength"]) * 100.0 - s) < 1.0, "bg": U.C_KEY})
 				rows.append(cells)
 				foot = [{"id": "pic:hide", "text": "Show" if p["hidden"] else "Hide", "w": 0.22, "align": 1}, {"id": "imports", "text": "Different file", "w": 0.3, "align": 1}, {"id": "pic:delete", "text": "Delete", "w": 0.22, "align": 1, "bg": Color("4a3340")}]
-		"imports":
-			title = "Import a file"
-			for f in _import_files():
+		"imports", "parts":
+			title = "Import a file" if kind == "imports" else "Insert a saved part"
+			for f in _import_files().filter(func(f: Dictionary) -> bool: return kind == "imports" or f["type"] == "vrcad"):
 				var saved: bool = f["type"] == "vrcad"
 				rows.append([{"picture": f["name"], "w": 0.11} if saved else {"text": str(f["type"]).to_upper(), "w": 0.11, "col": U.C_DIM}, {"id": "import:" + f["name"], "text": f["name"].get_basename() if saved else f["name"], "w": 0.61}, {"text": _date(f["time"]), "w": 0.28, "col": U.C_DIM}])
 			if rows.is_empty():
-				for l: String in hand_panel._wrap("There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
+				for l: String in hand_panel._wrap("There is no saved part. Save a part, and make a new part. Then you can insert the saved part." if kind == "parts" else "There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
 					rows.append([{"text": l, "w": 1.0}])
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 			if transfer.available():
@@ -1533,6 +1567,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
 			if not info.is_empty():
 				foot.append({"text": "%s, %s" % [info["size"], _solids_text(info["solids"])], "w": 0.56, "col": U.C_TEXT if info["solids"] == 1 else U.C_ACCENT})
+		"joint":
+			title = "Joints"
+			rows = joint.rows()
+			foot = [{"id": "joint:end", "text": "Show the solids", "w": 0.4, "align": 1, "bg": Color("20734a")}]
 		"plate":
 			title = "Print plate"
 			rows = plate.rows()
@@ -1893,7 +1931,7 @@ func _import_end(error: String) -> void:
 		return
 	fit()
 	toast("The solid is in the part. The sculpture is hidden." if _import_type == "clay" else "The import is complete.")
-	if _import_type == "vrcad":   # Here the user types the position.
+	if _import_type == "vrcad":   # Here the user types the position and the sizes.
 		_shown = id
 		_show_table("feature")
 	if _import_type in MESHES:
@@ -1932,7 +1970,7 @@ func _take_picture(n: String) -> void:
 	var p := _picture_path(n)
 	_picture.take(meshes, full.map(part.color_of), p, func() -> void:
 		_pictures.erase(p)
-		if table.visible and _table_kind in ["files", "imports"]:
+		if table.visible and _table_kind in ["files", "imports", "parts"]:
 			_show_table(_table_kind, false))
 
 func _ask_file_name(title: String, start: String, own: String, done: Callable) -> void:
@@ -2336,6 +2374,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["angle"] + (["length"] if f.get("shape") == "slot" else [])
 		"place":
 			return ["distance", "angle", "x", "y"]
+		"pins":
+			return ["pin_angle"] if f.get("shape", "round") != "round" else []
 		"sweep":
 			return (["twist"] if f.get("orientation", "path") == "path" else []) + ["scale_end"]
 		"gear":
@@ -2348,7 +2388,7 @@ static func _chamfer_type(f: Dictionary) -> int:
 	return 1 if f.has("radius2") else 2 if f.has("angle") else 0
 
 static func _size_name(f: Dictionary, k: String) -> String:
-	return SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
+	return "Width" if k == "pin_size" and f.get("shape", "round") != "round" else SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
 ## A gear that turns with this gear. It is on the X side of it, or inside a gear with internal teeth. All its sizes are formulas.
 static func _second_gear(f: Dictionary, teeth: String) -> Dictionary:
@@ -2376,7 +2416,7 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pin_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
 
 ## The cells for the position of one point of a pipe
 static func _pipe_cells(n: int, q: Variant) -> Array:
@@ -2538,11 +2578,38 @@ func _on_table(id: String) -> void:
 					part.change_elements(_shown, "edit_corner")
 				_:
 					exec({"cmd": "feature.edit", "feature": _shown, "fixed": "center"})
+		"pin_shape", "pin_on":
+			var key := k.trim_prefix("pin_")
+			var all: Array = (PartEditor.Pins.SHAPES if key == "shape" else PartEditor.Pins.ON).keys()
+			exec({"cmd": "feature.edit", "feature": _shown, key: all[(all.find(_feature(_shown).get(key, all[0])) + 1) % all.size()]})
+		"pin_auto":   # Without automatic places, the pins stay where they are.
+			if _feature(_shown).get("places") is Array:
+				exec({"cmd": "feature.edit", "feature": _shown, "places": "auto"})
+			else:
+				var now: Array = cad.exec({"cmd": "pins.info", "feature": _shown}).get("places", [])
+				if now.is_empty():
+					toast("There are no places. Use a smaller size, or push \"Set or remove pins\".", true)
+				else:
+					exec({"cmd": "feature.edit", "feature": _shown, "places": now})
+		"pin_set":
+			part._start_pins(_shown)
+		"pin_new":
+			var made: int = part.pins.feature_of(_shown)
+			part.sel.clear()
+			part._pulled = _shown
+			part._start_pins(made)
 		"keep":
 			var sides := PartEditor.KEEP.keys()
 			exec({"cmd": "feature.edit", "feature": _shown, "keep": sides[(sides.find(_feature(_shown).get("keep", "both")) + 1) % 3]})
 		"reload":
 			_read_again(_shown)
+		"pvar":
+			var part_id := _shown
+			for v: Dictionary in _feature(part_id).get("part_vars", []):
+				if v["name"] == a:
+					ask_live("Value of %s in %s" % [a, _feature(part_id)["name"]], str(v["expr"]) if v["changed"] else U.num(float(v["value"])), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": part_id, "set": {a: e}}, Keypad.VARIABLE)
+		"pback":   # The value of the saved part again
+			exec({"cmd": "feature.edit", "feature": _shown, "set": {a: ""}})
 		"repair":
 			_repair_mesh(_shown)
 		"bname":
@@ -2574,6 +2641,8 @@ func _on_table(id: String) -> void:
 		"weight":
 			action("weight")
 			_show_table("solids", false)
+		"joint":
+			joint.pressed(a)
 		"plate":
 			plate.pressed(a)
 		"plate_use":
@@ -3053,7 +3122,7 @@ func frame(dt: float) -> void:
 		_mode_changed()
 	part.show_mode(-1 if clay.hides_part() or (added_mode() != null and added_mode() != clay) else active)
 	mesh.show()
-	clay.show_with(scan.active or plate.active)
+	clay.show_with(scan.active or plate.active or joint.active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
 	supports.update()

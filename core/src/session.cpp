@@ -175,6 +175,7 @@ const char* const kUses[] = {
     "source",
     "body",
     "body2",
+    "split",
     "cap",
     "plane_sketch",
     "to_body",
@@ -207,15 +208,29 @@ const std::map<std::string, std::vector<const char*>> kExprs = {
     {"fill", {"size", "wall", "border", "depth", "length", "angle"}},
     {"pad", {"length", "length2", "gap", "gap2", "thin", "taper"}}, {"pocket", {"length", "length2", "gap", "gap2", "thin", "taper"}}, {"rib", {"thickness"}}, {"revolve", {"angle", "angle2"}}, {"groove", {"angle", "angle2"}}, {"box", {"x", "y", "z"}},
     {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth", "insert_diameter", "nut_width", "nut_depth", "nut_gap", "nut_angle", "nut_offset", "nut_slot"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}}, {"sweep", {"twist", "scale_end"}}, {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle"}},
-    {"fillet", {"radius"}}, {"chamfer", {"radius", "radius2", "angle"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"scale", {"factor", "x", "y", "z"}}, {"split", {"distance"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
+    {"fillet", {"radius"}}, {"chamfer", {"radius", "radius2", "angle"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"scale", {"factor", "x", "y", "z"}}, {"split", {"distance"}}, {"pins", {"pin_size", "pin_depth", "pin_gap", "pin_angle"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
 const std::map<std::string, std::string> kNames = {{"fill", "Fill"}, {"pipe", "Pipe"}, {"rib", "Rib"}, {"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"gear", "Gear"}, {"boolean", "Boolean"}, {"import", "Import"}, {"mesh", "Mesh"},
-    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"remove_faces", "Remove faces"}, {"move_faces", "Move faces"}, {"helix", "Helix"}, {"thread", "Thread"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"point_pattern", "Point pattern"}, {"transform", "Move"}, {"copy", "Copy"}, {"place", "Place"}, {"split", "Split"}, {"scale", "Scale"}, {"sketch", "Sketch"}};
+    {"fillet", "Fillet"}, {"chamfer", "Chamfer"}, {"shell", "Shell"}, {"draft", "Draft"}, {"remove_faces", "Remove faces"}, {"move_faces", "Move faces"}, {"helix", "Helix"}, {"thread", "Thread"}, {"mirror", "Mirror"}, {"polar", "Polar pattern"}, {"linear", "Linear pattern"}, {"path_pattern", "Path pattern"}, {"point_pattern", "Point pattern"}, {"transform", "Move"}, {"copy", "Copy"}, {"place", "Place"}, {"split", "Split"}, {"pins", "Pins"}, {"scale", "Scale"}, {"sketch", "Sketch"}};
 // Calls f for each expression of a feature. The three numbers of "at" can also be expressions.
 template<class P, class F> void eachExpr(const std::string& type, P& p, F f) {
     if (auto it = kExprs.find(type); it != kExprs.end()) for (auto* k : it->second) if (p.contains(k)) f(p[k], std::string(k));
     if (p.contains("at") && p["at"].is_array()) for (auto& x : p["at"]) if (x.is_string()) f(x, std::string("at"));
     if (p.contains("way") && p["way"].is_array()) for (auto& q : p["way"]) if (q.contains("at") && q["at"].is_array()) for (auto& x : q["at"]) if (x.is_string()) f(x, std::string("way"));
+    if (type == "import" && p.contains("set")) for (auto i = p["set"].begin(); i != p["set"].end(); ++i) f(i.value(), std::string("set"));   // The values of an inserted part
+}
+// The values that the user changed in an inserted part, with the variables of the open part
+static std::map<std::string, double> setOf(const json& p, const std::map<std::string, double>& vars) {
+    std::map<std::string, double> o; if (p.contains("set")) for (auto& [k, x] : p["set"].items()) o[k] = value(p["set"], k.c_str(), vars); return o;
+}
+static void setValues(Feature& f, const json& set) {   // An empty text gives the value of the saved part again.
+    if (!f.part) bad("Only an inserted part has its own variables"); if (!set.is_object()) bad("The values must have names");
+    json o = f.p.value("set", json::object());
+    for (auto& [k, x] : set.items()) {
+        if (std::none_of(f.part->doc().vars.begin(), f.part->doc().vars.end(), [&, n = k](auto& v) { return v.name == n; })) bad("The inserted part has no variable " + k);
+        const std::string e = text(json{{"x", x}}, "x"); if (e.empty()) o.erase(k); else o[k] = e;
+    }
+    if (o.empty()) f.p.erase("set"); else f.p["set"] = o;
 }
 bool toFace(const json& p) { return p.contains("to_sig") || p.contains("to_sig2"); }   // A pad or a pocket that stops at a face
 // The lower and the upper end of a pad, along the normal of its sketch
@@ -328,8 +343,9 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 9 (after app 0.10.0): a sculpture with an empty space or a mask (a data format of 2 or more), or the features in kNew9.
+// Version 9 (after app 0.10.0): a sculpture with an empty space or a mask (a data format of 2 or more), an inserted part with its features, or the features in kNew9.
 static const std::set<std::string> kNew9 = {
+    "pins",
     "pipe",
     "fill",
 };
@@ -337,6 +353,7 @@ static const std::set<std::string> kNew9 = {
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (kNew9.count(f.type)) return 9;
     for (auto& s : d.sculptures) if (s.format > 1) return 9;
+    for (auto& f : d.features) if (f.part) return 9;
     for (auto& f : d.features) for (auto* k : {"path_sigs", "twist", "scale_end", "orientation"}) if (f.p.contains(k)) return 8;
     if (!d.sculptures.empty()) return 7;   // An older app would remove the sculptures.
     for (auto& f : d.features) { if (f.type == "scale" || f.type == "gear" || f.type == "mesh" || f.type == "point_pattern" || f.p.contains("plane_sig2") || (f.type == "chamfer" && (f.p.contains("radius2") || f.p.contains("angle")))) return 7; if (f.type == "sketch") for (auto* k : {"mid_sig", "round", "across_sig", "across_sketch"}) if (f.p.contains(k)) return 7; if (f.sketch) for (auto& g : f.sketch->geos) if (g.part()) return 7; }
@@ -369,11 +386,12 @@ static int fileVersion(const Document& d) {
 json documentToJson(const Document& d) {
     json v = json::array(), f = json::array();
     for (auto& x : d.vars) v.push_back({x.name, x.expr});
-    for (auto& x : d.features) { json o = {{"id", x.id}, {"type", x.type}, {"name", x.name}, {"off", x.suppressed}, {"p", x.p}}; if (x.sketch) o["sketch"] = sketchJson(*x.sketch); if (x.solid) o["brep"] = x.solid->brep(); if (x.cage) o["mesh"] = cageJson(*x.cage, true); f.push_back(o); }
+    for (auto& x : d.features) { json o = {{"id", x.id}, {"type", x.type}, {"name", x.name}, {"off", x.suppressed}, {"p", x.p}}; if (x.sketch) o["sketch"] = sketchJson(*x.sketch); if (x.part) o["part"] = documentToJson(x.part->doc()); else if (x.solid) o["brep"] = x.solid->brep(); if (x.cage) o["mesh"] = cageJson(*x.cage, true); f.push_back(o); }
     json out = {{"format", "vrcad"}, {"version", fileVersion(d)}, {"vars", v}, {"features", f}, {"next", d.nextId}}; if (d.marker) out["marker"] = d.marker;
     if (!d.scan.empty()) out["scan"] = d.scan;
     if (!d.solids.empty()) out["solids"] = d.solids;
     if (!d.plate.empty()) out["plate"] = d.plate;
+    if (!d.joints.empty()) out["joints"] = d.joints;
     for (auto& s : d.sculptures) { json o = {{"id", s.id}, {"name", s.name}, {"data", *s.data}}; if (!s.color.empty()) o["color"] = s.color; if (s.hidden) o["hidden"] = true; if (s.format > 1) o["format"] = s.format; if (!s.how.empty()) o["how"] = s.how; if (!s.replaces.empty()) o["replaces"] = s.replaces; out["sculptures"].push_back(std::move(o)); }
     for (auto& p : d.pictures) { json o = {{"sketch", p.sketch}, {"data", *p.data}, {"at", {p.x, p.y, p.w, p.h, p.angle}}, {"strength", p.strength}}; if (p.hidden) o["hidden"] = true; out["pictures"].push_back(std::move(o)); }
     return out;
@@ -422,6 +440,20 @@ static void checkPicture(Picture& p) {
     if (std::min(p.w, p.h) < 0.01) bad("The picture is too small");
     p.angle = std::remainder(p.angle, 360.0); p.strength = std::clamp(p.strength, 0.05, 1.0);
 }
+// A joint in the document: id, body, to, kind, on (the solid of the axis), face, sig, t, and optional angle, distance, flip, gear, ratio
+static json jointData(const json& j) {
+    json o = json::object(); if (!j.is_object()) bad("The data of the joint is not correct");
+    for (auto* k : {"id", "body", "to", "on"}) { if (!j.contains(k) || !j[k].is_number_integer()) bad("The data of the joint is not correct"); o[k] = j[k]; }
+    const std::string kind = text(j, "kind"); if (kind != "hinge" && kind != "slide" && kind != "cylinder") bad("The joint must be hinge, slide or cylinder"); o["kind"] = kind;
+    for (auto* k : {"angle", "distance"}) if (j.contains(k) && !j[k].empty()) {
+        const json& l = j[k]; if (!l.is_array() || l.size() != 2) bad("A limit must have two numbers"); for (auto& v : l) if (!v.is_number() || !std::isfinite(v.get<double>()) || std::fabs(v.get<double>()) > 1e5) bad("A limit must have two numbers");
+        if (!(l[0].get<double>() <= l[1].get<double>())) bad("The first limit must be smaller than the second limit"); o[k] = l;
+    }
+    if (flag(j, "flip")) o["flip"] = true;
+    if (num(j, "gear")) o["gear"] = num(j, "gear");
+    if (j.contains("ratio")) { if (!j["ratio"].is_number() || !(std::fabs(j["ratio"].get<double>()) <= 1e4)) bad("The ratio is not correct"); if (std::fabs(j["ratio"].get<double>()) > 1e-4) o["ratio"] = j["ratio"]; }
+    sig(j.at("sig")); trsf(j.at("t")); o["sig"] = j["sig"]; o["t"] = j["t"]; o["face"] = flag(j, "face"); return o;
+}
 // The places of the objects on the print plate. An empty list: the object is not on the plate.
 static json platePlaces(const json& j) {
     json out = json::object(); if (!j.is_object()) bad("The data of the print plate is not correct");
@@ -438,7 +470,8 @@ static void sculptureUse(const json& j, Sculpture& s) {
     if (j.contains("how")) { s.how = text(j, "how"); if (s.how != "" && s.how != "add" && s.how != "cut" && s.how != "common") bad("This function of the sculpture is not known"); }
     if (j.contains("replaces")) { s.replaces = j["replaces"].get<std::vector<int>>(); if (s.replaces.size() > 1000) bad("The sculpture replaces too many solids"); }
 }
-Document documentFromJson(const json& j) {
+Document documentFromJson(const json& j, int level) {
+    if (level > Inserted::kMostLevels) bad("The part has too many parts in parts");
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
     if (j.at("version").get<int>() > 9) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
@@ -450,7 +483,10 @@ Document documentFromJson(const json& j) {
         if ((f.p.contains("face_sig") || f.p.contains("edge_sig") || f.p.contains("across_sig") || f.p.contains("corners")) && !f.p.contains("frame") && !f.p.contains("start")) bad("The file is damaged");
         for (auto* k : {"frame", "start", "home"}) if (f.p.contains(k)) try { fromFrame(f.p[k]); } catch (...) { bad("The file is damaged"); }
         if (f.type == "sketch") f.sketch = std::make_shared<Sketch>(sketchFrom(o.at("sketch")));
-        if (f.type == "import") f.solid = std::make_shared<Imported>("", o.at("brep").get<std::string>());
+        if (f.type == "import" && o.contains("part")) {
+            f.part = Inserted::make(documentFromJson(o["part"], level + 1));
+            if (f.p.contains("set")) { if (!f.p["set"].is_object()) bad("The file is damaged"); for (auto& [k, x] : f.p["set"].items()) if (!x.is_string()) bad("The file is damaged"); }
+        } else if (f.type == "import") f.solid = std::make_shared<Imported>("", o.at("brep").get<std::string>());
         if (f.type == "mesh") f.cage = cageFrom(o.at("mesh"));
         if (f.p.contains("follows")) if (const Feature* q = d.find(num(f.p, "follows")); !f.sketch || !q || !q->sketch) bad("The file is damaged");
         d.features.push_back(f);
@@ -468,6 +504,10 @@ Document documentFromJson(const json& j) {
         d.pictures.push_back(std::move(p));
     }
     if (j.contains("solids")) for (auto& [k, x] : j["solids"].items()) { if (k.empty() || k.size() > 9 || k.find_first_not_of("0123456789") != std::string::npos) bad("The file is damaged"); if (json o = solidLook(x); !o.empty()) d.solids[k] = o; }
+    if (j.contains("joints")) {
+        if (!j["joints"].is_array() || j["joints"].size() > 1000) bad("The file is damaged"); std::set<int> seen;
+        for (auto& x : j["joints"]) { json o = jointData(x); const int id = o["id"]; if (id < 1 || id >= d.nextId || d.find(id) || !seen.insert(id).second) bad("The file is damaged"); d.joints.push_back(std::move(o)); }
+    }
     if (j.contains("plate")) d.plate = platePlaces(j["plate"]);
     d.marker = j.value("marker", 0); d.show(d.visible());
     return d;
@@ -742,10 +782,23 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
                 if (p.contains("plane_sig2")) a.Translate(toMiddle(s.bodies, p, "plane_sig2", "plane_body2", s.now, s.moves, a));
             } else a = num(p, "plane_sketch") ? plane("plane_sketch") : basePlane(text(p, "plane", "XY"));
             a.Translate(gp_Vec(a.Direction()) * value(p, "distance", vars, "0")); h = splitByPlane(solid, a);
+            if (text(p, "keep", "both") == "both") s.cuts[f.id] = {b, a, solid, moveOf(s.moves, b)};
         }
         const std::string keep = text(p, "keep", "both"); s.bodies[b] = keep == "front" ? h.front : h.back;
         if (keep == "both") { s.bodies[f.id] = h.front; s.tools[f.id] = {{h.front}, '+', f.id, {}}; if (auto m = s.moves.find(b); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second); }
         return;
+    }
+    if (f.type == "pins") {   // Pins and holes between the two sides of a split. The sides can move after the split.
+        auto cut = s.cuts.find(num(p, "split")); if (cut == s.cuts.end()) bad("Pins need a split that keeps the two sides and has a flat cut");
+        const int one = cut->first, two = cut->second.back; if (!s.bodies.count(one) || !s.bodies.count(two)) bad("The two sides of the split must be separate solids. Put the pins before the feature that joins them");
+        PinSpec q; const std::string shape = text(p, "shape", "round"), on = text(p, "on", "back"); q.shape = shape == "square" ? PinSpec::Square : shape == "dovetail" ? PinSpec::Dovetail : PinSpec::Round; q.on = on == "front" ? PinSpec::Front : on == "loose" ? PinSpec::Loose : PinSpec::Back;
+        q.size = value(p, "pin_size", vars, "5"); q.depth = value(p, "pin_depth", vars, "5"); q.gap = value(p, "pin_gap", vars, "0.1"); q.angle = value(p, "pin_angle", vars, "0") * kPi / 180;
+        q.automatic = !p.contains("places") || !p["places"].is_array(); if (!q.automatic) for (auto& x : p["places"]) q.at.push_back({x.at(0), x.at(1)});
+        auto since = [&](int b) { const gp_Trsf t = moveOf(s.moves, b); return sameMove(t, cut->second.move) ? gp_Trsf() : t * cut->second.move.Inverted(); }; const gp_Trsf t1 = since(one), t2 = since(two);
+        auto put = [&](const TopoDS_Shape& x, const gp_Trsf& t) { return t.Form() == gp_Identity ? x : movedShape(x, t); };
+        const Pinned r = addPins(put(s.bodies.at(one), t1.Inverted()), put(s.bodies.at(two), t2.Inverted()), cutFace(cut->second.solid, cut->second.plane), cut->second.plane, q);
+        s.bodies[one] = put(r.front, t1); s.bodies[two] = put(r.back, t2); if (!r.loose.IsNull()) { s.bodies[f.id] = put(r.loose, t2); s.tools[f.id] = {{s.bodies[f.id]}, '+', f.id, {}}; if (auto m = s.moves.find(two); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second); }
+        json at = json::array(); for (auto& x : r.at) at.push_back({x.x, x.y}); s.now["places"] = at; return;
     }
     if (f.type == "scale") {   // One point stays: the centre of the box, the origin or a corner.
         const int b = bodyOf("body"); double k[3]; for (int i = 0; i < 3; ++i) { k[i] = value(p, p.contains("factor") ? "factor" : i == 0 ? "x" : i == 1 ? "y" : "z", vars, "1"); if (!(k[i] >= 1e-3 && k[i] <= 1000)) bad("The scale must be from 0.001 to 1000"); }
@@ -975,8 +1028,8 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         else if (f.type == "torus") t = makeTorus(a, value(p, "radius", vars), value(p, "radius2", vars));
         else if (f.type == "mesh") { if (!f.cage) bad("The mesh has no data"); t = cageSolid(*f.cage, num(p, "smooth")); }
         else if (f.type == "import") {
-            if (!f.solid) bad("The import has no solid");
-            const double k = kPi / 180; t = placed(f.solid->shape(), value(p, "scale", vars, "1"), value(p, "rx", vars, "0") * k, value(p, "ry", vars, "0") * k, value(p, "rz", vars, "0") * k, a.Location());
+            if (!f.solid && !f.part) bad("The import has no solid");
+            const double k = kPi / 180; t = placed(f.part ? f.part->shape(setOf(p, vars)) : f.solid->shape(), value(p, "scale", vars, "1"), value(p, "rx", vars, "0") * k, value(p, "ry", vars, "0") * k, value(p, "rz", vars, "0") * k, a.Location());
         }
         else bad("Unknown feature: " + f.type);
     }
@@ -1019,13 +1072,14 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     auto oldSteps = std::move(steps_); steps_.clear();
     bool same = true; size_t n = 0; Step cur;
     auto resolved = [&](const Feature& f) -> json {   // The key has the calculated values. A changed variable thus changes the key.
-        json k = f.p; k.erase("now"); k["#"] = {f.type, f.id, f.suppressed, f.solid ? f.solid->id : f.cage ? f.cage->id : 0};
+        json k = f.p; k.erase("now"); k["#"] = {f.type, f.id, f.suppressed, f.solid ? f.solid->id : f.cage ? f.cage->id : 0}; if (f.part) k["#part"] = f.part->id;
         eachExpr(f.type, k, [&](json& x, const std::string&) { double v; std::string er, t = text(json{{"x", x}}, "x"); x = evalExpr(t, vars, v, er) ? json(v) : json(er); });
         return k;
     };
     auto sketchKey = [&](const Sketch& s) { json g = sketchJson(s)["geos"]; return g.dump(); };
     const size_t visible = d.visible();
-    const auto newer = [&] { return newest && newest->load() != mine; };
+    Stop* const outer = stopNow();   // An inserted part: the rules of its feature in the open part
+    const auto newer = [&] { return (newest && newest->load() != mine) || (outer && outer->ask()); };
     for (auto& f : d.features) {
         if (newer()) break;                                // A newer document is ready.
         if (r.steps.size() == visible) break;              // The marker is here.
@@ -1149,11 +1203,11 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         }
         if (f.type == "scale" && cur.now.contains("stretch")) { auto& q = r.stretched[f.id]; for (size_t i = 0; i < 6; ++i) q[i] = cur.now["stretch"][i]; }
         if (f.type == "split" && cur.error.empty() && cur.bodies.count(f.id)) { const int b = num(f.p, "body"); r.partOf[f.id] = b ? b : num(cur.now, "body"); }
-        r.steps.push_back({f.id, cur.bodies}); r.moves.push_back(cur.moves);
+        r.cuts = cur.cuts; r.steps.push_back({f.id, cur.bodies}); r.moves.push_back(cur.moves);
         ++n;
     }
     // The steps after the marker stay correct if no step before them changed. The same is true if a newer document stopped this run.
-    if (same && (visible < d.features.size() || (newest && newest->load() != mine)))
+    if (same && (visible < d.features.size() || newer()))
         steps_.insert(steps_.end(), oldSteps.begin() + std::min(n, oldSteps.size()), oldSteps.end());
     if (!newest || newest->load() == mine) std::erase_if(keys_, [&](auto& k) { return !solved.count(k.first); });   // Deleted sketches.
     r.planes = planes;
@@ -1162,7 +1216,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     if (view > 0) for (size_t i = 0; i < r.steps.size(); ++i) if (r.steps[i].first == view) r.shown = i;
     static const std::map<int, TopoDS_Shape> none;
     for (auto& [id, s] : r.shown ? r.steps[r.shown - 1].second : none) {
-        if (view < 0) { r.bodies[id] = {s, nullptr}; continue; }   // readPart needs no triangles.
+        if (view < 0) { r.bodies[id] = {s, nullptr}; continue; }   // An inserted part needs no triangles.
         if (newest && newest->load() != mine) break;
         auto it = meshes_.find(id);
         std::shared_ptr<const Mesh> m;
@@ -1302,16 +1356,50 @@ void Session::absorb() {
         if (!findItems(b->second.shape, e, true) || !faceInfo(b->second.shape, e[0].index).planar) { printFace_[id] = 0; continue; }
         printFace_[id] = e[0].index; x["print"] = {{"sig", sig(e[0])}, {"t", trsfJson(now)}};
     }
+    jointAxis_.clear();
+    for (auto& x : doc_.joints) {   // The axis follows the solid in the same way.
+        const int on = x["on"]; auto b = r->bodies.find(on); if (b == r->bodies.end()) continue;
+        const gp_Trsf now = r->shown ? moveOf(r->moves[r->shown - 1], on) : gp_Trsf(), old = trsf(x["t"]); const bool face = x["face"];
+        std::vector<EdgeSig> e{sig(x["sig"])}; if (!sameMove(now, old)) e[0] = movedSig(e[0], now * old.Inverted());
+        try { if (!findItems(b->second.shape, e, face)) continue; Item i; (face ? i.face : i.edge) = e[0].index; const PlaceItem p = placeItem(b->second.shape, i); jointAxis_[x["id"]] = gp_Ax1(p.at, gp_Dir(p.dir)); } catch (...) { continue; }
+        x["sig"] = sig(e[0]); x["t"] = trsfJson(now);
+    }
 }
-// The solids of a part file, for an import. The names and the variables of that part do not come into the open part.
-TopoDS_Shape readPart(const std::string& path) {
-    json j = json::parse(readFile(path), nullptr, false); if (j.is_discarded()) throw KernelError{"The file is damaged"};
-    Document d; try { d = documentFromJson(j); } catch (const KernelError&) { throw; } catch (const std::exception&) { throw KernelError{"The file is damaged"}; }
-    Result r = Evaluator().run(d, nullptr, 0, -1);
-    for (auto& [id, e] : r.errors) if (auto* f = d.find(id)) throw KernelError{"The saved part has an error in " + f->name + ". Open that part and correct it first"};
+// ---------------------------------------------------------------- Inserted parts
+static std::atomic<int> partCount{0};
+Inserted::Inserted(Document d) : id(++partCount), doc_(std::move(d)) {
+    doc_.sculptures.clear(); doc_.pictures.clear(); doc_.scan = json::object(); doc_.solids = json::object(); doc_.plate = json::object(); doc_.joints = json::array();
+    for (auto& f : doc_.features) if (f.part) levels_ = std::max(levels_, f.part->levels() + 1);
+}
+std::shared_ptr<Inserted> Inserted::make(Document d) {
+    static std::mutex m; static std::multimap<size_t, std::weak_ptr<Inserted>> all;
+    auto p = std::make_shared<Inserted>(std::move(d)); const std::string t = documentToJson(p->doc_).dump(); const size_t h = std::hash<std::string>()(t);
+    std::lock_guard<std::mutex> l(m); std::erase_if(all, [](auto& k) { return k.second.expired(); });
+    for (auto [i, end] = all.equal_range(h); i != end; ++i) if (auto q = i->second.lock(); q && documentToJson(q->doc_).dump() == t) return q;
+    all.emplace(h, p); return p;
+}
+Document Inserted::with(const std::map<std::string, double>& set) const {
+    Document d = doc_; for (auto& v : d.vars) if (auto i = set.find(v.name); i != set.end()) { char b[400]; std::snprintf(b, sizeof b, "%.12f", i->second); v.expr = b; }   // A double has 309 digits or less before the point.
+    return d;
+}
+std::map<std::string, double> Inserted::vars(const std::map<std::string, double>& set) const {
+    std::map<std::string, double> v; std::string e; if (!evalVariables(with(set).vars, v, e)) bad(e); return v;
+}
+TopoDS_Shape Inserted::shape(const std::map<std::string, double>& set) {
+    std::lock_guard<std::mutex> l(m_);
+    for (auto& k : done_) if (k.first == set) return k.second;
+    vars(set); const Document d = with(set); Result r = run_.run(d, nullptr, 0, -1);
+    if (Stop* s = stopNow(); s && s->why() != Stop::No) bad("The calculation stopped");
+    for (auto& f : d.features) if (auto e = r.errors.find(f.id); e != r.errors.end()) bad("Error in the inserted part, in " + f.name + ": " + e->second);
     std::vector<TopoDS_Shape> v; for (auto& [id, b] : r.bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) v.push_back(e.Current());
-    if (v.empty()) throw KernelError{"The saved part has no solid"}; if (v.size() == 1) return v[0];
-    TopoDS_Compound c; BRep_Builder b; b.MakeCompound(c); for (auto& s : v) b.Add(c, s); return c;
+    if (v.empty()) bad("The saved part has no solid");
+    TopoDS_Shape o = v[0]; if (v.size() > 1) { TopoDS_Compound c; BRep_Builder b; b.MakeCompound(c); for (auto& s : v) b.Add(c, s); o = c; }
+    done_.push_back({set, o}); if (done_.size() > 8) done_.pop_front(); return o;
+}
+static std::shared_ptr<Inserted> readPart(const std::string& path) {
+    json j = json::parse(readFile(path), nullptr, false); if (j.is_discarded()) bad("The file is damaged");
+    std::shared_ptr<Inserted> p; try { p = Inserted::make(documentFromJson(j)); } catch (const KernelError&) { throw; } catch (const std::exception&) { bad("The file is damaged"); }
+    if (p->levels() > Inserted::kMostLevels) bad("The saved part has too many parts in parts"); return p;
 }
 void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = {doc_, view_}; ++newest_; changed_ = std::chrono::steady_clock::now(); } cv_.notify_one(); }
 std::shared_ptr<const Result> Session::result() { std::lock_guard<std::mutex> l(m_); return result_; }
@@ -1360,7 +1448,7 @@ void Session::keep(int id, std::shared_ptr<const Sketch> s, SolveResult r, bool 
 std::string Session::stepName(const std::string& cmd, const json& c, const json& r, const Document& was) const {
     auto str = [&](const char* k) { return c.contains(k) && c[k].is_string() ? c[k].get<std::string>() : std::string(); };
     auto name = [&](const Document& d, int id) { const Feature* f = d.find(id); return f ? f->name : std::string(); };
-    static const std::map<std::string, std::string> simple = {{"new", "New part"}, {"load", "Open"}, {"history.marker", "Move the marker"}, {"scan.set", "Scan"}, {"sculpture.delete", "Delete sculpture"}, {"picture.delete", "Delete picture"}, {"picture.fit", "Position of the picture"}, {"solid.show", "Show solids"}, {"plate.set", "Print plate"}, {"plate.arrange", "Arrange the print plate"}, {"plate.clear", "Remove the print plate"}, {"import.reload", "Read again"},
+    static const std::map<std::string, std::string> simple = {{"new", "New part"}, {"load", "Open"}, {"history.marker", "Move the marker"}, {"scan.set", "Scan"}, {"sculpture.delete", "Delete sculpture"}, {"picture.delete", "Delete picture"}, {"picture.fit", "Position of the picture"}, {"solid.show", "Show solids"}, {"joint.delete", "Delete joint"}, {"plate.set", "Print plate"}, {"plate.arrange", "Arrange the print plate"}, {"plate.clear", "Remove the print plate"}, {"import.reload", "Read again"},
         {"sketch.delete", "Delete"}, {"sketch.construction", "Guide line"}, {"sketch.trim", "Trim"}, {"sketch.add_point", "Add a point"}, {"sketch.remove_point", "Remove a point"}, {"sketch.fillet", "Round corner"}, {"sketch.chamfer", "Cut corner"}, {"sketch.mirror", "Mirror"},
         {"sketch.polar", "Round pattern"}, {"sketch.linear", "Line pattern"}, {"sketch.copy", "Copy"}, {"sketch.turn", "Turn"}, {"sketch.extend", "Extend"}, {"sketch.offset", "Offset"}, {"sketch.project", "Model edges"}, {"sketch.drag", "Move"}, {"sketch.unconstrain", "Delete constraint"}, {"sketch.text", "Text"}, {"sketch.release", "Independent copy"}};
     static const std::map<std::string, std::string> shapes = {{"line", "Line"}, {"rect", "Box"}, {"rect_center", "Box"}, {"circle", "Circle"}, {"circle3", "Circle"}, {"ellipse", "Ellipse"},
@@ -1370,6 +1458,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     auto of = [](const std::map<std::string, std::string>& m, const std::string& k, const char* other) { auto it = m.find(k); return it == m.end() ? std::string(other) : it->second; };
     if (cmd == "var.set") return str("name") + " = " + str("expr");
     if (cmd == "solid.set") return c.contains("print_face") ? num(c, "print_face") ? "Print side" : "Remove the print side" : c.contains("name") ? "Name of a solid" : c.contains("color") ? "Color of a solid" : c.contains("material") || c.contains("density") ? "Material of a solid" : flag(c, "hidden") ? "Hide a solid" : "Show a solid";
+    if (cmd == "joint.set") return c.contains("body") ? "Joint" : c.contains("gear") ? "Gears turn together" : c.contains("angle") || c.contains("distance") ? "Limits of a joint" : "Change a joint";
     if (cmd == "sculpture.set") return c.contains("data") ? "Sculpture" : c.contains("how") ? "Function of a sculpture" : c.contains("name") ? "Name of a sculpture" : c.contains("color") ? "Color of a sculpture" : flag(c, "hidden") ? "Hide a sculpture" : "Show a sculpture";
     if (cmd == "picture.set") return c.contains("data") ? "Picture" : c.contains("hidden") ? flag(c, "hidden") ? "Hide the picture" : "Show the picture" : c.contains("strength") ? "Strength of the picture" : "Position of the picture";
     if (cmd == "var.rename") return "Rename " + str("name");
@@ -1389,6 +1478,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
         if (cmd == "feature.delete") return "Delete " + n;
         if (cmd == "feature.suppress") return (flag(c, "on") ? "Hide " : "Show ") + n;
         if (cmd == "feature.move") return "Move " + n;
+        if (c.contains("set") && c["set"].is_object() && c["set"].size() == 1) { auto i = c["set"].begin(); const std::string e = text(json{{"x", i.value()}}, "x"); return n + ": " + i.key() + (e.empty() ? " as in the saved part" : " = " + e); }
         std::string key; int count = 0; for (auto& [k, x] : c.items()) if (k != "cmd" && k != "feature" && k != "live") { key = k; ++count; }
         if (count == 1 && !str(key.c_str()).empty() && key != "op" && key != "type") { std::string t = key; std::replace(t.begin(), t.end(), '_', ' '); return n + ": " + t + " = " + str(key.c_str()); }   // For example "Pad 1: length = 20"
         return n;
@@ -1418,7 +1508,7 @@ json Session::exec(const json& c) {
             r["ok"] = true; return r;
         }
         if (view_ && cmd != "new" && cmd != "load") {   // The numbers of faces and edges are for an earlier solid. Thus only the feature itself can change.
-            static const std::set<std::string> look = {"eval", "sketch.areas", "sketch.wall", "sketch.preview_plane", "save", "face_info", "face_features", "edge_info", "part_info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
+            static const std::set<std::string> look = {"eval", "sketch.areas", "sketch.wall", "sketch.preview_plane", "save", "face_info", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_) && !(cmd == "sketch.set_plane" && num(c, "sketch") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupActive_ = active_; groupView_ = view_; groupName_ = c.contains("name") && c["name"].is_string() ? c["name"].get<std::string>() : ""; return {{"ok", true}}; }
@@ -1430,7 +1520,7 @@ json Session::exec(const json& c) {
             return {{"ok", true}};
         }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "part_info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "joint.axis", "joint.move", "touch.state", "touch.stop", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -1462,6 +1552,60 @@ json Session::exec(const json& c) {
     catch (...) { return rollback("The command did not work"); }
 }
 
+// The joints. The movement is only for the view, so the interface keeps the angles and the distances.
+std::vector<Joint> Session::joints(const json& all) {
+    std::vector<Joint> out;
+    for (auto& x : all) {
+        Joint j; j.id = x["id"]; j.body = x["body"]; j.to = x["to"]; const std::string k = x["kind"]; j.turns = k != "slide"; j.slides = k != "hinge"; j.gear = num(x, "gear"); j.ratio = x.value("ratio", 0.0);
+        auto a = jointAxis_.find(j.id); j.good = a != jointAxis_.end(); if (j.good) j.axis = a->second; if (flag(x, "flip")) j.axis.Reverse();
+        if (x.contains("angle")) j.angle = std::array<double, 2>{x["angle"][0], x["angle"][1]}; if (x.contains("distance")) j.distance = std::array<double, 2>{x["distance"][0], x["distance"][1]};
+        out.push_back(j);
+    }
+    for (auto& j : out) if (j.gear && j.ratio == 0) for (auto& k : out) if (k.id == j.gear) {   // From the teeth. Two outer gears turn in opposite directions.
+        const Feature *f = doc_.find(j.body), *g = doc_.find(k.body); if (!f || !g || f->type != "gear" || g->type != "gear") continue;
+        try { const auto v = vars(); const GearShape a = gearOf(f->p, v), b = gearOf(g->p, v); if (b.teeth) j.ratio = (double)a.teeth / b.teeth * (a.internal != b.internal ? 1 : -1) * (j.axis.Direction().Dot(k.axis.Direction()) < 0 ? -1 : 1); } catch (...) {}
+    }
+    return out;
+}
+json Session::jointCmd(const std::string& op, const json& c) {
+    auto r = result();
+    auto itemOf = [&](const json& c, int& on) { Item i; on = num(c, "on"); i.face = num(c, "face"); i.edge = num(c, "edge"); if (!r->bodies.count(on)) bad("The body does not exist"); if (!i.face == !i.edge) bad("Select a face or an edge"); return i; };
+    if (op == "axis") { int on; const Item i = itemOf(c, on); const PlaceItem p = placeItem(r->bodies.at(on).shape, i); return {{"at", {p.at.X(), p.at.Y(), p.at.Z()}}, {"dir", {p.dir.X(), p.dir.Y(), p.dir.Z()}}, {"flat", p.flat}}; }
+    if (op == "set") {
+        const int id = num(c, "joint"); json all = doc_.joints, o = json::object(); size_t at = all.size();
+        if (id) { for (size_t i = 0; i < all.size(); ++i) if (all[i]["id"] == id) at = i; if (at == all.size()) bad("The joint does not exist"); o = all[at]; }
+        else { o["body"] = num(c, "body"); o["to"] = num(c, "to"); o["id"] = doc_.nextId; }
+        if (c.contains("to")) o["to"] = num(c, "to");
+        for (auto* k : {"kind", "angle", "distance", "flip", "gear", "ratio"}) if (c.contains(k)) o[k] = c[k];
+        if (!id || c.contains("face") || c.contains("edge")) {
+            int on; const Item i = itemOf(c, on); const TopoDS_Shape& s = r->bodies.at(on).shape; const PlaceItem p = placeItem(s, i); o["on"] = on; o["face"] = i.face != 0; o["sig"] = sig(i.face ? faceSig(s, i.face) : edgeSig(s, i.edge));
+            o["t"] = trsfJson(r->shown ? moveOf(r->moves[r->shown - 1], on) : gp_Trsf()); jointAxis_[o["id"]] = gp_Ax1(p.at, gp_Dir(p.dir));
+        }
+        const int body = o["body"], to = o["to"]; if (!r->bodies.count(body) || (to && !r->bodies.count(to))) bad("The body does not exist"); if (body == to) bad("Select two different solids");
+        o = jointData(o); if (at == all.size()) all.push_back(o); else all[at] = o;
+        for (auto i = all.begin(); i != all.end();) if (const int b = (*i)["body"], t = (*i)["to"]; r->bodies.count(b) && (!t || r->bodies.count(t))) ++i; else i = all.erase(i);   // Joints of solids that do not exist
+        for (auto& x : all) if (const int g = num(x, "gear"); g && std::none_of(all.begin(), all.end(), [&](auto& y) { return y["id"] == g; })) { if (x["id"] == o["id"] && c.contains("gear")) bad("Select the joint of the second gear"); x.erase("gear"); }
+        const auto now = joints(all); if (const std::string e = wrongJoints(now); !e.empty()) bad(e);
+        for (auto& j : now) if (j.id == o["id"] && j.gear && j.ratio == 0) bad("The app knows the ratio of two gears only. Type the ratio");
+        doc_.joints = all; if (!id) ++doc_.nextId; return {{"joint", o["id"]}};
+    }
+    if (op == "delete") {
+        const int id = num(c, "joint"); bool found = false;
+        for (auto i = doc_.joints.begin(); i != doc_.joints.end();) if ((*i)["id"] == id) { i = doc_.joints.erase(i); found = true; } else { if (num(*i, "gear") == id) { i->erase("gear"); i->erase("ratio"); } ++i; }
+        if (!found) bad("The joint does not exist"); return json::object();
+    }
+    if (op == "move") {   // Gives the positions of the solids. "touch": also find where they go into each other.
+        const auto all = joints(doc_.joints); JointValues v; std::vector<Joint> there; for (auto& j : all) if (r->bodies.count(j.body) && (!j.to || r->bodies.count(j.to))) there.push_back(j);
+        if (c.contains("values")) for (auto& [k, x] : c["values"].items()) for (auto& j : there) if (std::to_string(j.id) == k) v[j.id] = {x.at(0).get<double>(), x.at(1).get<double>()};
+        for (auto& [id, x] : v) if (!std::isfinite(x.angle) || !std::isfinite(x.distance)) bad("The value is not correct");
+        auto one = [&](const char* k) { std::optional<double> x; if (c.contains(k)) { x = c[k].get<double>(); if (!std::isfinite(*x) || std::fabs(*x) > 1e6) bad("The value is not correct"); } return x; };
+        const auto angle = one("angle"), distance = one("distance"); if (num(c, "joint")) moveJoint(there, v, num(c, "joint"), angle, distance); else for (auto& j : there) if (v.count(j.id)) moveJoint(there, v, j.id, v[j.id].angle, v[j.id].distance);
+        const auto poses = jointPoses(there, v); json q = json::object(), w = json::object(); for (auto& [b, t] : poses) q[std::to_string(b)] = trsfJson(t); for (auto& [k, x] : v) w[std::to_string(k)] = {x.angle, x.distance};
+        if (flag(c, "touch")) { std::vector<TouchPart> parts; for (auto& [id, b] : r->bodies) if (!doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) { auto t = poses.find(id); parts.push_back({id, b.mesh, t == poses.end() ? gp_Trsf() : t->second}); } touch_.move(std::move(parts)); }
+        return {{"values", w}, {"poses", q}};
+    }
+    bad("Unknown command: joint." + op);
+}
 // The print plate. The places are only for the print, and the model does not move.
 gp_Trsf Session::printTurn(int id, const TopoDS_Shape& s) const {
     gp_Trsf t; const json k = doc_.solids.value(std::to_string(id), json::object()); if (!k.contains("print")) return t;
@@ -1626,7 +1770,7 @@ json Session::faceHandle(int body, int face) {
     auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& s) { return s.first == id; }); static const std::map<int, TopoDS_Shape> none;
     const auto& before = step == r->steps.begin() ? none : std::prev(step)->second; const Moves moves = step == r->steps.begin() ? Moves() : r->moves[size_t(step - r->steps.begin()) - 1];
     if (step != r->steps.end()) body = partAt(*r, size_t(step - r->steps.begin()), body);
-    if (const int here = findFace(step->second.at(body), now); here && kExprs.count(f->type) && f->type != "fill" && f->type != "mirror" && f->type != "polar" && f->type != "linear" && f->type != "path_pattern" && f->type != "point_pattern" && f->type != "thread" && f->type != "helix") {
+    if (const int here = findFace(step->second.at(body), now); here && kExprs.count(f->type) && f->type != "fill" && f->type != "mirror" && f->type != "polar" && f->type != "linear" && f->type != "path_pattern" && f->type != "point_pattern" && f->type != "thread" && f->type != "helix" && f->type != "pins") {
         const EdgeSig old = faceSig(step->second.at(body), here);
         for (const char* k : kExprs.at(f->type)) if (f->p.contains(k) && (f->type != "gear" || std::string(k) == "height" || std::string(k) == "bore") && std::string(k) != "angle" && std::string(k) != "angle2" && std::string(k) != "nut_angle" && std::string(k) != "twist" && std::string(k) != "scale_end" && !(std::string(k) == "length" && flag(f->p, "through"))) try {
             const double x = value(f->p, k, v), d = std::max(0.01, std::fabs(x) * 1e-3); Feature g = *f; char b[40]; std::snprintf(b, sizeof b, "%.12g", x + d); g.p[k] = b;
@@ -1724,7 +1868,10 @@ json Session::dispatch(const json& c) {
     if (cmd == "import.reload") {   // Reads the file of an import again. The later features stay.
         auto* f = doc_.find(num(c, "feature")); if (!f || f->type != "import") bad("Select an import");
         const std::string path = text(c, "path"); if (!canImport(extensionOf(path))) bad("The app cannot import this type of file"); if (!std::ifstream(path, std::ios::binary)) bad("The app cannot read the file");
-        f->solid = std::make_shared<Imported>(path, ""); f->p["file"] = path.substr(path.find_last_of('/') + 1); return json::object();
+        if (extensionOf(path) == "vrcad") {   // The changed values stay if the names still exist.
+            f->part = readPart(path); f->solid = nullptr; if (f->p.contains("set")) { json s = json::object(); for (auto& v : f->part->doc().vars) if (f->p["set"].contains(v.name)) s[v.name] = f->p["set"][v.name]; if (s.empty()) f->p.erase("set"); else f->p["set"] = s; }
+        } else { f->solid = std::make_shared<Imported>(path, ""); f->part = nullptr; f->p.erase("set"); }
+        f->p["file"] = path.substr(path.find_last_of('/') + 1); return json::object();
     }
     if (cmd == "solid.set") {   // The name, the color, the visibility and the print side of a solid
         auto r = result(); const int id = num(c, "body"); auto it = r->bodies.find(id); if (it == r->bodies.end()) bad("The body does not exist");
@@ -1740,6 +1887,9 @@ json Session::dispatch(const json& c) {
         for (auto& [id, b] : r->bodies) { json o = doc_.solids.value(std::to_string(id), json::object()); o.erase("hidden"); if (only && id != only) o["hidden"] = true; if (o.empty()) doc_.solids.erase(std::to_string(id)); else doc_.solids[std::to_string(id)] = o; }
         return json::object();
     }
+    if (cmd.rfind("joint.", 0) == 0) return jointCmd(cmd.substr(6), c);
+    if (cmd == "touch.stop") { touch_.clear(); return json::object(); }
+    if (cmd == "touch.state") { const TouchResult q = touch_.result(false); json l = json::array(); for (auto& p : q.pairs) l.push_back({p.first, p.second}); return {{"serial", q.serial}, {"running", q.running}, {"pairs", l}}; }
     if (cmd.rfind("plate.", 0) == 0) return plateCmd(cmd.substr(6), c);
     if (cmd.rfind("sculpture.", 0) == 0) return sculptureCmd(cmd.substr(10), c);
     if (cmd.rfind("picture.", 0) == 0) return pictureCmd(cmd.substr(8), c);
@@ -1833,13 +1983,22 @@ json Session::dispatch(const json& c) {
         }
         if (!canImport(format)) bad("The app cannot import this type of file");
         if (!std::ifstream(path, std::ios::binary)) bad("The app cannot read the file");
-        Feature f; f.type = "import"; f.id = doc_.nextId++; f.solid = std::make_shared<Imported>(path, "");   // The worker reads the file.
+        Feature f; f.type = "import"; if (format == "vrcad") f.part = readPart(path); else f.solid = std::make_shared<Imported>(path, "");   // The worker reads the file of a different program.
+        f.id = doc_.nextId++; if (c.contains("set")) setValues(f, c["set"]);
         size_t s = path.find_last_of('/') + 1, e = path.find_last_of('.'); f.name = text(c, "name", path.substr(s, e - s)); if (f.name.empty()) f.name = "Import";
         f.p["op"] = text(c, "op", "new"); f.p["scale"] = text(c, "scale", "1"); for (auto* k : {"rx", "ry", "rz"}) f.p[k] = text(c, k, "0");
         if (c.contains("at")) f.p["at"] = c["at"];
         f.p["file"] = path.substr(s);
         if (num(c, "body")) f.p["body"] = num(c, "body"); else if (f.p["op"] != "new") f.p["auto_body"] = true;
         checkFeature(f); doc_.insert(f); return {{"feature", f.id}, {"name", f.name}};
+    }
+    if (cmd == "pins.info") {   // The cut face of a split and the places of its pins, for the interface
+        auto r = result(); const Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist"); const int k = f->type == "pins" ? num(f->p, "split") : f->id;
+        auto cut = r->cuts.find(k); if (cut == r->cuts.end()) bad("Pins need a split that keeps the two sides and has a flat cut");
+        gp_Ax3 a = cut->second.plane; const TopoDS_Shape face = cutFace(cut->second.solid, a); const gp_Trsf t = movedAfter(*r, k, cut->second.back);
+        const Mesh m = tessellate(face, displayAccuracy(diagonal(face))); json tri = json::array(), at = json::array(); auto flat = [&](int i) { const gp_Vec v(a.Location(), gp_Pnt(m.pos[3 * (size_t)i], m.pos[3 * (size_t)i + 1], m.pos[3 * (size_t)i + 2])); tri.push_back(v.Dot(a.XDirection())); tri.push_back(v.Dot(a.YDirection())); }; for (int i : m.tri) flat(i);
+        if (f->type == "pins") { if (f->p.contains("places") && f->p["places"].is_array()) at = f->p["places"]; else if (f->p.contains("now") && f->p["now"].contains("places")) at = f->p["now"]["places"]; }
+        a.Transform(t); return {{"split", k}, {"origin", jv(a.Location().XYZ())}, {"x", jv(a.XDirection().XYZ())}, {"y", jv(a.YDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())}, {"face", tri}, {"places", at}};
     }
     if (cmd == "fit.start") {   // Where the solids overlap, and where the gap is too small
         auto r = result(); std::vector<FitPart> parts; std::vector<int> l = ints(c, "bodies"); double gap = 0;
@@ -2452,6 +2611,7 @@ void Session::checkFeature(const Feature& f) {
     if (f.p.contains("angle2") && f.type != "revolve" && f.type != "groove") bad("Only a revolve has a second angle");
     if (f.type == "mesh") { if (!f.cage) bad("The mesh has no data"); if (f.p.contains("smooth") && (!f.p["smooth"].is_number_integer() || num(f.p, "smooth") < 0 || num(f.p, "smooth") > occumesh::kMostLevels)) bad("The smooth level must be from 0 to 3"); }
     if (text(f.p, "op") == "replace") { if (f.type != "mesh") bad("Only a mesh can replace a solid"); if (!num(f.p, "body")) bad("Select the solid that the mesh replaces"); }
+    if (f.type == "import" && f.part) f.part->vars(setOf(f.p, v));
     if (f.type == "rib") want({"sketch", "thickness"});
     if (f.type == "rib" || f.p.contains("thin")) { thinSide(f.p); if (value(f.p, f.type == "rib" ? "thickness" : "thin", v) < 1e-3) bad("The thickness must be more than zero"); }
     if (f.type == "revolve" || f.type == "groove") want({"sketch"});
@@ -2480,6 +2640,15 @@ void Session::checkFeature(const Feature& f) {
         if (f.p.contains("plane")) basePlane(text(f.p, "plane")); if (f.p.contains("sketch") && f.p.contains("distance")) bad("Only a plane or a face can have a distance");
         if (f.p.contains("plane_sketch")) { auto* q = before(num(f.p, "plane_sketch")); if (!q || !q->sketch) bad("The sketch does not exist"); }
         if (const std::string k = text(f.p, "keep", "both"); k != "both" && k != "front" && k != "back") bad("Keep the front side, the back side or both");
+    }
+    if (f.type == "pins") {
+        auto* k = before(num(f.p, "split")); if (!k || k->type != "split") bad("Select a divided solid");
+        if (const std::string q = text(f.p, "shape", "round"); q != "round" && q != "square" && q != "dovetail") bad("The shape of a pin must be round, square or a dovetail");
+        if (const std::string q = text(f.p, "on", "back"); q != "back" && q != "front" && q != "loose") bad("The pins must be on the back side, on the front side or loose");
+        if (f.p.contains("places") && f.p["places"] != "auto") {
+            const json& l = f.p["places"]; if (!l.is_array() || l.empty()) bad("Set one pin or more on the cut face"); if (l.size() > 100) bad("The maximum is 100 pins");
+            for (auto& q : l) if (!q.is_array() || q.size() != 2 || !q[0].is_number() || !q[1].is_number()) bad("The place of a pin is not correct");
+        }
     }
     if (f.type == "scale") {
         if (!f.p.contains("factor") && !f.p.contains("x") && !f.p.contains("y") && !f.p.contains("z")) bad("The value is missing: factor");
@@ -2563,6 +2732,8 @@ static const std::set<std::string> kOwn = {
     "own_faces",
     "to_faces",
     "flips",
+    "set",
+    "part_vars",
     "home",
     "follows",
     "turn",
@@ -2637,6 +2808,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
         for (auto& [k, x] : c.items()) if (!kOwn.count(k) && !(k == "mesh" && f.type == "mesh")) f.p[k] = x;
         if (f.type == "mesh" && c.contains("mesh")) f.cage = cageFrom(c["mesh"]);
+        if (c.contains("set")) setValues(f, c["set"]);
         if (c.contains("sources")) {   // One source uses the older form, which older apps can read.
             std::vector<int> l = ints(c, "sources"); std::sort(l.begin(), l.end()); l.erase(std::unique(l.begin(), l.end()), l.end());
             f.p.erase("sources"); f.p["source"] = l.size() == 1 ? l[0] : 0; if (l.size() > 1) f.p["sources"] = l;
@@ -2666,7 +2838,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         }
         if (f.type == "loft") for (auto* k : {"smooth", "closed"}) if (f.p.contains(k) && !flag(f.p, k)) f.p.erase(k);
         if (num(c, "body")) f.p.erase("auto_body");
-        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
+        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch", "split"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("areas") || c.contains("sketch")) { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }   // An area is a part of one sketch.
         if (c.contains("areas") && !(c["areas"].is_array() && c["areas"].empty())) {   // Each area is a point in it.
             if (!kAreas.count(f.type)) bad("This feature cannot use one area of a sketch");
@@ -2927,6 +3099,12 @@ json Session::state(std::map<int, SketchShown>* sketches) {
         if (o.erase("way")) { json l = json::array(); for (auto& x : f.p["way"]) l.push_back(x.contains("at") ? x["at"] : json(x.contains("corner") ? "corner" : "center")); o["points"] = l; }
         o.erase("auto_body"); if (!num(o, "body") && f.p.contains("now") && num(f.p["now"], "body")) o["body"] = f.p["now"]["body"];
         if (f.type == "loft") { o["sketches"] = sectionsOf(f.p); o.erase("more"); }
+        o.erase("set"); if (f.part) {   // The variables of an inserted part
+            std::map<std::string, double> own; try { own = f.part->vars(setOf(f.p, v)); } catch (const KernelError&) {}
+            json l = json::array(); const json set = f.p.value("set", json::object());
+            for (auto& x : f.part->doc().vars) { const bool c = set.contains(x.name); l.push_back({{"name", x.name}, {"expr", c ? set[x.name].get<std::string>() : x.expr}, {"value", own.count(x.name) ? own[x.name] : 0.0}, {"changed", c}}); }
+            o["part_vars"] = l;
+        }
         if (f.cage) { o["mesh_id"] = f.cage->id; o["face_count"] = f.cage->mesh.faces.size(); }   // The interface reads the mesh again if mesh_id is different.
         o["id"] = f.id; o["type"] = f.type; o["name"] = f.name; o["suppressed"] = f.suppressed; o["error"] = r->errors.count(f.id) ? r->errors.at(f.id) : "";
         if (f.type == "gear") try { const GearSize q = gearSize(gearOf(f.p, v)); o["pitch_diameter"] = q.pitch; o["tip_diameter"] = q.tip; o["root_diameter"] = q.root; } catch (const KernelError&) {}   // For the panel: two gears need the distance (pitch 1 + pitch 2) / 2.
@@ -2953,9 +3131,12 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     shown_ = std::move(kept);
     json look = json::object();
     for (auto& [k, x] : doc_.solids.items()) if (const int id = std::stoi(k); r->bodies.count(id)) { json o = x; if (o.erase("print")) o["print_face"] = printFace_.count(id) ? printFace_.at(id) : 0; look[k] = o; }
+    json jl = json::array(); if (!doc_.joints.empty()) { const auto all = joints(doc_.joints); for (size_t i = 0; i < all.size(); ++i) if (r->bodies.count(all[i].body) && (!all[i].to || r->bodies.count(all[i].to))) {
+        json o = doc_.joints[i]; for (auto* k : {"sig", "t", "face", "on"}) o.erase(k); const gp_Pnt p = all[i].axis.Location(); const gp_Dir v = all[i].axis.Direction(); o["at"] = {p.X(), p.Y(), p.Z()}; o["dir"] = {v.X(), v.Y(), v.Z()}; o["gone"] = !all[i].good; if (all[i].gear) o["ratio"] = all[i].ratio; jl.push_back(std::move(o));
+    } }
     json clays = json::array(); for (auto& s : doc_.sculptures) clays.push_back({{"id", s.id}, {"name", s.name}, {"color", s.color}, {"hidden", s.hidden}, {"how", s.how}, {"replaces", s.replaces}, {"stamp", s.stamp}});
     json pictures = json::array(); for (auto& p : doc_.pictures) pictures.push_back({{"sketch", p.sketch}, {"x", p.x}, {"y", p.y}, {"width", p.w}, {"height", p.h}, {"angle", p.angle}, {"strength", p.strength}, {"hidden", p.hidden}, {"stamp", p.stamp}});
-    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"sculptures", clays}, {"pictures", pictures}, {"solids", look}, {"plate", doc_.plate}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
+    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"sculptures", clays}, {"pictures", pictures}, {"solids", look}, {"plate", doc_.plate}, {"joints", jl}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }
 std::vector<float> Session::faceTriangles(int body, int face) {

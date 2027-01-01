@@ -5,6 +5,9 @@ extends RefCounted
 
 ## The app adds this sentence to the error.
 const NEXT := {   # One entry on each line. This prevents git conflicts.
+	"A pin comes out of the solid. Move the pin or make it smaller": "Open the table of the pins, or push \"Set or remove pins\".",
+	"Two pins are too near to each other": "Push \"Set or remove pins\" and remove one of them, or use a smaller size.",
+	"Pins need a split that keeps the two sides and has a flat cut": "Open the table of the split and set \"Sides\" to \"Keep the two sides\".",
 	"The sketch has an open end": "Edit the sketch and select \"Connect ends\", or draw the missing line.",
 	"The sketch has no closed shape": "Edit the sketch and close the shape, or use \"Thin wall\" for open lines.",
 	"The sketch has no curves": "Edit the sketch and draw a shape.",

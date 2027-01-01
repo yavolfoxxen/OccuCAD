@@ -1579,6 +1579,8 @@ int slowMeshCount() { return slowMeshes; }
 Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
     return guard("Display", [&] {
         // Do not use the Delabella method. It is fast on a PC, but it stopped the app on ARM64 (docs/DESIGN.md).
+        // After a stop, a face can have triangles that do not agree with its edges. The next mesh of this solid used them and had open sides.
+        struct Remove { const TopoDS_Shape& s; ~Remove() { if (Stop* q = stopNow(); q && q->why() != Stop::No) BRepTools::Clean(s); } } remove{s};
         // An export of a solid that is larger than 2 m gets less accurate triangles. If not, the calculation can need many minutes.
         defl = std::max(defl, diagonal(s) * 1e-5);
         IMeshTools_Parameters par; par.Deflection = defl; par.Angle = 0.35; par.InParallel = true;

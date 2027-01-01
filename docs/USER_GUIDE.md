@@ -108,9 +108,9 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern |
-| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
+| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Print plate, Support faces, Examine fit, Find thin walls |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -217,6 +217,37 @@ Use this before you print parts that go together.
 6. Push "Complete" to remove the colors.
 
 For a part with many solids, this can take some time. You can continue to work, or push "Stop". If you change the part, the app examines it again. To open the list again, push "Examine fit" on the hand panel.
+
+## Divide a part and add pins
+
+Use this for a part that is larger than your printer. The pins keep the two pieces in the correct position for the glue.
+
+1. Divide the solid with "Split solid". Use a plane or a flat face, and keep the two sides.
+2. Push "Pins" on the hand panel. You can also say "add pins". The solids become transparent. The app sets two to four pins automatically.
+3. To set a different pin, point to the cut face and pull the trigger. To remove a pin, point to it and pull the trigger.
+4. Push A. The table shows the diameter, the depth and the gap. The start value of the gap is 0.1 mm on each side.
+5. Push "Shape" for round pins, square pins or a dovetail. A dovetail goes through the full part. It holds without glue, and you slide the two pieces together.
+6. Push "Pins" to select the side with the pins. "Loose" makes holes in the two pieces, and the pins are a separate solid.
+
+If a pin comes out of the solid, the feature shows an error. Make the pin smaller, or move it. To change the pins later, open the history.
+
+## Move parts on a hinge or a slide
+
+Use this to see if a mechanism operates before you print it, for example a lid on a box.
+
+1. Put the two solids together with "Put on solid".
+2. Open the wheel. Select "Combine", "Move", then "Joint". You can also say "joint".
+3. Open the wheel again and select "Hinge" or "Slide". "Hinge and slide" permits the two movements.
+4. On the solid that moves, select the hole, the pin or the edge of the axis. Then select the solid that holds it.
+5. A table shows the joint. To set limits, push "From" and "To", for example 0 and 110 degrees. Push "Show the solids".
+6. Point to the solid, hold the trigger and pull. It moves only on its joint. Red shows where it goes into a different solid.
+7. Push "Put back" to see the normal positions, or "Finish joints" to go back to the part.
+
+The movement is only for the view. The part, the exports and the measurements always use the normal positions. The part file keeps the joints. Each solid can have one joint. A solid on a moving solid goes with it, but a closed chain, for example four bars, is not possible.
+
+For two gears, make a hinge for each one. Then select "Turn together", and select the two gears.
+
+The red parts come from triangles, so they are not exact. For the exact overlap at the normal position, use "Examine fit".
 
 ## Put the solids on the print plate
 
@@ -528,9 +559,27 @@ The import is a row in the history. Select the row to change the scale, the dire
 - An SVG file is a logo or a drawing. It also goes into the open sketch or a new sketch, and the app asks how you want to use it. "One shape" is best for a logo: you can then type its width, and you move it as one object. "Separate lines" gives lines, arcs and splines that you can change, but a drawing can have 500 lines or less. The app does not read text and pictures in the file. In the program that made the file, change the text to paths first.
 - A PLY file that has only points is a scan. Open it from the first list of the Files panel.
 - If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
-- The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature. Its variables do not come with it, so your variables do not change. The table then opens, and you can type its position.
+- The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature, and you can change its sizes. See [Insert a saved part](#insert-a-saved-part).
 - If the file changed, select the import in the history and push "Read again". The later features stay. The file must be in the same folder.
 - The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
+
+### Insert a saved part
+
+You can use one saved part many times, for example a screw hole or a bracket, with different sizes each time.
+
+1. Hold B and select Solid > More > Insert part. Or say "insert part".
+2. Select the saved part in the list. The table of the new feature opens.
+3. The table has one row for each variable of the saved part. Push the value and type a different one. You can also type an expression with your own variables, for example `2 * width`.
+4. Type the position in the same table.
+
+- A changed value has the button "Back". It gives the value of the saved part again.
+- The variables of the saved part stay in it. Your variables do not change, also if the names are equal.
+- Each insert keeps its own values. The saved file is not necessary after that.
+- "Read again" gets the newest version of the saved part. Your changed values stay if their names are still in the part.
+- If a value is not possible, the table shows which feature of the saved part has the error.
+- To find the sizes of a saved part that has no variables, open that part and give its sizes names first.
+
+### Repair a file with triangles
 
 To repair a file with triangles, for example an STL file with a hole:
 

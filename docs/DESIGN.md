@@ -64,6 +64,19 @@ The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and face
 | "Change into a mesh" replaces the solid with a feature | The first solid stays in the history. The user can go back to it. |
 | Our own code for the tools | The code of Blender has the license GPL, so we cannot copy it into this app. We used only the known ideas and published methods (Catmull-Clark, edge collapse). |
 
+## Inserted parts
+
+| Decision | Reason |
+|---|---|
+| The import keeps the full saved part, not a link to its file | The user can move or delete the file, and the part is still complete. "Read again" gets a newer file. |
+| The saved part has its own variables | Equal names are normal, for example `width`. In one list, a name would have two values. |
+| `set` has only the changed values | "Read again" can then give a newer value to each variable that the user did not change. |
+| `Inserted` in `session.h` has its own `Evaluator` | It calculates only the features that a new value changes. It also keeps the last 8 solids, so an undo needs no time. |
+| Features in an inserted part obey the stop rules of the feature that contains them | If not, five levels could each need 120 seconds. |
+| A maximum of 5 levels, examined when the app reads the file | A part can contain itself through a changed file. |
+
+The idea is from "copy on change" of `App::Link` in FreeCAD. The code is our own.
+
 ## Calculation of the solids
 
 1. A command changes the document on the main thread.
@@ -83,6 +96,7 @@ On a PC, 331 shapes through a plate need 4.6 s. Almost all of this time is the b
 **Pipe.** `pipe.cpp` makes the path: lines with arcs, or one interpolated curve. Thus the error can give the number of the point that is not correct. `MakePipeShell` with round corners of OpenCASCADE does not tell this. Each point is an item of `way`. A point on a solid is a signature of a corner or of a round edge, as for a sketch plane, so it follows the solid. `Tool.line` keeps the path of the pipe for a later sweep or a path pattern.
 
 **Stop of a slow feature.** `Stop` in `stop.h` has the rules for one feature: a newer document, 120 seconds, or 1500 MB more memory than before the feature. The evaluator puts it in `stopNow()` for its thread. `Progress` gives it to OpenCASCADE, which asks `UserBreak` many times during a boolean operation, a shell, "Remove faces" and a mesh. Give `Progress::range()` to each new call of this type. After a stop, a function of OpenCASCADE can return a result that looks correct. Thus the evaluator looks at `Stop::why()` after each feature and does not use such a result. OpenCASCADE does not ask during a fillet, a sweep or `UnifySameDomain`. There, the stop comes at the start of the next operation.
+After a stop during a mesh, a face can have triangles that do not agree with its edges, and the next mesh of the solid had small gaps. Thus `tessellate` removes the triangles after a stop.
 
 The worker thread and the threads of OpenCASCADE have a low priority. Thus the frame rate has priority on the headset.
 
@@ -188,6 +202,14 @@ For the sketch of a pad or a revolve, the core does not calculate the solid. It 
 With one factor, the core uses a normal transformation (`gp_Trsf`). All faces keep their type, and the core treats the scale as a movement of the solid. Thus later features find their faces again.
 
 With different factors, OpenCASCADE makes splines from all faces and edges (`BRepBuilderAPI_GTransform`). `core/src/scale.cpp` then makes the planes and the straight edges again, because a sketch or a hole needs a real plane. The numbers of the faces stay the same. This function stopped the app for a solid that has a triangle mesh on a spline face: OpenCASCADE 7.9.3 then makes a face without a surface. Thus the core uses a copy without meshes.
+
+## Pins between two sides
+
+`core/src/pins.cpp` makes each pin and its hole as two simple shapes with different sizes. An offset of a finished pin is not necessary. The pins are a feature of their own, not fields of the split: loose pins are a new solid and need an id, and the user can hide or delete the pins without a change of the split.
+
+The evaluator keeps the plane of each flat split and the solid before it (`Cut`). Thus the cut face does not change if later features change the two sides. If a side moved after the split, the core moves it back, adds the pins, and moves it again.
+
+Before the booleans, the core examines points around each hole. This gives a clear error for a hole that comes out of the solid. A very small opening between these points, for example a thin cross hole, can stay undetected.
 
 ## Examine the fit
 
