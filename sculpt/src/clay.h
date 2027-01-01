@@ -55,7 +55,14 @@ struct Box {
 using Dense = std::vector<float>;
 
 struct Mesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint8_t> shade; };   // shade: the mask, only from changed(), and empty if all of it is free. Positions in millimetres. Corners counterclockwise from outside.
-struct Piece { Key key; Mesh mesh; };       // The part of the surface in one group of blocks
+constexpr int kLevels = 3;          // Of the display. Level 0 has all triangles, level 1 approximately 1/4 of them and level 2 1/16.
+struct Piece { Key key; Mesh mesh, less[kLevels - 1]; };   // The part of the surface in one group of blocks. less: levels 1 and 2, only for the display. They extend a little over the next group, so that no opening is visible.
+// Joins corners that are near each other, until the mesh has not more than "most" triangles. Only for the display of a result.
+void thin(Mesh& m, size_t most);
+struct Group { V3 lo, hi; size_t triangles[kLevels]; int level; };           // For chooseLevels()
+// Selects the level of each group, so that the groups in the view have not more than "most" triangles. The groups far from the eye get a higher level first.
+// forward: direction of the view, length 1. step: of the grid. All in the same space. Gives the number of triangles in the view.
+size_t chooseLevels(std::vector<Group>& groups, V3 eye, V3 forward, float step, size_t most);
 
 enum class Tool { Clay, Smooth, Inflate, Move, Flatten, Crease, Pinch, Twist, Mask };
 enum class Tip { Ball, Cube, Cylinder };
@@ -154,6 +161,8 @@ private:
     Pose toGrid(const Pose& p) const;
     Pose mirrored(const Pose& p) const;                                     // Of a pose in grid steps
     struct BlockMesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint16_t> cell; std::vector<uint8_t> shade; };
+    struct Levels { BlockMesh m[kLevels]; };
+    void coarse(Key k, int level, BlockMesh& m) const;
     void meshBlock(const Blocks& from, Key k, BlockMesh& m) const;
     void shadeOf(Key k, BlockMesh& m) const;
 
@@ -167,7 +176,7 @@ private:
     V3 plane_[2], plane_normal_[2];
     Blocks base_, tool_;                                                    // The clay at the start of the stroke, and the shape of the stroke
     std::unordered_set<Key, KeyHash> dirty_;
-    std::unordered_map<Key, BlockMesh, KeyHash> meshes_;
+    std::unordered_map<Key, Levels, KeyHash> meshes_;
     size_t triangles_ = 0;
 };
 // The triangles of a closed mesh as distances. A point is inside if two of three test lines agree, so a small hole in the mesh does no damage.
