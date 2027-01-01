@@ -201,14 +201,14 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	help.inches = U.inches
 	if not simulated:
 		mine.read(c, func(mode: String, id: String) -> bool: return id in Actions.leaves(_wheel_of(mode)))
-		if c.get_value("hand", "left", false):
-			_swap()
 		hand_labels.on = c.get_value("hand", "labels", true)
 		frame_times.on = c.get_value("hand", "frame_times", false)
 		plate.read(c)
 		help.times = frame_times.on
 		lessons_done = c.get_value("lessons", "done", [])
 		last_gap = str(c.get_value("values", "gap", "0"))
+		if c.get_value("hand", "left", false):   # The last one, because it saves all settings.
+			_swap()
 		if first:
 			_open_help.call_deferred()
 

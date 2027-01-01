@@ -21,6 +21,9 @@ The newest version is first. No version has had a test in a headset.
 - Cuts with flat faces are quicker, for example "Pocket". The app calculated each of them two times (#304).
 - "Sweep" and "Path pattern" can use a pipe as their path (#305).
 - "Subtract" can leave a gap around the second solid, for parts that go into each other. The space can be open to one side, and the second solid can stay. An older app cannot open a part that uses a gap (#297).
+- Correction: a new joint removed the joints of solids that were hidden in the history or after the marker.
+- Correction: if you opened a sculpture that the app cannot read, before the app knew this, "Finish sculpture" deleted it. The sculpture now stays in the part.
+- Correction: for users who draw with the left hand, the app lost the other settings at the second start, for example the size of the print plate and the completed lessons.
 
 ## 0.10.0 (2026-12-31)
 
