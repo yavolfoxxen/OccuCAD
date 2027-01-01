@@ -47,6 +47,14 @@ class FeatureTable extends RefCounted:
 		return field
 
 
+## The number pad has only the purple key here.
+class Keypad:
+	var visible := false
+	var text := ""
+	var extra := Callable()
+	func add_extra(_label: String, action: Callable) -> void:
+		extra = action
+
 var cad: Node
 var state := {}
 var part := PartEditor.new()
@@ -61,7 +69,7 @@ var fits := Off.new()
 var thin := Off.new()
 var mine := Mine.new()
 var feature_table := FeatureTable.new()
-var keypad := {"visible": false}
+var keypad := Keypad.new()
 var main := {"low": false}
 var _table_kind := ""
 var _shown := 0

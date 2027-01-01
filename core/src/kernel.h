@@ -190,6 +190,11 @@ BoltShape boltSizes(double diameter);                                 // The usu
 TopoDS_Shape makeBolt(const gp_Ax3& a, const BoltShape& b);           // The head is on the base plane.
 TopoDS_Shape makeNut(const gp_Ax3& a, const BoltShape& b);
 // Gears (gear.cpp). Sizes in mm and degrees. backlash: how much thinner each tooth is. rim: the width of the ring outside an internal gear, or 0 for the default.
+// A storage box with feet on a grid, or the plate for it (gridbox.cpp). The start values are the sizes of Gridfinity.
+struct GridShape { int columns = 1, rows = 1, units = 3, spacesX = 1, spacesY = 1; double grid = 42, unit = 7, wall = 1.2, floor = 2.25, magnet = 6.5, magnetDepth = 2.4; bool plate = false, flat = false, magnets = false; };   // flat: no edge at the top
+struct GridSize { double x = 0, y = 0, z = 0; };
+GridSize gridSize(const GridShape& g);                                // Gives an error if a size is not possible.
+TopoDS_Shape makeGrid(const gp_Ax3& ax, const GridShape& g);          // The middle of the bottom is at the origin of the axes.
 struct GearShape { double module = 1; int teeth = 20; double pressure = 20, height = 5, backlash = 0, bore = 0, rim = 0, angle = 0; bool internal = false; };
 struct GearSize { double pitch = 0, tip = 0, root = 0; };             // Diameters
 GearSize gearSize(const GearShape& g);

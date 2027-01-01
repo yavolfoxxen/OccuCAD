@@ -11,6 +11,7 @@ const STEPS := {
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
 	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "gear": ["at", "module", "teeth", "height"],
 	"bolt": ["at", "diameter", "length", "clearance"],
+	"grid_box": ["at", "columns", "rows", "units"],
 	"far_sketch": ["plane", "offset"],
 	"angle_sketch": ["plane", "hinge", "tilt"], "model_plane": ["guide"], "points_sketch": ["corner1", "corner2", "corner3"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],

@@ -282,6 +282,17 @@ Each hinge turns to the outer side of the edge. The app removes a thin layer bet
 
 Print the two solids together in one file, and do not move them apart.
 
+## Make storage boxes on a grid
+
+"Grid box" makes boxes and plates of the Gridfinity system. One cell is 42 × 42 mm, and one unit of height is 7 mm.
+
+1. Open the wheel. Select "Solid", "More", then "Grid box". You can also say "grid box".
+2. Set the position. Type the number of cells in X and in Y, and the height in units.
+3. For a plate, push the purple key at the first number. A plate has no height in units.
+4. In the table, change the number of spaces, the walls, the floor and the magnets. All numbers can use variables.
+
+With "No edge at the top", a box is lower, but no second box stands on it. To cut an opening or to add a text, use the usual tools after this step.
+
 ## Move parts on a hinge or a slide
 
 Use this to see if a mechanism operates before you print it, for example a lid on a box.

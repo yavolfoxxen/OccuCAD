@@ -96,7 +96,7 @@ json Session::faceHandle(int body, int face) {
     auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& s) { return s.first == id; }); static const std::map<int, TopoDS_Shape> none;
     const auto& before = step == r->steps.begin() ? none : std::prev(step)->second; const Moves moves = step == r->steps.begin() ? Moves() : r->moves[size_t(step - r->steps.begin()) - 1];
     if (step != r->steps.end()) body = partAt(*r, size_t(step - r->steps.begin()), body);
-    if (const int here = findFace(step->second.at(body), now); here && kExprs.count(f->type) && f->type != "fill" && f->type != "mirror" && f->type != "polar" && f->type != "linear" && f->type != "path_pattern" && f->type != "point_pattern" && f->type != "thread" && f->type != "bolt" && f->type != "nut" && f->type != "helix" && f->type != "pins") {
+    if (const int here = findFace(step->second.at(body), now); here && kExprs.count(f->type) && f->type != "fill" && f->type != "mirror" && f->type != "polar" && f->type != "linear" && f->type != "path_pattern" && f->type != "point_pattern" && f->type != "thread" && f->type != "bolt" && f->type != "nut" && f->type != "helix" && f->type != "pins" && f->type != "grid_box") {
         const EdgeSig old = faceSig(step->second.at(body), here);
         for (const char* k : kExprs.at(f->type)) if (f->p.contains(k) && (f->type != "gear" || std::string(k) == "height" || std::string(k) == "bore") && std::string(k) != "angle" && std::string(k) != "angle2" && std::string(k) != "nut_angle" && std::string(k) != "twist" && std::string(k) != "scale_end" && !(std::string(k) == "length" && flag(f->p, "through"))) try {
             const double x = value(f->p, k, v), d = std::max(0.01, std::fabs(x) * 1e-3); Feature g = *f; char b[40]; std::snprintf(b, sizeof b, "%.12g", x + d); g.p[k] = b;
@@ -339,6 +339,7 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "polar") want({"count"});
     if (f.type == "bolt" || f.type == "nut") { want({"diameter"}); if (f.type == "bolt") want({"length"}); boltOf(f, v); }
     if (f.type == "thread" && f.p.contains("clearance") && !(value(f.p, "clearance", v) >= 0)) bad("The gap must be zero or more");
+    if (f.type == "grid_box") { if (const std::string k = text(f.p, "kind", "box"); k != "box" && k != "plate") bad("The type must be box or plate"); gridSize(gridOf(f.p, v)); }
     if (f.type == "gear") { want({"module", "teeth", "height"}); const GearShape g = gearOf(f.p, v); const GearSize q = gearSize(g); if (!g.internal && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
     if (f.type == "linear") want({"count", "step"});
     if (f.type == "path_pattern") { if (!f.p.contains("path_sigs")) want({"path"}); want({"count"}); }
@@ -347,7 +348,7 @@ void Session::checkFeature(const Feature& f) {
         if (!num(f.p, "base")) bad("The sketch must have two points or more");
         if (auto* g = k.geo(num(f.p, "base")); !g || !givesPoint(*g)) bad("Select a point or a circle of the sketch");
     }
-    if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole" && f.type != "helix" && f.type != "gear" && f.type != "bolt" && f.type != "nut" && f.type != "sweep" && f.type != "pipe" && f.type != "fill" && f.type != "wrap") for (auto* k : it->second) want({k});
+    if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole" && f.type != "helix" && f.type != "gear" && f.type != "bolt" && f.type != "nut" && f.type != "sweep" && f.type != "pipe" && f.type != "fill" && f.type != "wrap" && f.type != "grid_box") for (auto* k : it->second) want({k});
 }
 // The fields that a command cannot write directly. One name on each line prevents git conflicts.
 static const std::set<std::string> kOwn = {   // One line for each item. This prevents git conflicts.
@@ -501,6 +502,10 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (f.type == "point_pattern") {   // Without "base", the first shape is at the first point. The core keeps the id, so a new point does not change this.
             if (c.contains("sketch") && !c.contains("base")) f.p.erase("base"); auto* q = doc_.find(num(f.p, "sketch"));
             if (!num(f.p, "base") && q && q->sketch) for (auto& g : q->sketch->geos) if (givesPoint(g)) { f.p["base"] = g.id; break; }
+        }
+        if (f.type == "grid_box") {   // An empty text gives the usual size.
+            for (auto* k : kExprs.at("grid_box")) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
+            if (text(f.p, "kind", "box") == "box") f.p.erase("kind"); for (auto* k : {"flat", "magnets"}) if (!flag(f.p, k)) f.p.erase(k);
         }
         if (f.type == "gear") for (auto* k : {"pressure", "backlash", "bore", "rim", "angle"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);   // An empty text gives the default value.
         if (f.type == "hole" && c.contains("screw")) {   // The screw gives the sizes, or the sizes replace the screw.

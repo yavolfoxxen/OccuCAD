@@ -90,6 +90,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"torus", {"radius", "radius2"}},
     {"sweep", {"twist", "scale_end"}},
     {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle"}},
+    {"grid_box", {"columns", "rows", "units", "spaces_x", "spaces_y", "grid", "unit", "wall", "floor", "magnet_diameter", "magnet_depth"}},
     {"boolean", {"clearance"}},
     {"bolt", {"diameter", "length", "pitch", "width", "height", "clearance"}},
     {"nut", {"diameter", "pitch", "width", "height", "clearance"}},
@@ -134,6 +135,7 @@ inline const std::map<std::string, std::string> kNames = {   // One line for eac
     {"cone", "Cone"},
     {"torus", "Torus"},
     {"gear", "Gear"},
+    {"grid_box", "Grid box"},
     {"boolean", "Boolean"},
     {"import", "Import"},
     {"mesh", "Mesh"},
@@ -187,6 +189,7 @@ json platePlaces(const json& j);
 int sculptFormat(const json& j);
 void sculptureUse(const json& j, Sculpture& s);
 // ---------------------------------------------------------------- evaluate.cpp
+GridShape gridOf(const json& p, const std::map<std::string, double>& v);
 GearShape gearOf(const json& p, const std::map<std::string, double>& v);
 // The points of a pipe. An item of "way" is a position, a corner of a solid, or the center of a round edge.
 inline const char* const kLostPoint = " is lost. Move this point";
@@ -246,6 +249,7 @@ inline const std::set<std::string> kSolid = {   // One line for each item. This 
     "cone",
     "torus",
     "gear",
+    "grid_box",
     "bolt",
     "nut",
     "import",

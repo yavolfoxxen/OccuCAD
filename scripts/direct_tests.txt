@@ -4,6 +4,7 @@ tests/plate_test
 tests/fill_tool_test
 tests/wrap_tool_test
 tests/hinge_tool_test
+tests/grid_box_tool_test
 tests/pipe_tool_test
 tests/gap_tool_test
 tests/joint_test
