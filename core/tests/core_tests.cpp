@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
 #include <iterator>
+#include <gp_Vec.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <TopoDS.hxx>
@@ -2194,6 +2195,47 @@ static void formats() {
     { std::string o = cube(0, 10, false); CHECK(obj(o.substr(0, o.rfind("f "))) == -1); CHECK(obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n") == -1); }
     for (auto* f : {"format.glb", "cubes.3mf", "imp.vrcad", "m.obj"}) std::remove(f);
 }
+// A mirror in a 3MF file must keep the closed empty space in a solid.
+static void mirrored3mf() {
+    const char* hex =
+        "504b030414000000080000002150b845d69175010000d20600001000000033442f33646d6f64656c2e6d6f64656c8d957d6f832010c6bf0af1ff050f6b5b13f5bbf4856d2ca20bd2a6dba79f056a413c"
+        "ba345192df3df7dc1df15acbe1cc3b72e9856e3229ba4e48aeb9cada5af171b8a8131fdb7a387ef19326e2dc643011c9c7cfb6be72a585c1f713bf915b93e519f931cfdffb93fa882598452ca55b877e"
+        "4e96325cc22029a2446869606958192248308b20a55b877e4e48192e6190145106943eaf542b71e83f3aff48ae60e67665d34ca657d164c55db5c60bcb21e21bcb4bcb7718df59bec5f283e525c65dfe"
+        "4dc499e55bcc9f05fe687f9b17f5b9fc2ce210cc27f687c03fee6feffa7703801c8ba85c407c05e07a04372488bb9c435c9f8017e23aa9d00086bbe48b42e2eb9a43e065218f52e3993f2272d4a65a14"
+        "120fad0adb75df8bf79550bb14a95d95c1ca64d3ca3c0df27be879af47ef4c6c905dab44ab433fbe0f4a36d91b90dcfc166f63eaa79aeda8b7ad8f17d19ddb5a682e5187d8a0981d92c2371629816152"
+        "f6c213f6ff53aecc833d4da96b989abfb2f60f504b0102140314000000080000002150b845d69175010000d206000010000000000000000000000080010000000033442f33646d6f64656c2e6d6f6465"
+        "6c504b050600000000010001003e000000a30100000000";
+    std::string zip;
+    for (const char* q = hex; *q; q += 2) zip += (char)std::stoi(std::string(q, 2), nullptr, 16);
+    auto meshes = readMesh(zip, "3mf");
+    CHECK(meshes.size() == 4);
+    const double volumes[] = {7000, 14000, 7000, 7000};
+    const double positions[] = {30, 80, 160, 220};
+    for (size_t i = 0; i < meshes.size() && i < 4; ++i) {
+        auto& m = meshes[i];
+        // The first shell has an outside surface, and the second shell is the wall of the empty space.
+        double signedVolume[2] = {};
+        for (size_t k = 0; k + 2 < m.tri.size(); k += 3) {
+            auto a = m.pos[m.tri[k]], b = m.pos[m.tri[k + 1]], c = m.pos[m.tri[k + 2]];
+            signedVolume[m.tri[k] < 8 ? 0 : 1] += gp_Vec(a.x, a.y, a.z).Dot(gp_Vec(b.x, b.y, b.z).Crossed(gp_Vec(c.x, c.y, c.z))) / 6;
+        }
+        const double scale = i == 1 ? 2 : 1;
+        NEAR(signedVolume[0], 8000 * scale, 1e-6);
+        NEAR(signedVolume[1], -1000 * scale, 1e-6);
+        TopoDS_Shape s = meshSolid(m);
+        int solids = 0; for (TopExp_Explorer e(s, TopAbs_SOLID); e.More(); e.Next()) ++solids;
+        CHECK(solids == 1);
+        CHECK(BRepCheck_Analyzer(s).IsValid());
+        NEAR(volume(s), volumes[i], 1e-6);
+        Vec3 lo, hi; bounds(s, lo, hi); NEAR(lo.x, positions[i], 1e-6);
+    }
+    writeFile("mirrored.3mf", zip);
+    Session s; ok(s, {{"cmd", "import"}, {"path", "mirrored.3mf"}}); noErrors(s);
+    NEAR(vol(s), 35000, 1e-6);
+    ok(s, {{"cmd", "save"}, {"path", "mirrored.vrcad"}});
+    { Session z; ok(z, {{"cmd", "load"}, {"path", "mirrored.vrcad"}}); noErrors(z); NEAR(vol(z), 35000, 1e-6); }
+    std::remove("mirrored.3mf"); std::remove("mirrored.vrcad");
+}
 // Drawings for a sketch
 static void drawings() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
@@ -3264,6 +3306,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"large radius", largeRadius},
         {"open pocket", openPocket},
         {"formats", formats},
+        {"mirrored 3mf", mirrored3mf},
         {"drawings", drawings},
         {"mirror at a line", mirrorTouch},
         {"copies of edges", edgeCopies},
