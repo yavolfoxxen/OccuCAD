@@ -2,6 +2,8 @@
 # The last step of "Fill with pattern": the user sees the shapes on the face, and selects their type. The part editor uses this.
 extends "solid_tool.gd"
 
+const Choice := preload("surface_choice.gd")
+
 const SHAPES := {"honeycomb": "Honeycomb", "round": "Round holes", "slot": "Slots", "diamond": "Diamonds", "grip": "Grip"}
 const MANY := 300   # With more shapes, the app asks before the calculation.
 
@@ -64,7 +66,10 @@ static func raised(data: Dictionary) -> bool:
 	return str(data.get("depth", "")).strip_edges().begins_with("-")
 
 static func depth(data: Dictionary) -> String:
-	return "Through all" if not data.has("depth") else ("Height %s" if raised(data) else "Depth %s") % U.size_text(str(data["depth"]).strip_edges().trim_prefix("-"))
+	if not data.has("depth"):
+		return "Through all"
+	var h := str(data["depth"]).strip_edges()
+	return ("Height %s" % U.size_text(Choice.opposite(h))) if raised(data) else ("Depth %s" % U.size_text(h))
 
 ## The user pulls the trigger. Gives true if the calculation can start.
 func accept(data: Dictionary) -> bool:
@@ -92,10 +97,14 @@ func question(step: String) -> Array:
 func next(step: String) -> bool:
 	if step != "fill":
 		return false
-	part.ui.ask("Depth. Minus: raised shapes. 0: through all", part.data.get("depth", "2"), func(e: String) -> void:
-		part.data["depth"] = e
+	var c := Choice.from_fill(part.ui, str(part.data.get("depth", "2")))
+	part.ui.ask("Depth. 0: through all", c["shown"], func(e: String) -> void:
+		if Choice.refused(part.ui, e):
+			return
+		part.data["depth"] = Choice.fill_value(c, e)
 		if e.strip_edges() == "0":
 			part.data.erase("depth"))
+	part.ui.keypad.add_choice(c)
 	return true
 
 func how(step: String, text: String) -> String:

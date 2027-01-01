@@ -39,7 +39,7 @@ func history_rows() -> Array:
 	for f: Dictionary in all:
 		var i := str(int(f["id"]))
 		var sizes := FeatureTable._feature_sizes(f)
-		var text := "" if f.get("type") == "import" else ", ".join(sizes.map(func(s: String) -> String: return FeatureTable._size_text(f, s)))
+		var text := "" if f.get("type") == "import" else ", ".join(sizes.map(func(s: String) -> String: return FeatureTable._size_text(f, s, ui)))
 		var sk: bool = f.get("type") == "sketch"
 		var err := str(f.get("error", "")) != ""
 		var hide: bool = f.get("suppressed", false)

@@ -152,17 +152,17 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - A path with a corner cannot have a twist. On a closed path, the twist must be a full turn, for example 360.
 - **Wrap:** use it for a text or a mark on a knob, a cup or a ring.
   - Start "Sketch on shape" and point to the round face. Draw the text or the shape, and close the sketch.
-  - Select the sketch and push "Wrap" on the hand panel. Type the height. With a minus, the shape is cut into the solid.
-  - The lengths on the face are the same as in the sketch. The row "Operation" in the table changes between "Add" and "Cut". "Change faces" puts the sketch on a different round face.
+  - Select the sketch and push "Wrap" on the hand panel. On the number pad, select "Raised" or "Cut", then type the height.
+  - The lengths on the face are the same as in the sketch. The row "Operation" in the table changes between "Raised" and "Cut". "Change faces" puts the sketch on a different round face.
 - **Fill with pattern:** use it for a grille, a light wall or a grip.
   - Point to a flat or round face and pull the trigger. On a full cylinder, the pattern has no visible start.
-  - For a knob or a handle, select the type "Grip" and type a small height with a minus, for example -0.8.
+  - For a knob or a handle, select the type "Grip". On the number pad, select "Raised" and type a small height, for example 0.8.
   - The pattern does not go over the border and the holes of the face. As an alternative, select a closed sketch. "Select shapes" on the hand panel then uses only some of its shapes.
   - Type the size of one shape, the wall between the shapes, and the border. The face then shows the shapes and their number.
   - Move the thumbstick left or right to select honeycomb, round holes, slots or diamonds. Move it up or down to also use parts of shapes at the border.
-  - The pattern goes through all. Push the thumbstick in to type a depth. A negative depth makes raised shapes, for example for a grip.
+  - The pattern goes through all. Push the thumbstick in to type a depth. On the number pad, select "Raised" or "Cut". "Wrap" has the same selection. Type a size more than zero, or 0 to go through all.
   - Pull the trigger to accept. With more than 300 shapes, the app first tells you their number, because the calculation can need more than one minute. Pull the trigger again to start it. The maximum is 3000 shapes.
-  - The table changes all sizes later. It also has the length of a slot and the turn of the pattern. The pattern follows the face when its size changes. "Change faces" puts the pattern on a different face.
+  - The table changes all sizes later. Its row "Operation" changes between "Raised" and "Cut". It also has the length of a slot and the turn of the pattern. The pattern follows the face when its size changes. "Change faces" puts the pattern on a different face.
 - **Pipe:** use it for a pipe, a cable, a bent wire or a bar. A sketch is not necessary.
   - Pull the trigger at each point. In free space, the point is before your hand. On a solid, it is on the surface. A point on a corner, or at the centre of a round edge, follows the solid when a size changes.
   - Keep the trigger pulled to move a point. B removes the last point.

@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Wrap" and "Fill with pattern": select "Raised" or "Cut" on the number pad, and type a size more than zero (#372). Older files give the same solid.
 - "Scale" in a sketch: draw a shape without exact sizes, or import an SVG file. Then set two points and type their real distance. All other sizes follow. You can also type a factor (#366).
 - "Wrap" puts a text or a shape of a sketch on a cylinder, a cone or in a round hole, raised or cut. The height is equal at all points. It is in "Add", then "Sweep" (#350). An older app cannot open a part with this feature.
 - "Shell" operates on a solid with a thread, for example a bottle neck, a bolt or a nut. The hollow space does not follow the thread. Before, the app calculated for 1 to 30 seconds and then gave an error (#353).

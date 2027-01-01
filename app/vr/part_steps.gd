@@ -358,6 +358,12 @@ func _advance() -> void:
 		next()
 	elif w == "":
 		part._finish()
+	elif part.tool == "wrap" and w == "height" and part.spoken != "" and preload("surface_choice.gd").negative(ui, U.pad_input(part.spoken, "mm")):
+		var said: String = part.spoken
+		part.spoken = part.spoken2
+		part.spoken2 = ""
+		own.ask(w)
+		ui.keypad.enter(said, true)
 	elif part.spoken != "" and (w == "pull" or part.ASK.has(w)):
 		part.length = 1.0
 		part.data["length" if w == "pull" else w] = U.pad_input(part.spoken, "mm" if w == "pull" else part.ASK[w][2])

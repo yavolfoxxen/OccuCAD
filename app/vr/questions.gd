@@ -116,18 +116,26 @@ func _live_update(dt: float, steps: bool) -> void:
 		ui.keypad.enter(U.num(v + ui.main.step.y * s), true)
 		ui.tick(0.2)
 		text = ui.keypad.text
-	if text != _live["seen"]:
+	var choice: String = str(ui.keypad.choice.get("value", ""))
+	var initial: String = str(ui.keypad.choice.get("initial", ""))
+	if text != _live["seen"] or choice != str(_live.get("seen_choice", initial)):
 		_live["seen"] = text
+		_live["seen_choice"] = choice
 		_live["t"] = 0.0
 		return
 	_live["t"] += dt
 	var e: String = ui.keypad.value()
-	if _live["t"] < 0.3 or e == _live["sent"] or text == "" or not _check(e, false).get("ok", false):
+	if _live["t"] < 0.3 or (e == _live["sent"] and choice == str(_live.get("sent_choice", initial))) or text == "" or not _valid_live(e):
 		return
 	_live["sent"] = e
+	_live["sent_choice"] = choice
 	var c: Dictionary = _live["make"].call(e)
 	c["live"] = true
 	ui.exec(c, true)
+
+func _valid_live(e: String) -> bool:
+	var r := _check(e, false)
+	return r.get("ok", false) and (ui.keypad.choice.is_empty() or float(r.get("value", 0.0)) >= 0.0)
 
 ## The user makes a variable while the number pad is open. Then the same pad opens again.
 func _variable_for_pad(name_: String) -> void:
