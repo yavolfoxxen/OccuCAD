@@ -27,16 +27,16 @@ far = 50.0
 
 [node name="LeftAim" type="XRController3D" parent="XROrigin3D"]
 tracker = &"left_hand"
-pose = &"aim_pose"
+pose = &"aim"
 
 [node name="LeftGrip" type="XRController3D" parent="XROrigin3D"]
 tracker = &"left_hand"
-pose = &"grip_pose"
+pose = &"grip"
 
 [node name="RightAim" type="XRController3D" parent="XROrigin3D"]
 tracker = &"right_hand"
-pose = &"aim_pose"
+pose = &"aim"
 
 [node name="RightGrip" type="XRController3D" parent="XROrigin3D"]
 tracker = &"right_hand"
-pose = &"grip_pose"
+pose = &"grip"
