@@ -22,6 +22,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Second hand: thumbstick | Up or down: size. Left or right: turn by 15 degrees. In a locked sketch: lock the direction (free, horizontal, vertical). |
 | Second hand: thumbstick, push in | Lock or unlock the view |
 | Second hand: X and Y | Undo and redo |
+| Second hand: thumb on the flat pad beside the buttons | Hides the hand panel and the view cube. They come back when the thumb goes away. |
 | Second hand: trigger, hold | Speak a value or a command |
 | Menu button | Help |
 
@@ -83,6 +84,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 |---|---|
 | `vr_root.gd` | Input, panels, voice, prompts. It calls the editors in each frame. |
 | `hand.gd` | State of one controller, filter for hand vibration |
+| `pointer_guard.gd` | Decides if a panel or the tool gets the pointer |
 | `controller_check.gd` | Tells why the app gets no position of a controller, in a text and in the log |
 | `posture.gd` | Sit, stand or lie down: the position of the room around the user |
 | `view_control.gd` | Position, turn and size of the model. Locked view. |

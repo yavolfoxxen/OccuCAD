@@ -7,6 +7,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction of a serious fault: the app did not show the controllers, the wheels and the panel on the hand, and the buttons did nothing. The app asked Godot for the controller positions with incorrect names. All earlier versions have this fault.
 - If the app gets no position of the controllers for 4 seconds, a red text in front of you tells the reason. The log has a line with the details.
 - Correction: "Real room" did not show the room, because the app did not start this function of the headset.
+- Correction: a tool stopped when the pointer crossed the hand panel. Now the tool keeps the hand while you hold the trigger or the grip, and a short crossing has no effect. Put the thumb of the second hand on the flat pad beside the buttons to hide the panel (#385).
 - The app shows a text while it loads the interface. Before, the picture stopped for some seconds at the start. The log shows the time of each part of the start (#381).
 - Correction: the log showed 0 MB of memory, and did not show the correct time of a long stop of the picture (#379).
 - "Scale" in a sketch: draw a shape without exact sizes, or import an SVG file. Then set two points and type their real distance. All other sizes follow. You can also type a factor (#366).

@@ -51,7 +51,7 @@ func _init() -> void:
 			var k := m.get_string(1)
 			check(types.get(k, -1) == TYPES[f], "%s(\"%s\"): the action map does not have this name with this type" % [f, k])
 			check("left" in bound.get(k, []) and "right" in bound.get(k, []), "%s on the two Touch controllers" % k)
-	check(found >= 8, "the names in vr_root.gd")
+	check(found >= 9, "the names in vr_root.gd")
 	# The plug-in for the headset does not use this extension without the setting. "Real room" then shows nothing.
 	check(ProjectSettings.get_setting("xr/openxr/extensions/meta/passthrough", false), "the setting for the real room")
 	print("input_names_test: %d checks, %d failures" % [_n, _bad])

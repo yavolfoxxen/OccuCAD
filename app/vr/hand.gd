@@ -12,6 +12,7 @@ var low := false                     # A or X.
 var high := false                    # B or Y.
 var click := false                   # Thumbstick push.
 var menu := false
+var rest := false                    # The thumb is on the flat pad beside the buttons.
 
 # True only in the frame of the change.
 var trigger_down := false

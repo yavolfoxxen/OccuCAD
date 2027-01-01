@@ -13,6 +13,7 @@ const PartEditor := preload("part_editor.gd")
 const Wheel := preload("wheel.gd")
 const Posture := preload("posture.gd")
 const ControllerCheck := preload("controller_check.gd")
+const PointerGuard := preload("pointer_guard.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -131,6 +132,8 @@ var _toast_bad := false
 var _toast_t := 0.0
 var _b_time := -1.0
 var _b_pos := Vector3.ZERO
+var guard := PointerGuard.new()   # A panel does not take the pointer from a tool that operates.
+var _gripped := false
 var _capture := false      # A panel took this trigger pull.
 var _table_kind := ""
 # The tables. Each function is in the file that owns the data, and gives [title, rows, the buttons at the bottom].
@@ -1207,6 +1210,7 @@ func _process(dt: float) -> void:
 	if not simulated:
 		_read_controllers(dt)
 		controllers.update(left.valid or right.valid, dt)
+		controllers.note_rest(left.rest, right.rest)
 	if not simulated:
 		_follow_posture(dt)
 	if not _placed and (simulated or _here):
@@ -1258,6 +1262,7 @@ func _read_controllers(dt: float) -> void:
 		h.high = a.is_button_pressed("by_button")
 		h.click = a.is_button_pressed("primary_click")
 		h.menu = a.is_button_pressed("menu_button")
+		h.rest = a.is_button_pressed("thumbrest_touch")
 
 ## One step of the interface. The tests call this function directly.
 func frame(dt: float) -> void:
@@ -1286,8 +1291,16 @@ func frame(dt: float) -> void:
 	var d := -main.aim.basis.z.normalized()
 	var over: Node3D = null
 	var hit_at := o + d * 1.5
-	for p: Node3D in [keypad, help, table, lesson, hand_panel, cube]:
-		var q: Variant = null if over != null or wheel.visible else p.hit(o, d)
+	var panels: Array[Node3D] = [keypad, help, table, lesson, hand_panel, cube]
+	var hits: Array = panels.map(func(p: Node3D) -> Variant: return null if wheel.visible else p.hit(o, d))
+	var first := hits.find_custom(func(q: Variant) -> bool: return q != null)
+	var grip_down: bool = main.squeeze_held and not _gripped
+	_gripped = main.squeeze_held
+	if not guard.panel_gets(first >= 0, first >= 0 and panels[first] in [hand_panel, cube], main.trigger_down or grip_down, main.trigger_held or main.squeeze_held, dt):
+		first = -1
+	for i in panels.size():
+		var p := panels[i]
+		var q: Variant = hits[i] if i == first else null
 		if q != null:
 			over = p
 			hit_at = cube.at if p == cube else U.ray_plane(o, d, p.global_position, p.global_basis.z)
@@ -1396,7 +1409,7 @@ func _back(p: Vector3) -> void:
 		_open_wheel(p, true)
 
 func _pose_hand_panel() -> void:
-	hand_panel.visible = off.valid or simulated
+	hand_panel.visible = (off.valid or simulated) and not off.rest   # With the thumb on the flat pad, no panel is in the way of the tool.
 	var g := off.grip.origin
 	var at := g + Vector3.UP * 0.13 + (eye() - g).normalized() * 0.02
 	hand_panel.global_transform = Transform3D(U.facing(at, eye()).scaled(Vector3.ONE * 0.95), at)
@@ -1452,7 +1465,7 @@ func _show_prompt(dt: float) -> void:
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
 	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
-	_prompt.visible = controllers.text != "" or not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not hand_panel.visible)
+	_prompt.visible = controllers.text != "" or not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not (off.valid or simulated))
 	var hint := "Hold B for the tools"
 	if active != 0:
 		var n := int(sketch.view.data.get("dof", -1))
