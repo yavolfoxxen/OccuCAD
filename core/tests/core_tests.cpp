@@ -1888,6 +1888,18 @@ static void threadedShell() {   // "Shell" on a solid with a thread (#353). Befo
         ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", b}, {"faces", {ends(full, 1)}}, {"thickness", "1"}}); noErrors(s); const TopoDS_Shape is = s.wait()->bodies.at(b).shape; CHECK(BRepCheck_Analyzer(is).IsValid() && exactVolume(is) < 0.7 * exactVolume(full));
     }
 }
+static void patternedShell() {   // "Shell" after a pattern or a wrapped shape on a round face (#408). Before, each of these gave an error.
+    auto add = [](Session& s, json p) { p["cmd"] = "feature.add"; const int id = ok(s, p)["feature"]; noErrors(s); return id; };
+    for (const char* kind : {"grip", "raised", "openings", "wrap"}) {
+        Session s; const std::string k = kind; const int b = add(s, {{"type", "cylinder"}, {"op", "new"}, {"radius", "20"}, {"height", "40"}}); const int side = 1;
+        if (k == "wrap") { const int n = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", side}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "polygon"}, {"points", {{0, 0}, {6, 1}}}, {"sides", 5}}); ok(s, {{"cmd", "sketch.close"}}); add(s, {{"type", "wrap"}, {"body", b}, {"faces", {side}}, {"sketch", n}, {"height", "1"}, {"op", "cut"}}); }
+        else { json p{{"type", "fill"}, {"body", b}, {"faces", {side}}, {"shape", k == "grip" ? "grip" : "honeycomb"}, {"size", "8"}, {"wall", "3"}, {"border", "3"}}; if (k == "openings") p["through"] = true; else p["depth"] = k == "raised" ? "-1" : "1"; add(s, p); }
+        const double full = vol(s); const int top = faceAt(s, b, {0, 0, 1}, 40); add(s, {{"type", "shell"}, {"body", b}, {"faces", {top}}, {"thickness", "2"}});
+        CHECK(BRepCheck_Analyzer(s.wait()->bodies.at(b).shape).IsValid());
+        if (k == "openings") { CHECK(vol(s) < full - 10000); CHECK(vol(s) > 2000); continue; }
+        const double r = k == "raised" ? 18 : 17; NEAR(vol(s), full - PI * r * r * (r + 20), full * 1e-3);   // The wall is thicker by the depth of a cut.
+    }
+}
 static void gearShell() {   // A solid with many curved walls that has the same outline at each height (#337). The old method needed 7 s and gave an error.
     for (auto [teeth, bore, wall] : {std::tuple{"12", "0", 1.5}, std::tuple{"8", "0", 1.0}, std::tuple{"16", "8", 2.0}}) {
         Session s; const int g = ok(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"module", "2"}, {"teeth", teeth}, {"height", "10"}, {"bore", bore}, {"op", "new"}})["feature"]; const TopoDS_Shape before = s.wait()->bodies.at(g).shape; const double full = volume(before);
@@ -4496,6 +4508,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"pattern sources", patternSources},
         {"reuse moved", reuseMoved},
         {"mixed features", mixedFeatures},
+        {"patterned shell", patternedShell},
         {"speed", speed},
     };
     if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }

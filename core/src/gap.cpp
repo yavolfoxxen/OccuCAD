@@ -32,6 +32,8 @@ namespace vrcad {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr int kManyFaces = 400;   // With more flat faces, the movement of the points is much quicker than the offset of OpenCASCADE.
+// With more faces than this, or more free curved faces, the offset of OpenCASCADE is slow and almost always fails.
+constexpr int kManyRound = 150, kManyFree = 12;
 [[noreturn]] void fail(const std::string& t) { throw KernelError{t}; }
 const char* const kNoGap = "The app cannot make this gap around the second solid. Use a smaller gap";
 gp_Vec normalAt(const TopoDS_Face& f, double u, double v) {
@@ -39,6 +41,7 @@ gp_Vec normalAt(const TopoDS_Face& f, double u, double v) {
     return f.Orientation() == TopAbs_REVERSED ? -gp_Vec(p.Normal()) : gp_Vec(p.Normal());
 }
 bool flatOnly(const TopTools_IndexedMapOfShape& faces) { for (int i = 1; i <= faces.Extent(); ++i) if (BRepAdaptor_Surface(TopoDS::Face(faces(i))).GetType() != GeomAbs_Plane) return false; return true; }
+int freeFaces(const TopTools_IndexedMapOfShape& faces) { int n = 0; for (int i = 1; i <= faces.Extent(); ++i) n += BRepAdaptor_Surface(TopoDS::Face(faces(i)), false).GetType() >= GeomAbs_BezierSurface; return n; }   // Not a plane, a cylinder, a cone, a ball or a ring
 // True if two faces continue smoothly somewhere. Then the offset with sharp corners can be incorrect.
 bool smoothEdges(const TopoDS_Shape& s) {
     TopTools_IndexedDataMapOfShapeListOfShape at; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, at);
@@ -157,7 +160,7 @@ const char* const kNoWay = "The space cannot continue in this direction, because
 TopoDS_Shape withGap(const TopoDS_Shape& s, double gap, bool triangles) {
     if (!(gap >= 0)) fail("The gap must be zero or more"); if (gap < 1e-7) return s;
     TopTools_IndexedMapOfShape faces; TopExp::MapShapes(s, TopAbs_FACE, faces); const bool flat = flatOnly(faces);
-    if (!triangles && (!flat || faces.Extent() <= kManyFaces)) {
+    if (!triangles && (flat ? faces.Extent() <= kManyFaces : faces.Extent() <= kManyRound && freeFaces(faces) <= kManyFree)) {
         const bool smooth = smoothEdges(s);
         for (auto join : {smooth ? GeomAbs_Arc : GeomAbs_Intersection, smooth ? GeomAbs_Intersection : GeomAbs_Arc}) {
             try { return exact(s, gap, join); } catch (const KernelError&) {} catch (const Standard_Failure&) {}

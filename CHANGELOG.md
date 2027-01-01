@@ -4,6 +4,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Shell" operates after "Fill with pattern" or "Wrap" on a round face, for example for a cup with a grip. The hollow space does not follow the pattern. Before, it almost always gave an error (#408).
+- "Boolean" with a clearance is much quicker if the second solid has many curved faces. One example needed 12 seconds on a PC, and now it needs one second. The space around such a solid can have flat triangles (#405).
 - The first voice command after a change of a variable, or after you open or close a sketch, gives its answer faster (#389).
 - Correction: a shape of "Wrap" or "Fill with pattern" on a cylinder was a thread for "Remove faces", "Shell" and booleans, and they gave an error (#399).
 - Correction: rarely, "Draft" made a solid that was inside out. Now it gives an error (#400).

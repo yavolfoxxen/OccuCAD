@@ -222,6 +222,26 @@ static gp_Ax3 firstPlane(const Document& d, const Feature& f, const std::map<std
     if (f.p.contains("offset")) a.Translate(gp_Vec(a.Direction()) * value(f.p, "offset", vars));
     return a;
 }
+// The solid before the last patterns and wrapped shapes on it, or nothing. deep: the largest depth of their cuts
+TopoDS_Shape Evaluator::beforePattern(const Document& d, int body, const std::map<std::string, double>& vars, double& deep) const {
+    TopoDS_Shape out; if (steps_.size() > d.features.size() || steps_.empty()) return out;
+    auto at = [&](size_t i) { auto k = steps_[i].bodies.find(body); return k == steps_[i].bodies.end() ? TopoDS_Shape() : k->second; };
+    auto shallow = [&](const Feature& f) {   // True for a pattern or a wrapped shape. It also finds the depth.
+        if (f.type == "wrap") { if (text(f.p, "op") == "cut") deep = std::max(deep, value(f.p, "height", vars)); return true; }
+        if (f.type == "fill") { if (!flag(f.p, "through")) deep = std::max(deep, value(f.p, "depth", vars)); return true; }
+        return false;
+    };
+    for (size_t i = steps_.size() - 1; i > 0; --i) {
+        const TopoDS_Shape now = at(i), old = at(i - 1); if (old.IsNull()) break; if (now.IsEqual(old)) continue;
+        const Feature& f = d.features[i]; bool all = shallow(f);
+        if (f.type == "linear" || f.type == "polar" || f.type == "mirror") {   // A pattern of these features
+            std::vector<int> from = f.p.contains("sources") ? ints(f.p, "sources") : std::vector<int>{}; if (const int k = num(f.p, "source")) from.push_back(k);
+            all = !from.empty(); for (int k : from) { const Feature* q = d.find(k); all = all && q && shallow(*q); }
+        }
+        if (!all) break; out = old;
+    }
+    return out;
+}
 void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved) {
     const json& p = f.p;
     auto plane = [&](const char* k) -> const gp_Ax3& { auto it = planes.find(num(p, k)); if (it == planes.end()) bad("The sketch does not exist"); return it->second; };
@@ -270,7 +290,8 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             for (auto& x : e) { open.push_back(x.index); now.push_back(sig(x)); }
         }
         else open = ints(p, "faces");   // An old file has only the numbers.
-        s.bodies[b] = shell(s.bodies.at(b), open, value(p, "thickness", vars)); if (!now.empty()) s.now["face_sigs"] = now; return;
+        double deep = 0; const TopoDS_Shape plain = beforePattern(d, b, vars, deep);
+        s.bodies[b] = plain.IsNull() ? shell(s.bodies.at(b), open, value(p, "thickness", vars)) : patternShell(s.bodies.at(b), plain, open, value(p, "thickness", vars), deep); if (!now.empty()) s.now["face_sigs"] = now; return;
     }
     if (f.type == "thread") {
         int b = bodyOf("body"); json q = json::array(); std::vector<EdgeSig> e = refSigs(p, "face_sigs", b, s.moves);
