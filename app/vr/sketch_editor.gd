@@ -7,6 +7,8 @@ const Actions := preload("actions.gd")
 const HandPanel := preload("hand_panel.gd")
 const SketchView := preload("sketch_view.gd")
 const Letters := preload("letters.gd")
+const TriggerMove := preload("trigger_move.gd")
+const AppLog := preload("res://app_log.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
 const EXACT := 1 | 2 | 4 | 8 | 16
@@ -127,6 +129,7 @@ var _drag := false
 var _drag_refs: Array[Dictionary] = []   # Curves and points that move together. Empty: only the point or the size below the pointer changes.
 var _grab := Vector2.ZERO        # From the pointer to the first point of the pulled curve
 var _box: Variant = null        # Second corner of the box that selects many elements.
+var _trigger_move := TriggerMove.new()
 var _clock := 0.0
 var _pull_t := -1.0             # Time and element of the last selection. A fast second pull selects the chain.
 var _pull_ref := {}
@@ -145,6 +148,7 @@ var _found_t := 0.0
 var _text := {}                 # Words and shape for the tool "Text". See letters.gd.
 
 func begin(sketch_id: int) -> void:
+	_trigger_move.reset()
 	id = sketch_id
 	axis = 0
 	set_tool("line" if view.lines.is_empty() else "select")
@@ -152,6 +156,7 @@ func begin(sketch_id: int) -> void:
 	_last_ids = []
 
 func set_tool(t: String) -> void:
+	_trigger_move.reset()
 	spoken = ""
 	spoken2 = ""
 	_dim = []
@@ -236,6 +241,10 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 		ui.toast(AXIS_NAME[axis])
 		ui.tick(0.3)
 	var at: Variant = _pointer(main) if can_point else null
+	var moved := _trigger_move.sample(main, at, Time.get_ticks_msec())
+	if moved >= 0.0:
+		var scale := view.global_basis.x.length() * 1000.0
+		AppLog.write("Trigger movement: %.2f mm in the sketch, %.2f mm in the headset" % [moved, moved * scale])
 	if at != null:
 		_snap(at, main, step)
 		if tool in TURNS and placed.size() == 2:   # Follow the pointer, also through 180 degrees.
