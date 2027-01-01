@@ -17,6 +17,7 @@ const PartAreas := preload("part_areas.gd")
 const PlaceTool := preload("place_tool.gd")
 const PartMeasure := preload("part_measure.gd")
 const PartCommands := preload("part_commands.gd")
+const PartSizes := preload("part_sizes.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -65,6 +66,7 @@ var area_pick := PartAreas.new()
 var placing := PlaceTool.new()
 var sizes := PartMeasure.new()
 var commands := PartCommands.new()
+var asking := PartSizes.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -84,6 +86,8 @@ func setup() -> void:
 	sizes.part = self
 	commands.ui = ui
 	commands.part = self
+	asking.ui = ui
+	asking.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -279,10 +283,10 @@ func action(t: String) -> void:
 				ui.toast("Select a sketch with two or more shapes first.", true)
 			return
 		"wall" when tool in ["pad", "pocket"] and want() == "pull":   # The tool continues with a wall and not with a full shape.
-			_ask_wall()
+			asking._ask_wall()
 			return
 		"taper":
-			_ask_taper()
+			asking._ask_taper()
 			return
 		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points":
 			if can(t):
@@ -1025,7 +1029,7 @@ func _take(h: Dictionary) -> void:
 							tool = t
 							data = {"sketch": id}
 							op = "new" if bodies.is_empty() else "add"
-							_ask_wall(size), Color("20734a")],
+							asking._ask_wall(size), Color("20734a")],
 						["Edit sketch", func() -> void:
 							ui.table.visible = false
 							open_sketch(id)], ["Cancel", func() -> void: ui.table.visible = false]])
@@ -1153,29 +1157,6 @@ func _take(h: Dictionary) -> void:
 	ui.tick(0.5)
 	_advance()
 
-## Asks for the angle of the sides of the pad or the pocket: the one that the user pulls now, or a finished one.
-func _ask_taper() -> void:
-	var said := U.pad_input(spoken, "\u00b0") if spoken != "" else ""   # "Taper five"
-	spoken = ""
-	spoken2 = ""
-	if not can("taper"):
-		ui.toast("Select a face of a pad or a pocket first.", true)
-		return
-	var title := "Angle of the sides. Plus: smaller at the end"
-	if tool == "select":
-		var id := target()
-		if said != "":
-			ui.exec({"cmd": "feature.edit", "feature": id, "taper": said})
-			return
-		var now := str(ui._feature(id).get("taper", ""))
-		ui.ask_live(title, now if now != "" else "3", func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id, "taper": e}, "\u00b0")
-		return
-	if said != "":
-		data["taper"] = said
-		return
-	ui.ask(title, data.get("taper", "3"), func(e: String) -> void:
-		data["taper"] = e
-		_pull_from = null, "\u00b0")   # The pull continues from the same length.
 
 ## The sketches of a loft, in sequence. Other features have none.
 static func sections(f: Dictionary) -> Array:
@@ -1187,40 +1168,17 @@ func _is_tip(id: int) -> bool:
 	var l := v.types.keys().filter(func(g: int) -> bool: return not v.guides.has(g))
 	return l.size() == 1 and v.types[l[0]] == "point"
 
-## Asks for the thickness of a pad or a pocket along the lines of the sketch. Then the pull starts.
-func _ask_wall(size: String = "") -> void:
-	var a: Array = ASK["thin"]
-	ui.ask(a[0], U.start_value(a[1], a[2]), func(e: String) -> void:
-		data["thin"] = e
-		data.erase("areas")
-		spoken = size
-		step = 0
-		_advance(), a[2], cancel)
-
-## Reads the outline of the wall from the core. Gives false if the wall is not possible.
-func _show_wall() -> bool:
-	_wall.clear()
-	var r: Dictionary = ui.cad.exec({"cmd": "sketch.wall", "sketch": data["sketch"], "thin": data["thin"], "thin_side": wall_side})
-	for c: Array in r.get("lines", []):
-		var l := PackedVector2Array()
-		for i in range(0, c.size() - 1, 2):
-			l.append(Vector2(c[i], c[i + 1]))
-		if l.size() > 1:
-			_wall.append(l)
-	if not r.get("ok", false):
-		ui.toast(str(r.get("error", "")), true)
-	return r.get("ok", false)
 
 func _advance() -> void:
 	step += 1
 	while tool == "pipe" and pipe.skips(want(), data):
 		step += 1
-	if want() == "pull" and data.has("thin") and not _show_wall():
+	if want() == "pull" and data.has("thin") and not asking._show_wall():
 		if tool == "wall":
 			step -= 2
 			_advance()   # The user types a different thickness.
 		else:
-			_ask_wall()
+			asking._ask_wall()
 		return
 	var w := want()
 	if w == "path" and not picks.is_empty():   # The user selected the edges before the tool.
@@ -1242,10 +1200,10 @@ func _advance() -> void:
 		_pull_from = null
 		_turn_to_side()
 	elif tool == "bolt" and BOLT.has(w):
-		_ask_bolt(w, {"diameter": "6", "length": U.start_value("20", "mm"), "clearance": "0.2"}[w])
+		asking._ask_bolt(w, {"diameter": "6", "length": U.start_value("20", "mm"), "clearance": "0.2"}[w])
 	elif w == "radius" and tool == "chamfer":
 		chamfer_type = 0
-		_ask_chamfer(U.start_value("2", "mm"))
+		asking._ask_chamfer(U.start_value("2", "mm"))
 	elif ASK.has(w):
 		var a: Array = ASK[w]
 		var v: String = a[1]
@@ -1260,7 +1218,7 @@ func _advance() -> void:
 		elif tool == "fill_pattern" and w == "wall":
 			v = "2"
 		elif tool == "thread":
-			v = U.num(_pitch(data["body"], data["faces"][0]), 3)
+			v = U.num(asking._pitch(data["body"], data["faces"][0]), 3)
 		elif w == "clearance":
 			v = ui.last_gap
 		var t: String = "Radius of the tube" if tool == "torus" and w == "radius2" else "Thickness of the gear" if tool == "gear" and w == "height" else "Diameter of the pipe" if tool == "pipe" and w == "diameter" else "Wall between the shapes" if tool == "fill_pattern" and w == "wall" else a[0]
@@ -1268,46 +1226,9 @@ func _advance() -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
 		if w == "clearance":
-			_ask_keep()
+			asking._ask_keep()
 		if w == "diameter" and tool == "hole":
 			ui.keypad.add_extra("Screw size", ui._show_table.bind("screws"))
-
-## For the diameter, the purple key changes the shape of the head and of the nut.
-func _ask_bolt(w: String, v: String) -> void:
-	ui.ask(BOLT[w], v, func(e: String) -> void:
-		data[w] = e
-		_advance(), "mm", cancel)
-	if w == "diameter":
-		var round_: bool = data.get("head", "") == "round"
-		ui.keypad.add_extra("Head: %s" % ("round" if round_ else "six sides"), func() -> void:
-			data["head"] = "hexagon" if round_ else "round"
-			_ask_bolt(w, ui.keypad.text))
-
-
-## The purple key selects if the second solid stays. The user then sees the two parts together.
-func _ask_keep() -> void:
-	ui.keypad.add_extra("Second solid: %s" % ("stays" if data.get("keep", false) else "removed"), func() -> void:
-		data["keep"] = not data.get("keep", false)
-		var typed: String = ui.keypad.text
-		ui.ask(ASK["clearance"][0], typed, func(e: String) -> void:
-			data["clearance"] = e
-			_advance(), ASK["clearance"][2], cancel)
-		_ask_keep())
-
-## The purple key changes the type of the chamfer. For two types, the pad then asks for the second value.
-func _ask_chamfer(v: String) -> void:
-	ui.ask("Size of the chamfer" if chamfer_type == 0 else "First size of the chamfer", v, func(e: String) -> void:
-		data["radius"] = e
-		if chamfer_type == 0:
-			_advance()
-			return
-		var turn := chamfer_type == 2
-		ui.ask("Angle from the first face" if turn else "Second size of the chamfer", "30" if turn else e, func(q: String) -> void:
-			data["angle" if turn else "radius2"] = q
-			_advance(), "\u00b0" if turn else "mm", cancel), "mm", cancel)
-	ui.keypad.add_extra("Type: %s" % CHAMFERS[chamfer_type].to_lower(), func() -> void:
-		chamfer_type = (chamfer_type + 1) % CHAMFERS.size()
-		_ask_chamfer(ui.keypad.text))
 
 
 func _no_arrows() -> void:
@@ -1316,35 +1237,8 @@ func _no_arrows() -> void:
 
 ## The user selected a screw in the table. The core then sets the diameters. {}: type the diameter.
 func use_screw(size: Dictionary, fit: String) -> void:
-	_screw = size
-	if size.is_empty():
-		step -= 1
-	else:
-		data["diameter"] = ""
-		data["screw"] = size["screw"]
-		data["fit"] = fit
-		if fit == "insert":   # The table also gives the depth.
-			step += 1
-			side = 0
-			head = 0
-	_advance()
+	asking.use_screw(size, fit)
 
-
-## The standard pitch for a cylinder or a hole. A hole has the inner diameter of the thread.
-func _pitch(body: int, face: int) -> float:
-	var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": body, "face": face})
-	var d := 2.0 * float(r.get("radius", 4.0))
-	var hole: bool = ui._feature(int(r.get("feature", 0))).get("type", "") == "hole"
-	var best := INF
-	var out := 1.0
-	for t: Array in THREADS:
-		var off := absf(t[0] - 1.0825 * t[1] - d)
-		if not hole:
-			off = minf(off, absf(t[0] - d))
-		if off < best:
-			best = off
-			out = t[1]
-	return out
 
 func _finish() -> void:
 	commands._finish()
@@ -1657,9 +1551,9 @@ func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 	if main.step.x != 0 and data.has("thin"):
 		var was_side := wall_side
 		wall_side = WALL_SIDES.keys()[posmod(WALL_SIDES.keys().find(wall_side) + main.step.x, 3)]
-		if not _show_wall():
+		if not asking._show_wall():
 			wall_side = was_side
-			_show_wall()
+			asking._show_wall()
 		ui.tick(0.3)
 	elif main.step.x != 0:
 		if data.has("second"):

@@ -2635,7 +2635,7 @@ func hole_on_face() -> void:
 	for n in range(1, 9):
 		if cad.exec({"cmd": "face_info", "body": 1, "face": n}).get("kind", "") == "cylinder":
 			round = n
-	check(is_equal_approx(ui.part._pitch(1, round), 0.5), "the pitch is for M3, not for M2.5: %f" % ui.part._pitch(1, round))
+	check(is_equal_approx(ui.part.asking._pitch(1, round), 0.5), "the pitch is for M3, not for M2.5: %f" % ui.part.asking._pitch(1, round))
 	press_item(ui.table, "screws")
 	press_item(ui.table, "screw:")
 	type("8")
