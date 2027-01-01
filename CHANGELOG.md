@@ -6,6 +6,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 - "Fill with pattern" is quicker for openings in a round wall: approximately 1.5 times, and up to 4 times on the inner face of a tube (#419).
 - "Shell" gives its error immediately for a solid with very many curved faces. Before, it could calculate for 40 seconds first (#419).
+- Correction: "Lid" on some grid boxes stopped the app. Now the lid shows an error, and the grid box does not change.
 
 ## 0.14.0 (2027-01-01)
 

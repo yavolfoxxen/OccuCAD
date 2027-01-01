@@ -4339,6 +4339,14 @@ static void hinges() {
     }
 }
 static void gridBoxes() {
+    {   // "Lid" on this "Grid box" stopped the app. See scripts/patches/occt-missing-section-edge.patch.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "grid_box"}, {"at", {-29.0, 3.0, -3.0}}, {"auto_body", true}, {"columns", "3"}, {"floor", "3.5"}, {"magnets", true}, {"op", "add"}, {"rows", "1"}, {"spaces_x", "2"}, {"units", "3"}})["feature"]; noErrors(s);
+        const double v = vol(s, b);
+        const int l = ok(s, {{"cmd", "feature.add"}, {"type", "lid"}, {"body", b}, {"distance", "5"}, {"kind", "edge"}, {"lip", "3"}, {"lip_gap", "0.2"}, {"plane_body", b}, {"plane_face", 5}, {"thickness", "1.5"}})["feature"];
+        const auto r = s.wait(); CHECK(r->errors.count(l) == 1); CHECK(r->bodies.size() == 1); NEAR(vol(s, b), v, 1e-6);
+        if (r->bodies.count(b)) CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid());
+        ok(s, {{"cmd", "undo"}}); noErrors(s); NEAR(vol(s, b), v, 1e-6);
+    }
     auto add = [](Session& s, json c) { c["cmd"] = "feature.add"; c["type"] = "grid_box"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
     auto exact = [](Session& s, int b) { GProp_GProps g; BRepGProp::VolumeProperties(s.wait()->bodies.at(b).shape, g, 1e-7); return g.Mass(); };
     auto overlap = [](const TopoDS_Shape& a, const TopoDS_Shape& b, double x, double y, double z) { gp_Trsf t; t.SetTranslation(gp_Vec(x, y, z)); BRepAlgoAPI_Common c(a, BRepBuilderAPI_Transform(b, t, true).Shape()); GProp_GProps g; BRepGProp::VolumeProperties(c.Shape(), g); return g.Mass(); };
