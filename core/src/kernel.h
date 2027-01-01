@@ -111,6 +111,7 @@ TopoDS_Shape cutThread(const TopoDS_Shape& s, int face, double pitch, double len
 TopoDS_Shape draft(const TopoDS_Shape& s, const std::vector<int>& faces, int neutral, double degrees);
 // Removes faces and closes the solid with the adjacent faces, for example a hole, a round edge or a text.
 TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces);
+TopoDS_Shape withoutShapes(const TopoDS_Shape& s, const std::set<int>& faces, bool* all);   // Removes the full holes, pockets and raised shapes that contain these faces. Null if a face is not in one. all: the faces are complete shapes.
 // Moves each face by "distance" out of the solid (or into it, if negative). The adjacent faces become longer or shorter.
 TopoDS_Shape moveFaces(const TopoDS_Shape& s, const std::vector<int>& faces, double distance);
 TopoDS_Shape roundFaces(const TopoDS_Shape& s, const std::vector<int>& faces, double radius);   // The new radius of cylinders, round holes and balls

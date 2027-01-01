@@ -347,9 +347,15 @@ TopoDS_Shape removeFaces(const TopoDS_Shape& solid, const std::vector<int>& face
         // OpenCASCADE cannot extend one side of a thread. It calculates for minutes and then gives an error. All sides together are quick.
         if (const Screw q = threadAt(m, on); q.touches) fail(kThread); else { for (int i : q.tops) on.erase(i); on.insert(q.faces.begin(), q.faces.end()); }
         if ((int)on.size() >= m.faces.Extent()) fail(kOpen);
+        // A full shape needs no calculation. OpenCASCADE needs up to minutes to extend a free curved side of a pattern or a letter, and the result is not useful. Then the full shape goes too.
+        bool all = false, free = false; const TopoDS_Shape whole = withoutShapes(s, on, &all); auto bent = [&](int i) { return BRepAdaptor_Surface(m.face(i), false).GetType() >= GeomAbs_BezierSurface; };
+        std::set<int> beside; for (int i : on) { free |= bent(i); m.around(i, [&](const TopoDS_Edge&, int k) { if (!on.count(k) && bent(k)) beside.insert(k); }); } free |= beside.size() > 2;
+        if (!whole.IsNull() && (all || free)) return whole;
         BRepAlgoAPI_Defeaturing d; d.SetShape(s); for (int i : on) d.AddFaceToRemove(m.faces(i)); d.SetRunParallel(true); Progress g; d.Build(g.range());
-        if (!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed))) fail(kOpen);
-        return checked(s, d.Shape(), kOpen);
+        const bool done = !(!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed)));
+        if (auto* q = stopNow(); whole.IsNull() || (q && q->ask())) { if (!done) fail(kOpen); return checked(s, d.Shape(), kOpen); }
+        if (done) try { return checked(s, d.Shape(), kOpen); } catch (const KernelError&) {}
+        return whole;   // Without one face, the solid stays open. Thus the full shape goes.
     } catch (const Standard_Failure&) { fail(kOpen); }
 }
 }

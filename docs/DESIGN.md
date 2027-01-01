@@ -300,6 +300,8 @@ To remove a face, OpenCASCADE makes the adjacent faces much larger and cuts them
 - The last step does not calculate the curves between these pieces again. Faces on the same surface are an exception, because they can overlap.
 - The step that cuts one face with its old border does not examine its pieces against each other. If the pieces overlap, it uses the full calculation, because the first step then missed an edge. Without this exception, some possible removals gave an error.
 
+A full hole, pocket or raised shape needs no intersection. Its border is an inner border of the face around it, and `withoutShapes()` removes this border. The result is the same as from OpenCASCADE. If the user selects only some faces of the shape, OpenCASCADE is first. The full shape goes if that gives an error. It also goes immediately if a selected face is a free curved face, or is beside more than two of them. OpenCASCADE is very slow there. In a random test of 1,005 faces, 48 % of the cases operate, and before 30 %. A shape on the seam of a cylinder has no inner border, so it uses only OpenCASCADE.
+
 For 3222 removals on 130 random solids, no possible case was lost. The time decreased from 1077 to 764 s, and the slowest case from 121 to 25 s. Limit: a case with many adjacent faces can still need more than 10 s. "Undo" stops it. To compare the results of the two versions, use many random solids, because a single test does not show a lost case.
 
 ## Helix and thread
