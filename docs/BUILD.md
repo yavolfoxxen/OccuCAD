@@ -56,7 +56,7 @@ GitHub does these tests for each pull request and for each push to `main`. The f
 
 1. It runs `scripts/check_docs.py` and the tests of the diagnostics app.
 2. It builds OpenCASCADE, the core, the voice library, the point cloud library, the sculpt library and the photo library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh` or of a file in `scripts/patches/`, is slow.
-3. It runs the core tests, 20 random tests, the text tests of the voice library, the tests of the point cloud library, the sculpt library, the photo library and the mesh library, and all Godot tests.
+3. It runs the core tests, 20 random tests, the text tests of the voice library, and all Godot tests. It also runs the tests of the scan, sculpt, photo and mesh libraries.
 
 It does not build the APK, and it cannot do a test in the headset.
 

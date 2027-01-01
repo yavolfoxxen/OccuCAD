@@ -29,7 +29,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 
 - **Locked view.** The sketch plane turns to the user and stays in the room. It does not follow the head, because that can make the user feel sick.
 - **Snap.** The core gives the snap points. This folder adds horizontal, vertical and all tangent points of the circle below the pointer. When the user selects a snap with the thumbstick, a small movement of the hand does not change it. Each used snap makes a constraint.
-- **Wheel.** An item always has the same direction, so the hand learns it. A fast flick is sufficient. Move farther to open a sub-wheel. If a group in a group has the name of its first tool, for example "Pad", a flick starts this tool, and the variants are farther.
+- **Wheel.** An item always has the same direction, so the hand learns it. A fast flick is sufficient. Move farther to open a sub-wheel. If a group in a group has the name of its first tool, for example "Pad", a flick starts this tool. The variants are farther.
 - **Hand panel.** It shows the next step, the commands that fit the selection, and the row "My tools" (`my_tools.gd`) with the favorites and the last used tools. A tool keeps its place in the row.
 - **Hints.** `hints.gd` has one sentence for each tool, and the reason why a tool is dim. `advice.gd` adds the next step to the errors of the core. `toast(text, true)` uses it automatically.
 - **Modes.** The part, a sketch and each added mode use the same controls. [INTERFACE.md](../../docs/INTERFACE.md#modes-of-the-vr-interface) has the rules.

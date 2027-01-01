@@ -75,7 +75,7 @@ In the same photo, the edges did not give the full outline of the board. The sea
 - The outline is at the height of the plane. The side of a thick part is also visible in a photo from an angle, and it makes the outline larger.
 - A space between two marks must have three pixels or more. The app makes a large photo smaller, to 2048 pixels. Thus the photo must show less than approximately 600 mm of a millimetre ruler.
 - The library did not always tell sixteenths and eighths of an inch apart. Then `sure` is less than 0.5, and the app asks the user.
-- In 60 new calculated photos with a random position, noise and blur, and with the camera up to 34 degrees from vertical, it found the correct scale in 58. In the other two it gave a low `sure`. It fails most frequently if the camera is at a large angle.
+- We calculated 60 new photos with a random position, noise and blur. The camera was up to 34 degrees from vertical. It found the correct scale in 58. In the other two it gave a low `sure`. It fails most frequently if the camera is at a large angle.
 - The library does not correct the distortion of the lens. Near the corners of a photo with a wide lens, this error can be more than 1 %. Put the object in the middle.
 - The edges become lines, arcs and circles. An ellipse or a free curve becomes some arcs. A line of a drawing has two edges, one on each side.
 - `flatten` needs a rectangle on the same plane as the object. A surface above this plane stays too large: see "More planes for one photo" in the user guide.

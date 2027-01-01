@@ -1,9 +1,16 @@
 # Instructions for Claude
 
-- Read `CONTRIBUTING.md` first. It has the folders, the branches and the text style (ASD-STE100).
-- Open work is in the GitHub issues. `CONTRIBUTING.md` tells you how to use them.
-- Read `docs/INTERFACE.md` before you call the CAD core or change it.
-- Read `docs/BUILD.md` before you build. Read `docs/DESIGN.md` for the reasons for the decisions.
-- After a change, update the documents that describe it. `CONTRIBUTING.md` tells you which ones.
-- Run `python3 scripts/check_docs.py` before you push.
+- Read `CONTRIBUTING.md` first: folders, branches, issues, and which documents to change.
+- Do not read a long document in full. `python3 scripts/section.py docs/INTERFACE.md` lists the headings. Add a word to see that section.
+
+| Before you | Read |
+|---|---|
+| call the CAD core or change it | The related sections of `docs/INTERFACE.md` |
+| change a method of the core | The related section of `docs/DESIGN.md` (reasons and known limits) |
+| build or test | `docs/BUILD.md` |
+| change the interface | `app/vr/README.md` |
+
+- In `CHANGELOG.md`, only "Not released" at the top is necessary.
+- Use ASD-STE100 for all text. Keep it short: facts that a reader must know, no history, each fact in one place.
+- Run `python3 scripts/check_docs.py` before you push. It also runs `scripts/check_style.py`.
 - The repository is public. Do not write personal data in it.
