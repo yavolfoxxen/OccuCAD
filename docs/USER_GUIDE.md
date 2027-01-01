@@ -632,7 +632,27 @@ The headset asks for permission to use the microphone the first time. If voice d
 | The pad for the size of a new shape is open | Only the number: "twenty". The shape gets this size immediately. Also all commands. |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
 
-The sizes that you can say after the first point of a shape:
+While a tool for solids is in progress, you can say its sizes in one phrase: "diameter five depth twelve" for a hole. Say them before you select the position, at the number pad or during the pull. The app then asks only for the sizes that you did not say.
+
+| Tool | Sizes, in the usual sequence |
+|---|---|
+| Pad | Length. With its name: "angle five" for inclined sides |
+| Pocket | Depth. With its name: the angle of the sides |
+| Hole | Diameter or radius, depth |
+| Screw post | Height |
+| Fillet | Radius |
+| Chamfer | Size, second size. With its name: the angle |
+| Shell, Rib | Thickness |
+| Box | Width (X), depth (Y), height (Z) |
+| Cylinder | Radius, height |
+| Cone | Radius, radius at the top, height |
+| Bolt | Diameter, length, gap |
+| Pipe | Diameter, radius of the corners, thickness |
+| Patterns | Count, then the distance or the angle |
+
+Other tools operate in the same way. The hand panel tells the names of the sizes.
+
+The sizes that you can say after the first point of a shape in a sketch:
 
 | Shape | Sizes, in the usual sequence |
 |---|---|

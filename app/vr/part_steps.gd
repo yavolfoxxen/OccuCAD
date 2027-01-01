@@ -14,6 +14,7 @@ var part: RefCounted
 func _begin(t: String, start := {}) -> void:
 	var sketch: int = part._sketch_now()
 	part.tool = t
+	part.saying.begin()
 	part.step = 0
 	part.data = start.duplicate()
 	part.side = 0
@@ -370,6 +371,10 @@ func _advance() -> void:
 		next()
 	elif w == "":
 		part._finish()
+	elif part.saying.said.has(w):
+		part.length = 1.0
+		part.data["length" if w == "pull" else w] = part.saying.take(w)
+		_advance()
 	elif part.tool == "wrap" and w == "height" and part.spoken != "" and preload("surface_choice.gd").negative(ui, U.pad_input(part.spoken, "mm")):
 		var said: String = part.spoken
 		next_size()

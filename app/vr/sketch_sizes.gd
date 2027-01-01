@@ -25,10 +25,14 @@ const SIZES := {
 }
 ## Different words for the same size. The number changes the value that the user said.
 const SAME := {
-	"length": {"distance": "%s", "width": "%s", "height": "%s"},
+	"length": {"distance": "%s", "width": "%s", "height": "%s", "depth": "%s"},
 	"distance": {"length": "%s"},
-	"width": {"height": "%s", "distance": "%s", "diameter": "%s", "radius": "(%s)*2"},
-	"height": {"length": "%s", "distance": "%s"},
+	"width": {"length": "%s", "height": "%s", "distance": "%s", "diameter": "%s", "radius": "(%s)*2"},
+	"height": {"length": "%s", "distance": "%s", "depth": "%s", "thickness": "%s"},
+	"depth": {"length": "%s", "height": "%s", "distance": "%s"},
+	"thickness": {"width": "%s", "height": "%s", "size": "%s"},
+	"size": {"length": "%s", "distance": "%s", "width": "%s"},
+	"gap": {"distance": "%s", "size": "%s"},
 	"radius": {"diameter": "(%s)/2"},
 	"diameter": {"radius": "(%s)*2"},
 }
@@ -55,9 +59,9 @@ func use(list: Array) -> bool:
 		return false
 	if ed.tool == "polygon" and list.size() == 1 and str(list[0].get("name", "")) == "" and str(list[0]["expr"]).is_valid_int():
 		return _sides(int(list[0]["expr"]))   # A number without a unit
-	var got: Variant = _match(slots, list)
+	var got: Variant = match_sizes(slots, list)
 	if got == null:
-		ed.ui.toast("Say %s." % _words(slots), true)
+		ed.ui.toast("Say %s." % words(slots), true)
 		return false
 	for i: int in got:
 		var v := _eval(got[i])
@@ -75,7 +79,8 @@ func use(list: Array) -> bool:
 	return _make(by)
 
 ## Gives the expression for each position in slots, or null if an item has no position.
-func _match(slots: Array, list: Array) -> Variant:
+## lengths: for each position, true for a length. Empty: all sizes that are not an angle are lengths.
+static func match_sizes(slots: Array, list: Array, lengths: Array = []) -> Variant:
 	var out := {}
 	for named: bool in [true, false]:   # A number without a name gets a position that stays free.
 		for k: Dictionary in list:
@@ -93,10 +98,10 @@ func _match(slots: Array, list: Array) -> Variant:
 						form = SAME[slots[i]][n] if same and n != "" else "%s"
 			if at < 0:
 				return null
-			out[at] = form % (str(k["expr"]) if slots[at] == "angle" else U.pad_input(str(k["expr"]), "mm"))
+			out[at] = form % (str(k["expr"]) if slots[at] == "angle" or not lengths.is_empty() and not lengths[at] else U.pad_input(str(k["expr"]), "mm"))
 	return out
 
-func _words(slots: Array) -> String:
+static func words(slots: Array) -> String:
 	var l := slots.duplicate()
 	if l.size() == 1:
 		return "one size: the " + l[0]
@@ -107,7 +112,9 @@ func _words(slots: Array) -> String:
 
 ## The text for the hand panel
 func hint() -> String:
-	var l := names()
+	return hint_of(names())
+
+static func hint_of(l: Array) -> String:
 	return "" if l.is_empty() else "You can say the %s." % l[0] if l.size() == 1 or l[0] == l[1] else "You can say the %s and the %s." % [l[0], l[1]]
 
 func _eval(e: String) -> float:
