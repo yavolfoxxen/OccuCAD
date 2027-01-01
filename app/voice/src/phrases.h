@@ -17,5 +17,10 @@ struct SizeWord { const char* word; const char* change; };  // `change` is " * 2
 struct SizeRule { std::vector<std::string> ids; std::vector<SizeWord> first; std::vector<std::string> second, third; };
 const std::vector<SizeRule>& sizeRules();
 bool wordsToCommand(const std::string& words, const std::vector<std::string>& variables, const Commands& commands, Command& c);
+// The sizes of a shape that the user draws now: "ten millimeters forty five degrees", "forty by twenty", "radius ten".
+// `name` is one of sizeNames(), or empty if the user did not say it. Degrees always give "angle", and `expr` is then without a unit.
+struct Size { std::string name, expr; };
+const std::vector<std::string>& sizeNames();
+bool wordsToSizes(const std::string& words, const std::vector<std::string>& variables, std::vector<Size>& sizes);  // One to three sizes.
 const std::vector<std::string>& nameWords();
 }

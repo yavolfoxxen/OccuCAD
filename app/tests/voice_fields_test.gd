@@ -38,7 +38,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["pad", "table", "shape", "tools", "polygon", "copies", "dimension", "mesh", "part", "answers"]:
+	for t: String in ["pad", "table", "shape", "tools", "polygon", "copies", "dimension", "mesh", "part", "answers", "sizes"]:
 		sh = PadShell.new()
 		ui = sh
 		sh.cad = ClassDB.instantiate("VrCad")
@@ -296,3 +296,48 @@ func t_answers() -> void:
 	check(v.part.tool == "box" and [v.part.spoken, v.part.spoken2, v.part.spoken3] == ["60", "40", "20"], "the tool gets three sizes")
 	v.queue_free()
 	cad.queue_free()
+
+
+## An editor with a shape in progress. It keeps the sizes that it gets.
+class ShapeEditor extends RefCounted:
+	var names: Array = ["length", "angle"]
+	var got: Array = []
+	func size_names() -> Array:
+		return names
+	func use_sizes(list: Array) -> bool:
+		got = list
+		return true
+
+
+class ShapeShell extends PadShell:
+	var shape := ShapeEditor.new()
+	func editor() -> Object:
+		return shape
+
+
+func t_sizes() -> void:
+	var s := ShapeShell.new()
+	for n: Node in [s.keypad, s.table]:
+		s.add_child(n)
+	var mode_now := func() -> String: return VoiceFields.mode(s.keypad, VoiceFields.find(s), VoiceFields.sizes(s))
+	var both := [{"name": "", "expr": "10 mm"}, {"name": "angle", "expr": "45"}]
+	var one := [{"name": "", "expr": "20"}]
+	check(mode_now.call() == "shape" and VoiceFields.use_sizes(s, Callable(), both) and s.shape.got == both, "a shape in progress gets its sizes: %s" % [s.shape.got])
+	check(VoiceFields.use_sizes(s, Callable(), one) and s.shape.got == one, "a shape in progress gets one size")
+	var got: Array[String] = []
+	s.offer("Length", "5", func(e: String) -> void: got.append(e))
+	check(mode_now.call() == "shape" and VoiceFields.use_sizes(s, Callable(), one) and got == ["20"], "after a line, one number is for the open pad: %s" % [got])
+	s.offer("Length", "5", func(e: String) -> void: got.append(e))
+	s.shape.got = []
+	check(VoiceFields.use_sizes(s, Callable(), both) and s.shape.got == both and not s.keypad.visible, "two sizes are for the next line")
+	VoiceFields.U.inches = true
+	VoiceFields.use_sizes(s, Callable(), [{"name": "", "expr": "2"}, {"name": "angle", "expr": "45"}])
+	VoiceFields.U.inches = false
+	check(s.shape.got == [{"name": "", "expr": "2 in"}, {"name": "angle", "expr": "45"}], "an angle does not get the unit inch: %s" % [s.shape.got])
+	s.ask("Height", "5", func(_e: String) -> void: pass)
+	check(mode_now.call() == "value", "a pad that waits for a value has priority")
+	s.keypad.close()
+	s.shape.names = []
+	s.shape.got = []
+	check(mode_now.call() == "command" and not VoiceFields.use_sizes(s, Callable(), both) and s.shape.got.is_empty(), "without a shape, the sizes have no effect")
+	s.free()

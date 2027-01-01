@@ -57,9 +57,11 @@ private:
 
 // The spoken words for a variable name. "wall_thickness" gives "wall thickness".
 std::vector<std::string> spokenForms(const std::string& name);
+// What the user can say without a tool name.
+enum class Extra { None, Number, Sizes };
 void buildNumber(Grammar& g, const std::vector<std::string>& variables);
 void buildValue(Grammar& g, const std::vector<std::string>& variables);  // A number, "okay" or "cancel".
 void buildName(Grammar& g);
 void buildCommand(Grammar& g, const std::vector<std::string>& variables,
-                  const std::vector<std::pair<std::string, std::string>>& commands, bool number = false);
+                  const std::vector<std::pair<std::string, std::string>>& commands, Extra extra = Extra::None);
 }

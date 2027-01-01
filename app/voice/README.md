@@ -39,6 +39,7 @@ The library uses one worker thread. ONNX Runtime uses two threads for the model 
 | `command` | The words | `{"id", "name", "expr", "expr2", "expr3"}`. `expr2` and `expr3` are the second and the third size, or an empty text. |
 | `value` | The words | The same fields. The id is `value` for a number (in `expr`), `ok` or `cancel`. Use this mode while the number pad is open. |
 | `size` | The words | The same as `command`. The id is `value` for a number without a tool. Use this mode if the user can change a number now. |
+| `shape` | The words | The same as `command`. The id is `sizes` for one to three sizes without a tool, and `sizes` has the list. Use this mode while the user draws a shape. |
 
 Show the result to the user before you use it. Short words can sound almost the same.
 
@@ -62,9 +63,14 @@ Show the result to the user before you use it. Short words can sound almost the 
 | "box width sixty height twenty" | only for the solid: id `box`, expr `60`, expr2 is empty, expr3 `20` |
 | "cylinder radius ten height thirty" | id `cylinder`, expr `10`, expr2 `30`. You can say the height first. |
 | "cylinder diameter twenty height thirty" | id `cylinder`, expr `20 / 2`, expr2 `30` |
+| "line ten millimeters forty five degrees" | id `line`, expr `10 mm`, expr2 `45` (the angle) |
+| "ten millimeters forty five degrees" | only in the mode `shape`: `[{"name": "", "expr": "10 mm"}, {"name": "angle", "expr": "45"}]` |
+| "forty by twenty", "width forty height twenty", "radius ten" | only in the mode `shape`: the sizes in the spoken sequence. The name is empty if the user did not say it. |
 | "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
 
 `sizeRules()` in `src/phrases.cpp` has the size words of each tool. `expr` is a width, a length, the radius of a cylinder or a sphere, or the diameter of a circle or a hole.
+
+In the mode `shape`, degrees always give an angle. Between two lengths, the user must say "by", "and", a unit or a name, because "ten twenty" is not clear.
 
 `takesValue()` in `src/understand.cpp` has the tools without a size. After these names, the grammar does not permit a number. When you add a tool without a size, add its id there.
 
