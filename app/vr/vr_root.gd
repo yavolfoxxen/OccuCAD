@@ -1491,6 +1491,8 @@ func _show_prompt(dt: float) -> void:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
+		if voice != null and c == 0 and not keypad.visible and not sketch.size_names().is_empty():
+			hint = sketch.size_hint()
 	var mode := _mode()
 	if added_mode() != null:
 		hint = mode.hint() if mode.has_method("hint") else "Hold B for the %s tools" % mode.NAME

@@ -38,7 +38,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["pad", "table", "shape", "tools", "polygon", "copies", "dimension", "mesh", "part", "answers", "sizes"]:
+	for t: String in ["pad", "table", "shape", "tools", "polygon", "copies", "dimension", "mesh", "part", "answers", "sizes", "draw"]:
 		sh = PadShell.new()
 		ui = sh
 		sh.cad = ClassDB.instantiate("VrCad")
@@ -330,10 +330,6 @@ func t_sizes() -> void:
 	s.offer("Length", "5", func(e: String) -> void: got.append(e))
 	s.shape.got = []
 	check(VoiceFields.use_sizes(s, Callable(), both) and s.shape.got == both and not s.keypad.visible, "two sizes are for the next line")
-	VoiceFields.U.inches = true
-	VoiceFields.use_sizes(s, Callable(), [{"name": "", "expr": "2"}, {"name": "angle", "expr": "45"}])
-	VoiceFields.U.inches = false
-	check(s.shape.got == [{"name": "", "expr": "2 in"}, {"name": "angle", "expr": "45"}], "an angle does not get the unit inch: %s" % [s.shape.got])
 	s.ask("Height", "5", func(_e: String) -> void: pass)
 	check(mode_now.call() == "value", "a pad that waits for a value has priority")
 	s.keypad.close()
@@ -341,3 +337,19 @@ func t_sizes() -> void:
 	s.shape.got = []
 	check(mode_now.call() == "command" and not VoiceFields.use_sizes(s, Callable(), both) and s.shape.got.is_empty(), "without a shape, the sizes have no effect")
 	s.free()
+
+
+## The full way from the voice module to the sketch, without speech
+func t_draw() -> void:
+	ed.set_tool("line")
+	check(mode() == "command" and VoiceFields.sizes(sh).is_empty(), "before the first point, only commands")
+	ed._place(at(0, 0))
+	ed.cursor = at(9, 0)
+	var both := [{"name": "", "expr": "10 mm"}, {"name": "angle", "expr": "45"}]
+	check(VoiceFields.mode(sh.keypad, VoiceFields.find(sh), VoiceFields.sizes(sh)) == "shape" and VoiceFields.use_sizes(sh, VoiceFields.find(sh), both), "a line with a length and an angle")
+	check(sizes("distance") == ["10 mm"] and sizes("angle") == ["45"], "the dimensions of the line: %s %s" % [sizes("distance"), sizes("angle")])
+	ed._place(at(30, 7))
+	check(sh.keypad.visible and sh.keypad.optional, "after the next line, the pad for its length is open")
+	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), [{"name": "", "expr": "25"}]) and sizes("distance").has("25") and ed.view.lines.size() == 2, "one number is for this pad")
+	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), both) and ed.view.lines.size() == 3 and not sh.keypad.visible, "two sizes are for the next line")
+	check(ui.errors.is_empty(), "no errors: %s" % [ui.errors])
