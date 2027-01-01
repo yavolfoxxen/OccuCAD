@@ -109,6 +109,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"scale", {"factor", "x", "y", "z"}},
     {"split", {"distance"}},
     {"lid", {"thickness", "distance", "lip", "lip_width", "lip_gap", "snap", "post", "post_depth"}},
+    {"hinge", {"diameter", "clearance", "border", "count"}},
     {"pins", {"pin_size", "pin_depth", "pin_gap", "pin_angle"}},
     {"sketch", {"offset", "angle"}},
     {"import", {"scale", "rx", "ry", "rz"}},
@@ -155,6 +156,7 @@ inline const std::map<std::string, std::string> kNames = {   // One line for eac
     {"split", "Split"},
     {"lid", "Lid"},
     {"pins", "Pins"},
+    {"hinge", "Printed hinge"},
     {"scale", "Scale"},
     {"sketch", "Sketch"},
 };

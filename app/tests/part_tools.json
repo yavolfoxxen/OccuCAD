@@ -331,6 +331,13 @@
 			"{angle: 360, axis: X, body: 3, count: 4, id: 8, name: Polar pattern 1, source: 0, suppressed: false, type: polar}"
 		]
 	},
+	"printed_hinge": {
+		"asked": [],
+		"features": [
+			"{body2: 8, body: 1, clearance: 0.3, diameter: 6, edge_count: 1, id: 9, name: Printed hinge 1, parts: 3, suppressed: false, type: hinge}",
+			"{body: 1, edges: [9], faces: [], path_edges: []}"
+		]
+	},
 	"remove_faces": {
 		"asked": [],
 		"features": [

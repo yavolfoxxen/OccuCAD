@@ -118,9 +118,9 @@ func next() -> void:
 			if part.picks.is_empty():
 				ui.toast("Select one element or more.", true)
 				return
-			if part.changing() and ui._feature(int(part.data["feature"])).get("type") in ["fill", "wrap"]:
-				if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"], "body": part.picks[-1]["body"], "faces": [part.picks[-1]["n"]]}).get("ok", false):
-					ui.toast("The feature is on the selected face.")
+			if part.changing() and ui._feature(int(part.data["feature"])).get("type") in ["fill", "wrap", "hinge"]:
+				if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"], "body": part.picks[-1]["body"], "edges" if part.want() == "edge?" else "faces": [part.picks[-1]["n"]]}).get("ok", false):
+					ui.toast("The feature uses the new selection.")
 					ui.tick(0.6)
 				return
 			if part.changing():
@@ -299,6 +299,9 @@ func _take(h: Dictionary) -> void:
 			part.data["body"] = h["body"]
 			part.data["plane_body"] = h["body"]
 			part.data["plane_face"] = h["n"]
+		"hinge_edge":
+			part.data["body"] = h["body"]
+			part.data["edges"] = [h["n"]]
 		"hinge":
 			if h["kind"] == "axis":
 				part.data["axis"] = part.PLANE_AXES[part.data["plane"]][h["axis"]]

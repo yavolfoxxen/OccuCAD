@@ -241,6 +241,12 @@ The evaluator keeps the plane of each flat split and the solid before it (`Cut`)
 
 Before the booleans, the core examines points around each hole. This gives a clear error for a hole that comes out of the solid. A very small opening between these points, for example a thin cross hole, can stay undetected.
 
+## Printed hinge
+
+`core/src/hinge.cpp` puts cones with sides of 45 degrees between the round parts. A printer makes this angle without support, and the cones hold the parts in all directions. The space between two cones is the gap at a right angle to their sides, so the play is equal in all directions.
+
+The axis is exactly on the edge. Thus two solids with outer corners at this edge turn by 180 degrees and do not touch. The tests turn the solids and measure the overlap.
+
 ## Examine the fit
 
 `core/src/fit.cpp` has its own thread, because an overlap of large solids can take many seconds, and the thread for the features must stay free. OpenCASCADE calculates the overlap (`BRepAlgoAPI_Common`). An average thickness of less than 0.0002 mm comes from tolerances, and is a touch.

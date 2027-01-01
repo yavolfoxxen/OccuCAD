@@ -351,6 +351,13 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         s.bodies[one] = put(r.front, t1); s.bodies[two] = put(r.back, t2); if (!r.loose.IsNull()) { s.bodies[f.id] = put(r.loose, t2); s.tools[f.id] = {{s.bodies[f.id]}, '+', f.id, {}}; if (auto m = s.moves.find(two); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second); }
         json at = json::array(); for (auto& x : r.at) at.push_back({x.x, x.y}); s.now["places"] = at; return;
     }
+    if (f.type == "hinge") {
+        const int a = bodyOf("body"), b = num(p, "body2"); if (!s.bodies.count(b) || a == b) bad("Select an edge where the two solids touch");
+        std::vector<EdgeSig> e = refSigs(p, "edge_sigs", a, s.moves); if (!findItems(s.bodies.at(a), e, false)) bad("The edge of the hinge is lost. Select the edge again"); s.now["edge_sigs"] = json::array({sig(e.at(0))});
+        HingeSpec q; q.diameter = value(p, "diameter", vars, "6"); q.gap = value(p, "clearance", vars, "0.3"); q.border = value(p, "border", vars, "0"); q.space = !flag(p, "touch");
+        if (p.contains("count")) { const double n = value(p, "count", vars); if (!(n >= 2 && n <= 100)) bad("The number of parts must be from 2 to 100"); q.parts = (int)std::lround(n); }
+        int n = 0; TopoDS_Shape x = s.bodies.at(a), y = s.bodies.at(b); makeHinge(x, e.at(0).index, y, q, &n); s.bodies[a] = x; s.bodies[b] = y; s.now["parts"] = n; return;
+    }
     if (f.type == "scale") {   // One point stays: the centre of the box, the origin or a corner.
         const int b = bodyOf("body"); double k[3]; for (int i = 0; i < 3; ++i) { k[i] = value(p, p.contains("factor") ? "factor" : i == 0 ? "x" : i == 1 ? "y" : "z", vars, "1"); if (!(k[i] >= 1e-3 && k[i] <= 1000)) bad("The scale must be from 0.001 to 1000"); }
         const std::string stay = text(p, "fixed", "center"); gp_Pnt at(0, 0, 0); Corner c;

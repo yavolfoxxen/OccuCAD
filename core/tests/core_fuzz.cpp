@@ -101,6 +101,7 @@ int main(int n, char** a) {
                 };
                 if (k == 38) {}   // The app shows an earlier solid now, so the command must stay.
                 else if (!splits.empty() && !Z(3)) { const char *shape[] = {"round", "square", "dovetail"}, *on[] = {"back", "front", "loose"}; c = {{"cmd", "feature.add"}, {"type", "pins"}, {"split", one(splits)}, {"shape", shape[Z(3)]}, {"on", on[Z(3)]}, {"pin_size", Z(3) ? "2" : ex()}, {"pin_depth", Z(3) ? "2" : ex()}, {"pin_gap", Z(3) ? "0.1" : ex()}, {"places", Z(2) ? json("auto") : json{{X() / 4, X() / 4}, {X() / 4, X() / 4}}}}; k = 30; }
+                else if (bo.size() > 1 && !Z(6)) { c = {{"cmd", "feature.add"}, {"type", "hinge"}, {"body", one(bo)}, {"edges", {1 + Z(16)}}, {"diameter", Z(3) ? "3" : ex()}, {"clearance", Z(3) ? "0.2" : ex()}}; if (!Z(3)) c["count"] = ex(); if (!Z(3)) c["border"] = ex(); if (!Z(3)) c["touch"] = true; k = 33; }
                 else if (!pins.empty() && !Z(4)) { c = {{"cmd", "feature.edit"}, {"feature", one(pins)}, {"pin_size", ex()}, {"places", "auto"}}; k = 33; }
                 else if (!bo.empty() && !Z(15)) { const int b = one(bo); const char* o[] = {"none", "edge", "snap", "screws", "screws"}; c = {{"cmd", "feature.add"}, {"type", "lid"}, {"body", b}, {"plane_body", b}, {"plane_face", 1 + Z(8)}, {"kind", o[Z(5)]}, {"thickness", Z(3) ? "1.5" : ex()}, {"lip", Z(3) ? "3" : ex()}, {"lip_gap", Z(3) ? "0.2" : ex()}}; if (!Z(3)) c["distance"] = ex(); k = 33;
                     if (c["kind"] == "screws") screwed(c); }

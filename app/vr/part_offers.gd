@@ -36,7 +36,7 @@ func can(t: String) -> bool:
 			return not part.bodies.is_empty() or not part.sketches.is_empty()
 		"pipe":
 			return true
-		"join", "subtract", "common", "place", "fit_check":
+		"join", "subtract", "common", "place", "fit_check", "printed_hinge":
 			return part.bodies.size() > 1
 		"thin_walls":
 			return ui.thin.on or not ui.thin.solids().is_empty() or not ui.thin.clays().is_empty()
@@ -126,6 +126,8 @@ func suggestions() -> Array[String]:
 				out.push_front("lid")
 		"edge":
 			out.append_array(["fillet", "chamfer"])
+			if can("printed_hinge"):
+				out.append("printed_hinge")
 	if ui._feature(part.selected_feature()).get("type") == "mesh":
 		out.push_front("edit_mesh")
 	if part.selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
