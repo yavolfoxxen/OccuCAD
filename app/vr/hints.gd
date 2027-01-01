@@ -112,6 +112,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"join": "Makes one solid from two solids.",
 	"subtract": "Cuts the second solid out of the first one, with or without a gap.",
 	"common": "Keeps only the material that is in the two solids.",
+	"lid": "Makes a lid that fits on a box, or cuts a lid from a closed solid.",
 	"split": "Divides a solid at a plane, a face or a sketch.",
 	"pins": "Adds pins and holes to a divided solid, so that the sides fit.",
 	"move_solid": "Moves or turns a solid.",

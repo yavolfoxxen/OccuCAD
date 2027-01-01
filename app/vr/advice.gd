@@ -5,6 +5,10 @@ extends RefCounted
 
 ## The app adds this sentence to the error.
 const NEXT := {   # One entry on each line. This prevents git conflicts.
+	"The edge of the lid hits the box. Use a lower edge or a larger gap": "Open the table of the lid and change \"Height of the edge\".",
+	"The opening is too small for the edge. Use a smaller width": "Open the table of the lid and change \"Width of the edge\".",
+	"The wall is too thin for the snap. Use a smaller snap or a thicker wall": "Open the table of the lid and change \"Size of the snap\".",
+	"The face of the lid is lost": "Delete the lid and make it again.",
 	"A pin comes out of the solid. Move the pin or make it smaller": "Open the table of the pins, or push \"Set or remove pins\".",
 	"Two pins are too near to each other": "Push \"Set or remove pins\" and remove one of them, or use a smaller size.",
 	"Pins need a split that keeps the two sides and has a flat cut": "Open the table of the split and set \"Sides\" to \"Keep the two sides\".",

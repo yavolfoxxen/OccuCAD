@@ -280,6 +280,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
 | `scale` | `body`, and `factor` or `x`, `y`, `z` (0.001 to 1000). Optionally `fixed` and `corner`. See "Change the scale". |
 | `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face` (and optionally `plane_face2`, as in `mirror`), or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
+| `lid` | `plane_body` with `plane_face`: the flat face around the opening, or the top of a closed solid. Optionally `kind`, `thickness`, `lip`, `lip_width`, `lip_gap`, `snap` and `distance`. See "A lid". |
 | `pins` | `split` (the id of the split), `places` ("auto" or a list of `[x, y]` in mm on the cut face). Optionally `shape`, `on`, `pin_size`, `pin_depth`, `pin_gap` and `pin_angle`. See "Pins between two sides". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
@@ -383,6 +384,16 @@ The solid follows when a size of one of the two solids changes. In the state, `p
 
 A wall is between two faces with an angle of 30 degrees or less between them. At a larger angle, the place is a sharp edge and not an error. The permitted error is 2 % of `limit`, because triangles are not exact on round faces. Thus a tube with a wall of 0.8 mm is good if `limit` is 0.8 mm.
 - `"unknown"`: OpenCASCADE cannot compare the two solids.
+
+**A lid.** `lid` makes a new solid, and its id is the id of the feature. `body` is the box. It is always the same as `plane_body`. The lid gets the color of the box.
+
+- Without `distance`, the face must have an opening. The lid is a plate with the outline of the face and the `thickness`. An edge goes into each opening: `lip` is its height, `lip_width` its width, and `lip_gap` the distance to the wall on each side. An opening that is too small for the edge, for example the hole of a screw, gets no edge.
+- With `distance`, a plane at this distance below the face divides the solid, and the top part becomes the lid. If the cut shows no hollow space, the two parts become hollow, and `thickness` is the wall. If `feature.add` has no `distance` and the face has no opening, the core sets a quarter of the height.
+- `kind` is `edge` (the start value) or `snap`. With `snap`, the edge has a ridge that goes into the wall by the size `snap`, and the box gets a groove with the same gap.
+- The start values are 2, 4, 1.5, 0.2 and 0.4 mm. The state has all sizes. The core gives an error if the edge hits the box, if the wall is too thin for the snap, or if no opening has space for the edge.
+- `feature.handle` gives the arrow of `distance`, or of `thickness` if there is no cut.
+- An outline with lines and arcs needs less than 0.1 s on a PC. An ellipse or a spline needs 3 to 5 s, because the walls and the edge are almost parallel.
+- The edge goes straight down. The core looks for parts of the box below it every 0.3 mm along its outline.
 
 **Divide a solid.** `split` divides `body` into two solids. The front side becomes a new solid, and its id is the id of the feature. `body` keeps the back side. The new solid gets the color of `body`.
 

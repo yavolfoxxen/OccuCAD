@@ -208,6 +208,13 @@ Halves splitByPlane(const TopoDS_Shape& s, const gp_Ax3& plane);
 Halves splitByShape(const TopoDS_Shape& s, const TopoDS_Shape& face, const gp_Ax3& plane);
 Halves splitByLine(const TopoDS_Shape& s, const TopoDS_Shape& line, const gp_Ax3& plane);   // The ends of the line go straight on.
 Halves halves(const TopoDS_Shape& s, const TopoDS_Shape& tool, const char* text);   // text: the error if the tool does not divide the solid
+// ---------------------------------------------------------------- A lid for a box (lid.cpp)
+// depth 0: the face is the rim of an open box, and the lid is a plate on it. More than 0: the plane at this distance below the face divides the solid.
+// A solid without a hollow space becomes hollow, and "thickness" is then the wall. lip, width, gap: the edge that goes into the box. ridge: how far a snap goes into the wall, or 0.
+struct LidSpec { double thickness = 2, lip = 4, width = 1.5, gap = 0.2, depth = 0, ridge = 0; };
+struct Lidded { TopoDS_Shape box, lid; };
+bool hasOpening(const TopoDS_Shape& s, int face);   // True if a flat face goes around an opening
+Lidded makeLid(const TopoDS_Shape& s, int face, const LidSpec& q);
 // ---------------------------------------------------------------- Scale (scale.cpp)
 TopoDS_Shape stretch(const TopoDS_Shape& s, double x, double y, double z, const gp_Pnt& fixed);   // A different factor for each axis. Round faces become splines.
 }
