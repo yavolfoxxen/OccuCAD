@@ -2327,6 +2327,39 @@ static void gaps() {
         const int id = s.state()["features"].back()["id"]; ok(s, {{"cmd", "feature.edit"}, {"feature", id}, {"exit", "z"}}); noErrors(s); CHECK(std::fabs(32000 - vol(s, a) - (2 * P / 3 * 614.125 + P * 72.25 * 10)) < 60);
     }
 }
+static void bolts() {   // A thread with a gap, a bolt and a nut
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    auto fit = [](Session& s, double gap) { s.wait(); ok(s, {{"cmd", "fit.start"}, {"gap", gap}}); json r; for (int i = 0; i < 12000; ++i) { r = ok(s, {{"cmd", "fit.state"}}); if (!r["running"].get<bool>()) break; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } return r["pairs"]; };
+    const double w = std::sqrt(3) / 2;
+    struct Case { const char *d, *g; double pitch, head, nut; bool left; };
+    for (const Case& c : {Case{"6", "0.2", 1, 4, 5.2, true}, Case{"12", "0.3", 1.75, 7.8, 10.2, false}, Case{"3", "0.1", 0.5, 2, 2.4, false}}) {
+        Session s; const double P = c.pitch, d = atof(c.d), g = atof(c.g) / 2; const std::string half = std::string(c.g) + "/2";
+        const int b = ok(s, {{"cmd", "feature.add"}, {"type", "bolt"}, {"op", "new"}, {"diameter", c.d}, {"length", std::to_string(2.6 * c.nut)}, {"clearance", half}, {"left", c.left}})["feature"]; noErrors(s);
+        // The position of the nut on the thread: its thread is in the middle of the groove of the bolt.
+        const double tilt = std::tan(PI / 6), a = 7 * P / 16 + g / std::cos(PI / 6), t = g > 0 ? std::max(g, (a - 0.47 * P) / tilt) - 0.04 * P : 0, low = c.head + a - (g > 0 ? t : 0) * tilt, cone = P * 5 / 8 * w + g, z = low + std::round(0.8 * c.nut / P) * P - cone + 0.6 * P;
+        const int n = ok(s, {{"cmd", "feature.add"}, {"type", "nut"}, {"op", "new"}, {"diameter", c.d}, {"clearance", half}, {"left", c.left}, {"at", {0, 0, z}}})["feature"]; noErrors(s);
+        { auto r = s.wait(); for (int i : {b, n}) { CHECK(BRepCheck_Analyzer(r->bodies.at(i).shape).IsValid()); Vec3 l, h; bounds(r->bodies.at(i).shape, l, h); NEAR(h.z - l.z, i == b ? c.head + 2.6 * c.nut : c.nut, 0.2); } }
+        json q = fit(s, 2 * g + 0.05); CHECK(q.size() == 1 && q[0]["kind"] == "gap"); if (q.size()) NEAR(q[0]["gap"].get<double>(), 2 * g, 0.01);
+        if (g > 0) { ok(s, {{"cmd", "feature.edit"}, {"feature", n}, {"at", {0, 0, z + P / 2}}}); q = fit(s, 0); CHECK(q.size() == 1 && q[0]["kind"] == "overlap"); }   // Not in its correct position
+        (void)d;
+    }
+    {   // Options, history, errors, files
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "g"}, {"expr", "0.1"}}); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "bolt"}, {"op", "new"}, {"diameter", "8"}, {"length", "20"}, {"clearance", "g"}})["feature"]; const double v = vol(s); noErrors(s);
+        CHECK(s.state()["features"][0]["usual"] == json({{"pitch", 1.25}, {"width", 13.0}, {"height", 5.3}}));
+        ok(s, {{"cmd", "var.set"}, {"name", "g"}, {"expr", "0.2"}}); CHECK(vol(s) < v - 20); noErrors(s); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"clearance", "0"}}); const double plain = vol(s); CHECK(plain > v + 20);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"head", "round"}}); NEAR(vol(s) - plain, 5.3 * 169 * (PI / 4 - w), 1e-3); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"chamfer", false}}); NEAR(vol(s) - plain, 5.3 * 169 * (PI / 4 - w) + 2.4, 0.5); noErrors(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"width", "20"}, {"height", "3"}, {"pitch", "1"}}); noErrors(s); Vec3 l, h; bounds(s.wait()->bodies.at(b).shape, l, h); NEAR(h.z, 23, 0.05); NEAR(h.x, 10, 0.05);
+        ok(s, {{"cmd", "save"}, {"path", "bolt.vrcad"}}); { std::ifstream in("bolt.vrcad", std::ios::binary); Session z; ok(z, {{"cmd", "load"}, {"path", "bolt.vrcad"}}); NEAR(vol(z), vol(s), 1e-6); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"pitch", "6"}}); CHECK(error(s, b) == "The pitch is too large for this diameter"); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"pitch", ""}, {"clearance", "0.9"}}); CHECK(error(s, b) == "The gap is too large for this pitch");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"clearance", "0"}, {"width", "7"}}); CHECK(error(s, b) == "The head must be wider than the thread"); CHECK(s.exec({{"cmd", "feature.edit"}, {"feature", b}, {"clearance", "-1"}})["ok"] == false); CHECK(s.exec({{"cmd", "feature.edit"}, {"feature", b}, {"head", "star"}})["ok"] == false);
+    }
+    {   // "Thread" on a cylinder and in a hole
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "20"}})["feature"]; s.wait(); int face = 0; for (int i = 1; i <= 3; ++i) if (faceSig(s.wait()->bodies.at(b).shape, i).kind == 12) face = i;
+        const int t = ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {face}}, {"pitch", "1.25"}, {"length", "10"}})["feature"]; const double v = vol(s);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"clearance", "0.1"}}); noErrors(s); const double area = 2 * PI * 4 * 10; CHECK(vol(s) < v - 0.1 * area && vol(s) > v - 0.22 * area);   // The sides of the thread make the surface larger than the cylinder.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"clearance", "0"}}); NEAR(vol(s), v, 1e-6); noErrors(s);
+    }
+}
 static void damaged() {
     const std::string path = "damaged.vrcad"; Session s;
     int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"];
@@ -3967,7 +4000,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"draft beside a surface", draftBesideSurface}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
-        {"gaps", gaps},
+        {"gaps", gaps}, {"bolts", bolts},
         {"damaged", damaged},
         {"limits", limits},
         {"sculptures", sculptures},

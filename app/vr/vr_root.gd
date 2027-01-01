@@ -42,14 +42,15 @@ const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const FillTool := preload("fill_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
-const SIZES_OF := {"boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+const SIZES_OF := {"bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
+	"nut": {"diameter": "Diameter of the thread", "width": "Width of the nut", "height": "Height of the nut", "clearance": "Gap of this thread"}, "thread": {"clearance": "Gap of this thread"}, "boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
 const MORE := {"length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"clearance": "0.2", "distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
@@ -59,7 +60,7 @@ const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
 const OPTIONS := {"partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -1361,7 +1362,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			var more_rows: Array = []
 			for s: String in _more_sizes(f):
 				if not _feature_sizes(f).has(s):
-					more_rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": "From the table" if s in ["insert_diameter", "nut_width", "nut_depth"] else "0.2 mm" if s == "nut_gap" else "20\u00b0" if s == "pressure" else "2.5 modules" if s == "rim" else "Not used", "w": 0.5, "col": U.C_DIM}])
+					more_rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": "From the table" if s in ["insert_diameter", "nut_width", "nut_depth"] else "0.2 mm" if s == "nut_gap" else U.length(float(f["usual"][s])) if f.get("usual", {}).has(s) else "20\u00b0" if s == "pressure" else "2.5 modules" if s == "rim" else "Not used", "w": 0.5, "col": U.C_DIM}])
 			if f.get("type") != "hole":   # In a hole, the type of the screw and of the nut is first.
 				rows.append_array(more_rows)
 			var flips: Array = f.get("flips", [])
@@ -1433,6 +1434,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
 			if f.get("type") == "chamfer":
 				rows.append([{"text": "Type", "w": 0.5}, {"id": "chamfer_type", "text": PartEditor.CHAMFERS[_chamfer_type(f)], "w": 0.5}])
+			if f.get("type") in ["bolt", "nut"]:
+				rows.append([{"text": "Shape of the head" if f["type"] == "bolt" else "Shape of the nut", "w": 0.5}, {"id": "bolt_head", "text": "Round" if f.get("head", "") == "round" else "Six sides", "w": 0.5}])
+				rows.append([{"text": "Chamfer, so that it starts easily", "w": 0.5}, {"id": "bolt_start", "text": "Yes" if f.get("chamfer", true) else "No", "w": 0.5}])
 			if f.get("type") == "boolean":
 				rows.append([{"text": "Second solid", "w": 0.5}, {"id": "option:keep", "text": "Stays" if f.get("keep", false) else "Removed", "w": 0.5}])
 				if f.get("op") == "cut":
@@ -1486,6 +1490,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 				foot.append({"id": "pin_new", "text": "Pins", "w": 0.2, "align": 1, "bg": Color("20734a")})
 			if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
 				foot.append({"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
+			elif f.get("type") == "bolt":
+				foot.append({"id": "bolt_nut", "text": "Add a nut that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
 			elif PartEditor.can_copy(f):
 				foot.append_array([{"text": "Copy:", "w": 0.12, "align": 1}, {"id": "copy:mirror3d", "text": "Mirror", "w": 0.15, "align": 1}, {"id": "copy:polar3d", "text": "Round", "w": 0.15, "align": 1},
 					{"id": "copy:linear3d", "text": "Line", "w": 0.13, "align": 1}, {"id": "copy:path3d", "text": "Path", "w": 0.13, "align": 1}, {"id": "copy:points3d", "text": "Points", "w": 0.15, "align": 1}])
@@ -2426,6 +2432,10 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["angle2"]
 		"pipe":
 			return (["bend"] if not f.get("smooth", false) and f["points"].size() > 2 else []) + (["wall"] if int(f.get("sketch", 0)) == 0 else [])
+		"bolt", "nut":
+			return ["pitch", "width", "height", "clearance"]
+		"thread":
+			return ["clearance"]
 		"boolean":
 			return ["clearance"] if f.get("op") == "cut" else []
 		"fill":
@@ -2568,7 +2578,7 @@ func _on_table(id: String) -> void:
 			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
 		"size":
 			var id_ := _shown
-			ask_live(_size_name(_feature(id_), a), str(_feature(id_).get(a, "1" if a == "scale" else "0" if a in ["rx", "ry", "rz"] or _feature(id_).get("type") == "sketch" else MORE.get(a, "10"))), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a, str(_feature(id_).get("type"))))
+			ask_live(_size_name(_feature(id_), a), str(_feature(id_).get(a, "1" if a == "scale" else U.num(float(_feature(id_)["usual"][a])) if _feature(id_).get("usual", {}).has(a) else "0" if a in ["rx", "ry", "rz"] or _feature(id_).get("type") == "sketch" else MORE.get(a, "10"))), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a, str(_feature(id_).get("type"))))
 		"place":
 			var pid := _shown
 			var i := int(a)
@@ -2611,6 +2621,15 @@ func _on_table(id: String) -> void:
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
 		"join_copies":
 			exec({"cmd": "feature.edit", "feature": _shown, "op": "add" if _feature(_shown).get("op", "add") == "new" else "new"})
+		"bolt_head":
+			exec({"cmd": "feature.edit", "feature": _shown, "head": "hexagon" if _feature(_shown).get("head", "") == "round" else "round"})
+		"bolt_start":
+			exec({"cmd": "feature.edit", "feature": _shown, "chamfer": not _feature(_shown).get("chamfer", true)})
+		"bolt_nut":
+			var made := exec(PartEditor.nut_for(_feature(_shown)))
+			if made.get("ok", false):
+				_shown = int(made["feature"])
+				_show_table("feature", false)
 		"second_gear":
 			var gid := _shown
 			ask("Number of teeth of the second gear", "20" if not _feature(gid).get("internal", false) else "12", func(e: String) -> void:

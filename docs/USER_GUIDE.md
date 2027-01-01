@@ -124,7 +124,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern |
-| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear |
+| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear, Bolt and nut |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
@@ -176,7 +176,12 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - "Gap between the teeth" starts with 0.1 mm for a 3D print. "Diameter of the middle hole" makes a hole for the shaft.
   - "Teeth on the inside" makes a ring with internal teeth.
   - "Add a gear that fits" asks for the number of teeth of a second gear, and puts it at the correct distance with its teeth in the correct direction. A change of a variable changes the two gears. If you type a new number in one gear, change the other gear too.
-- **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
+- **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, type "Gap of this thread" in the table, for example 0.1 mm for the bolt and 0.1 mm for the nut. A long thread needs some seconds.
+- **Bolt and nut:** set the position. Type the diameter, the length without the head, and the gap. 6 makes an M6 bolt with the usual pitch, head and nut. The app makes two solids. The gap is the distance between the two threads. Each thread gets half of it.
+  - On the pad for the diameter, the purple key changes between six sides and a round head, for example for a knob.
+  - The tables change the pitch, the head, the nut and the chamfer at the start. The gray sizes are the usual sizes. They change with the diameter until you type your own size.
+  - "Add a nut that fits" makes one more nut from the values of the bolt. If you type a new number in the bolt, change the nut too. A variable changes the two together.
+  - A very large gap removes the thread. For M3, use 0.2 mm or less.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
 - **Subtract:** the first solid stays. The app removes the second solid from it. Then the app asks for the gap around the second solid.
   - For parts that go into each other, type the gap, for example 0.2 mm for a 3D print. The gap is the same on all sides. The app remembers it for the next time. Type 0 for no gap.

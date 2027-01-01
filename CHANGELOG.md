@@ -21,6 +21,9 @@ The newest version is first. No version has had a test in a headset.
 - Cuts with flat faces are quicker, for example "Pocket". The app calculated each of them two times (#304).
 - "Sweep" and "Path pattern" can use a pipe as their path (#305).
 - "Subtract" can leave a gap around the second solid, for parts that go into each other. The space can be open to one side, and the second solid can stay. An older app cannot open a part that uses a gap (#297).
+- New tool: "Bolt and nut" makes a bolt and the nut that fits, with the usual sizes and a gap for a 3D print. The head has six sides or is round. "Thread" can also have a gap (#298).
+- Correction: rarely, "Thread" did nothing and gave no error.
+- Correction: after a cut through all of the clay, the app did not know that the sculpture was empty. A mask without clay also goes now.
 
 ## 0.10.0 (2026-12-31)
 
