@@ -1,0 +1,22 @@
+--- a/src/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/BRepOffset/BRepOffset_Tool.cxx
+@@ -1248,6 +1248,9 @@
+       {
+         const Handle(BOPDS_PaveBlock)& aPB    = aPBIt.Value();
+         Standard_Integer               nSect  = aPB->Edge();
++        // Changed by the OccuCAD contributors on 2027-01-01: a section without an edge stopped the program.
++        if (nSect < 0 || nSect >= pDS->NbShapes())
++          throw Standard_ConstructionError("BRepOffset_Tool: no edge of the intersection");
+         const TopoDS_Edge&             anEdge = *(TopoDS_Edge*)&pDS->Shape(nSect);
+         BB.Add(Edges, anEdge);
+         nbe++;
+@@ -1471,6 +1474,9 @@
+       {
+         const Handle(BOPDS_PaveBlock)& aPB    = aPBIt.Value();
+         Standard_Integer               nSect  = aPB->Edge();
++        // Changed by the OccuCAD contributors on 2027-01-01: a section without an edge stopped the program.
++        if (nSect < 0 || nSect >= pDS->NbShapes())
++          throw Standard_ConstructionError("BRepOffset_Tool: no edge of the intersection");
+         const TopoDS_Edge&             anEdge = *(TopoDS_Edge*)&pDS->Shape(nSect);
+         if (!TrueEdges.IsEmpty() && !TrueEdges.Contains(anEdge))
+           continue;

@@ -15,7 +15,7 @@ const HingeTool := preload("hinge_tool.gd")
 const GridBoxTool := preload("grid_box_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height in units", "spaces_x": "Spaces in X", "spaces_y": "Spaces in Y", "floor": "Floor", "grid": "Size of one cell", "unit": "Height of one unit", "magnet_diameter": "Diameter of a magnet", "magnet_depth": "Depth of a magnet", "size": "Size of one shape", "depth": "Depth", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height in units", "spaces_x": "Spaces in X", "spaces_y": "Spaces in Y", "floor": "Floor", "grid": "Size of one cell", "unit": "Height of one unit", "magnet_diameter": "Diameter of a magnet", "magnet_depth": "Depth of a magnet", "size": "Size of one shape", "depth": "Depth", "border": "Border", "lip": "Height of the edge", "clip_width": "Width of a clip", "clip_length": "Length of a clip", "clip_thickness": "Thickness of a clip", "clip_hook": "Size of the hook", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
@@ -36,7 +36,7 @@ const OPTIONS_OF := {"grid_box": ["flat", "magnets"], "pad": ["reversed", "symme
 
 const BUTTONS := ["solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "bolt_head", "bolt_start", "bolt_nut",
-	"second_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "pin_shape", "pin_on",
+	"second_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
 	"plane_turn", "plane_over", "release", "plane_tool", "copy", "mesh_level"]
@@ -209,8 +209,8 @@ func feature_rows() -> Array:
 		foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
 	if PartEditor.EDITS.has(f.get("type")) and parts.is_empty() and PartEditor.EDITS[f["type"]] != "edit_path":
 		foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
-	if f.get("type") == "pins" or LidTool.has_screws(f):
-		foot.append({"id": "pin_set", "text": "Set or remove pins" if f["type"] == "pins" else "Set or remove screws", "w": 0.4, "align": 1, "bg": Color("20734a")})
+	if f.get("type") == "pins" or LidTool.places_button(f) != "":
+		foot.append({"id": "pin_set", "text": "Set or remove pins" if f["type"] == "pins" else LidTool.places_button(f), "w": 0.4, "align": 1, "bg": Color("20734a")})
 	if f.get("type") == "split" and not f.has("sketch") and f.get("keep", "both") == "both":
 		foot.append({"id": "pin_new", "text": "Pins", "w": 0.2, "align": 1, "bg": Color("20734a")})
 	if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
@@ -391,7 +391,7 @@ func press(k: String, a: String) -> void:
 		"exit":   # The direction in which the second solid goes in
 			var ways: Array = PartEditor.WAYS.keys()
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "exit": ways[(ways.find(ui._feature(ui._shown).get("exit", "")) + 1) % ways.size()]})
-		"lid_kind", "lid_fit", "lid_head":
+		"lid_kind", "lid_fit", "lid_head", "lid_open":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(LidTool.next(ui._feature(ui._shown), k, PartEditor.LIDS.keys())))
 		"pin_shape", "pin_on":
 			var key := k.trim_prefix("pin_")
@@ -535,7 +535,7 @@ static func _more_sizes(f: Dictionary) -> Array:
 		"grid_box":
 			return GridBoxTool.more_sizes(f)
 		"lid":
-			return ["post", "post_depth"] if LidTool.has_screws(f) else []
+			return LidTool.more_sizes(f)
 		"pins":
 			return ["pin_angle"] if f.get("shape", "round") != "round" else []
 		"sweep":

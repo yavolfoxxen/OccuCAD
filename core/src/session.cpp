@@ -41,6 +41,11 @@ void Session::writeLater(const std::string& path) {
     writeCv_.notify_all();
 }
 void Session::writeEnd() { std::unique_lock<std::mutex> l(writeLock_); writeCv_.wait(l, [&] { return !writeJob_ && !writing_; }); }
+json Session::saveStatus() {
+    std::lock_guard<std::mutex> l(writeLock_); const bool busy = writeJob_.has_value() || writing_; std::string error;
+    if (!busy) error.swap(writeError_);
+    return {{"busy", busy}, {"error", error}};
+}
 void Session::loop() {
     lowPriority();
     OSD_ThreadPool::DefaultPool();   // OpenCASCADE makes its threads here. They get the priority of this thread.
@@ -189,7 +194,7 @@ json Session::exec(const json& c) {
             r["ok"] = true; return r;
         }
         if (view_ && cmd != "new" && cmd != "load") {   // The numbers of faces and edges are for an earlier solid. Thus only the feature itself can change.
-            static const std::set<std::string> look = {"eval", "sketch.areas", "sketch.wall", "sketch.preview_plane", "save", "face_info", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
+            static const std::set<std::string> look = {"eval", "sketch.areas", "sketch.wall", "sketch.preview_plane", "save", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_) && !(cmd == "sketch.set_plane" && num(c, "sketch") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupActive_ = active_; groupView_ = view_; groupName_ = c.contains("name") && c["name"].is_string() ? c["name"].get<std::string>() : ""; return {{"ok", true}}; }
@@ -201,7 +206,7 @@ json Session::exec(const json& c) {
             return {{"ok", true}};
         }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "joint.axis", "joint.move", "touch.state", "touch.stop", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "joint.axis", "joint.move", "touch.state", "touch.stop", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -413,10 +418,12 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "pins.info") {   // The cut face of a split and the places of its pins, for the interface
         auto r = result(); const Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist"); const int k = f->type == "pins" ? num(f->p, "split") : f->id; const bool lid = f->type == "lid";
-        auto cut = r->cuts.find(k); if (cut == r->cuts.end()) bad(lid ? "The lid has no screws" : "Pins need a split that keeps the two sides and has a flat cut");
+        auto cut = r->cuts.find(k); if (cut == r->cuts.end()) bad(lid ? "The lid has no screws and no clips" : "Pins need a split that keeps the two sides and has a flat cut");
         gp_Ax3 a = cut->second.plane; const TopoDS_Shape face = cutFace(cut->second.solid, a); const gp_Trsf t = movedAfter(*r, k, cut->second.back);
         const Mesh m = tessellate(face, displayAccuracy(diagonal(face))); json tri = json::array(), at = json::array(); auto flat = [&](int i) { const gp_Vec v(a.Location(), gp_Pnt(m.pos[3 * (size_t)i], m.pos[3 * (size_t)i + 1], m.pos[3 * (size_t)i + 2])); tri.push_back(v.Dot(a.XDirection())); tri.push_back(v.Dot(a.YDirection())); }; for (int i : m.tri) flat(i);
-        if (f->type == "pins" || lid) { if (f->p.contains("places") && f->p["places"].is_array()) at = f->p["places"]; else if (f->p.contains("now") && f->p["now"].contains("places")) at = f->p["now"]["places"]; }
+        if (f->type == "pins" || lid) {
+            const bool walls = text(f->p, "kind") == "clips" && !r->errors.count(f->id);   // A clip goes to the nearest wall. Thus its place is different from the place that the user selected.
+            if (f->p.contains("places") && f->p["places"].is_array() && !walls) at = f->p["places"]; else if (f->p.contains("now") && f->p["now"].contains("places")) at = f->p["now"]["places"]; }
         a.Transform(t); return {{"split", k}, {"origin", jv(a.Location().XYZ())}, {"x", jv(a.XDirection().XYZ())}, {"y", jv(a.YDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())}, {"face", tri}, {"places", at}};
     }
     if (cmd == "fit.start") {   // Where the solids overlap, and where the gap is too small
@@ -483,6 +490,13 @@ json Session::dispatch(const json& c) {
         json centers = json::array(); for (auto& q : roundCenters(it->second.shape, num(c, "face"))) centers.push_back({q.x, q.y, q.z});
         return {{"feature", madeBy(*r, it->first, {num(c, "face"), 0})}, {"radius", radius}, {"centers", centers}, {"xdir", {f.xdir.x, f.xdir.y, f.xdir.z}}, {"planar", f.planar}, {"kind", f.kind}, {"area", f.area}, {"origin", {f.origin.x, f.origin.y, f.origin.z}}, {"normal", {f.normal.x, f.normal.y, f.normal.z}}};
     }
+    if (cmd == "face_corners") {
+        auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
+        const FaceCorners f = faceCorners(it->second.shape, num(c, "face")); json l = json::array();
+        for (auto& q : f.corners) l.push_back({{"at", {q.at.x, q.at.y}}, {"edges", {q.a, q.b}}, {"in", {{q.inA.x, q.inA.y}, {q.inB.x, q.inB.y}}}});
+        json m = json::array(); for (auto& q : f.centers) m.push_back({{"edge", q.edge}, {"at", {q.center.x, q.center.y}}});
+        json o = {{"corners", l}, {"most", f.most}, {"centers", m}}; if (f.edge) o["round"] = {{"edge", f.edge}, {"center", {f.center.x, f.center.y}}, {"radius", f.radius}}; return o;
+    }
     if (cmd == "edge_group") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         const std::vector<int> e = ints(c, "edges");
@@ -530,7 +544,7 @@ json Session::dispatch(const json& c) {
 void Session::renameAll(const std::string& a, const std::string& b) {
     for (auto& v : doc_.vars) { if (v.name == a) v.name = b; v.expr = renameIn(v.expr, a, b); }
     for (auto& f : doc_.features) {
-        eachExpr(f.type, f.p, [&](json& x, const std::string&) { x = renameIn(text(json{{"x", x}}, "x"), a, b); });
+        eachExpr(f.type, f.p, [&](json& x, const std::string&) { if (!x.is_number()) x = renameIn(text(json{{"x", x}}, "x"), a, b); });   // A number has no variable and keeps its exact value.
         if (f.sketch) { Sketch s = *f.sketch; for (auto& k : s.cons) { k.expr = renameIn(k.expr, a, b); if (k.name == a) k.name = b; } f.sketch = std::make_shared<Sketch>(s); }
     }
 }

@@ -28,6 +28,7 @@ const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
+const PartOffers := preload("part_offers.gd")
 const Lessons := preload("lessons.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
@@ -278,7 +279,9 @@ func _build() -> void:
 	lesson.ui = self
 	room.ui = self
 	lesson.pressed.connect(func(id: String) -> void:
-		if id == "lessons":
+		if id == "skip":
+			lesson.skip()
+		elif id == "lessons":
 			action(id)
 		else:
 			lesson.stop(id == "back"))
@@ -494,9 +497,16 @@ func _favorite(id: String) -> void:
 	toast("%s is a favorite on the hand panel." % Actions.label(id) if mine.is_favorite(m, id) else "%s is not a favorite now." % Actions.label(id))
 	_save_settings()
 
+## Closes the sketch if this tool of the part can use it immediately, for example "Pad" for a closed shape.
+func finish_for(id: String) -> void:
+	if active != 0 and added_mode() == null and id in PartOffers.after_sketch(sketch.view, true):
+		action("finish_sketch")
+
 func action(id: String) -> void:
+	finish_for(id)
 	tick(0.5)
 	sketch.drop()   # A command during a pull is a different undo step.
+	part.drop()
 	if not _toast_bad:   # The user must see the text of the new tool.
 		_toast_t = 0.0
 	# A new command stops the number pad, because its value is for the last command.
@@ -1373,14 +1383,16 @@ func _wheel(dt: float) -> void:
 			if not wheel.visible:
 				_b_time = -1.0
 		return
-	if main.high_down and active != 0 and _mode() == null and sketch.stop_pull():
+	if main.high_down and editor().has_method("stop_pull") and editor().stop_pull():
 		tick(0.3)
 	elif main.high_down:
 		_b_time = 0.0
 		_b_pos = p
 	elif _b_time >= 0.0:
 		_b_time += dt
-		if main.high and (_b_time > WHEEL_TIME or p.distance_to(_b_pos) > Wheel.DEAD):
+		# While a size follows the hand, the hand always moves. Thus only the time opens the wheel.
+		var moves: bool = p.distance_to(_b_pos) > Wheel.DEAD and not (editor().has_method("follows") and editor().follows())
+		if main.high and (_b_time > WHEEL_TIME or moves):
 			_b_time = -1.0
 			_open_wheel(_b_pos, false)
 			wheel.move(p, main.stick, dt)

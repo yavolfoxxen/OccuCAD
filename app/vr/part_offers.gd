@@ -150,6 +150,15 @@ func suggestions() -> Array[String]:
 		out.append("model_plane")
 	return out
 
+## The tools of the part that can use the open sketch immediately. They also close the sketch. solid: the part has a solid.
+static func after_sketch(view: SketchView, solid: bool) -> Array[String]:
+	var out: Array[String] = []
+	if view.closed:
+		out.append_array(["pad", "pocket", "revolve", "groove"] if solid else ["pad", "revolve"])
+	if solid and not view.hole_points().is_empty():
+		out.append("hole")
+	return out
+
 ## The panel has 7 places. The wheel or the voice also has the tools that go away.
 ## First the tools with little use go away, then the tools that are also in the row "My tools" (mine).
 static func fit_row(tools: Array[String], mine: Array) -> Array[String]:

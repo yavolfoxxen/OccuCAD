@@ -1,0 +1,29 @@
+diff --git a/src/BRepOffset/BRepOffset_Offset.cxx b/src/BRepOffset/BRepOffset_Offset.cxx
+index 3e16c63c..a305475f 100644
+--- a/src/BRepOffset/BRepOffset_Offset.cxx
++++ b/src/BRepOffset/BRepOffset_Offset.cxx
+@@ -1553,6 +1553,9 @@ void BRepOffset_Offset::Init(const TopoDS_Vertex&        Vertex,
+ #endif
+ 
+     Handle(Geom2d_Curve) PCurve = GeomProjLib::Curve2d(C, S);
++    // Changed by the OccuCAD contributors on 2027-01-01: without a curve, the program stopped.
++    if (PCurve.IsNull())
++      throw Standard_ConstructionError("BRepOffset_Offset: no curve on the sphere");
+     // check if the first point of PCurve in is the canonical boundaries
+     // of the sphere. Else move it.
+     // the transformation is : U` = U + PI + 2 k  PI
+diff --git a/src/ProjLib/ProjLib_ComputeApprox.cxx b/src/ProjLib/ProjLib_ComputeApprox.cxx
+index 2b9fe9ca..ec89dc12 100644
+--- a/src/ProjLib/ProjLib_ComputeApprox.cxx
++++ b/src/ProjLib/ProjLib_ComputeApprox.cxx
+@@ -1273,6 +1273,10 @@ void ProjLib_ComputeApprox::Perform(const Handle(Adaptor3d_Curve)&   C,
+         Fit.Error(i, Tol3d, Tol2d);
+         aNewTol2d                  = Max(aNewTol2d, Tol2d);
+         AppParCurves_MultiCurve MC = Fit.Value(i);           // Charge la Ieme Curve
++        // Changed by the OccuCAD contributors on 2027-01-01: an empty curve stopped the program.
++        // Without a result here, the caller knows that the projection failed.
++        if (MC.NbPoles() == 0)
++          return;
+         TColgp_Array1OfPnt2d    Poles2d(1, MC.Degree() + 1); // Recupere les poles
+         MC.Curve(1, Poles2d);
+         Conv.AddCurve(Poles2d);

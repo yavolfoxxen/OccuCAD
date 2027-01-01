@@ -34,7 +34,8 @@ void OccuVoiceEngine::set_variables(const PackedStringArray& names) {
     std::lock_guard<std::mutex> l(lock_);
     if (v == variables_) return;
     variables_ = std::move(v);
-    words_changed_ = true;
+    variables_changed_ = true;
+    wake_.notify_one();
 }
 void OccuVoiceEngine::set_commands(const Dictionary& phrases) {
     Commands c;
@@ -42,8 +43,10 @@ void OccuVoiceEngine::set_commands(const Dictionary& phrases) {
     for (int64_t i = 0; i < keys.size(); ++i)
         c.push_back({String(keys[i]).to_lower().utf8().get_data(), String(phrases[keys[i]]).utf8().get_data()});
     std::lock_guard<std::mutex> l(lock_);
+    if (c == commands_) return;
     commands_ = std::move(c);
-    words_changed_ = true;
+    commands_changed_ = true;
+    wake_.notify_one();
 }
 void OccuVoiceEngine::request(int id, const String& mode, const PackedFloat32Array& samples, int rate, bool last) {
     Job j{id, mode == "name" ? Mode::Name : mode == "command" ? Mode::Command : mode == "value" ? Mode::Value : mode == "size" ? Mode::Size : Mode::Number, {}, rate, last};
@@ -98,42 +101,62 @@ void OccuVoiceEngine::run(String folder, int threads) {
         {
             std::unique_lock<std::mutex> l(lock_);
             busy_ = false;
-            wake_.wait(l, [this] { return stop_ || !jobs_.empty(); });
+            wake_.wait(l, [this] { return stop_ || !jobs_.empty() || variables_changed_ || commands_changed_ || !lists_ready_; });
             if (stop_) return;
-            j = std::move(jobs_.front());
-            jobs_.pop_front();
-            busy_ = true;
+            if (!jobs_.empty()) {
+                j = std::move(jobs_.front());
+                jobs_.pop_front();
+                busy_ = true;
+            } else {
+                j.id = -1;
+            }
         }
         try {
-            answer(r, std::move(j));
+            if (j.id >= 0) answer(r, std::move(j));
+            else prepare(r);
         } catch (const std::exception& e) {
             std::lock_guard<std::mutex> l(lock_);
             error_ = e.what();
-            answers_.push_back({j.id, true, {}, 0});
+            if (j.id >= 0) answers_.push_back({j.id, true, {}, 0});
+            else lists_ready_ = true;   // Do not try again without an end.
         }
     }
 }
+// Copies the changed words, and removes the lists that used the old words.
+void OccuVoiceEngine::readWords() {
+    std::lock_guard<std::mutex> l(lock_);
+    if (!variables_changed_ && !commands_changed_) return;
+    for (Mode m : {Mode::Number, Mode::Value}) if (variables_changed_) grammars_[int(m)].reset();
+    for (Mode m : {Mode::Command, Mode::Size}) grammars_[int(m)].reset();
+    used_variables_ = variables_;
+    used_commands_ = commands_;
+    variables_changed_ = commands_changed_ = lists_ready_ = false;
+}
+Grammar& OccuVoiceEngine::list(Recognizer& r, Mode mode) {
+    auto& g = grammars_[int(mode)];
+    if (!g) {
+        auto n = std::make_unique<Grammar>(r.tokenizer());
+        if (mode == Mode::Number) buildNumber(*n, used_variables_);
+        else if (mode == Mode::Name) buildName(*n);
+        else if (mode == Mode::Value) buildValue(*n, used_variables_);
+        else buildCommand(*n, used_variables_, used_commands_, mode == Mode::Size);
+        g = std::move(n);
+    }
+    return *g;
+}
+// Makes one list while there is no request, so that the user does not wait for it after the words.
+void OccuVoiceEngine::prepare(Recognizer& r) {
+    readWords();
+    for (Mode m : {Mode::Command, Mode::Size, Mode::Value, Mode::Number, Mode::Name})
+        if (!grammars_[int(m)]) { list(r, m); return; }
+    lists_ready_ = true;
+}
 void OccuVoiceEngine::answer(Recognizer& r, Job j) {
     const auto t = std::chrono::steady_clock::now();
-    std::vector<std::string> variables;
-    Commands commands;
-    {
-        std::lock_guard<std::mutex> l(lock_);
-        variables = variables_;
-        commands = commands_;
-        if (words_changed_) for (auto& g : grammars_) g.reset();
-        words_changed_ = false;
-    }
-    auto& g = grammars_[int(j.mode)];
-    if (!g) {
-        g = std::make_unique<Grammar>(r.tokenizer());
-        if (j.mode == Mode::Number) buildNumber(*g, variables);
-        else if (j.mode == Mode::Name) buildName(*g);
-        else if (j.mode == Mode::Value) buildValue(*g, variables);
-        else buildCommand(*g, variables, commands, j.mode == Mode::Size);
-    }
-    const Heard h = r.hear(prepareSpeech(resampleTo16k(j.samples, j.rate)), g.get());
-    Answer a{j.id, j.last, understand(j.mode, h, variables, commands), 0};
+    readWords();
+    const std::vector<float> speech = prepareSpeech(resampleTo16k(j.samples, j.rate));
+    const Heard h = speech.empty() ? Heard{} : r.hear(speech, &list(r, j.mode));   // Without speech, no list is necessary.
+    Answer a{j.id, j.last, understand(j.mode, h, used_variables_, used_commands_), 0};
     a.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
     std::lock_guard<std::mutex> l(lock_);
     answers_.push_back(std::move(a));

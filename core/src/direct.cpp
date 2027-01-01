@@ -27,6 +27,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <algorithm>
+#include <numbers>
 #include <cmath>
 #include "stop.h"
 #include <map>
@@ -95,27 +96,41 @@ double screwOf(const TopoDS_Face& f, const gp_Ax1& axis) {
     for (auto& q : all) if (std::fabs(q.turn + h * q.rise) > 0.03 * std::fabs(h)) return 0;
     return h;
 }
+// The angle that a face covers around the axis, in radians.
+double turnOf(const TopoDS_Face& f, const gp_Ax1& axis) {
+    BRepAdaptor_Surface a(f); double u0, u1, v0, v1, most = 0; BRepTools::UVBounds(f, u0, u1, v0, v1); const gp_Ax2 x(axis.Location(), axis.Direction());
+    for (bool alongU : {true, false}) {
+        double sum = 0; gp_Vec before; const int n = 400;   // One face of a thread can have many turns.
+        for (int i = 0; i <= n; ++i) { const double t = (double)i / n; const gp_Vec r(x.Location(), a.Value(alongU ? u0 + (u1 - u0) * t : (u0 + u1) / 2, alongU ? (v0 + v1) / 2 : v0 + (v1 - v0) * t)), q(r.Dot(gp_Vec(x.XDirection())), r.Dot(gp_Vec(x.YDirection())), 0); if (i && q.Magnitude() > 1e-9 && before.Magnitude() > 1e-9) sum += before.AngleWithRef(q, gp_Vec(0, 0, 1)); before = q; }
+        most = std::max(most, std::fabs(sum));
+    }
+    return most;
+}
 struct Screw { std::set<int> faces, tops; bool touches = false; double pitch = 0; };   // tops: the cylinders that stay. touches: the thread is adjacent, but the selection has no face of it.
 // All faces of the thread that contains one of the faces `on`: the sides, the bottom and the flat ends of the groove.
-Screw threadAt(const Solid& s, const std::set<int>& on) {
+// seen: the cylinders of the earlier searches that have no thread. Without it, a search for each cylinder of a part with many wrapped shapes is slow.
+Screw threadAt(const Solid& s, const std::set<int>& on, std::set<int>* seen = nullptr) {
+    std::set<int> own; if (!seen) seen = &own;
     auto type = [&](int i) { return BRepAdaptor_Surface(s.face(i), false).GetType(); };
     std::set<int> near = on; for (int n = 0; n < 2; ++n) for (int i : std::set<int>(near)) s.around(i, [&](const TopoDS_Edge&, int k) { near.insert(k); });
     for (int first : near) {
-        if (type(first) != GeomAbs_Cylinder) continue;
-        const gp_Cylinder c = BRepAdaptor_Surface(s.face(first)).Cylinder(); std::set<int> sides, rounds; std::vector<int> todo{first}; double pitch = 0;
+        if (seen->count(first) || type(first) != GeomAbs_Cylinder) continue;
+        const gp_Cylinder c = BRepAdaptor_Surface(s.face(first)).Cylinder(); std::set<int> sides, rounds; double pitch = 0; std::map<int, double> known;
         auto sameAxis = [&](int k) { if (type(k) != GeomAbs_Cylinder) return false; const gp_Cylinder q = BRepAdaptor_Surface(s.face(k), false).Cylinder(); return q.Axis().Direction().IsParallel(c.Axis().Direction(), 1e-6) && gp_Lin(c.Axis()).Distance(q.Location()) < 1e-5; };
-        rounds.insert(first);
-        while (!todo.empty()) {
-            const int i = todo.back(); todo.pop_back();
-            s.around(i, [&](const TopoDS_Edge&, int k) {
-                if (sides.count(k) || rounds.count(k)) return;
+        auto screw = [&](int k) { auto i = known.find(k); return i != known.end() ? i->second : known[k] = screwOf(s.face(k), c.Axis()); };
+        auto search = [&](bool all) {   // all: each screw surface, until one is a thread. This gives the pitch. Then only the sides with this pitch.
+            sides.clear(); rounds = {first}; std::vector<int> todo{first};
+            for (size_t n = 0; n < todo.size() && !(all && pitch != 0); ++n) s.around(todo[n], [&](const TopoDS_Edge&, int k) {
+                if (sides.count(k) || rounds.count(k) || (all && pitch != 0)) return;
                 if (sameAxis(k)) { rounds.insert(k); todo.push_back(k); return; }
-                const double h = screwOf(s.face(k), c.Axis()); if (h == 0 || (h == kRound ? pitch == 0 : pitch != 0 && std::fabs(h - pitch) > 0.05 * std::fabs(pitch))) return;
-                if (h != kRound) pitch = h;
+                const double h = screw(k); if (h == 0 || (!all && h != kRound && std::fabs(h - pitch) > 0.05 * std::fabs(pitch))) return;
+                // A line that "Wrap" or "Fill with pattern" puts on a cylinder also gives a screw surface, but only a short one.
+                if (all && h != kRound && turnOf(s.face(k), c.Axis()) > std::numbers::pi / 3) pitch = h;
                 sides.insert(k); todo.push_back(k);
             });
-        }
-        if (sides.empty()) continue;
+        };
+        search(true); if (pitch == 0) { seen->insert(rounds.begin(), rounds.end()); continue; }
+        search(false);
         // The top of the thread stays. It is the outer radius on a bolt, and the inner radius in a hole.
         const bool hole = isHole(s.face(first)); auto radius = [&](int k) { return BRepAdaptor_Surface(s.face(k)).Cylinder().Radius(); };
         std::set<int> beside; for (int k : rounds) s.around(k, [&](const TopoDS_Edge&, int j) { if (sides.count(j)) beside.insert(k); });
@@ -275,13 +290,13 @@ TopoDS_Shape roundFaces(const TopoDS_Shape& s, const std::vector<int>& faces, do
     try { return change(s, faces, 0, radius, kNoRadius); } catch (const Standard_Failure&) { fail(kNoRadius); }
 }
 std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s) {
-    const Solid m(s); std::set<int> done; std::vector<ThreadRing> out;
+    const Solid m(s); std::set<int> done, seen; std::vector<ThreadRing> out;
     for (int i = 1; i <= m.faces.Extent(); ++i) {
-        if (done.count(i)) continue;
+        if (done.count(i) || seen.count(i)) continue;
         const BRepAdaptor_Surface a(m.face(i), false); if (a.GetType() != GeomAbs_Cylinder) continue;
         bool side = false; m.around(i, [&](const TopoDS_Edge&, int k) { if (!side && !done.count(k)) { const double h = screwOf(m.face(k), a.Cylinder().Axis()); side = h != 0 && h != kRound; } });
         if (!side) continue;   // threadAt() is slow for a solid with many round faces.
-        const Screw q = threadAt(m, {i}); if (q.faces.empty()) continue;
+        const Screw q = threadAt(m, {i}, &seen); if (q.faces.empty()) continue;
         done.insert(q.faces.begin(), q.faces.end()); done.insert(q.tops.begin(), q.tops.end());
         const TopoDS_Face top = m.face(*q.tops.begin()); const gp_Cylinder c = BRepAdaptor_Surface(top, false).Cylinder(); ThreadRing r; r.axis = c.Axis(); r.pitch = q.pitch; r.hole = isHole(top); r.top = r.groove.root = r.full.root = c.Radius();
         auto add = [&](int k, ThreadRing::Part& to) {
@@ -322,17 +337,23 @@ int threadsCross(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     }
     return found;
 }
-TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces) {
+TopoDS_Shape removeFaces(const TopoDS_Shape& solid, const std::vector<int>& faces) {
     if (faces.empty()) fail("Select one face or more");
     try {
+        // OpenCASCADE uses the display mesh of the solid here. Without this copy, the result can be different after the app opens the part again.
+        const TopoDS_Shape s = BRepBuilderAPI_Copy(solid, true, false).Shape();
         const Solid m(s); for (int i : faces) m.face(i);
         std::set<int> on = withHalves(m, {faces.begin(), faces.end()});
         // OpenCASCADE cannot extend one side of a thread. It calculates for minutes and then gives an error. All sides together are quick.
         if (const Screw q = threadAt(m, on); q.touches) fail(kThread); else { for (int i : q.tops) on.erase(i); on.insert(q.faces.begin(), q.faces.end()); }
         if ((int)on.size() >= m.faces.Extent()) fail(kOpen);
+        // All faces of a full shape need no calculation.
+        bool all = false; const TopoDS_Shape whole = withoutShapes(s, on, &all); if (!whole.IsNull() && all) return whole;
         BRepAlgoAPI_Defeaturing d; d.SetShape(s); for (int i : on) d.AddFaceToRemove(m.faces(i)); d.SetRunParallel(true); Progress g; d.Build(g.range());
-        if (!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed))) fail(kOpen);
-        return checked(s, d.Shape(), kOpen);
+        const bool done = !(!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed)));
+        if (auto* q = stopNow(); whole.IsNull() || (q && q->ask())) { if (!done) fail(kOpen); return checked(s, d.Shape(), kOpen); }
+        if (done) try { return checked(s, d.Shape(), kOpen); } catch (const KernelError&) {}
+        return whole;   // Only after an error of OpenCASCADE: its result has priority, or a saved part could change.
     } catch (const Standard_Failure&) { fail(kOpen); }
 }
 }

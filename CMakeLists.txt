@@ -21,6 +21,7 @@ add_subdirectory(mesh)   # The tools for points, edges and faces of a mesh
 add_library(vrcad_core STATIC   # One file on each line. This prevents git conflicts.
     core/src/cage.cpp
     core/src/direct.cpp
+    core/src/whole_shape.cpp
     core/src/gap.cpp
     core/src/gear.cpp
     core/src/bolt.cpp
@@ -45,6 +46,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/hollow.cpp
     core/src/inset.cpp
     core/src/thread_shell.cpp
+    core/src/clips.cpp
     core/src/lid.cpp
     core/src/scale.cpp
     core/src/loft.cpp
@@ -56,6 +58,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/hinge.cpp
     core/src/gridbox.cpp
     core/src/contact.cpp
+    core/src/face_corners.cpp
     core/src/sketch_split.cpp
     core/src/session.cpp
     core/src/session_util.cpp
@@ -91,6 +94,8 @@ if(VRCAD_TESTS)
   target_link_libraries(sketch_fuzz vrcad_core)
   add_executable(core_parts EXCLUDE_FROM_ALL core/tests/core_parts.cpp)
   target_link_libraries(core_parts vrcad_core)
+  add_executable(core_mix EXCLUDE_FROM_ALL core/tests/core_mix.cpp)
+  target_link_libraries(core_mix vrcad_core)
   add_executable(core_bench EXCLUDE_FROM_ALL core/tests/core_bench.cpp)
   target_link_libraries(core_bench vrcad_core)
   add_executable(core_tests core/tests/core_tests.cpp)

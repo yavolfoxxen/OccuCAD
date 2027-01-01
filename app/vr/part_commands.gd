@@ -178,15 +178,19 @@ func _one_radius(body: int, faces: Array) -> float:
 ## Makes the sketch on the face, its point and the hole. This is one undo step.
 func _hole_on_face(d: Dictionary) -> void:
 	var at: Array = d["spot"]
+	var plan: Dictionary = d.get("plan", {})
 	d.erase("spot")
+	d.erase("plan")
 	ui.exec({"cmd": "group.begin", "name": "Hole"}, true)
 	var r: Dictionary = ui.exec({"cmd": "sketch.begin", "body": d["body"], "face": d["face"]})
 	d.erase("face")
 	d["sketch"] = r.get("sketch", 0)
-	for c: Dictionary in [{"cmd": "sketch.add", "kind": "point", "points": [at]}, {"cmd": "sketch.close"}, d]:
+	if r.get("ok", false):
+		r = part.places.sketch(d, plan) if not plan.is_empty() else ui.exec({"cmd": "sketch.add", "kind": "point", "points": [at]})
+	for c: Dictionary in [{"cmd": "sketch.close"}, d]:
 		if r.get("ok", false):
 			r = ui.exec(c)
 	ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
 	if r.get("ok", false):
-		ui.toast("Hole: complete. To set exact distances, open its sketch.")
+		ui.toast("Hole: complete. To set exact distances, open its sketch." if plan.is_empty() else "Holes: complete. One dimension in the sketch moves all of them.")
 		ui.tick(0.6)

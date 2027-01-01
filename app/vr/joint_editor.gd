@@ -396,6 +396,9 @@ func _ask_limit(j: Dictionary, k: String, i: int) -> void:
 
 # --- Each frame ---
 
+func stop_pull() -> bool:
+	return active and not _drag.is_empty() and back()
+
 func back() -> bool:
 	if not _drag.is_empty():
 		var j: int = _drag["joint"]
@@ -513,7 +516,7 @@ func grab(body: int, p: Vector3, far: float) -> void:
 	_show()
 
 func _pull(tip: Vector3, steps: bool) -> void:
-	if not _drag["moved"] and tip.distance_to(_drag["from"]) * _root.global_basis.x.length() < START:
+	if not _drag["moved"] and tip.distance_to(_drag["from"]) * _root.global_basis.x.length() < U.pull_start(START, reach):
 		return
 	_drag["moved"] = true
 	# The angle adds the small steps, so that it can be more than half a turn.

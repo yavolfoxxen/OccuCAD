@@ -1,6 +1,50 @@
 # Changes
 
-The newest version is first. No version has had a test in a headset.
+The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
+
+## Not released
+
+- Correction: if the automatic save could not write the file, the app did not try again until the part changed. Now the app tries again automatically.
+- Correction: when a variable got a new name, the app changed numeric values of features into text and rounded them. Now the numeric values stay the same.
+- A pull in a sketch with hundreds of connected curves is much quicker. One step needed 11 seconds on a PC in a random sketch, and now 0.3 seconds. One step has a time limit, and the sketch then follows your hand in more steps (#433).
+- "Lid" has a fourth type: "With clips". The lid gets arms with hooks, and the box gets openings for them, so the box closes without screws. The app puts the clips at two opposite walls, and you can move them. The table shows how much an arm stretches (#429). An older app cannot open a part with clips.
+
+## 0.15.0 (2027-01-01)
+
+- For "Remove faces", one face of a hole, a pocket, a letter or a shape of a pattern is sufficient. The full shape goes if the app cannot close the solid without only this face. Before, this was an error. It is immediate if you select all faces of the shape (#405).
+- "Fill with pattern" is quicker for openings in a round wall: approximately 1.5 times, and up to 4 times on the inner face of a tube (#419).
+- "Shell" gives its error immediately for a solid with very many curved faces. Before, it could calculate for 40 seconds first (#419).
+- "Hole" on a flat face: move the thumbstick left or right for a hole at each corner, or for holes on a circle. One dimension moves all of them (#427).
+- "Pad", "Pocket", "Revolve" and "Hole" operate directly in a sketch with a closed shape. They close the sketch. The hand panel shows them after the shape, and you can also say "extrude ten" (#423).
+- The first lesson makes the hole directly on the plate, without a second sketch (#422).
+- "Skip" in a lesson: the app does the step for you. A complete lesson does not go back to an earlier step (#421).
+- The lesson tells you if your thumb hides the hand panel (#420).
+- Correction: "Lid" on some grid boxes stopped the app. Now the lid shows an error, and the grid box does not change.
+- The log writes how far the pointer moves on the sketch plane when the user pulls the trigger from 10 % to 60 % (#398).
+
+## 0.14.0 (2027-01-01)
+
+- "Shell" operates after "Fill with pattern" or "Wrap" on a round face, for example for a cup with a grip. The hollow space does not follow the pattern. Before, it almost always gave an error (#408).
+- "Boolean" with a clearance is much quicker if the second solid has many curved faces. One example needed 12 seconds on a PC, and now it needs one second. The space around such a solid can have flat triangles (#405).
+- The first voice command after a change of a variable, or after you open or close a sketch, gives its answer faster (#389).
+- Large sketches are much quicker. In a plate with 40 slots, one step of a pull needs 0.07 seconds and not 2.4 seconds on a PC. Other changes of this sketch are 2 to 8 times quicker (#390).
+- A change does not calculate the other curves of a sketch again. For example, a new line beside 600 connected curves needed 9 seconds on a PC, and now less than 0.01 seconds (#390).
+- "Offset", "Mirror" and the patterns refuse more curves than the app can calculate in some seconds. Before, the app stopped for minutes (#390).
+- Correction: rarely, "Parallel" or "Perpendicular" on two lines that cannot have this direction made the lines almost zero. Now it gives an error (#407).
+- The log tells more about a slow calculation of the solids: the number of calculated features, the slowest type and the time for the triangles (#141).
+- Clay, meshes and scans: the tool does not jump if you open the grip before the trigger (#411).
+- B stops a pull in all modes, and the element or the size goes back. Before, the wheel opened if the hand moved (#412).
+- Correction: a command during "Move all clay" left the clay at an incorrect place (#413).
+- Correction: a push of the thumbstick changed the size or the distance of the tool in clay, meshes and scans (#414).
+- A click on an element far away becomes a pull only after a larger movement, in meshes, joints and "Print plate" (#415).
+- Scans: A has no effect during a stroke, and the cut plane stays while you use a panel (#416).
+- Correction: the arrow of a feature could jump after you opened the grip. A command during the pull is now a different undo step (#417).
+- Correction: a shape of "Wrap" or "Fill with pattern" on a cylinder was a thread for "Remove faces", "Shell" and booleans, and they gave an error (#399).
+- Correction: rarely, "Draft" made a solid that was inside out. Now it gives an error (#400).
+- Correction: rarely, a pattern or "Mirror" left loose faces in the solid (#401).
+- Correction: rarely, "Remove faces" gave a different result after you opened the part again (#402).
+- Correction: rarely, the app stopped in "Boolean" with a clearance (#403).
+- Correction: rarely, a solid from an imported mesh, or "Boolean" with a clearance, was not valid (#404).
 
 ## 0.13.0 (2027-01-01)
 

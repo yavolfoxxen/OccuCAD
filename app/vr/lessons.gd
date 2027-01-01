@@ -63,6 +63,20 @@ static func find(id: String, l: Object) -> Array:
 static func _other(l: Object, n: int) -> Array:
 	return [n, "This is a different tool. Push %s to stop it." % l._key("B"), "B", []]
 
+## The steps to make a hole directly on the top face: the tool, the position, the size. n: the number of the first step
+static func hole(l: Object, n: int) -> Array:
+	var ui: Node3D = l.ui
+	var part: Object = ui.part
+	if part.tool != "hole":
+		return l.start_tool(n, "hole", "Now make a hole. ") if part.tool == "select" else _other(l, n)
+	if part.want() == "points":
+		return [n + 1, "Point to the large top face, near a corner. Pull the trigger.", "trigger", []]
+	if ui.table.visible and ui._table_kind == "screws":
+		return [n + 2, "The table has the usual screws. Push \"Screw\" in the row \"M5\".", "trigger", []]
+	if part.want() == "diameter":
+		return [n + 2, "Type the diameter and push OK. For a screw, push \"Screw size\" on the number pad.", "trigger", []]
+	return [n + 3, "The hole goes through the full plate. Pull the trigger to accept it.", "trigger", []]
+
 static func _holes(l: Object) -> Array:
 	var ui: Node3D = l.ui
 	var part: Object = ui.part
@@ -74,15 +88,7 @@ static func _holes(l: Object) -> Array:
 			l.did["move"] = true
 		if not l.did.has("move"):
 			return [1, "This plate is the start. Hold the grip of the second hand and move your hand. The model moves with it.", "grip", []]
-		if part.tool != "hole":
-			return l.start_tool(2, "hole") if part.tool == "select" else _other(l, 2)
-		if part.want() == "points":
-			return [3, "Point to the large top face, near a corner. Pull the trigger.", "trigger", []]
-		if ui.table.visible and ui._table_kind == "screws":
-			return [4, "The table has the usual screws. Push \"Screw\" in the row \"M5\".", "trigger", []]
-		if part.want() == "diameter":
-			return [4, "Push \"Screw size\" on the number pad. As an alternative, type the diameter.", "trigger", []]
-		return [5, "The hole goes through the full plate. Pull the trigger to accept it.", "trigger", []]
+		return hole(l, 2)
 	if fillets.is_empty():
 		l.did.erase("radius")
 		if part.tool == "fillet":

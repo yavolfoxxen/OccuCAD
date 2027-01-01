@@ -370,6 +370,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); namedSizes(*f, *old); return out;   // Only the version before the drag stays.
     } else bad("Unknown command: sketch." + op);
+    // These commands can connect hundreds of curves in one step. 2000 equations need some seconds on a PC, and 4000 need minutes.
+    struct Limit { explicit Limit(bool on) { Sketch::mostEquations = on ? 2000 : 0; } ~Limit() { Sketch::mostEquations = 0; } } limit(op == "offset" || op == "mirror" || op == "polar" || op == "linear");
     SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) bad(r.error);
     // The examination is for the position before the change. In a special position, for example two parallel lines, a constraint can seem redundant.
     if (!r.redundant.empty()) { Sketch t = s; if (SolveResult q = t.solve(v); q.ok) { s = std::move(t); r = std::move(q); } }

@@ -17,8 +17,9 @@ class Section extends RefCounted:
 
 
 class View extends RefCounted:
+	var scale := 0.001   # The size of 1 mm in the room
 	func mm() -> float:
-		return 0.001
+		return scale
 	func other_width(_a: float, _b: float) -> bool:
 		return false
 
@@ -101,6 +102,10 @@ func _show_table(_kind: String, _place: bool = true) -> void:
 
 func show_info(_at: Variant, _info: String, _snap: String) -> void:
 	pass
+
+## A fixed point at the side of the part
+func eye() -> Vector3:
+	return Vector3(1.0e6, 0, 0)
 
 func tick(_power: float, _time: float = 0.0) -> void:
 	pass

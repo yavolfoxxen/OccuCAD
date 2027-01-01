@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.13.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.15.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -66,6 +66,8 @@ The app has five short lessons. To see them, push the menu button, then push "Le
 
 The times are estimates. The app makes the objects that a lesson needs. A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
 
+If you cannot do a step, push "Skip". The app then does the step for you. To go back one step, push X.
+
 To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. At the end of a lesson, you can open your part, keep the part of the lesson, or select one more lesson. This includes a part that has only a scan. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
 
 This procedure makes a plate with a hole.
@@ -75,13 +77,11 @@ This procedure makes a plate with a hole.
 3. Open the wheel. Select "Box", then "Corner box".
 4. Pull the trigger to set the first corner.
 5. Push the thumbstick in. Type the width and push OK. Type the height and push OK.
-6. Open the wheel. Select "Finish sketch". The app selects the sketch.
-7. Push "Pad" on the hand panel.
-8. Move the hand to pull the plate to its length. Pull the trigger to accept. As an alternative, push the thumbstick in and type the length.
-9. Open the wheel. Select "New sketch". Point to the top face and pull the trigger.
-10. Open the wheel. Select "Curve", then "Point". Set a point on the face.
-11. Select "Finish sketch". Then push "Hole" on the hand panel.
-12. Type the diameter and push OK. Pull the trigger to accept the hole through the full part.
+6. Push "Pad" on the hand panel. The app closes the sketch.
+7. Move the hand to pull the plate to its length. Pull the trigger to accept. As an alternative, push the thumbstick in and type the length.
+8. Push "Hole" on the hand panel, or select it on the wheel in "Cut".
+9. Point to the top face and pull the trigger.
+10. Type the diameter and push OK. Pull the trigger to accept the hole through the full part.
 
 If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
@@ -110,7 +110,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Trim": Trim, Split. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. In "Turn": Turn, Scale. |
-| Finish sketch | Closes the sketch |
+| Finish sketch | Closes the sketch. "Pad", "Pocket", "Revolve" and "Hole" also do this. |
 
 Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and "Split".
 
@@ -144,6 +144,10 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Add, cut or new solid:** Pad, Revolve, Sweep, Loft and all solids have this selection when there is a solid. Move the thumbstick up or down before you accept the shape. Red shows a cut. If you put a box, a cylinder or a cone that cuts on a top face, it goes down into the solid. The row "Operation" in the table of the feature changes this later.
 - **The solid that changes:** if a shape touches more than one solid, the feature shows an error. Open the table of the feature in the history. Push the button in the row "Solid that it changes", and select the solid.
 - **Hole:** point to a flat face and pull the trigger. A sketch is not necessary. The pointer finds the centre of the face and the centres of round edges, such as an existing hole. As an alternative, select a sketch with points or circles. Then move the thumbstick up or down for plain, counterbore or countersink. The app makes a sketch for the hole. Open it later to give exact distances.
+- **Holes at each corner, or on a circle:** start "Hole" and point to a flat face. Move the thumbstick left or right until the text shows the type.
+  - **A hole at each corner:** the pointer sets the distance from the edges, the same for all corners. The holes stay near the corners when the plate changes. A corner can have a fillet or a chamfer.
+  - **Holes on a circle:** the pointer sets the radius and the position of the first hole. Move the thumbstick up or down for the number, 2 to 24. Point near the centre of a round edge to put the circle around it.
+  - Pull the trigger. The next steps are the same as for one hole. The sketch has one dimension, and it moves all holes. For a different number on a circle, make the holes again.
 - **Hole for a screw:** push "Screw size" on the number pad. "Screw" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
 - **Hole for a nut:** select a screw size. Then move the thumbstick up or down until you see "Nut at the end". The hole gets a pocket with six sides for the nut. In the table of the hole, the row "Nut" moves it to the start of the hole. Other rows give the gap for the printer, the angle, and a slot to push the nut in from the side. "Distance of the nut" puts the pocket in the solid.
 - **Hole for a heat-set insert:** in the table of the screw sizes, push "Insert". The app then sets the diameter and the depth, and the hole is complete. Manufacturers have different sizes, so compare the diameter with the data of your inserts. The table of the hole changes it, and selects a long or a short insert.
@@ -217,6 +221,11 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Lid:** make a box with "Shell", and then select "Lid" and the flat face around the opening. The lid is a new solid with the outline of the box. Its edge goes into the box, with a gap of 0.2 mm on each side. The table of the lid has all the sizes: thickness, height and width of the edge, and gap. If you change the box, the lid changes too.
   - **With a snap:** the edge has a small ridge, and the box gets a groove for it. Thus the lid stays closed. Select the type with the thumbstick before you select the face, or later in the table. The wall must be at least 1 mm thick.
   - **With screws:** the box gets a post with a hole in each corner, and the lid gets a hole for each screw. The table has the screw size (M2 to M10), and all other sizes change with it. The holes in the box are for a thread, for a heat-set insert or for a nut. A nut goes into its slot from the side, before you close the lid. The head of the screw can be on the lid, in a counterbore or in a countersink. For a head in the lid, a thicker lid is usually necessary.
+  - **With clips:** the lid gets arms with hooks, and the box gets an opening for each hook. Push the lid down until the hooks go into the openings. Use this for a box with stiff walls.
+    - The table has the width, length, thickness and hook of the clips. "Openings" puts them through the wall, so that a tool can push the hooks back, or hides them in the wall.
+    - "Stretch of the arm" shows how much the plastic must stretch when the lid closes. A small value is better, because an arm can break. Use a longer or thinner arm, or a smaller hook.
+    - Print one small box first as a test. If you print the lid flat, the layers go across the arms, and the arms break more easily.
+    - The clips are in the middle of two opposite walls. A box with three or five walls gets one clip at each wall. To change them, push "Set or remove clips" in the table, and point near a straight wall.
   - **Places of the screws:** the app puts them in the corners, and they follow the size of the box. To change them, push "Set or remove screws" in the table. Point into the opening and pull the trigger to set a screw, or to remove the screw at this place. Push A to complete. Set "Places" to "Automatic" to put them in the corners again.
   - **Closed solid:** select its top face. Then pull the arrow to the height of the cut. The app makes the two parts hollow with the thickness of the table. If the solid is hollow already, its walls stay.
   - For a print, move the lid away from the box first, or use "Print plate".
@@ -736,7 +745,7 @@ If the app stays dark after you select the file, push the Meta button. On some h
 
 ### Automatic save and the USB cable
 
-The app also saves the current part automatically and opens it at the next start.
+The app also saves the current part automatically and opens it at the next start. If the app cannot write the file, it shows a message and tries again, also when you do not change the part.
 
 To copy the files to a PC, connect the USB cable. Open the folder `Android/data/io.github.occucad/files/parts` on the headset. You can also use `adb`:
 

@@ -204,6 +204,12 @@ TopoDS_Shape narrow(const TopoDS_Shape& area, const gp_Ax3& plane, double height
         return all;
     } catch (const Standard_Failure&) { fail("The pattern does not work on this face"); }
 }
+// The largest distance of the solid from the middle of the face, on the axis. A longer cut makes the boolean slow.
+double farthest(const TopoDS_Shape& body, const Round& r) {
+    Vec3 lo, hi; bounds(body, lo, hi); double far = 0;
+    for (double x : {lo.x, hi.x}) for (double y : {lo.y, hi.y}) for (double z : {lo.z, hi.z}) far = std::max(far, r.ax.Location().Distance(gp_Pnt(x, y, z)));
+    return far;
+}
 TopoDS_Shape fillRound(const TopoDS_Shape& body, int face, const FillShape& shape, double height, bool cut, int* count, std::vector<std::vector<Vec3>>* lines, bool solids) {
     const TopoDS_Face on = TopoDS::Face(subFace(body, face)); Round r = roundOf(on); FillShape f = shape;
     if (!(f.size >= 0.01) || !(f.wall >= 0.01)) fail(f.size >= 0.01 ? "The wall between the shapes must be more than zero" : "The size of the shapes must be more than zero");
@@ -233,7 +239,7 @@ TopoDS_Shape fillRound(const TopoDS_Shape& body, int face, const FillShape& shap
             BRepBuilderAPI_MakePolygon box(P(-w, -half - 1), P(w, -half - 1), P(w, half + 1), P(-w, half + 1), true);
             area = BRepAlgoAPI_Common(join.Shape(), BRepBuilderAPI_MakeFace(gp_Pln(plane), box.Wire()).Face()).Shape();
         }
-        const TopoDS_Shape shapes = fillFace(area, plane, f); const double way = r.hole ? -1 : 1, depth = height > 0 ? height : r.hole ? 2 * (L + half) + 1e3 : 0.95 * std::min(r.radiusAt(-half, 0), r.radiusAt(half, 0)) / std::cos(r.lean);
+        const TopoDS_Shape shapes = fillFace(area, plane, f); const double way = r.hole ? -1 : 1, depth = height > 0 ? height : r.hole ? farthest(body, r) + 1 : 0.95 * std::min(r.radiusAt(-half, 0), r.radiusAt(half, 0)) / std::cos(r.lean);
         const double a = way * (cut ? -depth : -kOver), b = way * (cut ? kOver : depth), end = f.kind == FillShape::Grip && height > 0 ? gripEnd(f, height) : 1;
         if (height > 0 || solids) reach(r, -half, half, std::min(a, b));
         // A bent side is a free surface, and a boolean with many of them is slow. A small shape is thus straight, and "layer" gives its exact depth. To the axis, it becomes smaller, so that the walls do not.
@@ -266,7 +272,7 @@ TopoDS_Shape fillRound(const TopoDS_Shape& body, int face, const FillShape& shap
         }
         if (!total) fail("No shape fits in this face. Use a smaller size or a smaller border");
         if (count) *count = total;
-        if (solids && straight && height > 0 && !grip) return boolean(layer(r, half, std::min(a, b), std::max(a, b)), all, '&');
+        if (solids && straight && height > 0 && !grip) return boolean(layer(r, half, std::min(a, b), std::max(a, b)), all, '&', r.lean == 0);
         return all;
     } catch (const Standard_Failure&) { fail("The pattern does not work on this face"); }
 }

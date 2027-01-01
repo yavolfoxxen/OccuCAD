@@ -70,6 +70,11 @@ static func start_value(e: String, unit: String) -> String:
 	var v := e.to_float() / INCH
 	return expr(maxf(snappedf(v, 0.125 if v > 0.25 else 0.0625), 0.0625) * INCH)
 
+## The distance in metres that the hand must move an element before a click becomes a pull. far: distance from the hand to the element
+## The pull of the trigger turns the hand a little. At a large distance, this small turn is a large movement.
+static func pull_start(least: float, far: float) -> float:
+	return maxf(least, far * 0.02)
+
 ## Hit of a ray on a plane. Gives null if there is no hit in front of the ray.
 static func ray_plane(o: Vector3, d: Vector3, at: Vector3, n: Vector3) -> Variant:
 	var k := d.dot(n)
