@@ -102,7 +102,7 @@ const NEXT := {   # One entry on each line. This prevents git conflicts.
 	"The sketch is on the selected face": "Select a different face.",
 	"The distance from the face is too large": "Decrease the distance.",
 	"The sketch plane does not cut the solid": "Select a plane that goes through the solid.",
-	"Select a flat face to open. This solid has a thread": "Select the flat face at the end of the solid. You can also use \"Shell\" before \"Thread\".",
+	"Select a flat face to open. The hollow space does not follow the thread or the pattern": "Select the flat face at the end of the solid. You can also use \"Shell\" before \"Thread\" or the pattern.",
 	"The tube is too thick": "The second radius must be smaller than the first one.",
 	"The two radii must be different": "For equal radii, use \"Cylinder\".",
 	"The app cannot pull this face": "Change the size in its table, or use \"Move faces\".",

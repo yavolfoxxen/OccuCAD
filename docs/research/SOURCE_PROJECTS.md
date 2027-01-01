@@ -20,7 +20,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [Godot](https://github.com/godotengine/godot) | 4.8 | MIT. It contains more than 100 parts with other permissive licenses. | The 3D engine | Include `Godot-MIT.txt` and `Godot-COPYRIGHT.txt`. |
 | [Open Sans](https://github.com/googlefonts/opensans) | the copy in Godot 4.8 | OFL-1.1 | All text in the app, and the letters of the tool "Text" | The notice is in `Godot-COPYRIGHT.txt`. A part with letters has no conditions from this license. |
 | [godot-cpp](https://github.com/godotengine/godot-cpp) | 10.0.1 | MIT | The connection from C++ to Godot | Include the notice. |
-| [Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors) | 5.2.1 | MIT for the source. See note A for the official binary. | Quest 2 functions | Include the notice. See note A. |
+| [Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors) | 5.2.1 | MIT | Quest 2 functions | Include the notice. See note A. |
 | [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) | 1.1.63, from the Godot 4.8 build settings | Apache-2.0 | The connection to the headset | Include the license text. |
 | [JsonCpp](https://github.com/open-source-parsers/jsoncpp) (in the OpenXR loader) | 1.9.6 | MIT or public domain | A part of `libopenxr_loader.so` | Include `JsonCpp-MIT.txt`. |
 | [AndroidX](https://github.com/androidx/androidx) | from the Godot build, for example `fragment` 1.8.6 | Apache-2.0 | Android start screen and app parts | Include the license text. |
@@ -38,10 +38,10 @@ The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Ske
 
 **Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` were the same as the files in the FreeCAD tag 26.3. After that check, we changed `GCS.cpp` in two functions and added one function to `GCS.h`. [DESIGN.md](../DESIGN.md) gives the changes. These two files must have a notice with the date (LGPL).
 
-**Note A: the official Godot OpenXR Vendors binary.** The build script of that project gets preview headers from the Meta OpenXR SDK. The release contains the file `LICENSE-SDK`, which refers to the Meta SDK license. That license is not a FOSS license. [Section 1.2.8](https://developers.meta.com/horizon/licenses/oculussdk/) does not let you put the SDK below an open source license.
-- The plug-in is a separate `.so` file, and the license lets you distribute it in an app for Meta headsets. Thus we found no conflict with the LGPL parts.
-- Do not write that all parts of the app are FOSS while the app contains this binary.
-- For a full FOSS app, build the plug-in from its source without the `meta_headers` option. The build script accepts this. We did not do a test of that build.
+**Note A: the official Godot OpenXR Vendors binary.** The release contains the file `LICENSE-SDK`, which refers to the Meta SDK license. That license is not a FOSS license. But the libraries of version 5.2.1 contain no part of the Meta SDK (#33):
+- We built the source for arm64 without the option `meta_headers`. The result is the same as the official library, byte for byte.
+- Only `OpenXRStationaryReferenceSpaceExtension` needs the Meta headers, and the official libraries do not contain it.
+- Before you use a new version, do this comparison again. Issue #33 gives the commands. If the result is different, use our own build.
 
 ## 2. Speech parts for the voice module
 

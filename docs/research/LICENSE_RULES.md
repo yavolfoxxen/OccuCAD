@@ -13,8 +13,8 @@ The components in use can go together in one app. We found no conflict that stop
 | Apache-2.0 code copied into an OpenCASCADE file | Do not do this | OpenCASCADE is LGPL-2.1 only. The [FSF says](https://www.gnu.org/licenses/license-list.html) that Apache-2.0 is compatible with version 3 of the GPL, but not with version 2. |
 | MIT, BSD and BSL-1.0 with all other parts | Permitted | Keep the notices. |
 | MPL-2.0 (Eigen) with LGPL | Permitted | Eigen files keep the MPL license. |
-| GPL-3.0 code in the app | Do not do this | The GPL would then apply to the full app. The official Vendors binary contains parts from the Meta SDK, which does not permit that. |
-| Meta SDK as a separate `.so` | Permitted | Use it only on Meta headsets. See note A in `SOURCE_PROJECTS.md`. |
+| GPL-3.0 code in the app | Do not do this | The GPL would then apply to the full app. |
+| Parts of the Meta SDK | Do not add them | The license is not a FOSS license. The Vendors plug-in 5.2.1 contains none. See note A in `SOURCE_PROJECTS.md`. |
 
 ## License of our own code
 

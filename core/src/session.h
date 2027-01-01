@@ -114,6 +114,7 @@ private:
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     OwnCopies copies_;                     // The solids of a result are copies, because a different thread reads them.
+    TopoDS_Shape beforePattern(const Document& d, int body, const std::map<std::string, double>& vars, double& deep) const;
     void apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
 };
 // A saved part that is in the open part. It keeps its own features and variables. All copies of the document share it.
