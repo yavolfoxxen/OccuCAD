@@ -229,7 +229,7 @@ func brushes() -> void:
 	ui.table.visible = false
 
 func with_solids() -> void:
-	ui._file = "part"
+	ui.part_files._file = "part"
 	cad.exec({"cmd": "new"})
 	var plate: int = cad.exec({"cmd": "feature.add", "type": "box", "x": "60", "y": "60", "z": "20", "op": "new"})["feature"]
 	await solid("plate")
@@ -349,7 +349,7 @@ func saved() -> void:
 	ui._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	var p: String = ui.files_dir.path_join("sculpted.vrcad")
 	check(cad.exec({"cmd": "save", "path": p}).get("ok", false) and ui.clay.active, "a pause keeps the clay, and the mode continues")
-	ui._new_part()
+	ui.part_files._new_part()
 	frames()
 	check(not ui.clay.active and clays().is_empty() and ui.clay.views.is_empty(), "a new part has no sculpture")
 	cad.exec({"cmd": "load", "path": p})

@@ -20,9 +20,9 @@ func t_lesson_scan() -> void:
 		cad.exec({"cmd": "new"})
 		ui.exec({"cmd": "scan.set", "file": "rocks.ply", "unit": "mm"})
 		ui.sync()
-		ui._file = "rocks_part" if saved else ""
-		ui._sure = true
-		ui._dirty = not saved
+		ui.part_files._file = "rocks_part" if saved else ""
+		ui.part_files._sure = true
+		ui.part_files._dirty = not saved
 		cad.log_.clear()
 		ui.start_lesson("part")
 		check(ui.lesson.on, "the lesson starts")
@@ -33,28 +33,28 @@ func t_lesson_scan() -> void:
 			check(copy != "", "the lesson saves the unsaved scan link")
 		cad.log_.clear()
 		ui.lesson.stop(true)
-		var expected: String = ui._path("rocks_part.vrcad") if saved else copy
+		var expected: String = ui.part_files._path("rocks_part.vrcad") if saved else copy
 		check(expected != "" and str(last("load").get("path", "")) == expected, "the lesson opens the previous part with the scan")
-		check(ui._file == ("rocks_part" if saved else "") and ui._dirty == (not saved), "the previous part keeps its name and change status")
+		check(ui.part_files._file == ("rocks_part" if saved else "") and ui.part_files._dirty == (not saved), "the previous part keeps its name and change status")
 		ui.lesson.leave()
 
 	cad.exec({"cmd": "new"})
 	ui.exec({"cmd": "scan.set", "file": "rocks.ply", "unit": "mm"})
 	ui.sync()
-	ui._file = "rocks_part"
-	ui._sure = true
-	ui._dirty = true
+	ui.part_files._file = "rocks_part"
+	ui.part_files._sure = true
+	ui.part_files._dirty = true
 	var proceeded := [false]
-	ui._ask_changes(func() -> void: proceeded[0] = true)
+	ui.part_files._ask_changes(func() -> void: proceeded[0] = true)
 	check(not proceeded[0], "the app asks before it removes an unsaved scan link")
 
 	# An empty part still needs no copy and no question.
 	cad.exec({"cmd": "new"})
 	ui.sync()
-	ui._file = ""
-	ui._dirty = true
+	ui.part_files._file = ""
+	ui.part_files._dirty = true
 	proceeded = [false]
-	ui._ask_changes(func() -> void: proceeded[0] = true)
+	ui.part_files._ask_changes(func() -> void: proceeded[0] = true)
 	check(proceeded[0], "an empty part needs no question")
 	cad.log_.clear()
 	ui.lesson.start()

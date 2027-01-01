@@ -62,7 +62,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Magnifier.** `magnifier.gd` draws the meshes of the model again. The shader makes them larger around the pointer and keeps only a round field. It uses no second camera, so each eye gets the correct picture. While it is on, the headset draws the model two times.
 - **Files.** The Files panel saves `.vrcad` files, and reads and writes the files of other programs, in `files_dir`. [INTERFACE.md](../../docs/INTERFACE.md) has the list of types. `main.gd` sets this folder on the headset.
 - **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. `_switches` has one record for each "open" and "new part", so Undo and Redo of these steps also change the name. `_signature()` compares the parts. If the name is not certain (`_sure`), the app asks before it replaces a file. `message()` shows a text with buttons.
-- **List of files.** `_files()` in `vr_root.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
+- **List of files.** `_files()` in `part_files.gd` gives the rows of the Files panel: name, path, type and time. `picture.gd` makes a picture after each Save, in the subfolder `pictures`. `_dirty` tells if the part has changes that are not in its file. If a new command does not change the part, add it to `NO_CHANGE`.
 - **Lesson.** `lesson.gd` finds the current step from the part and the tools. It keeps no position, so Undo and other tools cannot stop it. `tools` contains the tools that get a frame on the wheel and on the hand panel.
 - **More lessons.** `lessons.gd` has the list, the objects at the start and the steps of the other lessons. To add a lesson, add a row to `LIST`, the objects to `prepare()` and a function to `find()`. `l.did` keeps only what the part does not show. Then add its simulated hands to `short_lessons()` in `run_core_test.gd`.
 - **Rows of buttons.** `row()` in `panel.gd` puts names on two lines and gives a long name a wider button, so that the text does not become too small. The rules are in [INTERFACE.md](../../docs/INTERFACE.md).
@@ -106,6 +106,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `weight.gd` | The materials, the weight, and the mark at the centre of gravity |
 | `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `pins.gd` | "Pins": the cut face of a divided solid, and the places of the pins. Also the places of the screws of a lid |
+| `part_files.gd` | The files of the parts and the scans, the Files panel, and the name of the open part. `vr_root.gd` keeps `part_name()`, `restored()` and `recover()` for the start scene |
 | `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. `vr_root.gd` has the other tables. |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |

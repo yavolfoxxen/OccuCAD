@@ -42,7 +42,7 @@ func run() -> void:
 	f.close()
 	FileAccess.open(dir.path_join("wrong.ply"), FileAccess.WRITE).store_string("This is not a scan.")
 	if not Scan.available():
-		check(ui._files().is_empty(), "no scan in the list without the library")
+		check(ui.part_files._files().is_empty(), "no scan in the list without the library")
 		ui.open_scan(dir.path_join("plate.xyz"))
 		check(not ui.scan.active and ui._toast_bad, "a message without the library: " + ui._toast)
 	else:
@@ -293,7 +293,7 @@ func linked() -> void:
 	for i in 2500:   # Map coordinates in metres
 		f.store_line("%.3f %.3f %.3f" % [500000.0 + (i % 50) * 0.5, 4000000.0 + i / 50 * 0.5, 100.0 + (3.0 if i == 0 else 0.0)])
 	f.close()
-	ui.open_scan(ui._path("map.xyz"))
+	ui.open_scan(ui.part_files._path("map.xyz"))
 	await finish()
 	ui.action("scan_groups")
 	await finish()
@@ -321,7 +321,7 @@ func linked() -> void:
 	frames()
 	check(not ui.scan.node.visible, "a new part has no scan")
 	# A different scan replaces it. Undo brings the part and its scan back.
-	ui.open_scan(ui._path("map.xyz"))
+	ui.open_scan(ui.part_files._path("map.xyz"))
 	await finish()
 	ui.action("scan_close")
 	ui.exec({"cmd": "undo"})
@@ -341,7 +341,7 @@ func linked() -> void:
 	frames()
 	check(ui.scan.node.visible, "undo of Remove")
 	ui.exec({"cmd": "new"})
-	DirAccess.remove_absolute(ui._path("hill.ply"))
+	DirAccess.remove_absolute(ui.part_files._path("hill.ply"))
 	ui.scan.saved = ""
 	ui.exec({"cmd": "undo"})
 	check(ui._toast_bad and ui._toast.contains("hill.ply") and not ui.scan.shown, "a message if the file is not there: " + ui._toast)
