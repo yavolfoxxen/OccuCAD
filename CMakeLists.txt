@@ -60,6 +60,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/gridbox.cpp
     core/src/contact.cpp
     core/src/face_corners.cpp
+    core/src/import_zero.cpp
     core/src/sketch_split.cpp
     core/src/session.cpp
     core/src/session_util.cpp

@@ -68,7 +68,7 @@ const HOW := {
 }
 ## The instruction for the faces is different for these tools.
 const FACES := {"shell": "Select the faces to open. Then push A.", "draft": "Select the faces to tilt. Then push A.",
-	"thread": "Select a cylinder or a round hole. Then push A.", "remove_faces": "Select all faces of a hole, a round edge or a text, or one face of a thread. Then push A.",
+	"thread": "Select a cylinder or a round hole. Then push A.", "remove_faces": "Select one face of each hole, letter or thread, or all faces of a round edge. Then push A.",
 	"move_faces": "Select flat faces, or round faces for a new radius. Then push A."}
 const CHAMFERS := ["One size", "Two sizes", "Size and angle"]
 ## Coarse ISO threads: outer diameter and pitch in mm.

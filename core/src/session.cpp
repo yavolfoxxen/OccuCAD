@@ -133,7 +133,7 @@ void Session::keep(int id, std::shared_ptr<const Sketch> s, SolveResult r, bool 
 std::string Session::stepName(const std::string& cmd, const json& c, const json& r, const Document& was) const {
     auto str = [&](const char* k) { return c.contains(k) && c[k].is_string() ? c[k].get<std::string>() : std::string(); };
     auto name = [&](const Document& d, int id) { const Feature* f = d.find(id); return f ? f->name : std::string(); };
-    static const std::map<std::string, std::string> simple = {{"new", "New part"}, {"load", "Open"}, {"history.marker", "Move the marker"}, {"scan.set", "Scan"}, {"sculpture.delete", "Delete sculpture"}, {"picture.delete", "Delete picture"}, {"picture.fit", "Position of the picture"}, {"solid.show", "Show solids"}, {"joint.delete", "Delete joint"}, {"plate.set", "Print plate"}, {"plate.arrange", "Arrange the print plate"}, {"plate.clear", "Remove the print plate"}, {"import.reload", "Read again"},
+    static const std::map<std::string, std::string> simple = {{"new", "New part"}, {"load", "Open"}, {"history.marker", "Move the marker"}, {"scan.set", "Scan"}, {"sculpture.delete", "Delete sculpture"}, {"picture.delete", "Delete picture"}, {"picture.fit", "Position of the picture"}, {"solid.show", "Show solids"}, {"joint.delete", "Delete joint"}, {"plate.set", "Print plate"}, {"plate.arrange", "Arrange the print plate"}, {"plate.clear", "Remove the print plate"}, {"import.reload", "Read again"}, {"import.zero", "Put on the origin"},
         {"sketch.delete", "Delete"}, {"sketch.construction", "Guide line"}, {"sketch.trim", "Trim"}, {"sketch.add_point", "Add a point"}, {"sketch.remove_point", "Remove a point"}, {"sketch.fillet", "Round corner"}, {"sketch.chamfer", "Cut corner"}, {"sketch.mirror", "Mirror"},
         {"sketch.polar", "Round pattern"}, {"sketch.linear", "Line pattern"}, {"sketch.copy", "Copy"}, {"sketch.turn", "Turn"}, {"sketch.scale", "Scale"}, {"sketch.split", "Split"}, {"sketch.extend", "Extend"}, {"sketch.offset", "Offset"}, {"sketch.project", "Model edges"}, {"sketch.drag", "Move"}, {"sketch.unconstrain", "Delete constraint"}, {"sketch.text", "Text"}, {"sketch.release", "Independent copy"}};
     static const std::map<std::string, std::string> shapes = {{"line", "Line"}, {"rect", "Box"}, {"rect_center", "Box"}, {"circle", "Circle"}, {"circle3", "Circle"}, {"ellipse", "Ellipse"},
@@ -296,6 +296,16 @@ json Session::dispatch(const json& c) {
             f->part = readPart(path); f->solid = nullptr; if (f->p.contains("set")) { json s = json::object(); for (auto& v : f->part->doc().vars) if (f->p["set"].contains(v.name)) s[v.name] = f->p["set"][v.name]; if (s.empty()) f->p.erase("set"); else f->p["set"] = s; }
         } else { f->solid = std::make_shared<Imported>(path, ""); f->part = nullptr; f->p.erase("set"); }
         f->p["file"] = path.substr(path.find_last_of('/') + 1); return json::object();
+    }
+    if (cmd == "import.zero") {   // Puts an import on the origin. The face goes to the bottom.
+        auto* f = doc_.find(num(c, "feature")); if (!f || f->type != "import") bad("Select an import");
+        Vec3 n{}; const int face = num(c, "face");
+        if (face) {
+            auto r = result(); const int id = num(c, "body"); auto it = r->bodies.find(id); if (it == r->bodies.end()) bad("The body does not exist");
+            const FaceInfo q = faceInfo(it->second.shape, face); if (!q.planar) bad("Select a flat face");
+            n = movedDir(q.normal, (r->shown ? moveOf(r->moves[r->shown - 1], id) : gp_Trsf()).Inverted());   // The direction before the later movements
+        }
+        const json k = importZero(*f, vars(), face ? &n : nullptr); f->p.update(k); return json::object();
     }
     if (cmd == "solid.set") {   // The name, the color, the visibility and the print side of a solid
         auto r = result(); const int id = num(c, "body"); auto it = r->bodies.find(id); if (it == r->bodies.end()) bad("The body does not exist");
