@@ -292,6 +292,8 @@ A loft connects each shape and each hole with the nearest one in the next sketch
 
 OpenCASCADE can make an incorrect shell without an error if the wall is too thick. Thus the core measures the distance between the new inner faces and the outer faces.
 
+The general function for a shell compares all pairs of walls in 3D. A gear with 12 teeth needed 7 s and gave an error, because the inner walls of a tooth meet. Thus `hollow.cpp` has a second method for a solid with the same outline at each height: the hollow space is a pad of the smaller outline. The core uses it first if a wall is a spline, and after an error of the general function for all other walls. It measures the distance of the two outlines, because OpenCASCADE can make an incorrect outline without an error. 140 older parts with a shell have the same volumes as before.
+
 A feature can also use only some areas of the sketch. `sketchAreas` divides all curves where they meet (`BRepAlgoAPI_BuilderAlgo`), and then makes the smallest areas (`BOPAlgo_BuilderFace`). The core identifies an area by the curves of its outer border and the side of each curve. The size of the sketch does not change them. If two areas have the same curves, the core uses the nearest one. If the user adds or removes a curve, for example a round corner, the core uses the area at the last position, but only if all old curves that exist are at its border. If not, the feature gets an error. A different area without a message would be worse than an error.
 
 ## Splines
