@@ -141,6 +141,12 @@ void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that 
 Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // It changes the edges of "s". Use ownEdges(s) if a different thread can read "s".
 TopoDS_Shape ownEdges(const TopoDS_Shape& s);   // A copy with its own faces and edges. The curves and the surfaces are not copied.
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
+// The corners of the outline of a flat face (face_corners.cpp), in its own axes. in: the directions into the face from the two edges. A fillet can be between them.
+// most: the largest distance from the edges, so that the points at two corners do not change places. edge: the outline is one circle.
+struct FaceCorner { V2 at; int a = 0, b = 0; V2 inA, inB; };
+struct RoundEdge { int edge = 0; V2 center; };
+struct FaceCorners { std::vector<FaceCorner> corners; std::vector<RoundEdge> centers; double most = 0; int edge = 0; V2 center; double radius = 0; };
+FaceCorners faceCorners(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
 std::vector<Geometry> cutFace(const TopoDS_Shape& s, int face, const gp_Ax3& plane);   // The lines where the plane cuts the face. None if the face is in the plane.
