@@ -33,6 +33,7 @@ public:
     PackedVector3Array fit_triangles(int pair);
     PackedVector3Array touch_triangles();
     Ref<ArrayMesh> plate_mesh(int object);
+    PackedVector3Array thin_triangles(int object);
     double calculating();
     Dictionary pick_ray(int body, const Vector3& from, const Vector3& dir);
     Dictionary pick_edge_ray(int body, const Vector3& from, const Vector3& dir, double angle);

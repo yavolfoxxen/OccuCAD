@@ -51,6 +51,7 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("fit_triangles", "pair"), &VrCad::fit_triangles);
     ClassDB::bind_method(D_METHOD("touch_triangles"), &VrCad::touch_triangles);
     ClassDB::bind_method(D_METHOD("plate_mesh", "object"), &VrCad::plate_mesh);
+    ClassDB::bind_method(D_METHOD("thin_triangles", "object"), &VrCad::thin_triangles);
     ClassDB::bind_method(D_METHOD("face_triangles", "body", "face"), &VrCad::face_triangles);
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::DICTIONARY, "state")));
     ADD_SIGNAL(MethodInfo("model_changed", PropertyInfo(Variant::DICTIONARY, "result")));
@@ -63,7 +64,7 @@ Dictionary VrCad::exec(const Dictionary& cmd) {
     json r = session_->exec(c);
     if (!r["ok"].get<bool>()) emit_signal("command_failed", String::utf8(n.c_str()), String::utf8(r.value("error", "").c_str()));
     else {
-        if (n != "eval" && n != "mesh.get" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n.rfind("fit.", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n != "group.begin" && n != "group.end") dirty_ = stale_ = true;
+        if (n != "eval" && n != "mesh.get" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n.rfind("fit.", 0) != 0 && n.rfind("thin.", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n != "group.begin" && n != "group.end") dirty_ = stale_ = true;
     }
     return toVariant(r);
 }
@@ -177,6 +178,7 @@ Ref<ArrayMesh> VrCad::plate_mesh(int object) {
     Array m; m.resize(Mesh::ARRAY_MAX); m[Mesh::ARRAY_VERTEX] = p; m[Mesh::ARRAY_NORMAL] = q; out->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, m); return out;
 }
 PackedVector3Array VrCad::touch_triangles() { return points(session_->touchTriangles()); }
+PackedVector3Array VrCad::thin_triangles(int object) { return points(session_->thinTriangles(object)); }
 PackedVector3Array VrCad::face_triangles(int body, int face) { return points(session_->faceTriangles(body, face)); }
 // The triangles that hang in the air on a 3D printer. The print face is at the bottom. "limit" is the angle between a face and the printer, in degrees.
 Dictionary VrCad::support_faces(int body, int face, double limit) {

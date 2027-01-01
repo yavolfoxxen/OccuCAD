@@ -25,6 +25,7 @@ struct V3 {
     float dot(V3 b) const { return x * b.x + y * b.y + z * b.z; }
     V3 cross(V3 b) const { return {y * b.z - z * b.y, z * b.x - x * b.z, x * b.y - y * b.x}; }
     float length() const { return std::sqrt(dot(*this)); }
+    bool operator==(V3 b) const { return x == b.x && y == b.y && z == b.z; }
 };
 struct I3 { int x = 0, y = 0, z = 0; };
 struct M3 { V3 x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1}; V3 operator*(V3 v) const { return x * v.x + y * v.y + z * v.z; } V3 back(V3 v) const { return {x.dot(v), y.dot(v), z.dot(v)}; } };   // The columns. back() is the inverse of a turn.
@@ -58,6 +59,10 @@ enum class Tip { Ball, Cube, Cylinder };
 struct Pose { V3 at; M3 turn; float radius = 1, strength = 1; };   // Millimetres. strength: pressure (0 to 1) x time in seconds, for the tools that work continuously.
 struct Stroke { Tool tool = Tool::Clay; Tip tip = Tip::Ball; bool reverse = false, mirror = false; float mirror_x = 0; };
 enum class Join { Add, Cut, Common };
+// The empty space in the clay. The grid always has the full clay. The library calculates the empty space again for each result, so it follows all changes.
+struct Hole { V3 at, into; float radius = 1; bool operator==(const Hole& b) const { return at == b.at && into == b.into && radius == b.radius; } };   // An opening. into: direction into the clay
+struct Hollow { float wall = 0; std::vector<Hole> holes; bool operator==(const Hollow& b) const { return wall == b.wall && holes == b.holes; } };     // Millimetres. wall 0: full clay
+struct Inside { Mesh mesh; size_t closed = 0, unused = 0; bool empty = false; };   // closed: empty spaces without an opening. unused: openings that find no empty space. empty: there is an empty space.
 
 class Clay {
 public:
@@ -66,6 +71,7 @@ public:
     float step = 1;
     V3 origin;
     Blocks blocks;
+    Hollow hollow;
     Pool pool;
     std::atomic<bool> stop{false};          // Stops a slow function. The clay is then as before.
     std::atomic<float> progress{0};
@@ -85,6 +91,7 @@ public:
     void resample(float new_step);
     void place(const M3& turn, V3 shift, float scale);                      // new position = turn * old * scale + shift
     size_t removeLoose();                                                   // Keeps only the largest piece. Gives the number of pieces that it removed.
+    void setHollow(const Hollow& h);                                        // The wall must have two grid steps or more.
     bool undo();
     bool redo();
     bool canUndo() const { return !undo_.empty(); }
@@ -98,13 +105,16 @@ public:
     std::vector<Piece> changed();
     void allChanged();
     Mesh mesh() const;                                                      // The full surface. Triangles share their corners.
+    Inside inside();                                                        // The surface with the empty space and its openings
+    bool ray(V3 from, V3 direction, V3& point, V3& normal) const;           // The first point of the surface on this line
+    uint32_t format() const { return hollow.wall > 0 ? 2 : 1; }             // Of the file data. An app before version 9 of the part file reads only 1.
     std::vector<uint8_t> save() const;
     void load(const uint8_t* data, size_t size);
 
     float at(V3 g) const;                                                   // Value between the grid points. g is in grid steps.
     V3 grid(V3 p) const { return (p - origin) * (1 / step); }
 private:
-    struct Step { Blocks old; float step; V3 origin; };                     // A block pointer can be null: the block did not exist.
+    struct Step { Blocks old; float step; V3 origin; Hollow hollow; };                     // A block pointer can be null: the block did not exist.
     void read(const Blocks& from, const Box& b, Dense& out) const;
     void write(const Box& b, const Dense& d, int margin = 0);               // Does not write the outer "margin" layers.
     void put(Key k, BlockPtr b);
@@ -122,6 +132,10 @@ private:
     void applyDrag(const Pose& from, const Pose& p);
     template <class F> void warp(const Box& b, const Blocks& base, const F& back);
     bool normalAt(V3 c, float r, V3& point, V3& normal) const;
+    void checkWall(const Hollow& h) const;
+    Blocks emptied();                                                       // The blocks without the clay that is deeper than the wall
+    bool open(Blocks& b, const Hole& h) const;
+    Mesh mesh(const Blocks& from) const;
     void rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, float scale);
     Pose toGrid(const Pose& p) const;
     Pose mirrored(const Pose& p) const;                                     // Of a pose in grid steps

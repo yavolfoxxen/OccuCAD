@@ -7,6 +7,7 @@
 #include "fit.h"
 #include "joints.h"
 #include "touch.h"
+#include "thin.h"
 #include "kernel.h"
 #include "nlohmann/json.hpp"
 #include <array>
@@ -42,6 +43,7 @@ struct Sculpture {
     std::shared_ptr<const std::string> data;
     std::string how;              // Its function in the final part: "" (a separate object), "add", "cut" or "common"
     std::vector<int> replaces;    // Solids that are not in the final part, because this sculpture is a copy of them
+    int format = 1;               // Of the data. The core does not read the data, but an old app cannot read a format of 2 or more.
     int stamp = 0;                // Different for each data. It tells the interface that the clay is different.
 };
 // A picture on the plane of a sketch, to draw over it. The core only keeps the data. All copies of the document share it.
@@ -135,6 +137,7 @@ public:
     std::vector<float> fitTriangles(int pair) const { return fit_.triangles(pair); }   // For "fit.state": x y z for each corner
     std::vector<float> plateTriangles(int id) const;   // For "plate.objects": x y z for each corner. The object is on its print side, and its center is at X = Y = 0.
     std::vector<float> touchTriangles() const { return touch_.result(true).tri; }   // For "touch.state"
+    std::vector<float> thinTriangles(int object) const { return thin_.triangles(object); }   // For "thin.state"
     MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
     struct Undo { Document doc; int active; std::string liveKey; std::string name; };   // name: what the step changed
@@ -163,6 +166,7 @@ private:
     bool group_ = false, groupUsed_ = false;
     std::vector<Undo> groupRedo_;          // For group.cancel: the Redo steps, the open sketch and the view at group.begin
     int groupActive_ = 0, groupView_ = 0;
+    ThinCheck thin_;                       // "Find thin walls". It has its own thread.
     FitCheck fit_;                         // "Examine fit". It has its own thread.
     // Worker thread
     std::thread worker_;
