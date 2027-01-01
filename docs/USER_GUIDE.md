@@ -446,6 +446,20 @@ Push "sizes" in the table of "Picture" to see the list. There you can change or 
 
 The copies have no dimensions. Add the exact sizes, because a photo is never fully accurate. Shadows and reflections also give edges.
 
+### Find the outline of a part
+
+This tool finds the full outline and the round holes of one part in the photo.
+
+1. Set the scale first, for example with "Find a ruler".
+2. In the table of "Picture", push "Find the outline of a part". You can also select "Part in picture" on the wheel.
+3. Point near the part and pull the trigger. Then set the opposite corner of the frame. The frame must contain the full part, but no other object, such as the ruler.
+4. Examine the green outline. To move a corner, point to it and pull the trigger. Then point to the correct position and pull the trigger again. B brings the corner back.
+5. To add a corner, point to a line and pull the trigger. To remove a corner, put it on the next corner.
+6. To ignore a hole, point to it and pull the trigger. It becomes grey.
+7. Push the thumbstick in. The app copies the outline and the holes into the sketch, in one undo step.
+
+If the app does not find the part, it gives you the frame, and you can move its corners to the part. If the outline is not correct, set a new frame that is nearer to the part. The copies have no dimensions, so add the exact sizes.
+
 ### Photo from an angle
 
 One row of marks gives the scale in only one direction. If the photo shows the two sides of a ruler with marks, "Find a ruler" corrects the angle. Without them, to correct the perspective, the app needs a flat rectangle of a known size, such as a sheet of paper or a bank card. It must be on the same surface as the object.

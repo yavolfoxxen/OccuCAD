@@ -88,6 +88,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `sketch_editor.gd` | Snap, sketch tools, selection, constraints |
 | `letters.gd` | The shapes of the letters for the tool "Text" |
 | `../photo/photo_tools.gd` | Measures in these pictures: ruler, perspective, edges, second plane, and the table "Picture" |
+| `../photo/photo_part.gd` | The outline and the holes of one part in a picture, with corners that the user can move |
 | `../photo/photo_sizes.gd` | Sizes in a picture, and the scale from real sizes |
 | `sketch_picture.gd` | Pictures on the planes of the sketches: reads the file, and shows the picture |
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |

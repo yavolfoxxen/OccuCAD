@@ -60,6 +60,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"picture_corners": "Sets the corners of a sheet, to correct the perspective.",
 	"picture_edges": "Copies edges of the photo into the sketch as lines and arcs.",
 	"picture_sizes": "Measures in the photo. A real size corrects all others.",
+	"picture_part": "Finds the outline and the holes of one part in the photo.",
 	"picture_level": "Turns the picture until a line is straight.",
 	"finish_sketch": "Goes back to the part. You can open the sketch again.",
 	# Part: sketches and planes
@@ -224,6 +225,7 @@ const NEEDS := {
 	"picture_corners": "Select \"Picture\" first, to put a picture on this sketch.",
 	"picture_edges": "Select \"Picture\" first, to put a picture on this sketch.",
 	"picture_sizes": "Select \"Picture\" first, to put a picture on this sketch.",
+	"picture_part": "Select \"Picture\" first, to put a picture on this sketch.",
 	"picture_level": "Select \"Picture\" first, to put a picture on this sketch.",
 	"edit_sketch": "Select a sketch first, or a face that a sketch made.",
 	"delete": "Select an item first.",
