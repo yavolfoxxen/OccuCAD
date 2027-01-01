@@ -42,7 +42,18 @@ func step(n: int, words: String) -> void:
 	var l: Object = ui.lesson
 	check(l.step == n and words.to_lower() in l._text.to_lower(), "%s, expected step %d with '%s': step %d, '%s'" % [l.id, n, words, l.step, l._text])
 
+func panels() -> void:
+	ui._show_table("history")
+	ui._open_help()
+	check(ui.help.visible and ui.help._priority > ui.table._priority, "the help shows in front of a table")
+	ui._show_table("history", false)
+	check(ui.help.visible, "new data in the table does not close the help")
+	ui._show_table("history")
+	check(ui.table.visible and not ui.help.visible, "a new table closes the help")
+	ui.table.visible = false
+
 func run() -> void:
+	panels()
 	# The first lesson with the commands of its tools
 	ui.start_lesson("part")
 	await step(1, "New sketch")

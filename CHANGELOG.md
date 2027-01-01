@@ -8,6 +8,10 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: when a variable got a new name, the app changed numeric values of features into text and rounded them. Now the numeric values stay the same.
 - A pull in a sketch with hundreds of connected curves is much quicker. One step needed 11 seconds on a PC in a random sketch, and now 0.3 seconds. One step has a time limit, and the sketch then follows your hand in more steps (#433).
 - "Lid" has a fourth type: "With clips". The lid gets arms with hooks, and the box gets openings for them, so the box closes without screws. The app puts the clips at two opposite walls, and you can move them. The table shows how much an arm stretches (#429). An older app cannot open a part with clips.
+- Correction: a table hid the help, but the help had the pointer. Now the help shows in front, and a new table closes it (#436).
+- Correction: with an open number pad, a longer push of B did nothing. Now it also cancels the number pad (#437).
+- "Hole" tells if a face has no corners for "A hole at each corner" (#438).
+- "Pipe": B during a pull of a point puts the point back. The thumbstick does not change the pipe while you use a panel (#439).
 
 ## 0.15.0 (2027-01-01)
 

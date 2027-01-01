@@ -200,10 +200,6 @@ func take(h: Dictionary, o: Vector3, d: Vector3) -> void:
 
 ## Each frame, with the element below the pointer
 func update(main: Variant, h: Variant) -> void:
-	if main.step.x != 0 and held < 0:
-		smooth = not smooth
-		part.ui.toast("Smooth curve" if smooth else "Straight parts with round corners")
-		part.ui.tick(0.3)
 	if held < 0:
 		return
 	if h != null and h.has("send"):
@@ -212,6 +208,11 @@ func update(main: Variant, h: Variant) -> void:
 		if not _from["moves"] and points == _undo[-1][0]:   # The user did not change a point.
 			_undo.pop_back()
 		held = -1
+
+func turn() -> void:
+	smooth = not smooth
+	part.ui.toast("Smooth curve" if smooth else "Straight parts with round corners")
+	part.ui.tick(0.3)
 
 func remove(n: int) -> void:
 	if changes and points.size() <= 2:
@@ -313,6 +314,8 @@ func control(main: Variant, o: Vector3, d: Vector3, can_point: bool, pulls: bool
 	var h: Variant = part.hover
 	if can_point and main.trigger_down and not pulls and h != null:
 		take(h, o, d)
+	if can_point and main.step.x != 0 and held < 0:
+		turn()
 	update(main, h if can_point else null)
 	if can_point and main.click_down and held < 0:
 		if h != null and h.has("point") and (changes or h["point"] < points.size() - 1):

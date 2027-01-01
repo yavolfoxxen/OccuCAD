@@ -5,6 +5,7 @@ extends SceneTree
 
 const SlowHand := preload("res://vr/slow_hand.gd")
 const U := preload("res://vr/util.gd")
+const Root := preload("res://vr/vr_root.gd")
 const Shell := preload("res://tests/part_shell.gd")
 var _bad := 0
 
@@ -66,8 +67,30 @@ func arrow() -> void:
 			check(length(ui, id) == first, "the pull is one undo step")
 	ui.queue_free()
 
+func pipe() -> void:
+	var ui := Shell.new()
+	ui.start(root)
+	ui.part.action("pipe")
+	var pipe: Object = ui.part.pipe
+	for x: float in [0.0, 20.0]:
+		pipe.take(pipe.at(Vector3(x, 0, 0)).merged({"kind": "pipe"}), Vector3.ZERO, Vector3.RIGHT)
+	check(not ui.part.stop_pull() and pipe.points.size() == 2, "a pipe without a pull")
+	pipe.take({"point": 1, "p": Vector3(20, 0, 0)}, Vector3.ZERO, Vector3.RIGHT)
+	pipe.update({"trigger_held": true}, pipe.at(Vector3(20, 30, 0)))
+	check(pipe.points[1]["p"] == Vector3(20, 30, 0), "the point moves")
+	check(ui.part.stop_pull() and pipe.held < 0 and pipe.points[1]["p"] == Vector3(20, 0, 0), "B puts the point back")
+	check(pipe.points.size() == 2, "the pipe keeps its points")
+	ui.queue_free()
+
+func wheel() -> void:
+	check(not Root.holds(0.1, false, false), "a short push of B")
+	check(Root.holds(0.3, false, false) and Root.holds(0.1, true, false), "a long push, or a movement, opens the wheel")
+	check(not Root.holds(0.3, true, true), "with a number pad, each push of B cancels the pad")
+
 func run() -> void:
 	slow()
+	wheel()
+	pipe()
 	await arrow()
 	print("pull_release_test: %d failures" % _bad)
 	quit(1 if _bad else 0)
