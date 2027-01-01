@@ -153,7 +153,9 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - Select the sketch and push "Wrap" on the hand panel. Type the height. With a minus, the shape is cut into the solid.
   - The lengths on the face are the same as in the sketch. The row "Operation" in the table changes between "Add" and "Cut". "Change faces" puts the sketch on a different round face.
 - **Fill with pattern:** use it for a grille, a light wall or a grip.
-  - Point to a flat face and pull the trigger. The pattern does not go over the border and the holes of the face. As an alternative, select a closed sketch. "Select shapes" on the hand panel then uses only some of its shapes.
+  - Point to a flat or round face and pull the trigger. On a full cylinder, the pattern has no visible start.
+  - For a knob or a handle, select the type "Grip" and type a small height with a minus, for example -0.8.
+  - The pattern does not go over the border and the holes of the face. As an alternative, select a closed sketch. "Select shapes" on the hand panel then uses only some of its shapes.
   - Type the size of one shape, the wall between the shapes, and the border. The face then shows the shapes and their number.
   - Move the thumbstick left or right to select honeycomb, round holes, slots or diamonds. Move it up or down to also use parts of shapes at the border.
   - The pattern goes through all. Push the thumbstick in to type a depth. A negative depth makes raised shapes, for example for a grip.

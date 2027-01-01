@@ -426,11 +426,11 @@ json Session::fillPreview(const json& c) {
     const auto r = result(); const int id = num(c, "feature"); json p = json::object(); const Feature* f = nullptr;
     if (id) { f = doc_.find(id); if (!f || f->type != "fill") bad("The feature is not a pattern of shapes"); p = f->p; }
     for (auto* k : {"shape", "size", "wall", "border", "length", "angle", "partial"}) if (c.contains(k)) { if (c[k].is_string() && c[k].get<std::string>().empty()) p.erase(k); else p[k] = c[k]; }
-    const auto v = vars(id); TopoDS_Shape area; gp_Ax3 a;
+    const auto v = vars(id); TopoDS_Shape area, round; int at = 0; gp_Ax3 a;
     if (!num(c, "sketch") && (num(c, "face") || p.contains("face_sigs"))) {
         const int b = num(c, "body", num(p, "body")); int n = num(c, "face"); auto it = r->bodies.find(b); if (!f && it == r->bodies.end()) bad("The body does not exist"); const TopoDS_Shape s = f ? solidBefore(*r, id, b) : it->second.shape;
         if (!n) { std::vector<EdgeSig> e; for (auto& x : refs(p, "face_sigs")) e.push_back(sig(x)); if (!findItems(s, e, true)) bad("A face was not found. Select the faces again"); n = e.at(0).index; }
-        a = fillPlane(s, n); area = subFace(s, n);
+        if (!faceInfo(s, n).planar) { round = s; at = n; } else { a = fillPlane(s, n); area = subFace(s, n); }
     } else {
         const int k = num(c, "sketch", num(p, "sketch")); const Feature* q = doc_.find(k); auto at = r->planes.find(k); if (!q || !q->sketch || at == r->planes.end()) bad("The sketch does not exist"); a = at->second;
         if (c.contains("areas") && c["areas"].is_array() && !c["areas"].empty()) {
@@ -439,7 +439,7 @@ json Session::fillPreview(const json& c) {
         } else if (k == num(p, "sketch")) area = profileOf(p, *q->sketch, a, v); else area = sketchFace(*q->sketch, a);
     }
     json out = {{"count", 0}, {"lines", json::array()}, {"error", ""}}; int n = 0; std::vector<std::vector<Vec3>> l;
-    try { fillFace(area, a, fillOf(p, v), &n, &l); } catch (const KernelError& e) { out["error"] = e.text; return out; }
+    try { if (at) fillRound(round, at, fillOf(p, v), 0, true, &n, &l, false); else fillFace(area, a, fillOf(p, v), &n, &l); } catch (const KernelError& e) { out["error"] = e.text; return out; }
     out["count"] = n; for (auto& q : l) { json x = json::array(); for (auto& w : q) x.push_back({w.x, w.y, w.z}); out["lines"].push_back(x); }
     return out;
 }
@@ -608,7 +608,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (op != "edit" && it == r->bodies.end()) bad("The body does not exist");
             const TopoDS_Shape& on = op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape; json e = json::array(); for (auto& q : itemSigs(on, ints(c, "faces"), true)) e.push_back(sig(q));
-            if (e.empty()) bad("Select one face or more"); if (f.type == "fill" && (e.size() > 1 || e[0].value("k", 0) != 11)) bad("Select one flat face"); if (f.type == "wrap") if (const std::string k = e.size() > 1 ? "" : faceInfo(on, ints(c, "faces")[0]).kind; k != "cylinder" && k != "cone") bad("Select one cylinder, round hole or cone"); f.p["face_sigs"] = e; f.p["body"] = b; f.p.erase("faces"); if (f.p.contains("now")) f.p["now"].erase("face_sigs");
+            if (e.empty()) bad("Select one face or more"); if (f.type == "fill") if (const std::string k = e.size() > 1 ? "" : faceInfo(on, ints(c, "faces")[0]).kind; k != "plane" && k != "cylinder" && k != "cone") bad("Select one flat face, cylinder, round hole or cone"); if (f.type == "wrap") if (const std::string k = e.size() > 1 ? "" : faceInfo(on, ints(c, "faces")[0]).kind; k != "cylinder" && k != "cone") bad("Select one cylinder, round hole or cone"); f.p["face_sigs"] = e; f.p["body"] = b; f.p.erase("faces"); if (f.p.contains("now")) f.p["now"].erase("face_sigs");
         }
         if (f.type == "fill") {
             f.p.erase("op"); for (auto* k : {"through", "partial", "reversed"}) if (f.p.contains(k) && !flag(f.p, k)) f.p.erase(k);

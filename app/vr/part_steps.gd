@@ -63,7 +63,7 @@ func _begin(t: String, start := {}) -> void:
 				part.step = 1
 	elif first in ["filled", "rim"]:
 		for s in part._group():
-			if s["kind"] == "face" and part.pick._is_flat(s["body"], s["n"]):
+			if s["kind"] == "face" and (part.pick._is_flat(s["body"], s["n"]) or first == "filled" and part.pick._is_round(s["body"], s["n"])):
 				_take(s)
 				break
 	elif first == "own":

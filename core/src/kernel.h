@@ -77,8 +77,13 @@ std::vector<Vec3> pathLine(const TopoDS_Shape& path);                           
 // A pattern that fills a flat area (fill.cpp)
 constexpr size_t kMostFill = 3000;
 // size: the width of a honeycomb cell or a diamond between two parallel sides, the diameter of a hole, or the width of a slot. cut: also the shapes that the border cuts
-struct FillShape { enum { Honeycomb, Round, Slot, Diamond } kind = Honeycomb; double size = 0, wall = 0, border = 0, length = 0, angle = 0; bool cut = false; };
+struct FillShape { enum { Honeycomb, Round, Slot, Diamond, Grip } kind = Honeycomb; double size = 0, wall = 0, border = 0, length = 0, angle = 0; bool cut = false; double spread = 1; };   // spread: a factor for the distance between the shapes
 TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillShape& f, int* count = nullptr, std::vector<std::vector<Vec3>>* lines = nullptr);   // One face for each shape
+V2 fillStep(const FillShape& f);   // The distance between two shapes in a row, and between two rows. Each second row moves by half of the first distance.
+double gripEnd(const FillShape& f, double height);   // The size of the narrow end of a shape of "Grip", divided by its size
+TopoDS_Shape narrow(const TopoDS_Shape& area, const gp_Ax3& plane, double height, double end);   // As an extrusion, but the size of each shape changes to "end" times its size
+// A pattern on a cylinder, a round hole or a cone: one solid for each shape. With height = 0, a cut goes through the wall. "solids" = false: only the count and the lines
+TopoDS_Shape fillRound(const TopoDS_Shape& body, int face, const FillShape& f, double height, bool cut, int* count = nullptr, std::vector<std::vector<Vec3>>* lines = nullptr, bool solids = true);
 TopoDS_Shape wrap(const TopoDS_Shape& area, const gp_Ax3& plane, const TopoDS_Shape& body, int face, double height, bool cut);   // The flat shape on a round face: one solid for each area
 // The closed shapes of one sketch of a loft. Without a face, the section is the point "at".
 struct Section { TopoDS_Shape face; gp_Pnt at; std::string name; };
