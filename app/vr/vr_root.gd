@@ -924,13 +924,19 @@ func _repeats() -> bool:
 
 func fit() -> void:
 	if active != 0:
-		var r: Rect2 = sketch.view.bounds()
-		if sketch.view.lines.is_empty():   # A new sketch on a scan
+		var r := _sketch_box()
+		if sketch.view.lines.is_empty() and not r.has_area():   # A new sketch on a scan
 			r = scan.near_box()
 		view.face_plane(r.get_center(), maxf(r.size.x, r.size.y) * 1.25, head)
 	else:
 		var b := _bounds()
 		view.fit(b.get_center(), b.get_longest_axis_size(), head)
+
+## The box around the open sketch and its picture
+func _sketch_box() -> Rect2:
+	var r: Rect2 = sketch.view.bounds()
+	var p := SketchPicture.box(pictures.of(active))
+	return r if not p.has_area() else p if sketch.view.lines.is_empty() else r.merge(p)
 
 func _bounds() -> AABB:
 	if added_mode() != null:
@@ -960,7 +966,7 @@ func show_side(side: Vector3) -> void:
 func _toggle_lock() -> void:
 	view.locked = not view.locked
 	if view.locked and active != 0:
-		var c: Vector2 = sketch.view.bounds().get_center()
+		var c := _sketch_box().get_center()
 		view.face_plane(c, 0.0, head)
 	toast("The view is locked." if view.locked else "The view is free.")
 
@@ -986,7 +992,7 @@ func _on_state(st: Dictionary) -> void:
 			part.cancel()
 			sketch.begin(active)
 			view.locked = true
-			var r: Rect2 = sketch.view.bounds()
+			var r := _sketch_box()
 			view.face_plane(r.get_center(), maxf(maxf(r.size.x, r.size.y) * 1.25, 120.0), head)
 		sketch.changed()
 	else:
@@ -1693,6 +1699,7 @@ func _import_picture(f: String) -> void:
 	exec({"cmd": "group.end"}, true)
 	if ok:
 		sync()
+		fit()
 		_show_table("picture")
 
 ## The buttons of the table for the picture.

@@ -38,6 +38,13 @@ func of(sketch: int) -> Dictionary:
 			return p
 	return {}
 
+## The box around a visible picture on the sketch plane. Without one, its size is 0.
+static func box(p: Dictionary) -> Rect2:
+	if p.is_empty() or p["hidden"]:
+		return Rect2()
+	var half := Vector2(p["width"], p["height"]) * 0.5
+	return Transform2D(deg_to_rad(p["angle"]), Vector2(p["x"], p["y"])) * Rect2(-half, half * 2.0)
+
 ## The command that puts the picture of a file on the sketch. A picture that replaces a different one keeps the place and the width.
 static func command(sketch: int, file: Dictionary, old: Dictionary) -> Dictionary:
 	var ratio := float(file["height"]) / float(file["width"])

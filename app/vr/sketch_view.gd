@@ -317,6 +317,10 @@ func formula(k: Dictionary) -> Dictionary:
 		return {"kind": "height", "value": e.substr(1, at - 1), "pre": "(", "post": e.substr(at), "ratio": float(e.substr(at + 2))}
 	return {"kind": "", "value": e, "pre": "", "post": ""}
 
+## The line of a curve. For an axis, it is the same unit line that SketchEditor uses for the value of an angle.
+func _line_of(g: int) -> PackedVector2Array:
+	return PackedVector2Array([Vector2.ZERO, Vector2.RIGHT if g == -1 else Vector2.DOWN]) if g < 0 else lines.get(g, PackedVector2Array())
+
 ## w is the line width in millimetres on the plane.
 func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = false) -> void:
 	var r := U.Ribbons.new()
@@ -516,10 +520,10 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 		r.seg(o if t == "radius" else o * 2.0 - e, e + d * w * 9, thin, c)
 		return e + d * w * 24
 	if t == "angle":
-		var l1: PackedVector2Array = lines.get(g, PackedVector2Array())
-		if refs.size() < 2 or l1.size() < 2:
+		var l1 := _line_of(g)
+		var l2 := _line_of(int(refs[1]["geo"])) if refs.size() > 1 else l1
+		if refs.size() < 2 or l1.size() < 2 or l2.size() < 2:
 			return middle_of(refs[0]) + Vector2(0, w * 16)
-		var l2: PackedVector2Array = lines.get(int(refs[1]["geo"]), PackedVector2Array([Vector2.ZERO, Vector2.RIGHT]))
 		var x: Variant = Geometry2D.line_intersects_line(l1[0], l1[1] - l1[0], l2[0], l2[1] - l2[0])
 		if x == null:
 			return middle_of(refs[0])
@@ -543,7 +547,7 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 			return middle_of(refs[0])
 		if pa == null or pb == null:   # A point and a line.
 			var p: Vector2 = pa if pa != null else pb
-			var l: PackedVector2Array = lines.get(int(refs[1 if pa != null else 0]["geo"]), PackedVector2Array())
+			var l := _line_of(int(refs[1 if pa != null else 0]["geo"]))
 			if l.size() < 2:
 				return p
 			a = p

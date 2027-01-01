@@ -4,6 +4,11 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: if a typed size gave no shape, for example because it was too small, the app put this size on the shape before it.
+- Correction: a line with a typed length did not stay parallel or perpendicular to the line of the guide.
+- If the sketch sets a size already, "Dimension" between two points, and the sizes of a box, a slot, an ellipse and a text, now give a reference and not an error.
+- Correction: a dimension to an axis had its mark at an incorrect place, and an angle to the vertical axis was drawn at the horizontal axis.
+- Correction: "Copy", "Line pattern", "Turn", "Mirror" and "Round pattern" stayed on and did nothing after Undo removed the selected elements.
 - "Picture" puts a photo or a plan on the sketch plane, to draw over it. Set two points and type their distance, and the picture has the correct size. You can also move it, make it straight, hide it and change its strength.
 - Correction: an STL, 3MF, OBJ or PLY file could have a small hole at the edge of a flat face. Then a program for a 3D printer asks for a repair.
 - Joins and cuts are quicker for a solid with many faces, for example with a gear: approximately half of the time on a PC (#141).
