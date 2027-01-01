@@ -27,17 +27,20 @@ static func find(ui: Node) -> Callable:
 	var e: Variant = ui.editor()
 	return e.number_field() if e != null and e.has_method("number_field") else Callable()
 
-## The names of the sizes that the shape in progress can use, for example ["length", "angle"]. Empty if there is no such shape.
+## The names of the sizes that the shape or the tool in progress can use, for example ["length", "angle"]. Empty if there is none.
+## An open pad must belong to the tool: size_pad() of the editor tells this.
 static func sizes(ui: Node) -> Array:
-	if ui.keypad.blocks() or (ui.table.visible and ui.table.hover >= 0):
+	if ui.table.visible and ui.table.hover >= 0:
 		return []
 	var e: Variant = ui.editor()
+	if ui.keypad.blocks() and (ui.keypad.name_mode or e == null or not e.has_method("size_pad") or not e.size_pad()):
+		return []
 	return e.size_names() if e != null and e.has_method("size_names") else []
 
 ## The mode for the voice module. field: the result of find(). names: the result of sizes()
 static func mode(keypad: Variant, field: Callable, names: Array = []) -> String:
 	if keypad.blocks():
-		return "name" if keypad.name_mode else "value"
+		return "name" if keypad.name_mode else "value" if names.is_empty() else "pad_sizes"
 	if not names.is_empty():
 		return "shape"
 	return "size" if keypad.visible or field.is_valid() else "command"
@@ -61,6 +64,10 @@ static func use_sizes(ui: Node, field: Callable, list: Array) -> bool:
 	var one: bool = list.size() == 1 and list[0]["name"] == ""
 	if not ui.keypad.visible or not one:
 		if not sizes(ui).is_empty():
+			var open: bool = ui.keypad.visible
 			ui.keypad.close()
-			return ui.editor().use_sizes(list)
+			var ok: bool = ui.editor().use_sizes(list)
+			if open and not ok:   # The user can correct the sizes.
+				ui.keypad.visible = true
+			return ok
 	return one and use(ui.keypad, field, list[0]["expr"])

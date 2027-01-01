@@ -5,6 +5,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## 0.18.0 (2027-01-01)
 
 - Voice: while you draw a shape, hold the trigger of the second hand and say its sizes. Say "ten millimeters forty five degrees" after the first point of a line, or "forty by twenty" for a box. You can also say "line ten millimeters forty five degrees" before the first point (#457). No person tested this in a headset. The app completes the shape and adds the dimensions. This operates for 14 tools, and the hand panel tells which sizes you can say.
+- Voice: more tools accept the names of their sizes, for example "hole diameter five depth twelve" or "shell thickness two" (#461). No person tested this in a headset.
+- Voice: the app needs less time for the first answer after you open a sketch or change a variable.
 - The arc of an angle dimension with the X or Y axis shows the same angle as its text. Before, it showed the other side for some lines.
 - Voice: you can say the three sizes of a solid box, for example "box sixty by forty by twenty". The app then asks only for the position. "Box width sixty height twenty" now uses the height for Z, and the app asks for the depth (#446). No person tested this in a headset.
 - New tool "Screw post": posts for a circuit board or a cover, with the correct hole for a screw, a heat-set insert or a nut. Make one post, a post at each corner of a face, or posts on a circle. One dimension moves all of them (#440). An older app cannot open a part with this tool.

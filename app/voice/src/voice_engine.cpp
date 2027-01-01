@@ -49,7 +49,7 @@ void OccuVoiceEngine::set_commands(const Dictionary& phrases) {
     wake_.notify_one();
 }
 void OccuVoiceEngine::request(int id, const String& mode, const PackedFloat32Array& samples, int rate, bool last) {
-    Job j{id, mode == "name" ? Mode::Name : mode == "command" ? Mode::Command : mode == "value" ? Mode::Value : mode == "size" ? Mode::Size : mode == "shape" ? Mode::Shape : Mode::Number, {}, rate, last};
+    Job j{id, mode == "name" ? Mode::Name : mode == "command" ? Mode::Command : mode == "value" ? Mode::Value : mode == "size" ? Mode::Size : mode == "shape" ? Mode::Shape : mode == "pad_sizes" ? Mode::PadSizes : Mode::Number, {}, rate, last};
     std::lock_guard<std::mutex> l(lock_);
     if (!last && (busy_ || !jobs_.empty() || state_ != READY)) return;
     j.samples.assign(samples.ptr(), samples.ptr() + samples.size());
@@ -131,33 +131,35 @@ void OccuVoiceEngine::run(String folder, int threads) {
         }
     }
 }
-// Copies the changed words, and removes the lists that used the old words.
+// Copies the changed words, and marks the lists that used the old words. To remove them here needs time while the user waits.
 void OccuVoiceEngine::readWords() {
     std::lock_guard<std::mutex> l(lock_);
     if (!variables_changed_ && !commands_changed_) return;
-    for (Mode m : {Mode::Number, Mode::Value}) if (variables_changed_) grammars_[int(m)].reset();
-    for (Mode m : {Mode::Command, Mode::Size, Mode::Shape}) grammars_[int(m)].reset();
+    for (Mode m : {Mode::Number, Mode::Value, Mode::PadSizes}) if (variables_changed_) old_[int(m)] = true;
+    for (Mode m : {Mode::Command, Mode::Size, Mode::Shape}) old_[int(m)] = true;
     used_variables_ = variables_;
     used_commands_ = commands_;
     variables_changed_ = commands_changed_ = lists_ready_ = false;
 }
 Grammar& OccuVoiceEngine::list(Recognizer& r, Mode mode) {
     auto& g = grammars_[int(mode)];
-    if (!g) {
+    if (!g || old_[int(mode)]) {
         auto n = std::make_unique<Grammar>(r.tokenizer());
         if (mode == Mode::Number) buildNumber(*n, used_variables_);
         else if (mode == Mode::Name) buildName(*n);
         else if (mode == Mode::Value) buildValue(*n, used_variables_);
+        else if (mode == Mode::PadSizes) buildPadSizes(*n, used_variables_);
         else buildCommand(*n, used_variables_, used_commands_, mode == Mode::Size ? Extra::Number : mode == Mode::Shape ? Extra::Sizes : Extra::None);
         g = std::move(n);
+        old_[int(mode)] = false;
     }
     return *g;
 }
 // Makes one list while there is no request, so that the user does not wait for it after the words.
 void OccuVoiceEngine::prepare(Recognizer& r) {
     readWords();
-    for (Mode m : {Mode::Command, Mode::Size, Mode::Shape, Mode::Value, Mode::Number, Mode::Name})
-        if (!grammars_[int(m)]) { list(r, m); return; }
+    for (Mode m : {Mode::Command, Mode::Size, Mode::Shape, Mode::PadSizes, Mode::Value, Mode::Number, Mode::Name})
+        if (!grammars_[int(m)] || old_[int(m)]) { list(r, m); return; }
     lists_ready_ = true;
 }
 void OccuVoiceEngine::answer(Recognizer& r, Job j) {
