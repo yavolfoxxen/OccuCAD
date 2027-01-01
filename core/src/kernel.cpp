@@ -1476,7 +1476,10 @@ bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after) {
     TopTools_IndexedMapOfOrientedShape a, b;
     for (TopExp_Explorer f(before, TopAbs_FACE); f.More(); f.Next()) a.Add(f.Current());
     for (TopExp_Explorer f(after, TopAbs_FACE); f.More(); f.Next()) b.Add(f.Current());
-    auto sum = [&](const auto& m, const auto& other) { double v = 0; for (int i = 1; i <= m.Extent(); ++i) if (!other.Contains(m(i))) { GProp_GProps g(at); BRepGProp::VolumeProperties(m(i), g); v += g.Mass(); } return v; };
+    auto sum = [&](const auto& m, const auto& other) {   // BRepGProp::VolumeProperties does not use "at" for one face. It uses a point near the face, and a flat face then gives 0.
+        double v = 0; for (int i = 1; i <= m.Extent(); ++i) if (!other.Contains(m(i))) { const TopoDS_Face f = TopoDS::Face(m(i)); BRepGProp_Face q; q.Load(f); BRepGProp_Vinert g; g.SetLocation(at); if (f.NbChildren() == 0) g.Perform(q); else { BRepGProp_Domain d; d.Init(f); g.Perform(q, d); } v += g.Mass(); }
+        return v;
+    };
     return sum(a, b) - sum(b, a) > 1e-5 * box;
 }
 double exactVolume(const TopoDS_Shape& s, Vec3* center) {

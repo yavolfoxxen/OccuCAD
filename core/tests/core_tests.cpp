@@ -3546,6 +3546,57 @@ static void edgePaths() {   // Issue 240: edges as a path, twist, size at the en
         const int n = ok(s, {{"cmd", "feature.add"}, {"type", "path_pattern"}, {"body", d}, {"count", "8"}, {"path_body", a}, {"path_edges", all}})["feature"]; noErrors(s); NEAR(vol(s, d), 8 * PI * 4 / 3, 1e-3); CHECK(error(s, n).empty()); NEAR(vol(s, a), v, 1e-6);
     }
 }
+static void fills() {
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
+    auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid()); };
+    auto top = [](Session& s, int b) { auto r = s.wait(); const auto& q = r->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int n = 0; double z = -1e9; for (int i = 1; i <= m.Extent(); ++i) { const FaceInfo f = faceInfo(q, i); if (f.planar && f.normal.z > 0.99 && f.origin.z > z) { z = f.origin.z; n = i; } } return n; };
+    auto shapes = [](Session& s, int f) { s.wait(); const json st = s.state(); for (auto& x : st["features"]) if (x["id"] == f) return x.value("shapes", 0); return -1; };
+    auto plate = [](Session& s, const char* x, const char* y) { const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", x}, {"y", y}, {"z", "4"}})["feature"]; s.wait(); return b; };
+    const double hex = std::sqrt(3.0) / 2;
+    {   // Each shape, through all. The volume gives the number of shapes.
+        Session s; const int b = plate(s, "100", "60"), n = top(s, b); const json base = {{"cmd", "feature.add"}, {"type", "fill"}, {"faces", {n}}, {"body", b}, {"size", "8"}, {"wall", "2"}, {"border", "5"}, {"through", true}};
+        json pre = ok(s, {{"cmd", "fill.preview"}, {"face", n}, {"body", b}, {"size", "8"}, {"wall", "2"}, {"border", "5"}}); CHECK(pre["error"] == "" && pre["count"] > 30 && pre["lines"].size() == pre["count"] && pre["lines"][0].size() == 7);
+        const TopoDS_Shape old = s.wait()->bodies.at(b).shape; const int f = ok(s, base)["feature"]; noErrors(s); valid(s, b);
+        CHECK(removes(old, s.wait()->bodies.at(b).shape)); CHECK(!removes(old, old)); CHECK(!removes(s.wait()->bodies.at(b).shape, old));   // If this is incorrect, each cut needs a second boolean.
+        const int k = shapes(s, f); CHECK(k == pre["count"]); NEAR(vol(s, b), 24000 - k * 64 * hex * 4, 1e-2);
+        auto edit = [&](json c) { c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); };
+        edit({{"shape", "round"}}); noErrors(s); valid(s, b); CHECK(shapes(s, f) >= k); NEAR(vol(s, b), 24000 - shapes(s, f) * PI * 16 * 4, 1e-1);
+        edit({{"shape", "slot"}, {"length", "20"}}); noErrors(s); valid(s, b); CHECK(shapes(s, f) > 10); NEAR(vol(s, b), 24000 - shapes(s, f) * (PI * 16 + 12 * 8) * 4, 1e-1);
+        edit({{"shape", "diamond"}}); noErrors(s); valid(s, b); CHECK(shapes(s, f) > 20); NEAR(vol(s, b), 24000 - shapes(s, f) * 64 * 4, 1e-2);
+        edit({{"angle", "30"}, {"depth", "1.5"}}); noErrors(s); valid(s, b); NEAR(vol(s, b), 24000 - shapes(s, f) * 64 * 1.5, 1e-2);
+        edit({{"angle", ""}, {"shape", "honeycomb"}, {"depth", "-1"}}); noErrors(s); valid(s, b); CHECK(shapes(s, f) == k); NEAR(vol(s, b), 24000 + k * 64 * hex, 1e-2);   // Raised shapes
+        edit({{"depth", "0"}}); CHECK(error(s, f) == "The depth must not be zero"); edit({{"depth", "1"}, {"border", "40"}}); CHECK(error(s, f) == "No shape fits in this face. Use a smaller size or a smaller border");
+        edit({{"border", "0"}, {"wall", "0"}}); CHECK(error(s, f) == "The wall between the shapes must be more than zero"); edit({{"wall", "0.1"}, {"size", "0.3"}}); CHECK(error(s, f) == "The pattern has too many shapes. Use a larger size");
+        edit({{"wall", "2"}, {"size", "8"}, {"border", "-1"}}); CHECK(error(s, f) == "The border must not be negative"); edit({{"border", "1"}, {"shape", "slot"}, {"length", "7"}}); CHECK(error(s, f) == "The length of a slot must be more than its width");
+        CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"shape", "star"}}).empty()); CHECK(!err(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", {1, 2}}}).empty()); CHECK(!err(s, {{"cmd", "feature.add"}, {"type", "fill"}, {"size", "8"}, {"wall", "2"}, {"depth", "1"}}).empty());
+    }
+    {   // Shapes that the border cuts: the full area in the border is open, without the walls.
+        Session s; const int b = plate(s, "100", "60"), n = top(s, b); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "fill"}, {"faces", {n}}, {"body", b}, {"size", "8"}, {"wall", "2"}, {"border", "5"}, {"through", true}, {"partial", true}})["feature"]; noErrors(s); valid(s, b);
+        const double open = 90 * 50 * 0.64; NEAR((24000 - vol(s, b)) / 4, open, 0.05 * open);
+        auto r = s.wait(); Vec3 lo, hi; exactBounds(r->bodies.at(b).shape, lo, hi); int out = 0; TopTools_IndexedMapOfShape m; TopExp::MapShapes(r->bodies.at(b).shape, TopAbs_VERTEX, m);
+        for (int i = 1; i <= m.Extent(); ++i) { const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(m(i))); const double d = std::min({p.X() - lo.x, hi.x - p.X(), p.Y() - lo.y, hi.y - p.Y()}); out += d > 1e-3 && d < 4.999; } CHECK(out == 0);
+        const json pre = ok(s, {{"cmd", "fill.preview"}, {"feature", f}}); CHECK(pre["count"] == shapes(s, f)); CHECK(ok(s, {{"cmd", "fill.preview"}, {"feature", f}, {"partial", false}})["count"] < pre["count"]);
+    }
+    {   // The pattern goes around a hole of the face, and follows the sizes. Undo and the file
+        Session s; setVar(s, "w", "100"); const int b = plate(s, "w", "60"); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "12"}, {"height", "20"}, {"at", {50, 30, -5}}, {"op", "cut"}}); s.wait(); Vec3 lo, hi; exactBounds(s.wait()->bodies.at(b).shape, lo, hi); const double v = vol(s, b);
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "fill"}, {"shape", "round"}, {"faces", {top(s, b)}}, {"body", b}, {"size", "5"}, {"wall", "1"}, {"border", "3"}, {"through", true}})["feature"]; noErrors(s); valid(s, b); const int k = shapes(s, f); CHECK(k > 60); NEAR(vol(s, b), v - k * PI * 6.25 * 4, 0.1);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"partial", true}}); noErrors(s); valid(s, b); CHECK(shapes(s, f) > k); const double cut = vol(s, b); ok(s, {{"cmd", "undo"}}); noErrors(s); CHECK(shapes(s, f) == k);
+        CHECK(cut < vol(s, b)); setVar(s, "w", "160"); noErrors(s); valid(s, b); CHECK(shapes(s, f) > 1.4 * k); CHECK(s.state()["features"].back()["face_count"] == 1);
+        ok(s, {{"cmd", "save"}, {"path", "fill.vrcad"}}); std::ifstream in("fill.vrcad"); CHECK(json::parse(in)["version"] == 9); Session t; ok(t, {{"cmd", "load"}, {"path", "fill.vrcad"}}); noErrors(t); NEAR(vol(t, b), vol(s, b), 1e-3);
+        ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); CHECK(ok(s, {{"cmd", "feature.show_before"}, {"feature", f}})["faces"].size() == 1); ok(s, {{"cmd", "feature.show_before"}, {"feature", 0}});
+    }
+    {   // One area of a sketch, and a later change from the sketch to a face
+        Session s; const int b = plate(s, "100", "60"); const int k = ok(s, {{"cmd", "sketch.begin"}, {"face", top(s, b)}, {"body", b}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "20"}}); ok(s, {{"cmd", "sketch.close"}}); s.wait();
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "fill"}, {"sketch", k}, {"areas", {{0, 0}}}, {"size", "4"}, {"wall", "1"}, {"depth", "2"}})["feature"]; noErrors(s); valid(s, b); const int n = shapes(s, f); CHECK(n > 25 && n < 60); NEAR(vol(s, b), 24000 - n * 16 * hex * 2, 1e-2);
+        CHECK(ok(s, {{"cmd", "fill.preview"}, {"sketch", k}, {"areas", {{0, 0}}}, {"size", "4"}, {"wall", "1"}})["count"] == n);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"partial", true}, {"border", "1"}, {"depth", "-2"}}); noErrors(s); valid(s, b); NEAR((vol(s, b) - 24000) / 2, PI * 19 * 19 * 0.64, 40);
+        ok(s, {{"cmd", "feature.show_before"}, {"feature", f}}); s.wait(); const int face = top(s, b); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", {face}}, {"body", b}}); noErrors(s); CHECK(shapes(s, f) > 100); ok(s, {{"cmd", "feature.show_before"}, {"feature", 0}});
+    }
+    {   // 300 shapes and more, and a pattern of the pattern
+        Session s; const int b = plate(s, "200", "100"); auto t0 = std::chrono::steady_clock::now(); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "fill"}, {"faces", {top(s, b)}}, {"body", b}, {"size", "6"}, {"wall", "1.5"}, {"border", "3"}, {"through", true}})["feature"]; noErrors(s);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); std::printf("  %d shapes: %.0f ms\n", shapes(s, f), ms); CHECK(shapes(s, f) >= 300); valid(s, b); CHECK(ms < 20000);
+    }
+}
 static void pipes() {
     auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
     auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid() && !crossesItself(i->second.shape)); };
@@ -3697,6 +3748,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"no area", noArea},
         {"tight sweeps", tightSweeps},
         {"pipes", pipes},
+        {"fills", fills},
         {"large radius", largeRadius},
         {"open pocket", openPocket},
         {"formats", formats},

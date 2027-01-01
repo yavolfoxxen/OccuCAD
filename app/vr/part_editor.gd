@@ -7,6 +7,7 @@ const Actions := preload("actions.gd")
 const SketchView := preload("sketch_view.gd")
 const PullHandle := preload("pull_handle.gd")
 const PipeTool := preload("pipe_tool.gd")
+const FillTool := preload("fill_tool.gd")
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
@@ -23,20 +24,23 @@ const STEPS := {
 	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
 	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"], "wall": ["sketch_any", "thin", "pull"], "rib": ["sketch_any", "thickness"],
 	"pipe": ["way", "diameter", "bend", "wall"], "edit_points": ["way"],
+	"fill_pattern": ["filled", "size", "wall", "border", "fill"],
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 	"areas": ["area?"],
 }
 ## These tools can use only some of the areas between the lines of a sketch.
-const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix"]
+const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix", "fill_pattern"]
 ## These tools can also use a plane on a round face, across a line, or in the middle of two faces.
 const SKETCH_PLANES := ["new_sketch", "change_plane", "copy_sketch"]
 const PLANE_KEYS := ["plane", "body", "face", "face2", "body2", "at", "angle", "across", "across_sketch", "end"]
 const COPIES := ["mirror3d", "polar3d", "linear3d", "path3d", "points3d"]
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
-const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "loft": "edit_sections",
+const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "fill": "edit_faces", "loft": "edit_sections",
 	"sweep": "edit_path", "path_pattern": "edit_path", "pipe": "edit_points"}
 const HOW := {
 	"sketch_any": "Select a sketch.", "sketch": "Select a closed sketch.", "sketches?": "Select two sketches or more, in sequence. The first or the last one can have only one point. Then push A.", "path": "Select the sketch of the path, edges of a solid, or a pipe.",
+	"filled": "Point to a flat face, or select a closed sketch. The pattern fills it.",
+	"fill": "Pull the trigger to accept. Push the thumbstick in to type a depth.",
 	"way": "Pull the trigger at each point. Pull a point to move it. Hold A for a straight direction.",
 	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",
 	"places": "Select a sketch with points or circles. Each one gets a copy.",
@@ -73,6 +77,7 @@ const ASK := {
 	"thin": ["Thickness of the wall", "2", "mm"], "diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 	"bend": ["Radius of the corners. 0: sharp corners", "", "mm"], "wall": ["Wall. 0 makes a pipe without a hole", "0", "mm"],
+	"size": ["Size of one shape", "8", "mm"], "border": ["Border without shapes", "3", "mm"],
 	"pitch": ["Pitch: distance between two turns", "5", "mm"], "turns": ["Number of turns", "5", ""],
 }
 const NOT_CLOSED := "This sketch has no closed shape, or its lines cross. Select a closed sketch."
@@ -152,6 +157,7 @@ var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var _hit := {}               # The solid below the pointer.
 var _deep := {}              # The element that the thumbstick selected, also behind other elements.
+var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
 var _over := ArrayMesh.new()
 var _face_mesh := ArrayMesh.new()
@@ -167,6 +173,7 @@ var _clear := false          # The solids are transparent.
 
 func setup() -> void:
 	pipe.part = self
+	filling.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -367,7 +374,7 @@ func show_mode(active: int) -> void:
 		bodies[id]["node"].visible = active != -1 and (looks.is_empty() and ui.clay.replaced.is_empty() or not is_hidden(id))
 	_edges.visible = active != -1
 	for id: int in sketches:
-		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points", "places", "base", "knife", "guide"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
+		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points", "filled", "places", "base", "knife", "guide"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
 	var clear: bool = active != 0 or ui.scan.colored()   # The points in the solid must be visible.
 	if clear != _clear:
 		_clear = clear
@@ -609,10 +616,11 @@ func _begin(t: String, start := {}) -> void:
 	# Use the selection for the first steps.
 	head = 0
 	pipe.clear()
+	filling.clear()
 	if tool == "pipe" and sketch != 0 and (sketches[sketch] as SketchView).closed:   # The selected sketch is the section.
 		data["sketch"] = sketch
 	var first := want()
-	if first in ["sketch", "points", "path", "places"] and sketch != 0:
+	if first in ["sketch", "points", "path", "places", "filled"] and sketch != 0:
 		_take({"kind": "sketch", "id": sketch})
 		if tool == "areas":   # The sketch is not closed. The user selects the shapes first.
 			return
@@ -647,6 +655,11 @@ func _begin(t: String, start := {}) -> void:
 				_advance()   # The number pad opens.
 			else:
 				step = 1
+	elif first == "filled":
+		for s in _group():
+			if s["kind"] == "face" and _is_flat(s["body"], s["n"]):
+				_take(s)
+				break
 	elif first == "own":
 		for s in _group():
 			if s["kind"] in ["face", "edge"]:
@@ -677,6 +690,8 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"hole":
 			return not sketches.is_empty() or not bodies.is_empty()
+		"fill_pattern":
+			return not bodies.is_empty()
 		"sweep", "sweep_cut":   # The path is a second sketch, or edges of a solid.
 			return sketches.size() > 1 or not sketches.is_empty() and not bodies.is_empty()
 		"loft":
@@ -1133,6 +1148,11 @@ func next() -> void:
 	match want():
 		"area?":
 			_areas_done()
+		"fill":
+			ui.ask("Depth. Minus: raised shapes. 0: through all", data.get("depth", "2"), func(e: String) -> void:
+				data["depth"] = e
+				if e.strip_edges() == "0":
+					data.erase("depth"))
 		"way":
 			if pipe.points.size() < 2:
 				ui.toast("A pipe needs two points or more.", true)
@@ -1163,6 +1183,11 @@ func next() -> void:
 		"edge?", "face?":
 			if picks.is_empty():
 				ui.toast("Select one element or more.", true)
+				return
+			if changing() and ui._feature(int(data["feature"])).get("type") == "fill":
+				if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "body": picks[-1]["body"], "faces": [picks[-1]["n"]]}).get("ok", false):
+					ui.toast("The pattern is on the selected face.")
+					ui.tick(0.6)
 				return
 			if changing():
 				# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
@@ -1251,12 +1276,15 @@ func _take(h: Dictionary) -> void:
 			_mark = _sources_centre()
 		"base":
 			data["base"] = h["geo"]
-		"sketch", "path":
-			var some: Array = _shapes["areas"] if want() == "sketch" and tool in AREA_TOOLS and _shapes.get("sketch", 0) == h["id"] else []
+		"filled" when h["kind"] == "face":
+			data["body"] = h["body"]
+			data["faces"] = [h["n"]]
+		"sketch", "path", "filled":
+			var some: Array = _shapes["areas"] if want() in ["sketch", "filled"] and tool in AREA_TOOLS and _shapes.get("sketch", 0) == h["id"] else []
 			_shapes = {}
 			if not some.is_empty():
 				data["areas"] = some
-			elif want() == "sketch" and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not _areas(h["id"]).is_empty():
+			elif want() in ["sketch", "filled"] and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not _areas(h["id"]).is_empty():
 				_open_areas(h["id"], [], 0, tool)
 				ui.toast("This sketch has open ends. Select the shapes to use.")
 				return
@@ -1283,7 +1311,7 @@ func _take(h: Dictionary) -> void:
 			if tool == "edit_path":
 				_new_path({"path": h["id"]})
 				return
-			data[want()] = h["id"]
+			data["path" if want() == "path" else "sketch"] = h["id"]
 		"sketch_any":
 			if tool == "change_plane":   # The planes are those of the solid before the sketch.
 				var r: Dictionary = ui.exec({"cmd": "feature.show_before", "feature": h["id"]})
@@ -1499,9 +1527,11 @@ func _advance() -> void:
 			v = str(data.get("diameter", "5"))
 		elif tool == "gear" and w == "height":
 			v = "8"
+		elif tool == "fill_pattern" and w == "wall":
+			v = "2"
 		elif tool == "thread":
 			v = U.num(_pitch(data["body"], data["faces"][0]), 3)
-		var t: String = "Radius of the tube" if tool == "torus" and w == "radius2" else "Thickness of the gear" if tool == "gear" and w == "height" else "Diameter of the pipe" if tool == "pipe" and w == "diameter" else a[0]
+		var t: String = "Radius of the tube" if tool == "torus" and w == "radius2" else "Thickness of the gear" if tool == "gear" and w == "height" else "Diameter of the pipe" if tool == "pipe" and w == "diameter" else "Wall between the shapes" if tool == "fill_pattern" and w == "wall" else a[0]
 		ui.ask(t, v if tool == "thread" or w == "bend" else U.start_value(v, a[2]), func(e: String) -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
@@ -1652,6 +1682,11 @@ func _finish() -> void:
 			if d.has("spot"):
 				_hole_on_face(d)
 				return
+		"fill_pattern":
+			d["type"] = "fill"
+			d["shape"] = filling.shape
+			d["partial"] = filling.partial
+			d["through"] = not d.has("depth")
 		"revolve", "sweep", "loft", "helix", "pipe":
 			d["type"] = t
 			d["op"] = op_
@@ -1711,7 +1746,7 @@ func _finish() -> void:
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
+		if t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut", "fill_pattern"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
@@ -1861,6 +1896,8 @@ func prompt() -> String:
 		h = ("Pull a point to move it, or pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it, or in a free place to accept." if pipe.changes
 			else "Pull the trigger at the first point." if pipe.points.is_empty() else h if pipe.points.size() == 1 else "%d points. Push the thumbstick in to complete the path. B removes the last point." % pipe.points.size())
 		h += "  Hold A: along an axis.  Thumbstick left or right: %s." % ("smooth curve" if pipe.smooth else "straight parts")
+	elif want() == "fill":
+		h += "  Thumbstick left, right, up or down: %s." % filling.option().to_lower()
 	if want() == "pull":
 		if tool != "hole":
 			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."
@@ -1912,7 +1949,12 @@ func update(main: Variant, can_point: bool) -> void:
 		op = ops[posmod(ops.find(op) - main.step.y, ops.size())]
 		ui.toast(_op_names()[op])
 		ui.tick(0.3)
-	if want() == "way":
+	if want() == "fill":
+		if can_point:
+			filling.turn(main.step.x, main.step.y)
+			if main.trigger_down and not pulls and filling.accept(data):
+				_finish()
+	elif want() == "way":
 		if can_point and main.trigger_down and not pulls and hover != null:
 			pipe.take(hover, o, d)
 		pipe.update(main, hover if can_point else null)
@@ -2216,6 +2258,13 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return pipe.find(o, d, ui.main.low)
 		"points":
 			return _find_spot(o, d)
+		"filled":   # A sketch on the face has priority.
+			var h := _find_body(o, d)
+			var s: Variant = _find_sketch(o, d, h.get("t", INF) + 0.5, true, true)
+			if s != null or h.is_empty():
+				return s
+			var f := _face_of(h)
+			return f if _is_flat(f["body"], f["n"]) else null
 		"sketch":
 			return _find_sketch(o, d, INF, true, true)
 		"path":   # An edge has priority over a sketch that a feature already uses, because this sketch is often on the same edge.
@@ -3035,6 +3084,9 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		if not bodies.is_empty():
 			info += "\n" + OP_NAME[op]
 		at = p
+	elif tool == "fill_pattern" and data.has("wall"):
+		info = filling.draw(r, data, w)
+		at = o + d * 0.3 / ui.view.mm()
 	elif tool in ["pipe", "edit_points"]:
 		var q := pipe.draw(r, hover if w_ == "way" else null, w)
 		info = q.get("text", "")

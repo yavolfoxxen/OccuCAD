@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# The parts of the interface that the part editor uses, for the tests that call its tools directly.
+# A number pad keeps its question until answer(). There are no hands and no controllers.
+extends Node3D
+
+const PartEditor := preload("res://vr/part_editor.gd")
+
+class Section extends RefCounted:
+	var on := false
+	var moving := false
+	func enter(o: Vector3, _d: Vector3) -> Variant:
+		return o
+	func hides(_p: Vector3) -> bool:
+		return false
+	func stop() -> void:
+		pass
+
+
+class View extends RefCounted:
+	func mm() -> float:
+		return 0.001
+	func other_width(_a: float, _b: float) -> bool:
+		return false
+
+
+class Clay extends RefCounted:
+	var replaced := {}
+
+
+class Magnifier extends RefCounted:
+	var on := false
+	func scale() -> float:
+		return 1.0
+
+
+var cad: Node
+var state := {}
+var part := PartEditor.new()
+var model := Node3D.new()
+var section := Section.new()
+var view := View.new()
+var table := {"visible": false}
+var clay := Clay.new()
+var magnifier := Magnifier.new()
+var keypad := {"visible": false}
+var main := {"low": false}
+var _table_kind := ""
+var _shown := 0
+var pad := {}
+var errors: Array[String] = []
+var said := ""
+
+func exec(c: Dictionary, quiet: bool = false) -> Dictionary:
+	var r: Dictionary = cad.exec(c)
+	sync()
+	if not r.get("ok", false) and not quiet:
+		errors.append(r.get("error", ""))
+	return r
+
+func sync() -> void:
+	state = cad.get_state()
+	part.load_state(state)
+
+func toast(t: String, _bad: bool = false) -> void:
+	said = t
+
+func _show_table(_kind: String, _place: bool = true) -> void:
+	pass
+
+func show_info(_at: Variant, _info: String, _snap: String) -> void:
+	pass
+
+func tick(_power: float, _time: float = 0.0) -> void:
+	pass
+
+func _feature(id: int) -> Dictionary:
+	for f: Dictionary in state.get("features", []):
+		if int(f["id"]) == id:
+			return f
+	return {}
+
+func ask(title: String, value: String, done: Callable, _unit: String = "mm", _cancel: Callable = Callable(), _name: bool = false) -> void:
+	pad = {"title": title, "value": value, "done": done}
+
+func answer(t: String) -> void:
+	var done: Callable = pad.get("done", Callable())
+	pad = {}
+	if done.is_valid():
+		done.call(t)
+
+
+## Adds the core and the part editor to the tree.
+func start(root: Node) -> void:
+	cad = ClassDB.instantiate("VrCad")
+	add_child(cad)
+	add_child(model)
+	root.add_child(self)
+	part.ui = self
+	part.setup()
+	sync()
+
+
+## Waits for the solids.
+func ready_() -> void:
+	cad.get_state()
+	for i in 1500:
+		await get_tree().process_frame
+		if cad.calculating() == 0:
+			break
+	await get_tree().process_frame
+	state = cad.get_state()
+	part.load_bodies(state["bodies"])
+	part.load_state(state)

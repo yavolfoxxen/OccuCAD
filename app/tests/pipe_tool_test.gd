@@ -4,82 +4,7 @@
 extends SceneTree
 
 const PartEditor := preload("res://vr/part_editor.gd")
-
-
-class Section extends RefCounted:
-	var on := false
-	var moving := false
-	func enter(o: Vector3, _d: Vector3) -> Variant:
-		return o
-	func hides(_p: Vector3) -> bool:
-		return false
-	func stop() -> void:
-		pass
-
-
-class View extends RefCounted:
-	func mm() -> float:
-		return 0.001
-	func other_width(_a: float, _b: float) -> bool:
-		return false
-
-
-class Clay extends RefCounted:
-	var replaced := {}
-
-
-## The parts of the interface that the part editor uses. A number pad keeps its question until answer().
-class Shell extends Node3D:
-	var cad: Node
-	var state := {}
-	var part := PartEditor.new()
-	var model := Node3D.new()
-	var section := Section.new()
-	var view := View.new()
-	var table := {"visible": false}
-	var clay := Clay.new()
-	var keypad := {"visible": false}
-	var main := {"low": false}
-	var _table_kind := ""
-	var _shown := 0
-	var pad := {}
-	var errors: Array[String] = []
-	var said := ""
-
-	func exec(c: Dictionary, quiet: bool = false) -> Dictionary:
-		var r: Dictionary = cad.exec(c)
-		sync()
-		if not r.get("ok", false) and not quiet:
-			errors.append(r.get("error", ""))
-		return r
-
-	func sync() -> void:
-		state = cad.get_state()
-		part.load_state(state)
-
-	func toast(t: String, _bad: bool = false) -> void:
-		said = t
-
-	func _show_table(_kind: String, _place: bool = true) -> void:
-		pass
-
-	func tick(_power: float, _time: float = 0.0) -> void:
-		pass
-
-	func _feature(id: int) -> Dictionary:
-		for f: Dictionary in state.get("features", []):
-			if int(f["id"]) == id:
-				return f
-		return {}
-
-	func ask(title: String, value: String, done: Callable, _unit: String = "mm", _cancel: Callable = Callable(), _name: bool = false) -> void:
-		pad = {"title": title, "value": value, "done": done}
-
-	func answer(t: String) -> void:
-		var done: Callable = pad.get("done", Callable())
-		pad = {}
-		if done.is_valid():
-			done.call(t)
+const Shell := preload("part_shell.gd")
 
 
 var ui: Shell
@@ -102,14 +27,8 @@ func run() -> void:
 		return
 	for t: String in ["draw", "smooth", "section", "follow", "lock", "change", "path", "table"]:
 		ui = Shell.new()
-		ui.cad = ClassDB.instantiate("VrCad")
-		ui.add_child(ui.cad)
-		ui.add_child(ui.model)
-		root.add_child(ui)
+		ui.start(root)
 		part = ui.part
-		part.ui = ui
-		part.setup()
-		ui.sync()
 		await call("t_" + t)
 		ui.queue_free()
 	print("pipe_tool_test: %d checks, %d failures" % [count, fails])
@@ -128,19 +47,6 @@ func add(p: Vector3) -> void:
 	part.pipe.take(part.PipeTool.at(p).merged({"kind": "pipe"}), Vector3.ZERO, Vector3.RIGHT)
 
 
-## Waits for the solids.
-func ready_() -> void:
-	ui.cad.get_state()
-	for i in 500:
-		await process_frame
-		if ui.cad.calculating() == 0:
-			break
-	await process_frame
-	ui.state = ui.cad.get_state()
-	part.load_bodies(ui.state["bodies"])
-	part.load_state(ui.state)
-
-
 func last() -> Dictionary:
 	return ui.state["features"][-1]
 
@@ -157,6 +63,7 @@ func t_draw() -> void:
 	for p: Vector3 in [Vector3.ZERO, Vector3(40, 0, 0), Vector3(40, 30, 0), Vector3(9, 9, 9)]:
 		add(p)
 	check(part.back() and part.pipe.points.size() == 3, "B removes the last point")
+	part._draw(Vector3(0, 0, 100), Vector3.FORWARD, Vector3(0, 0, 100))
 	part.pipe._calculate({"p": Vector3(40, 30, 30)})
 	check(part.pipe._line.size() == 4 and part.pipe.error == "", "the preview shows the next part: %d" % part.pipe._line.size())
 	part.next()
@@ -165,7 +72,7 @@ func t_draw() -> void:
 	check(str(ui.pad.get("title", "")).begins_with("Radius of the corners") and ui.pad["value"] == "6", "then the corners: %s" % ui.pad)
 	ui.answer("10")
 	ui.answer("1")
-	await ready_()
+	await ui.ready_()
 	check(ui.errors.is_empty() and last()["type"] == "pipe" and last()["error"] == "", "the pipe is complete: %s %s" % [ui.errors, last()])
 	check(part.tool == "select" and part.pipe.points.is_empty(), "the tool is complete")
 	var l := 50.0 + PI * 5.0
@@ -182,7 +89,7 @@ func t_smooth() -> void:
 	ui.answer("4")
 	check(str(ui.pad["title"]).begins_with("Wall"), "a smooth pipe has no corners: %s" % ui.pad["title"])
 	ui.answer("0")
-	await ready_()
+	await ui.ready_()
 	check(last().get("smooth", false) and last()["error"] == "", "the pipe is smooth")
 	part.action("pipe")
 	check(not part.pipe.smooth, "a new pipe starts with straight parts")
@@ -199,7 +106,7 @@ func t_section() -> void:
 	add(Vector3(20, 0, 0))
 	add(Vector3(20, 50, 0))
 	part.next()
-	await ready_()
+	await ui.ready_()
 	check(ui.pad.is_empty() and last().get("type") == "pipe" and int(last().get("sketch", 0)) == k, "the selected sketch is the section: %s" % last())
 	check(absf(volume(int(last()["id"])) - 400.0) < 1e-3, "the volume with this section: %f" % volume(int(last()["id"])))
 
@@ -211,7 +118,7 @@ func below(x: float, y: float) -> Variant:
 
 func box() -> int:
 	var id := int(ui.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "40", "z": "20"})["feature"])
-	await ready_()
+	await ui.ready_()
 	return id
 
 
@@ -228,11 +135,11 @@ func t_follow() -> void:
 	part.next()
 	ui.answer("4")
 	ui.answer("0")
-	await ready_()
+	await ui.ready_()
 	check(last()["error"] == "" and last()["points"][0] == "corner", "the first point is on the corner: %s" % last())
 	var id := int(last()["id"])
 	ui.exec({"cmd": "feature.edit", "feature": b, "z": "30"})
-	await ready_()
+	await ui.ready_()
 	var r: Dictionary = ui.cad.exec({"cmd": "pipe.line", "feature": id})
 	check(absf(float(r["points"][0]["p"][2]) - lo.z - 30.0) < 1e-4, "the point follows the solid: %s" % r["points"][0])
 	part.action("pipe")
@@ -254,7 +161,7 @@ func t_lock() -> void:
 
 func make(points: Array) -> int:
 	var id := int(ui.exec({"cmd": "feature.add", "type": "pipe", "op": "new", "diameter": "4", "points": points}).get("feature", 0))
-	await ready_()
+	await ui.ready_()
 	return id
 
 
@@ -262,7 +169,7 @@ func t_change() -> void:
 	var b := await box()
 	var id := await make([[0, 0, 40], ["20 + 30", 0, 40], [50, 40, 40]])
 	part.change_elements(id)
-	await ready_()
+	await ui.ready_()
 	check(part.tool == "edit_points" and part.pipe.points.size() == 3 and part.changing(), "the points of the pipe are ready: %s" % part.tool)
 	var h: Variant = part.pipe.find(Vector3(25, 0.5, 200), Vector3(0, 0, -1), false)
 	check(h == null or not h.has("before"), "the line is not calculated before the first picture")
@@ -281,14 +188,14 @@ func t_change() -> void:
 	check(part.pipe._undo.size() == 1, "a short pull of the trigger changes nothing")
 	part.pipe.remove(3)
 	part.next()
-	await ready_()
+	await ui.ready_()
 	check(ui.errors.is_empty() and part.tool == "select", "the change is complete: %s" % str(ui.errors))
 	check(last()["points"].size() == 3 and last()["points"][2][0] == "20 + 30", "the other points keep their formulas: %s" % str(last()["points"]))
 	check(int(ui.state["show_before"]) == 0 and part.bodies.size() == 2, "the full part is visible again")
 	ui.exec({"cmd": "undo"})
 	check(last()["points"].size() == 3 and last()["points"][1][0] == "20 + 30", "one undo step: %s" % str(last()["points"]))
 	part.change_elements(id)
-	await ready_()
+	await ui.ready_()
 	check(part.back() and part.tool == "select" and int(ui.state["show_before"]) == 0, "B without a change stops the tool")
 	check(b != 0, "the box stays")
 
@@ -305,7 +212,7 @@ func t_path() -> void:
 	part.action("sweep")
 	check(part.want() == "path", "the sweep asks for the path")
 	part._take(h)
-	await ready_()
+	await ui.ready_()
 	check(ui.errors.is_empty() and last()["type"] == "sweep" and int(last()["path"]) == id and last()["error"] == "", "the pipe is the path of the sweep: %s %s" % [ui.errors, last()])
 
 
@@ -318,7 +225,7 @@ func t_table() -> void:
 	check(v._pipe_cells(0, "corner").size() == 1, "one cell for a point on a corner")
 	check(v._pipe_points(id, 1, {"at": [35, 0, 0]}) == [{"keep": 0}, {"at": [35, 0, 0]}, {"keep": 2}], "a new position of one point")
 	ui.exec({"cmd": "feature.edit", "feature": id, "points": v._pipe_points(id, 2, null)})
-	await ready_()
+	await ui.ready_()
 	check(ui.errors.is_empty() and last()["points"].size() == 2, "the table removes a point")
 	check(v._more_sizes(last()) == ["wall"] and v._feature_sizes(last()) == ["diameter"], "the sizes: %s %s" % [v._more_sizes(last()), v._feature_sizes(last())])
 	v.free()
