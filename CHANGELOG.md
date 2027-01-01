@@ -4,18 +4,18 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## 0.17.0 (2027-01-01)
 
+- The app shows models of the Quest 2 controllers, and their buttons move. Put a finger on a button, but do not push it: the button gets a different color, and a text tells what it does now (#449).
 - New tool "Same hole": each pull of the trigger on a flat face makes a hole with the sizes of the last hole, until you push B. Four holes for the same screw needed 20 steps, and now they need 9 (#442).
 - After you set the scale of a photo, the table "Picture" opens again, and the next step is green (#443).
 - The outline of a part from a photo gets constraints: straight lines and equal holes. One dimension then sets a size, and the shape stays straight (#444).
 - After "Shell", the hand panel shows "Lid", and the tool finds the face around the opening. Before, it did not show "Lid" for this face (#445).
 - Correction: a part that did not open at the start could delete an earlier part that the app kept for the same reason. Now the app keeps each file and copies earlier files to the Files panel at the next start.
-
-## 0.16.0 (2027-01-01)
-
-- The app shows models of the Quest 2 controllers, and their buttons move. Put a finger on a button, but do not push it: the button gets a different color, and a text tells what it does now (#449).
 - Correction: while you pulled a size, the texts at the controller did not change. The log got an error in each frame.
 - The modes "Joint" and "Print plate" have their own texts at the controller. Before, they showed the texts of the part.
 - "OccuCAD diagnostics" 1.9.0: the report shows which buttons the headset sees, and how far the pointer moves during a pull of the trigger (#398).
+
+## 0.16.0 (2027-01-01)
+
 - Correction: if the automatic save could not write the file, the app did not try again until the part changed. Now the app tries again automatically.
 - Correction: when a variable got a new name, the app changed numeric values of features into text and rounded them. Now the numeric values stay the same.
 - A pull in a sketch with hundreds of connected curves is much quicker. One step needed 11 seconds on a PC in a random sketch, and now 0.3 seconds. One step has a time limit, and the sketch then follows your hand in more steps (#433).
