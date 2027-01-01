@@ -100,6 +100,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `pins.gd` | "Pins": the cut face of a divided solid, and the places of the pins |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
+| `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |
 | `thin_walls.gd` | "Find thin walls": the colors and the list of the smallest walls |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |

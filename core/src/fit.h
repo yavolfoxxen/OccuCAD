@@ -7,6 +7,7 @@
 #include <mutex>
 #include <thread>
 namespace vrcad {
+double meshDistance(const Mesh& m, Vec3 p, double limit);   // The distance from a point to the surface, or "limit" if it is larger
 struct FitPart { int body = 0; TopoDS_Shape shape; };
 struct FitPair {
     int a = 0, b = 0; enum Kind { Overlap, Gap, Unknown } kind = Overlap;

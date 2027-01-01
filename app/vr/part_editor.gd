@@ -305,6 +305,9 @@ func use_materials(solid: Variant, edge: Material, face: Material) -> void:
 		_paint(id)
 	_edges.material_override = edge if edge != null else _edge_mat
 
+func edge_material() -> Material:
+	return _edge_mat
+
 func is_solid(n: Node) -> bool:
 	return bodies.values().any(func(b: Dictionary) -> bool: return b["node"] == n)
 
@@ -714,7 +717,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"rib":
 			return not sketches.is_empty() and not bodies.is_empty()
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "scale", "weight":
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "scale", "weight", "joint":
 			return not bodies.is_empty()
 		"print_plate":
 			return not bodies.is_empty() or not ui.clay.listed().is_empty()

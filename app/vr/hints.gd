@@ -120,6 +120,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"only_solid": "Hides all other solids.",
 	"show_solids": "Shows all hidden solids again.",
 	"print_side": "Sets the face that goes on the 3D printer.",
+	"joint": "Moves solids on a hinge or a slide, and shows where they touch.",
 	"print_plate": "Shows all solids on the plate of your printer, with their places.",
 	"supports": "Colors the faces that need support in a 3D print.",
 	"support_limit": "Changes the angle for the support.",

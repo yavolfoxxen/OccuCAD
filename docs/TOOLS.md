@@ -159,6 +159,7 @@ To stop a tool, push B or say "cancel".
 | Pins | Adds pins and holes to a divided solid, so that the two sides fit together. The pins are round, square or a dovetail. A dovetail holds without glue. This is a step in the history. | Divide the solid with "Split solid" first. The hand panel then also shows "Pins". The app sets the pins automatically. To set or remove a pin, point to the cut face and pull the trigger. Push A for the table: diameter, depth, gap, shape, and the side with the pins. Loose pins are a separate solid. | Combine > Print > Pins | "pins", "add pins", "split pins", "dovetail" |
 | Scale | Changes the size of a solid by a factor or a percentage. The factor can be different for X, Y and Z. This is a step in the history. | If there is more than one solid, select it. Type the factor, for example 1.5. The table then has the percentage, the factors for X, Y and Z, and the point that does not move: the centre, the origin or a corner. | Combine > Move > Scale | "scale", "change scale", "resize" |
 | Put on solid | Turns and moves a solid until its face or its axis agrees with that of a different solid. This is a step in the history. | Select a face, a hole or a round edge of the solid that moves. Then select one of the other solid. Move the thumbstick up or down to turn it over, and left or right to turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes. Push A. | Combine > Move > Put on solid | "put on solid", "put on", "put on a solid", "place solid", "assemble", "align solids" |
+| Joint | Moves solids on a hinge or a slide, and shows in red where they go into each other. The part and the exports keep the normal positions. See "Tools for joints". | Put the solids together first, for example with "Put on solid". Then start the tool. | Combine > Move > Joint | "joint", "hinge", "mechanism", "move joints" |
 | Keep common | Keeps only the volume that is in the two solids. | Select the two solids. | Combine > Keep common | "keep common", "intersect" |
 | Solids | Shows a list of all solids. It hides a solid, shows only one solid, and changes the name, the color and the material. It shows the weight of each solid and of all visible solids. It also sets the print side. | Push the name to change it. Push "Color", "Material", "Hide" or "Only". "Show all" shows all solids again. | Combine > Solids | "solids", "list solids", "color", "material" |
 | Hide solid | Hides the solids of the selected faces. The part and its features do not change. | Select a face. Then use the wheel: Combine > Hide solid. The table "Solids" also has this button. | Combine > Hide solid | "hide solid" |
@@ -410,3 +411,18 @@ These tools are on the wheel while the print plate is open. To move a solid, poi
 | Take off | Takes the selected copy off the plate. The part keeps the solid. | Select a solid on the plate. To bring it back, use the list in "Printer size". | "take off", "remove" |
 | Export plate | Opens the table "Export". | Push STL, 3MF or OBJ. | "export plate", "export" |
 | Finish plate | Goes back to the part. | | "finish plate", "finish", "done" |
+
+## Tools for joints
+
+These tools are on the wheel while the joints are open. To move a solid, point to it, hold the trigger and pull. Hold A for steps of 5 degrees or 1 mm. A solid on a moving solid goes with it. Red shows the parts that go into a different solid, if the depth is more than 0.05 mm.
+
+| Tool | What it does | How to use it | Say |
+|---|---|---|---|
+| Hinge | A solid turns about an axis. | On the solid that moves, select a hole, a pin, an edge or a flat face. Then select the solid that holds it, or push A if no solid holds it. | "hinge", "make hinge", "new hinge" |
+| Slide | A solid moves along a line. | The same. A flat face gives the direction at a right angle to it. | "slide", "slider" |
+| Hinge and slide | A solid turns and also moves along the axis, for example a pin in a hole. | The same. | "hinge and slide", "cylinder joint" |
+| Turn together | Two solids on hinges turn together. The app knows the ratio of two gears from their teeth. For other solids, you type it. | Select the first solid and then the second one. | "turn together", "connect gears", "gear ratio" |
+| Exact position | Sets the angle or the distance of the selected joint. | Pull a solid first, or push the thumbstick in. 0 is the normal position. | "exact position", "exact angle", "exact distance" |
+| List of joints | Shows all joints. Here you set the limits and the type, and delete a joint. | Push the name of a joint to see its limits. The limits must contain 0. | "list of joints", "joints", "limits" |
+| Put back | Puts all solids back to their normal positions. | | "put back", "reset", "go back" |
+| Finish joints | Goes back to the part. | | "finish joints", "finish", "done" |

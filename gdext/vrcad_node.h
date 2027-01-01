@@ -31,6 +31,7 @@ public:
     int pick_face(int body, int triangle) { return session_->pickFace(body, triangle); }
     PackedVector3Array face_triangles(int body, int face);
     PackedVector3Array fit_triangles(int pair);
+    PackedVector3Array touch_triangles();
     Ref<ArrayMesh> plate_mesh(int object);
     PackedVector3Array thin_triangles(int object);
     double calculating();

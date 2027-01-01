@@ -31,6 +31,7 @@ const Supports := preload("supports.gd")
 const Weight := preload("weight.gd")
 const FitCheck := preload("fit_check.gd")
 const PlateEditor := preload("plate_editor.gd")
+const JointEditor := preload("joint_editor.gd")
 const ThinWalls := preload("thin_walls.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
@@ -104,6 +105,7 @@ var section := Section.new()
 var supports := Supports.new()
 var weight := Weight.new()
 var fits := FitCheck.new()
+var joint := JointEditor.new()   # Hinges and slides. It is an added mode.
 var plate := PlateEditor.new()   # The print plate. It is an added mode.
 var thin := ThinWalls.new()
 var magnifier := Magnifier.new()
@@ -224,6 +226,9 @@ func _build() -> void:
 	plate.ui = self
 	plate.setup()
 	add_mode(plate)
+	joint.ui = self
+	joint.setup()
+	add_mode(joint)
 	thin.ui = self
 	thin.setup()
 	magnifier.ui = self
@@ -619,6 +624,14 @@ func action(id: String) -> void:
 			else:
 				part.cancel()
 				plate.start()
+		"joint":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif weight.solids().is_empty():
+				toast("Make a solid first. The joints show only visible solids.", true)
+			else:
+				part.cancel()
+				joint.start()
 		"fit_check":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -716,6 +729,8 @@ func action(id: String) -> void:
 				show_side(ViewCube.SIDES[id])
 		_ when ScanEditor.LIST.has(id):
 			toast("This command is for a scan. Open a scan in the Files panel first.", true)
+		_ when JointEditor.LIST.has(id):
+			toast("This command is for joints. Start the tool Joint first.", true)
 		_ when PlateEditor.LIST.has(id):
 			toast("This command is for the print plate. Start the tool Print plate first.", true)
 		_ when MeshEditor.LIST.has(id):
@@ -1043,6 +1058,7 @@ func _on_state(st: Dictionary) -> void:
 			view.least = 0.0002
 	mesh.load_state()
 	plate.load_state()
+	joint.load_state()
 	if table.visible:
 		_show_table(_table_kind, false)
 	if voice != null and voice.has_method("set_variables"):
@@ -1536,6 +1552,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
 			if not info.is_empty():
 				foot.append({"text": "%s, %s" % [info["size"], _solids_text(info["solids"])], "w": 0.56, "col": U.C_TEXT if info["solids"] == 1 else U.C_ACCENT})
+		"joint":
+			title = "Joints"
+			rows = joint.rows()
+			foot = [{"id": "joint:end", "text": "Show the solids", "w": 0.4, "align": 1, "bg": Color("20734a")}]
 		"plate":
 			title = "Print plate"
 			rows = plate.rows()
@@ -2594,6 +2614,8 @@ func _on_table(id: String) -> void:
 		"weight":
 			action("weight")
 			_show_table("solids", false)
+		"joint":
+			joint.pressed(a)
 		"plate":
 			plate.pressed(a)
 		"plate_use":
@@ -3070,7 +3092,7 @@ func frame(dt: float) -> void:
 		_mode_changed()
 	part.show_mode(-1 if clay.hides_part() or (added_mode() != null and added_mode() != clay) else active)
 	mesh.show()
-	clay.show_with(scan.active or plate.active)
+	clay.show_with(scan.active or plate.active or joint.active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
 	supports.update()

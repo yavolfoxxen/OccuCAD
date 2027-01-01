@@ -5,6 +5,8 @@
 #include "expr.h"
 #include "formats.h"
 #include "fit.h"
+#include "joints.h"
+#include "touch.h"
 #include "thin.h"
 #include "kernel.h"
 #include "nlohmann/json.hpp"
@@ -63,6 +65,7 @@ struct Document {
     json solids = json::object();
     std::vector<Sculpture> sculptures;
     std::vector<Picture> pictures;   // One or none for each sketch
+    json joints = json::array();     // The joints between solids. The movement is only for the view.
     json plate = json::object();     // The print plate: the id of a solid or a sculpture, and the places of its copies, [[x, y, angle], ...]
     size_t visible() const;       // The number of visible features
     void show(size_t n);          // Puts the marker after n features
@@ -135,6 +138,7 @@ public:
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
     std::vector<float> fitTriangles(int pair) const { return fit_.triangles(pair); }   // For "fit.state": x y z for each corner
     std::vector<float> plateTriangles(int id) const;   // For "plate.objects": x y z for each corner. The object is on its print side, and its center is at X = Y = 0.
+    std::vector<float> touchTriangles() const { return touch_.result(true).tri; }   // For "touch.state"
     std::vector<float> thinTriangles(int object) const { return thin_.triangles(object); }   // For "thin.state"
     MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
@@ -203,6 +207,11 @@ private:
     std::vector<PlateObject> plate_;       // The result of the last "plate.objects"
     gp_Trsf printTurn(int id, const TopoDS_Shape& s) const;   // The turn that puts the print side of a solid down
     json plateCmd(const std::string& op, const json& c);
+    // The joints
+    TouchCheck touch_;                     // Its own thread
+    std::map<int, gp_Ax1> jointAxis_;      // The axes in the newest result. An axis that is gone is not here.
+    std::vector<Joint> joints(const json& all);
+    json jointCmd(const std::string& op, const json& c);
     json pictureCmd(const std::string& op, const json& c);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars(int before = 0);   // Also the named sizes of the sketches before this feature.

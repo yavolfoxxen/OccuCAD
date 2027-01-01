@@ -11,6 +11,7 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
@@ -2358,6 +2359,43 @@ static void printPlate() {   // Places on the plate of a printer
     err(s, {{"cmd", "export"}, {"path", "plate.stl"}, {"plate", true}, {"skip", {d}}}); err(s, {{"cmd", "plate.arrange"}, {"width", 0}, {"depth", 5}}); err(s, {{"cmd", "plate.arrange"}, {"width", 200}, {"depth", 200}, {"copies", {{A, 101}}}}); err(s, {{"cmd", "plate.set"}, {"objects", {{"a", json::array()}}}}); err(s, {{"cmd", "plate.melt"}});
     ok(s, {{"cmd", "plate.clear"}}); CHECK(s.state()["plate"].empty()); std::remove("plate.stl"); std::remove("plate.ply");
 }
+static void jointsTest() {   // Solids that move on a hinge or a slide. The model does not change.
+    Session s; auto add = [&](json c) { c["cmd"] = "feature.add"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
+    auto face = [&](int b, auto test) { for (int f = 1; f <= 20; ++f) { json i = s.exec({{"cmd", "face_info"}, {"body", b}, {"face", f}}); if (i["ok"] == true && test(i)) return f; } return 0; };
+    auto top = [](const json& i) { return i["planar"] == true && i["normal"][2].get<double>() > 0.9; }; auto round = [](const json& i) { return i["planar"] == false; };
+    const int base = add({{"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}, {"at", {0, 0, 0}}}), pin = add({{"type", "cylinder"}, {"radius", "5"}, {"height", "20"}, {"at", {0, 0, 10}}}), wall = add({{"type", "box"}, {"x", "4"}, {"y", "4"}, {"z", "10"}, {"at", {30, 0, 10}}}), arm = add({{"type", "box"}, {"x", "30"}, {"y", "4"}, {"z", "4"}, {"at", {0, 20, 15}}}); noErrors(s);
+    const int side = face(pin, round); CHECK(side > 0); json x = ok(s, {{"cmd", "joint.axis"}, {"on", pin}, {"face", side}}); CHECK(about(std::fabs(x["dir"][2].get<double>()), 1) && about(x["at"][0], 0));
+    const int j = ok(s, {{"cmd", "joint.set"}, {"kind", "hinge"}, {"body", arm}, {"to", pin}, {"on", pin}, {"face", side}, {"angle", {-200, 110}}})["joint"]; CHECK(s.state()["undo_name"] == "Joint" && s.state()["joints"].size() == 1 && s.state()["joints"][0]["gone"] == false); const double d = s.state()["joints"][0]["dir"][2];
+    const std::string J = std::to_string(j), A = std::to_string(arm); json m = ok(s, {{"cmd", "joint.move"}, {"joint", j}, {"angle", 90 * d}}); CHECK(about(m["values"][J][0], 90 * d)); auto t = m["poses"][A]; CHECK(about(t[0], 0) && about(t[1], -1) && about(t[4], 1));   // 90 degrees about Z
+    m = ok(s, {{"cmd", "joint.move"}, {"joint", j}, {"angle", 500}}); CHECK(about(m["values"][J][0], 110)); m = ok(s, {{"cmd", "joint.move"}, {"joint", j}, {"angle", 0}}); CHECK(m["poses"].empty());
+    // A solid on the moving solid goes with it, and a closed chain is not possible.
+    const int lid = add({{"type", "box"}, {"x", "4"}, {"y", "4"}, {"z", "4"}, {"at", {0, 20, 19}}}); noErrors(s); const int k = ok(s, {{"cmd", "joint.set"}, {"kind", "slide"}, {"body", lid}, {"to", arm}, {"on", arm}, {"face", face(arm, top)}, {"distance", {0, 8}}})["joint"]; const std::string K = std::to_string(k), L = std::to_string(lid);
+    m = ok(s, {{"cmd", "joint.move"}, {"joint", k}, {"distance", 20}, {"values", {{J, {90 * d, 0}}}}}); CHECK(about(m["values"][K][1], 8)); t = m["poses"][L]; CHECK(about(t[0], 0) && about(t[1], -1) && about(t[11], 8));
+    err(s, {{"cmd", "joint.set"}, {"kind", "hinge"}, {"body", pin}, {"to", lid}, {"on", pin}, {"face", side}}); err(s, {{"cmd", "joint.set"}, {"kind", "hinge"}, {"body", arm}, {"to", base}, {"on", pin}, {"face", side}}); err(s, {{"cmd", "joint.set"}, {"kind", "hinge"}, {"body", base}, {"to", base}, {"on", pin}, {"face", side}});
+    err(s, {{"cmd", "joint.set"}, {"joint", j}, {"angle", {10, 20}}}); err(s, {{"cmd", "joint.set"}, {"joint", j}, {"kind", "ball"}}); err(s, {{"cmd", "joint.set"}, {"joint", 999}, {"kind", "hinge"}}); err(s, {{"cmd", "joint.set"}, {"joint", j}, {"gear", k}}); CHECK(s.state()["joints"].size() == 2);
+    // The red parts. The arm goes into the wall at X = 30 only after it turns.
+    auto touch = [&](json c) { c["cmd"] = "joint.move"; c["touch"] = true; const int was = ok(s, {{"cmd", "touch.state"}})["serial"]; ok(s, c); json q; for (int i = 0; i < 2000; ++i) { q = ok(s, {{"cmd", "touch.state"}}); if (q["serial"] != was && q["running"] == false) break; std::this_thread::sleep_for(std::chrono::milliseconds(2)); } return q; };
+    ok(s, {{"cmd", "joint.delete"}, {"joint", k}}); CHECK(touch({{"joint", j}, {"angle", 0}})["pairs"].empty()); CHECK(touch({{"joint", j}, {"angle", 45 * d}})["pairs"].empty());
+    ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "50"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", arm}, {"x", "w"}}); noErrors(s); CHECK(s.state()["joints"][0]["gone"] == false); CHECK(touch({{"joint", j}, {"angle", -90 * d}})["pairs"].empty()); CHECK(touch({{"joint", j}, {"angle", -39 * d}})["pairs"] == json({{wall, arm}}));
+    { auto near = s.touchTriangles(); CHECK(!near.empty()); std::printf("  red: %d triangles\n", (int)near.size() / 9); for (size_t i = 0; i < near.size(); i += 3) CHECK(near[i] > 27.4 && near[i] < 32.6 && near[i + 2] > 14.4 && near[i + 2] < 19.6); } ok(s, {{"cmd", "touch.stop"}}); CHECK(s.touchTriangles().empty());
+    {   // Two boxes with a known overlap, and a pin in its hole
+        Mesh b = tessellate(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 10., 10., 10.).Shape(), 0.1); auto p = std::make_shared<const Mesh>(b); std::atomic<bool> stop{false}; gp_Trsf u; u.SetTranslation(gp_Vec(8, 0.5, 0.5)); TouchResult r; touchOf({1, p, {}}, {2, p, u}, r, stop); CHECK(r.pairs.size() == 1); float lo = 1e9, hi = -1e9; for (size_t i = 0; i < r.tri.size(); i += 3) { lo = std::min(lo, r.tri[i]); hi = std::max(hi, r.tri[i]); } CHECK(lo > 7.1 && lo < 8.01 && hi > 9.99 && hi < 10.9);
+        for (double x : {10., 9.97, 12.}) { TouchResult e; u.SetTranslation(gp_Vec(x, 0, 0)); touchOf({1, p, {}}, {2, p, u}, e, stop); CHECK(e.pairs.empty()); }
+        auto small = std::make_shared<const Mesh>(tessellate(BRepPrimAPI_MakeBox(gp_Pnt(4, 4, 4), 2., 2., 2.).Shape(), 0.1)); TouchResult in; touchOf({1, p, {}}, {2, small, {}}, in, stop); CHECK(in.pairs.size() == 1);
+        const TopoDS_Shape hole = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(-10, -10, 0), 20., 20., 10.).Shape(), BRepPrimAPI_MakeCylinder(5, 10).Shape()).Shape(); auto h = std::make_shared<const Mesh>(tessellate(hole, 0.05)), c = std::make_shared<const Mesh>(tessellate(BRepPrimAPI_MakeCylinder(5, 10).Shape(), 0.05));
+        for (double a : {0.1, 0.35, 1.3}) { TouchResult e; u = gp_Trsf(); u.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), a); touchOf({1, h, {}}, {2, c, u}, e, stop); CHECK(e.pairs.empty()); }
+    }
+    // The file, Undo, and the axis after a change
+    ok(s, {{"cmd", "save"}, {"path", "joint.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "joint.vrcad"}}); z.wait(); CHECK(z.state()["joints"] == s.state()["joints"]); }
+    { const json f = json::parse(fileText("joint.vrcad")); for (int i = 0; i < 5; ++i) { json e = f; if (i == 0) e["joints"] = 3; if (i == 1) e["joints"][0]["kind"] = "x"; if (i == 2) e["joints"][0].erase("sig"); if (i == 3) e["joints"][0]["id"] = base; if (i == 4) e["joints"][0]["angle"] = {5}; std::ofstream("joint.vrcad") << e.dump(); Session z; err(z, {{"cmd", "load"}, {"path", "joint.vrcad"}}); } } std::remove("joint.vrcad");
+    ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", pin}, {"dx", "7"}}); noErrors(s); CHECK(about(s.state()["joints"][0]["at"][0], 7)); ok(s, {{"cmd", "undo"}}); s.wait(); CHECK(about(s.state()["joints"][0]["at"][0], 0)); ok(s, {{"cmd", "joint.delete"}, {"joint", j}}); CHECK(s.state()["joints"].empty()); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["joints"].size() == 1); err(s, {{"cmd", "joint.delete"}, {"joint", 999}});
+    {   // Two gears with 20 and 40 teeth
+        Session g; auto gear = [&](const char* n, double x) { return ok(g, {{"cmd", "feature.add"}, {"type", "gear"}, {"module", "1"}, {"teeth", n}, {"height", "5"}, {"bore", "4"}, {"op", "new"}, {"at", {x, 0, 0}}})["feature"].get<int>(); }; const int a = gear("20", 0), b = gear("40", 30); noErrors(g);
+        auto hinge = [&](int body) { for (int f = 1; f < 400; ++f) { json i = g.exec({{"cmd", "face_info"}, {"body", body}, {"face", f}}); if (i["ok"] != true) break; if (i["planar"] == true && i["normal"][2].get<double>() > 0.9) return ok(g, {{"cmd", "joint.set"}, {"kind", "hinge"}, {"body", body}, {"on", body}, {"face", f}})["joint"].get<int>(); } return 0; };
+        const int p = hinge(a), w = hinge(b); CHECK(p && w); ok(g, {{"cmd", "joint.set"}, {"joint", p}, {"gear", w}}); auto v = [&](json c) { c["cmd"] = "joint.move"; return ok(g, c)["values"]; }; json n = v({{"joint", p}, {"angle", 90}}); CHECK(about(n[std::to_string(w)][0], -45)); n = v({{"joint", w}, {"angle", 10}}); CHECK(about(n[std::to_string(p)][0], -20));
+        ok(g, {{"cmd", "joint.set"}, {"joint", w}, {"angle", {-30, 30}}}); n = v({{"joint", p}, {"angle", 90}}); CHECK(about(n[std::to_string(p)][0], 60)); err(g, {{"cmd", "joint.set"}, {"joint", w}, {"gear", p}}); ok(g, {{"cmd", "feature.edit"}, {"feature", a}, {"teeth", "10"}}); noErrors(g); n = v({{"joint", p}, {"angle", 40}}); CHECK(about(n[std::to_string(w)][0], -10)); ok(g, {{"cmd", "joint.delete"}, {"joint", w}}); CHECK(!g.state()["joints"][0].contains("gear"));
+    }
+}
 static void pictures() {   // A picture below the lines of a sketch
     Session s; err(s, {{"cmd", "picture.set"}, {"data", "QUJD"}}); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"], o = k; err(s, {{"cmd", "picture.set"}, {"width", 50}}); err(s, {{"cmd", "picture.get"}}); CHECK(s.state()["pictures"].empty());
     auto p = [&](Session& t) { return t.state()["pictures"][0]; };
@@ -3736,6 +3774,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"limits", limits},
         {"sculptures", sculptures},
         {"print plate", printPlate},
+        {"joints", jointsTest},
         {"pictures", pictures},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
