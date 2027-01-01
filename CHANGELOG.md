@@ -6,6 +6,8 @@ The newest version is first. No version has had a test in a headset.
 
 - "Wrap" puts a text or a shape of a sketch on a cylinder, a cone or in a round hole, raised or cut. The height is equal at all points (#350). An older app cannot open a part with this feature.
 - "Shell" operates on a solid with a thread, for example a bottle neck, a bolt or a nut. The hollow space does not follow the thread. Before, the app calculated for 1 to 30 seconds and then gave an error (#353).
+- Correction: a sketch command could accept a result that does not fulfil all constraints, for example two connected points with a distance between them (#357).
+- Correction: "Symmetric" with two points at the same place showed false conflicts after you opened the part (#359).
 
 ## 0.12.0 (2027-01-01)
 

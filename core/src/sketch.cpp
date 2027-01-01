@@ -97,18 +97,20 @@ private:
 class Equation : public GCS::Constraint {
 public:
     using F = std::function<double(const double*)>;
-    Equation(const std::vector<GCS::Point>& p, F f) : f_(std::move(f)) { for (auto& q : p) { pvec.push_back(q.x); pvec.push_back(q.y); } origpvec = pvec; rescale(); }
+    using G = std::function<void(const double*, double*)>;   // The exact derivatives. Without them, small errors can hide that a constraint is redundant.
+    Equation(const std::vector<GCS::Point>& p, F f, G g = {}) : f_(std::move(f)), g_(std::move(g)) { for (auto& q : p) { pvec.push_back(q.x); pvec.push_back(q.y); } origpvec = pvec; rescale(); }
     void errorgrad(double* err, double* grad, double* param) override {
         std::vector<double> v; for (double* p : pvec) v.push_back(*p);
         if (err) *err = f_(v.data());
         if (!grad) return;
         *grad = 0;
+        if (g_) { std::vector<double> d(v.size(), 0.0); g_(v.data(), d.data()); for (size_t i = 0; i < v.size(); ++i) if (pvec[i] == param) *grad += d[i]; return; }
         for (size_t i = 0; i < v.size(); ++i) if (pvec[i] == param) {
             const double x = v[i], h = 1e-5 * std::max(1.0, std::fabs(x)); v[i] = x + h; double b = f_(v.data()); v[i] = x - h; *grad += (b - f_(v.data())) / (2 * h); v[i] = x;
         }
     }
 private:
-    F f_;
+    F f_; G g_;
 };
 // The shape of an ellipse from three points: the center and one end of each axis.
 struct Oval {
@@ -478,8 +480,9 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     if (moves) for (auto& m : *moves) if (auto* g = start.geo(m.id)) for (int e : {Start, End}) change += dist(g->at(e), m.now.at(e));
     auto moved = [](const Sketch& a, const Sketch& b) { double m = 0; for (size_t i = 0; i < a.geos.size(); ++i) for (int e : {Start, End}) m = std::max(m, dist(a.geos[i].at(e), b.geos[i].at(e))); return m; };
     constexpr double kSmallest = 1.0 / 512;
+    const double many = 4.0 * (double)geos.size(); const int most = (int)std::clamp(1e9 / (many * many * many), 12.0, 100.0);   // One step of a large sketch can need 0.5 s.
     double t = 0, step = 0.5; SolveResult r;
-    for (int n = 0; n < 100 && t < 1; ++n) {
+    for (int n = 0; n < most && t < 1; ++n) {
         const double next = std::min(1.0, t + step); const Sketch here = *this;
         std::map<int, double> values; for (auto& d : dims) values[d.id] = next >= 1 ? d.to : d.from + (d.to - d.from) * next;
         put(next); { struct Mark { Mark() { tStep = true; } ~Mark() { tStep = false; } } mark; r = solveOnce(vars, {}, &values); }
@@ -770,10 +773,18 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         if (!one(k, 0)) sys.addConstraintEqual(p.x, q.x, tag);
         if (!one(k, 1)) sys.addConstraintEqual(p.y, q.y, tag);
     };
-    auto equation = [&](std::vector<GCS::Point> p, const std::vector<GCS::Point>& e, int tag, Equation::F f) {
-        p.insert(p.end(), e.begin(), e.end()); auto* c = new Equation(p, std::move(f)); c->setTag(tag); sys.addConstraint(c);
+    auto equation = [&](std::vector<GCS::Point> p, const std::vector<GCS::Point>& e, int tag, Equation::F f, Equation::G g = {}) {
+        p.insert(p.end(), e.begin(), e.end()); auto* c = new Equation(p, std::move(f), std::move(g)); c->setTag(tag); sys.addConstraint(c);
     };
-    auto onOval = [&](GCS::Point* p, std::vector<GCS::Point>* e, int tag) { equation({*p}, *e, tag, [](const double* v) { return Oval(v + 2).gap({v[0], v[1]}); }); };
+    // The position of the point in the axes of the ellipse is (x, y). On the ellipse, its length is 1. "size" gives the error in mm.
+    auto onOval = [&](GCS::Point* p, std::vector<GCS::Point>* e, int tag) {
+        struct At { V2 p, a, b; double A, B, x, y, h; explicit At(const double* v) : p{v[0] - v[2], v[1] - v[3]}, a{v[4] - v[2], v[5] - v[3]}, b{v[6] - v[2], v[7] - v[3]}, A(std::max(1e-18, a.x * a.x + a.y * a.y)), B(std::max(1e-18, b.x * b.x + b.y * b.y)), x((p.x * a.x + p.y * a.y) / A), y((p.x * b.x + p.y * b.y) / B), h(std::max(1e-9, std::hypot(x, y))) {} };
+        const double v[8] = {*p->x, *p->y, *(*e)[0].x, *(*e)[0].y, *(*e)[1].x, *(*e)[1].y, *(*e)[2].x, *(*e)[2].y}, size = std::sqrt(std::min(At(v).A, At(v).B));
+        equation({*p, (*e)[0], (*e)[1], (*e)[2]}, {}, tag, [size](const double* v) { return size * (At(v).h - 1); }, [size](const double* v, double* g) {
+            const At t(v); const double x = size * t.x / t.h, y = size * t.y / t.h; auto add = [&](int i, double k, V2 d) { g[i] += k * d.x; g[i + 1] += k * d.y; };
+            for (auto [k, d, D, w, i] : {std::tuple{x, t.a, t.A, t.x, 4}, std::tuple{y, t.b, t.B, t.y, 6}}) { add(0, k / D, d); add(2, -k / D, d); add(i, k / D, t.p); add(2, -k / D, t.p); add(i, -2 * w * k / D, d); add(2, 2 * w * k / D, d); }
+        });
+    };
     for (auto& [id, s] : slot) if (s.type == Geo::Ellipse) for (size_t i = 3; i < s.k.size(); ++i) onOval(&s.k[i], &s.k, 0);
     auto leftOf = [](GCS::Point& p, GCS::Line& l) {
         return (*l.p2.x - *l.p1.x) * (*p.y - *l.p1.y) - (*l.p2.y - *l.p1.y) * (*p.x - *l.p1.x) >= 0;
@@ -862,8 +873,18 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
                 }
                 break;
             case Con::Symmetric:
-                if (pa && pb && k.c.pos == Edge && line(k.c)) sys.addConstraintP2PSymmetric(*pa, *pb, *line(k.c), tag);
-                else if (pa && pb && pc) sys.addConstraintP2PSymmetric(*pa, *pb, *pc, tag);
+                // The functions of planegcs divide by the distance of the two points. If the points are at the same place, they give no number, and then all constraints seem to be in conflict.
+                if (pa && pb && k.c.pos == Edge && line(k.c)) {
+                    GCS::Line* l = line(k.c); struct At { double x, y, n, a, b; };   // x, y: the direction of the line. n: its length.
+                    auto across = [](const double* v) { At t{v[6] - v[4], v[7] - v[5], 0, v[2] - v[0], v[3] - v[1]}; t.n = std::max(1e-12, std::hypot(t.x, t.y)); return t; };   // a, b: from one point to the other
+                    auto middle = [](const double* v) { At t{v[6] - v[4], v[7] - v[5], 0, (v[0] + v[2]) / 2 - v[4], (v[1] + v[3]) / 2 - v[5]}; t.n = std::max(1e-12, std::hypot(t.x, t.y)); return t; };   // a, b: from the line to the middle
+                    equation({*pa, *pb, l->p1, l->p2}, {}, tag, [across](const double* v) { const At t = across(v); return (t.a * t.x + t.b * t.y) / t.n; }, [across](const double* v, double* g) {
+                        const At t = across(v); const double x = t.x / t.n, y = t.y / t.n, f = t.a * x + t.b * y; g[0] = -x; g[1] = -y; g[2] = x; g[3] = y; g[6] = (t.a - f * x) / t.n; g[7] = (t.b - f * y) / t.n; g[4] = -g[6]; g[5] = -g[7];
+                    });
+                    equation({*pa, *pb, l->p1, l->p2}, {}, tag, [middle](const double* v) { const At t = middle(v); return (t.a * t.y - t.b * t.x) / t.n; }, [middle](const double* v, double* g) {
+                        const At t = middle(v); const double x = t.x / t.n, y = t.y / t.n, f = t.a * y - t.b * x; g[0] = g[2] = y / 2; g[1] = g[3] = -x / 2; g[6] = (-t.b - f * x) / t.n; g[7] = (t.a - f * y) / t.n; g[4] = -g[6] - y; g[5] = -g[7] + x;
+                    });
+                } else if (pa && pb && pc) for (int i : {0, 1}) equation({*pa, *pb, *pc}, {}, tag, [i](const double* v) { return (v[i] + v[2 + i]) / 2 - v[4 + i]; }, [i](const double*, double* g) { g[i] = g[2 + i] = 0.5; g[4 + i] = -1; });
                 else ok = false; break;
             case Con::Distance:
                 if (la && !k.b.geo) sys.addConstraintP2PDistance(la->p1, la->p2, d, tag);
@@ -892,12 +913,12 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
                 const double t = shift ? 0 : k.value * kPi / 180, co = std::cos(t), si = std::sin(t), f = k.value;
                 auto turned = [&](GCS::Point& p, GCS::Point& q) {
                     if (shift) {
-                        equation({p, q, step->p1, step->p2}, {}, tag, [f](const double* v) { return v[2] - v[0] - f * (v[6] - v[4]); });
-                        equation({p, q, step->p1, step->p2}, {}, tag, [f](const double* v) { return v[3] - v[1] - f * (v[7] - v[5]); });
+                        equation({p, q, step->p1, step->p2}, {}, tag, [f](const double* v) { return v[2] - v[0] - f * (v[6] - v[4]); }, [f](const double*, double* g) { g[0] = -1; g[2] = 1; g[4] = f; g[6] = -f; });
+                        equation({p, q, step->p1, step->p2}, {}, tag, [f](const double* v) { return v[3] - v[1] - f * (v[7] - v[5]); }, [f](const double*, double* g) { g[1] = -1; g[3] = 1; g[5] = f; g[7] = -f; });
                         return;
                     }
-                    equation({p, q, *pc}, {}, tag, [co, si](const double* v) { return v[2] - v[4] - co * (v[0] - v[4]) + si * (v[1] - v[5]); });
-                    equation({p, q, *pc}, {}, tag, [co, si](const double* v) { return v[3] - v[5] - si * (v[0] - v[4]) - co * (v[1] - v[5]); });
+                    equation({p, q, *pc}, {}, tag, [co, si](const double* v) { return v[2] - v[4] - co * (v[0] - v[4]) + si * (v[1] - v[5]); }, [co, si](const double*, double* g) { g[0] = -co; g[1] = si; g[2] = 1; g[4] = co - 1; g[5] = -si; });
+                    equation({p, q, *pc}, {}, tag, [co, si](const double* v) { return v[3] - v[5] - si * (v[0] - v[4]) - co * (v[1] - v[5]); }, [co, si](const double*, double* g) { g[0] = -si; g[1] = -co; g[3] = 1; g[4] = si; g[5] = co - 1; });
                 };
                 Slot &s = slot[g->id], &u = slot[h->id];
                 switch (g->type) {
@@ -934,6 +955,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     // below 0.5 seconds on a PC. If the steps are not sufficient, the solver reports a conflict and the command has no effect.
     { const double n = (double)unknown.size(); sys.maxIterRedundant = (int)std::clamp(1e9 / (n * n * n), 4.0, 100.0); }
     if (tQuick) sys.autoQRThreshold = tQuick;   // planegcs uses the sparse method from this number of values.
+    sys.qrpivotThreshold = 1e-10;   // The solver has an error of 1e-10 mm. With a smaller limit, this error can hide that a constraint is redundant.
     sys.initSolution();
     res.dof = sys.dofsNumber();
     sys.getConflicting(res.conflicting);
@@ -965,20 +987,25 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     { const double n = (double)unknown.size(); steps = (int)std::clamp(1e9 / (n * n * n), 20.0, 100.0); }
     // In a live pull, only the first method is quick. In a random test, the others also found nothing in this case.
     // LevenbergMarquardt is slow, and in a random test it found no solution that the others did not find. Thus only the full examination uses it.
+    auto solved = [&] { for (auto* c : sys.constraints()) if (c->getTag() >= 0 && c->isDriving() && !(std::fabs(c->error()) < 1e-6)) return false; return true; };
     for (auto alg : {GCS::DogLeg, GCS::LevenbergMarquardt, GCS::BFGS}) {
         sys.maxIter = alg == GCS::BFGS ? 100 : steps;   // One step of BFGS is quick.
         if (shared && alg == GCS::LevenbergMarquardt) continue;
         st = sys.solve(alg);
+        // "Converged" tells that the solver found the smallest error, and not that the error is zero. Thus examine each constraint.
+        if (st == GCS::SolveStatus::Success || st == GCS::SolveStatus::Converged) { sys.applySolution(); if (!solved()) st = GCS::SolveStatus::Failed; }
         if (st == GCS::SolveStatus::Success || st == GCS::SolveStatus::Converged || tQuick) break;
     }
     // With drag, the solver cannot always reach the target. The geometry stays correct.
     if (st != GCS::SolveStatus::Success && st != GCS::SolveStatus::Converged) { res.error = "The solver found no solution"; return res; }
-    sys.applySolution();
-    for (double* p : unknown) if (!(std::fabs(*p) < 1e8)) {   // Constraints that do not agree can move a point almost without end. A file with this point does not open.
+    double far = 1e3; for (auto& g : geos) for (double v : g.v) far = std::max(far, std::fabs(v));
+    for (double* p : unknown) if (!(std::fabs(*p) < 100 * far)) {   // Constraints that do not agree can move a point almost without end. A file with this point does not open.
         res.error = "The solver found no solution"; return res; }
+    // The errors of the solver are in proportion to the length. Thus it can make a line almost zero to fulfil constraints that do not agree.
+    auto tooShort = [&](double now, int id) { const Geometry* g = geo(id); if (!g || now < 1e-6 || now > 0.01) return now < 1e-6; return now < 1e-3 * (g->type == Geo::Line ? std::hypot(g->v[2] - g->v[0], g->v[3] - g->v[1]) : g->v[2]); };
     for (auto& [id, s] : slot) {
-        if (s.type == Geo::Line && id > 0 && std::hypot(*s.l.p1.x - *s.l.p2.x, *s.l.p1.y - *s.l.p2.y) < 1e-6) { res.error = "A line has no length"; return res; }
-        if (auto* c = id > 0 ? circ({id, Edge}) : nullptr; c && *c->rad < 1e-6) { res.error = "A circle has no radius"; return res; }
+        if (s.type == Geo::Line && id > 0 && tooShort(std::hypot(*s.l.p1.x - *s.l.p2.x, *s.l.p1.y - *s.l.p2.y), id)) { res.error = "A line has no length"; return res; }
+        if (auto* c = id > 0 ? circ({id, Edge}) : nullptr; c && tooShort(*c->rad, id)) { res.error = "A circle has no radius"; return res; }
         if (s.type == Geo::Ellipse) { for (int i : {1, 2}) if (std::hypot(*s.k[i].x - *s.k[0].x, *s.k[i].y - *s.k[0].y) < 1e-6) { res.error = "An ellipse has no size"; return res; } }
         else for (size_t i = 1; i < s.k.size(); ++i) if (std::hypot(*s.k[i].x - *s.k[i - 1].x, *s.k[i].y - *s.k[i - 1].y) < 1e-6) { res.error = "A spline has two points at the same position"; return res; }
     }

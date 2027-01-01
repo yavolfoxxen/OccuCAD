@@ -314,6 +314,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (const Geometry *g = s.geo(ref(c, "a").geo), *h = s.geo(ref(c, "b").geo); g && h && g->type != Geo::Line && h->type != Geo::Line && g->type != Geo::Point && h->type != Geo::Point
                 && std::hypot(g->v[0] - h->v[0], g->v[1] - h->v[1]) > 1e-6) bad("This constraint cannot use the selected geometry");
         Ref ra = ref(c, "a"), rb = ref(c, "b");
+        if (ra.geo && ra.geo == rb.geo && ra.pos == rb.pos) bad("This constraint cannot use the selected geometry");   // The same element two times
         if (t == Con::Tangent && ra.pos == Edge && rb.pos == Edge) {   // Two curves with a common end: the end is where they touch.
             const Geometry *g = s.geo(ra.geo), *h = s.geo(rb.geo);
             const bool any = g && h && g->id != h->id && g->type != Geo::Ellipse && h->type != Geo::Ellipse && g->type != Geo::Circle && h->type != Geo::Circle && s.commonEnd(g->id, h->id, ra, rb);
@@ -363,6 +364,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); namedSizes(*f, *old); return out;   // Only the version before the drag stays.
     } else bad("Unknown command: sketch." + op);
     SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) bad(r.error);
+    // The examination is for the position before the change. In a special position, for example two parallel lines, a constraint can seem redundant.
+    if (!r.redundant.empty()) { Sketch t = s; if (SolveResult q = t.solve(v); q.ok) { s = std::move(t); r = std::move(q); } }
     f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, r); namedSizes(*f, *old);
     return out;
 }

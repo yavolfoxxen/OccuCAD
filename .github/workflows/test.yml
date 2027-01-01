@@ -81,9 +81,10 @@ jobs:
         run: scripts/build_core.sh host
       - name: Random commands
         run: |
-          ninja -C ../build/core-host core_fuzz core_parts mesh_tests
+          ninja -C ../build/core-host core_fuzz core_parts sketch_fuzz mesh_tests
           "$(find ../build/core-host -name mesh_tests -type f | head -1)" 500 "$GITHUB_RUN_NUMBER"
           timeout 600 ../build/core-host/core_fuzz 1 20
+          timeout 600 ../build/core-host/sketch_fuzz 1 40
           timeout 600 ../build/core-host/core_parts 1 6 40
       - name: Build the voice library, and test its text rules
         run: |
