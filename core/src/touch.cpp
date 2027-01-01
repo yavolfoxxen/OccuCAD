@@ -14,20 +14,14 @@ constexpr double kDeep = 0.05;      // mm
 constexpr size_t kMost = 20000;     // triangles for one step
 Vec3 mid(Vec3 a, Vec3 b) { return {(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2}; }
 double far(Vec3 a, Vec3 b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); }
-bool inside(const Mesh& m, Vec3 p) {   // Two of three directions decide, because a ray can hit an edge.
-    const auto& b = m.bvh.nodes[0]; if (p.x < b.lo[0] || p.x > b.hi[0] || p.y < b.lo[1] || p.y > b.hi[1] || p.z < b.lo[2] || p.z > b.hi[2]) return false;
-    static const Vec3 dirs[3] = {{0.5377, 0.2213, 0.8136}, {-0.3119, 0.9012, 0.3011}, {0.2007, -0.6513, -0.7318}}; int yes = 0;
-    for (int i = 0; i < 3; ++i) { const MeshHit h = rayMesh(m, p, dirs[i]); yes += h.tri >= 0 && h.n.x * dirs[i].x + h.n.y * dirs[i].y + h.n.z * dirs[i].z > 0; if (i == 1 && yes != 1) break; }
-    return yes >= 2;
-}
 struct Cut {   // The parts of triangles that are in "in"
     const Mesh& in; double fine; gp_Trsf back; std::vector<float>& out; const std::atomic<bool>& stop; bool any = false;
-    bool deep(Vec3 p) const { return meshDistance(in, p, kDeep) >= kDeep && inside(in, p); }
+    bool deep(Vec3 p) const { return meshDistance(in, p, kDeep) >= kDeep && insideMesh(in, p); }
     void keep(Vec3 a, Vec3 b, Vec3 c) { any = true; for (Vec3 p : {a, b, c}) { gp_Pnt q(p.x, p.y, p.z); q.Transform(back); out.push_back((float)q.X()); out.push_back((float)q.Y()); out.push_back((float)q.Z()); } }
     void part(Vec3 a, Vec3 b, Vec3 c, int depth) {
         if (stop || out.size() / 9 >= kMost) return;
         const Vec3 m{(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3}; const double r = std::max({far(a, m), far(b, m), far(c, m)});
-        if (meshDistance(in, m, r + kDeep) >= r + kDeep) { if (inside(in, m)) keep(a, b, c); return; }   // The surface is not near: the full triangle is on one side.
+        if (meshDistance(in, m, r + kDeep) >= r + kDeep) { if (insideMesh(in, m)) keep(a, b, c); return; }   // The surface is not near: the full triangle is on one side.
         if (r <= fine || depth > 12) { if (deep(m) || deep(a) || deep(b) || deep(c)) keep(a, b, c); return; }
         const Vec3 x = mid(a, b), y = mid(b, c), z = mid(c, a); part(a, x, z, depth + 1); part(x, b, y, depth + 1); part(z, y, c, depth + 1); part(x, y, z, depth + 1);
     }

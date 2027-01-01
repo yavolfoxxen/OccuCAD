@@ -101,6 +101,12 @@ bool tooNear(Part& a, Part& b, double gap, FitPair& out, const std::atomic<bool>
     out.kind = FitPair::Gap; out.gap = best < 1e-6 ? 0 : best; out.at = {p.x, p.y, p.z}; return true;
 }
 }
+bool insideMesh(const Mesh& m, Vec3 p) {   // Two of three directions decide, because a ray can hit an edge.
+    const auto& b = m.bvh.nodes[0]; if (p.x < b.lo[0] || p.x > b.hi[0] || p.y < b.lo[1] || p.y > b.hi[1] || p.z < b.lo[2] || p.z > b.hi[2]) return false;
+    static const Vec3 dirs[3] = {{0.5377, 0.2213, 0.8136}, {-0.3119, 0.9012, 0.3011}, {0.2007, -0.6513, -0.7318}}; int yes = 0;
+    for (int i = 0; i < 3; ++i) { const MeshHit h = rayMesh(m, p, dirs[i]); yes += h.tri >= 0 && h.n.x * dirs[i].x + h.n.y * dirs[i].y + h.n.z * dirs[i].z > 0; if (i == 1 && yes != 1) break; }
+    return yes >= 2;
+}
 double meshDistance(const Mesh& m, Vec3 p, double limit) { return distance(m, {p.x, p.y, p.z}, limit); }
 void FitCheck::work(Job& j, std::vector<FitPart> in, double gap) {
 #ifdef __linux__

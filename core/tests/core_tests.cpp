@@ -4,6 +4,7 @@
 #include "sparse_pivot.h"
 #include "sparse_step.h"
 #include "qp_eq.h"
+#include <chrono>
 #include <iterator>
 #include <gp_Vec.hxx>
 #include <gp_Circ.hxx>
@@ -1615,6 +1616,16 @@ static void scaleSolids() {   // Changes the size of a solid (#245), and its wei
     }
 }
 static void splitPins() {   // Pins between the two sides of a split (#301)
+    {   // A rod with a thread. The test of the places needed 28 s beside the helix.
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "11.4"}, {"height", "24.8"}, {"op", "new"}})["feature"]; s.wait(); ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", a}, {"faces", {1}}, {"pitch", "2.34"}, {"clearance", "0.2"}, {"left", true}}); noErrors(s);
+        const int k = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane", "XY"}, {"distance", "9.48"}})["feature"]; noErrors(s); auto all = [&] { double v = 0; for (auto& [id, b] : s.wait()->bodies) v += exactVolume(b.shape); return v; }; const double whole = all();
+        const auto t = std::chrono::steady_clock::now(); ok(s, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", k}, {"on", "back"}, {"pin_size", "3.59"}, {"pin_depth", "4"}, {"pin_gap", "0"}}); noErrors(s);
+        CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() < 12); NEAR(all(), whole, 1e-4 * whole);   // The pins fill their holes.
+    }
+    {   // A solid with very many round faces gives its error immediately.
+        std::vector<V2> at; for (int i = 0; i < 40; ++i) for (int k = 0; k < 40; ++k) at.push_back({i * 10.0 - 195, k * 10.0 - 195}); const TopoDS_Shape q = makeBox(gp_Ax3(), 400, 400, 20), c = boolean(q, holes(at, gp_Ax3(gp_Pnt(0, 0, 20), gp_Dir(0, 0, 1)), 3, 30, 0, 0, false), '-');
+        const auto t = std::chrono::steady_clock::now(); std::string e; try { shell(c, {1}, 1); } catch (const KernelError& x) { e = x.text; } CHECK(e.find("too many curved") != std::string::npos); CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() < 12);
+    }
     auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
     auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); if (!r->errors.count(f) || r->errors.at(f).find(text) == std::string::npos) std::printf("  \"%s\", but: %s\n", text, r->errors.count(f) ? r->errors.at(f).c_str() : "no error"); CHECK(r->errors.count(f) && r->errors.at(f).find(text) != std::string::npos); };
     auto vol = [](Session& s, int b) { auto r = s.wait(); for (auto& [id, e] : r->errors) std::printf("  %d: %s\n", id, e.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return exactVolume(r->bodies.at(b).shape); };
