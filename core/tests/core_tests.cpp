@@ -786,6 +786,19 @@ static void internalLine() {
     int faces = 0; for (TopExp_Explorer e(u.Shape(), TopAbs_FACE); e.More(); e.Next()) ++faces;
     CHECK(faces == 1);
 }
+static void largestSizes() {   // The error of a fillet and a chamfer tells the largest size that works.
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}})["feature"]; s.wait();
+    const int top = faceAt(s, b, {0, 0, 1}, 10); CHECK(top); json rim = s.exec({{"cmd", "edge_group"}, {"body", b}, {"face", top}})["edges"]; CHECK(rim.size() == 4);
+    auto error = [&](int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
+    for (auto* type : {"fillet", "chamfer"}) {
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", type}, {"body", b}, {"edges", rim}, {"radius", "14"}})["feature"]; const std::string e = error(f), mark = "approximately "; const size_t i = e.find(mark);
+        CHECK(i != std::string::npos); if (i == std::string::npos) { std::printf("%s\n", e.c_str()); continue; }
+        const double most = std::atof(e.c_str() + i + mark.size()); CHECK(most >= 9 && most <= 10); CHECK(e.find("Use a smaller") == std::string::npos);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius", std::to_string(most)}}); CHECK(error(f).empty());
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius", "0"}}); CHECK(error(f).find("more than zero") != std::string::npos);
+        ok(s, {{"cmd", "feature.delete"}, {"feature", f}});
+    }
+}
 static void importOnOrigin() {   // The middle on the Z axis, the lowest point on the XY plane, and a selected face at the bottom
     { Session m; ok(m, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}, {"at", {120, -15, 7}}}); m.wait(); ok(m, {{"cmd", "export"}, {"path", "far.brep"}}); }
     Session s; const int b = ok(s, {{"cmd", "import"}, {"path", "far.brep"}, {"rx", "30"}, {"rz", "20"}})["feature"]; noErrors(s);
@@ -4715,6 +4728,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"drafts", drafts},
         {"direct edits", directEdits},
         {"import on the origin", importOnOrigin},
+        {"largest sizes", largestSizes},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},

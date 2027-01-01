@@ -6,6 +6,7 @@ const VR_SCENE := "res://vr/vr_root.tscn"
 const VOICE_SCENE := "res://voice/voice_input.tscn"
 const AUTOSAVE := "user://autosave.vrcad"
 const AUTOSAVE_DELAY := 2.0
+const AUTOSAVE_MOST := 30.0        # If the changes do not stop, the app saves after this time.
 const AUTOSAVE_RETRY := 5.0
 const AUTOSAVE_RETRY_MOST := 30.0
 ## This file exists while the app calculates the restored document. If it exists at the start, that document stopped the app.
@@ -20,6 +21,7 @@ const ModeLog := preload("res://mode_log.gd")
 @onready var cad: Node = $Cad
 var _xr: XRInterface
 var _save_timer := 0.0
+var _save_wait := 0.0      # The time since the first change that waits for a save
 var _changed := false
 var _save_check := false   # A save in a different thread has not given its result.
 var _save_check_time := 0.0
@@ -235,7 +237,9 @@ func _process(delta: float) -> void:
 			_read_save_status()
 	if _save_timer > 0.0:
 		_save_timer -= delta
-		if _save_timer <= 0.0:
+		_save_wait += delta
+		if _save_timer <= 0.0 or (_save_wait >= AUTOSAVE_MOST and _save_retry == 0.0):
+			_save_timer = 0.0
 			_autosave()
 
 
@@ -256,6 +260,7 @@ func _notification(what: int) -> void:
 
 # With "background", a different thread writes the file, because a part with a large mesh needs much time.
 func _autosave(background := true) -> void:
+	_save_wait = 0.0
 	# A file from a different program can stop the app. Keep the part before the import until the file is read.
 	if _vr != null and _vr.get("importing") != 0:
 		_save_timer = AUTOSAVE_DELAY

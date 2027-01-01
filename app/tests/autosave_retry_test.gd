@@ -112,6 +112,21 @@ func run() -> void:
 		check(vars_.size() == 1 and str(vars_[0]["expr"]) == "2", "the saved part has the new value: %s" % [vars_])
 		other.free()
 
+	# The part changes each second. The app must also save then.
+	var old := saved()
+	var at := 0
+	for i in 40:
+		check(m.cad.exec({"cmd": "var.set", "name": "n", "expr": str(10 + i)}).ok, "a change")
+		m._changed = true
+		m._on_model_changed({})
+		advance(m, 1.0)
+		finish(m)
+		if saved() != old:
+			at = i + 1
+			break
+	check(at == 30, "the app saves during continuous changes: after %d s" % at)
+	m._save_timer = 0.0
+
 	# A pause saves the part immediately after an error.
 	check(m.cad.exec({"cmd": "var.set", "name": "n", "expr": "3"}).ok, "third value")
 	var previous := saved()
