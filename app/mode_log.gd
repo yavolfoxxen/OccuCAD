@@ -8,6 +8,7 @@ var _on := {}                                # Mode -> bool
 var _mode := ""                              # The mode that started, or ""
 var _left := 0.0
 var _longest := 0
+var _when := 0.0                             # Seconds from the start to the end of the longest frame
 var _at := 0                                 # Time of the last frame in microseconds
 
 ## Call in each frame. modes: name -> the object of the mode. note: writes one line.
@@ -27,13 +28,15 @@ func update(modes: Dictionary, note: Callable) -> void:
 				_mode = m
 				_left = TIME
 	if _mode != "":                          # The first time is that of the frame that started the mode.
-		_longest = maxi(_longest, us)
 		_left -= us / 1.0e6
+		if us > _longest:
+			_longest = us
+			_when = TIME - _left
 		if _left <= 0.0:
 			_end(note)
 
 func _end(note: Callable) -> void:
 	if _mode != "":
-		note.call("Start of mode %s: longest frame %d ms" % [_mode, _longest / 1000])
+		note.call("Start of mode %s: longest frame %d ms, %.1f s after the start" % [_mode, _longest / 1000, _when])
 	_mode = ""
 	_longest = 0

@@ -10,6 +10,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - New tool "Screw post": posts for a circuit board or a cover, with the correct hole for a screw, a heat-set insert or a nut. Make one post, a post at each corner of a face, or posts on a circle. One dimension moves all of them (#440). An older app cannot open a part with this tool.
 - "OccuCAD diagnostics" 1.10.0: the report shows the periods with a slow picture. It does not show them as one long stop, and it gives no problem if Android removes the app in the background.
 - The trigger uses the position of the pointer from the start of the pull, in all modes. Before, the movement of your finger could move a point by some millimetres (#398).
+- Correction: with large clay, the picture had only 4 to 11 frames per second. The headset now gets fewer triangles for areas that are small or far away. If the picture is still slow, the app decreases this number and tells you. The clay and the files keep all details (#454).
+- The log has the number of triangles of the clay.
 
 ## 0.17.0 (2027-01-01)
 

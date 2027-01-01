@@ -16,6 +16,7 @@ cloud/test/cloud_node_test
 sculpt/test/clay_keep_test
 sculpt/test/clay_hollow_test
 sculpt/test/clay_mask_test
+sculpt/test/clay_display_test
 photo/test/photo_tools_test
 tests/posture_test
 tests/lid_tool_test

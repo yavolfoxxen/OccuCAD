@@ -147,6 +147,32 @@ static void masks() {
         f.cut({-11.7f, 0, 0}, {1, 0, 0}); f.cut({-12.5f, 0, 0}, {1, 0, 0}); check(f.empty() && f.mask.empty(), "no clay after the cut", double(f.blocks.size())); while (f.mask.empty() && f.undo()) {} check(!f.empty() && !f.mask.empty(), "undo of the cuts");
     }
 }
+// The fewer triangles of the display: each level is near the surface, and there is no opening between groups with different levels.
+static void levels() {
+    Clay c(4); c.step = 1; c.origin = {0.4f, 0.2f, 0.7f}; c.ball({3, 2, 1}, 45); c.ball({40, 10, 0}, 20); std::vector<Piece> p = c.changed(); size_t n[3] = {};
+    for (auto& q : p) for (int l = 0; l < 3; ++l) {
+        const Mesh& m = l ? q.less[l - 1] : q.mesh; n[l] += m.tri.size() / 3; check(m.normal.size() == m.pos.size(), "directions");
+        for (V3 a : m.pos) if (std::fabs(c.touch(a)) > 0.3f * float(1 << l)) { check(false, "a level is near the surface", c.touch(a), l); break; }
+        for (size_t i = 0; i < m.tri.size(); i += 3) { const V3 a = m.pos[m.tri[i]], e = (m.pos[m.tri[i + 1]] - a).cross(m.pos[m.tri[i + 2]] - a); if (e.length() > 1e-3f && e.dot(m.normal[m.tri[i]]) < 0) { check(false, "the front side", l); break; } }
+    }
+    check(n[1] > n[0] / 5 && n[1] < n[0] / 3, "level 1", double(n[1]), double(n[0]) / 4); check(n[2] > n[0] / 24 && n[2] < n[0] / 8, "level 2", double(n[2]), double(n[0]) / 16);
+    std::mt19937 r(7); std::vector<V3> t; for (auto& q : p) { const int l = int(r() % 3); const Mesh& m = l ? q.less[l - 1] : q.mesh; for (uint32_t i : m.tri) t.push_back(m.pos[i]); }
+    int open = 0; for (int i = 0; i < 3000; ++i) {
+        const float a = float(i) * 2.39996f, z = 1 - 2 * (float(i) + 0.5f) / 3000, s = std::sqrt(1 - z * z); const V3 d{s * std::cos(a), s * std::sin(a), z}, o{3, 2, 1}; bool hit = false;
+        for (size_t k = 0; k < t.size() && !hit; k += 3) { const V3 e = t[k + 1] - t[k], f = t[k + 2] - t[k], h = d.cross(f); const float q = e.dot(h); if (std::fabs(q) < 1e-9f) continue; const V3 b = o - t[k]; const float u = b.dot(h) / q; const V3 w = b.cross(e); const float v = d.dot(w) / q; hit = u >= -1e-5f && v >= -1e-5f && u + v <= 1.00001f && f.dot(w) / q > 0; }
+        open += !hit;
+    }
+    check(open == 0, "no opening between different levels", open);
+    { Mesh m = c.mesh(); const double v = volume(m); const size_t was = m.tri.size(); thin(m, 1000000); check(m.tri.size() == was, "a small mesh does not change"); thin(m, 5000); check(m.tri.size() / 3 <= 5000 && m.tri.size() / 3 > 1500 && m.normal.size() == m.pos.size(), "fewer triangles", double(m.tri.size() / 3), 5000); close(volume(m), v, 0.02, "volume with fewer triangles"); }
+    // The selection of the levels
+    std::vector<Group> g; for (int i = 0; i < 20; ++i) g.push_back({{float(i) * 64 - 640, -32, 500 + float(i) * 10}, {float(i) * 64 - 576, 32, 564 + float(i) * 10}, {8000, 2000, 500}, 0});
+    const auto count = [&] { size_t a = 0; for (auto& q : g) a += q.triangles[q.level]; return a; };
+    check(chooseLevels(g, {}, {0, 0, 1}, 1, 1000000) == 160000 && count() == 160000, "all triangles"); check(chooseLevels(g, {}, {0, 0, 1}, 1, 100000) <= 100000 && count() == 100000 && g[9].level == 0 && g[19].level == 1, "the groups far from the eye first", double(count()));
+    check(chooseLevels(g, {}, {0, 0, 1}, 1, 20000) <= 20000 && count() <= 20000, "two levels"); check(chooseLevels(g, {}, {0, 0, 1}, 1, 0) == 10000, "the lowest number"); check(chooseLevels(g, {}, {0, 0, -1}, 1, 1000000) == 0 && g[0].level == 2, "behind the user");
+    check(chooseLevels(g, {0, 0, -3000}, {0, 0, 1}, 1, 1000000) <= 40000, "far clay needs fewer triangles"); g[3].triangles[1] = g[3].triangles[2] = 0; chooseLevels(g, {}, {0, 0, 1}, 1, 0); check(g[3].level == 0, "a small piece stays visible");
+    // A change of the clay changes all levels. Undo gives the same pieces again.
+    Stroke s; stroke(c, s, {3, 2, 46}, {20, 2, 46}, 12, 1, 20); check(!c.changed().empty(), "changed levels"); c.undo(); std::map<Key, size_t> was; for (auto& q : p) was[q.key] = q.less[0].tri.size(); for (auto& q : c.changed()) check(was[q.key] == q.less[0].tri.size(), "levels after undo", double(q.less[0].tri.size()), double(was[q.key]));
+}
 static void bench() {
     { Clay c(1); c.step = 0.5f; c.ball({}, 50); Stroke s; s.tool = Tool::Mask; stroke(c, s, {50, 0, 0}, {50, 0, 0}, 12, 1, 1); for (Tool k : {Tool::Mask, Tool::Clay, Tool::Inflate, Tool::Move}) { s.tool = k; c.begin(s); double sum = 0; for (int i = 0; i < 36; ++i) { Pose p; const float a = i * 0.02f; p.at = {51 * std::cos(a), 51 * std::sin(a), 0}; p.radius = 8; p.strength = 1.f / 72; const auto t = std::chrono::steady_clock::now(); c.move(p); c.changed(); sum += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); } c.end(); c.undo(); c.changed(); std::printf("with a mask, brush 16 steps, tool %d: %.1f ms\n", int(k), sum / 36); } }
     for (float step : {0.8f, 0.4f}) for (float w : {2.f, 8.f}) { Clay c(1); c.step = step; c.ball({}, 50); c.setHollow({w, {}}); const auto t = std::chrono::steady_clock::now(); const Inside i = c.inside(); std::printf("hollow, step %.1f, wall %.0f: %.0f ms, %zu triangles\n", step, w, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(), i.mesh.tri.size() / 3); }
@@ -194,7 +220,7 @@ static void combinations() {
 }
 int main(int n, char** a) {
     if (n > 1 && !std::strcmp(a[1], "bench")) { bench(); return 0; }
-    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); combinations();
+    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); levels(); combinations();
     std::printf("%d checks, %d faults\n", checks, failed);
     return failed != 0;
 }

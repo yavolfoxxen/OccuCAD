@@ -1282,6 +1282,7 @@ func frame(dt: float) -> void:
 	right.update(dt)
 	_toast_t -= dt
 	view.keep_stick = active != 0 and _mode() == null and main.low   # It selects the snap.
+	clay.update_display()
 	var two := view.update(main, off, dt)
 	_pose_hand_panel()
 	if off.low_down:

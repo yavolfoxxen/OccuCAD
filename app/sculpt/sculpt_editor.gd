@@ -6,6 +6,7 @@ extends RefCounted
 const U := preload("res://vr/util.gd")
 const SlowHand := preload("res://vr/slow_hand.gd")
 const AppLog := preload("res://app_log.gd")
+const Display := preload("clay_display.gd")
 const LIST := {
 	"clay_add": {"label": "Clay", "icon": [["c", 3.2,4.8,2.4], ["l", 6.2,0.9, 6.2,3.5], ["l", 4.9,2.2, 7.5,2.2]], "hint": "Adds clay, or removes it."},
 	"clay_smooth": {"label": "Smooth clay", "icon": [["l", 0.8,5.6, 1.8,4.4, 3,3.6, 4.4,3.4, 5.8,3.8, 7.2,5], ["l", 1,7, 7,7], ["d", 4.4,1.6]], "hint": "Makes the surface smooth."},
@@ -132,6 +133,7 @@ var can_undo := false
 var can_redo := false
 var views := {}                 # Number -> {node, stamp, color}
 var replaced := {}              # Solids that are not visible, because a visible sculpture is a copy of them
+var display := Display.new()    # Limits the triangles of the display.
 var viewing := false            # The final part is visible in place of its objects.
 var working := false            # The library calculates the final part.
 
@@ -192,6 +194,14 @@ func _make(color: String) -> Dictionary:
 	ui.model.add_child(n)
 	n.connect("finished", _on_finished.bind(n))
 	return {"node": n, "stamp": 0, "color": color}
+
+func _nodes() -> Array:
+	return views.values().map(func(v: Dictionary) -> Node: return v["node"])
+
+## Call in each frame, also if the mode is not active.
+func update_display() -> void:
+	if not views.is_empty() and display.update(_nodes(), ui.eye(), -ui.head.basis.z, active):
+		ui.toast("The picture was slow, so the app shows the clay with fewer triangles. The clay does not change.")
 
 func _drop(i: int) -> void:
 	if views.has(i):
@@ -317,7 +327,7 @@ func final(show: bool, done: Callable) -> void:
 	if error == "":
 		var n: Node = ClassDB.instantiate("VrClay")
 		ui.model.add_child(n)
-		n.call("exec", {"cmd": "combine", "parts": parts, "folder": dir, "show": show})
+		n.call("exec", {"cmd": "combine", "parts": parts, "folder": dir, "show": show, "most": display.most})
 		r = await _result(n, "combine")
 		n.queue_free()
 		if turn != _turn:
@@ -923,7 +933,7 @@ func _look_inside(main: Variant, free: bool, pose: Transform3D) -> void:
 		_cut_at = Vector4(n.x, n.y, n.z, -n.dot(p.origin))
 	if not state["busy"] and not _inside_wait and _inside_of != int(state["version"]):
 		_inside_wait = true
-		node.call("exec", {"cmd": "inside"})
+		node.call("exec", {"cmd": "inside", "most": display.most})
 	if _inside != null:
 		_inside.visible = _inside_of == int(state["version"])
 		var m := _inside.material_override as ShaderMaterial
@@ -1046,6 +1056,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 		ui.toast(str(r.get("error", "")), true)
 		ui.tick(0.9, 0.12)
 		return
+	if cmd in ["stroke.end", "resolution", "undo", "redo"]:
+		display.write(_nodes())
 	match cmd:
 		"ball":
 			ui.toast("Hold the trigger to add clay. Push A to remove clay.")
@@ -1082,7 +1094,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	_read()
 	if not _large and int(state["triangles"]) > MOST * 1.3:
 		_large = true
-		ui.toast("The clay has very many triangles. If the picture is not smooth, select Less fine clay.", true)
+		ui.toast("The clay has very many triangles. To make the app faster, select Less fine clay.", true)
 	# The part gets the clay after a pause, so that a stop of the app does not lose much work.
 	if int(state["version"]) != _seen or _stroke or state["busy"]:
 		_seen = int(state["version"])
