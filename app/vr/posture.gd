@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# The position of the user: upright, or while lying down. The app turns the full room around the head, so that the direction
-# of the view becomes "front" and the top of the head becomes "up". Thus all panels and all modes operate in the same way
-# on a chair and in a bed, and no tool must know the position of the user.
+# The position of the user: upright, or while lying down. The app turns the full room around the head. The direction
+# of the view becomes "front", and the top of the head becomes "up". Thus no tool must know the position of the user.
 extends RefCounted
 
 ## The head is here after each change. The front is -Z.

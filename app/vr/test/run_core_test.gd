@@ -685,9 +685,9 @@ func run() -> void:
 	ui.sync()
 	await solid("box with a hole")
 	ui.part.action("select")
-	var found: Array[Dictionary] = ui.part._all_on_ray(Vector3(1, -200, 10), Vector3(0, 1, 0), "face?")
+	var found: Array[Dictionary] = ui.part.pick._all_on_ray(Vector3(1, -200, 10), Vector3(0, 1, 0), "face?")
 	check(found.size() == 3 or found.size() == 4, "faces on the ray: %s" % [found])
-	check(ui.part._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
+	check(ui.part.pick._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
 	await change_elements()
 	await planes()
 	await pull_faces()
@@ -1731,7 +1731,7 @@ func planes() -> void:
 	ui.sync()
 	await solid("box for the planes")
 	var body_: int = ui.part.bodies.keys()[0]
-	check(ui.part._corners(body_).size() == 8, "a box has 8 corners: %s" % [ui.part._corners(body_)])
+	check(ui.part.pick._corners(body_).size() == 8, "a box has 8 corners: %s" % [ui.part.pick._corners(body_)])
 	var box: AABB = ui.part.bounds()
 	var top := box.end.z
 	# Around the X axis of the base plane.
@@ -1749,9 +1749,9 @@ func planes() -> void:
 	ui.sync()
 	# Around an edge of the top face.
 	var face := 0
-	for h: Dictionary in ui.part._all_hits(Vector3(box.get_center().x, box.get_center().y, top + 50.0), Vector3(0, 0, -1)):
+	for h: Dictionary in ui.part.pick._all_hits(Vector3(box.get_center().x, box.get_center().y, top + 50.0), Vector3(0, 0, -1)):
 		if face == 0:
-			face = ui.part._face_of(h)["n"]
+			face = ui.part.pick._face_of(h)["n"]
 	var edge := int(ui.cad.pick_edge(body_, Vector3(box.position.x, box.get_center().y, top), 0.5))
 	check(face > 0 and edge > 0, "the top face and its edge")
 	ui.part.sel.assign([{"kind": "face", "body": body_, "n": face, "p": Vector3.ZERO}])
@@ -1770,7 +1770,7 @@ func planes() -> void:
 	ui.view.finish()
 	ui.action("points_sketch")
 	var picked: Array[Vector3] = []
-	for c: Vector3 in ui.part._corners(body_):
+	for c: Vector3 in ui.part.pick._corners(body_):
 		if picked.size() == 3:
 			break
 		aim3(c)
@@ -1883,8 +1883,8 @@ func shape_planes() -> void:
 func pick_face(from: Vector3, d: Vector3) -> void:
 	ui.part.sel.clear()
 	ui.part.handle.clear()
-	var h: Dictionary = ui.part._all_hits(from, d)[0]
-	ui.part.sel.assign([ui.part._face_of(h)])
+	var h: Dictionary = ui.part.pick._all_hits(from, d)[0]
+	ui.part.sel.assign([ui.part.pick._face_of(h)])
 	ui.right.aim = Transform3D(Basis.looking_at(Vector3(0, 1, 0.01)), Vector3(0, 1.0, 0.5))
 	frames()
 
@@ -2236,8 +2236,8 @@ func marker() -> void:
 
 ## The number of the face at this point of the model.
 func face_at(p: Vector3, from: Vector3) -> int:
-	var h: Dictionary = ui.part._find_body(p + from * 50.0, -from)
-	return int(ui.part._face_of(h)["n"]) if not h.is_empty() else 0
+	var h: Dictionary = ui.part.pick._find_body(p + from * 50.0, -from)
+	return int(ui.part.pick._face_of(h)["n"]) if not h.is_empty() else 0
 
 ## Draft, thread and helix (issues 25 and 26).
 func draft_and_thread() -> void:
@@ -2926,7 +2926,7 @@ func pattern_axes() -> void:
 	ui.table.visible = false
 	# A main axis is still available, and the last element of the selection is the axis.
 	ui.action("polar3d")
-	aim3(Vector3(0, 0, ui.part._axis_length() * 0.7))
+	aim3(Vector3(0, 0, ui.part.pick._axis_length() * 0.7))
 	check(ui.part.hover != null and ui.part.hover["kind"] == "axis", "the Z axis: %s" % [ui.part.hover])
 	ui.action("cancel")
 
@@ -3196,9 +3196,9 @@ func frame_cost() -> void:
 		ui.exec({"cmd": "feature.add", "type": "box", "x": "8", "y": "8", "z": "8", "op": "new", "at": [12 * i, 0, 0]})
 	await solid("three boxes")
 	var part: RefCounted = ui.part
-	var lines := func() -> int: return part._edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() if part._edges.mesh.get_surface_count() > 0 else 0
+	var lines := func() -> int: return part.display._edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() if part.display._edges.mesh.get_surface_count() > 0 else 0
 	check(lines.call() == 3 * 24, "one mesh has the edges of all solids: %d" % lines.call())
-	check(part.is_edges(part._edges) and part._edges.get_parent() == ui.model, "the edges move with the model")
+	check(part.is_edges(part.display._edges) and part.display._edges.get_parent() == ui.model, "the edges move with the model")
 	var one: int = part.bodies.keys()[1]
 	ui.exec({"cmd": "solid.set", "body": one, "hidden": true})
 	frames()
@@ -3320,7 +3320,7 @@ func cut_at_sketch() -> void:
 	frames()
 	var s: RefCounted = ui.section
 	check(s.active() and s.hides(Vector3(15, 15, 5)) and not s.hides(Vector3(15, 15, -5)) and not s.hides(Vector3(15, 15, 0)), "the material near the user is hidden")
-	check(ui.part._other[0] != null, "the solids have the material with the cut")
+	check(ui.part.display._other[0] != null, "the solids have the material with the cut")
 	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-15, -15], [15, 15]]})
 	frames(2)
 	await shot("cut_at_sketch")
@@ -3336,7 +3336,7 @@ func cut_at_sketch() -> void:
 	check(ui.sketch._edge == null or not s.hides(ui.sketch._edge["p"]), "Model edges finds only visible edges")
 	ui.action("finish_sketch")
 	frames()
-	check(not s.active() and not s.in_sketch and ui.part._other[0] == null, "the view is normal after the sketch")
+	check(not s.active() and not s.in_sketch and ui.part.display._other[0] == null, "the view is normal after the sketch")
 	open_sketch()
 	check(not s.active(), "a new sketch shows the full solid")
 	ui.action("section")

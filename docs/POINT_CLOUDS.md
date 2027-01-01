@@ -104,7 +104,7 @@ In an area without points, the surface continues with a smooth shape. An area ha
 
 The sculpt library gets the triangles with its command `solid`, and the mesh library with `triangles`. The scan mode makes the surface again with 96 steps for the mesh, because a mesh of 6000 triangles cannot show more.
 
-Time and memory on a PC with 4 threads, for 200 000 points of two usual test models (armadillo and bunny) with an error of 0.15 mm in 100 mm:
+Time and memory on a PC with 4 threads, for 200 000 points. The two test models (armadillo and bunny) have an error of 0.15 mm in 100 mm:
 
 | Program | Time | Largest memory | Triangles |
 |---|---|---|---|

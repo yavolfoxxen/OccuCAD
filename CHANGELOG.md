@@ -17,7 +17,7 @@ The newest version is first. No version has had a test in a headset.
 - "Offset", "Mirror" and the patterns of a sketch are quicker for many connected curves. One example needed 56 seconds on a PC, and now it needs one second (#313).
 - Voice: you can say only a number. Point to a number in a table, to the arrow of a feature or to a dimension, and say "twenty". For a selected line or circle, the number makes its dimension. It also operates during a pull, and after the first point of a shape. The number pad shows the number. Then say "okay" or "cancel" (#334).
 - Voice: for the size of a new shape, "twenty" is sufficient. "Size twenty" also operates.
-- "Shell" and "Lid" are much quicker for a solid with curved walls, for example a gear, and they work if a part of it is too narrow for a hollow space. That part stays full. Before, the app gave an error after some seconds, or needed minutes (#337).
+- "Shell" and "Lid" are much quicker for a solid with curved walls, for example a gear. If a part of it is too narrow for a hollow space, that part stays full. Before, the app gave an error after some seconds, or needed minutes (#337).
 - "Remove faces" on one face of a thread removes the full thread, also from an imported bolt or nut. Before, it calculated for minutes and then gave an error (#332).
 - Correction: "Thread" below the head of a bolt made a very small cut in the head.
 
@@ -46,14 +46,14 @@ The newest version is first. No version has had a test in a headset.
 - Correction: after a cut through all of the clay, the app did not know that the sculpture was empty. A mask without clay also goes now.
 - Correction: a new joint removed the joints of solids that were hidden in the history or after the marker.
 - Correction: if you opened a sculpture that the app cannot read, before the app knew this, "Finish sculpture" deleted it. The sculpture now stays in the part.
-- Correction: for users who draw with the left hand, the app lost the other settings at the second start, for example the size of the print plate and the completed lessons.
+- Correction: with the left hand as the drawing hand, the app lost the other settings at the second start. Examples are the size of the print plate and the completed lessons.
 
 ## 0.10.0 (2026-12-31)
 
 - Correction: an export during the work on a sculpture did not have the changes of the last 20 seconds. Also rarely, "Finish sculpture" and "Save" lost the last stroke.
 - Correction: if a typed size gave no shape, for example because it was too small, the app put this size on the shape before it.
 - Correction: a line with a typed length did not stay parallel or perpendicular to the line of the guide.
-- If the sketch sets a size already, "Dimension" between two points, and the sizes of a box, a slot, an ellipse and a text, now give a reference and not an error.
+- If the sketch sets a size already, a second size now gives a reference and not an error. This applies to "Dimension" between two points, and to a box, a slot, an ellipse and a text.
 - Correction: a dimension to an axis had its mark at an incorrect place, and an angle to the vertical axis was drawn at the horizontal axis.
 - Correction: "Copy", "Line pattern", "Turn", "Mirror" and "Round pattern" stayed on and did nothing after Undo removed the selected elements.
 - "Picture" puts a photo or a plan on the sketch plane, to draw over it. Set two points and type their distance, and the picture has the correct size. You can also move it, make it straight, hide it and change its strength.
@@ -65,7 +65,7 @@ The newest version is first. No version has had a test in a headset.
 - The green tools on the hand panel do not repeat "My tools" if there are more than 7. Thus "Shell" is on the panel after you select the top face of a box (#278).
 - "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).
 - A sweep can have a twist and a different scale at its end. You select if the shape turns with the path, keeps its direction, or stays upright (#240). An older app cannot open a part that uses these paths or options.
-- "Repair the mesh": if the app cannot import an STL, OBJ, PLY or 3MF file because it has holes or too many triangles, the message has a button that opens the file in the mesh tools. Before, the app told you to use a PC (#277).
+- "Repair the mesh": some STL, OBJ, PLY and 3MF files have holes or too many triangles. The message now has a button that opens such a file in the mesh tools. Before, the app told you to use a PC (#277).
 - Correction: an import now closes an open scan, sculpture or mesh first. Before, a DXF file could open a sketch at the same time as a sculpture. Also, "Edit" of a scan now closes the mesh tools.
 - Correction: "My tools" keeps the last used tools after a new start of the app.
 - Correction: "Make solid from clay" hid the sculpture, also if the app could not make the solid because it still read a different file.
@@ -78,7 +78,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: if "Copy to Download" did not work, for example because the storage was full, the app deleted the file with the same name in Download. Now that file stays.
 - Correction: an imported 3MF file filled the closed empty space in a mirrored solid. Now this space stays empty.
 - Correction: an export that cannot write the complete file keeps the old file. Before, it destroyed the old file.
-- New: "OccuCAD diagnostics", an app for a Linux PC. It gets the log, the errors, the frame rate and the reason of a stop from the headset through the USB cable, and makes a report. See `diagnostics/README.md`. OccuCAD does not need it.
+- New: "OccuCAD diagnostics", an app for a Linux PC. It gets the log, the errors, the frame rate and the reason of a stop through the USB cable. Then it makes a report. See `diagnostics/README.md`. OccuCAD does not need it.
 - The log on the headset now has the names of the last commands, and all errors and warnings. If the app stops, the report of the diagnostics app shows them (#281).
 - Correction: a damaged DXF file with a number that is too large could stop the app. Now it gives an error.
 - Correction: "Fill", "Close holes" and "Bridge" in the mesh tools used memory that was already free. This could stop the app.
@@ -123,7 +123,7 @@ The newest version is first. No version has had a test in a headset.
 
 - "Cut at sketch" hides the material between you and the sketch plane, so that a solid does not hide the lines (#237).
 - "Support faces" colors the faces that need support on a 3D printer, and shows their area. The limit is 45 degrees, and you can change it (#247).
-- Correction: the lesson brings back the unsaved changes of the part before it, also if the user renames or deletes the original file of that part during the lesson. Before, renaming that file could delete it.
+- Correction: the lesson brings back the unsaved changes of the part before it. This is also correct if the user renames or deletes the file of that part during the lesson. Before, renaming that file could delete it.
 - Correction: the lesson brings back a part that has only a scan. The app also asks before it removes such a part with changes that are not saved.
 - Correction: "From Download" keeps each scan that is already in the app. Before, a new scan with the name of two scans of the same type (for example `.las`) replaced the second scan.
 - "Round corner" in a sketch rounds all corners between the selected lines and arcs in one step, and one radius sets all of them. You can also select the corner point. "Cut corner" is new and makes a straight corner. On the wheel, the two tools are in the group "Corner".
@@ -162,7 +162,7 @@ The newest version is first. No version has had a test in a headset.
 - A sketch with open ends can make a solid if it has a closed shape. The app then asks for the shapes to use.
 - "Show the frame times" in the help panel shows how smooth the picture is: frames per second, late frames, and the time of the interface and the graphics. Use it to tell us what is slow in the headset (#225).
 - The picture needs less work. A sketch with 60 dimensions needs 8 draw calls, not 128. A part with 40 solids needs 51, not 90. The hand panel needs less than half of the time.
-- The picture does not stop at the first use of the section view or the magnifier, and it stops less when you change the size of a large sketch.
+- The picture does not stop at the first use of the section view or the magnifier. It also stops less when you change the size of a large sketch.
 - New app icon: an octopus in a gear, with 4 soft arms and 4 mechanical arms.
 - Voice: spoken inches can have more forms, for example "an inch and a half", "five sixty fourths" and "two feet three and a half inches". In "box two by three inches", the unit is now for the two sizes. Before, the first size had no unit.
 - Voice: a sound after the name of a tool without a size, such as "move solid", cannot become a number. A short word that is not clear starts the wrong tool less frequently.
@@ -172,7 +172,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a boolean uses the divided faces if the join of these faces gives a face that is not correct.
 - Correction: a sketch with a projected edge sometimes showed an error only after you saved and opened the part.
 - The areas of a very complex sketch need approximately 3 seconds, not 10 seconds on a PC.
-- Correction: the app reads an STL, 3MF, OBJ or PLY file if two parts of the solid touch along one edge, or if the file has triangles without an area. Before, it told you to repair the file on a PC.
+- Correction: the app reads an STL, 3MF, OBJ or PLY file with triangles without an area. It also reads a file in which two parts of the solid touch along one edge. Before, it told you to repair the file on a PC.
 - Correction: some solids made an STL, 3MF or OBJ file with an open edge, or an IGES file that the app could not read again.
 - Correction: "Measure" showed a volume that was too small for the shell of a very thin ellipse.
 - In a very large sketch, a pull or a constraint that is not possible does not stop the app for some seconds. The slowest command of the random test needs 1.3 seconds, not 3.7 seconds on a PC.

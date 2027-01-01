@@ -14,7 +14,7 @@
 | `.github/`, `app/tests/part_test.gd`, `app/tests/random_hand_test.gd`, `app/tests/number_pad_test.gd` | Tests | `claude/project-thread-ixrrmc` |
 | `diagnostics/` | Diagnostics app for a Linux PC | `claude/project-thread-63w27p` |
 | `docs/research/`, `app/licenses/` | Research | `research` |
-| `docs/`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CLAUDE.md`, `scripts/check_docs.py` | Documentation | `claude/project-thread-wdw31l` |
+| `docs/`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CLAUDE.md`, `scripts/check_docs.py`, `scripts/check_style.py`, `scripts/section.py` | Documentation | `claude/project-thread-wdw31l` |
 
 ## Branches
 
@@ -54,7 +54,7 @@ To see your issues: `gh api 'repos/yavolfoxxen/occucad/issues?state=open&labels=
 
 1. If your change makes a document incorrect, correct that document in the same commit. You can do this in `docs/` too.
 2. Add each change that a user can see to "Not released" in `CHANGELOG.md`.
-3. Run `python3 scripts/check_docs.py` before you push. It finds missing commands, tools, files, versions and links. It cannot find an incorrect explanation.
+3. Run `python3 scripts/check_docs.py` before you push. It finds missing commands, tools, files, versions and links, and text that does not obey the style. It cannot find an incorrect explanation.
 4. If a large change needs new text, tell the documentation owner.
 
 The documentation owner writes the user guide, compares all documents with the code, and can correct documents in each folder.
@@ -78,9 +78,15 @@ The documentation owner writes the user guide, compares all documents with the c
 
 Use ASD-STE100 for all text: documents, comments, commit messages and text in the app.
 
-- Use short sentences and the active voice.
+- Use short sentences: 20 words or less for an instruction, 25 or less for other text. Use the active voice.
 - Give one instruction in each sentence.
 - Use one word for one meaning.
+- Write each fact in one place, and refer to it from other places.
+- Code comments: tell the reason or the limit. Do not tell what the code shows.
+- Issues: what occurs now, the result that we want, and the files. Use 150 words or less.
+- Commits: one line for the change. Add the reason only if the change does not show it.
+
+`scripts/check_style.py` finds long sentences, contractions and some words that are not approved. It cannot find all errors. `LATER` in this script lists files that somebody must still correct.
 
 ## Licenses
 

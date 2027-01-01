@@ -945,7 +945,7 @@ static void test_fit_at() {
     std::mt19937 r(9);
     std::uniform_real_distribution<double> u(0, 1);
     std::normal_distribution<double> g(0, 0.05);
-    // A plate of 80 x 50 x 6 mm with holes of 8 and 12 mm, half a ball of 20 mm on it, and bad points
+    // A plate of 80 x 50 x 6 mm with two holes, half a ball of 20 mm on it, and bad points
     const double pi = 3.14159265358979;
     struct Hole { double x, y, r; } hole[2] = {{20, 25, 4}, {60, 25, 6}};
     std::vector<V3> p;

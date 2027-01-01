@@ -202,7 +202,7 @@ func t_change() -> void:
 
 func t_path() -> void:
 	var id := await make([[0, 0, 0], [60, 0, 0], [60, 0, 60]])
-	var h: Variant = part._find_pipe(Vector3(30, 0, 200), Vector3(0, 0, -1))
+	var h: Variant = part.pick._find_pipe(Vector3(30, 0, 200), Vector3(0, 0, -1))
 	check(h.get("id", 0) == id, "the pointer finds the pipe: %s" % h)
 	ui.exec({"cmd": "sketch.begin", "plane": "YZ"})
 	ui.exec({"cmd": "sketch.add", "kind": "circle", "points": [[0, 0]], "radius": "5"})

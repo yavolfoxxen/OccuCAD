@@ -88,8 +88,8 @@ func find(o: Vector3, d: Vector3, lock: bool) -> Variant:
 
 ## The position below the pointer: an element of a solid, a surface, or a position before the hand. depth: the distance along the ray in free space
 func _position(o: Vector3, d: Vector3, depth: Variant) -> Dictionary:
-	var hit: Dictionary = part._find_body(o, d)
-	var s: Dictionary = part._snap_point(o, d, hit)
+	var hit: Dictionary = part.pick._find_body(o, d)
+	var s: Dictionary = part.pick._snap_point(o, d, hit)
 	if not s.is_empty():
 		var out := at(s["p"])
 		out["text"] = s["text"]
