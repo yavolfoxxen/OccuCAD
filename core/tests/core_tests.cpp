@@ -2695,6 +2695,18 @@ static void background() {
     ok(s, {{"cmd", "save"}, {"path", "/no_folder/a.vrcad"}, {"background", true}}); err(s, {{"cmd", "save"}, {"path", "/no_folder/a.vrcad"}}); CHECK(ok(s, {{"cmd", "save"}, {"path", path}, {"background", true}})["last_error"] == "The app cannot write the file"); CHECK(ok(s, {{"cmd", "save"}, {"path", path}, {"background", true}})["last_error"] == "");
     ok(s, {{"cmd", "save"}, {"path", path}}); std::remove(path.c_str()); std::remove(mesh.c_str());
 }
+static void saveStatus() {
+    const std::string path = "save_status.vrcad"; Session s;
+    std::remove(path.c_str());
+    ok(s, {{"cmd", "save"}, {"path", path + "/none/a.vrcad"}, {"background", true}});
+    auto result = [&] { json r; for (;;) { r = s.saveStatus(); if (r["busy"] == false) return r; std::this_thread::sleep_for(std::chrono::milliseconds(1)); } };
+    CHECK(result()["error"] == "The app cannot write the file");
+    CHECK(result()["error"] == "");   // The core gives the error one time.
+    ok(s, {{"cmd", "save"}, {"path", path}, {"background", true}});
+    CHECK(result()["error"] == "");
+    { Session z; ok(z, {{"cmd", "load"}, {"path", path}}); }
+    std::remove(path.c_str());
+}
 // The solver can find a correct position that is very far away. A pull must not go there (#160).
 static void farPull() {
     unsigned seed = 7; auto U = [&](int a, int b) { seed = seed * 1103515245u + 12345u; return a + (int)((seed >> 8) % (unsigned)(b - a + 1)); };
@@ -4523,6 +4535,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
         {"background", background},
+        {"save status", saveStatus},
         {"large changes", largeChanges},
         {"no area", noArea},
         {"tight sweeps", tightSweeps},

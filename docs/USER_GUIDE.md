@@ -736,7 +736,7 @@ If the app stays dark after you select the file, push the Meta button. On some h
 
 ### Automatic save and the USB cable
 
-The app also saves the current part automatically and opens it at the next start.
+The app also saves the current part automatically and opens it at the next start. If the app cannot write the file, it shows a message and tries again, also when you do not change the part.
 
 To copy the files to a PC, connect the USB cable. Open the folder `Android/data/io.github.occucad/files/parts` on the headset. You can also use `adb`:
 

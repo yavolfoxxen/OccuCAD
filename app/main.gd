@@ -6,6 +6,8 @@ const VR_SCENE := "res://vr/vr_root.tscn"
 const VOICE_SCENE := "res://voice/voice_input.tscn"
 const AUTOSAVE := "user://autosave.vrcad"
 const AUTOSAVE_DELAY := 2.0
+const AUTOSAVE_RETRY := 5.0
+const AUTOSAVE_RETRY_MOST := 30.0
 ## This file exists while the app calculates the restored document. If it exists at the start, that document stopped the app.
 const RESTORE_MARK := "user://restore.mark"
 ## Name of the part in the automatic file.
@@ -19,6 +21,9 @@ const ModeLog := preload("res://mode_log.gd")
 var _xr: XRInterface
 var _save_timer := 0.0
 var _changed := false
+var _save_check := false   # A save in a different thread has not given its result.
+var _save_check_time := 0.0
+var _save_retry := 0.0     # The time before the next save, if the last save did not work
 var _vr: Node
 var _lost := []          # File and reason, if the last part did not open.
 var _log := AppLog.new()
@@ -194,6 +199,11 @@ func _process(delta: float) -> void:
 	_measure()
 	if _vr != null:
 		_mode_log.update({"clay": _vr.clay, "mesh": _vr.mesh, "scan": _vr.scan}, note)
+	if _save_check:
+		_save_check_time -= delta
+		if _save_check_time <= 0.0:
+			_save_check_time = 0.5
+			_read_save_status()
 	if _save_timer > 0.0:
 		_save_timer -= delta
 		if _save_timer <= 0.0:
@@ -207,10 +217,12 @@ func _notification(what: int) -> void:
 		_log.pause(false)
 		_frame_at = 0
 	# The headset can stop the app at any time after a pause.
-	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and (_save_timer > 0.0 or _changed):
-		_save_timer = 0.0
-		_changed = false
-		_autosave(false)
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_read_save_status()
+		if _save_timer > 0.0 or _changed:
+			_save_timer = 0.0
+			_changed = false
+			_autosave(false)
 
 
 # With "background", a different thread writes the file, because a part with a large mesh needs much time.
@@ -220,12 +232,44 @@ func _autosave(background := true) -> void:
 		_save_timer = AUTOSAVE_DELAY
 		return
 	var r: Dictionary = cad.exec({"cmd": "save", "path": ProjectSettings.globalize_path(AUTOSAVE), "background": background})
-	if r.get("last_error", "") != "":
+	if r.get("last_error", "") != "" and _save_retry == 0.0:
 		push_warning("Autosave: " + str(r.last_error))
 	if not r.ok:
-		push_warning("Autosave: " + str(r.error))
+		_save_check = false
+		_retry_save(str(r.error))
 	else:
 		_save_name()
+		_save_check = background and cad.has_method("save_status")
+		_save_check_time = 0.5
+		if not _save_check:
+			if cad.has_method("save_status"):
+				cad.call("save_status")   # The file now has the current part. An earlier error does not need a new save.
+			_save_retry = 0.0
+
+
+func _read_save_status() -> void:
+	if not _save_check:
+		return
+	var s: Dictionary = cad.call("save_status")
+	if s.busy:
+		return
+	_save_check = false
+	if s.error != "":
+		_retry_save(str(s.error))
+	else:
+		_save_retry = 0.0
+
+
+## The user can make free space without a change of the part, so the app saves again.
+func _retry_save(error: String) -> void:
+	if _save_retry == 0.0:
+		push_warning("Autosave: " + error)
+		if _vr != null:
+			_vr.call("toast", "The app cannot save the part automatically. It tries again. The storage is possibly full.", true)
+		_save_retry = AUTOSAVE_RETRY
+	else:
+		_save_retry = minf(_save_retry * 2.0, AUTOSAVE_RETRY_MOST)
+	_save_timer = _save_retry if _save_timer <= 0.0 else minf(_save_timer, _save_retry)
 
 
 func _save_name() -> void:

@@ -35,6 +35,7 @@ public:
     Ref<ArrayMesh> plate_mesh(int object);
     PackedVector3Array thin_triangles(int object);
     double calculating();
+    Dictionary save_status();
     Dictionary pick_ray(int body, const Vector3& from, const Vector3& dir);
     Dictionary pick_edge_ray(int body, const Vector3& from, const Vector3& dir, double angle);
     int pick_edge(int body, const Vector3& p, double radius) { return session_->pickEdge(body, {p.x, p.y, p.z}, radius); }

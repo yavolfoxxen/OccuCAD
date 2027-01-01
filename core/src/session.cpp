@@ -41,6 +41,11 @@ void Session::writeLater(const std::string& path) {
     writeCv_.notify_all();
 }
 void Session::writeEnd() { std::unique_lock<std::mutex> l(writeLock_); writeCv_.wait(l, [&] { return !writeJob_ && !writing_; }); }
+json Session::saveStatus() {
+    std::lock_guard<std::mutex> l(writeLock_); const bool busy = writeJob_.has_value() || writing_; std::string error;
+    if (!busy) error.swap(writeError_);
+    return {{"busy", busy}, {"error", error}};
+}
 void Session::loop() {
     lowPriority();
     OSD_ThreadPool::DefaultPool();   // OpenCASCADE makes its threads here. They get the priority of this thread.

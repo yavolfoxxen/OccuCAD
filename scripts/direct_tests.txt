@@ -26,3 +26,4 @@ tests/pointer_guard_test
 tests/mode_log_test
 tests/thumbstick_test
 tests/pull_release_test
+tests/autosave_retry_test
