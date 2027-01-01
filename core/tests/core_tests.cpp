@@ -2185,6 +2185,37 @@ static void speed() {
     t = std::chrono::steady_clock::now(); for (int i = 0; i < 20; ++i) s.state(); std::printf("  state: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20);
 }
 // Replaces each value of a file with an incorrect value. The app must refuse the file, or open it and continue (issue 71).
+// "Subtract" with a gap around the second solid
+static void gaps() {
+    auto refuse = [](Session& s, json c, const char* text) { json r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    auto pairs = [](Session& s) { ok(s, {{"cmd", "fit.start"}, {"gap", 5}}); json r; for (int i = 0; i < 6000; ++i) { r = ok(s, {{"cmd", "fit.state"}}); if (!r["running"].get<bool>()) break; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } return r["pairs"]; };
+    auto two = [](Session& s, json tool) { const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "20"}})["feature"]; tool["cmd"] = "feature.add"; tool["op"] = "new"; return std::pair<int, int>(a, ok(s, tool)["feature"]); };
+    const double P = std::acos(-1.0);
+    {   // A box in a box: the gap is the same on all sides, and the history can change it.
+        Session s; auto [a, b] = two(s, {{"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"at", {0, 0, 5}}}); ok(s, {{"cmd", "var.set"}, {"name", "g"}, {"expr", "0.2"}});
+        const int c = ok(s, {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", "cut"}, {"body", a}, {"body2", b}, {"keep", true}, {"clearance", "g"}})["feature"]; noErrors(s); NEAR(vol(s, a), 32000 - 10.4 * 10.4 * 10.4, 1e-6); NEAR(vol(s, b), 1000, 1e-9);
+        json q = pairs(s); CHECK(q.size() == 1 && q[0]["kind"] == "gap"); NEAR(q[0]["gap"].get<double>(), 0.2, 1e-6);
+        ok(s, {{"cmd", "var.set"}, {"name", "g"}, {"expr", "0.5"}}); NEAR(vol(s, a), 32000 - 1331, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"exit", "z"}}); noErrors(s); NEAR(vol(s, a), 32000 - 121 * 15.5, 1e-6); ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"exit", "-x"}}); NEAR(vol(s, a), 32000 - 121 * 25.5, 1e-6);
+        ok(s, {{"cmd", "save"}, {"path", "gap.vrcad"}}); { std::ifstream f("gap.vrcad"); CHECK(json::parse(f)["version"] == 9); } Session z; ok(z, {{"cmd", "load"}, {"path", "gap.vrcad"}}); noErrors(z); NEAR(vol(z, a), 32000 - 121 * 25.5, 1e-6);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", c}, {"exit", ""}, {"clearance", "0"}}); NEAR(vol(s, a), 31000, 1e-6); ok(s, {{"cmd", "save"}, {"path", "gap.vrcad"}}); { std::ifstream f("gap.vrcad"); CHECK(json::parse(f)["version"].get<int>() < 7); }
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", c}, {"clearance", "-1"}}, "zero or more"); refuse(s, {{"cmd", "feature.edit"}, {"feature", c}, {"exit", "up"}}, "direction"); refuse(s, {{"cmd", "feature.edit"}, {"feature", c}, {"clearance", "1"}, {"op", "add"}}, "Only a cut");
+    }
+    {   // A cylinder in a hole, and a ball: the round sides let the direction out.
+        Session s; auto [a, b] = two(s, {{"type", "cylinder"}, {"radius", "5"}, {"height", "30"}, {"at", {0, 0, -5}}}); ok(s, {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", "cut"}, {"body", a}, {"body2", b}, {"keep", true}, {"clearance", "0.15"}}); noErrors(s); NEAR(vol(s, a), 32000 - P * 5.15 * 5.15 * 20, 1e-6);
+        json q = pairs(s); CHECK(q.size() == 1 && q[0]["kind"] == "gap"); NEAR(q[0]["gap"].get<double>(), 0.15, 1e-6);
+        Session t; auto [d, e] = two(t, {{"type", "sphere"}, {"radius", "6"}, {"at", {0, 0, 10}}}); ok(t, {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", "cut"}, {"body", d}, {"body2", e}, {"clearance", "0.5"}, {"exit", "x"}}); noErrors(t); CHECK(t.wait()->bodies.size() == 1);
+        NEAR(vol(t, d), 32000 - 2 * P / 3 * std::pow(6.5, 3) - P * 6.5 * 6.5 * 20, 1e-3);
+    }
+    {   // A mesh with many faces has a result with flat triangles.
+        Session s; json pts = json::array(), sizes = json::array(), corners = json::array(); const int n = 40, m = 16; pts.push_back({0, 0, 2}); for (int i = 1; i < m; ++i) for (int k = 0; k < n; ++k) { const double u = P * i / m, v = 2 * P * k / n; pts.push_back({8 * std::sin(u) * std::cos(v), 8 * std::sin(u) * std::sin(v), 10 - 8 * std::cos(u)}); } pts.push_back({0, 0, 18});
+        auto at = [&](int i, int k) { return i == 0 ? 0 : i == m ? (m - 1) * n + 1 : 1 + (i - 1) * n + k % n; };
+        for (int i = 0; i < m; ++i) for (int k = 0; k < n; ++k) { json f = i == 0 ? json{at(0, 0), at(1, k + 1), at(1, k)} : i == m - 1 ? json{at(i, k), at(i, k + 1), at(m, 0)} : json{at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)}; sizes.push_back(f.size()); for (auto& x : f) corners.push_back(x); }
+        auto [a, b] = two(s, {{"type", "mesh"}, {"mesh", {{"points", pts}, {"sizes", sizes}, {"corners", corners}}}}); noErrors(s); const double v = vol(s, b); ok(s, {{"cmd", "feature.add"}, {"type", "boolean"}, {"op", "cut"}, {"body", a}, {"body2", b}, {"keep", true}, {"clearance", "0.5"}}); noErrors(s);
+        CHECK(32000 - vol(s, a) > v + 4 * P * 64 * 0.49 && 32000 - vol(s, a) < v + 4 * P * 64 * 0.6); json q = pairs(s); CHECK(q.size() == 1 && q[0]["kind"] == "gap" && q[0]["gap"].get<double>() > 0.499 && q[0]["gap"].get<double>() < 0.53);
+        const int id = s.state()["features"].back()["id"]; ok(s, {{"cmd", "feature.edit"}, {"feature", id}, {"exit", "z"}}); noErrors(s); CHECK(std::fabs(32000 - vol(s, a) - (2 * P / 3 * 614.125 + P * 72.25 * 10)) < 60);
+    }
+}
 static void damaged() {
     const std::string path = "damaged.vrcad"; Session s;
     int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"];
@@ -3685,6 +3716,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"texts", texts}, {"pulling", pulling}, {"sketch copies", sketchCopies}, {"draft beside a surface", draftBesideSurface}, {"undo names", undoNames}, {"solid snap", solidSnap}, {"tangent arc", tangentArc},
         {"select a solid", selectSolid},
         {"shapes", shapes},
+        {"gaps", gaps},
         {"damaged", damaged},
         {"limits", limits},
         {"sculptures", sculptures},

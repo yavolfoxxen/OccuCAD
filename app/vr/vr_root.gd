@@ -39,17 +39,17 @@ const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
-const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+const SIZES_OF := {"boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
 const MORE := {"bend": "5", "wall": "1", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
-	"distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
+	"clearance": "0.2", "distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
@@ -113,6 +113,7 @@ var table := Table.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
 var lessons_done: Array = []
+var last_gap := "0"          # The gap of the last "Subtract"
 var room := Room.new()
 var hand_panel := HandPanel.new()
 var hand_labels := HandLabels.new()
@@ -201,6 +202,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 		plate.read(c)
 		help.times = frame_times.on
 		lessons_done = c.get_value("lessons", "done", [])
+		last_gap = str(c.get_value("values", "gap", "0"))
 		if first:
 			_open_help.call_deferred()
 
@@ -1178,6 +1180,12 @@ func _swap() -> void:
 	help.left_handed = main == left
 	_save_settings()
 
+## The next "Subtract" starts with this gap. A variable can be absent in the next part.
+func remember_gap(e: String) -> void:
+	if e.trim_suffix(" in").is_valid_float() and e != last_gap:
+		last_gap = e
+		_save_settings()
+
 func _save_settings() -> void:
 	if simulated:
 		return
@@ -1188,6 +1196,7 @@ func _save_settings() -> void:
 	c.set_value("units", "inches", U.inches)
 	c.set_value("lessons", "done", lessons_done)
 	plate.save(c)
+	c.set_value("values", "gap", last_gap)
 	mine.save(c)
 	c.save(SETTINGS)
 
@@ -1355,6 +1364,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
 			if f.get("type") == "chamfer":
 				rows.append([{"text": "Type", "w": 0.5}, {"id": "chamfer_type", "text": PartEditor.CHAMFERS[_chamfer_type(f)], "w": 0.5}])
+			if f.get("type") == "boolean":
+				rows.append([{"text": "Second solid", "w": 0.5}, {"id": "option:keep", "text": "Stays" if f.get("keep", false) else "Removed", "w": 0.5}])
+				if f.get("op") == "cut":
+					rows.append([{"text": "The space is", "w": 0.5}, {"id": "exit", "text": PartEditor.WAYS.get(f.get("exit", ""), ""), "w": 0.5}])
 			if f.get("type") == "split":
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
 			if f.get("type") == "point_pattern":
@@ -2326,6 +2339,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["angle2"]
 		"pipe":
 			return (["bend"] if not f.get("smooth", false) and f["points"].size() > 2 else []) + (["wall"] if int(f.get("sketch", 0)) == 0 else [])
+		"boolean":
+			return ["clearance"] if f.get("op") == "cut" else []
 		"place":
 			return ["distance", "angle", "x", "y"]
 		"sweep":
@@ -2527,6 +2542,9 @@ func _on_table(id: String) -> void:
 					part.change_elements(_shown, "edit_corner")
 				_:
 					exec({"cmd": "feature.edit", "feature": _shown, "fixed": "center"})
+		"exit":   # The direction in which the second solid goes in
+			var ways: Array = PartEditor.WAYS.keys()
+			exec({"cmd": "feature.edit", "feature": _shown, "exit": ways[(ways.find(_feature(_shown).get("exit", "")) + 1) % ways.size()]})
 		"keep":
 			var sides := PartEditor.KEEP.keys()
 			exec({"cmd": "feature.edit", "feature": _shown, "keep": sides[(sides.find(_feature(_shown).get("keep", "both")) + 1) % 3]})

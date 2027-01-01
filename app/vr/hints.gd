@@ -108,7 +108,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"smooth_edges": "Selects all edges that continue smoothly.",
 	# Part: solids
 	"join": "Makes one solid from two solids.",
-	"subtract": "Cuts the second solid out of the first one.",
+	"subtract": "Cuts the second solid out of the first one, with or without a gap.",
 	"common": "Keeps only the material that is in the two solids.",
 	"split": "Divides a solid at a plane, a face or a sketch.",
 	"move_solid": "Moves or turns a solid.",

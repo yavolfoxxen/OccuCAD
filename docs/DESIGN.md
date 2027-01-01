@@ -201,6 +201,14 @@ For the gap, the core makes fine triangles of the two solids and divides large t
 - **Sharp edges:** near each edge, the distance between the two faces goes to zero. The limit is an angle of 30 degrees between the faces. A chamfer of 45 degrees or the thread of a screw (60 degrees) is thus not an error, but the point of a needle is. At 30 degrees and a limit of 0.8 mm, a red line can be at most 1.4 mm wide.
 - A rough surface can have opposite triangles with a larger angle. The colors then have small holes, but the other triangles show the wall.
 
+## Subtract with a gap
+
+`withGap` in `core/src/gap.cpp` makes the second solid larger. It uses the offset of OpenCASCADE (`BRepOffset`). First it continues the faces until they touch. If that does not work, it puts round faces at the edges. OpenCASCADE can give an incorrect result without an error, so the app measures the distance to the initial solid. If no result is correct, the app moves the points of a mesh, and the space has flat triangles.
+
+`openWay` makes the space that the solid goes through when it moves in one direction. It divides round faces at their outline, extends each face that looks in this direction, and joins the results. The second method uses triangles.
+
+The field has the name `clearance`, because `gap` is the distance before a face in a pad or a pocket. The idea is from the "Offset" feature of FreeCAD. The code is our own.
+
 ## Remove and move faces
 
 `core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code.
