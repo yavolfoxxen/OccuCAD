@@ -36,7 +36,7 @@ const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"]
 	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
-	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "bolt_head", "bolt_start", "bolt_nut",
+	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "bolt_head", "bolt_start", "bolt_nut",
 	"second_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
@@ -155,6 +155,7 @@ func feature_rows() -> Array:
 	if f.get("type") in ["mirror", "polar", "linear", "path_pattern", "point_pattern"]:
 		var from: Array = f.get("sources", [f["source"]] if int(f.get("source", 0)) != 0 else [])
 		rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(ui._feature(int(i)).get("name", "")))), "w": 0.5}])
+		rows.append_array(PartEditor.CopySources.rows(f))
 		var new_: bool = f.get("op", "add") == "new"
 		rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
 	if f.get("type") == "chamfer":
@@ -362,6 +363,8 @@ func press(k: String, a: String) -> void:
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "op": ops[(ops.find(str(ui._feature(ui._shown).get("op", "new" if ops.size() > 2 else "add"))) + 1) % ops.size()]})
 		"join_copies":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "op": "add" if ui._feature(ui._shown).get("op", "add") == "new" else "new"})
+		"pattern_way":
+			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(PartEditor.CopySources.next_way(ui._feature(ui._shown))))
 		"bolt_head":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "head": "hexagon" if ui._feature(ui._shown).get("head", "") == "round" else "round"})
 		"bolt_start":

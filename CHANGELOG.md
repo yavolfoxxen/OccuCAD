@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- The table of a mirror, a round pattern or a line pattern changes its plane, axis or direction (#498). No person tested this in a headset.
 - A mirror or a pattern can copy a different pattern. Two line patterns make rows and columns (#497). No person tested this in a headset.
 - "Model edges": pull the trigger on a face to copy all its edges. The lines are then selected for "Offset" (#495). No person tested this in a headset.
 - The history opens at the last feature, or at the selected one. Hold the thumbstick to move quickly in a long list (#493). No person tested this in a headset.
