@@ -26,6 +26,9 @@ const LIST := {
 	"clay_smooth_all": {"label": "Smooth all", "icon": [["c", 4,4,3.2], ["l", 2.2,4.4, 3.2,3.6, 4.4,3.4, 5.8,4]], "hint": "Makes the full surface smoother."},
 	"clay_loose": {"label": "Remove loose pieces", "icon": [["c", 3,4.6,2.2], ["d", 6.4,1.6], ["d", 7,3.4], ["d", 5.2,1]], "hint": "Removes small pieces that do not touch the clay."},
 	"clay_color": {"label": "Color of the clay", "icon": [["c", 4,4,3.2], ["d", 2.6,3], ["d", 5,2.6], ["d", 5.6,4.8]], "hint": "Sets the next color."},
+	"clay_hollow": {"label": "Hollow", "icon": [["c", 4,4,3.2], ["c", 4,4,2]], "hint": "Makes an empty space in the clay, or fills it again."},
+	"clay_hole": {"label": "Hole for resin", "icon": [["a", 4,4,3.2, -250,70], ["a", 4,4,2, -235,55], ["l", 4,5, 4,7.6], ["l", 3.2,6.8, 4,7.6, 4.8,6.8]], "hint": "Makes an opening to the empty space."},
+	"clay_inside": {"label": "Show the wall", "icon": [["a", 4,4,3.2, 90,270], ["a", 4,4,2, 90,270], ["l", 4,0.8, 4,2], ["l", 4,6, 4,7.2], ["l", 5.4,0.8, 5.4,7.2]], "hint": "Cuts the view, so that you see the wall and the empty space."},
 	"clay_part": {"label": "Show the solids", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,2.6, 4,4.2, 7,2.6], ["l", 4,4.2, 4,7.4]], "hint": "Shows or hides the solids of the part."},
 	"clay_done": {"label": "Finish sculpture", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]], "hint": "Keeps the sculpture in the part and goes back."},
 }
@@ -36,7 +39,7 @@ const WHEEL := [
 	"clay_add",
 	["Shape", "clay_inflate", ["clay_inflate", "clay_crease", "clay_pinch", "clay_twist", "clay_flatten", "clay_cut"]],
 	"clay_smooth",
-	["Solids", "clay_subtract", ["clay_solid", "clay_subtract", "clay_to_solid", "clay_part"]],
+	["Solids", "clay_subtract", ["clay_solid", "clay_hollow", "clay_subtract", "clay_hole", "clay_to_solid", "clay_inside", "clay_part", ""]],
 	"clay_done",
 	["Sculpture", "clay_place", ["clay_place", "clay_size", "clay_finer", "clay_smooth_all", "clay_coarser", "clay_loose", "clay_color", ""]],
 	"clay_move",
@@ -63,6 +66,11 @@ const SPOKEN := {
 	"cut solid": "clay_subtract",
 	"subtract": "clay_subtract",
 	"make solid": "clay_to_solid",
+	"make hollow": "clay_hollow",
+	"hole": "clay_hole",
+	"opening": "clay_hole",
+	"cut view": "clay_inside",
+	"wall": "clay_inside",
 	"more detail": "clay_finer",
 	"finer": "clay_finer",
 	"less detail": "clay_coarser",
@@ -78,7 +86,7 @@ const SPOKEN := {
 ## The brush tools: the name in the library, and the function after a push of A. "" is no second function.
 const BRUSH := {"clay_add": ["clay", "remove clay", "add clay"], "clay_smooth": ["smooth", "", ""], "clay_move": ["move", "", ""], "clay_inflate": ["inflate", "make thinner", "make thicker"],
 	"clay_flatten": ["flatten", "", ""], "clay_crease": ["crease", "make a ridge", "make a groove"], "clay_pinch": ["pinch", "spread", "pinch"], "clay_twist": ["twist", "turn right", "turn left"]}
-const BUSY := {"load": "Open the sculpture", "solid": "Calculate the solid", "resolution": "Change the resolution", "place": "Move the clay", "smooth": "Smooth the clay", "loose": "Find loose pieces", "cut": "Cut the clay", "write": "Calculate the triangles", "ball": "Make the clay"}
+const BUSY := {"load": "Open the sculpture", "solid": "Calculate the solid", "resolution": "Change the resolution", "place": "Move the clay", "smooth": "Smooth the clay", "loose": "Find loose pieces", "cut": "Cut the clay", "write": "Calculate the triangles", "ball": "Make the clay", "inside": "Calculate the empty space"}
 ## The function of a sculpture in the final part
 const HOW := {"add": "Join", "cut": "Cut", "common": "Intersect", "": "Separate"}
 const TIPS := ["ball", "cube", "cylinder"]
@@ -129,6 +137,15 @@ var _final: Array[MeshInstance3D] = []
 var _last := 0                  # The last sculpture that the part got
 var _text := ""                 # About the final part
 var _turn := 0                  # A new number stops the last calculation of the final part.
+var _wall := 2.0                # The last thickness and the last diameter that the user typed
+var _hole := 4.0
+var _rings: Array[MeshInstance3D] = []   # The openings
+var _ring: MeshInstance3D       # The next opening
+var _shown_holes: Array = []
+var _inside: MeshInstance3D     # The clay with its empty space
+var _inside_of := -1            # Version of the clay in this view. -1: none
+var _inside_wait := false
+var _inside_text := ""
 var _large := false             # The app told the user that the clay has too many triangles.
 
 static func available() -> bool:
@@ -180,6 +197,7 @@ func load_state(st: Dictionary) -> void:
 			v["stamp"] = int(s["stamp"])
 			var r: Dictionary = ui.cad.exec({"cmd": "sculpture.get", "sculpture": i})
 			if r.get("ok", false):
+				v["bad"] = false
 				v["node"].call("exec", {"cmd": "load", "data": r["data"]})
 		if not (active and i == id):
 			if v["color"] != _color_of(s):
@@ -220,7 +238,7 @@ func hides_part() -> bool:
 ## Each frame. off: the user sees only the scan.
 func show_with(off: bool) -> void:
 	for i: int in views:
-		(views[i]["node"] as Node3D).visible = not off and not viewing and (active and views[i]["node"] == node or not _data(i).get("hidden", false))
+		(views[i]["node"] as Node3D).visible = not off and not viewing and not (active and views[i]["node"] == node and _sees_inside()) and (active and views[i]["node"] == node or not _data(i).get("hidden", false))
 
 ## Box for the function "Fit view"
 func bounds() -> AABB:
@@ -248,6 +266,7 @@ func final(show: bool, done: Callable) -> void:
 	var dir := OS.get_cache_dir()
 	var parts: Array = []
 	var error := ""
+	var closed: Array = []
 	for b: int in ui.part.bodies:
 		if ui.part.bodies[b]["full"] and not replaced.has(b) and error == "":
 			var p := dir.path_join("occucad_solid_%d.ply" % b)
@@ -258,6 +277,9 @@ func final(show: bool, done: Callable) -> void:
 		if error != "":
 			break
 		var i := int(s["id"])
+		if views[i].get("bad", false):
+			error = BAD % s["name"]
+			break
 		var n: Node = views[i]["node"]
 		var p := dir.path_join("occucad_clay_%d.ply" % i)
 		n.call("exec", {"cmd": "write", "path": p})
@@ -265,6 +287,8 @@ func final(show: bool, done: Callable) -> void:
 		if turn != _turn:
 			return
 		parts.append({"id": i, "path": p, "solid": false, "how": s["how"]})
+		if int(w.get("closed", 0)) > 0:
+			closed.append(s["name"])
 		error = "" if w.get("ok", false) else str(w.get("error", ""))
 	var r := {}
 	if error == "":
@@ -293,13 +317,14 @@ func final(show: bool, done: Callable) -> void:
 			elif not o["path"] in files:
 				files.append(o["path"])
 		r["unused"] = r["unused"].map(func(i: int) -> String: return str(_data(i)["name"]))
+		r["closed"] = closed
 		done.call(r)
 	for p: String in files:
 		DirAccess.remove_absolute(p)
 
-## A sculpture with "Cut" or "Intersect" that touches no solid
+## A sculpture with "Cut" or "Intersect" that touches no solid, and a hollow sculpture without an opening
 static func unused_text(r: Dictionary) -> String:
-	return "" if (r["unused"] as Array).is_empty() else " No effect, because it touches no solid: %s." % ", ".join(r["unused"])
+	return ("" if (r["unused"] as Array).is_empty() else " No effect, because it touches no solid: %s." % ", ".join(r["unused"])) + ("" if (r.get("closed", []) as Array).is_empty() else " Resin stays inside, because there is no opening: %s." % ", ".join(r["closed"]))
 
 func view_final() -> void:
 	if listed().is_empty():
@@ -385,6 +410,9 @@ func start_from_faces(faces: PackedVector3Array, title := "", replaces: Array = 
 func edit(i: int) -> void:
 	if not _ready() or not views.has(i):
 		return
+	if views[i].get("bad", false):   # The part keeps the data as it is.
+		ui.toast(BAD % _data(i)["name"], true)
+		return
 	id = i
 	node = views[i]["node"]
 	_color = views[i]["color"]
@@ -425,6 +453,8 @@ func _enter() -> void:
 	_hold = null
 	_large = false
 	_still = 0.0
+	_inside_of = -1
+	_inside_wait = false
 	_last = id
 	_kept = -1 if id == 0 else int(node.call("get_state")["version"])
 	_seen = _kept
@@ -464,6 +494,11 @@ func _stop() -> void:
 	if node != null and is_instance_valid(node):
 		node.transform = Transform3D.IDENTITY
 		_brush_on_clay(Vector3.ZERO, 0.0)
+	_drop_inside()
+	_show_holes([])
+	if _ring != null:
+		_ring.queue_free()
+		_ring = null
 	node = null
 	id = 0
 	state = {}
@@ -526,7 +561,7 @@ func _on_data(r: Dictionary) -> void:
 				ui.exec({"cmd": "sculpture.delete", "sculpture": gone})
 		return
 	if int(r["version"]) != _kept or views[id]["color"] != _color_of(_data(id)):
-		var cmd := {"cmd": "sculpture.set", "data": r["data"], "color": "#" + _color, "hidden": false, "live": true}
+		var cmd := {"cmd": "sculpture.set", "data": r["data"], "color": "#" + _color, "hidden": false, "live": true, "format": r["format"]}
 		if id != 0:
 			cmd["sculpture"] = id
 		else:
@@ -574,8 +609,10 @@ func can(i: String) -> bool:
 			return not _solids().is_empty()
 		"clay_part":
 			return not ui.part.bodies.is_empty()
-		"clay_to_solid", "clay_size", "clay_place", "clay_loose", "clay_smooth_all", "clay_cut":
+		"clay_to_solid", "clay_size", "clay_place", "clay_loose", "clay_smooth_all", "clay_cut", "clay_hollow":
 			return not state.get("empty", true)
+		"clay_hole", "clay_inside":
+			return not state.get("empty", true) and float(state.get("wall", 0.0)) > 0.0
 	return true
 
 ## The visible solids
@@ -585,7 +622,7 @@ func _solids() -> Array:
 func action(i: String) -> void:
 	_end_stroke()
 	if not can(i):
-		ui.toast("Make a solid in the part first." if i in ["clay_solid", "clay_subtract", "clay_part"] else "There is no clay.", true)
+		ui.toast("Make a solid in the part first." if i in ["clay_solid", "clay_subtract", "clay_part"] else "Make the sculpture hollow first." if i in ["clay_hole", "clay_inside"] and not state.get("empty", true) else "There is no clay.", true)
 		return
 	match i:
 		_ when BRUSH.has(i):
@@ -596,6 +633,20 @@ func action(i: String) -> void:
 			reverse = false
 		"clay_place":
 			tool = i
+		"clay_hollow":
+			if float(state["wall"]) > 0.0:
+				node.call("exec", {"cmd": "hollow", "wall": 0.0})
+				if tool in ["clay_hole", "clay_inside"]:
+					tool = "clay_add"
+				ui.toast("The clay is full again.")
+			else:
+				_ask("Thickness of the wall", _wall, _make_hollow)
+		"clay_hole":
+			tool = i
+			_ask("Diameter of the opening", _hole, _set_hole)
+		"clay_inside":
+			tool = "clay_add" if tool == i else i
+			_cut_at_middle()
 		"clay_solid", "clay_subtract":
 			if _solids().size() == 1:
 				_use_solid(_solids()[0], i)
@@ -646,6 +697,161 @@ func action(i: String) -> void:
 		"clay_done":
 			_keep("done")
 
+# --- Hollow clay ---
+
+const BAD := "This version of the app cannot read the clay of %s. The part keeps its data."
+
+func _make_hollow(wall: float) -> void:
+	_wall = wall
+	var step := float(state["step"])
+	if wall >= step * 2.0:
+		node.call("exec", {"cmd": "hollow", "wall": wall})
+		tool = "clay_inside"
+		_cut_at_middle()
+		return
+	var finer := wall / 2.05
+	if int(state["triangles"]) * pow(step / finer, 2.0) > MOST:
+		ui.toast("The wall must be %s or more for this clay." % U.length(ceilf(step * 20.0) / 10.0), true)
+		return
+	ui.message("The clay is not fine enough", "This clay can have a wall of %s or more. For a wall of %s, the app can make the clay finer. The clay is then slower." % [U.length(ceilf(step * 20.0) / 10.0), U.length(wall)], [
+		["Make finer clay", func() -> void:
+			ui.table.visible = false
+			if active and not state["empty"]:
+				node.call("exec", {"cmd": "resolution", "step": finer})
+				node.call("exec", {"cmd": "hollow", "wall": wall})
+				tool = "clay_inside"
+				_cut_at_middle(), Color("20734a")],
+		["Cancel", func() -> void: ui.table.visible = false]])
+
+func _set_hole(d: float) -> void:
+	var least := float(state["step"]) * 3.0
+	if d < least:
+		ui.toast("The opening must be %s or more for this clay." % U.length(ceilf(least * 10.0) / 10.0), true)
+		return
+	_hole = d
+
+## The user sees the clay with its empty space in place of the full clay.
+func _sees_inside() -> bool:
+	return _inside != null and _inside.visible
+
+func _drop_inside() -> void:
+	_inside_of = -1
+	_inside_wait = false
+	if _inside != null:
+		_inside.queue_free()
+		_inside = null
+
+var _cut_at := Vector4(0, 0, 0, -1)
+
+## The plane goes through the middle of the clay. The side near the user is hidden.
+func _cut_at_middle() -> void:
+	var c := bounds().get_center()
+	var v: Vector3 = ui.model.to_local(ui.eye()) - c
+	var n := Vector3.ZERO
+	n[v.abs().max_axis_index()] = 1.0
+	n *= signf(v.dot(n))
+	_cut_at = Vector4(n.x, n.y, n.z, -n.dot(c))
+
+func _on_inside(r: Dictionary) -> void:
+	_inside_wait = false
+	if tool != "clay_inside" or int(r["version"]) != int(state["version"]) or not r.has("mesh"):
+		return
+	_inside_of = int(r["version"])
+	if _inside == null:
+		_inside = MeshInstance3D.new()
+		var m := ShaderMaterial.new()
+		m.shader = load("res://sculpt/inside.gdshader")
+		_inside.material_override = m
+		_inside.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ui.model.add_child(_inside)
+	var a := ArrayMesh.new()
+	a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r["mesh"])
+	_inside.mesh = a
+	_inside_text = inside_text(r)
+	if _inside_text != "":
+		ui.toast(_inside_text, true)
+
+static func inside_text(r: Dictionary) -> String:
+	if not r["space"] and int(r["unused"]) == 0:
+		return "The wall is too thick. There is no empty space."
+	var out := ""
+	if int(r["closed"]) > 0:
+		out = "Resin stays inside. Make an opening with Hole for resin." if int(r["closed"]) == 1 else "Resin stays inside. %d empty spaces have no opening." % int(r["closed"])
+	if int(r["unused"]) > 0:
+		out += (" " if out != "" else "") + "%d of the openings have no empty space below them." % int(r["unused"])
+	return out
+
+## The view of the wall. Hold the trigger: the plane follows the hand.
+func _look_inside(main: Variant, free: bool, pose: Transform3D) -> void:
+	if free and main.trigger_held:
+		var p := _cut_plane(pose)
+		var n := p.basis.z
+		_cut_at = Vector4(n.x, n.y, n.z, -n.dot(p.origin))
+	if not state["busy"] and not _inside_wait and _inside_of != int(state["version"]):
+		_inside_wait = true
+		node.call("exec", {"cmd": "inside"})
+	if _inside != null:
+		_inside.visible = _inside_of == int(state["version"])
+		var m := _inside.material_override as ShaderMaterial
+		m.set_shader_parameter("cut", _cut_at)
+		m.set_shader_parameter("color", Color(_color))
+
+func _ring_mesh(h: MeshInstance3D, at: Vector3, normal: Vector3, r: float) -> void:
+	if h.mesh == null:
+		var t := TorusMesh.new()
+		t.inner_radius = 0.92
+		t.outer_radius = 1.08
+		t.rings = 32
+		t.ring_segments = 6
+		h.mesh = t
+	var x := (Vector3.RIGHT if absf(normal.x) < 0.9 else Vector3.UP).cross(normal).normalized()
+	h.transform = Transform3D(Basis(x, normal, x.cross(normal)).scaled(Vector3.ONE * r), at)   # The axis of the ring is Y.
+
+## Rings at the openings. They move together with the clay.
+func _show_holes(l: Array) -> void:
+	if l == _shown_holes:
+		return
+	_shown_holes = l
+	for h in _rings:
+		h.queue_free()
+	_rings.clear()
+	for q: Dictionary in l:
+		var h := _helper(14)
+		h.reparent(node, false)
+		h.visible = true
+		(h.material_override as StandardMaterial3D).albedo_color = C_REMOVE
+		_ring_mesh(h, q["point"], -(q["direction"] as Vector3), q["radius"])
+		_rings.append(h)
+
+## The opening below the pointer, or -1
+func _hole_at(p: Vector3) -> int:
+	for i in (state["holes"] as Array).size():
+		if p.distance_to(state["holes"][i]["point"]) < float(state["holes"][i]["radius"]):
+			return i
+	return -1
+
+func _point_hole(main: Variant, free: bool, from: Vector3, direction: Vector3) -> void:
+	var inv: Transform3D = ui.model.global_transform.affine_inverse()
+	node.call("exec", {"cmd": "point", "from": inv * from, "direction": inv.basis * direction})
+	if _ring == null:
+		_ring = _helper(16)
+	_ring.visible = free and state["hit"]
+	if not _ring.visible:
+		if free and main.trigger_down:
+			ui.toast("Point to the clay.", true)
+		return
+	var old := _hole_at(state["point"])
+	(_ring.material_override as StandardMaterial3D).albedo_color = Color("ff6b5e") if old >= 0 else C_ADD
+	_ring_mesh(_ring, state["point"], state["normal"], _hole / 2.0)
+	if not main.trigger_down:
+		return
+	ui.tick(0.5)
+	if old >= 0:
+		node.call("exec", {"cmd": "hole.remove", "number": old})
+		ui.toast("The opening is removed.")
+	else:
+		node.call("exec", {"cmd": "hole", "point": state["point"], "direction": -(state["normal"] as Vector3), "radius": _hole / 2.0})
+
 func _solid_file() -> String:
 	return OS.get_cache_dir().path_join("sculpture.ply")
 
@@ -672,6 +878,10 @@ func _use_solid(b: int, how: String) -> void:
 		ui.toast("The clay has a space for %s." % ui.part.solid_name(b)), true)
 
 func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
+	if cmd == "load":
+		for v: Dictionary in views.values():
+			if v["node"] == from:
+				v["bad"] = not r.get("ok", false)
 	if from != node or not active:
 		if not r.get("ok", false):
 			ui.toast(str(r.get("error", "")), true)
@@ -683,10 +893,15 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 	if cmd == "place":
 		node.transform = Transform3D.IDENTITY
 	if not r.get("ok", false):
+		if cmd == "inside":   # Do not start it again immediately.
+			_inside_wait = false
+			tool = "clay_add"
 		ui.toast(str(r.get("error", "")), true)
 		ui.tick(0.9, 0.12)
 		return
 	match cmd:
+		"inside":
+			_on_inside(r)
 		"write":
 			if _to_solid:
 				_to_solid = false
@@ -749,6 +964,10 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	_show_brush(at, main, brush and (free or _stroke))
 	if brush:
 		_draw(main, free, pose, dt)
+	elif tool == "clay_hole":
+		_point_hole(main, free, o, d)
+	elif tool == "clay_inside":
+		_look_inside(main, free, pose)
 	elif tool == "clay_place":
 		_place(main, free, pose)
 	elif tool == "clay_cut":
@@ -764,6 +983,11 @@ func update(main: Variant, free: bool, dt: float) -> void:
 				ui.show_info(null, "", "")
 				_use_solid(h["body"], tool)
 	_show_plane(tool == "clay_cut" and free)
+	_show_holes(state["holes"])
+	if _ring != null and tool != "clay_hole":
+		_ring.visible = false
+	if _inside != null and tool != "clay_inside":
+		_drop_inside()
 
 func _mm() -> float:   # Millimetres in the clay for each metre in the room
 	return 1.0 / ui.model.global_basis.x.length()
@@ -864,6 +1088,8 @@ func _show_plane(cut: bool) -> void:
 func next() -> void:
 	if BRUSH.has(tool):
 		_ask("Radius of the brush", radius * _mm(), func(v: float) -> void: radius = clampf(v / _mm(), 0.002, 0.15))
+	elif tool == "clay_hole":
+		_ask("Diameter of the opening", _hole, _set_hole)
 
 ## Gives true if it stopped something. If not, the wheel opens.
 func back() -> bool:
@@ -906,6 +1132,10 @@ func prompt() -> String:
 			return "Move the plane with your hand. The trigger removes the clay on %s side. A: the other side." % ("the far" if reverse else "your")
 		"clay_place":
 			return "Hold the trigger and move all of the clay."
+		"clay_hole":
+			return "Pull the trigger to remove this opening." if state.get("hit", false) and _hole_at(state["point"]) >= 0 else "Point to the clay. The trigger makes an opening of %s. Push the thumbstick in to change it." % U.length(_hole)
+		"clay_inside":
+			return ("Wall: %s. " % U.length(float(state["wall"]))) + (_inside_text + " " if _inside_text != "" and _sees_inside() else "") + "Hold the trigger to move the cut. B: go back."
 		"clay_solid", "clay_subtract":
 			return "Select a solid."
 	return "Hold the trigger to %s. A: %s." % [BRUSH[tool][1 if reverse else 2], BRUSH[tool][2 if reverse else 1]]
@@ -913,6 +1143,10 @@ func prompt() -> String:
 func suggestions() -> Array[String]:
 	if viewing:
 		return ["files"]
+	if tool in ["clay_hole", "clay_inside"]:
+		var l: Array[String] = ["clay_hole", "clay_inside", "clay_hollow", "clay_add", "clay_done"]
+		l.erase(tool)
+		return l
 	var out: Array[String] = ["clay_add", "clay_smooth", "clay_move", "clay_inflate", "clay_mirror"]
 	out.erase(tool)
 	if can("clay_subtract"):
@@ -931,7 +1165,7 @@ func labels(a: String) -> Array:
 	if viewing:
 		return ["Trigger: go back"]
 	if not BRUSH.has(tool):
-		return ["Trigger, hold: move the clay"] if tool == "clay_place" else ["Trigger: cut", "%s: other side" % a, "Thumbstick left or right: distance"] if tool == "clay_cut" else ["Trigger: select a solid"]
+		return ["Trigger, hold: move the clay"] if tool == "clay_place" else ["Trigger: make or remove an opening", "Thumbstick, push in: type the diameter"] if tool == "clay_hole" else ["Trigger, hold: move the cut", "B: go back"] if tool == "clay_inside" else ["Trigger: cut", "%s: other side" % a, "Thumbstick left or right: distance"] if tool == "clay_cut" else ["Trigger: select a solid"]
 	var l := ["Trigger, hold: %s" % (BRUSH[tool][1 if reverse else 2] if BRUSH[tool][1] != "" else (LIST[tool]["label"] as String).to_lower()), "Thumbstick up or down: size of the brush", "Thumbstick left or right: distance", "Thumbstick, push in: type the size"]
 	if BRUSH[tool][1] != "":
 		l.append("%s: %s" % [a, BRUSH[tool][2 if reverse else 1]])

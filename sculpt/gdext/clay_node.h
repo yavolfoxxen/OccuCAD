@@ -25,7 +25,7 @@ protected:
 private:
     using Job = std::function<Dictionary(occuclay::Clay&)>;
     struct Item { String name; Job job; bool stroke = false; std::vector<occuclay::Pose> poses; };   // stroke: positions of the brush. More positions can come until the thread takes the item.
-    struct Facts { bool can_undo = false, can_redo = false, empty = true, drawing = false; float step = 1, touch = 1e9f; size_t triangles = 0; occuclay::V3 lo, hi; bool whole = false; uint64_t version = 0; };
+    struct Facts { bool can_undo = false, can_redo = false, empty = true, drawing = false; float step = 1, touch = 1e9f; size_t triangles = 0; occuclay::V3 lo, hi; bool whole = false; uint64_t version = 0; occuclay::Hollow hollow; };
     struct View { RID mesh, instance; };
     Dictionary add(const String& name, Job job);
     void loop();
@@ -41,6 +41,8 @@ private:
     std::deque<Item> items_;
     std::string running_;
     bool stop_ = false, busy_ = false;
+    bool look_ = false, looking_ = false, hit_ = false;      // The line of the pointer that the thread must follow, and the surface that it found
+    occuclay::V3 from_, to_, hit_at_, hit_normal_;
     std::unordered_map<occuclay::Key, occuclay::Piece, occuclay::KeyHash> pieces_;
     std::deque<std::pair<String, Dictionary>> results_;
     Facts facts_;

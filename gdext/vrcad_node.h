@@ -31,6 +31,7 @@ public:
     int pick_face(int body, int triangle) { return session_->pickFace(body, triangle); }
     PackedVector3Array face_triangles(int body, int face);
     PackedVector3Array fit_triangles(int pair);
+    Ref<ArrayMesh> plate_mesh(int object);
     PackedVector3Array thin_triangles(int object);
     double calculating();
     Dictionary pick_ray(int body, const Vector3& from, const Vector3& dir);
