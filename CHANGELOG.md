@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "OccuCAD diagnostics" 1.10.0: the report shows the periods with a slow picture. It does not show them as one long stop, and it gives no problem if Android removes the app in the background.
+
 ## 0.17.0 (2027-01-01)
 
 - The app shows models of the Quest 2 controllers, and their buttons move. Put a finger on a button, but do not push it: the button gets a different color, and a text tells what it does now (#449).

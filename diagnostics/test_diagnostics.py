@@ -147,6 +147,21 @@ class Analysis(unittest.TestCase):
         self.assertEqual(r["problems"], ["Stops of the picture of 139 ms or more: 1. The longest: 1.5 s at 01-01 07:05:21.000."])
         self.assertEqual(r["exits"][0]["reason"], "An update closed the app")
 
+    def test_third_real_report(self):
+        """Lines as in the third report (0.16.0): a long time with few pictures, and an app that Android removed in the background."""
+        line = "01-01 13:53:%02d.000 28272 21525 I VrApi   : FPS=%d/72,Stale=%d,Stale2/5/10/max=0/0/0/%d,App=1.18ms,LCnt=1(DR72,LM0),GPU%%=%s\n"
+        log = "".join(line % (n, 7, 72, 0, "1.00") for n in range(20, 50)) + line % (50, 38, 40, 7747, "0.36") + line % (51, 72, 0, 0, "0.20") + line % (52, 50, 20, 12, "0.20")
+        text = "2027-01-01T13:46:35  Start of version 0.16.0 on Quest 2, OpenXR on\n2027-01-01T13:47:09  Command: save\n2027-01-01T13:47:09  Pause\n"
+        later = "2027-01-01T13:47:50  Start of version 0.16.0 on Quest 2, OpenXR on\n2027-01-01T13:48:07  Mode clay: start\n2027-01-01T13:54:54  Mode clay: end\n"
+        ends = "ApplicationExitInfo #0:\n timestamp=2027-01-01 13:47:10.057 pid=1\n reason=2 (SIGNALED) status=9 procState=19\n"
+        r = analyze.examine({"logcat.txt": log, "app-log.txt": text + later, "exits.txt": ends})
+        self.assertEqual(analyze.freezes(r), [{"time": "01-01 13:53:52.000", "ms": 167}])
+        self.assertEqual(r["problems"], ["The picture was slow for 31 s. The longest period: 31 s from 01-01 13:53:20, usually 7 frames per second, mode clay. The graphics processor had too much work.",
+                                         "Stops of the picture of 139 ms or more: 1. The longest: 0.2 s at 01-01 13:53:52.000."])
+        self.assertIn("## Periods with a slow picture", analyze.summary(r))
+        r = analyze.examine({"app-log.txt": text.replace("Pause", "Command: undo") + later, "exits.txt": ends})
+        self.assertIn("A signal of the system", r["problems"][0])
+
     def test_modes(self):
         text = ("2027-01-01T10:00:00  Mode clay: start\n2027-01-01T10:00:00  Command: clay.ball\n2027-01-01T10:00:01  Clay: ball 90 ms\n"
                 "2027-01-01T10:00:02  Start of mode clay: longest frame 1500 ms\n2027-01-01T10:05:00  Mode clay: end\n2027-01-01T10:06:00  Mode mesh: start\n")
