@@ -1139,8 +1139,8 @@ func restored(name_: String, path: String) -> void:
 	part_files.restored(name_, path)
 
 ## The start scene calls this function if the last part did not open. It puts the file in the Files panel.
-func recover(path: String, reason: String) -> void:
-	part_files.recover(path, reason)
+func recover(path: String, reason: String, show := true) -> void:
+	part_files.recover(path, reason, show)
 
 
 ## The text on a button with this color.

@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Correction: a part that did not open at the start could delete an earlier part that the app kept for the same reason. Now the app keeps each file and copies earlier files to the Files panel at the next start.
+
 ## 0.15.0 (2027-01-01)
 
 - For "Remove faces", one face of a hole, a pocket, a letter or a shape of a pattern is sufficient. The full shape goes if the app cannot close the solid without only this face. Before, this was an error. It is immediate if you select all faces of the shape (#405).

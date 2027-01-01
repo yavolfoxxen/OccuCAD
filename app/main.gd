@@ -83,10 +83,7 @@ func _start_interface(dir: String, voice: Node) -> void:
 	_vr = vr
 	vr.connect("part_saved", _save_name)
 	vr.connect("save_needed", _autosave)
-	if not _lost.is_empty():
-		vr.call("recover", _lost[0], _lost[1])
-	elif FileAccess.file_exists(AUTOSAVE) and FileAccess.file_exists(AUTOSAVE_NAME):
-		vr.call("restored", FileAccess.get_file_as_string(AUTOSAVE_NAME), AUTOSAVE)
+	_show_restored(vr)
 	_step("prepare the interface")
 	for i in 5:   # The graphics driver compiles the shaders in these frames.
 		await get_tree().process_frame
@@ -105,19 +102,50 @@ func _restore() -> void:
 	if not FileAccess.file_exists(AUTOSAVE):
 		return
 	if FileAccess.file_exists(RESTORE_MARK):
-		DirAccess.rename_absolute(AUTOSAVE, AUTOSAVE + ".stopped")
+		_lost = [_keep_lost(".stopped"), "The last part stopped the app, so the app did not open it again."]
 		DirAccess.remove_absolute(RESTORE_MARK)
-		_lost = [AUTOSAVE + ".stopped", "The last part stopped the app, so the app did not open it again."]
 		push_warning("The app did not restore the last document, because it stopped the app before.")
 		return
 	FileAccess.open(RESTORE_MARK, FileAccess.WRITE).close()
 	var r: Dictionary = cad.exec({"cmd": "load", "path": ProjectSettings.globalize_path(AUTOSAVE), "first": true})
 	if not r.ok:
 		# Keep the damaged file. A person can possibly repair it.
-		DirAccess.rename_absolute(AUTOSAVE, AUTOSAVE + ".damaged")
+		_lost = [_keep_lost(".damaged"), "The app cannot read the last part."]
 		DirAccess.remove_absolute(RESTORE_MARK)
-		_lost = [AUTOSAVE + ".damaged", "The app cannot read the last part."]
 		push_warning("Autosave: " + str(r.error))
+
+
+## Keeps files from earlier starts, which the interface did not copy to the Files panel.
+func _keep_lost(suffix: String) -> String:
+	var base := AUTOSAVE + suffix
+	var path := base
+	var i := 2
+	while FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
+		path = base + str(i)
+		i += 1
+	if DirAccess.rename_absolute(AUTOSAVE, path) != OK:
+		push_warning("Autosave: the app cannot keep the last part as " + path)
+	return path
+
+func _show_restored(vr: Node) -> void:
+	if not _lost.is_empty():
+		vr.call("recover", _lost[0], _lost[1])
+	elif FileAccess.file_exists(AUTOSAVE) and FileAccess.file_exists(AUTOSAVE_NAME):
+		vr.call("restored", FileAccess.get_file_as_string(AUTOSAVE_NAME), AUTOSAVE)
+	var shown := not _lost.is_empty()
+	var files := DirAccess.get_files_at("user://")
+	files.sort()
+	for f in files:
+		for suffix: String in [".stopped", ".damaged"]:
+			var start := AUTOSAVE.get_file() + suffix
+			var n := f.trim_prefix(start)
+			if f == start or (f.begins_with(start) and n.is_valid_int() and str(n.to_int()) == n):
+				var path := "user://" + f
+				if not _lost.is_empty() and path == _lost[0]:
+					continue
+				var reason := "The last part stopped the app, so the app did not open it again." if suffix == ".stopped" else "The app cannot read the last part."
+				vr.call("recover", path, reason, not shown)
+				shown = true
 
 
 ## The solids are ready, so the document is safe. Save it only now.
