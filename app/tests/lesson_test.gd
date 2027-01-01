@@ -16,10 +16,8 @@ func _initialize() -> void:
 		print("FAIL the test did not end")
 		quit(1))
 	change_scene_to_file("res://main.tscn")
-	for i in 600:
+	while not root.has_node("Main") or root.get_node("Main")._vr == null:   # The time limit above stops a start without an end.
 		await process_frame
-		if root.has_node("Main") and root.get_node("Main")._vr != null:
-			break
 	ui = root.get_node("Main")._vr
 	for i in 20:
 		await process_frame
