@@ -37,7 +37,12 @@ WEAK, NEAR_NOISE = 0.0015, 2   # The voice library finds no speech below these l
 LOADED = re.compile(r"Time of the start: (.*)")
 # app/vr/controller_check.gd
 CONTROLLERS = re.compile(r"Controllers: (found|no position)\. Left: (.*)\. Right: (.*)")
+MODE = re.compile(r"Mode (\w+): (start|end)")
+MODE_START = re.compile(r"Start of mode (\w+): longest frame (\d+) ms")
 PAD = re.compile(r"Thumb pad: first touch, (left|right) hand")
+BUTTON = re.compile(r"Button: first touch without a push, (left|right) (trigger|stick|low|high)")
+TRIGGER = re.compile(r"Trigger movement: ([\d.]+) mm in the sketch, ([\d.]+) mm in the headset")
+BUTTONS = {"trigger": "trigger", "stick": "thumbstick", "low": "A or X", "high": "B or Y"}
 HAND = re.compile(r'type "([^"]*)", positions "([^"]*)"')
 NO_CONTROLLERS = (0, 12, 0)   # Up to this version, the app used incorrect names for the positions, and no controller operates. The first test build of 0.13.0 has the correction.
 LAST = 15               # Commands before a stop
@@ -55,7 +60,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": []})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "modes": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -85,8 +90,20 @@ def app_log(text):
             now["frames"].append(dict(zip(("fps", "slow", "count", "longest", "draw_calls", "mb"), map(int, f.groups())), time=time))
         elif DETAILS.match(words):
             now["details"].append({"time": time, "text": words.strip()})
+        elif f := MODE.match(words):
+            if f[2] == "start":
+                now["modes"].append({"mode": f[1], "start": time, "end": "", "ms": None})
+            elif now["modes"] and now["modes"][-1]["mode"] == f[1]:
+                now["modes"][-1]["end"] = time
+        elif f := MODE_START.match(words):
+            if now["modes"] and now["modes"][-1]["mode"] == f[1]:
+                now["modes"][-1]["ms"] = int(f[2])
         elif f := PAD.match(words):
             now["pads"].append({"time": time, "hand": f[1]})
+        elif f := TRIGGER.match(words):
+            now["pulls"].append({"time": time, "sketch_mm": float(f[1]), "headset_mm": float(f[2])})
+        elif f := BUTTON.match(words):
+            now["buttons"].append({"time": time, "hand": f[1], "button": f[2]})
         elif f := MICROPHONE.match(words):
             now["microphone"].append({"time": time, "on": f[1] == "on", "ms": int(f[2])})
         elif f := LEVEL.match(words):
@@ -340,6 +357,10 @@ def problems(r):
     if stops:
         worst = max(stops, key=lambda f: f["longest"])
         out.append(f"The picture stopped for more than {LONG_STOP / 1000:g} s. Number of periods of 30 s with such a stop: {len(stops)}. The longest: {worst['longest'] / 1000:.1f} s, before {worst['time']}.")
+    slow = [m for s in r["sessions"] for m in s["modes"] if (m["ms"] or 0) > LONG_STOP]
+    if slow:
+        worst = max(slow, key=lambda m: m["ms"])
+        out.append(f"The start of the mode {worst['mode']} stopped the picture for {worst['ms'] / 1000:.1f} s at {worst['start']}.")
     frozen = freezes(r)
     if frozen:
         worst = max(frozen, key=lambda f: f["ms"])
@@ -411,6 +432,17 @@ def summary(r, missing=()):
         o += ["## Controllers", ""] + _table(["Time", "State", "Left", "Right"], [[c["time"], "found" if c["found"] else "no position", _hand_text(c["left"]), _hand_text(c["right"])] for c in hands[-20:]])
         pads = r["sessions"][-1]["pads"]
         o += ["Thumb pad, newest start: " + (", ".join(f"{p['hand']} hand touched at {p['time'][11:]}" for p in pads) or "no touch in the log") + ".", ""]
+        seen = {(b["hand"], b["button"]) for b in r["sessions"][-1]["buttons"]}
+        if seen:
+            o += ["Buttons touched without a push, newest start:", ""] + _table(["Hand", "In the log", "Not in the log"], [[h, *(", ".join(n for b, n in BUTTONS.items() if ((h, b) in seen) == yes) for yes in (True, False))] for h in ("left", "right")])
+    pulls = [p for s in r["sessions"] for p in s["pulls"]]
+    if pulls:
+        o += ["## Movement of the pointer during a pull of the trigger", "", f"Number of pulls: {len(pulls)}", ""]
+        o += _table(["Distance", "Usual (mm)", "Maximum (mm)", "More than 3 mm"], [[name, f"{statistics.median(d):.1f}", f"{max(d):.1f}", sum(x > 3 for x in d)]
+                                                                                 for name, d in (("In the sketch", [p["sketch_mm"] for p in pulls]), ("In the headset", [p["headset_mm"] for p in pulls]))])
+    modes = [m for s in r["sessions"] for m in s["modes"]]
+    if modes:
+        o += ["## Clay, mesh and scan", ""] + _table(["Mode", "Start", "End", "Longest frame at the start (ms)"], [[m["mode"], m["start"], m["end"][11:], "" if m["ms"] is None else m["ms"]] for m in modes[-30:]])
     voice = [v for s in r["sessions"] for v in s["voice"] if "loudest" in v]
     if voice:
         o += ["## Voice", ""]
