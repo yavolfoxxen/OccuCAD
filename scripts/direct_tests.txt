@@ -1,7 +1,9 @@
 tests/cad_node_test
 tests/part_test
 tests/plate_test
+tests/fill_tool_test
 tests/pipe_tool_test
+tests/gap_tool_test
 tests/joint_test
 tests/sketch_tools_test
 tests/start_test
@@ -10,3 +12,4 @@ sculpt/test/clay_keep_test
 sculpt/test/clay_hollow_test
 sculpt/test/clay_mask_test
 photo/test/photo_tools_test
+tests/posture_test

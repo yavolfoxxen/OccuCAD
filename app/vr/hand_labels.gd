@@ -132,6 +132,8 @@ func main_lines() -> PackedStringArray:
 				l.append("%s: continue" % a)
 		if w == "knife":
 			l.append("Thumbstick up or down: %s" % (PartEditor.KEEP[p.op] as String).to_lower())
+		if w == "rim":
+			l.append("Thumbstick up or down: %s" % (PartEditor.LIDS[p.op] as String).to_lower())
 		if p.tool in PartEditor.SHAPES and not p.bodies.is_empty():
 			l.append("Thumbstick up or down: %s" % (PartEditor.OP_NAME[p.op] as String).to_lower())
 	l.append("%s: go back. Hold: tools" % b)
@@ -148,5 +150,5 @@ func off_lines() -> PackedStringArray:
 	l.append("Thumbstick, push in: %s the view" % ("unlock" if ui.view.locked else "lock"))
 	l.append("%s: undo.  %s: redo" % [n[0], n[1]])
 	if ui.off == ui.left:
-		l.append("Menu: help")
+		l.append("Menu: help.  Hold: in front of me")
 	return l

@@ -11,6 +11,7 @@ const SketchView := preload("sketch_view.gd")
 const SketchEditor := preload("sketch_editor.gd")
 const PartEditor := preload("part_editor.gd")
 const Wheel := preload("wheel.gd")
+const Posture := preload("posture.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -39,26 +40,27 @@ const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
+const FillTool := preload("fill_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
-const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+const SIZES_OF := {"boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
-	"distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
+const MORE := {"length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+	"clearance": "0.2", "distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
+const OPTIONS := {"partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"], "pipe": ["smooth"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -74,7 +76,7 @@ const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide", "mesh.read"]
 ## These commands also operate in each added mode, for example the scan mode.
-const IN_MODES := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help", "lessons"]
+const IN_MODES := ["lock_view", "fit_view", "true_size", "real_room", "in_front", "files", "variables", "help", "lessons"]
 const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
@@ -96,6 +98,7 @@ var voice: Node
 var state := {}
 var model: Node3D
 var view := ViewControl.new()
+var posture := Posture.new()   # The user sits, stands or lies down.
 var left := Hand.new()
 var right := Hand.new()
 var main: Hand = right     # The hand that draws.
@@ -116,6 +119,7 @@ var table := Table.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
 var lessons_done: Array = []
+var last_gap := "0"          # The gap of the last "Subtract"
 var room := Room.new()
 var hand_panel := HandPanel.new()
 var hand_labels := HandLabels.new()
@@ -160,6 +164,7 @@ var _talk := false         # The user holds the voice trigger.
 var _level := 0.0
 var _bar: MeshInstance3D
 var _placed := false
+var _here := false         # The headset gave the position of the head, and the room is around the user.
 var _warm: Node3D          # Refer to Shaders.warm()
 var _warm_n := 3           # Frames with these materials
 var _shown := 0            # Feature in the table of sizes.
@@ -205,6 +210,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 		plate.read(c)
 		help.times = frame_times.on
 		lessons_done = c.get_value("lessons", "done", [])
+		last_gap = str(c.get_value("values", "gap", "0"))
 		if first:
 			_open_help.call_deferred()
 
@@ -236,6 +242,9 @@ func _build() -> void:
 	magnifier.ui = self
 	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
+	var xr := XRServer.find_interface("OpenXR")
+	if xr != null and xr.has_signal("pose_recentered"):   # The user held the Meta button.
+		xr.connect("pose_recentered", posture.reset)
 	for s: String in ["left", "right"]:
 		_nodes[s] = [get_node("XROrigin3D/%sAim" % s.capitalize()), get_node("XROrigin3D/%sGrip" % s.capitalize())]
 		_nodes[s][1].add_child(_controller_mesh())
@@ -559,7 +568,7 @@ func action(id: String) -> void:
 	if not _toast_bad:   # The user must see the text of the new tool.
 		_toast_t = 0.0
 	# A new command stops the number pad, because its value is for the last command.
-	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
+	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room", "in_front"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
 	if clay.viewing and not id in IN_MODES and not ViewCube.SIDES.has(id):
 		clay.stop_view()
@@ -717,6 +726,11 @@ func action(id: String) -> void:
 			fit()
 		"true_size":
 			_true_size()
+		"in_front":
+			if simulated:
+				come_in_front()
+			else:
+				posture.soon()
 		"real_room":
 			if not room.show_real(not room.on):
 				toast("This headset cannot show the real room. All other tools operate.", true)
@@ -1017,6 +1031,35 @@ func show_side(side: Vector3) -> void:
 	var to := eye() - c
 	view.turn_about(c, ViewCube.turn_for(side, Vector3(to.x, 0, to.z)) * view.turn.inverse())
 
+## Turns the full room, so that the direction of the view is the front, also if the user lies down. Then it brings the model and
+## the open panels in front of the user.
+func come_in_front() -> void:
+	var was := Posture.level(head.basis)
+	_turn_room()
+	if active != 0:
+		view.finish()
+		view.face_plane(_sketch_box().get_center(), 0.0, head)
+		view.finish()
+	else:
+		var b := _bounds()
+		view.bring(b.get_center(), b.get_longest_axis_size(), head, was)
+	for p: Node3D in [keypad, table, help, lesson]:
+		if p.visible and p.has_meta("place"):
+			var l: Array = p.get_meta("place")
+			_place_panel(p, l[0], l[1], l[2])
+
+func _turn_room() -> void:
+	var origin: Node3D = $XROrigin3D
+	var old := origin.transform
+	var t := posture.set_for(old.affine_inverse() * head)
+	origin.transform = t
+	var by := t * old.affine_inverse()
+	head = by * head
+	left.shift(by)
+	right.shift(by)
+	view.near = posture.reach()
+	view.low = posture.low()
+
 func _toggle_lock() -> void:
 	view.locked = not view.locked
 	if view.locked and active != 0:
@@ -1105,6 +1148,7 @@ func _check(t: String, is_name: bool) -> Dictionary:
 # --- Panels ---
 
 func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
+	p.set_meta("place", [dist, right_, up])
 	if p == table and lesson.on:   # The table must not hide the lesson.
 		right_ += 0.08
 	var fwd := -head.basis.z
@@ -1202,6 +1246,12 @@ func _swap() -> void:
 	help.left_handed = main == left
 	_save_settings()
 
+## The next "Subtract" starts with this gap. A variable can be absent in the next part.
+func remember_gap(e: String) -> void:
+	if e.trim_suffix(" in").is_valid_float() and e != last_gap:
+		last_gap = e
+		_save_settings()
+
 func _save_settings() -> void:
 	if simulated:
 		return
@@ -1212,6 +1262,7 @@ func _save_settings() -> void:
 	c.set_value("units", "inches", U.inches)
 	c.set_value("lessons", "done", lessons_done)
 	plate.save(c)
+	c.set_value("values", "gap", last_gap)
 	mine.save(c)
 	c.save(SETTINGS)
 
@@ -1364,6 +1415,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
 				if o == "closed" and parts.size() < 3:
 					continue
+				if o == "reversed" and f.get("type") == "fill" and not f.has("sketch"):   # On a face, the cut always goes into the solid.
+					continue
 				if o == "flip" and not f.has("radius2") and not f.has("angle"):
 					continue
 				if o == "countersink" and str(f.get("screw", "")) != "":
@@ -1383,8 +1436,14 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
 			if f.get("type") == "chamfer":
 				rows.append([{"text": "Type", "w": 0.5}, {"id": "chamfer_type", "text": PartEditor.CHAMFERS[_chamfer_type(f)], "w": 0.5}])
+			if f.get("type") == "boolean":
+				rows.append([{"text": "Second solid", "w": 0.5}, {"id": "option:keep", "text": "Stays" if f.get("keep", false) else "Removed", "w": 0.5}])
+				if f.get("op") == "cut":
+					rows.append([{"text": "The space is", "w": 0.5}, {"id": "exit", "text": PartEditor.WAYS.get(f.get("exit", ""), ""), "w": 0.5}])
 			if f.get("type") == "split":
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
+			if f.get("type") == "lid":
+				rows.append([{"text": "Type", "w": 0.5}, {"id": "lid_kind", "text": PartEditor.LIDS[f.get("kind", "edge")], "w": 0.5}])
 			if f.get("type") == "pins":
 				var pins: Dictionary = PartEditor.Pins.SHAPES
 				rows.append([{"text": "Shape", "w": 0.4}, {"id": "pin_shape", "text": pins[f.get("shape", "round")], "w": 0.6}])
@@ -1399,6 +1458,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Point that does not move", "w": 0.5}, {"id": "fixed", "text": FIXED[f.get("fixed", "center")], "w": 0.5}])
 			if f.get("type") == "sweep":
 				rows.append([{"text": "The shape", "w": 0.5}, {"id": "orientation", "text": PartEditor.TURNS[f.get("orientation", "path")], "w": 0.5}])
+			if f.get("type") == "fill":
+				rows.append([{"text": "Shape", "w": 0.5}, {"id": "fill_shape", "text": FillTool.SHAPES[f.get("shape", "honeycomb")], "w": 0.5}])
+				rows.append([{"text": "Number of shapes", "w": 0.5}, {"text": str(int(f["shapes"])) if f.has("shapes") and str(f.get("error", "")) == "" else "", "w": 0.5, "col": U.C_ACCENT}])
 			if f.get("type") == "pipe":
 				rows.append([{"text": "Section", "w": 0.5}, {"id": "pipe_section", "text": "Round" if int(f.get("sketch", 0)) == 0 else _feature(int(f["sketch"])).get("name", ""), "w": 0.5}])
 				for i: int in f["points"].size():
@@ -2342,6 +2404,10 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["angle2"]
 		"pipe":
 			return (["bend"] if not f.get("smooth", false) and f["points"].size() > 2 else []) + (["wall"] if int(f.get("sketch", 0)) == 0 else [])
+		"boolean":
+			return ["clearance"] if f.get("op") == "cut" else []
+		"fill":
+			return ["angle"] + (["length"] if f.get("shape") == "slot" else [])
 		"place":
 			return ["distance", "angle", "x", "y"]
 		"pins":
@@ -2406,7 +2472,7 @@ func _pipe_points(id: int, n: int, to: Variant) -> Array:
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
-	return f.get("type") in ["pocket", "groove", "hole", "rib"] or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") in ["import", "mesh"]) and not f.get("op", "new") in ["new", "replace"])
+	return f.get("type") in ["pocket", "groove", "hole", "rib"] or (f.get("type") == "fill" and int(f.get("sketch", 0)) != 0) or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") in ["import", "mesh"]) and not f.get("op", "new") in ["new", "replace"])
 
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):
@@ -2502,6 +2568,9 @@ func _on_table(id: String) -> void:
 				exec({"cmd": "feature.edit", "feature": _shown, "points": _pipe_points(_shown, int(a), {"at": r["points"][int(a)]["p"]})})
 		"pipe_off":
 			exec({"cmd": "feature.edit", "feature": _shown, "points": _pipe_points(_shown, int(a), null)})
+		"fill_shape":
+			var kinds: Array = FillTool.SHAPES.keys()
+			exec({"cmd": "feature.edit", "feature": _shown, "shape": kinds[(kinds.find(_feature(_shown).get("shape", "honeycomb")) + 1) % kinds.size()]})
 		"pipe_section":   # Each push gives the next closed sketch before the pipe.
 			var f := _feature(_shown)
 			var all: Array = [0]
@@ -2545,6 +2614,11 @@ func _on_table(id: String) -> void:
 					part.change_elements(_shown, "edit_corner")
 				_:
 					exec({"cmd": "feature.edit", "feature": _shown, "fixed": "center"})
+		"exit":   # The direction in which the second solid goes in
+			var ways: Array = PartEditor.WAYS.keys()
+			exec({"cmd": "feature.edit", "feature": _shown, "exit": ways[(ways.find(_feature(_shown).get("exit", "")) + 1) % ways.size()]})
+		"lid_kind":
+			exec({"cmd": "feature.edit", "feature": _shown, "kind": "edge" if _feature(_shown).get("kind", "edge") == "snap" else "snap"})
 		"pin_shape", "pin_on":
 			var key := k.trim_prefix("pin_")
 			var all: Array = (PartEditor.Pins.SHAPES if key == "shape" else PartEditor.Pins.ON).keys()
@@ -2686,7 +2760,10 @@ func _on_table(id: String) -> void:
 		"option":
 			var now: bool = _feature(_shown).get(a, false)
 			var cmd := {"cmd": "feature.edit", "feature": _shown, a: not now}
-			if a == "through" and now and str(_feature(_shown).get("length", "")) == "":
+			if a == "through" and now and _feature(_shown).get("type") == "fill":
+				var fill_id := _shown
+				ask("Depth. Minus: raised shapes", U.start_value("2", "mm"), func(e: String) -> void: exec({"cmd": "feature.edit", "feature": fill_id, "depth": e}))
+			elif a == "through" and now and str(_feature(_shown).get("length", "")) == "":
 				ask("Length", U.start_value("10", "mm"), func(e: String) -> void:
 					cmd["length"] = e
 					exec(cmd))
@@ -2950,7 +3027,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			_toast_t = 0.0
 			var uses := true
 			if active == 0:
-				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper"]
+				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper", "lid"]
 				part.spoken = expr if uses else ""
 				part.spoken2 = expr2 if uses else ""
 				action(id)
@@ -2985,9 +3062,11 @@ func _process(dt: float) -> void:
 		return
 	if not simulated:
 		_read_controllers(dt)
-	if not _placed and (simulated or head.origin.y > 0.3):
+	if not simulated:
+		_follow_posture(dt)
+	if not _placed and (simulated or _here):
 		_placed = true
-		view.pos = head.origin + Vector3(0, -0.4, 0) + (-head.basis.z * Vector3(1, 0, 1)).normalized() * 0.65
+		view.pos = head.origin + Vector3(0, -view.low - 0.1, 0) + (-head.basis.z * Vector3(1, 0, 1)).normalized() * view.near
 		view.apply()
 		if help.visible:
 			_place_panel(help, 0.6, 0.0, -0.08)
@@ -2999,6 +3078,24 @@ func _process(dt: float) -> void:
 	var t := Time.get_ticks_usec()
 	frame(dt)
 	frame_times.update(dt, (Time.get_ticks_usec() - t) / 1000.0)
+
+## At the start, after a reset of the view by the headset, and when the user holds the menu button, the front is where the user looks.
+func _follow_posture(dt: float) -> void:
+	var raw: Transform3D = _cam.transform   # In the space of the headset
+	var free := not (left.trigger_held or right.trigger_held or left.squeeze_held or right.squeeze_held)
+	if posture.due(raw, free, dt):
+		if _here:
+			come_in_front()
+		else:
+			_turn_room()
+		_here = true
+	if posture.held(left.menu or right.menu, dt):
+		help.visible = false   # The start of the push opened it.
+		posture.soon()
+		tick(0.6)
+	if _here and posture.notice(raw, dt):
+		toast("To put everything in front of you, hold the menu button.")
+		_toast_t = 8.0
 
 func _read_controllers(dt: float) -> void:
 	head = _cam.global_transform
@@ -3200,7 +3297,8 @@ func _show_prompt(dt: float) -> void:
 	# This text follows the head slowly and stays above the work area. The hand panel always shows the next step.
 	# Thus this text shows only messages, or the next step if the second controller is off.
 	var fwd := -head.basis.z
-	fwd.y = 0.0
+	if absf(fwd.y) < 0.7 or not posture.changed(($XROrigin3D as Node3D).basis.inverse() * head.basis):   # After a change of the position, the text is where the user looks.
+		fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))

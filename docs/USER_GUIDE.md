@@ -29,11 +29,27 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | X, Y | Undo, redo |
 | Trigger, hold | Speak |
 
+The menu button opens the help. Hold it to put everything in front of you.
+
 The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
 
 To see the function of each button at this time, look at a controller. The texts are at its side. To hide them, push the menu button, then "Hide the button labels".
 
 To see if the picture is smooth, push the menu button, then "Show the frame times". The text is below the panel of the second hand. The headset needs 72 frames per second. The text is red if a frame was late.
+
+## Use the app in bed or in a small space
+
+You can sit, stand or lie down. It is not necessary to walk or to turn your body, because the model moves, turns and changes its size with the grips. The space for your hands is sufficient.
+
+1. Lie down and look at the place where you want to work, for example the ceiling.
+2. Hold the menu button for one second. The model and the open panels go to this place.
+3. Keep your elbows on the bed. The pointer reaches all panels. To bring the model nearer, hold the grip of the second hand and pull.
+
+When you lie down or sit up, hold the menu button again. You can also say "in front of me", or select "Data", "View", "In front of me" on the wheel. If you lie down before you start the app, the model is immediately in the correct place.
+
+The headset also has a setting for this: "Settings", "Accessibility", "Mobility", "Lying Down Mode". With it, a reset of the view (hold the Meta button) also turns the menus of the headset. OccuCAD operates with this setting on or off. For a small space, set a stationary boundary in the headset.
+
+The part does not change. Its top in the files stays the same.
 
 ## Your first part
 
@@ -107,12 +123,12 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 |---|---|
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe |
-| Cut | Pocket, Hole, Revolve cut, Sweep cut |
+| Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear |
-| Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
+| Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room, In front of me. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
@@ -132,6 +148,13 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - The path follows the solid when a size changes. "Change path" selects a different path later.
   - The table opens after the sweep. "Twist" turns the shape along the path. "Scale at the end" makes the end smaller or larger: 0.5 is half of the size. "The shape" sets if the shape turns with the path, keeps its direction, or stays upright. Only a shape that turns with the path can have a twist.
   - A path with a corner cannot have a twist. On a closed path, the twist must be a full turn, for example 360.
+- **Fill with pattern:** use it for a grille, a light wall or a grip.
+  - Point to a flat face and pull the trigger. The pattern does not go over the border and the holes of the face. As an alternative, select a closed sketch. "Select shapes" on the hand panel then uses only some of its shapes.
+  - Type the size of one shape, the wall between the shapes, and the border. The face then shows the shapes and their number.
+  - Move the thumbstick left or right to select honeycomb, round holes, slots or diamonds. Move it up or down to also use parts of shapes at the border.
+  - The pattern goes through all. Push the thumbstick in to type a depth. A negative depth makes raised shapes, for example for a grip.
+  - Pull the trigger to accept. With more than 300 shapes, the app first tells you their number, because the calculation can need more than one minute. Pull the trigger again to start it. The maximum is 3000 shapes.
+  - The table changes all sizes later. It also has the length of a slot and the turn of the pattern. The pattern follows the face when its size changes. "Change faces" puts the pattern on a different face.
 - **Pipe:** use it for a pipe, a cable, a bent wire or a bar. A sketch is not necessary.
   - Pull the trigger at each point. In free space, the point is before your hand. On a solid, it is on the surface. A point on a corner, or at the centre of a round edge, follows the solid when a size changes.
   - Keep the trigger pulled to move a point. B removes the last point.
@@ -155,7 +178,12 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - "Add a gear that fits" asks for the number of teeth of a second gear, and puts it at the correct distance with its teeth in the correct direction. A change of a variable changes the two gears. If you type a new number in one gear, change the other gear too.
 - **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
-- **Subtract:** the first solid stays. The app removes the second solid from it.
+- **Subtract:** the first solid stays. The app removes the second solid from it. Then the app asks for the gap around the second solid.
+  - For parts that go into each other, type the gap, for example 0.2 mm for a 3D print. The gap is the same on all sides. The app remembers it for the next time. Type 0 for no gap.
+  - The purple key "Second solid" selects if the second solid stays in the part.
+  - With a gap, the table of the feature opens. Push the button of "The space is" to open the space to one side, so that the second solid can go in. For example, "Open up" continues the space to the top.
+  - A variable or a calculation is possible for the gap. To examine the result, use "Examine fit".
+  - The second solid can also be a mesh. For clay, use "Make solid from clay" first. For a scan, make a surface and a mesh first. Then the gap has flat triangles.
 - **Position of a solid:** the pointer finds corners, the middle of an edge, and the centre of a face or of a round edge. A text shows which one. At all other places, the solid goes to the grid. The table of the solid in the history has the position X, Y and Z. You can type variables there.
 - **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, push A and do not select a new position. Holes and fillets that you add later stay on the solid.
 - **Put on solid:** this tool turns and moves a solid until it sits on a different solid. Select a flat face of the solid that moves. Then select a flat face of the other solid. The solid moves immediately. For a bolt or a hole, select two round faces or round edges, and the two axes agree. Then:
@@ -170,6 +198,10 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - "Point that does not move" is the centre of the solid, the origin or a corner. For a corner, the model shows the solid before the scale. Select the corner there.
   - Features that you add later keep their size and stay on their faces.
 - **Split solid:** use this to print a large part in two pieces, or to make a box and its lid from one solid. If there is more than one solid, select it first. Then select what divides it: a base plane, a flat face, or a line of a sketch. A line of a sketch must go fully through the solid, and all its parts must connect. A closed shape divides the solid into its inner and outer part. With a plane or a face, pull the arrow to move the plane, or push the thumbstick in to type the distance. Before you select the plane, move the thumbstick up or down to keep only one side. The table of the feature changes this later.
+- **Lid:** make a box with "Shell", and then select "Lid" and the flat face around the opening. The lid is a new solid with the outline of the box. Its edge goes into the box, with a gap of 0.2 mm on each side. The table of the lid has all the sizes: thickness, height and width of the edge, and gap. If you change the box, the lid changes too.
+  - **With a snap:** the edge has a small ridge, and the box gets a groove for it. Thus the lid stays closed. Select the type with the thumbstick before you select the face, or later in the table. The wall must be at least 1 mm thick.
+  - **Closed solid:** select its top face. Then pull the arrow to the height of the cut. The app makes the two parts hollow with the thickness of the table. If the solid is hollow already, its walls stay.
+  - For a print, move the lid away from the box first, or use "Print plate".
 - **Copy solid:** it operates as "Move solid", but the first solid stays and the copy is a new solid. If you change the first solid, the copy also changes. Features that you add later to one of them do not change the other.
 - **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
 - **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it. The copies join the solid. To make a new solid from them, move the thumbstick up or down until you see "New solid". You can change this later in the row "Copies" of the table. The copies of one pattern are one solid, also if they do not touch.
@@ -801,7 +833,7 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | "Pad" and "Pocket" are not on the hand panel after you select a sketch | The sketch has open ends, or lines cross. If it has a closed shape, push "Select shapes". If not, select "Edit sketch" and connect the ends. |
 | A message tells that a sketch has open ends | Select "Edit sketch". A red ring shows each open end. If two ends are almost at the same position, select "Connect ends" on the hand panel. Only the path of a sweep can be open. |
 | A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
-| You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
+| You cannot find the model, or the panels are behind you | Look where you want to work and hold the menu button. To see the full model, open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first. Point to it, and the text below the wheel tells you what. |
 | You cannot find a tool | Push "Help", then "Tools". You can also say the name of the tool. |
 | The import of an STL file gives an error | Push "Repair the mesh". See [Import](#import). |

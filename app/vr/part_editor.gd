@@ -7,6 +7,7 @@ const Actions := preload("actions.gd")
 const SketchView := preload("sketch_view.gd")
 const PullHandle := preload("pull_handle.gd")
 const PipeTool := preload("pipe_tool.gd")
+const FillTool := preload("fill_tool.gd")
 const Pins := preload("pins.gd")
 
 ## Steps of each command. A step with "?" at the end takes many elements.
@@ -19,25 +20,28 @@ const STEPS := {
 	"angle_sketch": ["plane", "hinge", "tilt"], "model_plane": ["guide"], "points_sketch": ["corner1", "corner2", "corner3"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
 	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
-	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
+	"join": ["body", "body2"], "subtract": ["body", "body2", "clearance"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"], "points3d": ["places", "base"],
-	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "pins": ["pin"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
+	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "lid": ["rim"], "pins": ["pin"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
 	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"], "wall": ["sketch_any", "thin", "pull"], "rib": ["sketch_any", "thickness"],
 	"pipe": ["way", "diameter", "bend", "wall"], "edit_points": ["way"],
+	"fill_pattern": ["filled", "size", "wall", "border", "fill"],
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 	"areas": ["area?"],
 }
 ## These tools can use only some of the areas between the lines of a sketch.
-const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix"]
+const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix", "fill_pattern"]
 ## These tools can also use a plane on a round face, across a line, or in the middle of two faces.
 const SKETCH_PLANES := ["new_sketch", "change_plane", "copy_sketch"]
 const PLANE_KEYS := ["plane", "body", "face", "face2", "body2", "at", "angle", "across", "across_sketch", "end"]
 const COPIES := ["mirror3d", "polar3d", "linear3d", "path3d", "points3d"]
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
-const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "loft": "edit_sections",
+const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "fill": "edit_faces", "loft": "edit_sections",
 	"sweep": "edit_path", "path_pattern": "edit_path", "pipe": "edit_points"}
 const HOW := {
 	"sketch_any": "Select a sketch.", "sketch": "Select a closed sketch.", "sketches?": "Select two sketches or more, in sequence. The first or the last one can have only one point. Then push A.", "path": "Select the sketch of the path, edges of a solid, or a pipe.",
+	"filled": "Point to a flat face, or select a closed sketch. The pattern fills it.",
+	"fill": "Pull the trigger to accept. Push the thumbstick in to type a depth.",
 	"way": "Pull the trigger at each point. Pull a point to move it. Hold A for a straight direction.",
 	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",
 	"places": "Select a sketch with points or circles. Each one gets a copy.",
@@ -51,6 +55,7 @@ const HOW := {
 	"face2": "Select the second flat face. The plane is in the middle.", "axis": "Select the X, Y or Z axis, a straight or round edge, or a round face.",
 	"from": "Select a point of the solid to move, for example a corner.", "to": "Select the new position of this point. To type the distances, push A.",
 	"knife": "Select a plane, a flat face, or a line of a sketch. It divides the solid.",
+	"rim": "Select the flat face around the opening of a box, or the top of a closed solid.",
 	"pin": "Point to the cut face. The trigger sets a pin, or removes the pin at this place. Push A to complete.",
 	"own": "Select a face, a hole or a round edge of the solid that moves.", "other": "Select the face or the hole of the other solid.",
 	"place?": "Push A to accept. Thumbstick up or down: turn it over. Left or right: turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes.",
@@ -73,8 +78,10 @@ const ASK := {
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
 	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"], "tilt": ["Angle of the plane", "45", "\u00b0"],
 	"thin": ["Thickness of the wall", "2", "mm"], "diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
+	"clearance": ["Gap around the second solid. 0 = no gap", "0", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 	"bend": ["Radius of the corners. 0: sharp corners", "", "mm"], "wall": ["Wall. 0 makes a pipe without a hole", "0", "mm"],
+	"size": ["Size of one shape", "8", "mm"], "border": ["Border without shapes", "3", "mm"],
 	"pitch": ["Pitch: distance between two turns", "5", "mm"], "turns": ["Number of turns", "5", ""],
 }
 const NOT_CLOSED := "This sketch has no closed shape, or its lines cross. Select a closed sketch."
@@ -83,9 +90,11 @@ const THROUGH := 2
 const TWO_LENGTHS := 3       # The user pulls the two directions, one after the other.
 const OPS := ["new", "add", "cut"]
 const LINK_NAME := {"new": "Independent copy", "follow": "The copy follows the first sketch"}   # For "Copy sketch"
+const WAYS := {"": "Closed on all sides", "z": "Open up", "-z": "Open down", "x": "Open to the X side", "-x": "Open away from X", "y": "Open to the Y side", "-y": "Open away from Y"}   # For "Subtract"
 const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirror or a pattern.
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
+const LIDS := {"edge": "With an edge", "snap": "With a snap"}
 const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": "Keep the back"}
 const TURNS := {"path": "Turns with the path", "fixed": "Keeps its direction", "upright": "Stays upright"}   # The shape of a sweep
 const LOFTS := ["Straight", "Smooth", "Straight, closed", "Smooth, closed"]   # "Closed" connects the last sketch to the first one.
@@ -154,6 +163,7 @@ var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var _hit := {}               # The solid below the pointer.
 var _deep := {}              # The element that the thumbstick selected, also behind other elements.
+var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
 var _over := ArrayMesh.new()
 var _face_mesh := ArrayMesh.new()
@@ -170,6 +180,7 @@ var pins := Pins.new()
 
 func setup() -> void:
 	pipe.part = self
+	filling.part = self
 	pins.setup(ui)
 	handle.ui = ui
 	handle2.ui = ui
@@ -374,7 +385,7 @@ func show_mode(active: int) -> void:
 		bodies[id]["node"].visible = active != -1 and (looks.is_empty() and ui.clay.replaced.is_empty() or not is_hidden(id))
 	_edges.visible = active != -1
 	for id: int in sketches:
-		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points", "places", "base", "knife", "guide"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
+		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points", "filled", "places", "base", "knife", "guide"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
 	var clear: bool = active != 0 or ui.scan.colored() or want() == "pin"   # The points and the pins in the solid must be visible.
 	if clear != _clear:
 		_clear = clear
@@ -592,7 +603,7 @@ func _copied() -> Array[int]:
 	return out
 
 static func can_copy(f: Dictionary) -> bool:
-	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "point_pattern", "draft", "thread", "transform", "place", "split", "pins", "scale", "remove_faces", "move_faces"]
+	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "point_pattern", "draft", "thread", "transform", "place", "split", "lid", "pins", "scale", "remove_faces", "move_faces"]
 
 ## The feature that made a face or an edge, or 0.
 func _made(s: Dictionary) -> int:
@@ -636,15 +647,16 @@ func _begin(t: String, start := {}) -> void:
 	step = 0
 	data = start.duplicate()
 	side = 0
-	op = "add" if t in COPIES or t in ["pad", "wall", "revolve", "sweep", "pipe", "loft", "helix"] and not bodies.is_empty() else "both" if t == "split" else "new"
+	op = "add" if t in COPIES or t in ["pad", "wall", "revolve", "sweep", "pipe", "loft", "helix"] and not bodies.is_empty() else "both" if t == "split" else "edge" if t == "lid" else "new"
 	picks.clear()
 	# Use the selection for the first steps.
 	head = 0
 	pipe.clear()
+	filling.clear()
 	if tool == "pipe" and sketch != 0 and (sketches[sketch] as SketchView).closed:   # The selected sketch is the section.
 		data["sketch"] = sketch
 	var first := want()
-	if first in ["sketch", "points", "path", "places"] and sketch != 0:
+	if first in ["sketch", "points", "path", "places", "filled"] and sketch != 0:
 		_take({"kind": "sketch", "id": sketch})
 		if tool == "areas":   # The sketch is not closed. The user selects the shapes first.
 			return
@@ -679,6 +691,11 @@ func _begin(t: String, start := {}) -> void:
 				_advance()   # The number pad opens.
 			else:
 				step = 1
+	elif first in ["filled", "rim"]:
+		for s in _group():
+			if s["kind"] == "face" and _is_flat(s["body"], s["n"]):
+				_take(s)
+				break
 	elif first == "own":
 		for s in _group():
 			if s["kind"] in ["face", "edge"]:
@@ -709,6 +726,8 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"hole":
 			return not sketches.is_empty() or not bodies.is_empty()
+		"fill_pattern":
+			return not bodies.is_empty()
 		"sweep", "sweep_cut":   # The path is a second sketch, or edges of a solid.
 			return sketches.size() > 1 or not sketches.is_empty() and not bodies.is_empty()
 		"loft":
@@ -717,7 +736,7 @@ func can(t: String) -> bool:
 			return not sketches.is_empty()
 		"rib":
 			return not sketches.is_empty() and not bodies.is_empty()
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "scale", "weight", "joint":
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
 			return not bodies.is_empty()
 		"print_plate":
 			return not bodies.is_empty() or not ui.clay.listed().is_empty()
@@ -809,6 +828,8 @@ func suggestions() -> Array[String]:
 				out.append_array(["move_faces", "remove_faces"])
 			elif bodies.size() > 1:
 				out.append("place")
+			if ui._feature(_made(sel[-1])).get("type") == "shell" and _is_flat(sel[-1]["body"], sel[-1]["n"]):
+				out.push_front("lid")
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 	if ui._feature(selected_feature()).get("type") == "mesh":
@@ -1169,6 +1190,11 @@ func next() -> void:
 	match want():
 		"area?":
 			_areas_done()
+		"fill":
+			ui.ask("Depth. Minus: raised shapes. 0: through all", data.get("depth", "2"), func(e: String) -> void:
+				data["depth"] = e
+				if e.strip_edges() == "0":
+					data.erase("depth"))
 		"way":
 			if pipe.points.size() < 2:
 				ui.toast("A pipe needs two points or more.", true)
@@ -1205,6 +1231,11 @@ func next() -> void:
 		"edge?", "face?":
 			if picks.is_empty():
 				ui.toast("Select one element or more.", true)
+				return
+			if changing() and ui._feature(int(data["feature"])).get("type") == "fill":
+				if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "body": picks[-1]["body"], "faces": [picks[-1]["n"]]}).get("ok", false):
+					ui.toast("The pattern is on the selected face.")
+					ui.tick(0.6)
 				return
 			if changing():
 				# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
@@ -1293,12 +1324,15 @@ func _take(h: Dictionary) -> void:
 			_mark = _sources_centre()
 		"base":
 			data["base"] = h["geo"]
-		"sketch", "path":
-			var some: Array = _shapes["areas"] if want() == "sketch" and tool in AREA_TOOLS and _shapes.get("sketch", 0) == h["id"] else []
+		"filled" when h["kind"] == "face":
+			data["body"] = h["body"]
+			data["faces"] = [h["n"]]
+		"sketch", "path", "filled":
+			var some: Array = _shapes["areas"] if want() in ["sketch", "filled"] and tool in AREA_TOOLS and _shapes.get("sketch", 0) == h["id"] else []
 			_shapes = {}
 			if not some.is_empty():
 				data["areas"] = some
-			elif want() == "sketch" and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not _areas(h["id"]).is_empty():
+			elif want() in ["sketch", "filled"] and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not _areas(h["id"]).is_empty():
 				_open_areas(h["id"], [], 0, tool)
 				ui.toast("This sketch has open ends. Select the shapes to use.")
 				return
@@ -1325,7 +1359,7 @@ func _take(h: Dictionary) -> void:
 			if tool == "edit_path":
 				_new_path({"path": h["id"]})
 				return
-			data[want()] = h["id"]
+			data["path" if want() == "path" else "sketch"] = h["id"]
 		"sketch_any":
 			if tool == "change_plane":   # The planes are those of the solid before the sketch.
 				var r: Dictionary = ui.exec({"cmd": "feature.show_before", "feature": h["id"]})
@@ -1400,6 +1434,10 @@ func _take(h: Dictionary) -> void:
 						var q: Dictionary = ui.cad.exec({"cmd": "face_info", "body": h["body"], "face": h["n"]})
 						var n := U.v3(q["normal"])
 						data["distance"] = U.expr(-snappedf((U.v3(q["origin"]) - box.get_support(-n)).dot(n) * 0.5, 0.5))
+		"rim":
+			data["body"] = h["body"]
+			data["plane_body"] = h["body"]
+			data["plane_face"] = h["n"]
 		"hinge":
 			if h["kind"] == "axis":
 				data["axis"] = PLANE_AXES[data["plane"]][h["axis"]]
@@ -1541,14 +1579,30 @@ func _advance() -> void:
 			v = str(data.get("diameter", "5"))
 		elif tool == "gear" and w == "height":
 			v = "8"
+		elif tool == "fill_pattern" and w == "wall":
+			v = "2"
 		elif tool == "thread":
 			v = U.num(_pitch(data["body"], data["faces"][0]), 3)
-		var t: String = "Radius of the tube" if tool == "torus" and w == "radius2" else "Thickness of the gear" if tool == "gear" and w == "height" else "Diameter of the pipe" if tool == "pipe" and w == "diameter" else a[0]
-		ui.ask(t, v if tool == "thread" or w == "bend" else U.start_value(v, a[2]), func(e: String) -> void:
+		elif w == "clearance":
+			v = ui.last_gap
+		var t: String = "Radius of the tube" if tool == "torus" and w == "radius2" else "Thickness of the gear" if tool == "gear" and w == "height" else "Diameter of the pipe" if tool == "pipe" and w == "diameter" else "Wall between the shapes" if tool == "fill_pattern" and w == "wall" else a[0]
+		ui.ask(t, v if tool == "thread" or w in ["bend", "clearance"] else U.start_value(v, a[2]), func(e: String) -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
+		if w == "clearance":
+			_ask_keep()
 		if w == "diameter" and tool == "hole":
 			ui.keypad.add_extra("Screw size", ui._show_table.bind("screws"))
+
+## The purple key selects if the second solid stays. The user then sees the two parts together.
+func _ask_keep() -> void:
+	ui.keypad.add_extra("Second solid: %s" % ("stays" if data.get("keep", false) else "removed"), func() -> void:
+		data["keep"] = not data.get("keep", false)
+		var typed: String = ui.keypad.text
+		ui.ask(ASK["clearance"][0], typed, func(e: String) -> void:
+			data["clearance"] = e
+			_advance(), ASK["clearance"][2], cancel)
+		_ask_keep())
 
 ## The purple key changes the type of the chamfer. For two types, the pad then asks for the second value.
 func _ask_chamfer(v: String) -> void:
@@ -1694,6 +1748,11 @@ func _finish() -> void:
 			if d.has("spot"):
 				_hole_on_face(d)
 				return
+		"fill_pattern":
+			d["type"] = "fill"
+			d["shape"] = filling.shape
+			d["partial"] = filling.partial
+			d["through"] = not d.has("depth")
 		"revolve", "sweep", "loft", "helix", "pipe":
 			d["type"] = t
 			d["op"] = op_
@@ -1715,6 +1774,8 @@ func _finish() -> void:
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
+			if t == "subtract":
+				ui.remember_gap(str(d["clearance"]))
 		"mirror3d", "polar3d", "linear3d", "path3d", "points3d":   # Without "step", the copies divide the full path.
 			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear", "path3d": "path_pattern", "points3d": "point_pattern"}[t]
 			if from.size() > 1:
@@ -1736,6 +1797,11 @@ func _finish() -> void:
 			d["keep"] = op_
 			if not d.has("sketch"):
 				d["distance"] = typed if typed != "" else d.get("distance", "0")
+		"lid":   # The core finds if the solid needs a cut. Then the user pulls the arrow of the cut.
+			d["type"] = t
+			d["kind"] = op_
+			if typed != "":   # "Lid one": the gap
+				d["lip_gap"] = typed
 		"move_faces":   # The user then pulls the arrow of the feature.
 			d["type"] = t
 			var radius := _one_radius(d["body"], d["faces"])
@@ -1747,13 +1813,13 @@ func _finish() -> void:
 		_:
 			d["type"] = t
 	var r: Dictionary = ui.exec(d)
-	if r.get("ok", false) and (t == "move_faces" or t == "split" and not d.has("sketch")):
+	if r.get("ok", false) and (t == "move_faces" or t == "split" and not d.has("sketch") or t == "lid" and ui._feature(int(r["feature"])).has("distance")):
 		_pulled = int(r["feature"])
 		ui.tick(0.6)
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
+		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut", "fill_pattern", "lid"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
@@ -1863,10 +1929,10 @@ func _option() -> String:
 
 ## The operations that the thumbstick can select for this tool.
 func _ops() -> Array:
-	return KEEP.keys() if tool == "split" else LINK_NAME.keys() if tool == "copy_sketch" else OPS if tool in SHAPES else COPY_NAME.keys() if tool in COPIES else []
+	return KEEP.keys() if tool == "split" else LIDS.keys() if tool == "lid" else LINK_NAME.keys() if tool == "copy_sketch" else OPS if tool in SHAPES else COPY_NAME.keys() if tool in COPIES else []
 
 func _op_names() -> Dictionary:
-	return KEEP if tool == "split" else LINK_NAME if tool == "copy_sketch" else COPY_NAME if tool in COPIES else OP_NAME
+	return KEEP if tool == "split" else LIDS if tool == "lid" else LINK_NAME if tool == "copy_sketch" else COPY_NAME if tool in COPIES else OP_NAME
 
 func prompt() -> String:
 	if ui.section.moving:
@@ -1875,6 +1941,8 @@ func prompt() -> String:
 		if sel.is_empty() and handle.valid and _pulled != 0:
 			if ui._feature(_pulled).get("type") == "split":
 				return "Split solid: pull the arrow to move the plane, or push the thumbstick in to type the distance. Push B to stop."
+			if ui._feature(_pulled).get("type") == "lid":
+				return "Lid: pull the arrow to the height of the cut, or push the thumbstick in to type it. Push B to stop. The history has the other sizes."
 			return "Move faces: pull the arrow, or push the thumbstick in to type the %s. Push B to stop." % ("radius" if ui._feature(_pulled).has("radius") else "distance")
 		if sel.is_empty() and handle.valid:
 			return "Pull the arrow to change the size, or push the thumbstick in to type it."
@@ -1903,6 +1971,8 @@ func prompt() -> String:
 		h = ("Pull a point to move it, or pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it, or in a free place to accept." if pipe.changes
 			else "Pull the trigger at the first point." if pipe.points.is_empty() else h if pipe.points.size() == 1 else "%d points. Push the thumbstick in to complete the path. B removes the last point." % pipe.points.size())
 		h += "  Hold A: along an axis.  Thumbstick left or right: %s." % ("smooth curve" if pipe.smooth else "straight parts")
+	elif want() == "fill":
+		h += "  Thumbstick left, right, up or down: %s." % filling.option().to_lower()
 	if want() == "pull":
 		if tool != "hole":
 			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."
@@ -1956,7 +2026,12 @@ func update(main: Variant, can_point: bool) -> void:
 		op = ops[posmod(ops.find(op) - main.step.y, ops.size())]
 		ui.toast(_op_names()[op])
 		ui.tick(0.3)
-	if want() == "way":
+	if want() == "fill":
+		if can_point:
+			filling.turn(main.step.x, main.step.y)
+			if main.trigger_down and not pulls and filling.accept(data):
+				_finish()
+	elif want() == "way":
 		if can_point and main.trigger_down and not pulls and hover != null:
 			pipe.take(hover, o, d)
 		pipe.update(main, hover if can_point else null)
@@ -2262,6 +2337,13 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return pipe.find(o, d, ui.main.low)
 		"points":
 			return _find_spot(o, d)
+		"filled":   # A sketch on the face has priority.
+			var h := _find_body(o, d)
+			var s: Variant = _find_sketch(o, d, h.get("t", INF) + 0.5, true, true)
+			if s != null or h.is_empty():
+				return s
+			var f := _face_of(h)
+			return f if _is_flat(f["body"], f["n"]) else null
 		"pin":
 			return pins.find(int(data["feature"]), o, d)
 		"sketch":
@@ -2337,6 +2419,10 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			var q: Variant = _find_plane(o, d, INF)   # The base planes are visible through the solid.
 			if q != null:
 				return q
+			var f := _face_of(h) if not h.is_empty() else {}
+			return f if not f.is_empty() and f["n"] > 0 and _is_flat(f["body"], f["n"]) else null
+		"rim":
+			var h := _find_body(o, d)
 			var f := _face_of(h) if not h.is_empty() else {}
 			return f if not f.is_empty() and f["n"] > 0 and _is_flat(f["body"], f["n"]) else null
 		"body", "body2":
@@ -3085,6 +3171,9 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		if not bodies.is_empty():
 			info += "\n" + OP_NAME[op]
 		at = p
+	elif tool == "fill_pattern" and data.has("wall"):
+		info = filling.draw(r, data, w)
+		at = o + d * 0.3 / ui.view.mm()
 	elif tool in ["pipe", "edit_points"]:
 		var q := pipe.draw(r, hover if w_ == "way" else null, w)
 		info = q.get("text", "")

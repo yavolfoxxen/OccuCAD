@@ -92,6 +92,9 @@ The idea is from "copy on change" of `App::Link` in FreeCAD. The code is our own
 On a closed path that is not flat, the side has a different direction after one turn. OpenCASCADE then gives an error. `railOf` divides this angle along the path. `sweep` makes two halves, which start at the shape, and connects them.
 OpenCASCADE gives no error if the shape folds into itself. `foldsAlong` finds this for a flat path. `foldsOn` does it for each other movement: each point of the shape must always move to the front side.
 
+**Pattern that fills a face.** `fill.cpp` makes flat shapes, and one extrusion and one boolean cut them all. A pattern of features needs one boolean for each row. To find the full shapes, we measure the distance between each shape and the edges of the face with our own calculation in 2D. OpenCASCADE is only necessary for the shapes that the border cuts. There it makes the border with `BRepOffsetAPI_MakeOffset`.
+On a PC, 331 shapes through a plate need 4.6 s. Almost all of this time is the boolean. We estimate five times more on the headset. A grip on a cylinder is not possible now.
+
 **Pipe.** `pipe.cpp` makes the path: lines with arcs, or one interpolated curve. Thus the error can give the number of the point that is not correct. `MakePipeShell` with round corners of OpenCASCADE does not tell this. Each point is an item of `way`. A point on a solid is a signature of a corner or of a round edge, as for a sketch plane, so it follows the solid. `Tool.line` keeps the path of the pipe for a later sweep or a path pattern.
 
 **Stop of a slow feature.** `Stop` in `stop.h` has the rules for one feature: a newer document, 120 seconds, or 1500 MB more memory than before the feature. The evaluator puts it in `stopNow()` for its thread. `Progress` gives it to OpenCASCADE, which asks `UserBreak` many times during a boolean operation, a shell, "Remove faces" and a mesh. Give `Progress::range()` to each new call of this type. After a stop, a function of OpenCASCADE can return a result that looks correct. Thus the evaluator looks at `Stop::why()` after each feature and does not use such a result. OpenCASCADE does not ask during a fillet, a sweep or `UnifySameDomain`. There, the stop comes at the start of the next operation.
@@ -225,6 +228,14 @@ For the gap, the core makes fine triangles of the two solids and divides large t
 - **Sharp edges:** near each edge, the distance between the two faces goes to zero. The limit is an angle of 30 degrees between the faces. A chamfer of 45 degrees or the thread of a screw (60 degrees) is thus not an error, but the point of a needle is. At 30 degrees and a limit of 0.8 mm, a red line can be at most 1.4 mm wide.
 - A rough surface can have opposite triangles with a larger angle. The colors then have small holes, but the other triangles show the wall.
 
+## Subtract with a gap
+
+`withGap` in `core/src/gap.cpp` makes the second solid larger. It uses the offset of OpenCASCADE (`BRepOffset`). First it continues the faces until they touch. If that does not work, it puts round faces at the edges. OpenCASCADE can give an incorrect result without an error, so the app measures the distance to the initial solid. If no result is correct, the app moves the points of a mesh, and the space has flat triangles.
+
+`openWay` makes the space that the solid goes through when it moves in one direction. It divides round faces at their outline, extends each face that looks in this direction, and joins the results. The second method uses triangles.
+
+The field has the name `clearance`, because `gap` is the distance before a face in a pad or a pocket. The idea is from the "Offset" feature of FreeCAD. The code is our own.
+
 ## Remove and move faces
 
 `core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code.
@@ -271,6 +282,8 @@ A loft connects each shape and each hole with the nearest one in the next sketch
 
 **Loft.** OpenCASCADE (`BRepOffsetAPI_ThruSections`) makes the open lofts. `loft.cpp` gives it outlines that have the same direction and start at corresponding corners, because its own search fails if the planes have a large angle between them. If the outlines have different numbers of edges, `loft.cpp` divides them at equal fractions of their length. A closed smooth loft has its own surface: a closed cubic spline goes through the control points of the sections. OpenCASCADE makes a bend of 16 to 57 degrees where the last section meets the first one. A quick test with triangles finds a loft that cuts itself. The test of OpenCASCADE can need 16 s for these surfaces.
 
+**Lid.** `lid.cpp` gets the outline of the edge from `taper()` with 45 degrees: at the height h, the outline moved by exactly h. Thus round corners, ellipses and splines use the same tested method, and the core needs no second method to move an outline. The ridge of a snap is also a taper with two sides, and needs no support on a printer.
+
 **Inclined sides.** `taper.cpp` makes the solid without the draft operation of OpenCASCADE. That operation does not accept splines, it cannot remove a side, and with the letter "8" of a font it did not end. At the height h, the outline moves by h * tan(angle). Lines give planes, and arcs give cones. Two sides meet in a line or in a part of a conic, which is exact. Other curves first become arcs that are tangent to each other. If the length of a side becomes zero, the side ends in a point, and the two sides next to it meet. If an inner corner next to an arc opens, a cone fills it. Sixteen or more distances are examined for sides that touch, and a search then finds the largest length.
 
 OpenCASCADE can make an incorrect shell without an error if the wall is too thick. Thus the core measures the distance between the new inner faces and the outer faces.
@@ -312,6 +325,15 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 - `main.gd` saves the document 2 seconds after the last calculation, and also when the headset stops the app. It saves with a temporary file and then renames it.
 - If a restored document stops the app, the app does not load it again. The file stays as `autosave.vrcad.stopped`.
 - If the app cannot read the document, the file stays as `autosave.vrcad.damaged`.
+
+## Use while lying down
+
+- The app turns the full room around the head, and not each panel. Thus the sketches, the clay, the meshes, the scans, the print plate, the joints and the lessons need no change, and a new mode cannot forget it.
+- The view goes up by more than 30 degrees, or the head has an angle of more than 45 degrees to one side: the user lies down, and the direction of the view becomes the front. A look down is the look of an upright user to a table, so the vertical direction stays. The limits are estimates.
+- The change is one step without a movement. A movement of the full room can make the user feel sick.
+- The app does not turn the room without a command. If the user sits up or lies down, a text tells to hold the menu button after 4 seconds.
+- The setting "Lying Down Mode" of the headset turns the space of the headset. The view is then horizontal in that space, and our calculation adds nothing. The app does not stop this setting (`com.oculus.app_opt_out_lying_down_mode`). Source: [Meta, Lying Down Mode](https://developers.meta.com/horizon/documentation/native/ps-lying-down-mode/).
+- There is no setting to save, because the app examines the position of the head at each start.
 
 ## Files without a cable
 

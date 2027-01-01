@@ -5,6 +5,10 @@ extends RefCounted
 
 ## The app adds this sentence to the error.
 const NEXT := {   # One entry on each line. This prevents git conflicts.
+	"The edge of the lid hits the box. Use a lower edge or a larger gap": "Open the table of the lid and change \"Height of the edge\".",
+	"The opening is too small for the edge. Use a smaller width": "Open the table of the lid and change \"Width of the edge\".",
+	"The wall is too thin for the snap. Use a smaller snap or a thicker wall": "Open the table of the lid and change \"Size of the snap\".",
+	"The face of the lid is lost": "Delete the lid and make it again.",
 	"A pin comes out of the solid. Move the pin or make it smaller": "Open the table of the pins, or push \"Set or remove pins\".",
 	"Two pins are too near to each other": "Push \"Set or remove pins\" and remove one of them, or use a smaller size.",
 	"Pins need a split that keeps the two sides and has a flat cut": "Open the table of the split and set \"Sides\" to \"Keep the two sides\".",
@@ -35,6 +39,12 @@ const NEXT := {   # One entry on each line. This prevents git conflicts.
 	"Only a shape that turns with the path can have a twist": "Remove the twist in the table.",
 	"The path has no direction at one point": "Edit the sketch of the path and remove very short lines.",
 	"The path is too short for this count and step": "Decrease the count or the distance.",
+	"The pattern has too many shapes. Use a larger size": "The maximum is 3000.",
+	"The size of the shapes must be more than zero": "Open its table and change the size.",
+	"The wall between the shapes must be more than zero": "A printer needs approximately 1 mm.",
+	"The length of a slot must be more than its width": "For equal sizes, use \"Round holes\".",
+	"The depth must not be zero": "Use \"Through all\", a depth, or a negative depth for raised shapes.",
+	"Select one flat face": "The pattern can fill only one flat face.",
 	"A pipe needs two points or more": "Pull the trigger at the first point and at the last point.",
 	"A pipe can have 200 points or less": "Use a second pipe for the other points.",
 	"The radius of the corners must be more than half of the diameter": "Set the radius to 0 for sharp corners, or use a larger one.",

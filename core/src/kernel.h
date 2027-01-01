@@ -74,6 +74,11 @@ TopoDS_Shape pipe(const TopoDS_Shape& path, double diameter, double wall);      
 TopoDS_Shape pipeShape(const TopoDS_Shape& path, const TopoDS_Shape& face, const gp_Ax3& plane);   // A different section. The origin of its plane goes to the start of the path.
 gp_Ax3 pipeStart(const TopoDS_Shape& path);                                          // The start. The normal goes along the path, and Y goes up.
 std::vector<Vec3> pathLine(const TopoDS_Shape& path);                                // For the display
+// A pattern that fills a flat area (fill.cpp)
+constexpr size_t kMostFill = 3000;
+// size: the width of a honeycomb cell or a diamond between two parallel sides, the diameter of a hole, or the width of a slot. cut: also the shapes that the border cuts
+struct FillShape { enum { Honeycomb, Round, Slot, Diamond } kind = Honeycomb; double size = 0, wall = 0, border = 0, length = 0, angle = 0; bool cut = false; };
+TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillShape& f, int* count = nullptr, std::vector<std::vector<Vec3>>* lines = nullptr);   // One face for each shape
 // The closed shapes of one sketch of a loft. Without a face, the section is the point "at".
 struct Section { TopoDS_Shape face; gp_Pnt at; std::string name; };
 TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& w, const std::vector<gp_Pnt>& at, bool smooth, bool closed);   // One solid of a loft. An empty wire is the point "at".
@@ -203,6 +208,13 @@ Halves splitByPlane(const TopoDS_Shape& s, const gp_Ax3& plane);
 Halves splitByShape(const TopoDS_Shape& s, const TopoDS_Shape& face, const gp_Ax3& plane);
 Halves splitByLine(const TopoDS_Shape& s, const TopoDS_Shape& line, const gp_Ax3& plane);   // The ends of the line go straight on.
 Halves halves(const TopoDS_Shape& s, const TopoDS_Shape& tool, const char* text);   // text: the error if the tool does not divide the solid
+// ---------------------------------------------------------------- A lid for a box (lid.cpp)
+// depth 0: the face is the rim of an open box, and the lid is a plate on it. More than 0: the plane at this distance below the face divides the solid.
+// A solid without a hollow space becomes hollow, and "thickness" is then the wall. lip, width, gap: the edge that goes into the box. ridge: how far a snap goes into the wall, or 0.
+struct LidSpec { double thickness = 2, lip = 4, width = 1.5, gap = 0.2, depth = 0, ridge = 0; };
+struct Lidded { TopoDS_Shape box, lid; };
+bool hasOpening(const TopoDS_Shape& s, int face);   // True if a flat face goes around an opening
+Lidded makeLid(const TopoDS_Shape& s, int face, const LidSpec& q);
 // ---------------------------------------------------------------- Scale (scale.cpp)
 TopoDS_Shape stretch(const TopoDS_Shape& s, double x, double y, double z, const gp_Pnt& fixed);   // A different factor for each axis. Round faces become splines.
 }

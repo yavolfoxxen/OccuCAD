@@ -220,6 +220,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
 | `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), `path_edges` and `path_body` for a path of edges, and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
+| `fill.preview` | `feature` (a `fill`), or `face` with `body`, or `sketch` with `areas`; and the fields `shape`, `size`, `wall`, `border`, `partial`, `length`, `angle` | `count` (the number of shapes), `lines` (for each outline an Array of positions) and `error` (why a pattern is not possible, or `""`). It needs much less time than the feature. This command does not change the part. |
 | `pipe.line` | `feature` (a pipe) or `points`, `bend`, `smooth` | `points`: for each point `p` (the position) and `on` (`""`, `corner` or `center`). `line`: the positions of the line for the display. `error`: why a pipe is not possible through these points, or `""`. This command does not change the part. If all points are positions, it does not wait for the calculation. |
 | `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. If a chamfer has two sizes or an angle, the arrow is on the face that has this size. `side` = 2 then gives the arrow for `radius2`. A symmetric pad extends half of `value` in each direction. `scale` is 1, or smaller or larger if a later `scale` changed the solid: a movement of `d` mm in the model changes the value by `scale * d`. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. Other features give an error, also a feature with `through` or `to_face`. |
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
@@ -252,6 +253,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, and `path` (a second sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
+| `fill` | `faces` (one flat face) with `body`, or `sketch` (also with `areas`), `shape`, `size`, `wall`, `border`, `depth` or `through`, `partial`, `length`, `angle`, `reversed`. See "A pattern that fills a face". |
 | `pipe` | `points`, `diameter`, `wall` (optional; without it, the pipe has no hole), `bend` (optional: the radius of the corners), `smooth` (optional), `sketch` (optional: a closed sketch as the section, in place of `diameter` and `wall`). See "A pipe through points". |
 | `loft` | `sketches` (Array of two or more sketch ids, in sequence), `smooth`, `closed`. The older form `sketch`, `sketch2` also works. See "Loft". |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
@@ -263,7 +265,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `gear` | `plane`, `at`, `down`, `module`, `teeth`, `height`, and optionally `pressure`, `backlash`, `angle`, `internal`, `bore`, `rim`. See "Gears". |
 | `mesh` | `mesh` (Dictionary), and optionally `smooth` (0 to 3). `op` can also be `replace`. See "Meshes". |
 | `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. An inserted part also has `set`. |
-| `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
+| `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`). Only for `cut`: `clearance` (the gap around `body2`, on all sides, 0 or more) and `exit` (`x`, `y`, `z`, `-x`, `-y` or `-z`: the space continues in this direction out of `body`; "" removes it) |
 | `fillet` | `body`, `edges` (Array of edge numbers), `radius` |
 | `chamfer` | `body`, `edges`, `radius`. For two sizes, also `radius2`. For a size and an angle, also `angle` in degrees, from the first face. `flip` (bool) gives the first size to the other face. "" removes `radius2` or `angle`, and a new one replaces the other. The core selects the first face: the face that most of the edges share, then a flat face, then the face that points up. `feature.handle` gives the direction into the first face, and with `side` = 2 the direction into the second face. |
 | `shell` | `body`, `faces`, `thickness` |
@@ -281,12 +283,25 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
 | `scale` | `body`, and `factor` or `x`, `y`, `z` (0.001 to 1000). Optionally `fixed` and `corner`. See "Change the scale". |
 | `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face` (and optionally `plane_face2`, as in `mirror`), or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
+| `lid` | `plane_body` with `plane_face`: the flat face around the opening, or the top of a closed solid. Optionally `kind`, `thickness`, `lip`, `lip_width`, `lip_gap`, `snap` and `distance`. See "A lid". |
 | `pins` | `split` (the id of the split), `places` ("auto" or a list of `[x, y]` in mm on the cut face). Optionally `shape`, `on`, `pin_size`, `pin_depth`, `pin_gap` and `pin_angle`. See "Pins between two sides". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **A path of edges.** `path_edges` is an Array of edge numbers of the solid `path_body`, in each sequence. The edges must make one line without branches. The line can be closed, and it can be not flat. Use `edge_group` to find the edges that continue smoothly. The path follows the solid when a size changes. `path` removes the edges, and `path_edges` removes the sketch. In the state, `path_count` is the number of edges. `feature.show_before` gives `path_edges` and `path_body`. A path that is not flat turns the copies of `path_pattern` only as much as the path turns.
+
+**A pattern that fills a face.** A `fill` puts equal shapes in a flat area and cuts them from the solid. These are its fields:
+
+- `shape`: `honeycomb` (if you do not give it), `round`, `slot` or `diamond`.
+- `size` (expr): the distance between two parallel sides of a honeycomb cell or a diamond, the diameter of a round hole, or the width of a slot. `length` (expr) is the full length of a slot. Without it, the length is 4 times the width.
+- `wall` (expr): the material between two shapes. `border` (expr, 0 if you do not give it): the distance from the edge of the area and from its holes.
+- `partial` (true): the pattern also uses the parts of the shapes at the border. It does not use a part that is smaller than 10 % of the shape. Without `partial`, it uses only full shapes.
+- `depth` (expr) or `through` (true). A negative `depth` makes raised shapes. `depth` removes `through`, and `through` removes `depth`.
+- `angle` (expr, degrees): the turn of the pattern. Its middle is the middle of the area.
+- `reversed` (true): only for a `sketch`. The cut goes in the direction of the normal.
+
+`faces` removes `sketch`, and `sketch` removes `faces`. A `fill` has no `op`. The maximum is 3000 shapes. In the state, `shapes` is the number of shapes.
 
 **A pipe through points.** `points` is an Array of 2 to 200 items. Each item is one of these:
 
@@ -373,6 +388,16 @@ The solid follows when a size of one of the two solids changes. In the state, `p
 A wall is between two faces with an angle of 30 degrees or less between them. At a larger angle, the place is a sharp edge and not an error. The permitted error is 2 % of `limit`, because triangles are not exact on round faces. Thus a tube with a wall of 0.8 mm is good if `limit` is 0.8 mm.
 - `"unknown"`: OpenCASCADE cannot compare the two solids.
 
+**A lid.** `lid` makes a new solid, and its id is the id of the feature. `body` is the box. It is always the same as `plane_body`. The lid gets the color of the box.
+
+- Without `distance`, the face must have an opening. The lid is a plate with the outline of the face and the `thickness`. An edge goes into each opening: `lip` is its height, `lip_width` its width, and `lip_gap` the distance to the wall on each side. An opening that is too small for the edge, for example the hole of a screw, gets no edge.
+- With `distance`, a plane at this distance below the face divides the solid, and the top part becomes the lid. If the cut shows no hollow space, the two parts become hollow, and `thickness` is the wall. If `feature.add` has no `distance` and the face has no opening, the core sets a quarter of the height.
+- `kind` is `edge` (the start value) or `snap`. With `snap`, the edge has a ridge that goes into the wall by the size `snap`, and the box gets a groove with the same gap.
+- The start values are 2, 4, 1.5, 0.2 and 0.4 mm. The state has all sizes. The core gives an error if the edge hits the box, if the wall is too thin for the snap, or if no opening has space for the edge.
+- `feature.handle` gives the arrow of `distance`, or of `thickness` if there is no cut.
+- An outline with lines and arcs needs less than 0.1 s on a PC. An ellipse or a spline needs 3 to 5 s, because the walls and the edge are almost parallel.
+- The edge goes straight down. The core looks for parts of the box below it every 0.3 mm along its outline.
+
 **Divide a solid.** `split` divides `body` into two solids. The front side becomes a new solid, and its id is the id of the feature. `body` keeps the back side. The new solid gets the color of `body`.
 
 - `plane` ("XY", "XZ" or "YZ"), `plane_sketch` (the plane of a sketch), or a flat face (`plane_body`, `plane_face`): the front is on the side of the normal. `distance` (mm) moves the plane along the normal. `feature.handle` gives an arrow for it.
@@ -421,7 +446,7 @@ A pin that comes out of the solid, two pins that touch, and a cut face that is t
 
 `lost` is true if the feature uses an area that is not there now. The command also operates with a sketch that has open ends.
 
-`pad`, `pocket`, `revolve`, `groove`, `helix` and `sweep` accept `areas`: an Array with one point `[x, y]` for each area. Use `at`. `feature.add` and `feature.edit` find the area at each point, and the core then keeps the area, not the point. An empty Array selects all shapes. A new `sketch` also removes the selection. Areas with a common line become one shape. In the state, `area_count` is the number of selected areas. If an area is gone after a change of the sketch, the feature shows an error.
+`pad`, `pocket`, `revolve`, `groove`, `helix`, `sweep` and `fill` accept `areas`: an Array with one point `[x, y]` for each area. Use `at`. `feature.add` and `feature.edit` find the area at each point, and the core then keeps the area, not the point. An empty Array selects all shapes. A new `sketch` also removes the selection. Areas with a common line become one shape. In the state, `area_count` is the number of selected areas. If an area is gone after a change of the sketch, the feature shows an error.
 
 **Files of other programs.**
 
@@ -563,6 +588,17 @@ These rules apply to all panels in the headset, also to the panels of the scan m
 - An item that is not available can have less contrast.
 
 `text_sizes()` in `app/vr/test/run_tests.gd` examines the hand panel and the colors. The values are from calculations. No person has examined them in a headset.
+
+## Position of the user
+
+The user can sit, stand or lie down, and needs only the space for the hands. This is a requirement. Each panel, tool and mode must obey these rules:
+
+- The Y axis of the scene is the direction to the top of the head, not the vertical direction of the real room. `come_in_front()` in `vr_root.gd` turns the full room (`XROrigin3D`). Thus a new tool can use `Vector3.UP`, `ui.head` and `ui.eye()`, and is then also correct in a bed.
+- Do not use the floor, the height above the floor or the boundary of the headset. Do not read the position of a tracker directly.
+- Use `_place_panel()` for a panel and `view.fit()` or `view.face_plane()` for the model. They know the distance for a user who lies down.
+- No step can need a walk, a turn of the body or a long arm. The pointer, the grips and the thumbstick must be sufficient.
+- No step can need a second person, a table or the real room. "Real room" is an option.
+- The direction "up" of the part is the Z axis of the core. The position of the user does not change it.
 
 ## Module interfaces
 

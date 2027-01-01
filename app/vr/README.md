@@ -66,6 +66,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Lesson.** `lesson.gd` finds the current step from the part and the tools. It keeps no position, so Undo and other tools cannot stop it. `tools` contains the tools that get a frame on the wheel and on the hand panel.
 - **More lessons.** `lessons.gd` has the list, the objects at the start and the steps of the other lessons. To add a lesson, add a row to `LIST`, the objects to `prepare()` and a function to `find()`. `l.did` keeps only what the part does not show. Then add its simulated hands to `short_lessons()` in `run_core_test.gd`.
 - **Rows of buttons.** `row()` in `panel.gd` puts names on two lines and gives a long name a wider button, so that the text does not become too small. The rules are in [INTERFACE.md](../../docs/INTERFACE.md).
+- **In bed and in a small space.** `posture.gd` calculates the position of `XROrigin3D` from the head, so that the view is the front and the top of the head is up. `come_in_front()` in `vr_root.gd` uses it, and then moves the model and the panels. `_follow_posture()` does this at the start, after a reset of the view by the headset, and after a long push of the menu button.
 - **View cube.** `view_cube.gd` has the functions `hit`, `point` and `press`, the same as a panel. `turn_for()` calculates the direction of the model.
 - **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` asks the core one time for each face, and keeps the result until the solid changes.
 - **Look of a solid.** `look()` in `part_editor.gd` reads `solids` from the state: name, color, `hidden` and `print_face`. `_paint()` gives each color its own material. `bodies[id]["solid"]` is false for a hidden solid, so all functions of the pointer ignore it. `full` is true if the solid has a mesh.
@@ -81,6 +82,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 |---|---|
 | `vr_root.gd` | Input, panels, voice, prompts. It calls the editors in each frame. |
 | `hand.gd` | State of one controller, filter for hand vibration |
+| `posture.gd` | Sit, stand or lie down: the position of the room around the user |
 | `view_control.gd` | Position, turn and size of the model. Locked view. |
 | `sketch_editor.gd` | Snap, sketch tools, selection, constraints |
 | `letters.gd` | The shapes of the letters for the tool "Text" |
@@ -92,6 +94,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
+| `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
 | `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |
