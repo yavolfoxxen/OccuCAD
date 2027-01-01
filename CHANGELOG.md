@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- "Split" in a sketch divides a line or a curve at a point. The two parts stay connected, so you can pull the new point to make a corner (#367).
+
 ## 0.13.0 (2027-01-01)
 
 - Correction of a serious fault: the app did not show the controllers, the wheels and the panel on the hand, and the buttons did nothing. The app asked Godot for the controller positions with incorrect names. All earlier versions have this fault.

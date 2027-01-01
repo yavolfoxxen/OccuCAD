@@ -88,7 +88,7 @@ On 2026-12-31, we compared `docs/TOOLS.md` and the source of the core with the c
 - ruled surfaces, cross sections, compounds and mesh conversion
 - the shaft wizard and the sprocket
 
-A second comparison of the Sketcher on 2027-01-01 found two more functions. "Scale" is **in the app** ([issue 366](https://github.com/yavolfoxxen/OccuCAD/issues/366)). "Split" is [issue 367](https://github.com/yavolfoxxen/OccuCAD/issues/367).
+A second comparison of the Sketcher on 2027-01-01 found two more functions. "Scale" and "Split" are **in the app** ([issue 366](https://github.com/yavolfoxxen/OccuCAD/issues/366), [issue 367](https://github.com/yavolfoxxen/OccuCAD/issues/367)).
 
 ## Third list: for parts that come from a 3D printer
 

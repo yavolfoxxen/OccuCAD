@@ -72,7 +72,8 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Trim | Removes the part of a curve between two intersections. | Point to the part. Pull the trigger. Thumbstick left or right: "Extend". | Change > Trim | "trim" |
+| Trim | Removes the part of a curve between two intersections. | Point to the part. Pull the trigger. Thumbstick left or right: "Extend" or "Split". | Change > Trim > Trim | "trim" |
+| Split | Divides a line, an arc or a spline at a point. The two parts stay connected. | Point to the curve. Pull the trigger. Then pull the new point, for example to add a corner to a box. | Change > Trim > Split | "split", "divide", "add a corner" |
 | Extend | Makes a line or an arc longer until it touches the next curve. The new end stays connected to that curve. | Point to the line or the arc, near its end. A dashed line shows the new part. Pull the trigger. Thumbstick left or right: "Trim". | Curve > Extend | "extend", "make longer" |
 | Round corner | Makes corners round. One radius sets all corners of one step. | Select a corner, or two lines or arcs that touch. For many corners, first select all the lines, for example with "Select all". Type the radius. | Change > Corner > Round corner | "round corner", "fillet", "round edge" |
 | Cut corner | Makes corners straight. One distance sets all corners of one step. | The same as "Round corner". Type the distance from the corner to the cut. | Change > Corner > Cut corner | "cut corner", "chamfer", "bevel" |

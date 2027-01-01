@@ -56,7 +56,7 @@ const COPIES := ["linear2d", "copy2d", "turn2d"]
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot", "rect3", "arc_slot"], ["arc3", "arc_center", "spline"]]
 const ON_PICTURE := {"picture_size": "size", "picture_move": "move", "picture_level": "level", "picture_corners": "corners"}   # They change the picture, not the lines.
 const CORNERS := ["corner", "cut_corner"]   # They use one corner, or all corners of the selection.
-const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
+const CUTS := ["trim", "extend", "split2d"]   # The thumbstick also changes between these.
 const TURNS := ["arc_center", "arc_slot"]   # The third point sets an angle. It can be more than 180 degrees.
 ## Selection patterns. P: point, L: line, C: circle or arc, S: spline, E: ellipse.
 const FITS := {
@@ -79,8 +79,9 @@ const HOW := {
 	"picture_edges": "Point to an orange edge. Trigger: copy it. Thumbstick in: copy the full outline.",
 	"picture_sizes": "Set two points, or point to a line or a circle. To correct a size, point to its number.",
 	"picture_part": "Set two opposite corners of a rough frame around the part.",
-	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend.",
-	"extend": "Point to a line or an arc, near its end. Pull the trigger. Thumbstick left or right: Trim.",
+	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend, Split.",
+	"extend": "Point to a line or an arc, near its end. Pull the trigger. Thumbstick left or right: Split, Trim.",
+	"split2d": "Point to the position of the new point. Pull the trigger. Thumbstick left or right: Trim, Extend.",
 	"spline_points": "Point to a spline to add a point there. Point to a point of a spline to remove it. Pull the trigger.",
 	"fit_scan": "Point to the points of the scan. Thumbstick left or right: line, circle or arc.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
@@ -299,7 +300,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan", "picture_edges", "picture_sizes", "picture_part"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "split2d", "spline_points", "project", "fit_scan", "picture_edges", "picture_sizes", "picture_part"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -1232,7 +1233,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			copy_edge(p, main.click_down)
 		return
 	if tool in CUTS and main.step.x != 0 and not main.low:
-		set_tool(CUTS[1 - CUTS.find(tool)])
+		set_tool(CUTS[posmod(CUTS.find(tool) + signi(main.step.x), CUTS.size())])
 		ui.toast(Actions.label(tool))
 		ui.tick(0.3)
 		return
@@ -1249,7 +1250,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			ui.exec(c)
 	elif tool in CUTS:
 		if hover != null and int(hover["geo"]) > 0:
-			ui.exec({"cmd": "sketch." + tool, "geo": hover["geo"], "point": U.arr(p)})
+			cut(int(hover["geo"]), p)
 	elif tool == "spline_points":
 		if hover != null and view.types.get(int(hover.get("geo", 0))) == "spline":
 			ui.tick(0.5)
@@ -1727,6 +1728,13 @@ func _turn(angle: String) -> void:
 	else:
 		placed.resize(1)
 
+## Trim, Extend or Split at a point of a curve.
+func cut(geo: int, p: Vector2) -> void:
+	var ok: bool = ui.exec({"cmd": "sketch." + tool.trim_suffix("2d"), "geo": geo, "point": U.arr(p)}).get("ok", false)
+	if ok and tool == "split2d":   # The next step is a pull of the new point.
+		ui.toast("Pull the new point to move it.")
+		set_tool("select")
+
 ## Changes the size of the selected elements, or of all elements. how: factor, or from and distance.
 func _scale(center: Vector2, how: Dictionary) -> void:
 	if tool == "scale2d":
@@ -2140,6 +2148,9 @@ func _draw_overlay(at: Variant) -> void:
 			elif view.lines.has(hover["geo"]):
 				for l: PackedVector2Array in [view.lines[hover["geo"]]] + (view.texts[hover["geo"]]["lines"] if view.texts.has(hover["geo"]) else []):
 					r.path(l, _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
+				if tool == "split2d":
+					r.dot(U.poly_nearest(view.lines[hover["geo"]], at), _w * 2.6, U.C_SNAP)
+					info = "New point"
 				if tool == "spline_points":
 					r.dot(U.poly_nearest(view.lines[hover["geo"]], at), _w * 2.6, U.C_SNAP)
 					info = "Add a point"
