@@ -1,0 +1,228 @@
+diff --git a/src/GeomLib/GeomLib_CheckCurveOnSurface.cxx b/src/GeomLib/GeomLib_CheckCurveOnSurface.cxx
+index d7c37bcf..65c43ca5 100644
+--- a/src/GeomLib/GeomLib_CheckCurveOnSurface.cxx
++++ b/src/GeomLib/GeomLib_CheckCurveOnSurface.cxx
+@@ -656,7 +656,8 @@ Standard_Boolean PSO_Perform(GeomLib_CheckCurveOnSurface_TargetFunc& theFunction
+                              const Standard_Real                     theEpsilon,
+                              const Standard_Integer                  theNbParticles,
+                              Standard_Real&                          theBestValue,
+-                             math_Vector&                            theOutputParam)
++                             math_Vector&                            theOutputParam,
++                             Standard_Boolean&                       theIsSmall)
+ {
+   const Standard_Real aDeltaParam = theParSup(1) - theParInf(1);
+   if (aDeltaParam < Precision::PConfusion())
+@@ -690,6 +691,17 @@ Standard_Boolean PSO_Perform(GeomLib_CheckCurveOnSurface_TargetFunc& theFunction
+     aParticle->BestDistance    = aVal;
+   }
+ 
++  // Changed by the OccuCAD contributors on 2027-01-01: no tolerance is less than Precision::Confusion(). When the distance at all
++  // the control points is much less, a search for the exact maximum has no use.
++  const PSO_Particle* aBest = aParticles.GetBestParticle();
++  if (aBest->BestDistance <= 0. && -aBest->BestDistance < 0.09 * Precision::SquareConfusion())
++  {
++    theBestValue      = aBest->BestDistance;
++    theOutputParam(1) = aBest->BestPosition[0];
++    theIsSmall        = Standard_True;
++    return Standard_True;
++  }
++
+   math_PSO aPSO(&theFunction, theParInf, theParSup, aStepPar);
+   aPSO.Perform(aParticles, theNbParticles, theBestValue, theOutputParam);
+ 
+@@ -717,13 +729,15 @@ Standard_Boolean MinComputing(GeomLib_CheckCurveOnSurface_TargetFunc& theFunctio
+     theBestParameter = aParInf(1);
+     theBestValue     = RealLast();
+ 
++    Standard_Boolean isSmall = Standard_False;
+     if (!PSO_Perform(theFunction,
+                      aParInf,
+                      aParSup,
+                      theEpsilon,
+                      theNbParticles,
+                      theBestValue,
+-                     anOutputParam))
++                     anOutputParam,
++                     isSmall))
+     {
+ #ifdef OCCT_DEBUG
+       std::cout << "BRepLib_CheckCurveOnSurface::Compute(): math_PSO is failed!" << std::endl;
+@@ -732,6 +746,8 @@ Standard_Boolean MinComputing(GeomLib_CheckCurveOnSurface_TargetFunc& theFunctio
+     }
+ 
+     theBestParameter = anOutputParam(1);
++    if (isSmall)
++      return Standard_True;
+ 
+     // Here, anOutputParam contains parameter, which is near to optimal.
+     // It needs to be more precise. Precision is made by math_NewtonMinimum.
+@@ -757,7 +773,8 @@ Standard_Boolean MinComputing(GeomLib_CheckCurveOnSurface_TargetFunc& theFunctio
+                       theEpsilon,
+                       theNbParticles,
+                       aValue,
+-                      anOutputParam))
++                      anOutputParam,
++                      isSmall))
+       {
+         if (aValue < theBestValue)
+         {
+diff --git a/src/IntTools/IntTools_FaceFace.cxx b/src/IntTools/IntTools_FaceFace.cxx
+index fc4f18c7..db48ab97 100644
+--- a/src/IntTools/IntTools_FaceFace.cxx
++++ b/src/IntTools/IntTools_FaceFace.cxx
+@@ -37,7 +37,9 @@
+ #include <Geom_Line.hxx>
+ #include <Geom_OffsetSurface.hxx>
+ #include <Geom_Parabola.hxx>
++#include <Geom_Plane.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
++#include <Geom_SurfaceOfLinearExtrusion.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <IntAna_QuadQuadGeo.hxx>
+ #include <IntPatch_GLine.hxx>
+@@ -321,6 +323,106 @@ static Standard_Boolean isTreatAnalityc(const BRepAdaptor_Surface& theBAS1,
+   }
+ }
+ 
++//=======================================================================
++// function : PlaneAndProfile
++// purpose  : Changed by the OccuCAD contributors on 2027-01-01: the intersection of a plane and an extruded B-spline curve.
++//            If all the poles have the same distance from the plane, measured in the
++//            direction of the extrusion, then the result is the moved profile, and it is exact.
++//            Returns False if this method is not applicable.
++//=======================================================================
++static Standard_Boolean PlaneAndProfile(const Handle(Geom_Surface)& thePlane,
++                                        const Handle(Geom_Surface)& theProfile,
++                                        const Standard_Real         thePlaneBnd[4],
++                                        const Standard_Real         theProfileBnd[4],
++                                        const Standard_Real         theTol,
++                                        Handle(Geom_Curve)&         theCurve,
++                                        Handle(Geom2d_Curve)&       theOnPlane,
++                                        Handle(Geom2d_Curve)&       theOnProfile)
++{
++  const Handle(Geom_Plane) aPlane = Handle(Geom_Plane)::DownCast(thePlane);
++  const Handle(Geom_SurfaceOfLinearExtrusion) anExtr =
++    Handle(Geom_SurfaceOfLinearExtrusion)::DownCast(theProfile);
++  if (aPlane.IsNull() || anExtr.IsNull())
++    return Standard_False;
++  Handle(Geom_Curve)              aBasis = anExtr->BasisCurve();
++  const Handle(Geom_TrimmedCurve) aTrim  = Handle(Geom_TrimmedCurve)::DownCast(aBasis);
++  if (!aTrim.IsNull())
++    aBasis = aTrim->BasisCurve();
++  Handle(Geom_BSplineCurve) aCurve = Handle(Geom_BSplineCurve)::DownCast(aBasis);
++  if (aCurve.IsNull() || aCurve->IsPeriodic() || aCurve->IsClosed())
++    return Standard_False;
++
++  const gp_Pln        aPln  = aPlane->Pln();
++  const gp_XYZ        aDir  = anExtr->Direction().XYZ();
++  const gp_XYZ        aNorm = aPln.Axis().Direction().XYZ();
++  const Standard_Real aDot  = aDir.Dot(aNorm);
++  if (Abs(aDot) < 0.5)
++    return Standard_False;
++
++  Standard_Real aMin = RealLast(), aMax = -RealLast();
++  for (Standard_Integer i = 1; i <= aCurve->NbPoles(); ++i)
++  {
++    const Standard_Real aV = (aPln.Location().XYZ() - aCurve->Pole(i).XYZ()).Dot(aNorm) / aDot;
++    aMin                   = Min(aMin, aV);
++    aMax                   = Max(aMax, aV);
++  }
++  if (aMax - aMin > 0.01 * Precision::Confusion())
++    return Standard_False;
++
++  const Standard_Real aV = 0.5 * (aMin + aMax);
++  if (aV < theProfileBnd[2] - theTol || aV > theProfileBnd[3] + theTol)
++    return Standard_True; // The plane does not touch the face
++
++  const Standard_Real aF = aCurve->FirstParameter(), aL = aCurve->LastParameter();
++  const Standard_Real aU1 = Max(aF, theProfileBnd[0]), aU2 = Min(aL, theProfileBnd[1]);
++  if (aU2 - aU1 < Precision::PConfusion())
++    return Standard_False;
++  aCurve = Handle(Geom_BSplineCurve)::DownCast(aCurve->Copy());
++  if (aU1 > aF + Precision::PConfusion() || aU2 < aL - Precision::PConfusion())
++    aCurve->Segment(aU1, aU2);
++  aCurve->Translate(gp_Vec(aDir * aV));
++
++  const Standard_Integer aNb = aCurve->NbPoles();
++  TColgp_Array1OfPnt2d   aPoles(1, aNb);
++  Standard_Real          aBox[4] = {RealLast(), -RealLast(), RealLast(), -RealLast()};
++  for (Standard_Integer i = 1; i <= aNb; ++i)
++  {
++    Standard_Real aU, aW;
++    ElSLib::Parameters(aPln, aCurve->Pole(i), aU, aW);
++    aPoles(i).SetCoord(aU, aW);
++    aBox[0] = Min(aBox[0], aU);
++    aBox[1] = Max(aBox[1], aU);
++    aBox[2] = Min(aBox[2], aW);
++    aBox[3] = Max(aBox[3], aW);
++  }
++  if (aBox[0] > thePlaneBnd[1] + theTol || aBox[1] < thePlaneBnd[0] - theTol
++      || aBox[2] > thePlaneBnd[3] + theTol || aBox[3] < thePlaneBnd[2] - theTol)
++    return Standard_True; // The curve is not near the face
++
++  if (aCurve->IsRational())
++  {
++    TColStd_Array1OfReal aWeights(1, aNb);
++    aCurve->Weights(aWeights);
++    theOnPlane = new Geom2d_BSplineCurve(aPoles,
++                                         aWeights,
++                                         aCurve->Knots(),
++                                         aCurve->Multiplicities(),
++                                         aCurve->Degree());
++  }
++  else
++  {
++    theOnPlane = new Geom2d_BSplineCurve(aPoles,
++                                         aCurve->Knots(),
++                                         aCurve->Multiplicities(),
++                                         aCurve->Degree());
++  }
++  theOnProfile = new Geom2d_TrimmedCurve(new Geom2d_Line(gp_Pnt2d(0., aV), gp_Dir2d(1., 0.)),
++                                         aCurve->FirstParameter(),
++                                         aCurve->LastParameter());
++  theCurve     = aCurve;
++  return Standard_True;
++}
++
+ //=======================================================================
+ // function : Perform
+ // purpose  : intersect surfaces of the faces
+@@ -435,6 +537,38 @@ void IntTools_FaceFace::Perform(const TopoDS_Face&     aF1,
+     return;
+   } // if(aType1==GeomAbs_Plane && aType2==GeomAbs_Plane){
+ 
++  if ((aType1 == GeomAbs_Plane && aType2 == GeomAbs_SurfaceOfExtrusion)
++      || (aType2 == GeomAbs_Plane && aType1 == GeomAbs_SurfaceOfExtrusion))
++  {
++    Standard_Real aB1[4], aB2[4];
++    myContext->UVBounds(myFace1, aB1[0], aB1[1], aB1[2], aB1[3]);
++    myContext->UVBounds(myFace2, aB2[0], aB2[1], aB2[2], aB2[3]);
++    const Standard_Boolean isPlane1 = aType1 == GeomAbs_Plane;
++    Handle(Geom_Curve)     aC3D;
++    Handle(Geom2d_Curve)   aC2D1, aC2D2;
++    if (isPlane1 ? PlaneAndProfile(S1, S2, aB1, aB2, myTol, aC3D, aC2D1, aC2D2)
++                 : PlaneAndProfile(S2, S1, aB2, aB1, myTol, aC3D, aC2D2, aC2D1))
++    {
++      myIsDone       = Standard_True;
++      myTangentFaces = Standard_False;
++      if (aC3D.IsNull())
++        return;
++      myHS1->Load(S1, aB1[0], aB1[1], aB1[2], aB1[3]);
++      myHS2->Load(S2, aB2[0], aB2[1], aB2[2], aB2[3]);
++      // The tolerance needs the two curves, also if the caller does not.
++      mySeqOfCurve.Append(IntTools_Curve(aC3D, aC2D1, aC2D2));
++      ComputeTolReached3d(theToRunParallel);
++      IntTools_Curve& aIC = mySeqOfCurve.ChangeLast();
++      if (!myApprox1)
++        aC2D1.Nullify();
++      if (!myApprox2)
++        aC2D2.Nullify();
++      aIC.SetFirstCurve2d(bReverse ? aC2D2 : aC2D1);
++      aIC.SetSecondCurve2d(bReverse ? aC2D1 : aC2D2);
++      return;
++    }
++  }
++
+   if ((aType1 == GeomAbs_Plane) && isFace2Quad)
+   {
+     Standard_Real umin, umax, vmin, vmax;
