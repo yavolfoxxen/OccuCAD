@@ -10,6 +10,13 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Offset", "Mirror" and the patterns refuse more curves than the app can calculate in some seconds. Before, the app stopped for minutes (#390).
 - Correction: rarely, "Parallel" or "Perpendicular" on two lines that cannot have this direction made the lines almost zero. Now it gives an error (#407).
 - The log tells more about a slow calculation of the solids: the number of calculated features, the slowest type and the time for the triangles (#141).
+- Clay, meshes and scans: the tool does not jump if you open the grip before the trigger (#411).
+- B stops a pull in all modes, and the element or the size goes back. Before, the wheel opened if the hand moved (#412).
+- Correction: a command during "Move all clay" left the clay at an incorrect place (#413).
+- Correction: a push of the thumbstick changed the size or the distance of the tool in clay, meshes and scans (#414).
+- A click on an element far away does not become a pull so easily, in meshes, joints and "Print plate" (#415).
+- Scans: A has no effect during a stroke, and the cut plane stays while you use a panel (#416).
+- Correction: the arrow of a feature could jump after you opened the grip. A command during the pull is now a different undo step (#417).
 
 ## 0.13.0 (2027-01-01)
 

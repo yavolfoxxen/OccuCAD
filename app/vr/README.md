@@ -84,6 +84,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 |---|---|
 | `vr_root.gd` | Input, panels, voice, prompts. It calls the editors in each frame. |
 | `hand.gd` | State of one controller, filter for hand vibration |
+| `slow_hand.gd` | The slow pointer while the grip is held, for clay, meshes and scans |
 | `pointer_guard.gd` | Decides if a panel or the tool gets the pointer |
 | `controller_check.gd` | Tells why the app gets no position of a controller, in a text and in the log |
 | `posture.gd` | Sit, stand or lie down: the position of the room around the user |

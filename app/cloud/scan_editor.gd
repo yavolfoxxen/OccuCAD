@@ -4,6 +4,7 @@
 extends RefCounted
 
 const U := preload("res://vr/util.gd")
+const SlowHand := preload("res://vr/slow_hand.gd")
 const AppLog := preload("res://app_log.gd")
 const LIST := {
 	"scan_sphere": {"label": "Sphere tool", "icon": [["c", 4,4,3], ["d", 4,4], ["d", 1.6,2.2], ["d", 6.2,5.6]]},
@@ -106,7 +107,7 @@ var _stroke := false
 var _last := Vector3.ZERO      # Last position of the sphere, in the scan
 var _count := 0
 var _tick_t := 0.0
-var _slow_from: Variant = null # Position of the hand at the start of the slow movement
+var _slow := SlowHand.new()
 var _from: Variant = null      # First corner of the box, or first point of a distance
 var _helper: MeshInstance3D    # Box, plane, cylinder or ball
 var _fit := {}
@@ -1046,16 +1047,9 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	if state.get("busy", false):
 		state["progress"] = node.call("get_state")["progress"]
 		free = false
-	var o: Vector3 = main.aim.origin
-	# The grip makes the pointer slow: 5 to 1.
-	if main.squeeze_held:
-		if _slow_from == null:
-			_slow_from = o
-		o = (_slow_from as Vector3).lerp(o, 0.2)
-	else:
-		_slow_from = null
+	var o: Vector3 = _slow.pose(main.aim, main.squeeze_held, main.trigger_held or main.trigger_up, free).origin
 	var d: Vector3 = -main.aim.basis.z.normalized()
-	if free and not _stroke:
+	if free and not _stroke and not main.muted:
 		if absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
 			radius = clampf(radius * exp(main.stick.y * dt * 1.6), 0.003, 0.3)
 		elif absf(main.stick.x) > 0.3:
@@ -1065,7 +1059,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	var mm: float = 1.0 / node.global_basis.x.length()   # Millimetres in the scan for each metre in the room
 	var show_ball: bool = tool == "scan_sphere" and not state.get("busy", false) and (free or _stroke)
 	node.call("set_brush", at, radius * mm if show_ball else 0.0, C_REMOVE if remove else C_ADD)
-	if main.low_down and free and tool == "scan_sphere":
+	if main.low_down and free and not _stroke and tool == "scan_sphere":
 		remove = not remove
 		ui.tick(0.4)
 	match tool:
@@ -1155,11 +1149,11 @@ func _load_area(box: AABB) -> void:
 
 ## The plane follows the hand. It hides the points between the plane and the user.
 func _cut(main: Variant, free: bool, o: Vector3, d: Vector3) -> void:
-	if state.get("busy", false):
+	if state.get("busy", false) or not free:   # While the hand is on a panel, the plane stays.
 		return
 	var inv := node.global_transform.affine_inverse()
 	node.call("exec", {"cmd": "clip", "on": true, "point": inv * (o + d * reach), "normal": _straight(inv.basis * -d, CUT_STRAIGHT)})
-	if free and main.trigger_down:
+	if main.trigger_down:
 		tool = "scan_sphere"
 		_read()
 		ui.tick(0.5)
@@ -1214,6 +1208,10 @@ func next() -> void:
 		var mm: float = 1.0 / node.global_basis.x.length()
 		_ask("Radius of the sphere", _text(radius * mm), func(v: float) -> void:
 			radius = clampf(v * node.global_basis.x.length(), 0.003, 0.3))
+
+## B while the trigger operates. Gives false if there is no stroke and no box.
+func stop_pull() -> bool:
+	return active and (_stroke or (tool in ["scan_box", "scan_area"] and _from != null)) and back()
 
 ## Gives true if it stopped something. If not, the wheel opens.
 func back() -> bool:

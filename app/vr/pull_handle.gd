@@ -33,6 +33,8 @@ var _from := 0.0
 var _sent := 0.0
 var _good := 0.0
 var _time := 0
+var _fine := false          # The grip was closed in this pull: the steps stay small.
+var _wait := false          # The pointer was not on the model. The arrow continues from its position.
 var _busy := false          # The core calculates the solid of the last change.
 var _eye := Vector3.ZERO
 
@@ -41,6 +43,7 @@ func refresh() -> void:
 	_stale = true
 
 func clear() -> void:
+	stop(false)
 	feature = 0
 	face = []
 	own = false
@@ -105,7 +108,10 @@ func _along(d: Vector3) -> bool:   # The movement is not visible in this directi
 func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool) -> bool:
 	_eye = eye
 	if held:
-		_drag(o, d, main)
+		if main.trigger_held and not can_point:
+			_wait = true
+		else:
+			_drag(o, d, main)
 		return true
 	hover = false
 	if not valid or not can_point or _along(d):
@@ -121,6 +127,8 @@ func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool
 		_sent = value
 		_good = value
 		_busy = false
+		_fine = false
+		_wait = false
 		ui.tick(0.5)
 		if not _expr.trim_suffix("mm").trim_suffix("in").strip_edges().is_valid_float():
 			ui.toast("This replaces the expression %s. Undo puts it back." % _expr)
@@ -132,7 +140,11 @@ func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool
 func _drag(o: Vector3, d: Vector3, main: Variant) -> void:
 	if main.trigger_held:
 		if not _along(d):
-			var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
+			if _wait:
+				_wait = false
+				_from = U.ray_axis(o, d, _zero, _dir) - value * _k
+			_fine = _fine or (main.squeeze_held and not ui.off.squeeze_held)
+			var s := U.grid_step(ui.view.mm()) * (0.1 if _fine else 0.5)
 			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, s), -5000.0 if _field in ["offset", "distance", "length2"] else s, 5000.0)
 			if v != value:
 				value = v
@@ -155,6 +167,16 @@ func _drag(o: Vector3, d: Vector3, main: Variant) -> void:
 	held = false
 	_stale = true
 	ui.exec({"cmd": "group.end"}, true)
+
+## Stops the pull. back: the size from the start of the pull comes back.
+func stop(back: bool) -> void:
+	if not held:
+		return
+	held = false
+	_busy = false
+	bad = false
+	_stale = true
+	ui.exec({"cmd": "group.cancel" if back else "group.end"}, true)
 
 func _waits() -> bool:
 	return _busy and Time.get_ticks_msec() - _time < LIMIT

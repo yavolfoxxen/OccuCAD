@@ -656,6 +656,22 @@ func cancel() -> void:
 	if stop:
 		ui.exec({"cmd": "feature.show_before", "feature": 0}, true)
 
+## A command during a pull of an arrow is a different undo step.
+func drop() -> void:
+	handle.stop(false)
+	handle2.stop(false)
+
+## B during a pull of an arrow: the size goes back. Gives false if there is no pull.
+func stop_pull() -> bool:
+	var pulls := handle.held or handle2.held
+	handle.stop(true)
+	handle2.stop(true)
+	return pulls
+
+## True if the tool follows the hand without the trigger
+func follows() -> bool:
+	return want() == "pull"
+
 func back() -> bool:
 	if ui.section.moving:
 		ui.section.stop()

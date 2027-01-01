@@ -460,6 +460,9 @@ func read(c: ConfigFile) -> void:
 
 # --- Each frame ---
 
+func stop_pull() -> bool:
+	return active and not _drag.is_empty() and back()
+
 func back() -> bool:
 	if not _drag.is_empty():
 		_drag = {}
@@ -568,7 +571,7 @@ func _pull(main: Variant, from: Vector3, dir: Vector3) -> void:
 	if t > 0.0:
 		var d := from + dir * t - at
 		var p: Array = places[sel[0]][sel[1]]
-		if _drag["moved"] or d.length() * _root.global_basis.x.length() > START:
+		if _drag["moved"] or d.length() * _root.global_basis.x.length() > U.pull_start(START, reach):
 			_drag["moved"] = true
 			var q := Vector2(_drag["was"][0] + d.x, _drag["was"][1] + d.y)
 			if main.low:   # A holds steps of 5 mm.
