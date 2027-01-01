@@ -251,9 +251,14 @@ struct LidScrews {
     double nutWidth = 0, nutHeight = 0, nutAt = 0;   // A slot for a nut in each post, nutAt below the lid. nutWidth 0: no nut
     bool automatic = true; std::vector<V2> at;       // The places in the axes of the plane
 };
-struct LidSpec { double thickness = 2, lip = 4, width = 1.5, gap = 0.2, depth = 0, ridge = 0; LidScrews screws = {}; gp_Trsf move = {}; };   // move: the movement of the solid, so that the places of the screws move with it
-struct Lidded { TopoDS_Shape box, lid, opening; gp_Ax3 plane; std::vector<V2> at; };   // opening: the areas of the openings on the plane. at: the places of the screws
+struct LidClips {   // Arms on the lid that bend. Each one has a hook, and the box has an opening for it. (clips.cpp)
+    double width = 0, length = 0, thickness = 1.5, hook = 0.6;   // width 0: no clips. length 0: 12 mm, or less in a low box. hook: how far it goes into the wall
+    bool hidden = false, automatic = true; std::vector<V2> at;   // hidden: the opening does not go through the wall.
+};
+struct LidSpec { double thickness = 2, lip = 4, width = 1.5, gap = 0.2, depth = 0, ridge = 0; LidScrews screws = {}; LidClips clips = {}; gp_Trsf move = {}; };   // move: the movement of the solid, so that the places of the screws move with it
+struct Lidded { TopoDS_Shape box, lid, opening; gp_Ax3 plane; std::vector<V2> at; double length = 0, bend = 0; };   // opening: the areas of the openings on the plane. at: the places of the screws or clips. length, bend: of the clips. bend: the largest stretch of the material in %
 bool hasOpening(const TopoDS_Shape& s, int face);   // True if a flat face goes around an opening
+void addClips(Lidded& out, const LidSpec& q, const std::vector<TopoDS_Shape>& holes, const gp_Ax3& a);   // For makeLid()
 void makeLid(const TopoDS_Shape& s, int face, const LidSpec& q, Lidded& out);   // After an error, out has the opening and the plane if the core found them.
 // ---------------------------------------------------------------- Scale (scale.cpp)
 TopoDS_Shape stretch(const TopoDS_Shape& s, double x, double y, double z, const gp_Pnt& fixed);   // A different factor for each axis. Round faces become splines.

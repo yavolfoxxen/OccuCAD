@@ -46,6 +46,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/hollow.cpp
     core/src/inset.cpp
     core/src/thread_shell.cpp
+    core/src/clips.cpp
     core/src/lid.cpp
     core/src/scale.cpp
     core/src/loft.cpp

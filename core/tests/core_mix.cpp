@@ -4,6 +4,7 @@
 // Usage: core_mix <first seed> <number of seeds> [steps]    TRACE=1 shows the commands. USED=1 shows the errors of the features.
 // After a fault, the part is in /tmp/mix_fault<seed>.vrcad.
 #include "session.h"
+#include <array>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
@@ -63,7 +64,7 @@ int main(int n, char** a) {
                 else if (k == 12 && !flat.empty()) { c = {{"type", "shell"}, {"body", b}, {"faces", {any(flat)}}, {"thickness", T(U(1, 2.5))}}; sign = -1; }
                 else if (k == 13) { c = {{"type", R(2) ? "mirror" : "polar"}, {"source", 0}, {"body", b}, {"plane", R(2) ? "YZ" : "XZ"}, {"count", "3"}, {"angle", "360"}}; if (const json st = s.state(); !st["features"].empty() && R(3)) c["source"] = st["features"].back()["id"]; }
                 else if (k == 14) { c = {{"type", "remove_faces"}, {"body", b}, {"faces", {1 + R(F.Extent())}}}; }
-                else if (k == 15 && !flat.empty()) { c = {{"type", "lid"}, {"body", b}, {"plane_body", b}, {"plane_face", any(flat)}, {"kind", R(2) ? "edge" : "snap"}, {"distance", "5"}}; }
+                else if (k == 15 && !flat.empty()) { c = {{"type", "lid"}, {"body", b}, {"plane_body", b}, {"plane_face", any(flat)}, {"kind", std::array<const char*, 3>{"edge", "snap", "clips"}[(size_t)R(3)]}, {"distance", "5"}}; }
                 else continue;
                 c["cmd"] = "feature.add";
             }

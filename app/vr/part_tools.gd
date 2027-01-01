@@ -94,7 +94,7 @@ const WAYS := {"": "Closed on all sides", "z": "Open up", "-z": "Open down", "x"
 const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirror or a pattern.
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
-const LIDS := {"edge": "With an edge", "snap": "With a snap", "screws": "With screws"}
+const LIDS := {"edge": "With an edge", "snap": "With a snap", "screws": "With screws", "clips": "With clips"}
 const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": "Keep the back"}
 const TURNS := {"path": "Turns with the path", "fixed": "Keeps its direction", "upright": "Stays upright"}   # The shape of a sweep
 const LOFTS := ["Straight", "Smooth", "Straight, closed", "Smooth, closed"]   # "Closed" connects the last sketch to the first one.

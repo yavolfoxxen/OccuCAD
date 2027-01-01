@@ -413,10 +413,12 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "pins.info") {   // The cut face of a split and the places of its pins, for the interface
         auto r = result(); const Feature* f = doc_.find(num(c, "feature")); if (!f) bad("The feature does not exist"); const int k = f->type == "pins" ? num(f->p, "split") : f->id; const bool lid = f->type == "lid";
-        auto cut = r->cuts.find(k); if (cut == r->cuts.end()) bad(lid ? "The lid has no screws" : "Pins need a split that keeps the two sides and has a flat cut");
+        auto cut = r->cuts.find(k); if (cut == r->cuts.end()) bad(lid ? "The lid has no screws and no clips" : "Pins need a split that keeps the two sides and has a flat cut");
         gp_Ax3 a = cut->second.plane; const TopoDS_Shape face = cutFace(cut->second.solid, a); const gp_Trsf t = movedAfter(*r, k, cut->second.back);
         const Mesh m = tessellate(face, displayAccuracy(diagonal(face))); json tri = json::array(), at = json::array(); auto flat = [&](int i) { const gp_Vec v(a.Location(), gp_Pnt(m.pos[3 * (size_t)i], m.pos[3 * (size_t)i + 1], m.pos[3 * (size_t)i + 2])); tri.push_back(v.Dot(a.XDirection())); tri.push_back(v.Dot(a.YDirection())); }; for (int i : m.tri) flat(i);
-        if (f->type == "pins" || lid) { if (f->p.contains("places") && f->p["places"].is_array()) at = f->p["places"]; else if (f->p.contains("now") && f->p["now"].contains("places")) at = f->p["now"]["places"]; }
+        if (f->type == "pins" || lid) {
+            const bool walls = text(f->p, "kind") == "clips" && !r->errors.count(f->id);   // A clip goes to the nearest wall. Thus its place is different from the place that the user selected.
+            if (f->p.contains("places") && f->p["places"].is_array() && !walls) at = f->p["places"]; else if (f->p.contains("now") && f->p["now"].contains("places")) at = f->p["now"]["places"]; }
         a.Transform(t); return {{"split", k}, {"origin", jv(a.Location().XYZ())}, {"x", jv(a.XDirection().XYZ())}, {"y", jv(a.YDirection().XYZ())}, {"normal", jv(a.Direction().XYZ())}, {"face", tri}, {"places", at}};
     }
     if (cmd == "fit.start") {   // Where the solids overlap, and where the gap is too small

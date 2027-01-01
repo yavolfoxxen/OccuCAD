@@ -319,7 +319,7 @@ void Session::checkFeature(const Feature& f) {
     }
     if (f.type == "lid") {
         if (!f.p.contains("plane_sig")) bad("Select the flat face around the opening, or the top of a closed solid");
-        if (const std::string k = text(f.p, "kind", "edge"); k != "edge" && k != "snap" && k != "screws") bad("The type of the lid must be edge, snap or screws"); else if (k == "screws") { lidScrews(f.p, v); if (f.p.contains("places") && f.p["places"] != "auto") checkPlaces(f.p["places"], "Set one screw or more in the opening", "The maximum is 100 screws", "The place of a screw is not correct"); }
+        if (const std::string k = text(f.p, "kind", "edge"); k != "edge" && k != "snap" && k != "screws" && k != "clips") bad("The type of the lid must be edge, snap, screws or clips"); else if (k == "screws") { lidScrews(f.p, v); if (f.p.contains("places") && f.p["places"] != "auto") checkPlaces(f.p["places"], "Set one screw or more in the opening", "The maximum is 100 screws", "The place of a screw is not correct"); } else if (k == "clips") { if (f.p.contains("places") && f.p["places"] != "auto") checkPlaces(f.p["places"], "Set one clip or more", "The maximum is 100 clips", "The place of a clip is not correct"); lidClips(f.p, v); }
     }
     if (f.type == "pins") {
         auto* k = before(num(f.p, "split")); if (!k || k->type != "split") bad("Select a divided solid");
@@ -574,8 +574,12 @@ json Session::featureCmd(const std::string& op, const json& c) {
         if (f.type == "lid") { if (f.p.contains("distance") && text(f.p, "distance").empty()) f.p.erase("distance"); if (text(f.p, "kind", "edge") == "edge") { f.p.erase("kind"); f.p.erase("snap"); }
             for (auto [k, d] : {std::pair{"thickness", "2"}, {"lip", "4"}, {"lip_width", "1.5"}, {"lip_gap", "0.2"}}) if (!f.p.contains(k) || text(f.p, k).empty()) f.p[k] = d;    // The user sees all sizes.
             const std::string kind = text(f.p, "kind", "edge"); if (kind != "snap") f.p.erase("snap"); else if (!f.p.contains("snap") || text(f.p, "snap").empty()) f.p["snap"] = "0.4";
-            if (kind != "screws") drop({"screw", "post_fit", "head", "post", "post_depth", "places"});
-            else { if (!f.p.contains("screw")) f.p["screw"] = "M3"; for (auto* k : {"post", "post_depth"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k); if (text(f.p, "post_fit", "thread") == "thread") f.p.erase("post_fit"); if (text(f.p, "head", "none") == "none") f.p.erase("head"); if (f.p.contains("places") && f.p["places"] == "auto") f.p.erase("places"); }
+            static const std::pair<const char*, const char*> clip[] = {{"clip_width", "8"}, {"clip_thickness", "1.5"}, {"clip_hook", "0.6"}};
+            if (f.p.contains("places") && (f.p["places"] == "auto" || (c.contains("kind") && !c.contains("places")))) drop({"places"});   // A clip is at a wall, and a screw is at a corner.
+            if (kind == "clips") { for (auto [k, d] : clip) if (!f.p.contains(k) || text(f.p, k).empty()) f.p[k] = d; if (f.p.contains("clip_length") && text(f.p, "clip_length").empty()) f.p.erase("clip_length"); if (!flag(f.p, "clip_hidden")) f.p.erase("clip_hidden"); }
+            else drop({"clip_width", "clip_length", "clip_thickness", "clip_hook", "clip_hidden", "bend"});
+            if (kind != "screws") { drop({"screw", "post_fit", "head", "post", "post_depth"}); if (kind != "clips") drop({"places"}); }
+            else { if (!f.p.contains("screw")) f.p["screw"] = "M3"; for (auto* k : {"post", "post_depth"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k); if (text(f.p, "post_fit", "thread") == "thread") f.p.erase("post_fit"); if (text(f.p, "head", "none") == "none") f.p.erase("head"); }
         }
         if (f.type == "pipe") {
             for (auto* k : {"wall", "bend", "diameter"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
