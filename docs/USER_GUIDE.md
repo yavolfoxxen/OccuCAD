@@ -108,7 +108,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
-| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
+| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
@@ -483,9 +483,27 @@ The import is a row in the history. Select the row to change the scale, the dire
 - An SVG file is a logo or a drawing. It also goes into the open sketch or a new sketch, and the app asks how you want to use it. "One shape" is best for a logo: you can then type its width, and you move it as one object. "Separate lines" gives lines, arcs and splines that you can change, but a drawing can have 500 lines or less. The app does not read text and pictures in the file. In the program that made the file, change the text to paths first.
 - A PLY file that has only points is a scan. Open it from the first list of the Files panel.
 - If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
-- The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature. Its variables do not come with it, so your variables do not change. The table then opens, and you can type its position.
+- The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature, and you can change its sizes. See [Insert a saved part](#insert-a-saved-part).
 - If the file changed, select the import in the history and push "Read again". The later features stay. The file must be in the same folder.
 - The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
+
+### Insert a saved part
+
+You can use one saved part many times, for example a screw hole or a bracket, with different sizes each time.
+
+1. Hold B and select Solid > More > Insert part. Or say "insert part".
+2. Select the saved part in the list. The table of the new feature opens.
+3. The table has one row for each variable of the saved part. Push the value and type a different one. You can also type an expression with your own variables, for example `2 * width`.
+4. Type the position in the same table.
+
+- A changed value has the button "Back". It gives the value of the saved part again.
+- The variables of the saved part stay in it. Your variables do not change, also if the names are equal.
+- Each insert keeps its own values. The saved file is not necessary after that.
+- "Read again" gets the newest version of the saved part. Your changed values stay if their names are still in the part.
+- If a value is not possible, the table shows which feature of the saved part has the error.
+- To find the sizes of a saved part that has no variables, open that part and give its sizes names first.
+
+### Repair a file with triangles
 
 To repair a file with triangles, for example an STL file with a hole:
 

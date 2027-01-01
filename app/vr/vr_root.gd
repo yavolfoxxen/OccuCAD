@@ -578,6 +578,11 @@ func action(id: String) -> void:
 			_ask_sculpture()
 		"edit_mesh":
 			_ask_mesh()
+		"insert_part":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			else:
+				_show_table("parts")
 		"final_part":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -1235,6 +1240,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
 			if f.get("type") == "import" and str(f.get("file", "")) != "":
 				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
+				for v: Dictionary in f.get("part_vars", []):   # The variables of an inserted part. They are not variables of this part.
+					var e := str(v["expr"])
+					var val := U.num(float(v["value"]))
+					rows.append([{"text": v["name"], "w": 0.5}, {"id": "pvar:" + str(v["name"]), "text": e if e == val else "%s = %s" % [e, val], "w": 0.28 if v["changed"] else 0.5}] + ([{"id": "pback:" + str(v["name"]), "text": "Back", "w": 0.22, "align": 1}] if v["changed"] else []))
 				if can_repair(int(f["id"]), str(f.get("error", ""))):
 					rows.append([{"id": "repair", "text": "Repair the mesh", "w": 1.0, "align": 1, "bg": Color("20734a")}])
 			if f.has("pitch_diameter"):
@@ -1441,13 +1450,13 @@ func _show_table(kind: String, place: bool = true) -> void:
 					cells.append({"id": "pic_strength:%d" % s, "text": "%d %%" % s, "w": 0.175, "align": 1, "on": absf(float(p["strength"]) * 100.0 - s) < 1.0, "bg": U.C_KEY})
 				rows.append(cells)
 				foot = [{"id": "pic:hide", "text": "Show" if p["hidden"] else "Hide", "w": 0.22, "align": 1}, {"id": "imports", "text": "Different file", "w": 0.3, "align": 1}, {"id": "pic:delete", "text": "Delete", "w": 0.22, "align": 1, "bg": Color("4a3340")}]
-		"imports":
-			title = "Import a file"
-			for f in _import_files():
+		"imports", "parts":
+			title = "Import a file" if kind == "imports" else "Insert a saved part"
+			for f in _import_files().filter(func(f: Dictionary) -> bool: return kind == "imports" or f["type"] == "vrcad"):
 				var saved: bool = f["type"] == "vrcad"
 				rows.append([{"picture": f["name"], "w": 0.11} if saved else {"text": str(f["type"]).to_upper(), "w": 0.11, "col": U.C_DIM}, {"id": "import:" + f["name"], "text": f["name"].get_basename() if saved else f["name"], "w": 0.61}, {"text": _date(f["time"]), "w": 0.28, "col": U.C_DIM}])
 			if rows.is_empty():
-				for l: String in hand_panel._wrap("There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
+				for l: String in hand_panel._wrap("There is no saved part. Save a part, and make a new part. Then you can insert the saved part." if kind == "parts" else "There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
 					rows.append([{"text": l, "w": 1.0}])
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 			if transfer.available():
@@ -1828,7 +1837,7 @@ func _import_end(error: String) -> void:
 		return
 	fit()
 	toast("The solid is in the part. The sculpture is hidden." if _import_type == "clay" else "The import is complete.")
-	if _import_type == "vrcad":   # Here the user types the position.
+	if _import_type == "vrcad":   # Here the user types the position and the sizes.
 		_shown = id
 		_show_table("feature")
 	if _import_type in MESHES:
@@ -1867,7 +1876,7 @@ func _take_picture(n: String) -> void:
 	var p := _picture_path(n)
 	_picture.take(meshes, full.map(part.color_of), p, func() -> void:
 		_pictures.erase(p)
-		if table.visible and _table_kind in ["files", "imports"]:
+		if table.visible and _table_kind in ["files", "imports", "parts"]:
 			_show_table(_table_kind, false))
 
 func _ask_file_name(title: String, start: String, own: String, done: Callable) -> void:
@@ -2421,6 +2430,13 @@ func _on_table(id: String) -> void:
 			exec({"cmd": "feature.edit", "feature": _shown, "keep": sides[(sides.find(_feature(_shown).get("keep", "both")) + 1) % 3]})
 		"reload":
 			_read_again(_shown)
+		"pvar":
+			var part_id := _shown
+			for v: Dictionary in _feature(part_id).get("part_vars", []):
+				if v["name"] == a:
+					ask_live("Value of %s in %s" % [a, _feature(part_id)["name"]], str(v["expr"]) if v["changed"] else U.num(float(v["value"])), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": part_id, "set": {a: e}}, Keypad.VARIABLE)
+		"pback":   # The value of the saved part again
+			exec({"cmd": "feature.edit", "feature": _shown, "set": {a: ""}})
 		"repair":
 			_repair_mesh(_shown)
 		"bname":

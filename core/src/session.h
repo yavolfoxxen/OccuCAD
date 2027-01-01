@@ -20,6 +20,7 @@
 namespace vrcad {
 using json = nlohmann::json;
 
+class Inserted;
 struct Feature {
     int id = 0;
     std::string type, name;
@@ -29,6 +30,8 @@ struct Feature {
     std::shared_ptr<const Sketch> sketch;
     // Only for "import":
     std::shared_ptr<Imported> solid;
+    // Only for "import" of a saved part. Then "solid" is empty.
+    std::shared_ptr<Inserted> part;
     // Only for "mesh":
     std::shared_ptr<const Cage> cage;
 };
@@ -99,6 +102,22 @@ private:
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     void apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
+};
+// A saved part that is in the open part. It keeps its own features and variables. All copies of the document share it.
+class Inserted {
+public:
+    static constexpr int kMostLevels = 5;  // A part in a part in a part. This stops a part that contains itself.
+    explicit Inserted(Document d);         // It removes the data that gives no solid: clay, pictures, the scan and the looks.
+    const Document& doc() const { return doc_; }
+    int levels() const { return levels_; }
+    std::map<std::string, double> vars(const std::map<std::string, double>& set) const;   // All variables of the part, with these values
+    TopoDS_Shape shape(const std::map<std::string, double>& set);   // Its solids. It keeps the steps, so the next change is quicker.
+    const int id;                          // Different for each part
+    static std::shared_ptr<Inserted> make(Document d);   // Gives the same object again for the same part, so its data is in the memory one time.
+private:
+    Document with(const std::map<std::string, double>& set) const;
+    Document doc_; int levels_ = 1;
+    std::mutex m_; Evaluator run_; std::deque<std::pair<std::map<std::string, double>, TopoDS_Shape>> done_;
 };
 // The data of one sketch for the display. Session::state fills it.
 struct SketchShown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; int dof = -1; std::vector<int> conflicts, redundant, free; };
@@ -203,5 +222,5 @@ private:
     void mustBeFree(const std::string& name) const;   // Gives an error if a variable, a sketch or a feature uses the name.
 };
 json documentToJson(const Document& d);
-Document documentFromJson(const json& j);
+Document documentFromJson(const json& j, int level = 0);   // level: the number of parts around this part
 }

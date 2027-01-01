@@ -680,7 +680,7 @@ func can(t: String) -> bool:
 			return not bodies.is_empty() or not sketches.is_empty()
 		"join", "subtract", "common", "place", "fit_check":
 			return bodies.size() > 1
-		"edit_mesh":
+		"edit_mesh", "insert_part":
 			return true
 		"edit_sketch":
 			return _target_sketch() != 0

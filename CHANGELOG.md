@@ -2,6 +2,11 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- "Insert part" adds a saved part with its own sizes. The table shows each variable of that part, and you can type a value or an expression with your own variables. You can insert the same part many times with different sizes. An older app cannot open a part that contains an inserted part (#302).
+- Correction: after quick changes of a size, a solid could show small gaps at an edge.
+
 ## 0.10.0 (2026-12-31)
 
 - Correction: an export during the work on a sculpture did not have the changes of the last 20 seconds. Also rarely, "Finish sculpture" and "Save" lost the last stroke.
