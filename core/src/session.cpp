@@ -542,7 +542,7 @@ json Session::dispatch(const json& c) {
 void Session::renameAll(const std::string& a, const std::string& b) {
     for (auto& v : doc_.vars) { if (v.name == a) v.name = b; v.expr = renameIn(v.expr, a, b); }
     for (auto& f : doc_.features) {
-        eachExpr(f.type, f.p, [&](json& x, const std::string&) { x = renameIn(text(json{{"x", x}}, "x"), a, b); });
+        eachExpr(f.type, f.p, [&](json& x, const std::string&) { if (!x.is_number()) x = renameIn(text(json{{"x", x}}, "x"), a, b); });   // A number has no variable and keeps its exact value.
         if (f.sketch) { Sketch s = *f.sketch; for (auto& k : s.cons) { k.expr = renameIn(k.expr, a, b); if (k.name == a) k.name = b; } f.sketch = std::make_shared<Sketch>(s); }
     }
 }
