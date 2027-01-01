@@ -4438,6 +4438,47 @@ static void mixedFeatures() {   // Faults that core_mix found (#399, #400, #404)
     CHECK(run({R"({"cmd":"feature.add","type":"cylinder","op":"new","radius":"10.6","height":"26.5"})", R"({"cmd":"sketch.begin","body":1,"face":1})", R"({"cmd":"sketch.add","kind":"circle","points":[[-0.68,-0.96]],"radius":"2.69"})", R"({"cmd":"sketch.add","kind":"circle","points":[[-0.68,-0.96]],"radius":"1.34"})", R"({"cmd":"sketch.close"})",
         R"({"cmd":"feature.add","type":"wrap","body":1,"faces":[1],"sketch":2,"height":"1.85","op":"add"})", R"({"cmd":"feature.add","type":"cylinder","op":"new","at":[17,0,0],"radius":"18.8","height":"29.5"})", R"({"cmd":"feature.add","type":"boolean","op":"cut","body":4,"body2":1,"clearance":"0.2"})"}) == "");
 }
+static void renameKeepsNumbers() {
+    Session s;
+    ok(s, {{"cmd", "var.set"}, {"name", "m"}, {"expr", "3"}});
+    const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", 123.456789123456}, {"y", "m + 0.01 m"}, {"z", 10}, {"at", {0.00001, "m + 0", 0}}})["feature"];
+    ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"dx", -1.23456789012345}, {"dy", 0.0002}, {"rz", 0}});
+    noErrors(s);
+    auto read = [&] {
+        ok(s, {{"cmd", "save"}, {"path", "rename.vrcad"}});
+        std::ifstream f("rename.vrcad");
+        return json::parse(f)["features"];
+    };
+    const json before = read();
+    const double v = vol(s);
+    ok(s, {{"cmd", "var.rename"}, {"name", "m"}, {"new_name", "width"}});
+    noErrors(s);
+    const json after = read();
+    CHECK(after.size() == 2 && before.size() == 2);
+    if (after.size() == 2 && before.size() == 2) {
+        for (auto* k : {"x", "z"}) {
+            CHECK(after[0]["p"][k].is_number());
+            CHECK(after[0]["p"][k] == before[0]["p"][k]);
+        }
+        CHECK(after[0]["p"]["y"] == "width + 0.01 m");
+        CHECK(after[0]["p"]["at"] == json::array({0.00001, "width + 0", 0}));
+        for (auto* k : {"dx", "dy", "rz"}) {
+            CHECK(after[1]["p"][k].is_number());
+            CHECK(after[1]["p"][k] == before[1]["p"][k]);
+        }
+    }
+    NEAR(vol(s), v, 1e-9);
+    ok(s, {{"cmd", "undo"}}); CHECK(read() == before); noErrors(s);
+    ok(s, {{"cmd", "redo"}}); CHECK(read() == after); noErrors(s);
+    Session q; ok(q, {{"cmd", "load"}, {"path", "rename.vrcad"}});
+    ok(q, {{"cmd", "save"}, {"path", "rename2.vrcad"}});
+    std::ifstream f("rename2.vrcad"); CHECK(json::parse(f)["features"] == after);
+    ok(q, {{"cmd", "var.set"}, {"name", "width"}, {"expr", "4"}}); noErrors(q);
+    Session ref;
+    ok(ref, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", 123.456789123456}, {"y", "14"}, {"z", 10}});
+    noErrors(ref); NEAR(vol(q), vol(ref), 1e-8);
+}
+
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     // Each run has its own folder for the files. If two runs use the same file, one of them reads a damaged STEP file, and OpenCASCADE can then stop the program.
@@ -4445,6 +4486,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
     std::filesystem::current_path(folder);
     std::pair<const char*, void (*)()> t[] = {   // One line for each test. This prevents git conflicts.
         {"expressions", expressions},
+        {"rename keeps numbers", renameKeepsNumbers},
         {"solver", solver},
         {"trimming", trimming},
         {"snapping", snapping},
