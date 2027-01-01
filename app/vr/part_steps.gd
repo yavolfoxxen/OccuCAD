@@ -118,9 +118,9 @@ func next() -> void:
 			if part.picks.is_empty():
 				ui.toast("Select one element or more.", true)
 				return
-			if part.changing() and ui._feature(int(part.data["feature"])).get("type") == "fill":
+			if part.changing() and ui._feature(int(part.data["feature"])).get("type") in ["fill", "wrap"]:
 				if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"], "body": part.picks[-1]["body"], "faces": [part.picks[-1]["n"]]}).get("ok", false):
-					ui.toast("The pattern is on the selected face.")
+					ui.toast("The feature is on the selected face.")
 					ui.tick(0.6)
 				return
 			if part.changing():
@@ -185,7 +185,7 @@ func _take(h: Dictionary) -> void:
 			part._mark = part._sources_centre()
 		"base":
 			part.data["base"] = h["geo"]
-		"filled" when h["kind"] == "face":
+		"wrapped", "filled" when h["kind"] == "face":
 			part.data["body"] = h["body"]
 			part.data["faces"] = [h["n"]]
 		"sketch", "path", "filled":

@@ -557,6 +557,11 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         const double L = flag(p, "through") ? across(a.Location()) : value(p, "depth", vars); if (std::fabs(L) < 1e-3) bad("The depth must not be zero");
         t = extrude(shapes, flag(p, "reversed") ? a.Direction() : a.Direction().Reversed(), 0, L);
     }
+    else if (f.type == "wrap") {
+        std::vector<EdgeSig> e = refSigs(p, "face_sigs", body, s.moves); if (!findItems(s.bodies.at(body), e, true)) bad("The round face was not found. Select the face again");
+        s.now["face_sigs"] = json::array({sig(e[0])}); const gp_Ax3 a = plane("sketch");
+        t = wrap(profileOf(p, sk("sketch"), a, vars, &s.now), a, s.bodies.at(body), e[0].index, value(p, "height", vars), op == '-');
+    }
     else if (f.type == "loft") {
         std::vector<Section> all; std::set<int> seen;
         for (int i : sectionsOf(p)) {

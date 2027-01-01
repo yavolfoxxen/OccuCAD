@@ -27,6 +27,15 @@ class Clay extends RefCounted:
 	var replaced := {}
 
 
+class Off extends RefCounted:   # A check of the part that is not on
+	var on := false
+
+
+class Mine extends RefCounted:
+	func tools(_mode: String) -> Array:
+		return []
+
+
 class Magnifier extends RefCounted:
 	var on := false
 	func scale() -> float:
@@ -47,6 +56,10 @@ var view := View.new()
 var table := {"visible": false}
 var clay := Clay.new()
 var magnifier := Magnifier.new()
+var supports := Off.new()
+var fits := Off.new()
+var thin := Off.new()
+var mine := Mine.new()
 var feature_table := FeatureTable.new()
 var keypad := {"visible": false}
 var main := {"low": false}

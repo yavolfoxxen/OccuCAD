@@ -301,6 +301,10 @@ void Session::checkFeature(const Feature& f) {
         if (!f.p.contains("face_sigs")) want({"sketch"});
         want({"size", "wall"}); if (!flag(f.p, "through")) want({"depth"}); fillOf(f.p, v);
     }
+    if (f.type == "wrap") {
+        want({"sketch", "height"}); if (!f.p.contains("face_sigs")) bad("Select a cylinder, a round hole or a cone"); if (!(value(f.p, "height", v) >= 1e-3)) bad("The height must be more than zero");
+        if (const std::string o = text(f.p, "op", "add"); o != "add" && o != "cut") bad("Add the shape or cut it");
+    }
     if (f.type == "pipe") {
         if (!f.p.contains("way") || f.p["way"].size() < 2) bad("A pipe needs two points or more");
         if (!num(f.p, "sketch")) want({"diameter"});
@@ -343,7 +347,7 @@ void Session::checkFeature(const Feature& f) {
         if (!num(f.p, "base")) bad("The sketch must have two points or more");
         if (auto* g = k.geo(num(f.p, "base")); !g || !givesPoint(*g)) bad("Select a point or a circle of the sketch");
     }
-    if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole" && f.type != "helix" && f.type != "gear" && f.type != "bolt" && f.type != "nut" && f.type != "sweep" && f.type != "pipe" && f.type != "fill") for (auto* k : it->second) want({k});
+    if (kSolid.count(f.type) && f.type != "pad" && f.type != "pocket") if (auto it = kExprs.find(f.type); it != kExprs.end() && f.type != "revolve" && f.type != "groove" && f.type != "hole" && f.type != "helix" && f.type != "gear" && f.type != "bolt" && f.type != "nut" && f.type != "sweep" && f.type != "pipe" && f.type != "fill" && f.type != "wrap") for (auto* k : it->second) want({k});
 }
 // The fields that a command cannot write directly. One name on each line prevents git conflicts.
 static const std::set<std::string> kOwn = {   // One line for each item. This prevents git conflicts.
@@ -600,11 +604,11 @@ json Session::featureCmd(const std::string& op, const json& c) {
             gp_Ax1 line; if (!axisOf(q, face ? Item{i, 0} : Item{0, i}, line)) bad("Select a straight edge, a round edge or a round face");
             drop({"axis", "axis_sig"}); f.p["axis_sig"] = sig(itemSigs(q, {i}, face)[0]); f.p["axis_is_face"] = face; f.p["axis_body"] = b;
         }
-        if (c.contains("faces") && (f.type == "shell" || f.type == "draft" || f.type == "thread" || f.type == "remove_faces" || f.type == "move_faces" || f.type == "fill")) {
+        if (c.contains("faces") && (f.type == "shell" || f.type == "draft" || f.type == "thread" || f.type == "remove_faces" || f.type == "move_faces" || f.type == "fill" || f.type == "wrap")) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (op != "edit" && it == r->bodies.end()) bad("The body does not exist");
-            json e = json::array(); for (auto& q : itemSigs(op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape, ints(c, "faces"), true)) e.push_back(sig(q));
-            if (e.empty()) bad("Select one face or more"); if (f.type == "fill" && (e.size() > 1 || e[0].value("k", 0) != 11)) bad("Select one flat face"); f.p["face_sigs"] = e; f.p["body"] = b; f.p.erase("faces"); if (f.p.contains("now")) f.p["now"].erase("face_sigs");
+            const TopoDS_Shape& on = op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape; json e = json::array(); for (auto& q : itemSigs(on, ints(c, "faces"), true)) e.push_back(sig(q));
+            if (e.empty()) bad("Select one face or more"); if (f.type == "fill" && (e.size() > 1 || e[0].value("k", 0) != 11)) bad("Select one flat face"); if (f.type == "wrap") if (const std::string k = e.size() > 1 ? "" : faceInfo(on, ints(c, "faces")[0]).kind; k != "cylinder" && k != "cone") bad("Select one cylinder, round hole or cone"); f.p["face_sigs"] = e; f.p["body"] = b; f.p.erase("faces"); if (f.p.contains("now")) f.p["now"].erase("face_sigs");
         }
         if (f.type == "fill") {
             f.p.erase("op"); for (auto* k : {"through", "partial", "reversed"}) if (f.p.contains(k) && !flag(f.p, k)) f.p.erase(k);
@@ -612,6 +616,12 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (c.contains("depth")) f.p.erase("through"); else if (flag(c, "through")) f.p.erase("depth");
             if (c.contains("faces")) { drop({"sketch", "areas", "auto_body", "reversed"}); } else if (num(c, "sketch")) { drop({"face_sigs", "body"}); f.p["auto_body"] = true; if (num(c, "body")) { f.p["body"] = num(c, "body"); f.p.erase("auto_body"); } }
         }
+        if (const Feature* k = f.type == "wrap" && !f.p.contains("face_sigs") ? doc_.find(num(f.p, "sketch")) : nullptr; k && flag(k->p, "round")) {   // The face that the sketch touches
+            auto r = result(); const int b = num(k->p, "face_body"); json now; auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
+            const int i = faceOf(it->second.shape, k->p, "face_sig", now, b, r->shown ? r->moves[r->shown - 1] : Moves()); if (!i) bad("The round face was not found. Select the face again");
+            f.p["face_sigs"] = json::array({sig(faceSig(it->second.shape, i))}); f.p["body"] = b;
+        }
+        if (f.type == "wrap") { f.p.erase("auto_body"); if (text(f.p, "op", "add") == "add") f.p.erase("op"); }
         if (f.type == "move_faces") { if (c.contains("radius")) f.p.erase("distance"); else if (c.contains("distance")) f.p.erase("radius"); }
         if (f.type == "place") {
             for (auto* k : {"distance", "angle", "x", "y"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);

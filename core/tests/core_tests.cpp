@@ -57,6 +57,8 @@
 #include <csignal>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <BRepGProp.hxx>
+#include <GProp_GProps.hxx>
 #endif
 using namespace vrcad;
 static int failed = 0, checks = 0;
@@ -4012,6 +4014,56 @@ static void fills() {
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); std::printf("  %d shapes: %.0f ms\n", shapes(s, f), ms); CHECK(shapes(s, f) >= 300); valid(s, b); CHECK(ms < 20000);
     }
 }
+static void wraps() {
+    auto size = [](Session& s, int b) { auto r = s.wait(); GProp_GProps g; BRepGProp::VolumeProperties(r->bodies.at(b).shape, g, 1e-7); return g.Mass(); };   // volume() is not sufficiently exact for these faces.
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
+    auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid() && !crossesItself(i->second.shape)); };
+    auto round = [](Session& s, int b, double radius = 0) { auto r = s.wait(); const auto& q = r->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) { const EdgeSig e = faceSig(q, i); const std::string k = faceInfo(q, i).kind; if ((k == "cylinder" || k == "cone") && (radius == 0 || std::fabs(e.radius - radius) < 1e-6)) return i; } return 0; };
+    auto sketch = [&](Session& s, int b, int face, const char* angle) { return ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", face}, {"angle", angle}})["sketch"].get<int>(); };
+    auto box = [](Session& s, double x, double y, double w, double h) { ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{x, y}, {x + w, y + h}}}}); };
+    auto add = [](Session& s, int k, int b, int face, const char* h, json more = json::object()) { json c = {{"cmd", "feature.add"}, {"type", "wrap"}, {"sketch", k}, {"body", b}, {"faces", {face}}, {"height", h}}; c.update(more); return c; };
+    auto ring = [](double area, double r, double a, double b) { return area / r * std::fabs(b * b - a * a) / 2; };   // The volume of a shape with this area on a cylinder
+    {   // A box and a circle on a cylinder: raised and cut. The sizes follow the variable.
+        Session s; setVar(s, "r", "20"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "r"}, {"height", "40"}})["feature"]; const double V = PI * 400 * 40; int face = round(s, b);
+        const int k = sketch(s, b, face, "170"); box(s, -12, -5, 10, 6); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{9, 2}}}, {"radius", "4"}}); ok(s, {{"cmd", "sketch.close"}}); s.wait(); const double A = 60 + PI * 16;
+        const int f = ok(s, add(s, k, b, face, "1.5"))["feature"]; noErrors(s); valid(s, b); NEAR(size(s, b), V + ring(A, 20, 20, 21.5), 1e-2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"op", "cut"}}); noErrors(s); valid(s, b); NEAR(size(s, b), V - ring(A, 20, 18.5, 20), 1e-2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"areas", {{9, 2}}}}); noErrors(s); valid(s, b); NEAR(size(s, b), V - ring(PI * 16, 20, 18.5, 20), 1e-2);
+        setVar(s, "r", "30"); noErrors(s); valid(s, b); NEAR(size(s, b), PI * 900 * 40 - ring(PI * 16, 30, 28.5, 30), 1e-2);
+        CHECK(s.state()["features"].back()["face_count"] == 1); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"height", "31"}}); CHECK(error(s, f) == "The height goes past the axis. Make it smaller"); ok(s, {{"cmd", "undo"}}); noErrors(s);
+        ok(s, {{"cmd", "save"}, {"path", "wrap.vrcad"}}); std::ifstream in("wrap.vrcad"); CHECK(json::parse(in)["version"] == 11); Session t; ok(t, {{"cmd", "load"}, {"path", "wrap.vrcad"}}); noErrors(t); NEAR(size(t, b), size(s, b), 1e-3);
+        {   // An inserted part with "Wrap" also needs the new version.
+            Session u; ok(u, {{"cmd", "import"}, {"path", "wrap.vrcad"}}); noErrors(u); ok(u, {{"cmd", "save"}, {"path", "wrap2.vrcad"}}); std::ifstream two("wrap2.vrcad"); CHECK(json::parse(two)["version"] == 11); std::remove("wrap2.vrcad");
+        }
+        std::remove("wrap.vrcad");
+        ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"axis", "Z"}, {"sources", {f}}, {"count", "5"}, {"angle", "360"}}); noErrors(s); valid(s, b); NEAR(size(s, b), PI * 900 * 40 - 5 * ring(PI * 16, 30, 28.5, 30), 1e-2);
+        CHECK(!err(s, add(s, k, b, round(s, b), "0")).empty()); CHECK(!err(s, add(s, k, b, round(s, b), "1", {{"op", "new"}})).empty()); const int flat = profile(s, "XZ", {{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "2"}}); ok(s, {{"cmd", "sketch.close"}}); s.wait(); CHECK(err(s, {{"cmd", "feature.add"}, {"type", "wrap"}, {"sketch", flat}, {"height", "1"}}) == "Select a cylinder, a round hole or a cone");
+    }
+    {   // In a hole, and near the full way around
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "30"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "15"}, {"height", "30"}, {"op", "cut"}, {"body", b}}); noErrors(s); const double V = PI * 175 * 30;
+        const int in = round(s, b, 15), k = sketch(s, b, in, "40"); box(s, -46, -4, 92, 8); ok(s, {{"cmd", "sketch.close"}}); s.wait(); const int f = ok(s, add(s, k, b, in, "2"))["feature"]; noErrors(s); valid(s, b); NEAR(size(s, b), V + ring(92 * 8, 15, 13, 15), 1e-2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"op", "cut"}}); noErrors(s); valid(s, b); NEAR(size(s, b), V - ring(92 * 8, 15, 15, 17), 1e-2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"height", "6"}}); noErrors(s); valid(s, b); NEAR(size(s, b), V - ring(92 * 8, 15, 15, 20), 1e-2);   // Through the wall
+        ok(s, {{"cmd", "undo"}}); const int k2 = sketch(s, b, round(s, b, 20), "0"); box(s, -64, 0, 128, 3); ok(s, {{"cmd", "sketch.close"}}); s.wait(); const int g = ok(s, add(s, k2, b, round(s, b, 20), "1"))["feature"]; CHECK(error(s, g).find("longer than the way around") != std::string::npos);
+    }
+    for (bool clock : {true, false}) for (bool inside : {true, false}) {   // Inclined lines in the two directions. An incorrect sequence of the edges gave a solid that was not valid.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "30"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "12"}, {"height", "30"}, {"op", "cut"}, {"body", b}}); noErrors(s); const double V = PI * 256 * 30, R = inside ? 12 : 20;
+        const int k = sketch(s, b, round(s, b, R), "200"); const std::vector<V2> q = clock ? std::vector<V2>{{-7, -5}, {1, 8}, {9, -2}} : std::vector<V2>{{-7, -5}, {9, -2}, {1, 8}}; for (int i = 0; i < 3; ++i) { const V2 x = q[(size_t)i], y = q[(size_t)(i + 1) % 3]; ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{x.x, x.y}, {y.x, y.y}}}}); } ok(s, {{"cmd", "sketch.close"}}); s.wait();
+        ok(s, add(s, k, b, round(s, b, R), "1")); noErrors(s); valid(s, b); NEAR(size(s, b), V + ring(92, R, R, inside ? R - 1 : R + 1), 1e-2);
+    }
+    for (bool up : {true, false}) {   // On a cone, the sides are at 90 degrees to the face.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cone"}, {"radius", up ? "20" : "10"}, {"radius2", up ? "10" : "20"}, {"height", "40"}})["feature"]; const double V = size(s, b), a = std::atan(0.25); const int face = round(s, b), k = sketch(s, b, face, "75"); box(s, -8, -6, 16, 12); ok(s, {{"cmd", "sketch.close"}}); s.wait();
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "wrap"}, {"sketch", k}, {"height", "1"}})["feature"]; noErrors(s); valid(s, b); NEAR(size(s, b) - V, 16 / 15.0 * 12 * (15 + 0.5 * std::cos(a)), 0.5); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"op", "cut"}}); noErrors(s); valid(s, b); NEAR(V - size(s, b), 16 / 15.0 * 12 * (15 - 0.5 * std::cos(a)), 0.5);
+    }
+    {   // Letters with holes and curves: the sketch is on a plane beside the cylinder.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "15"}, {"height", "30"}, {"at", {0, 0, -15}}})["feature"]; s.wait(); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}, {"offset", "25"}})["sketch"];
+        const json o = {{{0, 0}, {0, 1}, {0.4, 1}, {0.9, 1, 0.9, 0.5}, {0.9, 0, 0.4, 0}}, {{0.2, 0.2}, {0.4, 0.2}, {0.7, 0.2, 0.7, 0.5}, {0.7, 0.8, 0.4, 0.8}, {0.2, 0.8}}};
+        for (int i = 0; i < 6; ++i) ok(s, {{"cmd", "sketch.add"}, {"kind", "text"}, {"text", "D"}, {"outline", o}, {"points", {{i * 9 - 27, -4}, {i * 9 - 19, -4}}}}); ok(s, {{"cmd", "sketch.close"}}); s.wait(); const double V = size(s, b);
+        auto t0 = std::chrono::steady_clock::now(); ok(s, add(s, k, b, round(s, b), "1")); noErrors(s); const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); valid(s, b);
+        Session p; const int q = ok(p, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; for (int i = 0; i < 6; ++i) ok(p, {{"cmd", "sketch.add"}, {"kind", "text"}, {"text", "D"}, {"outline", o}, {"points", {{i * 9 - 27, -4}, {i * 9 - 19, -4}}}}); const double area = solid(p, q);
+        NEAR(size(s, b) - V, ring(area, 15, 15, 16), 1e-2); std::printf("  6 letters: %.0f ms\n", ms); CHECK(ms < 20000);
+    }
+}
 static void pipes() {
     auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
     auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid() && !crossesItself(i->second.shape)); };
@@ -4167,6 +4219,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"large changes", largeChanges},
         {"no area", noArea},
         {"tight sweeps", tightSweeps},
+    {"wrap", wraps},
         {"pipes", pipes},
         {"fills", fills},
         {"large radius", largeRadius},

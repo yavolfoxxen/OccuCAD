@@ -20,22 +20,24 @@ const STEPS := {
 	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "lid": ["rim"], "pins": ["pin"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
 	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"], "wall": ["sketch_any", "thin", "pull"], "rib": ["sketch_any", "thickness"],
 	"pipe": ["way", "diameter", "bend", "wall"], "edit_points": ["way"],
+	"wrap": ["sketch", "wrapped", "height"],
 	"fill_pattern": ["filled", "size", "wall", "border", "fill"],
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 	"areas": ["area?"],
 }
 ## These tools can use only some of the areas between the lines of a sketch.
-const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix", "fill_pattern"]
+const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix", "fill_pattern", "wrap"]
 ## These tools can also use a plane on a round face, across a line, or in the middle of two faces.
 const SKETCH_PLANES := ["new_sketch", "change_plane", "copy_sketch"]
 const PLANE_KEYS := ["plane", "body", "face", "face2", "body2", "at", "angle", "across", "across_sketch", "end"]
 const COPIES := ["mirror3d", "polar3d", "linear3d", "path3d", "points3d"]
 ## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
-const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "fill": "edit_faces", "loft": "edit_sections",
+const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "fill": "edit_faces", "wrap": "edit_faces", "loft": "edit_sections",
 	"sweep": "edit_path", "path_pattern": "edit_path", "pipe": "edit_points"}
 const HOW := {
 	"sketch_any": "Select a sketch.", "sketch": "Select a closed sketch.", "sketches?": "Select two sketches or more, in sequence. The first or the last one can have only one point. Then push A.", "path": "Select the sketch of the path, edges of a solid, or a pipe.",
 	"filled": "Point to a flat face, or select a closed sketch. The pattern fills it.",
+	"wrapped": "Select a cylinder, a round hole or a cone. The sketch goes around it.",
 	"fill": "Pull the trigger to accept. Push the thumbstick in to type a depth.",
 	"way": "Pull the trigger at each point. Pull a point to move it. Hold A for a straight direction.",
 	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",

@@ -122,7 +122,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Item | Tools |
 |---|---|
 | New sketch | Select a plane or a flat face |
-| Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe |
+| Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe, Wrap |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear, Bolt and nut |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Remove faces |
@@ -148,6 +148,10 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - The path follows the solid when a size changes. "Change path" selects a different path later.
   - The table opens after the sweep. "Twist" turns the shape along the path. "Scale at the end" makes the end smaller or larger: 0.5 is half of the size. "The shape" sets if the shape turns with the path, keeps its direction, or stays upright. Only a shape that turns with the path can have a twist.
   - A path with a corner cannot have a twist. On a closed path, the twist must be a full turn, for example 360.
+- **Wrap:** use it for a text or a mark on a knob, a cup or a ring.
+  - Start "Sketch on shape" and point to the round face. Draw the text or the shape, and close the sketch.
+  - Select the sketch and push "Wrap" on the hand panel. Type the height. With a minus, the shape is cut into the solid.
+  - The lengths on the face are the same as in the sketch. The row "Operation" in the table changes between "Add" and "Cut". "Change faces" puts the sketch on a different round face.
 - **Fill with pattern:** use it for a grille, a light wall or a grip.
   - Point to a flat face and pull the trigger. The pattern does not go over the border and the holes of the face. As an alternative, select a closed sketch. "Select shapes" on the hand panel then uses only some of its shapes.
   - Type the size of one shape, the wall between the shapes, and the border. The face then shows the shapes and their number.

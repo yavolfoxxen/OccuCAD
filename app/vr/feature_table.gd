@@ -95,8 +95,8 @@ func feature_rows() -> Array:
 		rows.append([{"text": "Smooth level", "w": 0.5}, {"id": "mesh_level", "text": str(int(f.get("smooth", 0))) if int(f.get("smooth", 0)) > 0 else "Not smooth", "w": 0.5}])
 		if f.get("op") == "replace":
 			rows.append([{"text": "In the place of", "w": 0.5}, {"text": ui.part.solid_name(int(f.get("body", 0))), "w": 0.5}])
-	if PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import" or (f.get("type") == "mesh" and f.get("op") != "replace"):
-		rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
+	if PartEditor.SHAPES.has(f.get("type")) or f.get("type") in ["import", "wrap"] or (f.get("type") == "mesh" and f.get("op") != "replace"):
+		rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new" if f["type"] != "wrap" else "add"), str(f.get("op"))), "w": 0.5}])
 	if ui._uses_solid(f) and (ui.state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
 		rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": ui.part.solid_name(int(f["body"])) if ui.part.bodies.has(int(f.get("body", 0))) else "Select", "w": 0.5}])
 	if f.get("type") in ["pad", "pocket"]:
@@ -318,8 +318,8 @@ func press(k: String, a: String) -> void:
 			var to: int = all[(all.find(int(f.get("sketch", 0))) + 1) % all.size()]
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "sketch": to, "diameter": f.get("diameter", "5")})
 		"op":   # Each push gives the next operation.
-			var ops := PartEditor.OPS
-			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "op": ops[(ops.find(str(ui._feature(ui._shown).get("op", "new"))) + 1) % ops.size()]})
+			var ops: Array = PartEditor.OPS if ui._feature(ui._shown).get("type") != "wrap" else ["add", "cut"]
+			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "op": ops[(ops.find(str(ui._feature(ui._shown).get("op", "new" if ops.size() > 2 else "add"))) + 1) % ops.size()]})
 		"join_copies":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "op": "add" if ui._feature(ui._shown).get("op", "add") == "new" else "new"})
 		"bolt_head":

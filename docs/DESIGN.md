@@ -289,6 +289,14 @@ With a gap, each surface of the thread moves into the material by this distance.
 
 `core/src/bolt.cpp` makes bolts and nuts. A nut and a bolt are two features, so each one can have its own position and its own changes. The idea of the gap is from the "Hole" feature of FreeCAD. We copied no code.
 
+## A sketch on a round face
+
+`core/src/wrap.cpp` makes each curve of the sketch as a curve in the two parameters of the round face. This change is linear, so the curves stay exact. The same parameters on a second face with a different radius give the top. Ruled faces between the two are the sides.
+
+- The tool goes 0.05 mm past the face. Two faces at the same place make the boolean slower and less safe.
+- `volume()` has an error of approximately 1 % of the wrapped shape. The tests thus use a more exact calculation.
+- Limits: no shape can go fully around the face, and a ball or a free face is not possible.
+
 ## Gears
 
 `core/src/gear.cpp` has our own calculation. The idea and the default values of FreeCAD helped, but its code uses a straight line below the base circle. For a gear with less than 17 teeth, the tip of the other gear then goes into this line.
