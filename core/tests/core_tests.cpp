@@ -2059,6 +2059,14 @@ static void wishes() {   // A tool adds many constraints. The redundant ones and
         CHECK(r.ok); CHECK(r.redundant.empty()); CHECK(r.dof == dof - 40); CHECK(s.cons.size() == before + 40);
         for (int q : l) { const Geometry* g = s.geo(q); NEAR(g->v[1], g->v[3], 1e-7); NEAR(std::hypot(g->v[2] - g->v[0], g->v[3] - g->v[1]), 8, 1e-7); }
     }
+    {   // An offset of many connected curves (#313). The result must have the same free movements as a slow test of each wish.
+        Sketch s; std::vector<int> all; for (double x : {0.0, 40.0, 80.0}) { auto l = s.addSlot({x, 0}, {x + 20, 0}, 5); if (x > 0) s.addConstraint(Con::Equal, {all[0], Edge}, {l[0], Edge}); all.insert(all.end(), l.begin(), l.end()); }
+        Sketch::Wish w; auto first = s.offset(all, 2, "2", &w); CHECK(s.addWishes(w, {}).redundant.empty()); all.insert(all.end(), first.begin(), first.end());
+        w.clear(); CHECK(s.offset(all, 3, "3", &w).size() == 24); CHECK(w.size() >= 24); const size_t n = w.size(); for (size_t i = 0; i < n; i += 2) w.push_back(w[i]);
+        Sketch slow = s; int dof = slow.solve({}).dof; for (auto& k : w) { Sketch q = slow; q.addConstraint(k.type, k.a, k.b, k.c, k.expr); const SolveResult r = q.solve({}); if (r.ok && r.redundant.empty() && r.dof < dof) { slow = q; dof = r.dof; } }
+        const auto t = std::chrono::steady_clock::now(); const SolveResult r = s.addWishes(w, {}); std::printf("  %zu wishes: %.0f ms\n", w.size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+        CHECK(r.ok); CHECK(r.redundant.empty()); CHECK(r.dof == dof); CHECK(s.cons.size() == slow.cons.size());
+    }
 }
 static void randomCache() {   // After each random change, the kept results must agree with a new calculation.
     std::mt19937 r(141); auto n = [&](int k) { return (int)(r() % k); }; int kept = 0, all = 0, errors = 0, bad = 0;
