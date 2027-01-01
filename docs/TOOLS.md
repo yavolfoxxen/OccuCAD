@@ -89,7 +89,7 @@ To stop a tool, push B or say "cancel".
 | Cut at sketch | Hides the material between you and the sketch plane. The cut surface is gray. | Push the button on the hand panel, or use the wheel. Do it again to see the full solid. | Change > Model > Cut at sketch | "cut at sketch", "cut model", "cut at plane" |
 | Guide line | Changes lines to guide lines, or back. A guide line does not become part of the solid. | Select the lines first. Start the tool. | Change > Guide line | "guide line" |
 | Delete | Removes the selected curves or constraints. | Select them first. Start the tool. | Change > Delete | "delete", "delete selection" |
-| Finish sketch | Closes the sketch and goes back to the part. | Start the tool. | Finish sketch | "finish sketch", "done", "finish", "close sketch" |
+| Finish sketch | Closes the sketch and goes back to the part. With a closed shape, "Pad", "Pocket", "Revolve" and "Hole" also close the sketch. | Start the tool. | Finish sketch | "finish sketch", "done", "finish", "close sketch" |
 
 ## Tools in the part
 

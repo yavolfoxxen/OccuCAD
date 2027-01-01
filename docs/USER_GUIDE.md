@@ -66,6 +66,8 @@ The app has five short lessons. To see them, push the menu button, then push "Le
 
 The times are estimates. The app makes the objects that a lesson needs. A panel shows one instruction for each step. The picture shows the correct button, and a frame shows the correct tool. The lesson continues when you complete a step.
 
+If you cannot do a step, push "Skip". The app then does the step for you. To go back one step, push X.
+
 To stop the lesson, push "Stop". The app keeps the part that was open before the lesson, and opens it again. At the end of a lesson, you can open your part, keep the part of the lesson, or select one more lesson. This includes a part that has only a scan. If that part has changes that are not saved, the app keeps it in the file `before_lesson_1` until it is open again.
 
 This procedure makes a plate with a hole.
@@ -75,13 +77,11 @@ This procedure makes a plate with a hole.
 3. Open the wheel. Select "Box", then "Corner box".
 4. Pull the trigger to set the first corner.
 5. Push the thumbstick in. Type the width and push OK. Type the height and push OK.
-6. Open the wheel. Select "Finish sketch". The app selects the sketch.
-7. Push "Pad" on the hand panel.
-8. Move the hand to pull the plate to its length. Pull the trigger to accept. As an alternative, push the thumbstick in and type the length.
-9. Open the wheel. Select "New sketch". Point to the top face and pull the trigger.
-10. Open the wheel. Select "Curve", then "Point". Set a point on the face.
-11. Select "Finish sketch". Then push "Hole" on the hand panel.
-12. Type the diameter and push OK. Pull the trigger to accept the hole through the full part.
+6. Push "Pad" on the hand panel. The app closes the sketch.
+7. Move the hand to pull the plate to its length. Pull the trigger to accept. As an alternative, push the thumbstick in and type the length.
+8. Push "Hole" on the hand panel, or select it on the wheel in "Cut".
+9. Point to the top face and pull the trigger.
+10. Type the diameter and push OK. Pull the trigger to accept the hole through the full part.
 
 If a step is wrong, push X to undo it. The text tells what Undo or Redo changed.
 
@@ -110,7 +110,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Trim": Trim, Split. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. In "Turn": Turn, Scale. |
-| Finish sketch | Closes the sketch |
+| Finish sketch | Closes the sketch. "Pad", "Pocket", "Revolve" and "Hole" also do this. |
 
 Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and "Split".
 
