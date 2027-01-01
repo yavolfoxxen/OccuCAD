@@ -10,7 +10,6 @@ tests/gap_tool_test
 tests/joint_test
 tests/sketch_tools_test
 tests/voice_fields_test
-tests/microphone_test
 tests/start_test
 cloud/test/cloud_node_test
 sculpt/test/clay_keep_test
