@@ -117,7 +117,7 @@ func steps(taken: Dictionary) -> Array:
 			continue
 		var found: Variant = null
 		for l: Array in LINES:
-			var h: Variant = part._find(Vector3(l[0][0], l[0][1], l[0][2]), Vector3(l[1][0], l[1][1], l[1][2]).normalized())
+			var h: Variant = part.pick._find(Vector3(l[0][0], l[0][1], l[0][2]), Vector3(l[1][0], l[1][1], l[1][2]).normalized())
 			log_.append("    %s %s" % [l, text(h) if h != null else "-"])
 			if found == null and h != null and not taken.has(key(h)) and (not part.changing() or not w in ["edge?", "face?"] or h["body"] == part.data["body"]):
 				found = h
@@ -188,7 +188,7 @@ func one(t: String, id := 0) -> Dictionary:
 	if t == "pins":
 		ex({"cmd": "feature.add", "type": "split", "body": ids["box"], "plane": "YZ", "distance": "20", "keep": "both"})
 		await settle()
-		part.sel.assign([part._find(Vector3(10, 15, 300), Vector3.FORWARD)])
+		part.sel.assign([part.pick._find(Vector3(10, 15, 300), Vector3.FORWARD)])
 	var taken := {}   # The test does not select these elements.
 	if t == "edit_body":
 		taken["body 1   "] = true
@@ -204,7 +204,7 @@ func one(t: String, id := 0) -> Dictionary:
 	else:
 		part.action(t)
 	if t == "areas":   # One shape of a sketch with two shapes, and then a pad
-		part.hover = part._find(Vector3(95, -50, 300), Vector3.FORWARD)
+		part.hover = part.pick._find(Vector3(95, -50, 300), Vector3.FORWARD)
 		part._click()
 		part.action("pad")
 	var active: int = v.active
@@ -233,7 +233,7 @@ func display() -> void:
 	for l: Array in LINES:
 		var o := Vector3(l[0][0], l[0][1], l[0][2])
 		var d := Vector3(l[1][0], l[1][1], l[1][2]).normalized()
-		var h: Variant = part._find(o, d)
+		var h: Variant = part.pick._find(o, d)
 		log_.append("%s: %s" % [l, text(h) if h != null else "-"])
 		part.sel.clear()
 		part.hover = h

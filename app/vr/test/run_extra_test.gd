@@ -133,7 +133,7 @@ func t_section() -> void:
 	aim3(Vector3(0, -15, 20))
 	check(ui.part.hover == null or not ui.section.hides(ui.part.hover["p"]), "a hidden face is not available: %s" % [ui.part.hover])
 	aim3(Vector3(0, -10, 10))
-	check(ui.part._hit.is_empty(), "the cut surface is not a face: %s" % [ui.part._hit])
+	check(ui.part.pick._hit.is_empty(), "the cut surface is not a face: %s" % [ui.part.pick._hit])
 	check(ui.part.suggestions().has("section"), "the hand panel has the button to stop the section")
 	press_item(ui.hand_panel, "section")
 	check(not ui.section.on, "stop the section")

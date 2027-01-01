@@ -1118,7 +1118,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 		_cut(main, free, pose)
 	elif free:   # Select a solid.
 		var inv: Transform3D = ui.model.global_transform.affine_inverse()
-		var h: Dictionary = ui.part._find_body(inv * o, (inv.basis * d).normalized())
+		var h: Dictionary = ui.part.pick._find_body(inv * o, (inv.basis * d).normalized())
 		ui.show_info(null if h.is_empty() else ui.model.global_transform * (h["p"] as Vector3), "" if h.is_empty() else ui.part.solid_name(h["body"]), "")
 		if main.trigger_down:
 			if h.is_empty():

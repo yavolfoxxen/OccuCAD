@@ -685,9 +685,9 @@ func run() -> void:
 	ui.sync()
 	await solid("box with a hole")
 	ui.part.action("select")
-	var found: Array[Dictionary] = ui.part._all_on_ray(Vector3(1, -200, 10), Vector3(0, 1, 0), "face?")
+	var found: Array[Dictionary] = ui.part.pick._all_on_ray(Vector3(1, -200, 10), Vector3(0, 1, 0), "face?")
 	check(found.size() == 3 or found.size() == 4, "faces on the ray: %s" % [found])
-	check(ui.part._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
+	check(ui.part.pick._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
 	await change_elements()
 	await planes()
 	await pull_faces()
@@ -1731,7 +1731,7 @@ func planes() -> void:
 	ui.sync()
 	await solid("box for the planes")
 	var body_: int = ui.part.bodies.keys()[0]
-	check(ui.part._corners(body_).size() == 8, "a box has 8 corners: %s" % [ui.part._corners(body_)])
+	check(ui.part.pick._corners(body_).size() == 8, "a box has 8 corners: %s" % [ui.part.pick._corners(body_)])
 	var box: AABB = ui.part.bounds()
 	var top := box.end.z
 	# Around the X axis of the base plane.
@@ -1749,9 +1749,9 @@ func planes() -> void:
 	ui.sync()
 	# Around an edge of the top face.
 	var face := 0
-	for h: Dictionary in ui.part._all_hits(Vector3(box.get_center().x, box.get_center().y, top + 50.0), Vector3(0, 0, -1)):
+	for h: Dictionary in ui.part.pick._all_hits(Vector3(box.get_center().x, box.get_center().y, top + 50.0), Vector3(0, 0, -1)):
 		if face == 0:
-			face = ui.part._face_of(h)["n"]
+			face = ui.part.pick._face_of(h)["n"]
 	var edge := int(ui.cad.pick_edge(body_, Vector3(box.position.x, box.get_center().y, top), 0.5))
 	check(face > 0 and edge > 0, "the top face and its edge")
 	ui.part.sel.assign([{"kind": "face", "body": body_, "n": face, "p": Vector3.ZERO}])
@@ -1770,7 +1770,7 @@ func planes() -> void:
 	ui.view.finish()
 	ui.action("points_sketch")
 	var picked: Array[Vector3] = []
-	for c: Vector3 in ui.part._corners(body_):
+	for c: Vector3 in ui.part.pick._corners(body_):
 		if picked.size() == 3:
 			break
 		aim3(c)
@@ -1883,8 +1883,8 @@ func shape_planes() -> void:
 func pick_face(from: Vector3, d: Vector3) -> void:
 	ui.part.sel.clear()
 	ui.part.handle.clear()
-	var h: Dictionary = ui.part._all_hits(from, d)[0]
-	ui.part.sel.assign([ui.part._face_of(h)])
+	var h: Dictionary = ui.part.pick._all_hits(from, d)[0]
+	ui.part.sel.assign([ui.part.pick._face_of(h)])
 	ui.right.aim = Transform3D(Basis.looking_at(Vector3(0, 1, 0.01)), Vector3(0, 1.0, 0.5))
 	frames()
 
@@ -2236,8 +2236,8 @@ func marker() -> void:
 
 ## The number of the face at this point of the model.
 func face_at(p: Vector3, from: Vector3) -> int:
-	var h: Dictionary = ui.part._find_body(p + from * 50.0, -from)
-	return int(ui.part._face_of(h)["n"]) if not h.is_empty() else 0
+	var h: Dictionary = ui.part.pick._find_body(p + from * 50.0, -from)
+	return int(ui.part.pick._face_of(h)["n"]) if not h.is_empty() else 0
 
 ## Draft, thread and helix (issues 25 and 26).
 func draft_and_thread() -> void:
@@ -2926,7 +2926,7 @@ func pattern_axes() -> void:
 	ui.table.visible = false
 	# A main axis is still available, and the last element of the selection is the axis.
 	ui.action("polar3d")
-	aim3(Vector3(0, 0, ui.part._axis_length() * 0.7))
+	aim3(Vector3(0, 0, ui.part.pick._axis_length() * 0.7))
 	check(ui.part.hover != null and ui.part.hover["kind"] == "axis", "the Z axis: %s" % [ui.part.hover])
 	ui.action("cancel")
 

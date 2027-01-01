@@ -10,6 +10,7 @@ const PipeTool := preload("pipe_tool.gd")
 const FillTool := preload("fill_tool.gd")
 const Pins := preload("pins.gd")
 const PartDisplay := preload("part_display.gd")
+const PartPick := preload("part_pick.gd")
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
@@ -133,20 +134,14 @@ var _shapes := {}             # {sketch, areas, seen}: the selected areas of the
 var hover: Variant = null
 var length := 10.0
 var side := 0
-var _ahead := {}             # The plane that the element below the pointer gives.
-var _ahead_key := ""
 var _mark := Vector3.ZERO    # The middle of the shapes to copy.
 var _size := 5.0             # Diameter of the hole, for the preview.
 var _screw := {}             # Sizes of the selected screw, or {}.
-var _spots := {}             # The last flat face below the pointer, and its centres, for a position.
-var _axes := {}              # [solid, "edge" or "face", number] -> true if a pattern can use it as an axis. Empty after a change.
-var _pipes := {}             # [solid, face] -> the pipe that made the face, or 0. Empty after a change.
 var _pulled := 0                     # The new "Move faces". Its arrow is visible until the user selects something.
 var _last := 0                       # Result of last_feature() for the state `_last_of`.
 var _last_of := {}
 var _ghost_of: Array = []            # The solid of `_ghost` and its mesh.
 var _ghost := MeshInstance3D.new()   # The lines of the solid at its new position.
-var _flat := {}              # The last flat face below the pointer, with the points that a hole can use.
 var marked := 0              # Feature that the pointer shows in the history, or 0.
 var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
@@ -164,8 +159,6 @@ var handle := PullHandle.new()   # The arrow on a finished feature.
 var handle2 := PullHandle.new()  # The arrow for its second direction.
 var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
-var _hit := {}               # The solid below the pointer.
-var _deep := {}              # The element that the thumbstick selected, also behind other elements.
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
 var _over := ArrayMesh.new()
@@ -176,6 +169,7 @@ var _later := {}              # Features after the marker of the history. They h
 var _face_node: MeshInstance3D
 var pins := Pins.new()
 var display := PartDisplay.new()
+var pick := PartPick.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -183,6 +177,8 @@ func setup() -> void:
 	pins.setup(ui)
 	display.ui = ui
 	display.part = self
+	pick.ui = ui
+	pick.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -236,10 +232,10 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 			bodies.erase(id)
 	if ["body", "axis_body", "plane_body"].any(func(k: String) -> bool: return _points_to(int(data.get(k, 0))) and not bodies.has(int(data[k]))):
 		cancel()
-	_flat = {}
-	_spots = {}
-	_axes = {}
-	_pipes = {}
+	pick._flat = {}
+	pick._spots = {}
+	pick._axes = {}
+	pick._pipes = {}
 	_face_key = ""
 	# Face numbers can change, but not in a solid that is the same.
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch" or (changed is Array and not changed.has(int(s.get("body", 0))) and bodies.has(int(s.get("body", 0)))))
@@ -250,7 +246,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 			s.erase("line")
 	elif want() != "sketches?":   # The sections of a loft are sketches, not solids.
 		picks.clear()
-	_deep = {}
+	pick._deep = {}
 	handle.refresh()
 	handle2.refresh()
 	display._edges_of = [0]   # Always make the edges again.
@@ -623,7 +619,7 @@ func _begin(t: String, start := {}) -> void:
 				step = 1
 	elif first in ["filled", "rim"]:
 		for s in _group():
-			if s["kind"] == "face" and _is_flat(s["body"], s["n"]):
+			if s["kind"] == "face" and pick._is_flat(s["body"], s["n"]):
 				_take(s)
 				break
 	elif first == "own":
@@ -635,12 +631,12 @@ func _begin(t: String, start := {}) -> void:
 		for s in _group():
 			if not sources.is_empty() and _made(s) in sources:   # A feature is not its own mirror plane.
 				continue
-			if s["kind"] == "face" and (tool != "mirror3d" or _is_flat(s["body"], s["n"])):
+			if s["kind"] == "face" and (tool != "mirror3d" or pick._is_flat(s["body"], s["n"])):
 				_take(s)
 				break
 	elif first == "axis":
 		for s in _group():
-			if _has_axis(s) and (sources.is_empty() or not _made(s) in sources):
+			if pick._has_axis(s) and (sources.is_empty() or not _made(s) in sources):
 				_take(s)
 				break
 	sel.clear()
@@ -699,7 +695,7 @@ func can(t: String) -> bool:
 		"supports":
 			return ui.supports.on or not ui.supports.solids().is_empty() or can("print_side")
 		"print_side":
-			return tool == "select" and sel.size() == 1 and sel[0]["kind"] == "face" and _is_flat(sel[0]["body"], sel[0]["n"])
+			return tool == "select" and sel.size() == 1 and sel[0]["kind"] == "face" and pick._is_flat(sel[0]["body"], sel[0]["n"])
 		"taper":
 			return want() == "pull" and tool in ["pad", "pocket", "wall"] or tool == "select" and ui._feature(target()).get("type") in ["pad", "pocket"]
 		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points":
@@ -752,13 +748,13 @@ func suggestions() -> Array[String]:
 			out.append_array(["change_plane", "copy_sketch"])
 		"face":
 			facts()
-			var two := _group().size() == 2 and float(_between().get("angle", 90.0)) < 0.01 and _group().all(func(s: Dictionary) -> bool: return _is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
+			var two := _group().size() == 2 and float(_between().get("angle", 90.0)) < 0.01 and _group().all(func(s: Dictionary) -> bool: return pick._is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
 			out.append_array(["thread", "shell"] if sel[-1].get("round", false) else ["model_plane" if two else "new_sketch", "hole", "shell"])
 			if sel.size() > 1 or not handle.valid:   # No size controls this face, for example in an import.
 				out.append_array(["move_faces", "remove_faces"])
 			elif bodies.size() > 1:
 				out.append("place")
-			if ui._feature(_made(sel[-1])).get("type") == "shell" and _is_flat(sel[-1]["body"], sel[-1]["n"]):
+			if ui._feature(_made(sel[-1])).get("type") == "shell" and pick._is_flat(sel[-1]["body"], sel[-1]["n"]):
 				out.push_front("lid")
 		"edge":
 			out.append_array(["fillet", "chamfer"])
@@ -950,16 +946,6 @@ func change_areas(id: int) -> void:
 	if now.get("lost", false):
 		ui.toast("Some of the shapes are not in the sketch now. Select new ones.", true)
 
-## The area below the pointer
-func _find_area(o: Vector3, d: Vector3) -> Variant:
-	var id := int(data["sketch"])
-	var v: SketchView = sketches[id]
-	var p: Variant = U.ray_plane(o, d, v.transform.origin, v.transform.basis.z)
-	if p == null:
-		return null
-	var l: Vector3 = v.transform.affine_inverse() * (p as Vector3)
-	var i := _area_at(id, Vector2(l.x, l.y))
-	return null if i < 0 else _area(id, i).merged({"p": p})
 
 ## The lines around these areas. A line between two of the areas is not in the result.
 func _outline(id: int, areas: Array) -> Array[PackedVector2Array]:
@@ -1341,14 +1327,14 @@ func _take(h: Dictionary) -> void:
 			elif tool == "mirror3d":
 				data["plane_body"] = h["body"]
 				data["plane_face"] = h["n"]
-			elif tool in SKETCH_PLANES and not _is_flat(h["body"], h["n"]):
+			elif tool in SKETCH_PLANES and not pick._is_flat(h["body"], h["n"]):
 				if not _use_plane(h):
 					return
 			else:
 				data["body"] = h["body"]
 				data["face"] = h["n"]
 		"guide":
-			if h["kind"] == "face" and _is_flat(h["body"], h["n"]):
+			if h["kind"] == "face" and pick._is_flat(h["body"], h["n"]):
 				data["first"] = h
 				data["guide"] = 2
 				ui.tick(0.6)
@@ -1963,7 +1949,7 @@ func update(main: Variant, can_point: bool) -> void:
 	var d: Vector3 = (inv.basis * -main.aim.basis.z).normalized()
 	var eye: Vector3 = inv * ui.eye()
 	var was := want()
-	_hit = {}
+	pick._hit = {}
 	if ui.section.moving:
 		ui.section.follow()
 		if can_point and main.trigger_down:
@@ -1978,12 +1964,12 @@ func update(main: Variant, can_point: bool) -> void:
 		_pull_from = null   # The pull continues from the length of the last face.
 	if was == "pin":   # After a change of the solids
 		pins.read(int(data["feature"]), bodies.values().map(func(b: Dictionary) -> Variant: return b.get("mesh")))
-	hover = _find(o, d) if can_point else null
+	hover = pick._find(o, d) if can_point else null
 	if can_point:
-		_go_behind(o, d, main.step.x)
+		pick._go_behind(o, d, main.step.x)
 	reach = 0.3 if hover == null else 0.6
-	if hover != null and _hit.has("t"):
-		reach = _hit["t"] * ui.view.mm()
+	if hover != null and pick._hit.has("t"):
+		reach = pick._hit["t"] * ui.view.mm()
 	elif hover != null and hover.has("p"):
 		reach = (hover["p"] as Vector3).distance_to(o) * ui.view.mm()
 	_select_handle()
@@ -2038,16 +2024,7 @@ func update(main: Variant, can_point: bool) -> void:
 
 ## The element below the pointer, in the world. Gives null if there is no element.
 func pointed(main: Variant) -> Variant:
-	if not _hit.is_empty():
-		return ui.model.global_transform * (_hit["p"] as Vector3)
-	if hover == null:
-		return null
-	if hover.has("p"):
-		return ui.model.global_transform * (hover["p"] as Vector3)
-	if hover["kind"] == "sketch":
-		var v: SketchView = sketches[hover["id"]]
-		return U.ray_plane(main.aim.origin, -main.aim.basis.z, v.global_position, v.global_basis.z)
-	return null
+	return pick.pointed(main)
 
 ## The arrow is on the feature of the selected face or edge, or on the feature that the table shows.
 ## When the solid changes, the selection becomes empty, but the arrow stays.
@@ -2256,44 +2233,6 @@ func _pull_to_face(main: Variant) -> void:
 	data["to_face" + k] = hover["n"]
 	_pull_done("")
 
-## Finds a flat face that the shape can stop at, and the length to it from the center of the sketch.
-func _find_end(o: Vector3, d: Vector3) -> Variant:
-	var hit := _find_body(o, d)
-	if hit.is_empty():
-		return null
-	var v: SketchView = sketches[int(data["sketch"])]
-	var c := _centre(v)
-	var n := v.transform.basis.z * _way()
-	var m: Vector3 = hit["normal"]
-	if absf(n.dot(m)) < 1e-3:   # The face is parallel to the pull direction.
-		return null
-	var l: float = ((hit["p"] as Vector3) - v.transform * Vector3(c.x, c.y, 0)).dot(m) / n.dot(m)
-	if absf(l) < 1e-3 or absf(l) > 5000.0:
-		return null
-	var h := _face_of(hit)
-	if h["n"] <= 0 or not _is_flat(h["body"], h["n"]):
-		return null
-	h["length"] = l
-	return h
-
-## Examines all triangles of a face. The result stays until the solid changes.
-func _is_flat(body: int, face: int) -> bool:
-	var b: Dictionary = bodies[body]
-	if not b.has("flat"):
-		b["flat"] = {}
-	if not b["flat"].has(face):
-		var f: PackedVector3Array = ui.cad.face_triangles(body, face)
-		var first := Vector3.ZERO
-		var flat := true
-		for i in range(0, f.size(), 3):
-			var m := (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).normalized()
-			if first == Vector3.ZERO:
-				first = m
-			elif m != Vector3.ZERO and m.dot(first) < 0.99999:
-				flat = false
-				break
-		b["flat"][face] = flat
-	return b["flat"][face]
 
 ## If the user looks along the pull direction, the length is not visible. Turn the model.
 func _turn_to_side() -> void:
@@ -2304,389 +2243,14 @@ func _turn_to_side() -> void:
 	if absf(v.global_basis.z.normalized().dot(to_eye)) > 0.8:
 		ui.view.turn_about(at, Quaternion(Vector3.UP, deg_to_rad(-40.0)))
 
-func _find(o: Vector3, d: Vector3) -> Variant:
-	var w := want()
-	match w:
-		"way":
-			return pipe.find(o, d, ui.main.low)
-		"points":
-			return _find_spot(o, d)
-		"filled":   # A sketch on the face has priority.
-			var h := _find_body(o, d)
-			var s: Variant = _find_sketch(o, d, h.get("t", INF) + 0.5, true, true)
-			if s != null or h.is_empty():
-				return s
-			var f := _face_of(h)
-			return f if _is_flat(f["body"], f["n"]) else null
-		"pin":
-			return pins.find(int(data["feature"]), o, d)
-		"sketch":
-			return _find_sketch(o, d, INF, true, true)
-		"path":   # An edge has priority over a sketch that a feature already uses, because this sketch is often on the same edge.
-			var e: Variant = _find_edge(o, d, 0)
-			var of := _find_pipe(o, d) if picks.is_empty() else {}
-			if not of.is_empty():
-				return of
-			var s: Variant = _find_sketch(o, d, INF if e == null else (e["p"] as Vector3).distance_to(o) + 0.5, false)
-			return e if s == null or e != null and (_used.has(s["id"]) or not picks.is_empty()) else s
-		"sketches?":
-			return _find_sketch(o, d, INF, true)
-		"sketch_any", "places":
-			return _find_sketch(o, d, INF, true)
-		"base":
-			return _find_place(o, d)
-		"line":
-			return _find_line(o, d)
-		"area?":
-			return _find_area(o, d)
-		"axis":
-			var a: Variant = _find_axis(o, d)
-			return a if a != null else _find_round(o, d)
-		"from":
-			var h := _find_body(o, d)
-			var q := _snap_point(o, d, h)
-			if not q.is_empty() and int(q["body"]) != 0:
-				return q.merged({"kind": "at"})
-			return null if h.is_empty() else {"kind": "at", "body": h["body"], "p": (h["p"] as Vector3).snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
-		"hinge":
-			var a: Variant = _find_axis(o, d, PLANE_AXES[data["plane"]].keys()) if data.has("plane") else null
-			return a if a != null else _find_edge(o, d, int(data.get("body", 0)))
-		"corner", "corner1", "corner2", "corner3":
-			return _find_corner(o, d, int(data.get("body", 0)))
-		"at", "to":
-			var h := _find_body(o, d)
-			var top: bool = not h.is_empty() and (h["normal"] as Vector3).z > 0.7
-			var q := _snap_point(o, d, h)
-			if not q.is_empty():
-				return q.merged({"kind": "at", "top": top, "body": int(h.get("body", 0))}, true)
-			var p: Variant = h["p"] if not h.is_empty() else U.ray_plane(o, d, Vector3.ZERO, Vector3.BACK)
-			if p == null or (p as Vector3).length() > 5000.0:
-				return null
-			return {"kind": "at", "body": int(h.get("body", 0)), "top": top, "p": (p as Vector3).snapped(Vector3.ONE * U.grid_step(ui.view.mm()))}
-		"plane":
-			var h := _find_body(o, d)
-			# The base planes are visible through the solid. Thus they have priority for these tools.
-			var only: bool = tool in ["mirror3d", "far_sketch"]
-			var q: Variant = _find_plane(o, d, INF if only else h.get("t", INF))
-			if q != null:
-				return q
-			if h.is_empty() or tool == "far_sketch":
-				return null
-			var f := _face_of(h)
-			return f if tool != "mirror3d" or (f["n"] > 0 and _is_flat(f["body"], f["n"])) else null
-		"guide", "face2":
-			var h := _find_body(o, d)
-			var lines: bool = w == "guide" and tool in SKETCH_PLANES
-			var q: Variant = _find_curve(o, d, h.get("t", INF) + 0.5) if lines else null
-			if q != null:
-				return q
-			q = _find_edge(o, d, 0) if lines else null
-			if q != null or h.is_empty():
-				return q
-			var f := _face_of(h)
-			return f if lines or _is_flat(f["body"], f["n"]) else null
-		"knife":
-			var s: Variant = _find_sketch(o, d, INF, false)
-			if s != null:
-				return s
-			var h := _find_body(o, d)
-			var q: Variant = _find_plane(o, d, INF)   # The base planes are visible through the solid.
-			if q != null:
-				return q
-			var f := _face_of(h) if not h.is_empty() else {}
-			return f if not f.is_empty() and f["n"] > 0 and _is_flat(f["body"], f["n"]) else null
-		"rim":
-			var h := _find_body(o, d)
-			var f := _face_of(h) if not h.is_empty() else {}
-			return f if not f.is_empty() and f["n"] > 0 and _is_flat(f["body"], f["n"]) else null
-		"body", "body2":
-			var h := _find_body(o, d)
-			return null if h.is_empty() else {"kind": "body", "body": h["body"], "p": h["p"]}
-		"neutral":
-			var h := _find_body(o, d)
-			return null if h.is_empty() else _face_of(h)
-		"pull":
-			return _find_end(o, d) if _to_face else null
-		"":
-			pass
-	if w != "" and not w.ends_with("?") and not w in ["own", "other"]:
-		return null
-	var hit := _find_body(o, d)
-	if w != "face?" and not hit.is_empty():
-		var r: float = (hit["p"] as Vector3).distance_to(o) * 0.018
-		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], r))
-		if e > 0:
-			return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
-	if hit.is_empty() and w != "face?":
-		var e: Variant = _find_outer_edge(o, d)
-		if e != null and not ui.section.hides(e["p"]):
-			return e
-	if w == "":
-		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5, true)
-		if s != null:
-			return s
-	return null if hit.is_empty() else _face_of(hit)
-
-## The pipe below the pointer, for the path of a sweep or a pattern. Its edges are not a useful path.
-func _find_pipe(o: Vector3, d: Vector3) -> Dictionary:
-	var hit := _find_body(o, d)
-	if hit.is_empty() or not ui.state.get("features", []).any(func(f: Dictionary) -> bool: return f.get("type") == "pipe"):
-		return {}
-	var f := _face_of(hit)
-	var key := [f["body"], f["n"]]
-	if not _pipes.has(key):
-		var id := _made(f.duplicate()) if f["n"] > 0 else 0
-		_pipes[key] = id if ui._feature(id).get("type") == "pipe" else 0
-	return {} if _pipes[key] == 0 else f.merged({"id": _pipes[key]})
-
-## The nearest exact point to the pointer: a corner, the middle of an edge, or the centre of a face or of a round edge.
-## hit: the solid below the pointer, or {}. Gives {p, text, body}, or {}.
-func _snap_point(o: Vector3, d: Vector3, hit: Dictionary) -> Dictionary:
-	var best := 0.015   # 15 mm at a distance of 1 m
-	var out := {}
-	var list: Array = []
-	var c: Variant = _find_corner(o, d, 0, best)
-	if c != null:
-		list.append({"p": c["p"], "text": "Corner", "body": c["body"]})
-	if not hit.is_empty():
-		var f := _face_of(hit)
-		if f["n"] > 0 and [_spots.get("body"), _spots.get("n")] != [f["body"], f["n"]]:
-			var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": f["body"], "face": f["n"]})
-			if r.get("planar", false):   # In a hole, the last flat face stays. Thus the centre of the hole is available there.
-				_spots = {"body": f["body"], "n": f["n"], "list": r["centers"].map(func(a: Array) -> Dictionary: return {"p": U.v3(a), "text": "Centre of the round edge", "body": f["body"]})
-					+ [{"p": U.v3(r["origin"]), "text": "Centre of the face", "body": f["body"]}]}
-	list.append_array(_spots.get("list", []))
-	var e: Variant = _find_edge(o, d, 0)
-	if e != null:
-		var r: Dictionary = ui.cad.exec({"cmd": "edge_info", "body": e["body"], "edge": e["n"]})
-		if r.has("middle") and not (r.get("kind", "") == "circle" and float(r["length"]) > TAU * float(r["radius"]) * 0.999):
-			list.append({"p": U.v3(r["middle"]), "text": "Middle of the edge", "body": e["body"]})
-	for q: Dictionary in list:
-		var a := d.angle_to((q["p"] as Vector3) - o)
-		if a < best and not ui.section.hides(q["p"]):
-			best = a
-			out = q
-	return out
-
-## True if a pattern can use the edge or the face as its axis.
-func _has_axis(h: Dictionary) -> bool:
-	if not h["kind"] in ["edge", "face"] or int(h.get("n", 0)) <= 0:
-		return false
-	var key := [h["body"], h["kind"], h["n"]]
-	if not _axes.has(key):
-		_axes[key] = str(ui.cad.exec({"cmd": h["kind"] + "_info", "body": h["body"], h["kind"]: h["n"]}).get("kind", "")) in ["line", "circle", "cylinder", "cone"]
-	return _axes[key]
-
-## An edge or a round face that gives the axis of a pattern.
-func _find_round(o: Vector3, d: Vector3) -> Variant:
-	var hit := _find_body(o, d)
-	var e: Variant = _find_edge(o, d, 0)
-	if e != null and _has_axis(e) and not ui.section.hides(e["p"]):
-		return e
-	if hit.is_empty():
-		return null
-	var f := _face_of(hit)
-	return f if _has_axis(f) else null
-
-## A sketch with points, or a position on a flat face.
-func _find_spot(o: Vector3, d: Vector3) -> Variant:
-	var hit := _find_body(o, d)
-	if hit.is_empty() and _flat.is_empty():
-		return _find_sketch(o, d, INF, true)
-	# A large closed sketch behind the solid must not hide the face. The user can still point to its lines.
-	for near: bool in [true, false]:
-		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5 if near else INF, near)
-		if s != null and not (sketches[s["id"]] as SketchView).hole_points().is_empty():
-			return s
-	if not hit.is_empty():
-		var f := _face_of(hit)
-		if [_flat.get("body"), _flat.get("n")] != [f["body"], f["n"]]:
-			var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": f["body"], "face": f["n"]})
-			if r.get("planar", false):
-				_flat = {"body": f["body"], "n": f["n"], "frame": SketchView.frame(r), "origin": r["origin"], "normal": r["normal"], "xdir": r["xdir"],
-					"centers": r["centers"].map(func(a: Array) -> Vector3: return U.v3(a))}
-	if _flat.is_empty():
-		return null
-	var here: bool = not hit.is_empty() and _flat["body"] == hit["body"] and absf(((_flat["frame"] as Transform3D).affine_inverse() * (hit["p"] as Vector3)).z) < 1e-3
-	# In an existing hole, the pointer does not touch the face. The centre of the hole must be available there too.
-	var p: Variant = hit["p"] if here else U.ray_plane(o, d, _flat["frame"].origin, _flat["frame"].basis.z)
-	if p == null:
-		return null
-	var best: Variant = null
-	var limit := (p as Vector3).distance_to(o) * 0.03
-	for q: Vector3 in _flat["centers"] + [_flat["frame"].origin]:
-		if q.distance_to(p) < limit:
-			limit = q.distance_to(p)
-			best = q
-	if best == null and not here:
-		return null
-	var local: Vector3 = (_flat["frame"] as Transform3D).affine_inverse() * ((best if best != null else p) as Vector3)
-	var at := Vector2(local.x, local.y)
-	if best == null:
-		at = at.snappedf(U.grid_step(ui.view.mm()))
-	return {"kind": "spot", "body": _flat["body"], "n": _flat["n"], "p": _flat["frame"] * Vector3(at.x, at.y, 0), "at": [at.x, at.y], "origin": _flat["origin"], "normal": _flat["normal"], "xdir": _flat["xdir"],
-		"text": "%s, %s" % [U.length(at.x), U.length(at.y)] if best == null else "Centre of the face" if best == _flat["frame"].origin else "Centre of the round edge"}
-
-## The thumbstick goes through all elements on the ray, also through the elements that the solid hides.
-## The element stays below the pointer until the pointer moves away from it.
-func _go_behind(o: Vector3, d: Vector3, move: int) -> void:
-	var w := want()
-	if not _deep.is_empty() and (_deep["want"] != w or d.angle_to((_deep["item"]["p"] as Vector3) - o) > DEEP_ANGLE):
-		_deep = {}
-	if move != 0 and (w in ["", "face?", "edge?", "body", "body2", "axis", "own", "other"] or (w == "plane" and tool == "mirror3d")):
-		var list := _all_on_ray(o, d, w)
-		if list.size() > 1:
-			var i := 0
-			var now: Variant = hover if _deep.is_empty() else _deep["item"]
-			for k in list.size():
-				if now != null and _same(list[k], now):
-					i = k
-			i = posmod(i + move, list.size())
-			_deep = {"item": list[i], "want": w, "text": "%d of %d" % [i + 1, list.size()]}
-			ui.tick(0.3)
-	if not _deep.is_empty():
-		hover = _deep["item"]
-		_hit = {}   # The pointer ends at the element, not at the surface before it.
-
-## All elements on the ray that the current step can use. The nearest element is the first one.
-func _all_on_ray(o: Vector3, d: Vector3, w: String) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if hover != null and hover.has("p") and (hover["kind"] != "body" or w.begins_with("body")):
-		out.append(hover)   # This is possibly an edge at the outer line, which the ray does not hit.
-	var add := func(e: Dictionary) -> void:
-		if not out.any(func(x: Dictionary) -> bool: return _same(x, e)):
-			out.append(e)
-	if w == "plane":
-		var q: Variant = _find_plane(o, d, INF)
-		if q != null:
-			add.call(q)
-	for h: Dictionary in _all_hits(o, d):
-		if w == "plane":
-			var f := _face_of(h)
-			if f["n"] > 0 and _is_flat(f["body"], f["n"]):
-				add.call(f)
-			continue
-		if w.begins_with("body"):
-			add.call({"kind": "body", "body": h["body"], "p": h["p"]})
-			continue
-		if w != "face?":
-			var e := int(ui.cad.pick_edge(h["body"], h["p"], h["t"] * 0.018))
-			if e > 0:
-				add.call({"kind": "edge", "body": h["body"], "n": e, "p": h["p"]})
-		if w != "edge?":
-			var f := _face_of(h)
-			if f["n"] > 0:
-				add.call(f)
-	if w == "axis":
-		out = out.filter(func(e: Dictionary) -> bool: return e["kind"] == "axis" or _has_axis(e))
-	return out
-
-## All points where the ray goes through a visible surface, in sequence.
-func _all_hits(o: Vector3, d: Vector3) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var from: Variant = ui.section.enter(o, d)
-	if from == null:
-		return out
-	for id: int in bodies:
-		if not bodies[id]["solid"]:
-			continue
-		var at: Vector3 = from
-		for i in 64:
-			var h: Dictionary = ui.cad.pick_ray(id, at, d)
-			if h.is_empty():
-				break
-			var q: Vector3 = h["position"]
-			if ui.section.hides(q):
-				break
-			var t := q.distance_to(o)
-			out.append({"body": id, "t": t, "p": q, "normal": h["normal"], "tri": int(h["triangle"])})
-			at = q + d * maxf(1e-3, t * 1e-5)
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["t"] < b["t"])
-	return out
 
 static func _same(a: Dictionary, b: Dictionary) -> bool:
 	return a["kind"] == b["kind"] and a.get("body") == b.get("body") and a.get("n") == b.get("n") and a.get("id") == b.get("id") and a.get("axis") == b.get("axis") and a.get("plane") == b.get("plane")
 
-## Edge below the pointer. body: only this solid, or 0 for all solids.
-func _find_edge(o: Vector3, d: Vector3, body: int) -> Variant:
-	var hit := _find_body(o, d)
-	var out: Variant = null
-	if hit.is_empty():
-		out = _find_outer_edge(o, d)
-	else:
-		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], hit["t"] * 0.025))
-		if e > 0:
-			out = {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
-	return out if out != null and (body == 0 or out["body"] == body) else null
-
-## The ends of all edges that are not closed. The result stays until the solid changes.
-func _corners(id: int) -> PackedVector3Array:
-	var b: Dictionary = bodies[id]
-	if not b.has("corners"):
-		var all := {}
-		var empty := 0
-		var n := 0
-		while empty < 8:   # Some edges have no line, for example at the pole of a sphere.
-			n += 1
-			var l: PackedVector3Array = ui.cad.edge_points(id, n)
-			if l.is_empty():
-				empty += 1
-				continue
-			empty = 0
-			if l[0].distance_to(l[-1]) > 1e-4 or l.size() == 2:
-				for p: Vector3 in [l[0], l[-1]]:
-					all[p.snappedf(1e-4)] = p
-		b["corners"] = PackedVector3Array(all.values())
-	return b["corners"]
-
-## Nearest visible corner to the pointer. body: only this solid, or 0 for all solids.
-func _find_corner(o: Vector3, d: Vector3, body: int, limit: float = 0.05) -> Variant:
-	var near: Array[Dictionary] = []
-	for id: int in bodies:
-		if (body != 0 and id != body) or not bodies[id]["solid"]:
-			continue
-		for p in _corners(id):
-			var a := d.angle_to(p - o)
-			if a < limit and not ui.section.hides(p):
-				near.append({"kind": "corner", "body": id, "p": p, "a": a})
-	near.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["a"] < y["a"])
-	for c in near:
-		var l: float = (c["p"] as Vector3).distance_to(o)
-		var hits := _all_hits(o, ((c["p"] as Vector3) - o) / l)
-		if hits.is_empty() or hits[0]["t"] > l * 0.995:
-			return c
-	return null
-
-## Finds an edge at the outer line of a solid, where the ray goes immediately past the solid.
-func _find_outer_edge(o: Vector3, d: Vector3) -> Variant:
-	var best := 0.018
-	var out: Variant = null
-	for id: int in bodies:
-		var b: Dictionary = bodies[id]
-		if not b["solid"]:
-			continue
-		var box: AABB = (b["mesh"] as ArrayMesh).get_aabb()
-		if box.grow(box.get_center().distance_to(o) * best).intersects_ray(o, d) == null:
-			continue
-		var h: Dictionary = ui.cad.pick_edge_ray(id, o, d, best)
-		if h["edge"] > 0:
-			best = h["angle"]
-			out = {"kind": "edge", "body": id, "n": h["edge"], "p": h["point"]}
-	return out
 
 ## Edge or corner of a solid below the pointer, for the sketch editor.
 func edge_at(main: Variant) -> Variant:
-	var inv: Transform3D = ui.model.global_transform.affine_inverse()
-	var o: Vector3 = inv * main.aim.origin
-	var d: Vector3 = (inv.basis * -main.aim.basis.z).normalized()
-	var corner: Variant = _find_corner(o, d, 0, 0.015)   # Near a corner, the corner has priority.
-	if corner != null:
-		return corner
-	var hit := _find_body(o, d)
-	if hit.is_empty():
-		return _find_outer_edge(o, d)
-	var e := int(ui.cad.pick_edge(hit["body"], hit["p"], (hit["p"] as Vector3).distance_to(o) * 0.025))
-	return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]} if e > 0 else null
+	return pick.edge_at(main)
 
 ## Sizes of the selected element, or the measurement between two elements.
 func facts() -> String:
@@ -2764,122 +2328,11 @@ func _group() -> Array[Dictionary]:
 static func _same_kind(a: Dictionary, b: Dictionary) -> bool:
 	return a["kind"] == b["kind"] and a.get("body") == b.get("body")
 
-func _find_body(o: Vector3, d: Vector3) -> Dictionary:
-	var best := {}
-	var from: Variant = ui.section.enter(o, d)
-	if from == null:
-		_hit = {}
-		return best
-	for id: int in bodies:
-		if not bodies[id]["solid"]:
-			continue
-		var h: Dictionary = ui.cad.pick_ray(id, from, d)
-		if h.is_empty():
-			continue
-		var t := (h["position"] as Vector3).distance_to(o)
-		if best.is_empty() or t < best["t"]:
-			best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["triangle"])}
-	# The section plane hides the part behind it. The cut surface is not a face of the solid.
-	if not best.is_empty() and (ui.section.hides(best["p"]) or (from != o and _from_inside(best, d))):
-		best = {}
-	_hit = best
-	return best
-
-## True if the ray comes to the face from the inside of the solid.
-func _from_inside(h: Dictionary, d: Vector3) -> bool:
-	return (h["normal"] as Vector3).dot(d) > 0.0   # The normal points out of the solid.
-
-func _face_of(h: Dictionary) -> Dictionary:
-	return {"kind": "face", "body": h["body"], "n": int(ui.cad.pick_face(h["body"], h["tri"])), "p": h["p"]}
-
-## With `closed_only`, a closed sketch has priority, also if an open sketch is nearer. An open sketch gets
-## `open`: the tool does not highlight it, and a trigger pull gives the reason.
-func _find_sketch(o: Vector3, d: Vector3, far: float, area: bool, closed_only: bool = false) -> Variant:
-	var best: Variant = null
-	var open: Variant = null
-	var open_far := far
-	for id: int in sketches:
-		var v: SketchView = sketches[id]
-		if not v.visible or id == int(data.get("sketch", 0)):
-			continue
-		var p: Variant = U.ray_plane(o, d, v.transform.origin, v.transform.basis.z)
-		if p == null:
-			continue
-		var t := (p as Vector3).distance_to(o)
-		var is_open := closed_only and not v.closed
-		if t > (open_far if is_open else far):
-			continue
-		var l: Vector3 = v.transform.affine_inverse() * (p as Vector3)
-		var q := Vector2(l.x, l.y)
-		var on := area and v.closed and v.inside(q)
-		for g: int in (v.lines if not on else {}):
-			if v.lines[g].size() > 1 and v.distance(g, q, t * 0.02) < INF:
-				on = true
-				break
-		for g: Dictionary in (v.points if not on else []):
-			if v.types[g["geo"]] == "point" and (g["p"] as Vector2).distance_to(q) < t * 0.03:
-				on = true
-				break
-		if on and is_open:
-			open_far = t
-			open = {"kind": "sketch", "id": id, "open": true}
-		elif on:
-			far = t
-			best = {"kind": "sketch", "id": id}
-	return best if best != null else open
-
-## A curve of a finished sketch, for a plane across it.
-func _find_curve(o: Vector3, d: Vector3, far: float) -> Variant:
-	var out: Variant = null
-	for id: int in sketches:
-		var v: SketchView = sketches[id]
-		var p: Variant = U.ray_plane(o, d, v.transform.origin, v.transform.basis.z) if v.visible and id != int(data.get("sketch", 0)) else null
-		if p == null or (p as Vector3).distance_to(o) > far:
-			continue
-		var l: Vector3 = v.transform.affine_inverse() * (p as Vector3)
-		var best := (p as Vector3).distance_to(o) * 0.02
-		for g: int in v.lines:
-			var e := v.distance(g, Vector2(l.x, l.y), best) if v.lines[g].size() > 1 and not v.texts.has(g) else INF
-			if e < best:
-				best = e
-				far = (p as Vector3).distance_to(o)
-				out = {"kind": "curve", "id": id, "geo": g, "p": p}
-	return out
-
-## The plane that an element gives: [the fields for sketch.begin, origin, normal and xdir]. Empty if there is none.
-func _plane_ahead(h: Dictionary) -> Dictionary:
-	var c := {}
-	var grid := U.grid_step(ui.view.mm())
-	var at: Vector3 = (h.get("p", Vector3.ZERO) as Vector3).snapped(Vector3.ONE * grid)   # The plane does not follow small movements of the hand.
-	if data.has("first"):
-		c = {"body": data["first"]["body"], "face": data["first"]["n"], "face2": h["n"]}
-		if h["body"] != c["body"]:
-			c["body2"] = h["body"]
-	elif h["kind"] == "curve":
-		c = {"across_sketch": h["id"], "across": h["geo"], "at": [at.x, at.y, at.z]}
-	else:
-		c = {"body": h["body"], "across" if h["kind"] == "edge" else "face": h["n"], "at": [at.x, at.y, at.z]}
-	var key := str(c)
-	if key == _ahead_key:
-		return _ahead
-	_ahead_key = key
-	var ask := c.merged({"cmd": "sketch.preview_plane"})
-	if tool == "change_plane":
-		ask["sketch"] = data["feature"]
-	var r: Dictionary = ui.cad.exec(ask)
-	if r.has("angle"):   # The angle changes in steps of 5 degrees. The table of the sketch accepts each angle.
-		c["angle"] = U.num(snappedf(float(str(r["angle"])), 5.0))
-		r = ui.cad.exec(ask.merged({"angle": c["angle"]}))
-	if r.has("end"):
-		c["end"] = int(r["end"])
-	r["fields"] = c
-	_ahead = r
-	return r
 
 ## Uses the plane of this element for the tool. False if there is no such plane.
 func _use_plane(h: Dictionary) -> bool:
-	_ahead_key = ""
-	var r := _plane_ahead(h)
+	pick._ahead_key = ""
+	var r := pick._plane_ahead(h)
 	if not r.get("ok", false):
 		ui.toast(str(r.get("error", "Select a different element.")), true)
 		return false
@@ -2896,38 +2349,6 @@ func _use_plane(h: Dictionary) -> bool:
 	data.erase("first")
 	return true
 
-func _find_line(o: Vector3, d: Vector3) -> Variant:
-	var v: SketchView = sketches[int(data["sketch"])]
-	var p: Variant = U.ray_plane(o, d, v.transform.origin, v.transform.basis.z)
-	if p == null:
-		return null
-	var l: Vector3 = v.transform.affine_inverse() * (p as Vector3)
-	var q := Vector2(l.x, l.y)
-	var best := (p as Vector3).distance_to(o) * 0.025
-	var out: Variant = null
-	for g: int in v.lines:
-		if v.types[g] == "line":
-			var e := v.distance(g, q, best)
-			if e < best:
-				best = e
-				out = {"kind": "line", "geo": g}
-	if out == null and minf(absf(q.x), absf(q.y)) < best:
-		out = {"kind": "line", "geo": -1 if absf(q.y) < absf(q.x) else -2}
-	return out
-
-## A point of the sketch, for the first shape of a pattern.
-func _find_place(o: Vector3, d: Vector3) -> Variant:
-	var v: SketchView = sketches[int(data["sketch"])]
-	var l := v.hole_places()
-	var best := 0.04
-	var out: Variant = null
-	for g: int in l:
-		var p: Vector3 = v.transform * Vector3(l[g].x, l[g].y, 0.0)
-		var k := d.angle_to(p - o)
-		if k < best:
-			best = k
-			out = {"kind": "place", "geo": g, "p": p}
-	return out
 
 ## The middle of the shapes to copy.
 func _sources_centre() -> Vector3:
@@ -2947,39 +2368,6 @@ func _nearest_place() -> int:
 	var l := v.hole_places()
 	return l.keys().reduce(func(a: int, b: int) -> int: return a if l[a].distance_to(Vector2(q.x, q.y)) <= l[b].distance_to(Vector2(q.x, q.y)) else b)
 
-func _axis_length() -> float:
-	return 0.16 / ui.view.mm()
-
-func _find_axis(o: Vector3, d: Vector3, names: Array = AXES.keys()) -> Variant:
-	var best := 0.04
-	var out: Variant = null
-	for a: String in names:
-		var t := clampf(U.ray_axis(o, d, Vector3.ZERO, AXES[a]), -_axis_length(), _axis_length())
-		var p: Vector3 = AXES[a] * t
-		var k := d.angle_to(p - o)
-		if k < best and absf(t) > _axis_length() * 0.08:
-			best = k
-			out = {"kind": "axis", "axis": a, "p": p}
-	return out
-
-func _plane_corners(n: String) -> PackedVector3Array:
-	var s: float = 0.075 / ui.view.mm()
-	var x := Vector3.RIGHT if n != "YZ" else Vector3.UP
-	var y := Vector3.UP if n == "XY" else Vector3.BACK
-	return PackedVector3Array([(-x - y) * s, (x - y) * s, (x + y) * s, (y - x) * s])
-
-func _find_plane(o: Vector3, d: Vector3, far: float) -> Variant:
-	var out: Variant = null
-	for n: String in PLANES:
-		var p: Variant = U.ray_plane(o, d, Vector3.ZERO, PLANES[n])
-		if p == null:
-			continue
-		var c := _plane_corners(n)
-		var v: Vector3 = p
-		if maxf(absf(v.x), maxf(absf(v.y), absf(v.z))) <= maxf(c[2].x, maxf(c[2].y, c[2].z)) and v.distance_to(o) < far:
-			far = v.distance_to(o)
-			out = {"kind": "plane", "plane": n, "p": v}
-	return out
 
 # --- Drawing ---
 
@@ -3024,7 +2412,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var v: SketchView = sketches[_sketch_of(marked)]
 		for g: int in v.lines:
 			r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_SNAP)
-	var al := _axis_length()
+	var al := pick._axis_length()
 	for a: String in AXES:
 		var c: Color = AXIS_COL[a]
 		if w_ == "axis" or (w_ == "hinge" and data.has("plane") and PLANE_AXES[data["plane"]].has(a)):
@@ -3032,8 +2420,8 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			r.seg3(-AXES[a] * al, AXES[a] * al, w * (4.0 if h else 2.2), U.C_ACCENT if h else c)
 		else:
 			r.seg3(Vector3.ZERO, AXES[a] * al * 0.35, w, Color(c, 0.75))
-	if hover != null and (w_ == "face2" or (w_ in ["plane", "guide"] and tool in SKETCH_PLANES and hover["kind"] != "plane" and not (hover["kind"] == "face" and _is_flat(hover["body"], hover["n"])))):
-		var p := _plane_ahead(hover)
+	if hover != null and (w_ == "face2" or (w_ in ["plane", "guide"] and tool in SKETCH_PLANES and hover["kind"] != "plane" and not (hover["kind"] == "face" and pick._is_flat(hover["body"], hover["n"])))):
+		var p := pick._plane_ahead(hover)
 		if p.get("ok", false):
 			var t := SketchView.frame(p)
 			var k: float = 0.075 / ui.view.mm()
@@ -3048,7 +2436,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	if w_ in ["plane", "knife"]:
 		for n: String in PLANES:
 			var h: bool = hover != null and hover["kind"] == "plane" and hover["plane"] == n
-			var c := _plane_corners(n)
+			var c := pick._plane_corners(n)
 			var k: Color = U.C_ACCENT if h else AXIS_COL[{"XY": "Z", "XZ": "Y", "YZ": "X"}[n]]
 			r.quad3(c[0], c[1], c[2], c[3], Color(k, 0.4 if h else 0.16))
 			for i in 4:
@@ -3057,7 +2445,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 	var at: Variant = null
 	if w_ == "line":
 		var v: SketchView = sketches[act]
-		var ext := _axis_length() * 0.8
+		var ext := pick._axis_length() * 0.8
 		for g: int in [-1, -2]:
 			var x: Vector3 = v.transform.basis.x if g == -1 else v.transform.basis.y
 			r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w, AXIS_COL["X" if g == -1 else "Y"])
@@ -3189,8 +2577,8 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		r.dot3(b, w * 3.0, U.C_SNAP)
 		info = U.length(m["distance"], 2)
 		at = (a + b) * 0.5
-	if not _deep.is_empty() and hover != null:
-		info = _deep["text"]
+	if not pick._deep.is_empty() and hover != null:
+		info = pick._deep["text"]
 		at = hover["p"]
 	for h: PullHandle in [handle2, handle] if handle2.hover or handle2.held else [handle, handle2]:
 		var size := h.draw(r, d)
