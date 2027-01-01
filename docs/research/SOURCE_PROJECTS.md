@@ -27,13 +27,15 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 1.6.4, from the Godot build | Apache-2.0 | Used by AndroidX | Include the license text. |
 | [libc++](https://github.com/llvm/llvm-project/tree/main/libcxx) from the Android NDK | NDK 29.0.14206865 | Apache-2.0 with LLVM exceptions. Old parts are MIT or NCSA. | `libc++_shared.so`, and a static copy in each of our libraries | Include `LLVM-libcxx.txt`. The exception covers the static copies, but `libc++_shared.so` is a separate file. |
 
+**Check of version 0.10.0 (2027-01-01).** We compared the APK of version 0.9.0 and the source of version 0.10.0 with this list. Manifold is the only new library. The mesh tools, "Make surface", the SVG reader, the gear and the diagnostics app are our own code, and the diagnostics app uses only the standard library of Python.
+
 **Check of the app package (2026-12-31).** We compared this list with all libraries and Java packages in the APK of version 0.6.0. JsonCpp, Kotlin, Kotlin coroutines and libc++ were not in the list before.
 
 The shims in `third_party/shims/` are our own code. `third_party/freecad/Mod/Sketcher/SketcherGlobal.h` is different from the FreeCAD file. It is a short replacement of two lines, and it has a comment that says this.
 
 `CMakeLists.txt` includes `third_party/shims/small_qr.h` before `GCS.cpp`. This stops the start of a thread for a small sketch. The FreeCAD file does not change.
 
-**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` were the same as the files in the FreeCAD tag 26.3. After that check, we changed `GCS.cpp` in two functions. [DESIGN.md](../DESIGN.md) gives the changes.
+**Check of the FreeCAD files.** The 11 `planegcs` files and `boost_graph_adjacency_list.hpp` were the same as the files in the FreeCAD tag 26.3. After that check, we changed `GCS.cpp` in two functions. [DESIGN.md](../DESIGN.md) gives the changes. The LGPL requires a notice with the date in `GCS.cpp`.
 
 **Note A: the official Godot OpenXR Vendors binary.** The build script of that project gets preview headers from the Meta OpenXR SDK. The release contains the file `LICENSE-SDK`, which refers to the Meta SDK license. That license is not a FOSS license. [Section 1.2.8](https://developers.meta.com/horizon/licenses/oculussdk/) does not let you put the SDK below an open source license.
 - The plug-in is a separate `.so` file, and the license lets you distribute it in an app for Meta headsets. Thus we found no conflict with the LGPL parts.
@@ -100,7 +102,9 @@ This part goes into our library `liboccuclay.so` as static code. OpenCASCADE is 
 
 | Project | Version | License | Use | Duties |
 |---|---|---|---|---|
-| [Manifold](https://github.com/elalish/manifold) | 3.5.5 | Apache-2.0 | Joins, cuts and intersects triangles | Include `Apache-2.0.txt`. We do not change its files. |
+| [Manifold](https://github.com/elalish/manifold) | 3.5.5 | Apache-2.0 | Joins, cuts and intersects triangles | Include `Apache-2.0.txt` and `Manifold-notices.txt`. We do not change its files. |
+
+**Parts in Manifold.** `svd.h` has the MIT license (wi-re). `disjoint_sets.h` has a license with the text of zlib (Wenzel Jakob). Parts of `linalg.h` (Sterling Orsten) and `quickhull` (Antti Kuukka) are in the public domain. We build Manifold without `CROSS_SECTION` and without threads, so Clipper2 and TBB are not in the app.
 
 The ideas for the brushes come from Adobe Medium and Shapelab. We used no code from them.
 
@@ -132,6 +136,8 @@ FreeCAD icons do not all have the same license. Many are LGPL, and some are CC-B
 | [Dune 3D](https://github.com/dune3d/dune3d) | GPL-3.0 | Same reason |
 | [CAD Sketcher](https://github.com/hlorus/CAD_Sketcher) | GPL-3.0 | Same reason |
 | [OpenSCAD](https://github.com/openscad/openscad) | GPL, with a CGAL exception | Same reason |
+| [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) | AGPL-3.0 | Same reason, also for other slicers from the same source |
+| [Blender](https://projects.blender.org/blender/blender) and its add-ons | GPL (general knowledge, not read) | Same reason |
 | CloudCompare, MeshLab, VCGlib | GPL | Same reason |
 | Efficient RANSAC (original code of Schnabel and Wahl) | Research use only | This is not a FOSS license. |
 | Onshape, Fusion, Inventor, SolidWorks, Shapr3D, Plasticity, Rhino, Gravity Sketch, Tinkercad | Not FOSS | We cannot use the code, icons, sounds or text. |
