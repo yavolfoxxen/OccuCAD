@@ -3120,6 +3120,24 @@ func downloads() -> void:
 	press_item(ui.table, "answer:0")
 	check(await copied(), "the copy has an end")
 	check(FileAccess.get_md5(down.path_join("OccuCAD/peg.stl")) == FileAccess.get_md5(ui.files_dir.path_join("peg.stl")) and ui._message["title"] == "The copy is complete", "the file is in Download")
+	# A copy that does not work keeps the file that is there.
+	var TC: GDScript = ui.transfer.get_script()
+	var destination := down.path_join("OccuCAD/kept.vrcad")
+	var source := down.path_join("copy_source.vrcad")
+	var existing_temp := destination + ".copy"
+	for pair: Array in [[destination, "old copy"], [source, ""], [existing_temp, "other file"]]:
+		var f := FileAccess.open(pair[0], FileAccess.WRITE)
+		f.store_string(pair[1])
+		f.close()
+	check(not TC.copy(source, destination) and FileAccess.get_file_as_string(destination) == "old copy", "an empty source keeps the old copy")
+	var absent := down.path_join("OccuCAD/absent.vrcad")
+	check(not TC.copy(source, absent) and not FileAccess.file_exists(absent), "an empty source makes no new file")
+	var sf := FileAccess.open(source, FileAccess.WRITE)
+	sf.store_string("new copy")
+	sf.close()
+	check(TC.copy(source, destination) and FileAccess.get_file_as_string(destination) == "new copy", "a complete copy replaces the old copy")
+	check(TC.copy(destination, destination) and FileAccess.get_file_as_string(destination) == "new copy", "a copy to the same file keeps it")
+	check(FileAccess.get_file_as_string(existing_temp) == "other file" and not FileAccess.file_exists(destination + ".copy1") and not FileAccess.file_exists(absent + ".copy"), "the copy leaves no temporary file and keeps other files")
 	# A file that is there from the browser. The selector gives an address with special characters.
 	var got := down.path_join("my knob.stl")
 	DirAccess.copy_absolute(ui.files_dir.path_join("peg.stl"), got)

@@ -17,6 +17,7 @@ The newest version is first. No version has had a test in a headset.
 - The wheel shows a short hint for each tool, and the names of the tools in a group. A dim tool tells you what to do first. Tools that fit the selection are green.
 - "Help" has a list of all tools, with a hint and the way on the wheel.
 - Approximately 90 errors now also tell you what to do next.
+- Correction: if "Copy to Download" did not work, for example because the storage was full, the app deleted the file with the same name in Download. Now that file stays.
 - "Gear" makes an external or an internal gear from the module and the number of teeth. The table shows the pitch diameter, and adds a second gear that fits (#248). An older app cannot open a part that has it.
 - "Sculpture" makes organic shapes from digital clay, with brushes such as "Clay", "Smooth clay", "Move clay" and "Crease". It starts with a ball or with a copy of a solid, and it is an object in the part. An older app cannot open such a part.
 - "Final part" shows the solids and the sculptures together: joined, cut or intersected. STL, 3MF, OBJ, PLY and GLB files contain this result. The objects stay separate in the part, and the edges of the solids stay exact.
