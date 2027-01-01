@@ -255,7 +255,11 @@ The core examines each result. An error is better than an incorrect solid.
 
 A thread cuts a groove from the solid. The groove is less wide than the pitch, because its turns must not touch. At an open end, the groove continues past the end, so it also cuts a chamfer correctly. The core tests points beside the cylinder to find an open end.
 
-The core does not add a distance between a bolt and its nut. The user makes the cylinder smaller or the hole larger.
+Rarely, OpenCASCADE gives no error and the cut does nothing. We saw this in 10 of 60 bolts and nuts. `cutThread` measures the removed volume. If it is too small, the sweep starts at a different position of the same helix, and this corrects it.
+
+With a gap, each surface of the thread moves into the material by this distance. The groove gets wider and deeper, and the cylinder gets a smaller radius (a hole gets a larger one). With a large gap, the groove would be wider than the pitch. Then the top of the thread becomes lower, so that a small flat face stays.
+
+`core/src/bolt.cpp` makes bolts and nuts. A nut and a bolt are two features, so each one can have its own position and its own changes. The idea of the gap is from the "Hole" feature of FreeCAD. We copied no code.
 
 ## Gears
 

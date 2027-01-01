@@ -147,4 +147,6 @@ FreeCAD icons do not all have the same license. Many are LGPL, and some are CC-B
 
 The idea for the tool "Pipe" (a line through points in space, with round corners) comes from the wire tool of FreeCAD Draft (LGPL-2.1-or-later). We copied no code from it.
 
+The ideas for the gap of "Subtract" (`FeatureOffset.cpp`) and the gap of a thread (`FeatureHole.cpp`) come from FreeCAD. We copied no code from these files.
+
 ASD-STE100 is a specification with its own owner. Obey its rules in our text. Do not put a copy of the specification or its dictionary in the project.

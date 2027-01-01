@@ -205,6 +205,9 @@ float Clay::at(V3 g) const { return Reader(blocks).line(g); }
 
 void Clay::startStep() { now_ = {{}, step, origin, hollow, {}}; stepping_ = true; }
 void Clay::endStep() {
+    // After a cut through all of the clay, blocks without clay can stay. Then the sculpture must be empty. The first block with clay stops the search.
+    if (!blocks.empty() && !now_.old.empty() && std::none_of(blocks.begin(), blocks.end(), [](const auto& b) { return b.second == full() || std::any_of(std::begin(b.second->v), std::end(b.second->v), [](int16_t v) { return v < 0; }); })) for (auto& [k, b] : Blocks(blocks)) put(k, nullptr);
+    if (!now_.old.empty()) for (auto& [k, s] : Shades(mask)) if (!blocks.count(k)) putShade(k, nullptr);   // A mask without clay. The file does not keep it.
     stepping_ = false;
     for (auto it = now_.old.begin(); it != now_.old.end();) { const auto b = blocks.find(it->first); if ((b == blocks.end() ? nullptr : b->second) == it->second) it = now_.old.erase(it); else ++it; }
     for (auto it = now_.shades.begin(); it != now_.shades.end();) { const auto b = mask.find(it->first); if ((b == mask.end() ? nullptr : b->second) == it->second) it = now_.shades.erase(it); else ++it; }

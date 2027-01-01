@@ -1022,6 +1022,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 		for v: Dictionary in views.values():
 			if v["node"] == from:
 				v["bad"] = not r.get("ok", false)
+				if v["bad"] and active and from == node:   # The user opened it before the app read its data. Without this, "Finish" would delete it.
+					_stop()
 	if from != node or not active:
 		if not r.get("ok", false):
 			ui.toast(str(r.get("error", "")), true)

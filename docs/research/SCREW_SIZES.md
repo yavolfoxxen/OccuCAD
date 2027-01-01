@@ -44,3 +44,23 @@ This table is for [issue 235](https://github.com/yavolfoxxen/OccuCAD/issues/235)
 - The same shop also has an M3 insert with a length of 4 and a hole of 4.4. Other manufacturers have different sizes. Thus the user must be able to change each value.
 - **Depth of the hole for an insert:** the length of the insert and 1 mm more, from the second page.
 - **Gap for a nut:** a pocket with the exact width is too small for most printers. Propose 0.2 mm on each side. This value is our estimate, without a test.
+
+## Bolts
+
+"Bolt and nut" uses this table (`core/src/bolt.cpp`). All sizes are in millimetres.
+
+| Screw | Width across the flat sides | Height of the head |
+|---|---|---|
+| M2 | 4 | 1.4 |
+| M2.5 | 5 | 1.7 |
+| M3 | 5.5 | 2 |
+| M4 | 7 | 2.8 |
+| M5 | 8 | 3.5 |
+| M6 | 10 | 4 |
+| M8 | 13 | 5.3 |
+| M10 | 16 | 6.4 |
+
+- **Head:** the nominal height in ISO 4014 and ISO 4017 (general knowledge). [Engineers Edge](https://engineersedge.com/iso_hex_head_screw.htm) has the largest heights for M3 to M10. They are 0.125 to 0.18 mm more, which agrees with the tolerance.
+- **Nut:** the table above.
+- **Other diameters:** the width is 1.6 times the diameter, the head 0.65 times and the nut 0.85 times. This is our estimate.
+- **Pitch:** the coarse pitch of ISO 261 for M1.6 to M64 (general knowledge). A different diameter gets the pitch of the nearest size.

@@ -2,7 +2,7 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.11.0 (2027-01-01)
 
 - "Find a ruler" in the table of "Picture" finds the marks of a ruler in a photo, and proposes the scale. You confirm the unit or type a different length (#323).
 - "Photo from an angle" corrects the perspective of a photo with a sheet of paper, a bank card or a different rectangle of a known size (#323).
@@ -24,7 +24,14 @@ The newest version is first. No version has had a test in a headset.
 - New tool: "Fill with pattern" fills a flat face with a honeycomb, round holes, slots or diamonds. It keeps the border and the holes of the face free. You see the shapes and their number before the calculation. A negative depth makes raised shapes, for example for a grip (#304). An older app cannot open a part with this pattern.
 - Cuts with flat faces are quicker, for example "Pocket". The app calculated each of them two times (#304).
 - "Sweep" and "Path pattern" can use a pipe as their path (#305).
+- Correction: a path pattern on a closed path could move its copies a little after you opened the part again (#314).
 - "Subtract" can leave a gap around the second solid, for parts that go into each other. The space can be open to one side, and the second solid can stay. An older app cannot open a part that uses a gap (#297).
+- New tool: "Bolt and nut" makes a bolt and the nut that fits, with the usual sizes and a gap for a 3D print. The head has six sides or is round. "Thread" can also have a gap (#298).
+- Correction: rarely, "Thread" did nothing and gave no error.
+- Correction: after a cut through all of the clay, the app did not know that the sculpture was empty. A mask without clay also goes now.
+- Correction: a new joint removed the joints of solids that were hidden in the history or after the marker.
+- Correction: if you opened a sculpture that the app cannot read, before the app knew this, "Finish sculpture" deleted it. The sculpture now stays in the part.
+- Correction: for users who draw with the left hand, the app lost the other settings at the second start, for example the size of the print plate and the completed lessons.
 
 ## 0.10.0 (2026-12-31)
 
