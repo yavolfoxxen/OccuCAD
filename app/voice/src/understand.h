@@ -4,7 +4,9 @@
 #include "phrases.h"
 #include "recognizer.h"
 namespace occuvoice {
-enum class Mode { Number, Name, Command };
+// Value: a number, "okay" or "cancel", for an open number pad. Size: all commands, and also a number alone.
+enum class Mode { Number, Name, Command, Value, Size };
+constexpr const char* kValueId = "value";  // The command id for a number without a tool.
 struct Understood { bool ok = false; std::string words, text; Command command; };
 Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& variables, const Commands& commands);
 bool isAction(const std::string& commandId);  // True for commands that do something immediately, such as "undo".

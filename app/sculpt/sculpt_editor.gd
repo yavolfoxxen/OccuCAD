@@ -1237,6 +1237,10 @@ func _show_plane(cut: bool) -> void:
 		_plane.transform = Transform3D(Basis(Vector3.UP, PI / 2.0).scaled(Vector3.ONE * s), Vector3(_mirror_x, b.get_center().y, b.get_center().z))
 		(_plane.material_override as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.07)
 
+## The function that opens the number pad for the number that the user can change now. It is not valid if there is no number.
+func number_field() -> Callable:
+	return next if BRUSH.has(tool) or tool == "clay_hole" else Callable()
+
 ## Push of the thumbstick: type the size of the brush.
 func next() -> void:
 	if BRUSH.has(tool):

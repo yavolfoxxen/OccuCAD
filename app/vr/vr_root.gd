@@ -42,6 +42,7 @@ const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const FillTool := preload("fill_tool.gd")
 const LidTool := preload("lid_tool.gd")
+const VoiceFields := preload("voice_fields.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
 const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
@@ -163,6 +164,7 @@ var _shown_file := ""      # File in the table of one file.
 var _message := {}         # Text and buttons of the message panel.
 var _listening := false    # The microphone is on.
 var _talk := false         # The user holds the voice trigger.
+var _field := Callable()   # Opens the number pad for the number that the user pointed to at the start of the words.
 var _level := 0.0
 var _bar: MeshInstance3D
 var _placed := false
@@ -2979,7 +2981,8 @@ func _voice(dt: float) -> void:
 		return
 	if off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
 		_talk = true
-		voice.start_listening("command" if not keypad.blocks() else "name" if keypad.name_mode else "number")
+		_field = VoiceFields.find(self)   # The pointer can move while the user speaks.
+		voice.start_listening(VoiceFields.mode(keypad, _field))
 	elif _talk and not off.trigger_held:
 		_talk = false
 		voice.stop_listening()
@@ -3000,7 +3003,26 @@ func _on_listening(on: bool) -> void:
 		tick(0.5, 0.05)
 
 func _on_voice(mode: String, text: String, value: Variant) -> void:
-	if mode != "command":
+	if mode == "value":   # The number pad is open.
+		if keypad.blocks() and not keypad.name_mode:
+			match str(value["id"]):
+				"cancel":
+					keypad.key("cancel")
+				"ok":
+					var title: String = keypad.title
+					if not keypad.accepts():
+						toast("The value for \"%s\" is not correct. Say it again." % title, true)
+					keypad.key("ok")
+				_:
+					keypad.enter(value["expr"], true)
+		return
+	if mode == "size" and value["id"] == "value":
+		if VoiceFields.use(keypad, _field, value["expr"]):
+			toast("\"%s\"%s" % [text, ". Say \"okay\", or push OK." if keypad.blocks() or keypad.visible and keypad.confirm else ""])
+		elif not _field.is_valid():   # If not, the tool told the reason.
+			toast("There is no number to change now.", true)
+		return
+	if not mode in ["command", "size"]:
 		if keypad.visible:
 			if keypad.free:   # The voice module gives a name, such as "part_two".
 				text = text.replace("_", " ")

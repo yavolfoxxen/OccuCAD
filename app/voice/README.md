@@ -19,7 +19,7 @@ The library uses one worker thread. ONNX Runtime uses two threads for the model 
 | Member | Function |
 |---|---|
 | `is_available() -> bool` | True when the model is ready. The signal `ready_to_listen` also tells you. |
-| `start_listening(mode: String)` | Starts the microphone. Modes: `number`, `name`, `command`. |
+| `start_listening(mode: String)` | Starts the microphone. Modes: `number`, `name`, `command`, `value`, `size`. |
 | `stop_listening()` | Stops the microphone after 0.25 seconds and calculates the result. |
 | `cancel()` | Stops the microphone. There is no result. |
 | `is_listening() -> bool` | True while the microphone is on. |
@@ -37,6 +37,8 @@ The library uses one worker thread. ONNX Runtime uses two threads for the model 
 | `number` | An `expr` text, for example `12.5 mm` or `width / 2` | The number from the core, or null |
 | `name` | A correct variable name, for example `wall_thickness` | null |
 | `command` | The words | `{"id", "name", "expr", "expr2"}`. `expr2` is the second size, or an empty text. |
+| `value` | The words | The same fields. The id is `value` for a number (in `expr`), `ok` or `cancel`. Use this mode while the number pad is open. |
+| `size` | The words | The same as `command`. The id is `value` for a number without a tool. Use this mode if the user can change a number now. |
 
 Show the result to the user before you use it. Short words can sound almost the same.
 
@@ -80,6 +82,7 @@ The export must include `*.onnx` and `voice/model/*.txt`. The app must have the 
 ## Tests
 
 - `test_phrases` examines the text rules without sound.
+- `app/tests/voice_fields_test.gd` examines which number of the app a spoken number changes. It uses no sound.
 - `test_audio <model> <mode> <variables> <wav>...` shows the result for WAV files (mono, 16 bit).
 - `test/voice_test.gd` sends WAV files through the full Godot module.
 
@@ -106,6 +109,8 @@ For the phrases of the VR interface, the command list was the full list of the a
 These words were the most difficult: "accept", "arc", "cut", "delete", "finish", "front", "loft", "stop", "sweep" and "torus".
 With high noise, "five sixteenths" can become "five sixteen" (516). Thus "five sixteenths of an inch" is a better text.
 A phrase with two words or more is usually better than a short word. Prefer long phrases when you add a command.
+
+There is no test with sound for the modes `value` and `size`. Only the text rules have a test.
 
 One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. On the headset, the module writes the time of each answer to the log of the app. It does not write the spoken words.
 

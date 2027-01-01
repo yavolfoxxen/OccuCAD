@@ -71,7 +71,7 @@ func is_listening() -> bool:
 	return _listening
 
 
-## Modes: "number", "name" and "command".
+## Modes: "number", "name", "command", "value" (a number, "okay" or "cancel") and "size" (a command, or a number alone).
 func start_listening(mode: String) -> void:
 	cancel()
 	if _engine == null:
@@ -243,7 +243,7 @@ func _read_results() -> void:
 			failed.emit(TEXT_NO_SPEECH if r.words == "" else TEXT_NOT_CLEAR % r.words)
 			return
 		var value: Variant = null
-		if _mode == "command":
+		if _mode in ["command", "value", "size"]:   # The id of a number alone is "value".
 			value = {"id": r.command, "name": r.name, "expr": r.expr, "expr2": r.expr2}
 		elif _mode == "number":
 			value = _evaluate(r.text)

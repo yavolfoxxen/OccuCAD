@@ -904,6 +904,10 @@ func next() -> void:
 	elif tool == "mesh_select" and _count() > 0:
 		_ask_move(0, Vector3.ZERO)
 
+## The function that opens the number pad for the number that the user can change now. It is not valid if there is no number.
+func number_field() -> Callable:
+	return next if not _pull.is_empty() or tool == "mesh_loop_cut" else Callable()
+
 ## Gives true if it stopped something. If not, the wheel opens.
 func back() -> bool:
 	if tool != "mesh_select" or not _drag.is_empty():

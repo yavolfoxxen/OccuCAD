@@ -35,6 +35,7 @@ const VOICE := [
 	["Tools", "\"line\"  \"three point circle\"  \"tangent\"  \"finish sketch\""],
 	["Tool and size", "\"circle twenty\"  \"extrude ten millimeters\""],
 	["Variables", "\"set width to forty\""],
+	["Number", "Point to it and say \"twenty\". Then say \"okay\"."],
 	["Number pad", "\"twelve point five\"  \"width divided by two\""],
 	["Longer words", "Short words can sound the same. These are better:"],
 	["", "\"sweep along path\"  \"loft between sketches\""],

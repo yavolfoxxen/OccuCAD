@@ -615,7 +615,7 @@ VR interface: `app/vr/vr_root.tscn`, root script with `func setup(cad: Node, voi
 Voice: `app/voice/voice_input.tscn`, root script with:
 
 - `func is_available() -> bool`
-- `func start_listening(mode: String) -> void`. Modes: `number`, `name`, `command`.
+- `func start_listening(mode: String) -> void`. Modes: `number`, `name`, `command`, `value`, `size`.
 - `func stop_listening() -> void`
 - signal `partial(text: String)`
 - signal `result(mode: String, text: String, value: Variant)`. For `number`, `text` is an `expr` text for the core.
@@ -657,6 +657,7 @@ An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `
 | `hint()` | Optional: the text on the hand panel if there are no tools to show. |
 | `viewing` | Optional: true while the mode only shows a result. The mode then gets the trigger and B, but the wheel has the tools of the part. |
 | `bounds()` | The size of the data, for "Fit view". |
+| `number_field()` | Optional: the function that opens the number pad for the number that the user can change now, or an invalid `Callable`. A spoken number without a tool uses it (`app/vr/voice_fields.gd`). |
 | `update(main, free, dt)` | Each frame. `free` is false while the user points to a panel or uses the wheel. |
 
 The commands in `IN_MODES` (`vr_root.gd`), for example "Files" and "Fit view", operate in each mode. `added_mode()` gives the open added mode or null, `_mode()` also gives a mode with `viewing`, `mode_name()` gives its name, and `editor()` gives the object that gets the tools now.

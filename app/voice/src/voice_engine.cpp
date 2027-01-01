@@ -46,7 +46,7 @@ void OccuVoiceEngine::set_commands(const Dictionary& phrases) {
     words_changed_ = true;
 }
 void OccuVoiceEngine::request(int id, const String& mode, const PackedFloat32Array& samples, int rate, bool last) {
-    Job j{id, mode == "name" ? Mode::Name : mode == "command" ? Mode::Command : Mode::Number, {}, rate, last};
+    Job j{id, mode == "name" ? Mode::Name : mode == "command" ? Mode::Command : mode == "value" ? Mode::Value : mode == "size" ? Mode::Size : Mode::Number, {}, rate, last};
     std::lock_guard<std::mutex> l(lock_);
     if (!last && (busy_ || !jobs_.empty() || state_ != READY)) return;
     j.samples.assign(samples.ptr(), samples.ptr() + samples.size());
@@ -129,7 +129,8 @@ void OccuVoiceEngine::answer(Recognizer& r, Job j) {
         g = std::make_unique<Grammar>(r.tokenizer());
         if (j.mode == Mode::Number) buildNumber(*g, variables);
         else if (j.mode == Mode::Name) buildName(*g);
-        else buildCommand(*g, variables, commands);
+        else if (j.mode == Mode::Value) buildValue(*g, variables);
+        else buildCommand(*g, variables, commands, j.mode == Mode::Size);
     }
     const Heard h = r.hear(prepareSpeech(resampleTo16k(j.samples, j.rate)), g.get());
     Answer a{j.id, j.last, understand(j.mode, h, variables, commands), 0};

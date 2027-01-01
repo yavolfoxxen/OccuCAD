@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
     if (!r.load({read(m + "tokens.txt"), read(m + "encoder.onnx"), read(m + "decoder.onnx"), read(m + "joiner.onnx")}, 1, err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }
     Grammar g(r.tokenizer());
     const std::string mode = argv[2];
-    if (mode == "number") buildNumber(g, vars); else if (mode == "name") buildName(g); else buildCommand(g, vars, commands);
+    if (mode == "number") buildNumber(g, vars); else if (mode == "name") buildName(g); else if (mode == "value") buildValue(g, vars); else buildCommand(g, vars, commands, mode == "size");
     double cpu = 0, len = 0;
     for (int i = 4; i < argc; ++i) {
         const std::string d = read(argv[i]);
@@ -39,9 +39,9 @@ int main(int argc, char** argv) {
         const Heard h = r.hear(prepareSpeech(resampleTo16k(s, rate)), &g);
         cpu += std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
         len += double(s.size()) / rate;
-        const Mode kind = mode == "number" ? Mode::Number : mode == "name" ? Mode::Name : Mode::Command;
+        const Mode kind = mode == "number" ? Mode::Number : mode == "name" ? Mode::Name : mode == "value" ? Mode::Value : mode == "size" ? Mode::Size : Mode::Command;
         const Understood u = understand(kind, h, vars, commands);
-        const std::string out = !u.ok ? "?" : kind == Mode::Command ? u.command.id + "," + u.command.name + "," + u.command.expr + (u.command.expr2.empty() ? "" : "," + u.command.expr2) : u.text;
+        const std::string out = !u.ok ? "?" : kind != Mode::Number && kind != Mode::Name ? u.command.id + "," + u.command.name + "," + u.command.expr + (u.command.expr2.empty() ? "" : "," + u.command.expr2) : u.text;
         std::printf("%s|%s|%s|%s|%.1f|%s\n", argv[i], u.words.c_str(), out.c_str(), h.free.c_str(), h.loss, h.words.c_str());
     }
     std::fprintf(stderr, "time/audio %.4f\n", cpu / len);

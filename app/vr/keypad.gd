@@ -68,6 +68,10 @@ func value() -> String:
 func blocks() -> bool:
 	return visible and not optional
 
+## True if OK operates: there is a text, and the core can use it.
+func accepts() -> bool:
+	return text.strip_edges() != "" and _ok
+
 func close() -> void:
 	visible = false
 
@@ -82,7 +86,7 @@ func enter(t: String, replace: bool = false) -> void:
 func key(id: String) -> void:
 	match id:
 		"ok":
-			if text.strip_edges() == "" or not _ok:
+			if not accepts():
 				return
 			visible = false
 			_done.call(value())

@@ -1200,6 +1200,10 @@ func _info(tip: Vector3) -> void:
 		t = "Second point"
 	ui.show_info(tip if t != "" else null, t, "")
 
+## The function that opens the number pad for the number that the user can change now. It is not valid if there is no number.
+func number_field() -> Callable:
+	return next if tool == "scan_sphere" and not state.get("busy", false) else Callable()
+
 ## Push of the thumbstick: type the size of the sphere, or find a shape in all points.
 func next() -> void:
 	if SHAPES.has(tool) and not state.get("busy", false):

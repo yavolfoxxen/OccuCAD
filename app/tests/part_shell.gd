@@ -67,6 +67,9 @@ func toast(t: String, _bad: bool = false) -> void:
 func _show_table(_kind: String, _place: bool = true) -> void:
 	pass
 
+func _size_name(_f: Dictionary, field: String) -> String:
+	return field
+
 func show_info(_at: Variant, _info: String, _snap: String) -> void:
 	pass
 

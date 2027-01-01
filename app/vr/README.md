@@ -75,6 +75,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Empty places on a wheel.** `""` in a wheel is an empty place, and the nearest item uses it. Thus a new item does not change the directions of the other items.
 - **Variable from the number pad.** `unknown()` in `keypad.gd` finds names that do not exist. `keep()` and `open_again()` let a second question use the same pad.
 - **Voice.** The user holds the trigger of the second hand. "Speak now." comes when the microphone is ready, and a bar shows the volume. If voice does not work, the user sees the reason. A spoken tool name calls `action(id)`, the same as the wheel. The words are in `actions.gd`. Longer phrases are more reliable than short words.
+- **Spoken numbers.** `voice_fields.gd` finds the number that the user can change now: the cell of a table below the pointer, or `number_field()` of the editor. It does this when the user starts to speak, because the pointer can move. The number opens the number pad, and "okay" accepts it. If you add a cell that opens the number pad, add its id to `CELLS`. If a tool opens the number pad in `next()`, add it to `number_field()`.
 
 ## Files
 
@@ -92,6 +93,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
 | `part_editor.gd` | Display and selection of solids, commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
+| `voice_fields.gd` | Finds the number that a spoken number changes |
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
