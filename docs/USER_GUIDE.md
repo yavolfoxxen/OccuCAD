@@ -501,6 +501,15 @@ To copy the files to a PC, connect the USB cable. Open the folder `Android/data/
 
 **CAUTION: If you remove the app, the headset also removes your parts. Copy them to a PC first.** An update of the app keeps the parts.
 
+### Get diagnostic data with a Linux PC
+
+If the app is slow, shows an error or stops, get a report. Use the app "OccuCAD diagnostics" on a Linux PC.
+
+1. Connect the headset with the USB cable. Accept the message in the headset.
+2. Push "Get report". The app shows the problems that it found and writes a zip file to the folder `OccuCAD-reports`.
+
+The app does not send the report. See the [instructions](../diagnostics/README.md).
+
 ## Scans
 
 A scan is a point cloud from a 3D scanner, from photographs or from an aerial survey. The app can open `.ply`, `.pcd`, `.xyz`, `.pts`, `.las` and `.laz` files, and the files from COLMAP and Meshroom. See [Point clouds](POINT_CLOUDS.md) for the full list and the limits.

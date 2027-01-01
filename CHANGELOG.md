@@ -14,6 +14,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: if "Copy to Download" did not work, for example because the storage was full, the app deleted the file with the same name in Download. Now that file stays.
 - Correction: an imported 3MF file filled the closed empty space in a mirrored solid. Now this space stays empty.
 - Correction: an export that cannot write the complete file keeps the old file. Before, it destroyed the old file.
+- New: "OccuCAD diagnostics", an app for a Linux PC. It gets the log, the errors, the frame rate and the reason of a stop from the headset through the USB cable, and makes a report. See `diagnostics/README.md`. OccuCAD does not need it.
 
 ## 0.9.0 (2026-12-31)
 

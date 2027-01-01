@@ -42,11 +42,16 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 11. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.
 12. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
 
+## Diagnostics app for a Linux PC
+
+1. Run `diagnostics/build.sh`. It needs Python 3 and `dpkg-deb`. It makes one program file and one `.deb` package in `../build/diagnostics/`.
+2. Run `python3 diagnostics/test_diagnostics.py`. These tests read text only. They use no headset and do not simulate one.
+
 ## Automatic tests on GitHub
 
 GitHub does these tests for each pull request and for each push to `main`. The file is `.github/workflows/test.yml`.
 
-1. It runs `scripts/check_docs.py`.
+1. It runs `scripts/check_docs.py` and the tests of the diagnostics app.
 2. It builds OpenCASCADE, the core, the voice library, the point cloud library and the sculpt library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh` or of a file in `scripts/patches/`, is slow.
 3. It runs the core tests, 20 random tests, the text tests of the voice library, the tests of the point cloud library, the sculpt library and the mesh library, and all Godot tests.
 
@@ -78,6 +83,6 @@ If Maven Central refuses the downloads (error 429), copy `scripts/gradle/mirror.
 3. Run `adb install -r OccuCAD.apk`. You can also use SideQuest.
 4. Open the app library in the headset. Select "Unknown sources", then OccuCAD.
 
-To get the messages of the app, run `adb logcat -s godot`.
+To get the messages of the app, the frame rate and the reason of a stop, use the [diagnostics app](../diagnostics/README.md). To see only the messages, run `adb logcat -s godot`.
 
 To get the parts from the headset, run `adb pull /sdcard/Android/data/io.github.occucad/files/parts`. Do this before you remove the app, because the headset then also removes the parts.
