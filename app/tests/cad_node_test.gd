@@ -47,6 +47,17 @@ class Stub extends Node3D:
 		return null
 	func eye() -> Vector3:
 		return head.origin
+	func _feature(id: int) -> Dictionary:
+		for f: Dictionary in state.get("features", []):
+			if int(f["id"]) == id:
+				return f
+		return {}
+	func exec(c: Dictionary, _quiet := false) -> Dictionary:
+		var r: Dictionary = cad.exec(c)
+		state = cad.get_state()
+		return r
+	func tick(_s: float) -> void:
+		pass
 	func toast(t: String, _bad: bool = false) -> void:
 		said.append(t)
 
@@ -91,6 +102,41 @@ func thin_tool(cad: Node, body: int) -> void:
 	check(thin.stopped, "stop")
 	thin.end()
 	check(not thin.on and thin.objects().is_empty(), "end")
+	ui.queue_free()
+
+## The pins of a divided solid. It calls the functions of app/vr/pins.gd directly.
+func pin_tool(cad: Node) -> void:
+	var ui := Stub.new()
+	ui.cad = cad
+	root.add_child(ui)
+	var pins: RefCounted = load("res://vr/pins.gd").new()
+	pins.setup(ui)
+	var box: int = cad.exec({"cmd": "feature.add", "type": "box", "x": "40", "y": "20", "z": "20", "op": "new"}).feature
+	var split: int = cad.exec({"cmd": "feature.add", "type": "split", "body": box, "plane": "XY", "distance": "10"}).feature
+	ui.state = cad.get_state()
+	check(pins.split_of([], 0) == split and pins.split_of([box], 0) == split and pins.split_of([999], 0) == 0 and pins.feature_of(split) == 0, "divided solid")
+	var id: int = cad.exec({"cmd": "feature.add", "type": "pins", "split": split, "places": "auto"}.merged(pins.START)).feature
+	for i in 400:
+		await process_frame
+		ui.state = cad.get_state()
+		pins.read(id, [i])
+		if pins.places.size() > 1:
+			break
+		OS.delay_msec(5)
+	check(pins.feature_of(split) == id and pins.places.size() >= 2 and pins.inside(Vector2(3, 3)) and not pins.inside(Vector2(21, 0)), "automatic pins %s" % [pins.places])
+	var down := Vector3(0, 0, -1)
+	var h: Variant = pins.find(id, Vector3(3.1, 2.2, 100), down)
+	check(h != null and h["n"] == -1 and h["at"] == Vector2(3, 2), "free place " + str(h))
+	check(pins.find(id, Vector3(30, 0, 100), down) == null, "no place")
+	var n: int = pins.places.size()
+	pins.flip(id, h)
+	check(pins.places.size() == n + 1, "new pin")
+	h = pins.find(id, Vector3(3.5, 2, 100), down)
+	check(h != null and h["n"] == n, "pin below the pointer " + str(h))
+	pins.flip(id, h)
+	check(pins.places.size() == n and cad.get_state().features[-1].places.size() == n, "removed pin")
+	for s: String in pins.SHAPES:
+		check(pins.outline(s, Vector2.ZERO, 5.0, 0.5).size() > 4, "outline " + s)
 	ui.queue_free()
 
 func _initialize() -> void:
@@ -160,5 +206,6 @@ func run() -> void:
 	check(one.get("kind", "") == "thin" and absf(one["wall"] - 10.0) < 0.001 and cad.thin_triangles(0).size() >= 12 and cad.thin_triangles(1).is_empty(), "thin.state " + str(found))
 	check(cad.exec({"cmd": "thin.stop", "clear": true}).ok and cad.exec({"cmd": "thin.state"})["objects"].is_empty(), "thin.stop")
 	await thin_tool(cad, body)
+	await pin_tool(cad)
 	print("cad_node_test: ", "OK" if fails == 0 else str(fails) + " failures")
 	quit(1 if fails else 0)

@@ -1551,6 +1551,52 @@ static void scaleSolids() {   // Changes the size of a solid (#245), and its wei
         ok(s, {{"cmd", "solid.set"}, {"body", a}, {"material", ""}, {"density", 0}}); look = s.state()["solids"][std::to_string(a)]; CHECK(!look.contains("material") && !look.contains("density")); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["solids"][std::to_string(a)]["density"] == 1.24);
     }
 }
+static void splitPins() {   // Pins between the two sides of a split (#301)
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); if (!r->errors.count(f) || r->errors.at(f).find(text) == std::string::npos) std::printf("  \"%s\", but: %s\n", text, r->errors.count(f) ? r->errors.at(f).c_str() : "no error"); CHECK(r->errors.count(f) && r->errors.at(f).find(text) != std::string::npos); };
+    auto vol = [](Session& s, int b) { auto r = s.wait(); for (auto& [id, e] : r->errors) std::printf("  %d: %s\n", id, e.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return exactVolume(r->bodies.at(b).shape); };
+    auto box = [](Session& s, const char* x, const char* y, const char* z) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", x}, {"y", y}, {"z", z}, {"op", "new"}})["feature"].get<int>(); };
+    auto gap = [](Session& s, int a, int b) { ok(s, {{"cmd", "fit.start"}, {"bodies", {a, b}}}); json r; for (int i = 0; i < 6000; ++i) { r = ok(s, {{"cmd", "fit.state"}}); if (!r["running"].get<bool>()) break; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } return r["pairs"].empty(); };   // True if the solids do not overlap
+    const double pi = std::acos(-1.0);
+    {   // Round pins on the back side. All sizes are expressions.
+        Session s; const int a = box(s, "40", "20", "20"), f = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane", "XY"}, {"distance", "10"}})["feature"]; ok(s, {{"cmd", "var.set"}, {"name", "pin"}, {"expr", "4"}});
+        const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", f}, {"places", {{-10, 0}, {10, 2}}}, {"pin_size", "pin"}, {"pin_depth", "pin + 2"}, {"pin_gap", "0.1"}})["feature"];
+        NEAR(vol(s, a), 8000 + 2 * pi * 4 * 6, 1e-3); NEAR(vol(s, f), 8000 - 2 * pi * 2.1 * 2.1 * 6.1, 1e-3); CHECK(s.wait()->bodies.size() == 2); CHECK(gap(s, a, f));
+        json i = ok(s, {{"cmd", "pins.info"}, {"feature", p}}); CHECK(i["split"] == f && i["places"].size() == 2 && i["origin"][2] == 10 && i["normal"][2] == 1); double area = 0; for (size_t k = 0; k + 5 < i["face"].size(); k += 6) { double q[6]; for (size_t n = 0; n < 6; ++n) q[n] = i["face"][k + n]; area += std::fabs((q[2] - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (q[3] - q[1])) / 2; } NEAR(area, 800, 1e-3);
+        ok(s, {{"cmd", "var.set"}, {"name", "pin"}, {"expr", "6"}}); NEAR(vol(s, a), 8000 + 2 * pi * 9 * 8, 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"on", "front"}}); NEAR(vol(s, f), 8000 + 2 * pi * 9 * 8, 1e-3); NEAR(vol(s, a), 8000 - 2 * pi * 3.1 * 3.1 * 8.1, 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"on", "loose"}, {"places", {{0, 0}}}}); NEAR(vol(s, p), pi * 9 * 16, 1e-3); NEAR(vol(s, f), 8000 - pi * 3.1 * 3.1 * 8.1, 1e-3); NEAR(vol(s, a), 8000 - pi * 3.1 * 3.1 * 8.1, 1e-3); CHECK(s.wait()->bodies.size() == 3); CHECK(gap(s, a, p) && gap(s, f, p));
+        json j; ok(s, {{"cmd", "save"}, {"path", "pins.vrcad"}}); std::ifstream("pins.vrcad") >> j; CHECK(j["version"] == 9); { Session q; ok(q, {{"cmd", "load"}, {"path", "pins.vrcad"}}); NEAR(vol(q, p), pi * 9 * 16, 1e-3); }
+        // A square pin. Then pins that come out of the solid, that are too near, or too deep.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"on", "back"}, {"shape", "square"}, {"pin_angle", "30"}}); NEAR(vol(s, a), 8000 + 36 * 8, 1e-3); NEAR(vol(s, f), 8000 - 6.2 * 6.2 * 8.1, 1e-3);
+        for (json at : {json{{18, 0}}, json{{30, 0}}, json{{0, 0}, {5, 0}}}) { ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"places", at}}); error(s, p, at.size() == 2 ? "too near" : "comes out"); CHECK(s.wait()->bodies.size() == 2); }
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"places", {{0, 0}}}, {"pin_depth", "9.95"}}); error(s, p, "comes out"); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"pin_depth", "5"}});
+        refuse(s, {{"cmd", "feature.edit"}, {"feature", p}, {"shape", "star"}}, "round, square"); refuse(s, {{"cmd", "feature.edit"}, {"feature", p}, {"on", "left"}}, "must be on"); refuse(s, {{"cmd", "feature.edit"}, {"feature", p}, {"places", json::array()}}, "one pin or more"); refuse(s, {{"cmd", "feature.edit"}, {"feature", p}, {"places", {{1}}}}, "place of a pin"); refuse(s, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", a}}, "divided solid");
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"keep", "front"}}); error(s, p, "keeps the two sides"); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"keep", "both"}}); refuse(s, {{"cmd", "feature.delete"}, {"feature", f}}, "use it"); ok(s, {{"cmd", "feature.delete"}, {"feature", p}}); NEAR(vol(s, a), 8000, 1e-6);
+    }
+    {   // The pins move with the two sides, also if the sides moved before the pins.
+        Session s; const int a = box(s, "40", "20", "20"), f = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane", "XY"}, {"distance", "10"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", f}, {"dx", "70"}, {"ry", "180"}}); ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dz", "5"}});
+        const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", f}, {"places", {{-10, 3}}}})["feature"]; NEAR(vol(s, a), 8000 + pi * 6.25 * 5, 1e-3); NEAR(vol(s, f), 8000 - pi * 2.6 * 2.6 * 5.1, 1e-3); Vec3 lo, hi; exactBounds(s.wait()->bodies.at(a).shape, lo, hi); NEAR(hi.z, 20, 1e-4); exactBounds(s.wait()->bodies.at(f).shape, lo, hi); NEAR(hi.z - lo.z, 10, 1e-4);
+        NEAR(ok(s, {{"cmd", "pins.info"}, {"feature", p}})["origin"][2].get<double>(), 15, 1e-9);
+    }
+    {   // Automatic places: inside the cut face with a wall around them. A wide part, a hollow part, and a part that is too small.
+        Session s; const int a = box(s, "60", "40", "30"), f = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane", "YZ"}})["feature"], p = ok(s, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", f}, {"places", "auto"}})["feature"]; vol(s, a);
+        json at = ok(s, {{"cmd", "pins.info"}, {"feature", p}})["places"]; CHECK(at.size() >= 2 && at.size() <= 4); NEAR(vol(s, a), 36000 + (double)at.size() * pi * 6.25 * 5, 1e-3); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"y", "14"}}); vol(s, a); CHECK(ok(s, {{"cmd", "pins.info"}, {"feature", p}})["places"] != at);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"y", "7"}}); error(s, p, "no place"); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"y", "40"}}); vol(s, a);
+        Session q; const int b = ok(q, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "30"}, {"height", "40"}, {"op", "new"}})["feature"]; ok(q, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "24"}, {"height", "40"}, {"op", "cut"}, {"body", b}}); const int g = ok(q, {{"cmd", "feature.add"}, {"type", "split"}, {"body", b}, {"plane", "XY"}, {"distance", "20"}})["feature"], k = ok(q, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", g}, {"places", "auto"}, {"pin_size", "3"}})["feature"];
+        vol(q, b); at = ok(q, {{"cmd", "pins.info"}, {"feature", k}})["places"]; CHECK(at.size() == 4); for (auto& x : at) NEAR(std::hypot(x[0].get<double>(), x[1].get<double>()), 27, 0.5);
+    }
+    {   // A dovetail goes through the full solid. The wide end is in the other side, so the two sides can only slide.
+        Session s; const int a = box(s, "40", "20", "20"), f = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane", "XY"}, {"distance", "10"}})["feature"], p = ok(s, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", f}, {"shape", "dovetail"}, {"places", {{0, 0}}}, {"pin_size", "6"}})["feature"];
+        const double t = std::tan(pi / 12), g = 0.1 / std::cos(pi / 12); NEAR(vol(s, a), 8000 + 40 * 5 * (6 + 5 * t), 1e-3); NEAR(vol(s, f), 8000 - 40 * 5.1 * (6 + 2 * g + 5.1 * t), 1e-3); CHECK(gap(s, a, f));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"on", "loose"}, {"pin_angle", "90"}}); NEAR(vol(s, p), 2 * 20 * 5 * (6 + 5 * t), 1e-3); NEAR(vol(s, a), vol(s, f), 1e-3); CHECK(gap(s, a, p));
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"places", "auto"}}); vol(s, p); CHECK(ok(s, {{"cmd", "pins.info"}, {"feature", p}})["places"].size() == 2);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"places", {{18, 0}}}}); error(s, p, "comes out"); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"places", {{0, 0}}}, {"pin_gap", "2"}}); error(s, p, "does not hold"); ok(s, {{"cmd", "feature.edit"}, {"feature", p}, {"pin_gap", "0.1"}, {"pin_depth", "10"}}); error(s, p, "comes out");
+    }
+    {   // A split with the line of a sketch has no flat cut.
+        Session s; const int a = box(s, "20", "20", "10"), k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-5, 0}, {5, 0}}}}); ok(s, {{"cmd", "sketch.close"}}); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"sketch", k}})["feature"]; const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", f}})["feature"]; error(s, p, "flat cut");
+    }
+}
 static void examineFit() {   // Overlaps and small gaps (#236)
     auto add = [](Session& s, json c, std::array<double, 3> at) { c["cmd"] = "feature.add"; c["op"] = "new"; const int b = ok(s, c)["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"dx", std::to_string(at[0])}, {"dy", std::to_string(at[1])}, {"dz", std::to_string(at[2])}}); return b; };
     auto box = [&](Session& s, const char* x, const char* y, const char* z, std::array<double, 3> at) { return add(s, {{"type", "box"}, {"x", x}, {"y", y}, {"z", z}}, at); };
@@ -3662,6 +3708,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},
+        {"split pins", splitPins},
         {"examine fit", examineFit},
         {"thin walls", thinWalls},
         {"chamfer with two sizes", twoSizeChamfer},
