@@ -93,9 +93,11 @@ int main() {
         {"twenty five forty five degrees", "=25|angle=45"}, {"ten millimeters at an angle of forty five", "=10 mm|angle=45"}, {"length ten angle minus thirty", "length=10|angle=-30"},
         {"ten millimeters minus forty five degrees", "=10 mm|angle=-45"}, {"ten millimeters at ninety degrees", "=10 mm|angle=90"}, {"angle sixty and length ten inches", "angle=60|length=10 in"},
         {"one hundred twenty degrees", "angle=120"}, {"forty by twenty", "=40|=20"}, {"two by three inches", "=2 in|=3 in"}, {"two millimeters by three inches", "=2 mm|=3 in"},
-        {"forty millimeters twenty millimeters", "=40 mm|=20 mm"}, {"width forty height twenty", "width=40|height=20"}, {"depth twenty width forty", "height=20|width=40"}, {"width by height", "=width|=height"},
+        {"forty millimeters twenty millimeters", "=40 mm|=20 mm"}, {"width forty height twenty", "width=40|height=20"}, {"depth twenty width forty", "depth=20|width=40"}, {"width by height", "=width|=height"},
         {"radius ten", "radius=10"}, {"radius", "=radius"}, {"diameter twenty five millimeters", "diameter=25 mm"}, {"twenty", "=20"}, {"ten and a half", "=10.5"}, {"ten and a half by width divided by two", "=10.5|=width / 2"},
         {"thirty by ninety degrees by eight", "=30|angle=90|=8"}, {"an inch and a half at twenty two point five degrees", "=1.5 in|angle=22.5"}, {"width plus five forty five degrees", "=width + 5|angle=45"},
+        {"diameter five depth twelve", "diameter=5|depth=12"}, {"depth twelve and diameter five", "depth=12|diameter=5"}, {"thickness two", "thickness=2"}, {"pitch one point five turns six", "pitch=1.5|turns=6"},
+        {"module two teeth twenty four thickness ten", "module=2|teeth=24|thickness=10"}, {"count six distance twenty millimeters", "count=6|distance=20 mm"}, {"size eight border three gap one", "size=8|border=3|gap=1"},
         {"two fifty", "=250"}, {"ten twenty", "?"}, {"one by two by three by four", "?"}, {"forty by", "?"}, {"by forty", "?"}, {"length thirty degrees", "?"}, {"angle", "?"}, {"", "?"}, {"hello", "?"}};
     for (const auto& t : z) {
         std::vector<Size> s;
@@ -111,6 +113,18 @@ int main() {
     for (const auto& t : y) {
         const Understood u = understand(Mode::Shape, {t.words, t.words, 0}, v, k);
         same(t.words, u.ok ? u.command.id + "|" + u.command.expr + "|" + u.command.expr2 : "?", t.want);
+    }
+    const Commands t4 = {{"hole", "hole"}, {"screw post", "screw_post"}, {"shell", "shell"}, {"fillet", "fillet"}, {"extrude", "pad"}, {"cut", "pocket"}, {"gear", "gear"}, {"helix", "helix"}, {"line pattern", "linear3d"}, {"offset", "offset"}};
+    const char* d4[][2] = {{"hole diameter five depth twelve", "hole|5|12|"}, {"hole radius three depth twelve", "hole|3 * 2|12|"}, {"hole depth twelve diameter five", "hole|5|12|"}, {"hole five by twelve", "hole|5|12|"}, {"hole five", "hole|5||"},
+        {"hole depth twelve", "?"}, {"screw post height ten", "screw_post|10||"}, {"shell thickness two", "shell|2||"}, {"fillet radius three", "fillet|3||"}, {"extrude height ten millimeters", "pad|10 mm||"}, {"cut depth five", "pocket|5||"},
+        {"gear module two teeth twenty height ten", "gear|2|20|10"}, {"helix pitch five turns three", "helix|5|3|"}, {"line pattern count four distance twenty", "linear3d|4|20|"}, {"shell radius two", "?"}, {"offset thickness two", "?"}};
+    for (const auto& t : d4) { Command x; same(t[0], wordsToCommand(t[0], v2, t4, x) ? x.id + "|" + x.expr + "|" + x.expr2 + "|" + x.expr3 : "?", t[1]); }
+    // The pad of a tool: one number without a name stays a value.
+    struct { const char *words, *want; } q[] = {{"twenty", "value,20,0"}, {"forty five degrees", "value,45 deg,0"}, {"okay", "ok,,0"}, {"cancel", "cancel,,0"}, {"diameter five", "sizes,,1"},
+        {"diameter five depth twelve", "sizes,,2"}, {"forty by twenty by ten", "sizes,,3"}, {"circle", "?"}, {"undo", "?"}, {"hello", "?"}};
+    for (const auto& t : q) {
+        const Understood u = understand(Mode::PadSizes, {t.words, t.words, 0}, v2, k);
+        same(t.words, u.ok ? u.command.id + "," + u.command.expr + "," + std::to_string(u.sizes.size()) : "?", t.want);
     }
     std::printf(failed ? "%d tests failed\n" : "All phrase tests passed\n", failed);
     return failed != 0;

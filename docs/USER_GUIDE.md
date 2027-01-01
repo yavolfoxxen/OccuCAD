@@ -620,19 +620,40 @@ The headset asks for permission to use the microphone the first time. If voice d
 |---|---|
 | The number pad is open | A value: "twelve point five", "one and three eighths inches", "an inch and a half", "width divided by two". Then say "okay" or push OK. Say "cancel" to stop. |
 | You point to a number in a table, to the arrow of a feature or to a dimension. Or you selected a line, a circle or two elements in a sketch | Only the number: "twenty". The number pad opens and shows it. Say "okay" or push OK. |
-| You draw a shape in a sketch, after its first point | The sizes: "ten millimeters forty five degrees" for a line, "forty by twenty" for a box, "radius ten" for a circle. The app completes the shape. Undo removes it. The hand panel tells which sizes you can say. The table below this one has all shapes. |
+| You draw a shape in a sketch, after its first point | The sizes: "ten millimeters forty five degrees" for a line, "forty by twenty" for a box, "radius ten" for a circle. The app completes the shape. Undo removes it. The hand panel tells which sizes you can say. The table below this one has all shapes. This also operates while the number pad of the shape is open. |
 | You pull a length | Only the number: "twenty". Then say "okay". The number of sides or copies operates in the same way. |
 | The letter pad is open | A name: "wall thickness", or the words of a text |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
 | No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. If you say the unit one time, as in "box two by three inches", it is for the two sizes. |
+| No pad is open, and no sketch is open | The names of the sizes: "hole diameter five depth twelve", "shell thickness two", "fillet radius three", "gear module two teeth twenty height ten" |
 | No pad is open, and no sketch is open | The three sizes of a solid box: "box sixty by forty by twenty", or "box width sixty depth forty height twenty". Then set the position. |
 | No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
 | No pad is open | "again" to start the last tool again |
 | The pad for the size of a new shape is open | Only the number: "twenty". The shape gets this size immediately. Also all commands. |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
 
-The sizes that you can say after the first point of a shape:
+While a tool for solids is in progress, you can say its sizes in one phrase: "diameter five depth twelve" for a hole. Say them before you select the position, at the number pad or during the pull. The app then asks only for the sizes that you did not say.
+
+| Tool | Sizes, in the usual sequence |
+|---|---|
+| Pad | Length. With its name: "angle five" for inclined sides |
+| Pocket | Depth. With its name: the angle of the sides |
+| Hole | Diameter or radius, depth |
+| Screw post | Height |
+| Fillet | Radius |
+| Chamfer | Size, second size. With its name: the angle |
+| Shell, Rib | Thickness |
+| Box | Width (X), depth (Y), height (Z) |
+| Cylinder | Radius, height |
+| Cone | Radius, radius at the top, height |
+| Bolt | Diameter, length, gap |
+| Pipe | Diameter, radius of the corners, thickness |
+| Patterns | Count, then the distance or the angle |
+
+Other tools operate in the same way. The hand panel tells the names of the sizes.
+
+The sizes that you can say after the first point of a shape in a sketch:
 
 | Shape | Sizes, in the usual sequence |
 |---|---|

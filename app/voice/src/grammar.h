@@ -11,13 +11,15 @@ class Tokenizer {
 public:
     bool load(const std::string& fileText);
     struct Piece { int from, to, id; };
-    std::vector<Piece> pieces(const std::string& lowerCaseWord) const;  // All tokens that are in the word.
+    // All tokens that are in the word. It keeps the result, because a grammar uses each word many times. Use it on one thread only.
+    const std::vector<Piece>& pieces(const std::string& lowerCaseWord) const;
     std::string decode(const std::vector<int>& ids) const;                // Lower-case text.
     std::vector<int> shortTokens() const;                                 // Tokens with one to three letters.
     int size() const { return int(text_.size()); }
 private:
     std::vector<std::string> text_;
     std::map<std::string, int> id_;
+    mutable std::map<std::string, std::vector<Piece>> pieces_;
 };
 
 // A network of words. `State` numbers are indexes into `nodes_`.
@@ -51,6 +53,8 @@ private:
     const Tokenizer& tok_;
     std::vector<Node> nodes_;
     std::vector<Set> sets_;
+    std::vector<int> seen_;  // The last round of intern() that found this node. Thus intern() does not clear a large list.
+    int round_ = 0;
     std::map<std::vector<int>, int> index_;
     int final_ = -1;
 };
@@ -61,6 +65,7 @@ std::vector<std::string> spokenForms(const std::string& name);
 enum class Extra { None, Number, Sizes };
 void buildNumber(Grammar& g, const std::vector<std::string>& variables);
 void buildValue(Grammar& g, const std::vector<std::string>& variables);  // A number, "okay" or "cancel".
+void buildPadSizes(Grammar& g, const std::vector<std::string>& variables);  // The same, and also one to three sizes.
 void buildName(Grammar& g);
 void buildCommand(Grammar& g, const std::vector<std::string>& variables,
                   const std::vector<std::pair<std::string, std::string>>& commands, Extra extra = Extra::None);

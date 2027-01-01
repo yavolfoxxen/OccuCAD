@@ -46,7 +46,7 @@ func _on_listening(on: bool) -> void:
 		ui.tick(0.5, 0.05)
 
 func _on_voice(mode: String, text: String, value: Variant) -> void:
-	if mode == "value":   # The number pad is open.
+	if mode in ["value", "pad_sizes"] and value["id"] != "sizes":   # The number pad is open.
 		if ui.keypad.blocks() and not ui.keypad.name_mode:
 			match str(value["id"]):
 				"cancel":
@@ -59,12 +59,12 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 				_:
 					ui.keypad.enter(value["expr"], true)
 		return
-	if mode == "shape" and value["id"] == "sizes":
+	if mode in ["shape", "pad_sizes"] and value["id"] == "sizes":
 		ui._toast_t = 0.0
 		if VoiceFields.use_sizes(ui, _field, value["sizes"]):
 			if ui._toast_t <= 0.0:
 				ui.toast("\"%s\"" % text)
-		elif ui._toast_t <= 0.0:   # If not, the sketch told the reason.
+		elif ui._toast_t <= 0.0:   # If not, the editor told the reason.
 			ui.toast("The app cannot use these sizes now.", true)
 		return
 	if mode == "size" and value["id"] == "value":

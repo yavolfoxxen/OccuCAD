@@ -301,12 +301,16 @@ func t_answers() -> void:
 ## An editor with a shape in progress. It keeps the sizes that it gets.
 class ShapeEditor extends RefCounted:
 	var names: Array = ["length", "angle"]
+	var pad := false
+	var works := true
 	var got: Array = []
 	func size_names() -> Array:
 		return names
 	func use_sizes(list: Array) -> bool:
 		got = list
-		return true
+		return works
+	func size_pad() -> bool:
+		return pad
 
 
 class ShapeShell extends PadShell:
@@ -332,6 +336,14 @@ func t_sizes() -> void:
 	check(VoiceFields.use_sizes(s, Callable(), both) and s.shape.got == both and not s.keypad.visible, "two sizes are for the next line")
 	s.ask("Height", "5", func(_e: String) -> void: pass)
 	check(mode_now.call() == "value", "a pad that waits for a value has priority")
+	s.shape.pad = true
+	check(mode_now.call() == "pad_sizes" and VoiceFields.use_sizes(s, Callable(), both) and not s.keypad.visible, "the pad of a tool gets the sizes")
+	s.ask("Height", "5", func(_e: String) -> void: pass)
+	s.shape.works = false
+	check(not VoiceFields.use_sizes(s, Callable(), both) and s.keypad.visible and s.keypad.title == "Height", "the pad stays open if the tool cannot use the sizes")
+	check(VoiceFields.use_sizes(s, Callable(), one) and s.keypad.text == "20" and s.keypad.visible, "one number goes to the pad")
+	s.ask("Name", "a", func(_e: String) -> void: pass, "", Callable(), true)
+	check(mode_now.call() == "name", "a letter pad gets a name")
 	s.keypad.close()
 	s.shape.names = []
 	s.shape.got = []
@@ -353,3 +365,12 @@ func t_draw() -> void:
 	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), [{"name": "", "expr": "25"}]) and sizes("distance").has("25") and ed.view.lines.size() == 2, "one number is for this pad")
 	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), both) and ed.view.lines.size() == 3 and not sh.keypad.visible, "two sizes are for the next line")
 	check(ui.errors.is_empty(), "no errors: %s" % [ui.errors])
+	# The user pushed the thumbstick in, and the pad for the width is open.
+	sh.keypad.close()
+	ed.set_tool("rect")
+	ed._place(at(100, 0))
+	ed.cursor = at(110, 10)
+	ed.next()
+	check(VoiceFields.mode(sh.keypad, VoiceFields.find(sh), VoiceFields.sizes(sh)) == "pad_sizes", "the pad of a shape accepts all sizes")
+	var box := [{"name": "", "expr": "40"}, {"name": "", "expr": "20"}]
+	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), box) and not sh.keypad.blocks() and sizes("distance").has("40") and sizes("distance").has("20"), "a width and a height at the pad: %s" % [sizes("distance")])

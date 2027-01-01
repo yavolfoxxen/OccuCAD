@@ -1193,6 +1193,10 @@ func _on_table(id: String) -> void:
 # --- Voice ---
 
 
+## True if the user can speak now: the model for the speech operates.
+func can_speak() -> bool:
+	return voice != null and voice.has_method("is_available") and voice.is_available()
+
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
 func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "", expr3: String = "") -> void:
 	spoken.voice_command(text, id, name_, expr, expr2, expr3)
@@ -1492,7 +1496,7 @@ func _show_prompt(dt: float) -> void:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
-		if voice != null and c == 0 and not keypad.visible and not sketch.size_names().is_empty():
+		if can_speak() and c == 0 and not keypad.visible and not sketch.size_names().is_empty():
 			hint = sketch.size_hint()
 	var mode := _mode()
 	if added_mode() != null:
@@ -1507,6 +1511,8 @@ func _show_prompt(dt: float) -> void:
 	if active == 0 and mode == null and part.listing():
 		hint = "Push A to continue"
 	var fact: String = part.facts() if active == 0 and mode == null else ""
+	if can_speak() and active == 0 and mode == null and part.tool != "select" and part.size_hint() != "":
+		hint = part.size_hint() if not part.listing() else "%s. %s" % [hint, part.size_hint()]
 	if weight.on and active == 0 and mode == null and part.tool == "select" and part.sel.is_empty():
 		fact = weight.hint()
 	if supports.on and active == 0 and mode == null and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):

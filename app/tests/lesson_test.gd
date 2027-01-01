@@ -42,6 +42,28 @@ func step(n: int, words: String) -> void:
 	var l: Object = ui.lesson
 	check(l.step == n and words.to_lower() in l._text.to_lower(), "%s, expected step %d with '%s': step %d, '%s'" % [l.id, n, words, l.step, l._text])
 
+## A voice module that can only tell that it is ready
+class Speech extends Node:
+	func is_available() -> bool:
+		return true
+	func set_commands(_l: Variant) -> void:
+		pass
+
+## The lesson tells that the user can say the sizes, but only if the voice operates.
+func speech() -> void:
+	var was: Node = ui.voice
+	ui.sketch._place({"p": Vector2.ZERO, "ref": null, "kind": 0})
+	ui.voice = null
+	ui.lesson.update()
+	check("thumbstick" in ui.lesson._text, "without voice: " + ui.lesson._text)
+	ui.voice = Speech.new()
+	ui.lesson.update()
+	check("say \"forty by thirty\"" in ui.lesson._text, "with voice: " + ui.lesson._text)
+	check(ui.hand_panel._wrap(ui.lesson._text, 540.0, 30).size() <= 4, "the text fits on the panel of the lesson")
+	ui.voice.free()
+	ui.voice = was
+	ui.sketch.placed.clear()
+
 func panels() -> void:
 	ui._show_table("history")
 	ui._open_help()
@@ -64,6 +86,7 @@ func run() -> void:
 	await step(3, "Corner box")
 	ui.action("rect")
 	await step(3, "first corner")
+	speech()
 	ui.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [40, 30]]})
 	await step(4, "Push \"Pad\"")
 	check("pad" in ui.sketch.suggestions() and "finish_sketch" in ui.sketch.suggestions() and not "pocket" in ui.sketch.suggestions(), "the panel of the sketch: %s" % [ui.sketch.suggestions()])

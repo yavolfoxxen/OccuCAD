@@ -62,6 +62,7 @@ bool takesValue(const std::string& id) {
 }
 Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& vars, const Commands& commands) {
     Understood u;
+    const bool pad = mode == Mode::Value || mode == Mode::PadSizes;
     u.words = h.words.empty() ? h.free : h.words;
     if (mode == Mode::Name) {
         // A name can have a word that is not in the list. Then use the words without a grammar.
@@ -73,23 +74,27 @@ Understood understand(Mode mode, const Heard& h, const std::vector<std::string>&
     }
     if (mode == Mode::Number) {
         u.ok = !h.words.empty() && h.loss <= kMaxLoss && wordsToExpr(h.words, vars, u.text);
-    } else if (mode == Mode::Value && (h.words == "okay" || h.words == "o k" || h.words == "cancel")) {
+    } else if (pad && (h.words == "okay" || h.words == "o k" || h.words == "cancel")) {
         // "okay" changes the part, so a noise must not start it.
         u.command.id = h.words == "cancel" ? "cancel" : "ok";
         u.ok = h.loss <= (u.command.id == "ok" ? kMaxLossStrict : kMaxLossAction);
         u.text = h.words;
-    } else if (mode != Mode::Value && !h.words.empty() && wordsToCommand(h.words, vars, commands, u.command)) {
+    } else if (!pad && !h.words.empty() && wordsToCommand(h.words, vars, commands, u.command)) {
         // A noise can sound like "okay", and "delete" removes work. Undo removes an incorrect tool, so its limit is larger.
         const std::string& id = u.command.id;
         const bool oneWord = h.words.find(' ') == std::string::npos;
         u.ok = h.loss <= (oneWord && (id == "ok" || id == "delete") ? kMaxLossStrict : isAction(id) ? kMaxLossAction : !u.command.expr.empty() ? kMaxLoss : oneWord ? kMaxLossToolWord : kMaxLossTool);
         u.text = h.words;
     } else if (mode == Mode::Shape && !h.words.empty() && wordsToSizes(h.words, vars, u.sizes)) {
-        u.command.id = kSizesId;
+        u.command = {kSizesId, "", "", "", ""};
         u.ok = h.loss <= kMaxLoss;
         u.text = h.words;
     } else if (mode != Mode::Command && mode != Mode::Shape && !h.words.empty() && wordsToExpr(h.words, vars, u.command.expr)) {
         u.command.id = kValueId;
+        u.ok = h.loss <= kMaxLoss;
+        u.text = h.words;
+    } else if (mode == Mode::PadSizes && !h.words.empty() && wordsToSizes(h.words, vars, u.sizes)) {   // Not one number alone.
+        u.command = {kSizesId, "", "", "", ""};
         u.ok = h.loss <= kMaxLoss;
         u.text = h.words;
     }

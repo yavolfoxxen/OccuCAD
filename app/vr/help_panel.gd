@@ -35,11 +35,12 @@ const VOICE := [
 	["", "Speak after \"Speak now\". Then release the trigger."],
 	["Tools", "\"line\"  \"three point circle\"  \"tangent\"  \"finish sketch\""],
 	["Tool and size", "\"circle twenty\"  \"extrude ten millimeters\""],
+	["In a sketch", "\"ten millimeters forty five degrees\"  \"forty by twenty\""],
+	["In a tool", "\"diameter five depth twelve\"  \"thickness two\""],
 	["Variables", "\"set width to forty\""],
 	["Number", "Point to it and say \"twenty\". Then say \"okay\"."],
 	["Number pad", "\"twelve point five\"  \"width divided by two\""],
 	["Longer words", "Short words can sound the same. These are better:"],
-	["", "\"sweep along path\"  \"loft between sketches\""],
 	["", "\"make a sphere\"  \"make a hole\"  \"draw a curve\""],
 	["", "\"delete selection\"  \"save file\""],
 ]

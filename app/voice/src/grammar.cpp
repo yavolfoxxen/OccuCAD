@@ -27,7 +27,9 @@ bool Tokenizer::load(const std::string& fileText) {
     }
     return text_.size() > 3;
 }
-std::vector<Tokenizer::Piece> Tokenizer::pieces(const std::string& word) const {
+const std::vector<Tokenizer::Piece>& Tokenizer::pieces(const std::string& word) const {
+    const auto known = pieces_.find(word);
+    if (known != pieces_.end()) return known->second;
     std::string up = kSpace;
     for (char c : word) up += char(std::toupper((unsigned char)c));
     const int mark = int(kSpace.size()), n = int(word.size()) + 1;  // Position 0 is before the mark. Position 1 is after it.
@@ -38,7 +40,7 @@ std::vector<Tokenizer::Piece> Tokenizer::pieces(const std::string& word) const {
             const auto it = id_.find(up.substr(size_t(byte(a)), size_t(byte(b) - byte(a))));
             if (it != id_.end()) out.push_back({a, b, it->second});
         }
-    return out;
+    return pieces_[word] = std::move(out);
 }
 std::vector<int> Tokenizer::shortTokens() const {
     std::vector<int> out;
@@ -114,13 +116,14 @@ Grammar::Part Grammar::noise() {
     return r;
 }
 int Grammar::intern(std::vector<int> v) {
-    std::vector<char> seen(nodes_.size());
+    seen_.resize(nodes_.size());
+    ++round_;
     std::vector<int> all;
     while (!v.empty()) {
         const int n = v.back();
         v.pop_back();
-        if (seen[n]) continue;
-        seen[n] = 1;
+        if (seen_[n] == round_) continue;
+        seen_[n] = round_;
         all.push_back(n);
         v.insert(v.end(), nodes_[n].eps.begin(), nodes_[n].eps.end());
     }
@@ -256,6 +259,7 @@ P sizeList(Grammar& g, const std::vector<std::string>& v) {
     const P length = g.seq({below1000(g), g.opt(g.seq({g.word("point"), g.repeat(g.any(kDigit))})), unit(g)});   // The unit divides two numbers.
     return g.alt({g.seq({item(), g.opt(more()), g.opt(more())}), g.seq({length, expression(g, v)}), angle(g, v)});
 }
+P answer(Grammar& g) { return g.alt({g.phrase("o k"), g.word("okay"), g.seq({g.word("cancel"), g.opt(g.noise())})}); }
 P newName(Grammar& g) {
     const P w = g.any(nameWords());
     const P more = g.any(nameWords()), last = g.any(nameWords());
@@ -266,8 +270,9 @@ P newName(Grammar& g) {
 }
 void buildNumber(Grammar& g, const std::vector<std::string>& v) { g.finish(expression(g, v)); }
 void buildValue(Grammar& g, const std::vector<std::string>& v) {
-    g.finish(g.alt({expression(g, v), g.phrase("o k"), g.word("okay"), g.seq({g.word("cancel"), g.opt(g.noise())})}));
+    g.finish(g.alt({expression(g, v), answer(g)}));
 }
+void buildPadSizes(Grammar& g, const std::vector<std::string>& v) { g.finish(g.alt({sizeList(g, v), answer(g)})); }
 void buildName(Grammar& g) { g.finish(newName(g)); }
 void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vector<std::pair<std::string, std::string>>& commands, Extra extra) {
     std::vector<P> all, plain, noValue, tool;

@@ -16,6 +16,7 @@ func _begin(t: String, start := {}) -> void:
 	part.tool = t
 	part.step = 0
 	part.data = start.duplicate()
+	part.saying.begin()
 	part.side = 0
 	part.op = "add" if t in part.COPIES or t in ["pad", "wall", "revolve", "sweep", "pipe", "loft", "helix"] and not part.bodies.is_empty() else "both" if t == "split" else "edge" if t == "lid" else "new"
 	part.picks.clear()
@@ -208,7 +209,7 @@ func _take(h: Dictionary) -> void:
 				if n > 0 and part.tool in ["pad", "pocket"]:
 					var t: String = part.tool
 					var id := int(h["id"])
-					var size: String = part.spoken   # "Extrude ten"
+					var size: String = part.spoken if part.spoken != "" else part.saying.take("pull")   # "Extrude ten"
 					part.cancel()
 					ui.message(Actions.label(t), "This sketch has %d open ends. The tool can make a wall along its lines." % n, [
 						["Thin wall", func() -> void:
@@ -370,6 +371,10 @@ func _advance() -> void:
 		next()
 	elif w == "":
 		part._finish()
+	elif part.saying.said.has(w):
+		part.length = 1.0
+		part.data["length" if w == "pull" else w] = part.saying.take(w)
+		_advance()
 	elif part.tool == "wrap" and w == "height" and part.spoken != "" and preload("surface_choice.gd").negative(ui, U.pad_input(part.spoken, "mm")):
 		var said: String = part.spoken
 		next_size()
