@@ -23,6 +23,7 @@
 namespace vrcad {
 using json = nlohmann::json;
 
+class Inserted;
 struct Feature {
     int id = 0;
     std::string type, name;
@@ -32,6 +33,8 @@ struct Feature {
     std::shared_ptr<const Sketch> sketch;
     // Only for "import":
     std::shared_ptr<Imported> solid;
+    // Only for "import" of a saved part. Then "solid" is empty.
+    std::shared_ptr<Inserted> part;
     // Only for "mesh":
     std::shared_ptr<const Cage> cage;
 };
@@ -75,6 +78,7 @@ struct Document {
 };
 struct BodyResult { TopoDS_Shape shape; std::shared_ptr<const Mesh> mesh; };
 using Moves = std::map<int, gp_Trsf>;      // body to the sum of its movements (feature "transform")
+struct Cut { int back = 0; gp_Ax3 plane; TopoDS_Shape solid; gp_Trsf move; };   // A flat split: the solid before it, and the movement of this solid at that time
 struct Result {
     std::map<int, BodyResult> bodies;
     std::map<int, std::string> errors;     // feature id to text
@@ -85,6 +89,7 @@ struct Result {
     std::vector<std::pair<int, std::map<int, TopoDS_Shape>>> steps;   // The bodies after each feature
     std::vector<Moves> moves;              // The movements after each feature. The sequence is the same as in "steps".
     std::map<int, std::array<double, 6>> stretched;   // A scale with different factors: the feature, its factors and the point that stays
+    std::map<int, Cut> cuts;               // The flat splits that keep the two sides
     std::map<int, int> partOf;             // A solid that a split made: the solid before the split
     size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;
@@ -99,12 +104,28 @@ public:
     // Calculates one feature again with other sizes. It gives the solids after the feature. Not for a feature that repeats another feature.
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves);
 private:
-    struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; };   // more: a pattern of more than one feature.
-    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; };
+    struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; TopoDS_Shape line = {}; };   // line: the path of a pipe, for a sweep or a pattern.   // more: a pattern of more than one feature.
+    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; };
     std::vector<Step> steps_;
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     void apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
+};
+// A saved part that is in the open part. It keeps its own features and variables. All copies of the document share it.
+class Inserted {
+public:
+    static constexpr int kMostLevels = 5;  // A part in a part in a part. This stops a part that contains itself.
+    explicit Inserted(Document d);         // It removes the data that gives no solid: clay, pictures, the scan and the looks.
+    const Document& doc() const { return doc_; }
+    int levels() const { return levels_; }
+    std::map<std::string, double> vars(const std::map<std::string, double>& set) const;   // All variables of the part, with these values
+    TopoDS_Shape shape(const std::map<std::string, double>& set);   // Its solids. It keeps the steps, so the next change is quicker.
+    const int id;                          // Different for each part
+    static std::shared_ptr<Inserted> make(Document d);   // Gives the same object again for the same part, so its data is in the memory one time.
+private:
+    Document with(const std::map<std::string, double>& set) const;
+    Document doc_; int levels_ = 1;
+    std::mutex m_; Evaluator run_; std::deque<std::pair<std::map<std::string, double>, TopoDS_Shape>> done_;
 };
 // The data of one sketch for the display. Session::state fills it.
 struct SketchShown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; int dof = -1; std::vector<int> conflicts, redundant, free; };
@@ -198,6 +219,7 @@ private:
     void checkFeature(const Feature& f);
     json inputs(int feature);
     json faceHandle(int body, int face);
+    json pipeLine(const json& c);
     json sculptureCmd(const std::string& op, const json& c);
     // The print plate
     struct PlateObject { int id = 0; std::string name, color; bool gone = false; TriMesh mesh; Vec3 lo, hi; };   // gone: the print side is gone. lo, hi: the box
@@ -223,5 +245,5 @@ private:
     void mustBeFree(const std::string& name) const;   // Gives an error if a variable, a sketch or a feature uses the name.
 };
 json documentToJson(const Document& d);
-Document documentFromJson(const json& j);
+Document documentFromJson(const json& j, int level = 0);   // level: the number of parts around this part
 }

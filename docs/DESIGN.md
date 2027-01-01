@@ -45,6 +45,8 @@ The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and face
 | One thread for each sculpture | The display never waits for the clay. |
 | Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
 | The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
+| The mask is a second grid with one byte for each value, and only near the surface | It uses half of the memory of the clay, and most clay has no mask. For a value far from the surface, the protection is the same as at the nearest surface. Thus a large brush leaves no clay above a protected area. |
+| A stamp is a mesh that the library adds to the clay, not a grid of its own | It has the full resolution of the clay in each size and direction. |
 | The grid always has the full clay. The empty space is only a thickness and a list of openings | The empty space follows each change of the surface, and the user can fill the clay again. The app calculates the empty space for a view and for a file. |
 | The empty space uses the distance to the corners of the surface | The grid has distances only up to 4 steps. A wall can have more steps. |
 | Manifold for the combination, not OpenCASCADE | OpenCASCADE is much too slow for 100 000 faces. Manifold always gives a closed surface. |
@@ -62,6 +64,19 @@ The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and face
 | "Change into a mesh" replaces the solid with a feature | The first solid stays in the history. The user can go back to it. |
 | Our own code for the tools | The code of Blender has the license GPL, so we cannot copy it into this app. We used only the known ideas and published methods (Catmull-Clark, edge collapse). |
 
+## Inserted parts
+
+| Decision | Reason |
+|---|---|
+| The import keeps the full saved part, not a link to its file | The user can move or delete the file, and the part is still complete. "Read again" gets a newer file. |
+| The saved part has its own variables | Equal names are normal, for example `width`. In one list, a name would have two values. |
+| `set` has only the changed values | "Read again" can then give a newer value to each variable that the user did not change. |
+| `Inserted` in `session.h` has its own `Evaluator` | It calculates only the features that a new value changes. It also keeps the last 8 solids, so an undo needs no time. |
+| Features in an inserted part obey the stop rules of the feature that contains them | If not, five levels could each need 120 seconds. |
+| A maximum of 5 levels, examined when the app reads the file | A part can contain itself through a changed file. |
+
+The idea is from "copy on change" of `App::Link` in FreeCAD. The code is our own.
+
 ## Calculation of the solids
 
 1. A command changes the document on the main thread.
@@ -75,7 +90,10 @@ The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and face
 On a closed path that is not flat, the side has a different direction after one turn. OpenCASCADE then gives an error. `railOf` divides this angle along the path. `sweep` makes two halves, which start at the shape, and connects them.
 OpenCASCADE gives no error if the shape folds into itself. `foldsAlong` finds this for a flat path. `foldsOn` does it for each other movement: each point of the shape must always move to the front side.
 
+**Pipe.** `pipe.cpp` makes the path: lines with arcs, or one interpolated curve. Thus the error can give the number of the point that is not correct. `MakePipeShell` with round corners of OpenCASCADE does not tell this. Each point is an item of `way`. A point on a solid is a signature of a corner or of a round edge, as for a sketch plane, so it follows the solid. `Tool.line` keeps the path of the pipe for a later sweep or a path pattern.
+
 **Stop of a slow feature.** `Stop` in `stop.h` has the rules for one feature: a newer document, 120 seconds, or 1500 MB more memory than before the feature. The evaluator puts it in `stopNow()` for its thread. `Progress` gives it to OpenCASCADE, which asks `UserBreak` many times during a boolean operation, a shell, "Remove faces" and a mesh. Give `Progress::range()` to each new call of this type. After a stop, a function of OpenCASCADE can return a result that looks correct. Thus the evaluator looks at `Stop::why()` after each feature and does not use such a result. OpenCASCADE does not ask during a fillet, a sweep or `UnifySameDomain`. There, the stop comes at the start of the next operation.
+After a stop during a mesh, a face can have triangles that do not agree with its edges, and the next mesh of the solid had small gaps. Thus `tessellate` removes the triangles after a stop.
 
 The worker thread and the threads of OpenCASCADE have a low priority. Thus the frame rate has priority on the headset.
 
@@ -109,6 +127,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **Many solids that touch are joined in groups.** OpenCASCADE keeps the data of each pair of solids that touch until the end of the full operation. That is 6 MB for two boxes with round edges, and a pattern of 100 such copies needed 660 MB. `joinNear` in `kernel.cpp` joins the tools in groups of 32 first, and then the memory maximum is 260 MB. Groups of 8 need less memory, but three times the time.
 - **Less work for the faces that a boolean does not change.** For a plate with 200 faces, OpenCASCADE needed 5 ms to find the intersections, but 120 ms to make the result. `occt-quick-boolean.patch` changes three steps. The test if a point is in a solid prepares a face only at its first use. The test if a solid is turned inside out examines only the faces whose box meets the line. The correction of the tolerances ignores the source faces. The result is the same, and the full boolean needs 82 ms in place of 146.
 - **Exact curves in place of a search.** A gear has many curved sides, and OpenCASCADE needed most of its time for them. Two patches change this. `occt-quick-curves.patch`: if a plane cuts an extruded spline, and the profile is parallel to the plane, the result is the moved profile. OpenCASCADE followed the curve in small steps and then made a new spline. The same patch stops the search for the largest distance between two curves when it is less than 3e-8 mm, because the smallest tolerance is 1e-7 mm. `occt-empty-shape.patch` also changes `CurveOnPlane`: the projection of a line or a spline on a flat face only changes its points. A part with a gear needs approximately 45 % less time, and other parts 14 % less. The volumes of 360 parts are the same.
+- **Cones with a useful length.** For "Shell", OpenCASCADE makes each face larger and then cuts it with the other faces. It made a cone 10 km long, and the search on this cone could need some minutes. `occt-short-cones.patch` adds a maximum of 10 times the size of the solid to a cone or a cylinder. The slowest case changed from 271 s to 0.3 s on a PC. 1236 shells of random parts kept the same volume. The patch also stops this step when the user selects "Undo".
 - **The search for a solid that cuts itself examines only the new faces.** `needClean` compares the surface and the border of each face with those before the operation, because "Remove faces" makes all faces again. Then it examines only the new faces and the faces that they can touch.
 - **One command for the features of all faces.** `face_features` goes through the history one time. `face_info` for each face was slow for a solid with many faces.
 - **One body in memory for the search for faces and edges.** `refs.cpp` keeps the data of the last body of each thread. Many calls for one body read its faces and edges one time.
@@ -180,6 +199,14 @@ For the sketch of a pad or a revolve, the core does not calculate the solid. It 
 With one factor, the core uses a normal transformation (`gp_Trsf`). All faces keep their type, and the core treats the scale as a movement of the solid. Thus later features find their faces again.
 
 With different factors, OpenCASCADE makes splines from all faces and edges (`BRepBuilderAPI_GTransform`). `core/src/scale.cpp` then makes the planes and the straight edges again, because a sketch or a hole needs a real plane. The numbers of the faces stay the same. This function stopped the app for a solid that has a triangle mesh on a spline face: OpenCASCADE 7.9.3 then makes a face without a surface. Thus the core uses a copy without meshes.
+
+## Pins between two sides
+
+`core/src/pins.cpp` makes each pin and its hole as two simple shapes with different sizes. An offset of a finished pin is not necessary. The pins are a feature of their own, not fields of the split: loose pins are a new solid and need an id, and the user can hide or delete the pins without a change of the split.
+
+The evaluator keeps the plane of each flat split and the solid before it (`Cut`). Thus the cut face does not change if later features change the two sides. If a side moved after the split, the core moves it back, adds the pins, and moves it again.
+
+Before the booleans, the core examines points around each hole. This gives a clear error for a hole that comes out of the solid. A very small opening between these points, for example a thin cross hole, can stay undetected.
 
 ## Examine the fit
 

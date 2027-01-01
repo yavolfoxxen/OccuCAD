@@ -36,6 +36,10 @@ Array arrays(const occuclay::Mesh& m) {          // For the display
     int32_t* t = tri.ptrw();                    // Godot has the corners clockwise.
     for (size_t i = 0; i < m.tri.size(); i += 3) { t[i] = int32_t(m.tri[i]); t[i + 1] = int32_t(m.tri[i + 2]); t[i + 2] = int32_t(m.tri[i + 1]); }
     Array a; a.resize(RenderingServer::ARRAY_MAX);
+    if (!m.shade.empty()) {                     // The shader makes protected clay dark.
+        PackedColorArray c; c.resize(int64_t(n)); Color* q = c.ptrw(); for (size_t i = 0; i < n; ++i) { const float v = 1 - float(m.shade[i]) / 255.f; q[i] = Color(v, v, v); }
+        a[RenderingServer::ARRAY_COLOR] = c;
+    }
     a[RenderingServer::ARRAY_VERTEX] = pos; a[RenderingServer::ARRAY_NORMAL] = normal; a[RenderingServer::ARRAY_INDEX] = tri;
     return a;
 }
@@ -68,7 +72,7 @@ VrClay::~VrClay() {
 // --- The thread of the clay ---
 
 VrClay::Facts VrClay::facts() const {
-    Facts f; f.can_undo = clay_.canUndo(); f.can_redo = clay_.canRedo(); f.empty = clay_.empty(); f.drawing = clay_.drawing(); f.step = clay_.step; f.triangles = clay_.triangles(); f.version = version_; f.hollow = clay_.hollow;
+    Facts f; f.can_undo = clay_.canUndo(); f.can_redo = clay_.canRedo(); f.empty = clay_.empty(); f.drawing = clay_.drawing(); f.step = clay_.step; f.triangles = clay_.triangles(); f.version = version_; f.hollow = clay_.hollow; f.mask = !clay_.mask.empty();
     return f;
 }
 
@@ -141,10 +145,10 @@ Dictionary VrClay::exec(const Dictionary& c) {
         return good();
     }
     if (cmd == "stroke.begin") {
-        static const char* names[] = {"clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist"};
+        static const char* names[] = {"clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask"};
         static const char* tips[] = {"ball", "cube", "cylinder"};
         Stroke s; const String t = c.get("tool", "clay"), p = c.get("tip", "ball"); bool known = false;
-        for (int i = 0; i < 8; ++i) if (t == names[i]) { s.tool = Tool(i); known = true; }
+        for (int i = 0; i < 9; ++i) if (t == names[i]) { s.tool = Tool(i); known = true; }
         if (!known) return fail("The tool is not known: " + t);
         for (int i = 0; i < 3; ++i) if (p == tips[i]) s.tip = Tip(i);
         s.reverse = c.get("reverse", false); s.mirror = c.get("mirror", false); s.mirror_x = num("mirror_x", 0);
@@ -161,12 +165,13 @@ Dictionary VrClay::exec(const Dictionary& c) {
     }
     if (cmd == "ball") { const V3 p = v3(c.get("center", Vector3())); const float r = num("radius", 10); return add(cmd, [p, r](Clay& k) { if (!(r > 0) || r / k.step > 400) throw occuclay::Error("The ball is too large for this resolution."); k.ball(p, r); return good(); }); }
     if (cmd == "solid") {                       // Godot has the corners of a triangle in the opposite sequence. Here, the sequence has no effect.
-        const PackedVector3Array f = c.get("faces", PackedVector3Array()); const String how = c.get("how", "add"); const float gap = num("gap", 0);
+        const PackedVector3Array f = c.get("faces", PackedVector3Array()); const String how = c.get("how", "add"); const float gap = num("gap", 0), mx = num("mirror_x", 0); const bool mirror = c.get("mirror", false), protect = c.get("protect", false), masked = c.get("masked", false);
         if (f.size() < 12) return fail("The solid has no surface.");
-        return add(cmd, [f, how, gap](Clay& k) {
+        return add(cmd, [=](Clay& k) {
             std::vector<V3> p(static_cast<size_t>(f.size())); const Vector3* q = f.ptr();
             for (size_t i = 0; i < p.size(); ++i) p[i] = {float(q[i].x), float(q[i].y), float(q[i].z)};
-            k.solid(p, how == "cut" ? Join::Cut : how == "common" ? Join::Common : Join::Add, gap);
+            std::vector<std::vector<V3>> all{p}; if (mirror) { for (V3& o : p) o.x = 2 * mx - o.x; all.push_back(std::move(p)); }
+            k.solid(all, how == "cut" ? Join::Cut : how == "common" ? Join::Common : Join::Add, gap, protect, masked);
             return good();
         });
     }
@@ -184,6 +189,9 @@ Dictionary VrClay::exec(const Dictionary& c) {
         wake_.notify_one();
         return good();
     }
+    if (cmd == "mask.invert") return add(cmd, [](Clay& k) { k.invertMask(); return good(); });
+    if (cmd == "mask.clear") return add(cmd, [](Clay& k) { k.clearMask(); return good(); });
+    if (cmd == "mask.grow") { const int n = std::max(1, std::min(32, int(num("steps", 3)))); return add(cmd, [n](Clay& k) { k.growMask(n); return good(); }); }
     if (cmd == "hollow") { const float w = num("wall", 0); return add(cmd, [w](Clay& k) { occuclay::Hollow h = k.hollow; h.wall = w; k.setHollow(h); return good(); }); }
     if (cmd == "hole") {
         const occuclay::Hole q{v3(c.get("point", Vector3())), v3(Vector3(c.get("direction", Vector3(0, 0, -1))).normalized()), num("radius", 1)};
@@ -273,7 +281,7 @@ Dictionary VrClay::get_state() {
     d["busy"] = busy_ || !items_.empty(); d["waiting"] = slow; d["command"] = text(running_); d["progress"] = double(clay_.progress);
     d["can_undo"] = f.can_undo; d["can_redo"] = f.can_redo; d["empty"] = f.empty; d["step"] = f.step; d["triangles"] = int64_t(f.triangles); d["touch"] = f.touch; d["version"] = int64_t(f.version);
     Array holes; for (const occuclay::Hole& h : f.hollow.holes) { Dictionary q; q["point"] = g3(h.at); q["direction"] = g3(h.into); q["radius"] = h.radius; holes.push_back(q); }
-    d["wall"] = f.hollow.wall; d["holes"] = holes; d["hit"] = hit_; d["point"] = g3(hit_at_); d["normal"] = g3(hit_normal_);
+    d["mask"] = f.mask; d["wall"] = f.hollow.wall; d["holes"] = holes; d["hit"] = hit_; d["point"] = g3(hit_at_); d["normal"] = g3(hit_normal_);
     d["box"] = f.whole ? AABB(g3(f.lo), g3(f.hi - f.lo)) : AABB();
     return d;
 }

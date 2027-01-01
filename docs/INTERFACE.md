@@ -86,7 +86,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `save`, `load` | `path`. For `save`, also `background` (bool, optional) | With `background`, a different thread writes the file, and the command does not wait. The result then has `last_error`: the error of an earlier save of this type, or "". A later `save` without `background`, a `load` and the end of the app wait until the file is complete. |
 | `export` | `path`, `body` (optional, for one solid), `meshes` and `skip` (optional), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". The app replaces an old file only after it writes the complete new file. If the export fails, the old file stays. `meshes` adds objects from PLY files, for example sculptures: `path`, `name`, `color` and `body` (optional: the solid that gives the print side). A STEP, IGES or BREP file cannot contain them. `skip` has the bodies that do not go into the file. `plate` (optional bool): use the places of the print plate. Then each item of `meshes` without a `body` needs the `id` of the sculpture. |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
-| `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF or an SVG file: `sketch`, `ids`, and possibly `skipped`. Only for SVG: the optional field `shape`. |
+| `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at`. For a saved part also `set`, see "Inserted parts". | `feature`, `name`. For a DXF or an SVG file: `sketch`, `ids`, and possibly `skipped`. Only for SVG: the optional field `shape`. |
 | `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
 | `group.cancel` | | Closes the group and brings back the part, the open sketch and the Redo steps from the time of `group.begin`. It is not an undo step. |
 | `mesh.get` | `feature` (of the type `mesh`) | `points`, `sizes`, `corners`, `sharp` and `smooth`. See "Meshes". This command does not change the part. |
@@ -98,6 +98,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `fit.start` | `bodies` (optional: two ids or more; without it, all visible solids), `gap` (optional: the smallest permitted gap in mm, 0 to 100) | `total`: the number of pairs. See "Examine the fit". |
 | `fit.state` | | `running`, `done`, `total`, `pairs` |
 | `fit.stop` | `clear` (optional bool) | Stops the calculation. The pairs until now stay, but not with `clear`. |
+| `pins.info` | `feature` (a `pins` feature or a split) | `split`, `origin`, `x`, `y`, `normal` (the axes of the cut face, where this face is now), `face` (the triangles of the cut face: x and y of each corner) and `places` (the pins, also with "auto") |
 | `joint.set` | `joint` (the id, to change a joint) or `body` (the solid that moves), `to` (the solid that holds it, 0: none), `on` with `face` or `edge` (the solid and the element that give the axis); `kind` (`hinge`, `slide` or `cylinder`), `angle` and `distance` (optional limits: two numbers that contain 0, or an empty list to remove them), `flip` (bool: the opposite direction), `gear` (a second joint that turns with this one, 0: none), `ratio` (0: from the teeth of two gears) | Gives `joint`. See "Joints" |
 | `joint.delete` | `joint` | Deletes a joint. |
 | `joint.axis` | `on`, and `face` or `edge` | `at` and `dir` of the axis, and `flat`. It gives an error if the element has no axis. |
@@ -219,11 +220,12 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.add` | `type` and the fields below | `feature` |
 | `feature.edit` | `feature` and the fields to change | `edges` and `faces` are numbers on the solid before the feature (see `feature.show_before`). |
 | `feature.show_before` | `feature`, or 0 | `body`, `edges` or `faces` (the numbers that the feature uses now), `path_edges` and `path_body` for a path of edges, and `lost` (how many of them the core did not find). See "Change the edges of a feature". |
+| `pipe.line` | `feature` (a pipe) or `points`, `bend`, `smooth` | `points`: for each point `p` (the position) and `on` (`""`, `corner` or `center`). `line`: the positions of the line for the display. `error`: why a pipe is not possible through these points, or `""`. This command does not change the part. If all points are positions, it does not wait for the calculation. |
 | `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. If a chamfer has two sizes or an angle, the arrow is on the face that has this size. `side` = 2 then gives the arrow for `radius2`. A symmetric pad extends half of `value` in each direction. `scale` is 1, or smaller or larger if a later `scale` changed the solid: a movement of `d` mm in the model changes the value by `scale * d`. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. Other features give an error, also a feature with `through` or `to_face`. |
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
 | `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `material` (a name), `density` (in g/cm³, 0 to 100), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
-| `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. |
+| `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. An inserted part also keeps each value of `set` whose name is still in the file. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
 | `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `format` (the format of `data`: 1 without this field), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. If `format` is 2 or more, the part file gets version 9, so that an older app does not open it. |
 | `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
@@ -246,7 +248,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `pad`, `pocket` with inclined sides | Also `taper` (expr, degrees from -80 to 80). See "Inclined sides". |
 | `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
-| `sweep` | `sketch`, and `path` (a second sketch) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
+| `sweep` | `sketch`, and `path` (a second sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
+| `pipe` | `points`, `diameter`, `wall` (optional; without it, the pipe has no hole), `bend` (optional: the radius of the corners), `smooth` (optional), `sketch` (optional: a closed sketch as the section, in place of `diameter` and `wall`). See "A pipe through points". |
 | `loft` | `sketches` (Array of two or more sketch ids, in sequence), `smooth`, `closed`. The older form `sketch`, `sketch2` also works. See "Loft". |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
 | `box` | `plane`, `x`, `y`, `z`, `at`, `down` |
@@ -256,7 +259,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `torus` | `plane`, `radius`, `radius2`, `at` |
 | `gear` | `plane`, `at`, `down`, `module`, `teeth`, `height`, and optionally `pressure`, `backlash`, `angle`, `internal`, `bore`, `rim`. See "Gears". |
 | `mesh` | `mesh` (Dictionary), and optionally `smooth` (0 to 3). `op` can also be `replace`. See "Meshes". |
-| `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. |
+| `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. An inserted part also has `set`. |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet` | `body`, `edges` (Array of edge numbers), `radius` |
 | `chamfer` | `body`, `edges`, `radius`. For two sizes, also `radius2`. For a size and an angle, also `angle` in degrees, from the first face. `flip` (bool) gives the first size to the other face. "" removes `radius2` or `angle`, and a new one replaces the other. The core selects the first face: the face that most of the edges share, then a flat face, then the face that points up. `feature.handle` gives the direction into the first face, and with `side` = 2 the direction into the second face. |
@@ -268,7 +271,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane), or `plane_body` and `plane_face` (a flat face). With `plane_face2` (and optionally `plane_body2`), it uses the plane in the middle of the two faces. |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), or `axis_body` with `axis_edge` or `axis_face` (see below), `count`, `angle` |
 | `linear` | `source`, `axis`, or `axis_body` with `axis_edge` or `axis_face`, `count`, `step` |
-| `path_pattern` | `source`, `path` (a sketch) or `path_edges` with `path_body` (see "A path of edges"), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
+| `path_pattern` | `source`, `path` (a sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
 | `point_pattern` | `source`, `sketch`, `base` (optional: the id of a point or a circle of the sketch). See "One copy at each point". |
 | `copy` | `body`, and the same fields as `transform`. It makes a new solid. Its id is the id of the feature. The copy follows the changes of the first solid, but not the features after the copy. |
 | `transform` | `body`, `dx`, `dy`, `dz` (mm), `rx`, `ry`, `rz` (degrees). A field that is not there is 0. The solid turns about the centre of its box: around X, then Y, then Z. Then it moves. |
@@ -276,11 +279,23 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `scale` | `body`, and `factor` or `x`, `y`, `z` (0.001 to 1000). Optionally `fixed` and `corner`. See "Change the scale". |
 | `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face` (and optionally `plane_face2`, as in `mirror`), or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
 | `lid` | `plane_body` with `plane_face`: the flat face around the opening, or the top of a closed solid. Optionally `kind`, `thickness`, `lip`, `lip_width`, `lip_gap`, `snap` and `distance`. See "A lid". |
+| `pins` | `split` (the id of the split), `places` ("auto" or a list of `[x, y]` in mm on the cut face). Optionally `shape`, `on`, `pin_size`, `pin_depth`, `pin_gap` and `pin_angle`. See "Pins between two sides". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
 **A path of edges.** `path_edges` is an Array of edge numbers of the solid `path_body`, in each sequence. The edges must make one line without branches. The line can be closed, and it can be not flat. Use `edge_group` to find the edges that continue smoothly. The path follows the solid when a size changes. `path` removes the edges, and `path_edges` removes the sketch. In the state, `path_count` is the number of edges. `feature.show_before` gives `path_edges` and `path_body`. A path that is not flat turns the copies of `path_pattern` only as much as the path turns.
+
+**A pipe through points.** `points` is an Array of 2 to 200 items. Each item is one of these:
+
+- `[x, y, z]` or `{"at": [x, y, z]}`: a position. Each value is a number or an `expr` text.
+- `{"corner": [x, y, z], "body": int}`: the corner of the solid at this position. The point follows the corner.
+- `{"center": [x, y, z], "body": int}` or `{"edge": int, "body": int}`: the center of a round edge. The point follows the edge.
+- `{"keep": int}`: only for `feature.edit`. The point of the pipe with this number, from 0, does not change. Thus an edit does not lose an expression or a connection to a solid.
+
+Without `smooth`, the pipe has straight parts. `bend` makes the corners round and must be more than half of the diameter. Without `bend`, the corners are sharp. With `smooth`, one curve goes through all points, and `bend` has no effect. The error text gives the number of an incorrect point, from 1.
+With `sketch`, the origin of the sketch goes to the start of the path, and its Y direction points up. If the path starts vertically, the Y direction of the sketch points to the Y axis.
+In the state, `points` has for each point its three values, `"corner"` or `"center"`. Use `pipe.line` to get the positions. `path` of a `sweep` or a `path_pattern` can be the id of a pipe. They then use the line of the pipe.
 
 **The movement of the shape.** These fields of `sweep` are optional. An empty text removes `twist` and `scale_end`.
 
@@ -374,6 +389,15 @@ A wall is between two faces with an angle of 30 degrees or less between them. At
 
 If the plane or the line does not divide the solid, the feature shows an error. `face_info` gives the feature that made the face, also before the split.
 
+**Pins between two sides.** `pins` adds pins and holes to the two sides of a `split`. The split must have a plane or a flat face, and it must keep the two sides. The sides can move before or after the pins.
+
+- `shape` is `round` (default), `square` or `dovetail`. A dovetail goes through the full solid, and its two sides go outward by 15 degrees. Thus it holds without glue, and the two sides slide together.
+- `on` is the side with the pins: `back` (default) or `front`. The other side gets the holes. With `loose`, the two sides get holes, and the pins are a new solid. Its id is the id of the feature.
+- `pin_size` is the diameter, the side of the square, or the small width of the dovetail. The start value is 5 mm. `pin_depth` is the length in one side (5 mm). `pin_gap` is the distance between the pin and the hole on each side (0.1 mm). Thus a pin of 5 mm has a hole of 5.2 mm. `pin_angle` turns the squares and the dovetails on the cut face (0 degrees). All four are expressions.
+- `places` is in the axes of the plane. With "auto", the core selects two to four places that are far from each other, or one or two dovetails. Each one has a wall of a quarter of its size, and 1 mm or more. The places follow a change of the solid.
+
+A pin that comes out of the solid, two pins that touch, and a cut face that is too small for "auto" give an error. `feature.edit` with `places` adds, moves and removes pins.
+
 **A solid that moved.** Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
 
 **Inclined sides.** `taper` is the angle between the sides of a pad or a pocket and the normal of the sketch. The shape at the sketch does not change.
@@ -416,12 +440,22 @@ If the plane or the line does not divide the solid, the feature shows an error. 
 | `brep`, `brp` | yes | yes | Exact solids, for FreeCAD and OpenCASCADE |
 | `3mf` | yes | yes | Triangles with a unit, one object for each solid |
 | `stl`, `obj`, `ply` | yes | yes | Triangles. They have no unit, and the core uses millimetres. |
-| `vrcad` | no (use `save`) | yes | The solids of a saved part. All its features must be correct. Its variables do not come into the open part. |
+| `vrcad` | no (use `save`) | yes | The solids of a saved part, with its features and variables. See "Inserted parts". |
 | `glb` | yes | no | Triangles for a viewer. The unit is the metre. |
 | `svg` | no | yes | A drawing or a logo for a sketch. |
 | `dxf` | yes | yes | The curves of one sketch. With `body` and `face`, the export has the outline and the holes of a flat face, and you see it from the outside. Lines, circles and arcs stay exact. Other curves become straight pieces that are at most 0.005 mm from the curve. |
 
 `import` makes a feature of the type `import`. The command itself only makes sure that the file exists and that this build can read its type. The worker thread then reads the file, and a problem becomes the error of the feature. The document keeps the solid, so the original file is not necessary after that. All solids of a file are one body. The field `file` in the state has the name of the file, without the folder.
+
+**Inserted parts.** `import` of a `.vrcad` file keeps the full saved part in the feature, but not its clay, pictures, scan and hidden solids. The command reads the file immediately, so an error in the file is the answer of the command.
+
+- `set` gives variables of the saved part a different value in this insert: `{"cmd": "import", "path": "/…/plate.vrcad", "set": {"width": "2 * w"}}`. A value is an expression with the variables of the **open** part. `feature.edit` with `set` changes only the names that it contains. The text `""` gives the value of the saved part again.
+- The variables of the saved part do not become variables of the open part. Equal names make no problem. `var.rename` also changes the expressions in `set`, and `var.delete` refuses a variable that they use.
+- The state gives `part_vars` for the feature: a list of `{"name", "expr", "value", "changed"}`. `expr` is the expression of `set` if `changed` is true. If not, it is the expression in the saved part, with the variables of that part.
+- Two inserts of one file can have different values. They use the data of the file one time in the memory.
+- If a feature of the saved part has an error, the import has the error "Error in the inserted part, in <name of the feature>: <text>".
+- An inserted part can contain inserted parts. The maximum is 5 levels. This also stops a part that contains itself.
+- An import from version 0.10.0 or before has only the solid. It has no `part_vars`, and `set` gives an error. `import.reload` makes it an inserted part.
 
 If a 3MF file mirrors a solid or a component, the core reverses its triangles. Thus closed empty spaces in the solid stay empty. The triangles of a mesh become a solid only if the mesh is closed. The maximum is 20,000 triangles. Triangles on one plane become one face. If a mesh has holes or too many triangles, the error tells it. A PLY file that has only points belongs to the [point cloud module](POINT_CLOUDS.md).
 

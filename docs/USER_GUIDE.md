@@ -106,11 +106,11 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Item | Tools |
 |---|---|
 | New sketch | Select a plane or a flat face |
-| Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib |
+| Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
-| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
+| Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Examine fit, Find thin walls |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -126,12 +126,22 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Hole for a screw:** push "Screw size" on the number pad. "Screw" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
 - **Hole for a nut:** select a screw size. Then move the thumbstick up or down until you see "Nut at the end". The hole gets a pocket with six sides for the nut. In the table of the hole, the row "Nut" moves it to the start of the hole. Other rows give the gap for the printer, the angle, and a slot to push the nut in from the side. "Distance of the nut" puts the pocket in the solid.
 - **Hole for a heat-set insert:** in the table of the screw sizes, push "Insert". The app then sets the diameter and the depth, and the hole is complete. Manufacturers have different sizes, so compare the diameter with the data of your inserts. The table of the hole changes it, and selects a long or a short insert.
-- **Sweep:** select the shape first. Then select the path: a second sketch, or edges of a solid.
+- **Sweep:** select the shape first. Then select the path: a second sketch, edges of a solid, or a pipe.
   - Pull the trigger on an edge. This also selects the edges that continue smoothly. Pull again to remove them. When all edges are selected, push A. The edges must make one line without branches.
   - You can also select the edges first, and then start the tool.
   - The path follows the solid when a size changes. "Change path" selects a different path later.
   - The table opens after the sweep. "Twist" turns the shape along the path. "Scale at the end" makes the end smaller or larger: 0.5 is half of the size. "The shape" sets if the shape turns with the path, keeps its direction, or stays upright. Only a shape that turns with the path can have a twist.
   - A path with a corner cannot have a twist. On a closed path, the twist must be a full turn, for example 360.
+- **Pipe:** use it for a pipe, a cable, a bent wire or a bar. A sketch is not necessary.
+  - Pull the trigger at each point. In free space, the point is before your hand. On a solid, it is on the surface. A point on a corner, or at the centre of a round edge, follows the solid when a size changes.
+  - Keep the trigger pulled to move a point. B removes the last point.
+  - Hold A for a part that is parallel to an axis, or perpendicular to the face where the pipe starts.
+  - Move the thumbstick left or right to select straight parts with round corners, or a smooth curve.
+  - Push the thumbstick in to complete the path. Then type the diameter, the radius of the corners and the wall. A wall of 0 makes a pipe without a hole.
+  - If a radius is too large for a part of the pipe, the line becomes red, and the message gives the number of the point.
+  - For a different section, draw a closed sketch first. Select it, and then start "Pipe". The origin of the sketch goes to the path. The Y direction of the sketch points up at the start.
+  - Later, select a face of the pipe and push "Change points". Pull a point, or pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it. The table of the pipe has the position of each point. You can type numbers and variables there.
+  - "Sweep" and "Path pattern" can use a pipe as their path: point to the pipe.
 - **Loft:** select two closed sketches or more, in sequence. A line shows the sequence. The first or the last sketch can have only one point, and the loft then ends in a tip. Move the thumbstick left or right to select straight or smooth sides, or a closed ring. Then push A. In the table of the loft, you can move or remove a section. Push "Change sections" to add one.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
@@ -204,6 +214,19 @@ Use this before you print parts that go together.
 6. Push "Complete" to remove the colors.
 
 For a part with many solids, this can take some time. You can continue to work, or push "Stop". If you change the part, the app examines it again. To open the list again, push "Examine fit" on the hand panel.
+
+## Divide a part and add pins
+
+Use this for a part that is larger than your printer. The pins keep the two pieces in the correct position for the glue.
+
+1. Divide the solid with "Split solid". Use a plane or a flat face, and keep the two sides.
+2. Push "Pins" on the hand panel. You can also say "add pins". The solids become transparent. The app sets two to four pins automatically.
+3. To set a different pin, point to the cut face and pull the trigger. To remove a pin, point to it and pull the trigger.
+4. Push A. The table shows the diameter, the depth and the gap. The start value of the gap is 0.1 mm on each side.
+5. Push "Shape" for round pins, square pins or a dovetail. A dovetail goes through the full part. It holds without glue, and you slide the two pieces together.
+6. Push "Pins" to select the side with the pins. "Loose" makes holes in the two pieces, and the pins are a separate solid.
+
+If a pin comes out of the solid, the feature shows an error. Make the pin smaller, or move it. To change the pins later, open the history.
 
 ## Move parts on a hinge or a slide
 
@@ -533,9 +556,27 @@ The import is a row in the history. Select the row to change the scale, the dire
 - An SVG file is a logo or a drawing. It also goes into the open sketch or a new sketch, and the app asks how you want to use it. "One shape" is best for a logo: you can then type its width, and you move it as one object. "Separate lines" gives lines, arcs and splines that you can change, but a drawing can have 500 lines or less. The app does not read text and pictures in the file. In the program that made the file, change the text to paths first.
 - A PLY file that has only points is a scan. Open it from the first list of the Files panel.
 - If the file has an error, the app shows the reason. Select "Remove the import" to delete the row.
-- The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature. Its variables do not come with it, so your variables do not change. The table then opens, and you can type its position.
+- The list also shows your saved parts with their pictures, but not the open part. A saved part comes in as one solid feature, and you can change its sizes. See [Insert a saved part](#insert-a-saved-part).
 - If the file changed, select the import in the history and push "Read again". The later features stay. The file must be in the same folder.
 - The app saves the part automatically before each import. If a damaged file stops the app, start the app again. Your part comes back without the import.
+
+### Insert a saved part
+
+You can use one saved part many times, for example a screw hole or a bracket, with different sizes each time.
+
+1. Hold B and select Solid > More > Insert part. Or say "insert part".
+2. Select the saved part in the list. The table of the new feature opens.
+3. The table has one row for each variable of the saved part. Push the value and type a different one. You can also type an expression with your own variables, for example `2 * width`.
+4. Type the position in the same table.
+
+- A changed value has the button "Back". It gives the value of the saved part again.
+- The variables of the saved part stay in it. Your variables do not change, also if the names are equal.
+- Each insert keeps its own values. The saved file is not necessary after that.
+- "Read again" gets the newest version of the saved part. Your changed values stay if their names are still in the part.
+- If a value is not possible, the table shows which feature of the saved part has the error.
+- To find the sizes of a saved part that has no variables, open that part and give its sizes names first.
+
+### Repair a file with triangles
 
 To repair a file with triangles, for example an STL file with a hole:
 
@@ -666,6 +707,21 @@ To make a sculpture:
 Start with large shapes and a large brush. When the shape is correct, select "Finer clay" and make the small details. Fine clay needs more time for each change.
 
 To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
+
+To protect a finished area:
+
+1. Select "Mask" on the wheel in "Brush". Hold the trigger and paint on the clay. Protected clay is dark. Push A to remove the mask with the brush.
+2. Use the other brushes. They do not change the protected area. "Invert mask", "Grow mask" and "Clear mask" change the full mask.
+
+The mask has no effect on "Cut clay", "Add solid to clay" and "Cut solid from clay". The part file keeps the mask.
+
+To use your own shape as a stamp, for example a letter, a screw head or a scale:
+
+1. Make a solid of the shape in the part. For a text, use "Text" in a sketch and then "Pad". The Z axis of the solid becomes the direction out of the clay.
+2. In the sculpture, select "Shape of the tip" and then "My shape". Point to the solid.
+3. Point to the clay and pull the trigger one time for each stamp. Move the thumbstick up or down for the size. Turn your hand to turn the stamp. Push A to cut the stamp out of the clay.
+
+The stamp follows the surface. To put it at the end of the pointer, in the direction of your hand, open "Shape of the tip" again and push the last row. The app keeps the last five stamps, also for other parts.
 
 To print with less material, make the sculpture hollow:
 

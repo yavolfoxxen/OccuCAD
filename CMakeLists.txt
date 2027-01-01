@@ -37,6 +37,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/joints.cpp
     core/src/touch.cpp
     core/src/planes.cpp
+    core/src/pins.cpp
     core/src/plate.cpp
     core/src/split.cpp
     core/src/lid.cpp
@@ -44,6 +45,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/loft.cpp
     core/src/taper.cpp
     core/src/refs.cpp
+    core/src/pipe.cpp
     core/src/session.cpp
 )
 target_include_directories(vrcad_core PUBLIC core/src)

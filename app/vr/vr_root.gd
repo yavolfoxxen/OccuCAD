@@ -40,16 +40,16 @@ const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
-	"step": "Distance between copies", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
+	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
 const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
@@ -57,7 +57,7 @@ const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
 const OPTIONS := {"smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"], "pipe": ["smooth"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
@@ -593,6 +593,11 @@ func action(id: String) -> void:
 			_ask_sculpture()
 		"edit_mesh":
 			_ask_mesh()
+		"insert_part":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			else:
+				_show_table("parts")
 		"final_part":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -743,7 +748,7 @@ func action(id: String) -> void:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "areas"]:
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "edit_points", "areas"]:
 					_last["part"] = id
 				part.action(id)
 			else:
@@ -1283,6 +1288,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
 			if f.get("type") == "import" and str(f.get("file", "")) != "":
 				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
+				for v: Dictionary in f.get("part_vars", []):   # The variables of an inserted part. They are not variables of this part.
+					var e := str(v["expr"])
+					var val := U.num(float(v["value"]))
+					rows.append([{"text": v["name"], "w": 0.5}, {"id": "pvar:" + str(v["name"]), "text": e if e == val else "%s = %s" % [e, val], "w": 0.28 if v["changed"] else 0.5}] + ([{"id": "pback:" + str(v["name"]), "text": "Back", "w": 0.22, "align": 1}] if v["changed"] else []))
 				if can_repair(int(f["id"]), str(f.get("error", ""))):
 					rows.append([{"id": "repair", "text": "Repair the mesh", "w": 1.0, "align": 1, "bg": Color("20734a")}])
 			if f.has("pitch_diameter"):
@@ -1375,6 +1384,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
 			if f.get("type") == "lid":
 				rows.append([{"text": "Type", "w": 0.5}, {"id": "lid_kind", "text": PartEditor.LIDS[f.get("kind", "edge")], "w": 0.5}])
+			if f.get("type") == "pins":
+				var pins: Dictionary = PartEditor.Pins.SHAPES
+				rows.append([{"text": "Shape", "w": 0.4}, {"id": "pin_shape", "text": pins[f.get("shape", "round")], "w": 0.6}])
+				rows.append([{"text": "Pins", "w": 0.4}, {"id": "pin_on", "text": PartEditor.Pins.ON[f.get("on", "back")], "w": 0.6}])
+				rows.append([{"text": "Places", "w": 0.4}, {"id": "pin_auto", "text": "Selected: %d" % f["places"].size() if f.get("places") is Array else "Automatic", "w": 0.6}])
 			if f.get("type") == "point_pattern":
 				rows.append([{"text": "The first shape is at", "w": 0.5}, {"id": "base_point", "text": "Select a different point", "w": 0.5}])
 			if f.get("type") == "scale":
@@ -1384,6 +1398,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Point that does not move", "w": 0.5}, {"id": "fixed", "text": FIXED[f.get("fixed", "center")], "w": 0.5}])
 			if f.get("type") == "sweep":
 				rows.append([{"text": "The shape", "w": 0.5}, {"id": "orientation", "text": PartEditor.TURNS[f.get("orientation", "path")], "w": 0.5}])
+			if f.get("type") == "pipe":
+				rows.append([{"text": "Section", "w": 0.5}, {"id": "pipe_section", "text": "Round" if int(f.get("sketch", 0)) == 0 else _feature(int(f["sketch"])).get("name", ""), "w": 0.5}])
+				for i: int in f["points"].size():
+					var q: Variant = f["points"][i]
+					rows.append([{"text": "Point %d" % (i + 1), "w": 0.19}] + _pipe_cells(i, q) + [{"id": "pipe_off:%d" % i, "text": "Remove", "w": 0.21, "align": 1, "off": f["points"].size() < 3}])
 			if f.get("type") == "path_pattern":
 				rows.append([{"text": "Use the full path", "w": 0.5}, {"id": "full_path", "text": "Yes" if str(f.get("step", "")) == "" else "No", "w": 0.5}])
 			if f.get("type") in ["sweep", "path_pattern"]:
@@ -1401,6 +1420,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
 			if PartEditor.EDITS.has(f.get("type")) and parts.is_empty() and PartEditor.EDITS[f["type"]] != "edit_path":
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
+			if f.get("type") == "pins":
+				foot.append({"id": "pin_set", "text": "Set or remove pins", "w": 0.4, "align": 1, "bg": Color("20734a")})
+			if f.get("type") == "split" and not f.has("sketch") and f.get("keep", "both") == "both":
+				foot.append({"id": "pin_new", "text": "Pins", "w": 0.2, "align": 1, "bg": Color("20734a")})
 			if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
 				foot.append({"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
 			elif PartEditor.can_copy(f):
@@ -1502,13 +1525,13 @@ func _show_table(kind: String, place: bool = true) -> void:
 					cells.append({"id": "pic_strength:%d" % s, "text": "%d %%" % s, "w": 0.175, "align": 1, "on": absf(float(p["strength"]) * 100.0 - s) < 1.0, "bg": U.C_KEY})
 				rows.append(cells)
 				foot = [{"id": "pic:hide", "text": "Show" if p["hidden"] else "Hide", "w": 0.22, "align": 1}, {"id": "imports", "text": "Different file", "w": 0.3, "align": 1}, {"id": "pic:delete", "text": "Delete", "w": 0.22, "align": 1, "bg": Color("4a3340")}]
-		"imports":
-			title = "Import a file"
-			for f in _import_files():
+		"imports", "parts":
+			title = "Import a file" if kind == "imports" else "Insert a saved part"
+			for f in _import_files().filter(func(f: Dictionary) -> bool: return kind == "imports" or f["type"] == "vrcad"):
 				var saved: bool = f["type"] == "vrcad"
 				rows.append([{"picture": f["name"], "w": 0.11} if saved else {"text": str(f["type"]).to_upper(), "w": 0.11, "col": U.C_DIM}, {"id": "import:" + f["name"], "text": f["name"].get_basename() if saved else f["name"], "w": 0.61}, {"text": _date(f["time"]), "w": 0.28, "col": U.C_DIM}])
 			if rows.is_empty():
-				for l: String in hand_panel._wrap("There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
+				for l: String in hand_panel._wrap("There is no saved part. Save a part, and make a new part. Then you can insert the saved part." if kind == "parts" else "There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
 					rows.append([{"text": l, "w": 1.0}])
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 			if transfer.available():
@@ -1586,6 +1609,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": l, "w": 1.0}])
 			var b: Array = _message["buttons"]
 			for i in b.size():
+				if b.size() > 4:   # A long list has one row for each answer.
+					rows.append([{"id": "answer:%d" % i, "text": b[i][0], "w": 1.0, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY}])
+					continue
 				foot.append({"id": "answer:%d" % i, "text": b[i][0], "w": 1.0 / b.size(), "align": 1, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY})
 	table.show_rows(title, rows, foot)
 	if place:
@@ -1901,7 +1927,7 @@ func _import_end(error: String) -> void:
 		return
 	fit()
 	toast("The solid is in the part. The sculpture is hidden." if _import_type == "clay" else "The import is complete.")
-	if _import_type == "vrcad":   # Here the user types the position.
+	if _import_type == "vrcad":   # Here the user types the position and the sizes.
 		_shown = id
 		_show_table("feature")
 	if _import_type in MESHES:
@@ -1940,7 +1966,7 @@ func _take_picture(n: String) -> void:
 	var p := _picture_path(n)
 	_picture.take(meshes, full.map(part.color_of), p, func() -> void:
 		_pictures.erase(p)
-		if table.visible and _table_kind in ["files", "imports"]:
+		if table.visible and _table_kind in ["files", "imports", "parts"]:
 			_show_table(_table_kind, false))
 
 func _ask_file_name(title: String, start: String, own: String, done: Callable) -> void:
@@ -2338,8 +2364,12 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return (["length2"] if not f.get("symmetric", false) and not f.get("through2", false) else []) + ["taper"] + (["gap"] if f.get("to_face", false) else []) + (["gap2"] if f.get("to_face2", false) else [])
 		"revolve", "groove":
 			return ["angle2"]
+		"pipe":
+			return (["bend"] if not f.get("smooth", false) and f["points"].size() > 2 else []) + (["wall"] if int(f.get("sketch", 0)) == 0 else [])
 		"place":
 			return ["distance", "angle", "x", "y"]
+		"pins":
+			return ["pin_angle"] if f.get("shape", "round") != "round" else []
 		"sweep":
 			return (["twist"] if f.get("orientation", "path") == "path" else []) + ["scale_end"]
 		"gear":
@@ -2352,7 +2382,7 @@ static func _chamfer_type(f: Dictionary) -> int:
 	return 1 if f.has("radius2") else 2 if f.has("angle") else 0
 
 static func _size_name(f: Dictionary, k: String) -> String:
-	return SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
+	return "Width" if k == "pin_size" and f.get("shape", "round") != "round" else SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
 ## A gear that turns with this gear. It is on the X side of it, or inside a gear with internal teeth. All its sizes are formulas.
 static func _second_gear(f: Dictionary, teeth: String) -> Dictionary:
@@ -2380,7 +2410,23 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pin_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
+
+## The cells for the position of one point of a pipe
+static func _pipe_cells(n: int, q: Variant) -> Array:
+	if q is String:   # The point follows a solid.
+		return [{"id": "pipe_free:%d" % n, "text": "On a corner. Make free" if q == "corner" else "On a centre. Make free", "w": 0.6}]
+	return [0, 1, 2].map(func(k: int) -> Dictionary: return {"id": "pipe_at:%d:%d" % [n, k], "text": U.size_text(str(q[k]) if q[k] is String else U.num(float(q[k]))), "w": 0.2})
+
+## The points of a pipe for the core. The point n gets a new position, or goes away.
+func _pipe_points(id: int, n: int, to: Variant) -> Array:
+	var out: Array = []
+	for i: int in _feature(id)["points"].size():
+		if i != n:
+			out.append({"keep": i})
+		elif to != null:
+			out.append(to)
+	return out
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
@@ -2466,6 +2512,33 @@ func _on_table(id: String) -> void:
 			ask_live("Position %s" % "XYZ"[i], _place(_feature(pid), i), func(e: String) -> Dictionary:
 				at[i] = float(e) if e.is_valid_float() else e
 				return {"cmd": "feature.edit", "feature": pid, "at": at.duplicate()})
+		"pipe_at":
+			var pipe_id := _shown
+			var n := int(a.get_slice(":", 0))
+			var i := int(a.get_slice(":", 1))
+			var at: Array = _feature(pipe_id)["points"][n].duplicate()
+			ask_live("Point %d, position %s" % [n + 1, "XYZ"[i]], str(at[i]), func(e: String) -> Dictionary:
+				at[i] = float(e) if e.is_valid_float() else e
+				return {"cmd": "feature.edit", "feature": pipe_id, "points": _pipe_points(pipe_id, n, {"at": at.duplicate()})})
+		"pipe_free":   # The point stays at its position, and does not follow the solid now.
+			var r: Dictionary = cad.exec({"cmd": "pipe.line", "feature": _shown})
+			if r.get("ok", false):
+				exec({"cmd": "feature.edit", "feature": _shown, "points": _pipe_points(_shown, int(a), {"at": r["points"][int(a)]["p"]})})
+		"pipe_off":
+			exec({"cmd": "feature.edit", "feature": _shown, "points": _pipe_points(_shown, int(a), null)})
+		"pipe_section":   # Each push gives the next closed sketch before the pipe.
+			var f := _feature(_shown)
+			var all: Array = [0]
+			for q: Dictionary in state["features"]:
+				if int(q["id"]) == _shown:
+					break
+				if part.sketches.has(int(q["id"])) and part.sketches[int(q["id"])].closed:
+					all.append(int(q["id"]))
+			if all.size() == 1:
+				toast("For a different section, make a closed sketch before the pipe. Its origin goes to the path.", true)
+				return
+			var to: int = all[(all.find(int(f.get("sketch", 0))) + 1) % all.size()]
+			exec({"cmd": "feature.edit", "feature": _shown, "sketch": to, "diameter": f.get("diameter", "5")})
 		"op":   # Each push gives the next operation.
 			var ops := PartEditor.OPS
 			exec({"cmd": "feature.edit", "feature": _shown, "op": ops[(ops.find(str(_feature(_shown).get("op", "new"))) + 1) % ops.size()]})
@@ -2498,11 +2571,38 @@ func _on_table(id: String) -> void:
 					exec({"cmd": "feature.edit", "feature": _shown, "fixed": "center"})
 		"lid_kind":
 			exec({"cmd": "feature.edit", "feature": _shown, "kind": "edge" if _feature(_shown).get("kind", "edge") == "snap" else "snap"})
+		"pin_shape", "pin_on":
+			var key := k.trim_prefix("pin_")
+			var all: Array = (PartEditor.Pins.SHAPES if key == "shape" else PartEditor.Pins.ON).keys()
+			exec({"cmd": "feature.edit", "feature": _shown, key: all[(all.find(_feature(_shown).get(key, all[0])) + 1) % all.size()]})
+		"pin_auto":   # Without automatic places, the pins stay where they are.
+			if _feature(_shown).get("places") is Array:
+				exec({"cmd": "feature.edit", "feature": _shown, "places": "auto"})
+			else:
+				var now: Array = cad.exec({"cmd": "pins.info", "feature": _shown}).get("places", [])
+				if now.is_empty():
+					toast("There are no places. Use a smaller size, or push \"Set or remove pins\".", true)
+				else:
+					exec({"cmd": "feature.edit", "feature": _shown, "places": now})
+		"pin_set":
+			part._start_pins(_shown)
+		"pin_new":
+			var made: int = part.pins.feature_of(_shown)
+			part.sel.clear()
+			part._pulled = _shown
+			part._start_pins(made)
 		"keep":
 			var sides := PartEditor.KEEP.keys()
 			exec({"cmd": "feature.edit", "feature": _shown, "keep": sides[(sides.find(_feature(_shown).get("keep", "both")) + 1) % 3]})
 		"reload":
 			_read_again(_shown)
+		"pvar":
+			var part_id := _shown
+			for v: Dictionary in _feature(part_id).get("part_vars", []):
+				if v["name"] == a:
+					ask_live("Value of %s in %s" % [a, _feature(part_id)["name"]], str(v["expr"]) if v["changed"] else U.num(float(v["value"])), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": part_id, "set": {a: e}}, Keypad.VARIABLE)
+		"pback":   # The value of the saved part again
+			exec({"cmd": "feature.edit", "feature": _shown, "set": {a: ""}})
 		"repair":
 			_repair_mesh(_shown)
 		"bname":
