@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- "Hollow" makes an empty space in a sculpture, with the wall that you type. "Hole for resin" makes openings, and "Show the wall" shows a cut through the clay. You can continue to shape the clay, and the wall keeps its thickness. Exported files contain the empty space. An older app cannot open such a part (#307).
+
 ## 0.10.0 (2026-12-31)
 
 - Correction: an export during the work on a sculpture did not have the changes of the last 20 seconds. Also rarely, "Finish sculpture" and "Save" lost the last stroke.

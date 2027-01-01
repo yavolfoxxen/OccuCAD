@@ -98,7 +98,7 @@ We measured these times on a PC with one thread. A Quest 2 is possibly four time
 | One brush movement, 147 000 triangles, brush radius 20 steps | 2 to 8.5 ms |
 | One brush movement, 377 000 triangles, brush radius 32 steps | 7 to 28 ms |
 | Finer clay | 0.8 to 2.2 s |
-| Empty space, ball of 100 mm with 141 000 triangles | 0.8 to 1.4 s |
+| Empty space, ball of 100 mm with 141 000 triangles | 0.8 to 1.5 s |
 | Empty space, ball of 100 mm with 566 000 triangles | 3 to 4 s |
 | Combination of a box and clay with 377 000 triangles | 3.6 s |
 
