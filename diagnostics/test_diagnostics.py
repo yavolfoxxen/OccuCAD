@@ -107,7 +107,21 @@ class Analysis(unittest.TestCase):
         self.assertEqual(r["memory_mb"], 424)
         s, = analyze.app_log("2027-01-01T06:45:30  Start of version 0.12.0 on Quest 2, OpenXR on\n2027-01-01T06:46:04  70 frames per second, 21 slow frames of 2109, longest 120 ms, 3 draw calls, 0 MB\n"
                              "2027-01-01T06:46:05  Voice: 1 ms for 0.1 s of sound, mode command, refused\n2027-01-01T06:46:09  Voice: 120 ms for 2.1 s of sound, mode command, refused\n")
-        self.assertEqual((analyze._longest(s["frames"]), analyze._voice(s)), ("120 or more", 120))
+        self.assertEqual((analyze._longest(s), analyze._voice(s)), ("120 or more", 120))
+
+    def test_time_of_the_start(self):
+        text = ("2027-01-01T10:00:00  Start of version 0.13.0 on Quest 2, OpenXR on\n"
+                "2027-01-01T10:00:03  Time of the start: engine and OpenXR 130 ms, last part 3 ms, voice 10 ms, load the interface 2143 ms, add the interface 2 ms, prepare the interface 10 ms, first pictures 29 ms\n"
+                "2027-01-01T10:00:30  70 frames per second, 9 slow frames of 2100, longest 900 ms, 60 draw calls, 420 MB\n"
+                "2027-01-01T10:01:00  70 frames per second, 9 slow frames of 2100, longest 1200 ms, 60 draw calls, 430 MB\n")
+        s, = analyze.app_log(text)
+        self.assertEqual([(x["step"], x["ms"]) for x in s["loading"]], [("engine and OpenXR", 130), ("last part", 3), ("voice", 10), ("load the interface", 2143),
+                                                                         ("add the interface", 2), ("prepare the interface", 10), ("first pictures", 29)])
+        self.assertEqual(analyze._longest(s), 1200)
+        r = analyze.examine({"app-log.txt": text})
+        self.assertIn("2027-01-01 10:00:00: the start needed 2.3 s. The slowest step: load the interface, 2.1 s.", r["problems"])
+        self.assertIn("The picture stopped for more than 0.3 s. Number of periods of 30 s with such a stop: 1. The longest: 1.2 s, before 2027-01-01 10:01:00.", r["problems"])
+        self.assertIn("| 2327 |", analyze.summary(r))
 
     def test_crash_and_exit(self):
         c, = analyze.crashes(analyze.logcat(analyze.only_our_app(LOGCAT)))

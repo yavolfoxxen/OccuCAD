@@ -9,7 +9,9 @@ LATE_PART = 0.02        # More late frames than this are visible to the user.
 SLOW_SOLID = 1000       # ms
 SLOW_VOICE = 1500       # ms
 SHORT_SOUND = 0.5       # Seconds. A shorter sound has no word, so its time has no value.
-MOST_FRAME = 111        # ms. Godot does not count more than 8 steps of 1/72 s for one frame, so a longer stop has approximately this time in the log.
+MOST_FRAME = 111        # ms. Godot does not count more than 8 steps of 1/72 s for one frame, so a longer stop has approximately this time in the log. A version that writes the time of the start uses the clock.
+SLOW_START = 2000       # ms
+LONG_STOP = 300         # ms
 HOT = 45.0              # Degrees Celsius. This value is an estimate.
 
 # ---- The log of the app (app/main.gd, function note) ----
@@ -25,6 +27,7 @@ COMMAND = re.compile(r"Command: (\S+)")
 FAILED = re.compile(r"Command error: (\S+): (.*)")
 ERROR = re.compile(r"((?:SCRIPT |SHADER )?ERROR|WARNING)(?:, (\d+) times)?: (.*?)(?: \((res://[^()]*|[^()]*:\d+ in [^()]*)\))?$")
 MARK = re.compile(r"Last command before the stop: (\S+)")   # In the log of the next start
+LOADED = re.compile(r"Time of the start: (.*)")
 # app/vr/controller_check.gd
 CONTROLLERS = re.compile(r"Controllers: (found|no position)\. Left: (.*)\. Right: (.*)")
 HAND = re.compile(r'type "([^"]*)", positions "([^"]*)"')
@@ -44,7 +47,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": []})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -55,6 +58,8 @@ def app_log(text):
         if f := MARK.match(words):   # The line is about the session before this one.
             if len(sessions) > 1:
                 sessions[-2]["stopped_by"] = f[1]
+        elif f := LOADED.match(words):
+            now["loading"] = [{"step": n, "ms": int(ms)} for n, ms in re.findall(r"(?:^|, )(.+?) (\d+) ms", f[1])]
         elif f := CONTROLLERS.match(words):
             now["controllers"].append({"time": time, "found": f[1] == "found", "left": _hand(f[2]), "right": _hand(f[3])})
         elif f := COMMAND.match(words):
@@ -296,6 +301,15 @@ def problems(r):
     if count and slow / count > LATE_PART:
         worst = max(frames, key=lambda f: f["slow"] / max(1, f["count"]))
         out.append(f"{100 * slow / count:.1f} % of the frames were late. Worst period: {worst['time']}, {worst['fps']} frames per second, {worst['draw_calls']} draw calls.")
+    loads = [(sum(x["ms"] for x in s["loading"]), s) for s in r["sessions"] if s["loading"]]
+    if loads and max(loads, key=lambda x: x[0])[0] > SLOW_START:
+        ms, s = max(loads, key=lambda x: x[0])
+        slow = max(s["loading"], key=lambda x: x["ms"])
+        out.append(f"{s['start']}: the start needed {ms / 1000:.1f} s. The slowest step: {slow['step']}, {slow['ms'] / 1000:.1f} s.")
+    stops = [f for s in r["sessions"] if s["loading"] for f in s["frames"][1:] if f["longest"] > LONG_STOP]   # The first period has the start.
+    if stops:
+        worst = max(stops, key=lambda f: f["longest"])
+        out.append(f"The picture stopped for more than {LONG_STOP / 1000:g} s. Number of periods of 30 s with such a stop: {len(stops)}. The longest: {worst['longest'] / 1000:.1f} s, before {worst['time']}.")
     solids = [s for x in r["sessions"] for s in x["solids"] if s["ms"] > SLOW_SOLID]
     if solids:
         worst = max(solids, key=lambda s: s["ms"])
@@ -316,9 +330,9 @@ def _table(head, rows):
     return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(clean, x)) + " |" for x in rows] + [""]
 
 
-def _longest(frames):
-    most = max((x["longest"] for x in frames), default="")
-    return f"{most} or more" if frames and most >= MOST_FRAME else most
+def _longest(s):
+    most = max((x["longest"] for x in s["frames"]), default="")
+    return f"{most} or more" if s["frames"] and most >= MOST_FRAME and not s["loading"] else most
 
 
 def _voice(s):
@@ -348,9 +362,12 @@ def summary(r, missing=()):
             f = s["frames"]
             n = sum(x["count"] for x in f)
             rows.append([s["start"], s["end"][11:], s["version"], round(statistics.median(x["fps"] for x in f)) if f else "", f"{100 * sum(x['slow'] for x in f) / n:.1f} %" if n else "",
-                         _longest(f), max((x["draw_calls"] for x in f), default=""), max((x["mb"] for x in f), default="") or "",
+                         _longest(s), max((x["draw_calls"] for x in f), default=""), max((x["mb"] for x in f), default="") or "",
                          max((x["ms"] for x in s["solids"]), default=""), _voice(s)])
         o += _table(["Start", "Last line", "Version", "Frames per second", "Late frames", "Longest frame (ms)", "Draw calls", "Memory (MB)", "Slowest solid (ms)", "Voice (ms)"], rows)
+    loads = [s for s in r["sessions"] if s["loading"]][-5:][::-1]
+    if loads:
+        o += ["## Time of the start", ""] + _table(["Start", "Total (ms)", "Steps (ms)"], [[s["start"], sum(x["ms"] for x in s["loading"]), ", ".join(f"{x['step']} {x['ms']}" for x in s["loading"])] for s in loads])
     hands = [c for s in r["sessions"] for c in s["controllers"]]
     if hands:
         o += ["## Controllers", ""] + _table(["Time", "State", "Left", "Right"], [[c["time"], "found" if c["found"] else "no position", _hand_text(c["left"]), _hand_text(c["right"])] for c in hands[-20:]])
