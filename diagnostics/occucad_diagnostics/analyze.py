@@ -8,6 +8,8 @@ from . import PACKAGE
 LATE_PART = 0.02        # More late frames than this are visible to the user.
 SLOW_SOLID = 1000       # ms
 SLOW_VOICE = 1500       # ms
+SHORT_SOUND = 0.5       # Seconds. A shorter sound has no word, so its time has no value.
+MOST_FRAME = 111        # ms. Godot does not count more than 8 steps of 1/72 s for one frame, so a longer stop has approximately this time in the log.
 HOT = 45.0              # Degrees Celsius. This value is an estimate.
 
 # ---- The log of the app (app/main.gd, function note) ----
@@ -91,10 +93,19 @@ def logcat(text):
     return out
 
 
-def only_our_app(text):
+def our_processes(lines):
+    """The process numbers of our app. Another VR app, or the home of the headset, also writes VrApi lines."""
+    out = {l["pid"] for l in lines if l["tag"].lower() == "godot"}
+    for l in lines:
+        if l["tag"] == "ActivityManager" and (m := re.search(r"Start proc (\d+):" + re.escape(PACKAGE) + r"\b", l["text"])):
+            out.add(int(m[1]))
+    return out
+
+
+def only_our_app(text, more=()):
     """Removes lines of other apps from the Android log. They are private and do not help."""
     lines = logcat(text)
-    ours = {l["pid"] for l in lines if l["tag"].lower() == "godot"}
+    ours = our_processes(lines) | set(more)
     # A stop of the app: the system process that writes the stack is not ours, but it writes the name of our app.
     stops = {(l["tag"], l["pid"]) for l in lines if l["tag"] in ("DEBUG", "AndroidRuntime") and PACKAGE in l["text"]}
     vrapi = any(l["tag"] == "VrApi" and l["pid"] in ours for l in lines)
@@ -110,13 +121,16 @@ def only_our_crashes(text):
     return ("=" * 40 + "\n").join(e for e in re.split(r"^={10,}\n", text, flags=re.M) if PACKAGE in e)
 
 
-def vrapi(lines):
+def vrapi(lines, ours=()):
     """The frame data of the headset: one line each second. A field that is missing stays missing."""
     fields = {"fps": r"FPS=(\d+)", "rate": r"FPS=\d+/(\d+)", "stale": r"Stale=(\d+)", "tear": r"Tear=(\d+)", "gpu_ms": r"App=([\d.]+)ms",
               "gpu": r"GPU%=([\d.]+)", "cpu": r"CPU%=([\d.]+)", "temperature": r"Temp=([\d.]+)C", "free_mb": r"Free=(\d+)MB"}
     out = []
+    lines = [l for l in lines if l["tag"] == "VrApi" and "FPS=" in l["text"]]
+    if any(l["pid"] in ours for l in lines):
+        lines = [l for l in lines if l["pid"] in ours]
     for l in lines:
-        if l["tag"] == "VrApi" and "FPS=" in l["text"]:
+        if "LCnt=0(" not in l["text"]:   # Without a layer, the app shows no picture, for example after a pause. The times have no value then.
             row = {"time": l["time"]}
             for k, r in fields.items():
                 if m := re.search(r"(?<![\w&])" + r, l["text"]):
@@ -204,7 +218,8 @@ def examine(files):
     r = {"app_version": version[1] if version else sessions[-1]["version"] if sessions else "", "model": device.get("ro.product.model", ""),
          "android": device.get("ro.build.version.release", ""), "system": device.get("ro.build.display.id", ""),
          "sessions": sessions, "messages": messages(lines), "crashes": crashes(lines),
-         "exits": exits(files.get("exits.txt", "")), "headset_frames": vrapi(lines),
+         "exits": exits(files.get("exits.txt", "")), "headset_frames": vrapi(lines, our_processes(lines)),
+         "memory_mb": round(int(m[1]) / 1024) if (m := re.search(r"TOTAL PSS:\s+(\d+)", files.get("memory.txt", ""))) else 0,
          "ended": "No process found" in files.get("memory.txt", "")}   # The app did not run when the report was made.
     r["problems"] = problems(r)
     return r
@@ -285,7 +300,7 @@ def problems(r):
     if solids:
         worst = max(solids, key=lambda s: s["ms"])
         out.append(f"Calculations of solids longer than {SLOW_SOLID / 1000:g} s: {len(solids)}. The longest: {worst['ms'] / 1000:.1f} s at {worst['time']}.")
-    voice = [v["ms"] for s in r["sessions"] for v in s["voice"]]
+    voice = [v["ms"] for s in r["sessions"] for v in s["voice"] if v["sound"] >= SHORT_SOUND]
     if voice and statistics.median(voice) > SLOW_VOICE:
         out.append(f"The voice answer is slow: usually {statistics.median(voice):.0f} ms.")
     hot = [f["temperature"] for f in r["headset_frames"] if f.get("temperature", 0) >= HOT]
@@ -301,10 +316,21 @@ def _table(head, rows):
     return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(clean, x)) + " |" for x in rows] + [""]
 
 
+def _longest(frames):
+    most = max((x["longest"] for x in frames), default="")
+    return f"{most} or more" if frames and most >= MOST_FRAME else most
+
+
+def _voice(s):
+    v = [x["ms"] for x in s["voice"] if x["sound"] >= SHORT_SOUND]
+    return round(statistics.median(v)) if v else ""
+
+
 def summary(r, missing=()):
     """Writes the results as Markdown."""
     o = ["# OccuCAD diagnostic report", ""]
-    o += [f"- App: {r['app_version'] or 'not known'}", f"- Headset: {r['model'] or 'not known'}, Android {r['android'] or 'not known'}, system {r['system'] or 'not known'}", ""]
+    o += [f"- App: {r['app_version'] or 'not known'}", f"- Headset: {r['model'] or 'not known'}, Android {r['android'] or 'not known'}, system {r['system'] or 'not known'}"]
+    o += ([f"- Memory of the app at the time of the report: {r['memory_mb']} MB"] if r["memory_mb"] else []) + [""]
     o += ["## Problems", ""]
     if r["problems"]:
         o += [f"{i}. {p}" for i, p in enumerate(r["problems"], 1)]
@@ -322,8 +348,8 @@ def summary(r, missing=()):
             f = s["frames"]
             n = sum(x["count"] for x in f)
             rows.append([s["start"], s["end"][11:], s["version"], round(statistics.median(x["fps"] for x in f)) if f else "", f"{100 * sum(x['slow'] for x in f) / n:.1f} %" if n else "",
-                         max((x["longest"] for x in f), default=""), max((x["draw_calls"] for x in f), default=""), max((x["mb"] for x in f), default=""),
-                         max((x["ms"] for x in s["solids"]), default=""), round(statistics.median(x["ms"] for x in s["voice"])) if s["voice"] else ""])
+                         _longest(f), max((x["draw_calls"] for x in f), default=""), max((x["mb"] for x in f), default="") or "",
+                         max((x["ms"] for x in s["solids"]), default=""), _voice(s)])
         o += _table(["Start", "Last line", "Version", "Frames per second", "Late frames", "Longest frame (ms)", "Draw calls", "Memory (MB)", "Slowest solid (ms)", "Voice (ms)"], rows)
     hands = [c for s in r["sessions"] for c in s["controllers"]]
     if hands:

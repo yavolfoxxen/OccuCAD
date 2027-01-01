@@ -95,6 +95,20 @@ class Analysis(unittest.TestCase):
         f, = analyze.vrapi(analyze.logcat(LOGCAT))
         self.assertEqual((f["fps"], f["rate"], f["stale"], f["gpu_ms"], f["gpu"], f["cpu"], f["temperature"], f["free_mb"]), (71, 72, 3, 12.5, 0.91, 0.37, 46, 900))
 
+    def test_first_real_report(self):
+        """Lines as in the first report from a headset (Quest 2, Android 14, 2027-01-01)."""
+        line = "01-01 06:5%d:00.000 %5d 21525 I VrApi   : FPS=%d/72,Prd=24ms,Stale=0,App=%sms,LCnt=%d(DR72,LM0),GPU%%=0.17\n"
+        log = "01-01 06:45:28.991  1528  1565 I ActivityManager: Start proc 20695:io.github.occucad/u0a80 for next-top-activity\n"
+        record = line % (1, 20695, 12, "2635249221632.00", 0) + line % (2, 20695, 72, "0.93", 1) + line % (3, 3014, 67, "2.00", 1)
+        files = report.prepare({"logcat.txt": log, "recording.txt": record, "memory.txt": "           TOTAL PSS:   434060            TOTAL RSS:   590412"})
+        self.assertNotIn(" 3014 ", files["recording.txt"])
+        r = analyze.examine(files)
+        self.assertEqual([(f["fps"], f["gpu_ms"]) for f in r["headset_frames"]], [(72, 0.93)])
+        self.assertEqual(r["memory_mb"], 424)
+        s, = analyze.app_log("2027-01-01T06:45:30  Start of version 0.12.0 on Quest 2, OpenXR on\n2027-01-01T06:46:04  70 frames per second, 21 slow frames of 2109, longest 120 ms, 3 draw calls, 0 MB\n"
+                             "2027-01-01T06:46:05  Voice: 1 ms for 0.1 s of sound, mode command, refused\n2027-01-01T06:46:09  Voice: 120 ms for 2.1 s of sound, mode command, refused\n")
+        self.assertEqual((analyze._longest(s["frames"]), analyze._voice(s)), ("120 or more", 120))
+
     def test_crash_and_exit(self):
         c, = analyze.crashes(analyze.logcat(analyze.only_our_app(LOGCAT)))
         self.assertIn("SIGSEGV", c["reason"])

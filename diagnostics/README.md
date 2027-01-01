@@ -3,13 +3,13 @@
 This app for a Linux PC gets logs and measurements of OccuCAD from the headset. It examines them and writes a report.
 The report is one zip file. Give it to a person or to an AI tool for further analysis.
 
-No person has tested this app with a headset. The tests use text only.
+The first report from a Quest 2 came on 2027-01-01 and was correct. The automatic tests use text only.
 
 ## Install
 
 **Ubuntu, Debian, Mint:** download the `.deb` file. Then run this command in its folder:
 
-`sudo apt install ./occucad-diagnostics_1.3.0_all.deb`
+`sudo apt install ./occucad-diagnostics_1.3.1_all.deb`
 
 It also installs `adb`, Tk and the rules for the USB access. Start "OccuCAD diagnostics" from the list of programs.
 
