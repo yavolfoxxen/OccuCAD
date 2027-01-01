@@ -16,6 +16,8 @@ The newest version is first. No version has had a test in a headset.
 - "Offset", "Mirror" and the patterns of a sketch are quicker for many connected curves. One example needed 56 seconds on a PC, and now it needs one second (#313).
 - Voice: you can say only a number. Point to a number in a table, to the arrow of a feature or to a dimension, and say "twenty". For a selected line or circle, the number makes its dimension. It also operates during a pull, and after the first point of a shape. The number pad shows the number. Then say "okay" or "cancel" (#334).
 - Voice: for the size of a new shape, "twenty" is sufficient. "Size twenty" also operates.
+- "Remove faces" on one face of a thread removes the full thread, also from an imported bolt or nut. Before, it calculated for minutes and then gave an error (#332).
+- Correction: "Thread" below the head of a bolt made a very small cut in the head.
 
 ## 0.11.0 (2027-01-01)
 

@@ -494,7 +494,7 @@ A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE c
 
 **Change a solid without sizes.** `remove_faces` and `move_faces` operate on each solid, also on an import.
 
-- `remove_faces`: select all faces of a hole, a round edge or a text. If a different program wrote a round hole as two halves, one half is sufficient. If the adjacent faces cannot close the solid, the feature has an error, and the solid does not change.
+- `remove_faces`: select all faces of a hole, a round edge or a text. If a different program wrote a round hole as two halves, one half is sufficient. If one face belongs to a thread, the feature removes the full thread. A face that touches a thread gives an error: remove the thread first. If the adjacent faces cannot close the solid, the feature has an error, and the solid does not change.
 - `move_faces` with `distance`: each face moves out of the solid, or into it if the value is negative. The adjacent faces become longer or shorter. Round edges at the face move with it. A cylinder or a ball gets a larger or a smaller radius. 0 is permitted and changes nothing.
 - `move_faces` with `radius`: all selected faces must be cylinders, round holes or balls. They get this radius.
 - `feature.edit` with `radius` removes `distance`, and the opposite.

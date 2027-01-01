@@ -391,7 +391,7 @@ An imported solid has no sizes. You can change its faces directly. The two tools
 2. Pull the arrow, or push the thumbstick in to type the distance. The adjacent faces become longer or shorter. For a hole or a cylinder, the arrow changes the radius.
 3. Push B to stop. If you did not move the face, the app removes the step.
 
-To remove a hole, a round edge or a text, select all its faces and push "Remove faces". The app closes the solid. If this is not possible, the solid does not change, and the panel shows the reason.
+To remove a hole, a round edge or a text, select all its faces and push "Remove faces". For a thread, one face is sufficient. The app closes the solid. If this is not possible, the solid does not change, and the panel shows the reason.
 
 ## Size after a shape
 

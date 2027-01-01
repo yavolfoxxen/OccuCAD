@@ -110,7 +110,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"draft": "Tilts faces, so that a part comes out of a mould.",
 	"shell": "Makes the solid hollow. You select the open faces.",
 	"move_faces": "Pulls or pushes a face. A round face gets a new radius.",
-	"remove_faces": "Removes a hole, a round edge or a text.",
+	"remove_faces": "Removes a hole, a round edge, a thread or a text.",
 	"all_edges": "Selects all edges of the solid.",
 	"smooth_edges": "Selects all edges that continue smoothly.",
 	# Part: solids

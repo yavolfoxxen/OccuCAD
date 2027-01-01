@@ -35,6 +35,7 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 [[noreturn]] void fail(const std::string& t) { throw KernelError{t}; }
 const char* const kOpen = "The app cannot close the solid without these faces. Select all faces of the hole, the round edge or the text";
+const char* const kThread = "This face touches a thread. Remove the thread first";
 const char* const kNoMove = "The faces cannot move by this distance. Use a smaller distance, or also select the adjacent faces";
 const char* const kNoRadius = "This face cannot have this radius";
 
@@ -75,6 +76,60 @@ bool isHole(const TopoDS_Face& f) {   // The material is outside a round face.
     BRepAdaptor_Surface a(f); double u0, u1, v0, v1; BRepTools::UVBounds(f, u0, u1, v0, v1); const gp_Pnt p = a.Value((u0 + u1) / 2, (v0 + v1) / 2);
     if (a.GetType() == GeomAbs_Sphere) return gp_Vec(a.Sphere().Location(), p).Dot(middle(f)) < 0;
     const gp_Vec z(a.Cylinder().Axis().Direction()), r(a.Cylinder().Location(), p); return (r - z * r.Dot(z)).Dot(middle(f)) < 0;
+}
+// The pitch divided by 2 pi, if the face turns around the axis as a screw does. 0 if it does not. kRound if it is a cylinder around the axis, which fits each pitch.
+// A screw movement keeps such a face in its place. Thus the normal is perpendicular to the movement at each point.
+constexpr double kRound = 1e9;
+double screwOf(const TopoDS_Face& f, const gp_Ax1& axis) {
+    BRepAdaptor_Surface a(f); if (const auto t = a.GetType(); t != GeomAbs_BSplineSurface && t != GeomAbs_BezierSurface && t != GeomAbs_OtherSurface) return 0;
+    double u0, u1, v0, v1; BRepTools::UVBounds(f, u0, u1, v0, v1); const gp_Vec z(axis.Direction()); struct At { double turn, rise; }; std::vector<At> all; double tt = 0, rr = 0;
+    for (int i = 0; i < 25; ++i) {
+        const double u = u0 + (u1 - u0) * (i % 5 + 0.5) / 5, v = v0 + (v1 - v0) * (i / 5 + 0.5) / 5; const gp_Vec n = outside(f, u, v), r(axis.Location(), a.Value(u, v)); if (n.Magnitude() < 0.5) continue;
+        const At q{n.Dot(z.Crossed(r)), n.Dot(z)}; all.push_back(q); tt += q.turn * q.rise; rr += q.rise * q.rise;
+    }
+    double size = 0, rise = 0; for (auto& q : all) { size = std::max(size, std::fabs(q.turn)); rise = std::max(rise, std::fabs(q.rise)); }
+    if (all.size() < 15) return 0;
+    if (rise < 0.01 && size < 0.01 * gp_Lin(axis).Distance(a.Value((u0 + u1) / 2, (v0 + v1) / 2))) return kRound;
+    const double h = -tt / rr;
+    if (std::fabs(h) < 1e-4 || size < 1e-6) return 0;
+    for (auto& q : all) if (std::fabs(q.turn + h * q.rise) > 0.03 * std::fabs(h)) return 0;
+    return h;
+}
+struct Screw { std::set<int> faces, tops; bool touches = false; };   // tops: the cylinders that stay. touches: the thread is adjacent, but the selection has no face of it.
+// All faces of the thread that contains one of the faces `on`: the sides, the bottom and the flat ends of the groove.
+Screw threadAt(const Solid& s, const std::set<int>& on) {
+    auto type = [&](int i) { return BRepAdaptor_Surface(s.face(i)).GetType(); };
+    std::set<int> near = on; for (int n = 0; n < 2; ++n) for (int i : std::set<int>(near)) s.around(i, [&](const TopoDS_Edge&, int k) { near.insert(k); });
+    for (int first : near) {
+        if (type(first) != GeomAbs_Cylinder) continue;
+        const gp_Cylinder c = BRepAdaptor_Surface(s.face(first)).Cylinder(); std::set<int> sides, rounds; std::vector<int> todo{first}; double pitch = 0;
+        auto sameAxis = [&](int k) { if (type(k) != GeomAbs_Cylinder) return false; const gp_Cylinder q = BRepAdaptor_Surface(s.face(k)).Cylinder(); return q.Axis().Direction().IsParallel(c.Axis().Direction(), 1e-6) && gp_Lin(c.Axis()).Distance(q.Location()) < 1e-5; };
+        rounds.insert(first);
+        while (!todo.empty()) {
+            const int i = todo.back(); todo.pop_back();
+            s.around(i, [&](const TopoDS_Edge&, int k) {
+                if (sides.count(k) || rounds.count(k)) return;
+                if (sameAxis(k)) { rounds.insert(k); todo.push_back(k); return; }
+                const double h = screwOf(s.face(k), c.Axis()); if (h == 0 || (h == kRound ? pitch == 0 : pitch != 0 && std::fabs(h - pitch) > 0.05 * std::fabs(pitch))) return;
+                if (h != kRound) pitch = h;
+                sides.insert(k); todo.push_back(k);
+            });
+        }
+        if (sides.empty()) continue;
+        // The top of the thread stays. It is the outer radius on a bolt, and the inner radius in a hole.
+        const bool hole = isHole(s.face(first)); auto radius = [&](int k) { return BRepAdaptor_Surface(s.face(k)).Cylinder().Radius(); };
+        std::set<int> beside; for (int k : rounds) s.around(k, [&](const TopoDS_Edge&, int j) { if (sides.count(j)) beside.insert(k); });
+        double top = radius(*beside.begin()); for (int k : beside) top = hole ? std::min(top, radius(k)) : std::max(top, radius(k));
+        Screw r; r.faces = sides; for (int k : beside) if (std::fabs(radius(k) - top) > 1e-5) r.faces.insert(k); else r.tops.insert(k);
+        for (int k : sides) s.around(k, [&](const TopoDS_Edge&, int j) {   // The flat end of a groove that stops in the solid
+            if (r.faces.count(j) || type(j) != GeomAbs_Plane || std::fabs(middle(s.face(j)).Dot(gp_Vec(c.Axis().Direction()))) > 0.7) return;
+            bool all = true; s.around(j, [&](const TopoDS_Edge&, int q) { if (!sides.count(q) && !rounds.count(q)) all = false; }); if (all) r.faces.insert(j);
+        });
+        for (int i : on) if (r.faces.count(i) || r.tops.count(i)) return r;
+        for (int i : on) s.around(i, [&](const TopoDS_Edge&, int k) { if (sides.count(k) || beside.count(k)) r.touches = true; });
+        if (r.touches) { r.faces.clear(); return r; }
+    }
+    return {};
 }
 TopoDS_Shape checked(const TopoDS_Shape& s, const TopoDS_Shape& r, const char* text) {
     if (r.IsNull()) fail(text);
@@ -223,7 +278,10 @@ TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces) {
     if (faces.empty()) fail("Select one face or more");
     try {
         const Solid m(s); for (int i : faces) m.face(i);
-        const std::set<int> on = withHalves(m, {faces.begin(), faces.end()}); if ((int)on.size() >= m.faces.Extent()) fail(kOpen);
+        std::set<int> on = withHalves(m, {faces.begin(), faces.end()});
+        // OpenCASCADE cannot extend one side of a thread. It calculates for minutes and then gives an error. All sides together are quick.
+        if (const Screw q = threadAt(m, on); q.touches) fail(kThread); else { for (int i : q.tops) on.erase(i); on.insert(q.faces.begin(), q.faces.end()); }
+        if ((int)on.size() >= m.faces.Extent()) fail(kOpen);
         BRepAlgoAPI_Defeaturing d; d.SetShape(s); for (int i : on) d.AddFaceToRemove(m.faces(i)); d.SetRunParallel(true); Progress g; d.Build(g.range());
         if (!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed))) fail(kOpen);
         return checked(s, d.Shape(), kOpen);
