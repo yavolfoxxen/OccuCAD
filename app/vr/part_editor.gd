@@ -161,6 +161,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		d["full"] = m != null and m.get_surface_count() > 0
 		d["solid"] = d["full"] and not is_hidden(id)   # The core finds the triangle below the pointer (pick_ray).
 		d.erase("flat")
+		d.erase("edges_of")
 		d.erase("corners")
 		d.erase("made")
 	for id: int in bodies.keys():

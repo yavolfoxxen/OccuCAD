@@ -60,6 +60,8 @@ func run() -> void:
 	await _next_hole(v)
 	await _origin(v)
 	await _largest(v)
+	_long_history(v)
+	await _face_edges(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -269,3 +271,41 @@ func _largest(v: Node) -> void:
 	v._on_table("largest")
 	await _ready_(v)
 	check(str(v._feature(v._shown).get("error", "")) == "" and float(v._feature(v._shown)["radius"]) > 5.0, "the largest radius: %s" % [v._feature(v._shown)])
+
+
+## A long history opens at the last feature, and the list moves quickly while the user holds the thumbstick.
+func _long_history(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	for i in 30:
+		v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "1", "y": "1", "z": "1", "at": [i * 2, 0, 0]})
+	v.part.sel.clear()
+	v._show_table("files")
+	v._show_table("history")
+	var names: Array = v.table.items.map(func(c: Dictionary) -> String: return c.get("text", ""))
+	check("Box 30" in names and v.table.top == 24, "the last feature is visible: %d" % v.table.top)
+	v.exec({"cmd": "history.marker", "feature": int(v.state["features"][9]["id"])})
+	v._show_table("history")
+	check(v.table.top == 7, "the marker is visible: %d" % v.table.top)
+	v._show_table("feature")
+	v._show_table("history")
+	for i in 4:
+		v.table.step(1, 10000 + i * 1000)
+	check(v.table.top == 11, "single steps: %d" % v.table.top)
+	v.table.top = 0
+	for i in 8:
+		v.table.step(1, 20000 + i * 160)
+	check(v.table.top == 4 + 4 * 3, "quicker after 4 steps: %d" % v.table.top)
+
+
+## The edges that "Model edges" shows for a face.
+func _face_edges(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var id := int(v.exec({"cmd": "feature.add", "type": "cylinder", "op": "new", "radius": "5", "height": "8"})["feature"])
+	while v.cad.calculating() > 0.0 or not v.part.bodies.has(id):
+		v.sync()
+		await process_frame
+	var n := []
+	for f in range(1, 4):
+		n.append(v.part.pick.edges_of(id, f).size())
+	n.sort()
+	check(n == [1, 1, 2], "the edges of the faces of a cylinder: %s" % [n])

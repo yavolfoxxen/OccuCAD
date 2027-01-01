@@ -64,6 +64,16 @@ func history_rows() -> Array:
 				{"id": "mark_down", "text": "Down", "w": 0.15, "align": 1, "bg": MARK, "off": mark == 0}, {"id": "mark_end", "text": "To the end", "w": 0.3, "align": 1, "bg": MARK, "off": mark == 0}])
 	return [title, rows, foot]
 
+## The row that the user sees first: the selected feature, or the marker. The marker is usually at the last feature.
+static func first_row(rows: Array) -> int:
+	var out := 0
+	for i in rows.size():
+		if rows[i][0].get("bg") == U.C_ON:
+			return i
+		if rows[i][-1].get("id", "") == "mark_end":
+			out = i
+	return out
+
 ## The buttons of these tables. k: the first part of the id, a: the rest
 func press(k: String, a: String) -> void:
 	match k:

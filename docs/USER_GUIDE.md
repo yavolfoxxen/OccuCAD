@@ -122,6 +122,8 @@ Before the first point, move the thumbstick left or right to change between simi
 
 "Split" divides a line or a curve at a point, and the two parts stay connected. Pull the new point to make a corner. A horizontal or vertical side and its length do not change at the two outer points.
 
+To use the edges of a solid, start "Model edges". Pull the trigger on an edge, a corner or a face. On a face, the app copies all its edges and selects them. To make a border or a lid, then push "Offset" on the hand panel. A negative distance goes in. The copied edges are guide lines, and the lines from "Offset" are a shape for "Pad" or "Pocket".
+
 To make one corner round, start "Round corner", and select the corner point or its two lines. To make all corners round in one step, select the lines first, for example with "Select all". One radius then sets all of them. "Cut corner" operates in the same way.
 
 To copy or turn elements, select them first. The hand panel then also shows "Copy", "Line pattern" and "Turn". The app shows the result before you pull the trigger. In a line pattern, all copies follow the first shape, and one dimension sets the distance. To make a sketch without this connection, use "Copy".
@@ -704,7 +706,7 @@ Look at each value before you accept it. [The voice document](../app/voice/READM
 
 ## History
 
-Push "History" on the hand panel. The list shows each feature of the part.
+Push "History" on the hand panel. The list shows each feature of the part. It opens at the selected feature, or at the place for new features. Move the thumbstick up or down to move the list. Hold it to move quickly.
 
 - Select the name to change it.
 - Select the size to open the table of the feature. The table shows all sizes, and options such as "Through all" or "Two sides". Select a value to change it. The buttons below the table copy only this feature.

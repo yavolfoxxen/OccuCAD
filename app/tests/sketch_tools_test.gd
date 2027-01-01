@@ -95,7 +95,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["size_of_wrong_shape", "typed_guide", "known_size", "axis", "axis_mark", "scale", "split", "stop_pull", "copies", "picture"]:
+	for t: String in ["size_of_wrong_shape", "typed_guide", "known_size", "axis", "axis_mark", "scale", "split", "stop_pull", "copies", "picture", "face"]:
 		ui = Shell.new()
 		ui.cad = ClassDB.instantiate("VrCad")
 		ui.add_child(ui.cad)
@@ -283,3 +283,24 @@ func t_picture() -> void:
 	ed.action("picture_move")
 	ui.exec({"cmd": "picture.delete"})
 	check(ed.tool == "select", "the tool stays on without the picture")
+
+
+## All edges of a face in one step, then a parallel copy. The pointer of the stub shows no solid.
+func t_face() -> void:
+	ui.exec({"cmd": "sketch.close"})
+	var b := int(ui.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "30", "y": "20", "z": "10"})["feature"])
+	while ui.cad.calculating() > 0.0:
+		OS.delay_msec(5)
+	var top := 0
+	for f in range(1, 7):
+		var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": b, "face": f})
+		if r.get("normal", [0, 0, 0])[2] > 0.9:
+			top = f
+	ui.exec({"cmd": "sketch.begin", "body": b, "face": top})
+	ed.begin(ui.active)
+	ed.copy_model({"kind": "face", "body": b, "n": top, "p": Vector3.ZERO})
+	check(ui.errors.is_empty() and ed.view.lines.size() == 4 and ed.selection.size() == 4, "the edges of the face: %s %s" % [ui.errors, ui.said])
+	check("offset" in ed.suggestions(), "the panel shows Offset: %s" % [ed.suggestions()])
+	ed.action("offset")
+	ui.answer("-2")
+	check(ed.view.lines.size() == 8 and ui.errors.is_empty(), "a parallel copy of the edges: %s" % [ui.errors])

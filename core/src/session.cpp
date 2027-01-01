@@ -514,7 +514,7 @@ json Session::dispatch(const json& c) {
     if (cmd == "edge_group") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         const std::vector<int> e = ints(c, "edges");
-        return {{"edges", e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : smoothChain(it->second.shape, e)}};
+        return {{"edges", flag(c, "all") ? faceEdges(it->second.shape, num(c, "face")) : e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : smoothChain(it->second.shape, e)}};
     }
     if (cmd == "pipe.line") return pipeLine(c);
     if (cmd == "fill.preview") return fillPreview(c);
