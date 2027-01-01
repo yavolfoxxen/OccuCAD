@@ -123,7 +123,8 @@ func _restore() -> void:
 ## The solids are ready, so the document is safe. Save it only now.
 func _on_model_changed(r: Dictionary) -> void:
 	if float(r.get("ms", 0.0)) > 300.0:
-		note("Solids: %d ms" % int(r.ms))
+		var f: Dictionary = cad.get_state().get("features", []).reduce(func(a: Dictionary, x: Dictionary) -> Dictionary: return x if int(x["id"]) == int(r.get("slowest", 0)) else a, {})
+		note("Solids: %d ms, %d of %d features, slowest %s %d ms, triangles %d ms" % [int(r.ms), int(r.get("calculated", 0)), int(r.get("features", 0)), f.get("type", "none"), int(r.get("slowest_ms", 0.0)), int(r.get("mesh_ms", 0.0))])
 	DirAccess.remove_absolute(RESTORE_MARK)
 	if _changed:
 		_changed = false

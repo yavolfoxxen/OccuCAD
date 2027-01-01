@@ -4,6 +4,7 @@
 extends RefCounted
 
 const U := preload("res://vr/util.gd")
+const SlowHand := preload("res://vr/slow_hand.gd")
 const AppLog := preload("res://app_log.gd")
 const LIST := {
 	"mesh_point": {"label": "Points", "icon": [["l", 1.2,6.6, 4,1.4, 6.8,6.6, 1.2,6.6], ["d", 1.2,6.6], ["d", 4,1.4], ["d", 6.8,6.6]], "hint": "Selects points."},
@@ -165,7 +166,7 @@ var _drag := {}                # A movement of the selection: {from, reach}
 var _pull := {}                # A tool of PULL: {tip, turn, middle, normal, value, good}
 var _preview: Array = []       # Lines of the loop cut
 var _preview_for: Array = []
-var _slow: Variant = null      # The pointer at the start of the slow movement
+var _slow := SlowHand.new()
 var _tip := Vector3.ZERO
 var _bad := ""
 var _sending := false
@@ -708,21 +709,14 @@ func size(v: float) -> void:
 func update(main: Variant, free: bool, _dt: float) -> void:
 	if not active or node == null:
 		return
-	var o: Vector3 = main.aim.origin
-	var basis: Basis = main.aim.basis.orthonormalized()
-	# The grip makes the pointer slow: 5 to 1.
-	if main.squeeze_held:
-		if _slow == null:
-			_slow = Transform3D(basis, o)
-		o = (_slow as Transform3D).origin.lerp(o, 0.2)
-		basis = Basis((_slow as Transform3D).basis.get_rotation_quaternion().slerp(basis.get_rotation_quaternion(), 0.2))
-	else:
-		_slow = null
+	var hand := _slow.pose(Transform3D(main.aim.basis.orthonormalized(), main.aim.origin), main.squeeze_held, main.trigger_held or main.trigger_up, free, true)
+	var o := hand.origin
+	var basis := hand.basis
 	var d := -basis.z.normalized()
 	var inv := root.global_transform.affine_inverse()
 	var from: Vector3 = inv * o
 	var dir: Vector3 = (inv.basis * d).normalized()
-	if tool in ["mesh_plane", "mesh_add_point"] and free and absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
+	if tool in ["mesh_plane", "mesh_add_point"] and free and not main.muted and absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
 		reach = clampf(reach + main.stick.y * _dt * 0.3, 0.03, 1.5)
 	_tip = inv * (o + d * reach)
 	hover = {}
@@ -779,7 +773,7 @@ func _select(main: Variant, from: Vector3, dir: Vector3) -> void:
 				_toggle(hover, "add")
 		else:
 			var tip: Vector3 = from + dir * float(_press["hit"]["distance"])
-			if tip.distance_to(_press["tip"]) > START * _mm():
+			if tip.distance_to(_press["tip"]) > U.pull_start(START, float(_press["hit"]["distance"]) / _mm()) * _mm():
 				var hit: Dictionary = _press["hit"]
 				reach = float(hit["distance"]) / _mm()
 				_tip = tip
@@ -909,6 +903,14 @@ func next() -> void:
 ## The function that opens the number pad for the number that the user can change now. It is not valid if there is no number.
 func number_field() -> Callable:
 	return next if not _pull.is_empty() or tool == "mesh_loop_cut" else Callable()
+
+## True if the tool follows the hand without the trigger
+func follows() -> bool:
+	return not _pull.is_empty()
+
+## B during a pull: the elements go back. Gives false if there is no pull.
+func stop_pull() -> bool:
+	return active and not _drag.is_empty() and back()
 
 ## Gives true if it stopped something. If not, the wheel opens.
 func back() -> bool:

@@ -97,6 +97,8 @@ struct Result {
     std::map<int, int> partOf;             // A solid that a split made: the solid before the split
     size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;
+    double meshMs = 0;                     // The part of this time for the triangles
+    int slowest = 0; double slowestMs = 0; // The feature that needed the most time in this run
     uint64_t serial = 0;
     int cached = 0;                        // number of features that the evaluator did not calculate again
 };

@@ -2259,7 +2259,7 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     boolean(8, 1, 2, true);
     Evaluator e; auto first = e.run(d); CHECK(first.errors.empty()); CHECK(first.cached == 0);
     d.features[0].p["x"] = 20;
-    auto changed = e.run(d); CHECK(changed.errors.empty()); CHECK(changed.cached == 6);
+    auto changed = e.run(d); CHECK(changed.errors.empty()); CHECK(changed.cached == 6); CHECK(changed.slowest && changed.slowestMs > 0 && changed.slowestMs + changed.meshMs <= changed.ms);
     CHECK(changed.steps[3].second.at(2).IsEqual(first.steps[3].second.at(2)));
     CHECK(changed.steps[6].second.at(5).IsEqual(first.steps[6].second.at(5)));
     CHECK(!changed.steps[7].second.at(1).IsEqual(first.steps[7].second.at(1)));

@@ -497,6 +497,7 @@ func _favorite(id: String) -> void:
 func action(id: String) -> void:
 	tick(0.5)
 	sketch.drop()   # A command during a pull is a different undo step.
+	part.drop()
 	if not _toast_bad:   # The user must see the text of the new tool.
 		_toast_t = 0.0
 	# A new command stops the number pad, because its value is for the last command.
@@ -1373,14 +1374,16 @@ func _wheel(dt: float) -> void:
 			if not wheel.visible:
 				_b_time = -1.0
 		return
-	if main.high_down and active != 0 and _mode() == null and sketch.stop_pull():
+	if main.high_down and editor().has_method("stop_pull") and editor().stop_pull():
 		tick(0.3)
 	elif main.high_down:
 		_b_time = 0.0
 		_b_pos = p
 	elif _b_time >= 0.0:
 		_b_time += dt
-		if main.high and (_b_time > WHEEL_TIME or p.distance_to(_b_pos) > Wheel.DEAD):
+		# While a size follows the hand, the hand always moves. Thus only the time opens the wheel.
+		var moves: bool = p.distance_to(_b_pos) > Wheel.DEAD and not (editor().has_method("follows") and editor().follows())
+		if main.high and (_b_time > WHEEL_TIME or moves):
 			_b_time = -1.0
 			_open_wheel(_b_pos, false)
 			wheel.move(p, main.stick, dt)

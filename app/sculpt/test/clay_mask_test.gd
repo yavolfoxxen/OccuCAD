@@ -161,6 +161,20 @@ func run() -> void:
 	for i in 7:
 		e.add_stamp(box.get_faces(), "Shape %d" % i)
 	check(e.stamps.size() == 5 and e.stamps[0]["name"] == "Shape 6", "the last five stamps")
+	# The end of a movement of all clay
+	for way in 3:
+		e.tool = "clay_place"
+		e._hold = Transform3D.IDENTITY
+		e.node.transform = Transform3D(Basis.IDENTITY, Vector3(40, 0, 0))
+		if way == 0:
+			check(e.stop_pull(), "B stops the movement")
+		elif way == 1:
+			e.action("clay_add")
+		else:
+			e.redo()
+		check(e._hold == null and e.node.transform == Transform3D.IDENTITY, "the clay goes back, way %d" % way)
+	check(not e.stop_pull(), "there is no movement")
+	wait(e)
 	var f: Object = load("res://sculpt/sculpt_editor.gd").new()
 	f.stamps_path = e.stamps_path
 	f._read_stamps()

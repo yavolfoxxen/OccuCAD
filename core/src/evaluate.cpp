@@ -779,11 +779,12 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         else {
             same = false; cur.key = key; cur.error = stepErr; cur.now = now; cur.inputNow = f.p.value("now", json()); cur.sketchDeps = sketchDeps;
             if (!f.suppressed && stepErr.empty()) {
-                Step before = cur; Stop stop(newer, limits); StopScope scope(stop);
+                Step before = cur; Stop stop(newer, limits); StopScope scope(stop); const auto t1 = std::chrono::steady_clock::now();
                 try { apply(d, f, vars, cur, planes, solved); }
                 catch (const KernelError& e) { auto cuts = std::move(cur.cuts); cur = before; cur.error = e.text; if (f.type == "lid") cur.cuts = std::move(cuts); }
                 catch (const std::exception&) { cur = before; cur.error = "The feature data is not correct"; }
                 catch (...) { cur = before; cur.error = "The feature did not work"; }
+                if (const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(); ms > r.slowestMs) { r.slowestMs = ms; r.slowest = f.id; }
                 if (stop.why() != Stop::No) freeMemory();
                 // After a stop, the result can look correct and have an error. Thus do not use it.
                 if (stop.why() == Stop::Newer) break;
@@ -822,9 +823,10 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         std::shared_ptr<const Mesh> m;
         if (it != meshes_.end() && it->second.first.IsSame(s)) m = it->second.second;
         else {
-            Stop stop(newer, {1e9, 1e9}); StopScope scope(stop);
+            Stop stop(newer, {1e9, 1e9}); StopScope scope(stop); const auto t2 = std::chrono::steady_clock::now();
             try { m = std::make_shared<Mesh>(tessellate(s, displayAccuracy(diagonal(s)))); }
             catch (const KernelError& e) { r.errors[id] = e.text; m = std::make_shared<Mesh>(); }
+            r.meshMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count();
             if (stop.why() != Stop::No) break;   // The mesh is not complete, or it is empty. The next run must not use it.
         }
         keep[id] = {s, m}; r.bodies[id] = {s, m};

@@ -132,6 +132,7 @@ void VrCad::_process(double) {
         known_ = now;
         for (auto& [id, e] : r->errors) errors[id] = String::utf8(e.c_str());
         out["bodies"] = bodies; out["changed"] = changed; out["errors"] = errors; out["ms"] = r->ms;
+        out["mesh_ms"] = r->meshMs; out["slowest"] = r->slowest; out["slowest_ms"] = r->slowestMs; out["features"] = (int)r->steps.size(); out["calculated"] = (int)r->steps.size() - r->cached;
         emit_signal("model_changed", out);
     }
     if (dirty_) { dirty_ = false; emit_signal("state_changed", get_state()); }
