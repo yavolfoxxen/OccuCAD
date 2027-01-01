@@ -43,11 +43,11 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 					r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_ACCENT)
 	if w_ == "area?" or not part._shapes.is_empty() or (w_ == "line" and part.data.has("areas")):
 		var id := int(part._shapes["sketch"]) if not part._shapes.is_empty() else act
-		var on: Array = part.picks.map(func(p: Dictionary) -> int: return p["n"]) if w_ == "area?" else (part._shapes["areas"] if not part._shapes.is_empty() else part.data["areas"]).map(func(a: Array) -> int: return part._area_at(id, U.v2(a)))
-		for i in part._areas(id).size():
+		var on: Array = part.picks.map(func(p: Dictionary) -> int: return p["n"]) if w_ == "area?" else (part._shapes["areas"] if not part._shapes.is_empty() else part.data["areas"]).map(func(a: Array) -> int: return part.area_pick._area_at(id, U.v2(a)))
+		for i in part.area_pick._areas(id).size():
 			var near: bool = w_ == "area?" and part.hover != null and part.hover.get("n", -1) == i
 			if near or on.has(i):
-				var l := _lift(part.sketches[id], part._areas(id)[i]["tris"], 0.0)
+				var l := _lift(part.sketches[id], part.area_pick._areas(id)[i]["tris"], 0.0)
 				var c := Color(U.C_ACCENT if on.has(i) else Color.WHITE, 0.5 if near and on.has(i) else 0.35 if on.has(i) else 0.2)
 				for k in range(0, l.size() - 2, 3):
 					r.quad3(l[k], l[k + 1], l[k + 2], l[k + 2], c)
@@ -129,7 +129,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			for i in range(1, a.size()):
 				r.quad3(a[i - 1], a[i], b[i], b[i - 1], Color(c, 0.22))
 			r.seg3(a[0], b[0], w * 0.7, c)
-		var m: Vector2 = part._centre(v)
+		var m: Vector2 = part.area_pick._centre(v)
 		var p0: Vector3 = v.transform * Vector3(m.x, m.y, 0)
 		var p1: Vector3 = v.transform * Vector3(m.x, m.y, part.length * n)
 		r.seg3(p0, p1, w * 1.2, Color.WHITE)
@@ -286,10 +286,10 @@ func _faces_of(feature: int) -> Array:
 func _outline(id: int, areas: Array) -> Array[PackedVector2Array]:
 	var ends := {}
 	for a: Array in areas:
-		var i: int = part._area_at(id, U.v2(a))
+		var i: int = part.area_pick._area_at(id, U.v2(a))
 		if i < 0:
 			continue
-		var t: PackedVector2Array = part._areas(id)[i]["tris"]
+		var t: PackedVector2Array = part.area_pick._areas(id)[i]["tris"]
 		for k in range(0, t.size() - 2, 3):
 			for e in 3:
 				var p := t[k + e].snappedf(1e-3)

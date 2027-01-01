@@ -13,6 +13,7 @@ const Pins := preload("pins.gd")
 const PartDisplay := preload("part_display.gd")
 const PartPick := preload("part_pick.gd")
 const PartDraw := preload("part_draw.gd")
+const PartAreas := preload("part_areas.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -57,6 +58,7 @@ var pins := Pins.new()
 var display := PartDisplay.new()
 var pick := PartPick.new()
 var preview := PartDraw.new()
+var area_pick := PartAreas.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -68,6 +70,8 @@ func setup() -> void:
 	pick.part = self
 	preview.ui = ui
 	preview.part = self
+	area_pick.ui = ui
+	area_pick.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -248,17 +252,17 @@ func action(t: String) -> void:
 	ui.section.moving = false
 	var sketch := _sketch_now()
 	if tool == "areas" and not data.has("feature") and t in AREA_TOOLS:   # The tool uses the areas that the user selected.
-		_choose(sketch, _points_of(picks))
+		area_pick._choose(sketch, area_pick._points_of(picks))
 	if changing():
 		cancel()
 	match t:
 		"areas":
 			if tool in AREA_TOOLS and data.has("sketch") and can(t):
-				_open_areas(int(data["sketch"]), data.get("areas", []), 0, tool)
+				area_pick._open_areas(int(data["sketch"]), data.get("areas", []), 0, tool)
 			elif selected_feature() != 0 and can(t):
 				change_areas(selected_feature())
 			elif sketch != 0 and tool == "select" and can(t):
-				_open_areas(sketch, _shapes.get("areas", []))
+				area_pick._open_areas(sketch, _shapes.get("areas", []))
 			elif tool != "areas":
 				ui.toast("Select a sketch with two or more shapes first.", true)
 			return
@@ -536,7 +540,7 @@ func can(t: String) -> bool:
 			if selected_feature() != 0:
 				return can_areas(selected_feature())
 			var id := int(data.get("sketch", 0)) if tool in AREA_TOOLS else _selected_sketch()
-			return sketches.has(id) and _areas(id).size() > (1 if (sketches[id] as SketchView).closed else 0)
+			return sketches.has(id) and area_pick._areas(id).size() > (1 if (sketches[id] as SketchView).closed else 0)
 		"pad", "pocket", "revolve", "groove", "helix":
 			return not sketches.is_empty()
 		"hole":
@@ -752,99 +756,13 @@ func changing() -> bool:
 
 ## True if this finished feature can use only some shapes of its sketch.
 func can_areas(id: int) -> bool:
-	var f: Dictionary = ui._feature(id)
-	return f.get("type", "") in AREA_TOOLS and sketches.has(int(f.get("sketch", 0))) and _areas(int(f["sketch"])).size() > 1
+	return area_pick.can_areas(id)
 
-## The areas between the lines of a sketch: {at, tris, box}. The result stays until the sketch changes.
-func _areas(id: int) -> Array:
-	var v: SketchView = sketches[id]
-	var old: Dictionary = v.get_meta("areas", {})
-	if old.is_empty() or not is_same(old["data"], v.data):
-		var out: Array = []
-		for a: Dictionary in ui.cad.exec({"cmd": "sketch.areas", "sketch": id}).get("areas", []):
-			var l := PackedVector2Array()
-			var c: Array = a["triangles"]
-			for i in range(0, c.size() - 1, 2):
-				l.append(Vector2(c[i], c[i + 1]))
-			if l.is_empty():
-				continue
-			var box := Rect2(l[0], Vector2.ZERO)
-			for q in l:
-				box = box.expand(q)
-			out.append({"at": U.v2(a["at"]), "tris": l, "box": box})
-		old = {"data": v.data, "list": out}
-		v.set_meta("areas", old)
-	return old["list"]
-
-## The number of the area at this point, or -1.
-func _area_at(id: int, q: Vector2) -> int:
-	var l := _areas(id)
-	for i in l.size():
-		if (l[i]["box"] as Rect2).grow(1e-6).has_point(q):
-			var t: PackedVector2Array = l[i]["tris"]
-			for k in range(0, t.size() - 2, 3):
-				# Also accept a point on the line between two triangles. The function of Godot does not.
-				var a := (t[k + 1] - t[k]).cross(q - t[k])
-				var b := (t[k + 2] - t[k + 1]).cross(q - t[k + 1])
-				var c := (t[k] - t[k + 2]).cross(q - t[k + 2])
-				if minf(a, minf(b, c)) >= -1e-6 or maxf(a, maxf(b, c)) <= 1e-6:
-					return i
-	return -1
-
-func _points_of(list: Array) -> Array:
-	return list.map(func(p: Dictionary) -> Array: return U.arr(p["at"]))
-
-## Keeps the selected areas for the next tool. An empty list means all shapes.
-func _choose(id: int, areas: Array) -> void:
-	_shapes = {} if areas.is_empty() else {"sketch": id, "areas": areas, "seen": sketches[id].data}
-
-## Starts the selection of areas. feature: the finished feature that gets them. then: the tool that continues after it.
-func _open_areas(id: int, areas: Array, feature: int = 0, then: String = "") -> void:
-	var was := op
-	var words := [spoken, spoken2]
-	if feature == 0:
-		cancel()
-	sel.clear()
-	_no_arrows()
-	spoken = words[0]
-	spoken2 = words[1]
-	tool = "areas"
-	step = 0
-	data = {"sketch": id, "seen": sketches[id].data}
-	if feature != 0:
-		data["feature"] = feature
-	if then != "":
-		data["then"] = then
-		data["op"] = was
-	for a: Array in areas:
-		var i := _area_at(id, U.v2(a))
-		if i >= 0:
-			picks.append(_area(id, i))
-
-func _area(id: int, i: int) -> Dictionary:
-	return {"kind": "area", "body": 0, "n": i, "at": _areas(id)[i]["at"]}
 
 ## Changes the areas that a finished feature uses. The model shows the solid before the feature.
 func change_areas(id: int) -> void:
-	var sketch := int(ui._feature(id)["sketch"])
-	var now: Dictionary = ui.exec({"cmd": "sketch.areas", "sketch": sketch, "feature": id})
-	cancel()
-	if not now.get("ok", false) or not ui.exec({"cmd": "feature.show_before", "feature": id}).get("ok", false):
-		return
-	_open_areas(sketch, now["areas"].filter(func(a: Dictionary) -> bool: return a.get("selected", false)).map(func(a: Dictionary) -> Array: return a["at"]), id)
-	if now.get("lost", false):
-		ui.toast("Some of the shapes are not in the sketch now. Select new ones.", true)
+	area_pick.change_areas(id)
 
-
-## The centre of the shapes that the tool uses
-func _centre(v: SketchView) -> Vector2:
-	var out := Rect2()
-	for a: Array in data.get("areas", []):
-		var i := _area_at(int(data["sketch"]), U.v2(a))
-		if i >= 0:
-			var b: Rect2 = _areas(int(data["sketch"]))[i]["box"]
-			out = b if out.size == Vector2.ZERO else out.merge(b)
-	return out.get_center() if out.size != Vector2.ZERO else v.bounds().get_center()
 
 ## Shows the solid before the feature, with its edges or faces selected. The user adds or removes some, and pushes A.
 func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"), "")) -> void:
@@ -951,7 +869,7 @@ func next() -> void:
 	ui.section.moving = false
 	match want():
 		"area?":
-			_areas_done()
+			area_pick._areas_done()
 		"fill":
 			ui.ask("Depth. Minus: raised shapes. 0: through all", data.get("depth", "2"), func(e: String) -> void:
 				data["depth"] = e
@@ -1045,30 +963,6 @@ func number_field() -> Callable:
 		return (handle2 if handle2.hover or not handle.valid else handle).type_value
 	return Callable()
 
-func _areas_done() -> void:
-	var at := _points_of(picks)
-	var id := int(data["sketch"])
-	if data.has("feature"):
-		# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
-		if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "areas": at}).get("ok", false):
-			ui.toast("The feature uses the selected shapes." if not at.is_empty() else "The feature uses all shapes.")
-			ui.tick(0.6)
-		return
-	if at.is_empty() and not (sketches[id] as SketchView).closed:
-		ui.toast("This sketch has open ends. Select one shape or more.", true)
-		return
-	var then: String = data.get("then", "")
-	var was: String = data.get("op", op)
-	var words := [spoken, spoken2]
-	cancel()
-	_choose(id, at)
-	select_sketch(id)
-	ui.tick(0.6)
-	if then != "":
-		spoken = words[0]
-		spoken2 = words[1]
-		action(then)
-		op = was
 
 func _take(h: Dictionary) -> void:
 	match want():
@@ -1102,8 +996,8 @@ func _take(h: Dictionary) -> void:
 			_shapes = {}
 			if not some.is_empty():
 				data["areas"] = some
-			elif want() in ["sketch", "filled"] and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not _areas(h["id"]).is_empty():
-				_open_areas(h["id"], [], 0, tool)
+			elif want() in ["sketch", "filled"] and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not area_pick._areas(h["id"]).is_empty():
+				area_pick._open_areas(h["id"], [], 0, tool)
 				ui.toast("This sketch has open ends. Select the shapes to use.")
 				return
 			elif want() != "path" and not (sketches[h["id"]] as SketchView).closed:
@@ -1909,7 +1803,7 @@ func _click() -> void:
 	elif want() == "pin":
 		pins.flip(int(data["feature"]), hover)
 	elif want() == "area?":
-		_flip(picks, _area(int(data["sketch"]), hover["n"]))
+		_flip(picks, area_pick._area(int(data["sketch"]), hover["n"]))
 		ui.tick(0.4)
 	elif want() == "sketches?":
 		if not _is_tip(hover["id"]) and not (sketches[hover["id"]] as SketchView).closed:
@@ -2002,7 +1896,7 @@ func _flip(list: Array[Dictionary], h: Dictionary) -> void:
 
 func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 	var v: SketchView = sketches[int(data["sketch"])]
-	var c := _centre(v)
+	var c := area_pick._centre(v)
 	var n := v.transform.basis.z * _way()
 	var t := U.ray_axis(o, d, v.transform * Vector3(c.x, c.y, 0), n)
 	var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
@@ -2075,7 +1969,7 @@ func _pull_to_face(main: Variant) -> void:
 ## If the user looks along the pull direction, the length is not visible. Turn the model.
 func _turn_to_side() -> void:
 	var v: SketchView = sketches[int(data["sketch"])]
-	var c := _centre(v)
+	var c := area_pick._centre(v)
 	var at := v.to_global(Vector3(c.x, c.y, 0))
 	var to_eye: Vector3 = (ui.eye() - at).normalized()
 	if absf(v.global_basis.z.normalized().dot(to_eye)) > 0.8:

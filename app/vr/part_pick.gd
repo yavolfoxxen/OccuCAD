@@ -321,8 +321,8 @@ func _find_area(o: Vector3, d: Vector3) -> Variant:
 	if p == null:
 		return null
 	var l: Vector3 = v.transform.affine_inverse() * (p as Vector3)
-	var i: int = part._area_at(id, Vector2(l.x, l.y))
-	return null if i < 0 else part._area(id, i).merged({"p": p})
+	var i: int = part.area_pick._area_at(id, Vector2(l.x, l.y))
+	return null if i < 0 else part.area_pick._area(id, i).merged({"p": p})
 
 ## A curve of a finished sketch, for a plane across it.
 func _find_curve(o: Vector3, d: Vector3, far: float) -> Variant:
@@ -415,7 +415,7 @@ func _find_end(o: Vector3, d: Vector3) -> Variant:
 	if hit.is_empty():
 		return null
 	var v: SketchView = part.sketches[int(part.data["sketch"])]
-	var c: Vector2 = part._centre(v)
+	var c: Vector2 = part.area_pick._centre(v)
 	var n: Vector3 = v.transform.basis.z * part._way()
 	var m: Vector3 = hit["normal"]
 	if absf(n.dot(m)) < 1e-3:   # The face is parallel to the pull direction.
