@@ -147,7 +147,7 @@ func main_lines() -> PackedStringArray:
 
 func off_lines() -> PackedStringArray:
 	var n := _names(ui.off)
-	var l := PackedStringArray(["Trigger, hold: speak", "Grip: move the model", "Thumbstick up or down: size"])
+	var l := PackedStringArray(["Trigger, hold: speak", "Grip: move the model", "Thumbstick up or down: size", "Thumb on the flat pad: hide the panel"])
 	if not ui.view.locked:
 		l.append("Thumbstick left or right: turn")
 	elif ui.active != 0:

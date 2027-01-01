@@ -22,6 +22,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Second hand: thumbstick | Up or down: size. Left or right: turn by 15 degrees. In a locked sketch: lock the direction (free, horizontal, vertical). |
 | Second hand: thumbstick, push in | Lock or unlock the view |
 | Second hand: X and Y | Undo and redo |
+| Second hand: thumb on the flat pad beside the buttons | Hides the hand panel and the view cube. They come back when the thumb goes away. |
 | Second hand: trigger, hold | Speak a value or a command |
 | Menu button | Help |
 

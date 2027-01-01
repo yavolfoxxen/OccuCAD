@@ -27,6 +27,7 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | Thumbstick | Up or down: size of the view. Left or right, in a free view: turn by 15 degrees. Left or right, in a locked view: lock the direction of the next line. |
 | Thumbstick, push in | Lock or unlock the view |
 | X, Y | Undo, redo |
+| Thumb on the flat pad beside the buttons | Hides the panel of this hand, for example while you sculpt. The panel comes back when the thumb goes away. |
 | Trigger, hold | Speak |
 
 The menu button opens the help. Hold it to put everything in front of you.

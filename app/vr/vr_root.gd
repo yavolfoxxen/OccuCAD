@@ -1210,6 +1210,7 @@ func _process(dt: float) -> void:
 	if not simulated:
 		_read_controllers(dt)
 		controllers.update(left.valid or right.valid, dt)
+		controllers.note_rest(left.rest, right.rest)
 	if not simulated:
 		_follow_posture(dt)
 	if not _placed and (simulated or _here):
@@ -1261,6 +1262,7 @@ func _read_controllers(dt: float) -> void:
 		h.high = a.is_button_pressed("by_button")
 		h.click = a.is_button_pressed("primary_click")
 		h.menu = a.is_button_pressed("menu_button")
+		h.rest = a.is_button_pressed("thumbrest_touch")
 
 ## One step of the interface. The tests call this function directly.
 func frame(dt: float) -> void:
@@ -1407,7 +1409,7 @@ func _back(p: Vector3) -> void:
 		_open_wheel(p, true)
 
 func _pose_hand_panel() -> void:
-	hand_panel.visible = off.valid or simulated
+	hand_panel.visible = (off.valid or simulated) and not off.rest   # With the thumb on the flat pad, no panel is in the way of the tool.
 	var g := off.grip.origin
 	var at := g + Vector3.UP * 0.13 + (eye() - g).normalized() * 0.02
 	hand_panel.global_transform = Transform3D(U.facing(at, eye()).scaled(Vector3.ONE * 0.95), at)
@@ -1463,7 +1465,7 @@ func _show_prompt(dt: float) -> void:
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
 	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
-	_prompt.visible = controllers.text != "" or not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not hand_panel.visible)
+	_prompt.visible = controllers.text != "" or not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not (off.valid or simulated))
 	var hint := "Hold B for the tools"
 	if active != 0:
 		var n := int(sketch.view.data.get("dof", -1))
