@@ -645,6 +645,21 @@ Start with large shapes and a large brush. When the shape is correct, select "Fi
 
 To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
 
+To protect a finished area:
+
+1. Select "Mask" on the wheel in "Brush". Hold the trigger and paint on the clay. Protected clay is dark. Push A to remove the mask with the brush.
+2. Use the other brushes. They do not change the protected area. "Invert mask", "Grow mask" and "Clear mask" change the full mask.
+
+The mask has no effect on "Cut clay", "Add solid to clay" and "Cut solid from clay". The part file keeps the mask.
+
+To use your own shape as a stamp, for example a letter, a screw head or a scale:
+
+1. Make a solid of the shape in the part. For a text, use "Text" in a sketch and then "Pad". The Z axis of the solid becomes the direction out of the clay.
+2. In the sculpture, select "Shape of the tip" and then "My shape". Point to the solid.
+3. Point to the clay and pull the trigger one time for each stamp. Move the thumbstick up or down for the size. Turn your hand to turn the stamp. Push A to cut the stamp out of the clay.
+
+The stamp follows the surface. To put it at the end of the pointer, in the direction of your hand, open "Shape of the tip" again and push the last row. The app keeps the last five stamps, also for other parts.
+
 To print with less material, make the sculpture hollow:
 
 1. Select "Hollow" on the wheel in "Solids". Type the thickness of the wall, for example 2 mm. The app shows a cut through the clay. Hold the trigger to move the cut.

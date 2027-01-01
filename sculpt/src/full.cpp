@@ -55,6 +55,7 @@ template <class F> void Clay::change(const F& f) {
     } catch (...) {
         stepping_ = false;
         for (auto& [k, b] : Blocks(std::move(now_.old))) put(k, b);
+        for (auto& [k, b] : Shades(std::move(now_.shades))) putShade(k, b);
         step = now_.step; origin = now_.origin; hollow = now_.hollow; allChanged();
         throw;
     }
@@ -145,8 +146,8 @@ BlockPtr packed(const float* d) {
 }
 }
 
-void Clay::solid(const std::vector<V3>& corners, Join how, float gap) {
-    if (drawing_) end();
+void Clay::solid(const std::vector<std::vector<V3>>& meshes, Join how, float gap, bool protect, bool masked) { change([&] { for (auto& m : meshes) put(m, how, gap, protect, masked); }); }
+void Clay::put(const std::vector<V3>& corners, Join how, float gap, bool protect, bool masked) {
     std::vector<V3> t; t.reserve(corners.size());
     for (V3 p : corners) t.push_back(grid(p));
     const Voxels v(t);
@@ -159,19 +160,26 @@ void Clay::solid(const std::vector<V3>& corners, Join how, float gap) {
         if (double(e.x - a.x + 1) * (e.y - a.y + 1) * (e.z - a.z + 1) > 3e5) throw Error("The solid is too large for this resolution. Use a lower resolution.");
         for (int z = a.z; z <= e.z; ++z) for (int y = a.y; y <= e.y; ++y) for (int x = a.x; x <= e.x; ++x) if (how == Join::Add || blocks.count(keyOf(x, y, z))) keys.push_back(keyOf(x, y, z));
     }
-    change([&] {
+    {
         over(keys, [&](Key k) -> std::pair<bool, BlockPtr> {
             float d[kN * kNN]; v.block(k, d);
-            const auto it = blocks.find(k);
+            const auto it = blocks.find(k); const I3 c = cellOf(k); const Dense safe = masked ? guard(blocks, {{c.x * kN, c.y * kN, c.z * kN}, {kN, kN, kN}}, nullptr) : Dense();
             for (int i = 0; i < kN * kNN; ++i) {
                 const float f = it == blocks.end() ? kBand : it->second->v[i] * kBack;
                 const float s = std::fabs(d[i]) >= kBand ? d[i] : d[i] - more;
                 d[i] = how == Join::Add ? std::min(f, s) : how == Join::Cut ? std::max(f, -s) : std::max(f, s);
+                if (!safe.empty()) d[i] = f + (std::clamp(d[i], -kBand, kBand) - f) * (1 - safe[size_t(i)]);
             }
             return {true, packed(d)};
         });
-        if (more != 0) repair(keys);
-    });
+        if (more != 0) repair(keys); else if (masked) repair(besideMask(keys));
+        if (protect) for (Key k : keys) {
+            const auto b = blocks.find(k); if (b == blocks.end() || b->second == full()) continue;
+            float d[kN * kNN]; v.block(k, d); auto s = std::make_shared<Shade>(); if (const auto it = mask.find(k); it != mask.end()) *s = *it->second; else std::fill(std::begin(s->v), std::end(s->v), uint8_t(0));
+            for (int i = 0; i < kN * kNN; ++i) if (std::abs(int(b->second->v[i])) < 32767) s->v[i] = std::max(s->v[i], uint8_t(255 * std::clamp((3.5f - (how == Join::Cut ? std::fabs(d[i] - more) : d[i] - more)) / 2, 0.f, 1.f)));
+            putShade(k, s);
+        }
+    }
 }
 
 void Clay::cut(V3 point, V3 normal) {
@@ -216,7 +224,8 @@ void Clay::smoothAll(int times) {
         const int n = std::min(times, 3), m = n + 1, w = kN + 2 * m;
         over(keys, [&](Key k) -> std::pair<bool, BlockPtr> {
             const I3 c = cellOf(k); const Box b{{c.x * kN - m, c.y * kN - m, c.z * kN - m}, {w, w, w}};
-            thread_local Dense d, t; read(blocks, b, d); soften(b, d, t, n);
+            thread_local Dense d, t; read(blocks, b, d); const Dense safe = guard(blocks, b, nullptr), was = safe.empty() ? Dense() : d; soften(b, d, t, n);
+            for (size_t i = 0; i < safe.size(); ++i) d[i] = was[i] + (d[i] - was[i]) * (1 - safe[i]);
             float o[kN * kNN];
             for (int z = 0; z < kN; ++z) for (int y = 0; y < kN; ++y) std::memcpy(&o[z * kNN + y * kN], &d[(size_t(z + m) * size_t(w) + size_t(y + m)) * size_t(w) + size_t(m)], kN * sizeof(float));
             return {true, packed(o)};
@@ -230,7 +239,7 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
     // Clay that is larger already can still get a lower resolution.
     size_t edges = 0; for (auto& b : blocks) edges += b.second != full();
     const size_t most = std::max(2 * kMostBlocks, 2 * edges);   // Approximately half of them are only near the surface. They are empty or full.
-    const Blocks old = blocks; const float s0 = step; const V3 o0 = origin;
+    const Blocks old = blocks; const Shades shades = mask; const float s0 = step; const V3 o0 = origin;
     const auto forward = [&](V3 g) { return ((turn * (o0 + g * s0)) * scale + shift - new_origin) * (1 / new_step); };
     const auto back = [&](V3 g) { return (turn.back(new_origin + g * new_step - shift) * (1 / scale) - o0) * (1 / s0); };
     V3 lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f}; std::unordered_set<Key, KeyHash> near;
@@ -247,6 +256,7 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
     for (int z = a.z; z <= e.z; ++z) for (int y = a.y; y <= e.y; ++y) for (int x = a.x; x <= e.x; ++x) if (!near.count(keyOf(x, y, z))) all.push_back(keyOf(x, y, z));
     all.insert(all.end(), edge.begin(), edge.end());
     for (auto& [k, b] : old) put(k, nullptr);
+    for (auto& [k, b] : shades) putShade(k, nullptr);
     step = new_step; origin = new_origin; allChanged();
     const float k1 = s0 * scale / new_step;
     over(all, [&](Key k) -> std::pair<bool, BlockPtr> {
@@ -257,6 +267,17 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
         return {true, packed(d)};
     });
     repair(edge);
+    if (shades.empty()) return;
+    for (Key k : edge) {
+        const auto b = blocks.find(k); if (b == blocks.end() || b->second == full()) continue;
+        const I3 c = cellOf(k); auto s = std::make_shared<Shade>();
+        for (int i = 0; i < kN * kNN; ++i) {
+            const V3 g = back({float(c.x * kN + i % kN), float(c.y * kN + i / kN % kN), float(c.z * kN + i / kNN)}); const int x = int(std::floor(g.x)), y = int(std::floor(g.y)), z = int(std::floor(g.z)); float sum = 0;
+            for (int j = 0; j < 8; ++j) { const int a = x + (j & 1), e = y + (j >> 1 & 1), f = z + (j >> 2); const auto it = shades.find(keyOf(floorDiv(a), floorDiv(e), floorDiv(f))); if (it != shades.end()) sum += float(it->second->v[(f & 15) * kNN + (e & 15) * kN + (a & 15)]) * (j & 1 ? g.x - x : 1 - g.x + x) * (j >> 1 & 1 ? g.y - y : 1 - g.y + y) * (j >> 2 ? g.z - z : 1 - g.z + z); }
+            s->v[i] = uint8_t(std::clamp(sum + 0.5f, 0.f, 255.f));
+        }
+        putShade(k, s);
+    }
 }
 void Clay::resample(float s) { if (!(s > 0)) throw Error("The step must be more than 0."); change([&] { rebuild(s, origin, M3(), V3(), 1); checkWall(hollow); }); }
 void Clay::place(const M3& turn, V3 shift, float scale) {
@@ -347,7 +368,7 @@ bool Clay::bounds(V3& lo, V3& hi) const {
 
 // --- File data ---
 // "OCLY", version, step, origin, number of blocks, number of full blocks, the keys, then the values.
-// Version 2 has parts after that: a name of four letters, the number of bytes, and the data. "HOLL": the wall, and 7 numbers for each opening.
+// Version 2 has parts after that: a name of four letters, the number of bytes, and the data. "HOLL": the wall, and 7 numbers for each opening. "MASK": the keys of its blocks, then the values.
 // Each value is the difference from the value that its neighbours predict. All low bytes come first, then all high bytes. Thus the data compresses well.
 
 namespace {
@@ -382,6 +403,13 @@ std::vector<uint8_t> Clay::save() const {
         o.insert(o.end(), {'H', 'O', 'L', 'L'}); push(o, uint32_t(4 + hollow.holes.size() * 28)); push(o, hollow.wall);
         for (const Hole& h : hollow.holes) for (float v : {h.at.x, h.at.y, h.at.z, h.into.x, h.into.y, h.into.z, h.radius}) push(o, v);
     }
+    if (!mask.empty()) {
+        std::vector<Key> k; for (auto& s : mask) k.push_back(s.first);
+        std::sort(k.begin(), k.end());
+        o.insert(o.end(), {'M', 'A', 'S', 'K'}); push(o, uint32_t(k.size() * (8 + kN * kNN)));
+        for (Key q : k) push(o, q);
+        for (Key q : k) { const Shade& s = *mask.find(q)->second; o.insert(o.end(), s.v, s.v + kN * kNN); }
+    }
     return o;
 }
 void Clay::load(const uint8_t* p, size_t size) {
@@ -403,9 +431,14 @@ void Clay::load(const uint8_t* p, size_t size) {
         m[k] = q;
     }
     for (uint32_t b = 0; b < ns; ++b, at += 8) { Key k; get(at, k); m[k] = full(); }
-    Hollow hole;
+    Hollow hole; Shades shades;
     for (at = 32 + (size_t(np) + ns) * 8 + 2 * n; at < size;) {
         uint32_t bytes; if (size - at < 8) bad(); get(at + 4, bytes); if (size - at - 8 < bytes) bad();
+        if (!std::memcmp(p + at, "MASK", 4)) {
+            const size_t one = 8 + kN * kNN, all = bytes / one; if (bytes % one) bad();
+            for (size_t i = 0; i < all; ++i) { Key k; get(at + 8 + i * 8, k); auto q = std::make_shared<Shade>(); std::memcpy(q->v, p + at + 8 + all * 8 + i * kN * kNN, kN * kNN); if (m.count(k)) shades[k] = q; }
+            at += 8 + bytes; continue;
+        }
         if (std::memcmp(p + at, "HOLL", 4)) throw Error("A newer version of the app made this sculpture.");
         if (bytes < 4 || (bytes - 4) % 28 || bytes > 4 + 200 * 28) bad();
         get(at + 8, hole.wall); hole.holes.resize((bytes - 4) / 28);
@@ -413,6 +446,6 @@ void Clay::load(const uint8_t* p, size_t size) {
         if (!(hole.wall >= 1.9f * s && hole.wall <= 130 * s)) bad();
         at += 8 + bytes;
     }
-    clear(); step = s; origin = o; blocks = std::move(m); hollow = std::move(hole); allChanged();
+    clear(); step = s; origin = o; blocks = std::move(m); hollow = std::move(hole); mask = std::move(shades); allChanged();
 }
 }

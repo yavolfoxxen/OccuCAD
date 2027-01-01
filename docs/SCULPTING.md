@@ -8,7 +8,7 @@ No person has tested the module in a headset. The limits for the Quest 2 are est
 
 | Folder | Contents |
 |---|---|
-| `sculpt/src/` | The library in C++. It does not use Godot. `clay.cpp` has the brushes and undo, `full.cpp` the functions for the full clay, `hollow.cpp` the empty space, `mesh.cpp` the surface, and `combine.cpp` the final combination. |
+| `sculpt/src/` | The library in C++. It does not use Godot. `clay.cpp` has the brushes and undo, `full.cpp` the functions for the full clay, `hollow.cpp` the empty space, `mask.cpp` the mask, `mesh.cpp` the surface, and `combine.cpp` the final combination. |
 | `sculpt/gdext/` | The node `VrClay`: commands and display |
 | `sculpt/tests/` | Tests of the library. `clay_tests bench` measures the speed. |
 | `app/sculpt/` | The sculpt mode for the headset (`sculpt_editor.gd`), the shader and the tests |
@@ -29,21 +29,23 @@ Each stroke is one undo step. It keeps only the blocks that changed.
 |---|---|---|
 | `clear` | `step` | New, empty clay |
 | `ball` | `center`, `radius` | Adds a ball. This is not an undo step. |
-| `stroke.begin` | `tool` ("clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist"), `tip` ("ball", "cube", "cylinder"), `reverse`, `mirror`, `mirror_x` | Starts a stroke. `mirror` also does each change on the other side of the plane X = `mirror_x`. |
+| `stroke.begin` | `tool` ("clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask"), `tip` ("ball", "cube", "cylinder"), `reverse`, `mirror`, `mirror_x` | Starts a stroke. `mirror` also does each change on the other side of the plane X = `mirror_x`. |
 | `stroke.move` | `pose` (`Transform3D`), `radius`, `strength` (pressure from 0 to 1, multiplied by the time in seconds) | The next position of the brush. This command has no signal. |
 | `stroke.end` | | Ends the stroke |
-| `solid` | `faces` (from `Mesh.get_faces()`), `how` ("add", "cut", "common"), `gap` | Adds a closed mesh, removes it, or keeps only the common volume. `gap` makes the mesh larger, up to 4 steps. |
+| `solid` | `faces` (from `Mesh.get_faces()`), `how` ("add", "cut", "common"), `gap`, `protect`, `masked`, `mirror`, `mirror_x` | Adds a closed mesh, removes it, or keeps only the common volume. `gap` makes the mesh larger, up to 2.5 steps. With `protect`, the area of the mesh gets the mask. With `masked`, protected clay does not change: a stamp uses this. `mirror` also uses the mesh on the other side of the plane X = `mirror_x`. All of it is one undo step. |
 | `cut` | `point`, `normal` | Removes the clay on the side of the normal |
 | `smooth` | `times` | Makes all of the clay smooth |
 | `resolution` | `step` | Changes the size of the grid |
 | `place` | `transform` | Moves, turns and scales the clay. The scale is the same in all directions. |
+| `mask.invert`, `mask.clear` | | Changes the full mask |
+| `mask.grow` | `steps` (1 to 32) | Makes the protected area larger, in steps of the grid |
 | `hollow` | `wall` | The thickness of the wall. It must be two steps or more. 0 fills the clay and removes the openings. |
 | `hole` | `point`, `direction` (into the clay), `radius` | Adds an opening. The radius must be 1.5 steps or more. |
 | `hole.remove` | `number` | Removes an opening. The first one has the number 0. |
 | `inside` | | The surface with the empty space: `mesh` (for an `ArrayMesh`), `space` (false if the wall is too thick), `closed` (the number of empty spaces without an opening), `unused` (the openings that find no empty space) and `version` |
 | `point` | `from`, `direction` | Finds the surface on this line. This command has no signal. `get_state()` has the result. |
 | `loose` | | Keeps only the largest piece. `count` is the number of pieces that it removed. |
-| `data` | | `data`: the clay as text for the part file. `format`: 2 if the clay has an empty space, or 1. `version`: see `get_state()`. |
+| `data` | | `data`: the clay as text for the part file. `format`: 2 if the clay has an empty space or a mask, or 1. `version`: see `get_state()`. |
 | `load` | `data` | Reads this text again |
 | `write` | `path`, `most` | Writes a PLY file with triangles. `most` is the largest number of triangles. If it is necessary, the file gets a lower resolution. The result has `closed` (see `inside`). Hollow clay with a lower resolution is full, and `full` is then true. |
 | `mesh` | `most` | Gives the surface as `points` (each point one time), `sizes` (the number of corners of each face, always 3) and `corners` (the point numbers, counterclockwise from outside). `closed` and `full` are the same as for `write`. |
@@ -51,9 +53,17 @@ Each stroke is one undo step. It keeps only the blocks that changed.
 | `undo`, `redo` | | The clay has its own list of steps |
 | `cancel` | | Stops the slow command. The clay is then as before. |
 
-`get_state()` gives `busy`, `waiting`, `command`, `progress` (0 to 1), `can_undo`, `can_redo`, `empty`, `step`, `triangles`, `touch` (the distance from the brush to the surface, negative if the brush touches the clay), `version` (it goes up with each change), `wall`, `holes` (an Array with `point`, `direction` and `radius`), `hit`, `point` and `normal` (the result of the command `point`) and `box`.
+`get_state()` gives `busy`, `waiting`, `command`, `progress` (0 to 1), `can_undo`, `can_redo`, `empty`, `step`, `triangles`, `touch` (the distance from the brush to the surface, negative if the brush touches the clay), `version` (it goes up with each change), `mask` (true if there is a mask), `wall`, `holes` (an Array with `point`, `direction` and `radius`), `hit`, `point` and `normal` (the result of the command `point`) and `box`.
 
 If `load` cannot read the data, for example from a newer version, it gives an error. The app then does not edit this sculpture, and the part keeps the data.
+
+## The mask
+
+The mask is a number from 0 (free) to 255 (protected) for each value of the grid. It is only in blocks with a surface. The brush "mask" gives full protection to 0.7 of its radius, and then a soft border.
+
+All brushes, `smooth`, and `solid` with `masked` obey the mask. `Clay::guard()` gives the protection of each value in a box. Far from the surface, it uses the protection of the nearest surface, in cells of 4 steps. "Move", "Pinch" and "Twist" decrease the movement by this protection. The other brushes decrease the change of the value. `cut` and `solid` without `masked` do not obey the mask.
+
+The mask moves with the clay, and a different resolution keeps it. With a mask in the area, one movement of a brush with a radius of 16 steps needs 3 to 7 ms on a PC.
 
 ## Hollow clay
 

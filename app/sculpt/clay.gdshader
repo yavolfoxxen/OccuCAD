@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Draws the clay, and shows the area that the brush changes.
+// Draws the clay, and shows the area that the brush changes and the mask.
 shader_type spatial;
 
 uniform vec3 color : source_color = vec3(0.76, 0.5, 0.38);
@@ -18,6 +18,6 @@ void fragment() {
 		float d = distance(place, brush.xyz) / brush.w;
 		c = mix(c, brush_color, d < 0.95 ? 0.35 * (1.0 - d * d) : d < 1.0 ? 0.8 : 0.0);
 	}
-	ALBEDO = c;
+	ALBEDO = c * mix(0.25, 1.0, COLOR.r);   // Protected clay is dark. Clay without a mask has the color 1.
 	ROUGHNESS = 0.6;
 }

@@ -11,7 +11,7 @@ constexpr int kPad = 2, kW = kN + 2 * kPad;      // A block with two more values
 int groupOf(int b) { return b >= 0 ? b / kGroup : -((-b + kGroup - 1) / kGroup); }
 }
 void Clay::meshBlock(const Blocks& from, Key key, BlockMesh& m) const {
-    m.pos.clear(); m.normal.clear(); m.tri.clear(); m.cell.clear();
+    m.pos.clear(); m.normal.clear(); m.tri.clear(); m.cell.clear(); m.shade.clear();
     const I3 c = cellOf(key);
     const Block* near[27]; bool in = false, out = false;
     for (int i = 0; i < 27; ++i) { const auto it = from.find(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); near[i] = it == from.end() ? nullptr : it->second.get(); if (!near[i]) out = true; else if (near[i] == full().get()) in = true; else in = out = true; }
@@ -68,6 +68,21 @@ void Clay::meshBlock(const Blocks& from, Key key, BlockMesh& m) const {
         }
     }
     if (m.tri.empty()) { m.pos.clear(); m.normal.clear(); m.cell.clear(); }
+    shadeOf(key, m);
+}
+
+// The mask at the corners of the surface
+void Clay::shadeOf(Key key, BlockMesh& m) const {
+    if (mask.empty() || m.pos.empty()) return;
+    const I3 c = cellOf(key); const Shade* near[27]; bool any = false;
+    for (int i = 0; i < 27; ++i) { const auto it = mask.find(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); near[i] = it == mask.end() ? nullptr : it->second.get(); any |= near[i] != nullptr; }
+    if (!any) return;
+    const auto get = [&](int x, int y, int z) { const Shade* s = near[((z >> 4) + 1) * 9 + ((y >> 4) + 1) * 3 + (x >> 4) + 1]; return s ? float(s->v[(z & 15) * kNN + (y & 15) * kN + (x & 15)]) : 0.f; };
+    for (V3 p : m.pos) {
+        const V3 g = grid(p) - V3{float(c.x * kN), float(c.y * kN), float(c.z * kN)}; const int x = std::clamp(int(std::floor(g.x)), -1, kN - 1), y = std::clamp(int(std::floor(g.y)), -1, kN - 1), z = std::clamp(int(std::floor(g.z)), -1, kN - 1);
+        const float u = g.x - x, v = g.y - y, w = g.z - z; const auto row = [&](int j, int k) { return get(x, j, k) * (1 - u) + get(x + 1, j, k) * u; };
+        m.shade.push_back(uint8_t(std::clamp((row(y, z) * (1 - v) + row(y + 1, z) * v) * (1 - w) + (row(y, z + 1) * (1 - v) + row(y + 1, z + 1) * v) * w, 0.f, 255.f)));
+    }
 }
 
 void Clay::allChanged() { for (auto& b : blocks) { const I3 c = cellOf(b.first); for (int i = 0; i < 27; ++i) dirty_.insert(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); } for (auto& m : meshes_) dirty_.insert(m.first); }
@@ -89,7 +104,7 @@ std::vector<Piece> Clay::changed() {
         std::vector<const BlockMesh*> parts; size_t a = 0, b = 0;
         for (int i = 0; i < kGroup * kGroup * kGroup; ++i) { const auto it = meshes_.find(keyOf(c.x * kGroup + i % kGroup, c.y * kGroup + i / kGroup % kGroup, c.z * kGroup + i / (kGroup * kGroup))); if (it != meshes_.end()) { parts.push_back(&it->second); a += it->second.pos.size(); b += it->second.tri.size(); } }
         p.mesh.pos.reserve(a); p.mesh.normal.reserve(a); p.mesh.tri.reserve(b);
-        for (const BlockMesh* m : parts) { const uint32_t o = uint32_t(p.mesh.pos.size()); p.mesh.pos.insert(p.mesh.pos.end(), m->pos.begin(), m->pos.end()); p.mesh.normal.insert(p.mesh.normal.end(), m->normal.begin(), m->normal.end()); for (uint32_t t : m->tri) p.mesh.tri.push_back(t + o); }
+        for (const BlockMesh* m : parts) { const uint32_t o = uint32_t(p.mesh.pos.size()); p.mesh.pos.insert(p.mesh.pos.end(), m->pos.begin(), m->pos.end()); p.mesh.normal.insert(p.mesh.normal.end(), m->normal.begin(), m->normal.end()); if (!m->shade.empty()) { p.mesh.shade.resize(o, 0); p.mesh.shade.insert(p.mesh.shade.end(), m->shade.begin(), m->shade.end()); } else if (!p.mesh.shade.empty()) p.mesh.shade.resize(p.mesh.pos.size(), 0); for (uint32_t t : m->tri) p.mesh.tri.push_back(t + o); }
     });
     return out;
 }
