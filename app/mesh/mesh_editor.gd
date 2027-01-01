@@ -233,6 +233,23 @@ func start_from(body: int) -> bool:
 func start_with(triangles: PackedVector3Array) -> bool:
 	return _library() and _make({"cmd": "triangles", "triangles": triangles, "join": "quads", "most": COPY_MOST}, {"op": "new"})
 
+## The triangles of a file that is not a solid take the place of its import. mesh: the result of mesh.read.
+func start_file(id: int, name_: String, mesh: Dictionary) -> bool:
+	if not _library():
+		return false
+	ui.exec({"cmd": "group.begin", "name": "Repair the mesh"})
+	var r: Dictionary = ui.exec({"cmd": "feature.delete", "feature": id})
+	if r.get("ok", false):
+		r = ui.exec({"cmd": "feature.add", "type": "mesh", "op": "new", "mesh": mesh})
+		if r.get("ok", false):
+			ui.exec({"cmd": "feature.rename", "feature": r["feature"], "name": name_}, true)
+	ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
+	if not r.get("ok", false) or not edit(int(r["feature"])):
+		return false
+	if mesh.get("fewer", false):
+		ui.toast("The mesh has fewer triangles than the file, so small details can be different.")
+	return true
+
 func _library() -> bool:
 	setup()
 	if node == null:

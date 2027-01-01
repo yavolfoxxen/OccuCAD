@@ -168,6 +168,7 @@ TopoDS_Shape subEdge(const TopoDS_Shape& s, int i);
 bool axisOf(const TopoDS_Shape& s, const Item& i, gp_Ax1& axis);   // The line of a straight edge, or the axis of a round edge or a round face. False: the item has no axis.
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
 struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
+constexpr size_t kMostRead = 100000;                            // Triangles of a file that the mesh tools can open
 TriMesh weld(const TriMesh& m);                                 // Joins the corners that have the same position.
 TriMesh weldedMesh(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // Triangles share their corners.
 bool writeStep(const std::vector<std::pair<std::string, TopoDS_Shape>>& s, const std::string& path, const std::vector<std::string>& colors = {});

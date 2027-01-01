@@ -11,7 +11,7 @@ const RESTORE_MARK := "user://restore.mark"
 ## Name of the part in the automatic file.
 const AUTOSAVE_NAME := "user://autosave.name"
 const LOG_TIME := 30.0
-const LOG_SIZE := 500000
+const AppLog := preload("res://app_log.gd")
 
 @onready var cad: Node = $Cad
 var _xr: XRInterface
@@ -19,8 +19,7 @@ var _save_timer := 0.0
 var _changed := false
 var _vr: Node
 var _lost := []          # File and reason, if the last part did not open.
-## The log stays on the headset. The app does not send it.
-var _log_path := "user://log.txt"
+var _log := AppLog.new()
 var _frames := 0
 var _slow := 0
 var _log_time := 0.0
@@ -28,8 +27,18 @@ var _longest := 0.0
 
 
 func _ready() -> void:
+	var dir := "/storage/emulated/0/Android/data/io.github.occucad/files/parts"   # A PC can read this folder through USB. The app does not need a permission for it.
+	if not OS.has_feature("android") or DirAccess.make_dir_recursive_absolute(dir) != OK:
+		dir = ""
+	var stop := AppLog.stopped_by()
+	OS.add_logger(_log)
 	_start_xr()
-	(func() -> void: note("Start of version %s on %s, OpenXR %s" % [ProjectSettings.get_setting("application/config/version"), OS.get_model_name(), "on" if get_viewport().use_xr else "off"])).call_deferred()
+	var first := "Start of version %s on %s, OpenXR %s" % [ProjectSettings.get_setting("application/config/version"), OS.get_model_name(), "on" if get_viewport().use_xr else "off"]
+	_log.open("user://log.txt" if dir == "" else dir.get_base_dir() + "/log.txt", first)
+	if stop != "":
+		note("Last command before the stop: " + stop)
+	cad.command_started.connect(_log.command)
+	cad.command_failed.connect(_log.command_error)
 	_restore()
 	cad.model_changed.connect(_on_model_changed)
 	cad.state_changed.connect(func(_s: Dictionary) -> void: _changed = true)
@@ -40,12 +49,8 @@ func _ready() -> void:
 		add_child(voice)
 	if ResourceLoader.exists(VR_SCENE):
 		var vr: Node = (load(VR_SCENE) as PackedScene).instantiate()
-		if OS.has_feature("android"):
-			# A PC can read this folder through USB. The app does not need a permission for it.
-			var dir := "/storage/emulated/0/Android/data/io.github.occucad/files/parts"
-			if DirAccess.make_dir_recursive_absolute(dir) == OK:
-				vr.set("files_dir", dir)
-				_log_path = dir.get_base_dir() + "/log.txt"
+		if dir != "":
+			vr.set("files_dir", dir)
 		add_child(vr)
 		vr.call("setup", cad, voice)
 		_vr = vr
@@ -103,13 +108,12 @@ func _start_xr() -> void:
 
 ## Writes one line to the log. Each module can use it: get_node("/root/Main").note("text")
 func note(text: String) -> void:
-	var f := FileAccess.open(_log_path, FileAccess.READ_WRITE if FileAccess.file_exists(_log_path) else FileAccess.WRITE)
-	if f == null:
-		return
-	if f.get_length() > LOG_SIZE:   # Start again. An old log has no value.
-		f = FileAccess.open(_log_path, FileAccess.WRITE)
-	f.seek_end()
-	f.store_line(Time.get_datetime_string_from_system() + "  " + text)
+	_log.note(text)
+
+
+func _exit_tree() -> void:
+	_log.pause(true)
+	OS.remove_logger(_log)
 
 
 ## Frame times for the log. The headset needs 72 frames each second.
@@ -139,6 +143,10 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_log.pause(true)
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_log.pause(false)
 	# The headset can stop the app at any time after a pause.
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and (_save_timer > 0.0 or _changed):
 		_save_timer = 0.0

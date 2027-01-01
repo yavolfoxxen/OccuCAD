@@ -1171,6 +1171,30 @@ static void editedMeshes() {
     // The time for a large mesh
     for (int n : {10, 25}) { m = ball(30, n); auto t0 = std::chrono::steady_clock::now(); ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", cageOf(m)}}); noErrors(s); auto t1 = std::chrono::steady_clock::now(); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "80"}, {"at", {0, 0, -40}}, {"op", "cut"}}); noErrors(s); std::printf("  %zu triangles: solid %.0f ms, cut %.0f ms\n", m.triangles(), std::chrono::duration<double, std::milli>(t1 - t0).count(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count()); }
 }
+// A damaged file with triangles goes to the mesh tools.
+static void repairFiles() {
+    using namespace occumesh; Session s;
+    auto write = [](const std::string& path, const occumesh::Mesh& m, size_t skip, size_t turn) {   // Without "skip" triangles at the end. "turn" triangles at the start have the opposite direction.
+        std::ofstream f(path); f << "solid a\n"; auto t = triangulate(m); t.resize(t.size() - skip);
+        for (size_t i = 0; i < t.size(); ++i) { if (i < turn) std::swap(t[i][0], t[i][1]); f << "facet normal 0 0 0\nouter loop\n"; for (int k : t[i]) { auto& p = m.points[(size_t)k]; f << "vertex " << p.x << " " << p.y << " " << p.z << "\n"; } f << "endloop\nendfacet\n"; }
+        f << "endsolid a\n";
+    };
+    auto problem = [&](int id) { auto r = s.wait(); return r->errors.count(id) ? r->errors.at(id) : std::string(); };
+    write("hole.stl", box({20, 20, 20}, 1), 2, 3);
+    int a = ok(s, {{"cmd", "import"}, {"path", "hole.stl"}})["feature"]; CHECK(problem(a) == "The mesh has holes. Repair it with the mesh tools"); ok(s, {{"cmd", "undo"}});
+    json r = ok(s, {{"cmd", "mesh.read"}, {"path", "hole.stl"}, {"scale", "25.4"}}); CHECK(r["triangles"] == 10 && r["fewer"] == false && r["sizes"].size() == 5); CHECK(s.state()["features"].empty());
+    r = ok(s, {{"cmd", "mesh.read"}, {"path", "hole.stl"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", r}})["feature"]; CHECK(problem(a).find("Close holes") != std::string::npos);
+    occumesh::Mesh m = cageFrom(r)->mesh; CHECK(check(m).turned == 0); Selection q; closeHoles(m, q); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(m)}}); noErrors(s); NEAR(vol(s, a), 8000, 1e-6);
+    // Too many triangles, without and with a hole
+    for (size_t skip : {(size_t)0, (size_t)1}) {
+        const occumesh::Mesh big = torus(20, 8, 400, 249); write("big.stl", big, skip, 0); ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "import"}, {"path", "big.stl"}})["feature"]; CHECK(problem(a).find("The mesh tools can make it simpler") != std::string::npos);
+        const auto t0 = std::chrono::steady_clock::now(); r = ok(s, {{"cmd", "mesh.read"}, {"path", "big.stl"}}); std::printf("  %zu triangles: %.0f ms\n", r["triangles"].get<size_t>(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        m = cageFrom(r)->mesh; CHECK(r["fewer"] == true && m.triangles() <= 6000 && check(m).open == (skip ? 3 : 0)); closeHoles(m, q);
+        ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", cageOf(m)}})["feature"]; noErrors(s); NEAR(vol(s, a), 2 * PI * PI * 20 * 64, 150);
+    }
+    // Commands that are not correct
+    write("none.stl", box({20, 20, 20}, 1), 12, 0); for (json c : {json{{"path", "none.stl"}}, json{{"path", "gone.stl"}}, json{{"path", "hole.step"}}, json{{"path", "hole.stl"}, {"scale", "0"}}, json{{"path", "hole.stl"}, {"most", 1}}, json{{"path", "hole.stl"}, {"scale", "10000"}, {"most", 99999}}}) { c["cmd"] = "mesh.read"; err(s, c); }
+}
 static void partInfo() {
     Session s; auto info = [&](int b = 0) { return ok(s, {{"cmd", "part_info"}, {"body", b}}); };
     CHECK(info()["solids"] == 0 && !info().contains("min"));
@@ -1242,6 +1266,30 @@ static void faceDxf() {   // The file of a face, read again as a sketch, gives t
     CHECK(tested >= 6); CHECK(!s.exec({{"cmd", "export"}, {"path", "face.dxf"}, {"body", 9}, {"face", 1}})["ok"].get<bool>());
 }
 // A new command stops the calculation of the last one. The meshes of the solids that did not change must stay, or the app loses the selection.
+static void oldParts() {   // One part from each old version. The volumes are from that version, also those after a change of all variables. core_parts.cpp made the parts.
+#ifndef __ANDROID__
+    const std::string folder = std::string(__FILE__).substr(0, std::string(__FILE__).rfind('/')) + "/old_parts/"; using V = std::map<int, double>;
+    const std::map<std::string, std::pair<V, V>> all = {
+        {"0.5.0", {{{2, 370582.7443}}, {{2, 354032.0259}}}},
+        {"0.6.0", {{{2, 342791.9842}, {19, 338547.0535}, {25, 4671.2751}}, {{2, 356630.5800}, {19, 354208.6087}, {25, 4363.9583}}}},
+        {"0.7.0", {{{2, 354720.6416}, {19, 353131.1880}, {25, 4749.3497}, {27, 4749.3497}}, {{2, 355299.9689}, {19, 354208.6087}, {25, 4363.9583}, {27, 4363.9583}}}},
+        {"0.8.0", {{{2, 342753.4968}, {19, 340606.4640}, {25, 5844.1519}}, {{2, 356208.2386}, {19, 354996.0000}, {25, 4363.9583}}}}};
+    for (auto& [name, v] : all) {
+        Session s; ok(s, {{"cmd", "load"}, {"path", folder + name + ".vrcad"}}); auto same = [&](const V& want) { noErrors(s); CHECK(s.wait()->bodies.size() == want.size()); for (auto& [b, x] : want) NEAR(vol(s, b), x, 2e-6 * x); }; same(v.first);
+        for (auto& [k, x] : std::map<std::string, std::string>{{"t", "17.3"}, {"a", "3.3"}, {"h", "6.1"}, {"g", "4"}, {"f", "1.3"}, {"l", "171"}}) ok(s, {{"cmd", "var.set"}, {"name", k}, {"expr", x}});
+        same(v.second);
+    }
+#endif
+}
+static void closedExport() {   // A rough mesh before the export must not leave its points at the edges of a flat face.
+    const TopoDS_Shape plate = BRepPrimAPI_MakeBox(40, 40, 10).Shape(); TopoDS_Shape s = plate;
+    for (int i = 0; i < 4; ++i) s = boolean(s, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(10 + 20 * (i % 2), 10 + 20 * (i / 2), 5), gp::DZ()), 4 + i, 10).Shape(), i % 2 ? '+' : '-');
+    for (int i = 0; i < 8; ++i) {
+        const TriMesh m = weldedMesh(s, std::array{1.0, 0.02, 0.3, 0.002}[(size_t)i % 4], i == 1 || i > 2); std::map<std::pair<int, int>, int> side;
+        for (size_t i = 0; i + 2 < m.tri.size(); i += 3) for (size_t k = 0; k < 3; ++k) { const int u = m.tri[i + k], v = m.tri[i + (k + 1) % 3]; side[{std::min(u, v), std::max(u, v)}] += u < v ? 1 : -1; }
+        CHECK(!m.tri.empty() && std::all_of(side.begin(), side.end(), [](auto& q) { return q.second == 0; }));
+    }
+}
 static void keepMeshes() {
     Session s; std::vector<int> b;
     for (int i = 0; i < 12; ++i) b.push_back(ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"radius", "10"}, {"radius2", "2"}, {"at", {i * 30, 0, 0}}, {"op", "new"}})["feature"]);
@@ -3393,10 +3441,25 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"flat faces", flatFaces},
         {"closed", closedTest},
         {"areas", areaTest},
-        {"face drawing", faceDxf}, {"svg files", svgFiles},
-        {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"chamfer with two sizes", twoSizeChamfer}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
+        {"face drawing", faceDxf},
+        {"keep meshes", keepMeshes},
+        {"old parts", oldParts},
+        {"closed export", closedExport},
+        {"solid looks", solidLooks},
+        {"thin shell", thinShell},
+        {"place solids", placeSolids},
+        {"split solids", splitSolids},
+        {"scale solids", scaleSolids},
+        {"examine fit", examineFit},
+        {"chamfer with two sizes", twoSizeChamfer},
+        {"cut lines", cutLines},
+        {"nuts and inserts", nutsAndInserts},
+        {"two directions", twoDirections},
+        {"touching mesh", touchingMesh},
+        {"svg files", svgFiles},
         {"new solids", newSolids},
         {"edited meshes", editedMeshes},
+        {"repair of files", repairFiles},
         {"part info", partInfo},
         {"quick drag", quickDrag},
         {"cache", cache},
@@ -3410,7 +3473,9 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"shapes", shapes},
         {"damaged", damaged},
         {"limits", limits},
-        {"sculptures", sculptures}, {"pictures", pictures}, {"scan and cancel", scanAndCancel},
+        {"sculptures", sculptures},
+        {"pictures", pictures},
+        {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
         {"background", background},
         {"large changes", largeChanges},

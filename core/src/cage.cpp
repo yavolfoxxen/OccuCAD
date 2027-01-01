@@ -35,6 +35,18 @@ json cageJson(const Cage& c, bool flat) {
     for (auto& q : c.mesh.sharp) { e.push_back(q.first); e.push_back(q.second); }
     json o = {{"points", p}, {"sizes", s}, {"corners", k}}; if (!e.empty()) o["sharp"] = e; return o;
 }
+// A file with more triangles stops the picture for too long: 40 000 need 0.3 seconds on a PC.
+json readCage(const std::string& path, double scale, size_t most) {
+    const std::string e = extensionOf(path); if (e != "stl" && e != "obj" && e != "ply" && e != "3mf") bad("The app cannot edit this type of file as a mesh");
+    std::vector<occumesh::V> p; double size = 1;
+    for (auto& m : readMesh(readFile(path), e)) for (int i : m.tri) { const auto& q = m.pos.at((size_t)i); p.push_back({q.x * scale, q.y * scale, q.z * scale}); size = std::max({size, std::fabs(p.back().x), std::fabs(p.back().y), std::fabs(p.back().z)}); }
+    const size_t all = p.size() / 3; if (all > kMostRead) bad("The mesh has too many triangles"); if (size > 1e6) bad("The position is too large");
+    try {
+        Cage c{occumesh::fromTriangles(p, std::max(1e-4, size * 2e-6)), 0}; auto& m = c.mesh; if (m.faces.empty()) bad("The file has no triangles");
+        occumesh::outward(m); occumesh::joinFlat(m, 0.5); const bool fewer = m.triangles() > most; if (fewer) occumesh::reduce(m, most); occumesh::joinQuads(m, 30);
+        json r = cageJson(c, false); r["triangles"] = all; r["fewer"] = fewer; return r;
+    } catch (const occumesh::Error& x) { bad(x.what()); }
+}
 TopoDS_Shape cageSolid(const Cage& c, int smooth) {
     const occumesh::Check k = occumesh::check(c.mesh);
     if (c.mesh.faces.empty()) bad("The mesh has no faces");

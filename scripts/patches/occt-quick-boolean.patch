@@ -1,0 +1,104 @@
+diff --git a/src/BOPTools/BOPTools_AlgoTools_1.cxx b/src/BOPTools/BOPTools_AlgoTools_1.cxx
+index 8d4a3092..50e0319c 100644
+--- a/src/BOPTools/BOPTools_AlgoTools_1.cxx
++++ b/src/BOPTools/BOPTools_AlgoTools_1.cxx
+@@ -343,6 +343,8 @@ void BOPTools_AlgoTools::CorrectCurveOnSurface(const TopoDS_Shape&
+   for (; aExpF.More(); aExpF.Next())
+   {
+     const TopoDS_Face& aF = *((TopoDS_Face*)&aExpF.Current());
++    if (aMapToAvoid.Contains(aF)) // Changed by the OccuCAD contributors on 2026-12-31: all edges and vertices of a source face are also in the map, so nothing can change.
++      continue;
+     //
+     BOPTools_CWT& aCWT = aVCWT.Appended();
+     aCWT.SetFace(aF);
+diff --git a/src/BRepClass3d/BRepClass3d_SClassifier.cxx b/src/BRepClass3d/BRepClass3d_SClassifier.cxx
+index df6d0aa1..80df360d 100644
+--- a/src/BRepClass3d/BRepClass3d_SClassifier.cxx
++++ b/src/BRepClass3d/BRepClass3d_SClassifier.cxx
+@@ -16,7 +16,9 @@
+ 
+ //  Modified by skv - Thu Sep  4 11:22:05 2003 OCC578
+ 
++#include <Bnd_Box.hxx>
+ #include <BRep_Tool.hxx>
++#include <BRepBndLib.hxx>
+ #include <BRepClass3d_Intersector3d.hxx>
+ #include <BRepClass3d_SClassifier.hxx>
+ #include <BRepClass3d_SolidExplorer.hxx>
+@@ -29,6 +31,9 @@
+ #include <math_BullardGenerator.hxx>
+ #include <TopoDS.hxx>
+ #include <TopExp.hxx>
++#include <TopTools_ShapeMapHasher.hxx>
++
++#include <unordered_map>
+ #include <BRepAdaptor_Surface.hxx>
+ #include <Extrema_ExtPS.hxx>
+ 
+@@ -110,6 +115,7 @@ void BRepClass3d_SClassifier::PerformInfinitePoint(BRepClass3d_SolidExplorer& aS
+   gp_Pnt           aPoint;
+   gp_Dir           aDN;
+ 
++  std::unordered_map<TopoDS_Shape, Bnd_Box, TopTools_ShapeMapHasher, TopTools_ShapeMapHasher> aBoxes;
+   math_BullardGenerator aRandomGenerator;
+   myFace.Nullify();
+   myState = 2;
+@@ -152,6 +158,14 @@ void BRepClass3d_SClassifier::PerformInfinitePoint(BRepClass3d_SolidExplorer& aS
+             {
+               TopoDS_Shape               aLocalShape   = aSE.CurrentFace();
+               TopoDS_Face                CurFace       = TopoDS::Face(aLocalShape);
++              Bnd_Box&                   aFaceBox      = aBoxes[CurFace]; // Changed by the OccuCAD contributors on 2026-12-31: the line cannot meet a face if it does not meet its box.
++              if (aFaceBox.IsVoid())
++              {
++                BRepBndLib::Add(CurFace, aFaceBox, Standard_False);
++                aFaceBox.Enlarge(Precision::Confusion());
++              }
++              if (!aFaceBox.IsVoid() && aFaceBox.IsOut(aLin))
++                continue;
+               IntCurvesFace_Intersector& Intersector3d = aSE.Intersector(CurFace);
+               Intersector3d.Perform(aLin, -RealLast(), parmin);
+ 
+diff --git a/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx b/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx
+index 0d28be56..04187622 100644
+--- a/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx
++++ b/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx
+@@ -263,7 +263,7 @@ Standard_Boolean BRepClass3d_SolidExplorer::PointInTheFace(const TopoDS_Face& Fa
+   Standard_Integer NbPntCalc = 0;
+   if (myMapOfInter.IsBound(Face))
+   {
+-    void*            ptr      = (void*)(myMapOfInter.Find(Face));
++    void*            ptr      = (void*)&Intersector(Face);
+     Standard_Boolean IsInside = Standard_True;
+     if (IsNotUper)
+     {
+@@ -899,11 +899,7 @@ void BRepClass3d_SolidExplorer::InitShape(const TopoDS_Shape& S)
+   for (Expl.Init(S, TopAbs_FACE); Expl.More(); Expl.Next())
+   {
+     const TopoDS_Face Face = TopoDS::Face(Expl.Current());
+-    void*             ptr  = (void*)(new IntCurvesFace_Intersector(Face,
+-                                                      Precision::Confusion(),
+-                                                      Standard_True,
+-                                                      Standard_False));
+-    myMapOfInter.Bind(Face, ptr);
++    myMapOfInter.Bind(Face, nullptr); // Changed by the OccuCAD contributors on 2026-12-31: Intersector() makes it at the first use. Most faces do not need it.
+     myReject = Standard_False; //-- at least one face in the solid
+   }
+ 
+@@ -1099,7 +1095,16 @@ Standard_Integer BRepClass3d_SolidExplorer::Segment(const gp_Pnt& P, gp_Lin& L,
+ 
+ IntCurvesFace_Intersector& BRepClass3d_SolidExplorer::Intersector(const TopoDS_Face& F) const
+ {
+-  void*                      ptr  = (void*)(myMapOfInter.Find(F));
++  void* ptr = (void*)(myMapOfInter.Find(F));
++  if (!ptr) // Changed by the OccuCAD contributors on 2026-12-31: see InitShape().
++  {
++    // The orientation must be that of the face in the shape. F can have a different one.
++    BRepClass3d_DataMapIteratorOfMapOfInter iter(myMapOfInter);
++    while (iter.More() && !iter.Key().IsSame(F))
++      iter.Next();
++    ptr = (void*)(new IntCurvesFace_Intersector(TopoDS::Face(iter.Key()), Precision::Confusion(), Standard_True, Standard_False));
++    const_cast<BRepClass3d_MapOfInter&>(myMapOfInter).ChangeFind(F) = ptr;
++  }
+   IntCurvesFace_Intersector& curr = (*((IntCurvesFace_Intersector*)ptr));
+   return curr;
+ }

@@ -68,7 +68,7 @@ const DRAWINGS := ["dxf", "svg"]   # These files go into a sketch.
 const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 ## These commands do not change the part.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
-	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
+	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide", "mesh.read"]
 ## These commands also operate in each added mode, for example the scan mode.
 const IN_MODES := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help", "lessons"]
 const SETTINGS := "user://vr_interface.cfg"
@@ -1228,6 +1228,8 @@ func _show_table(kind: String, place: bool = true) -> void:
 					rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
 			if f.get("type") == "import" and str(f.get("file", "")) != "":
 				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
+				if can_repair(int(f["id"]), str(f.get("error", ""))):
+					rows.append([{"id": "repair", "text": "Repair the mesh", "w": 1.0, "align": 1, "bg": Color("20734a")}])
 			if f.has("pitch_diameter"):
 				rows.append([{"text": "Pitch diameter", "w": 0.5}, {"text": U.length(float(f["pitch_diameter"])), "w": 0.5, "col": U.C_ACCENT}])
 				rows.append([{"text": "Inside diameter" if f.get("internal", false) else "Outside diameter", "w": 0.5}, {"text": U.length(float(f["tip_diameter"])), "w": 0.5, "col": U.C_ACCENT}])
@@ -1774,6 +1776,31 @@ func _read_again(id: int) -> void:
 	if exec({"cmd": "import.reload", "feature": id, "path": _path(f)}).get("ok", false):
 		toast("The app reads %s again." % f)
 
+## True if the mesh tools can open the file of an import that did not work.
+func can_repair(id: int, error: String) -> bool:
+	return "mesh tools" in Advice.of(error) and _feature(id).get("type") == "import" and FileAccess.file_exists(_path(str(_feature(id).get("file", ""))))
+
+## The triangles of the file take the place of the import, so that the user can correct them.
+func _repair_mesh(id: int) -> void:
+	if active != 0 or scan.active or clay.active:
+		toast("Complete the sketch first." if active != 0 else "Close the scan first." if scan.active else "Select Finish sculpture first.", true)
+		return
+	var f := str(_feature(id).get("file", ""))
+	var r := exec({"cmd": "mesh.read", "path": _path(f)})
+	if not r.get("ok", false):
+		return
+	var open := func(k: float) -> void:
+		r["points"] = r["points"].map(func(p: Array) -> Array: return [p[0] * k, p[1] * k, p[2] * k])
+		_sculpt(mesh.start_file.bind(id, f.get_basename(), r))
+	if not f.get_extension().to_lower() in MESHES:
+		open.call(1.0)
+		return
+	var box := AABB(U.v3(r["points"][0]), Vector3.ZERO)
+	for p: Array in r["points"]:
+		box = box.expand(U.v3(p))
+	message("Select the unit of the file", "This type of file has no unit. With millimetres, the size is %s x %s x %s mm." % [U.num(box.size.x), U.num(box.size.y), U.num(box.size.z)],
+		[["Millimetre", open.bind(1.0), Color("20734a")], ["Inch", open.bind(25.4)], ["Metre", open.bind(1000.0)]])
+
 ## The core has the solid of the file, or an error.
 func _import_end(error: String) -> void:
 	var id := importing
@@ -1783,7 +1810,8 @@ func _import_end(error: String) -> void:
 		_clay_file = ""
 	if error != "":
 		_toast_t = 0.0
-		message("The import did not work", error, [["Remove the import", func() -> void: exec({"cmd": "feature.delete", "feature": id}), Color("20734a")], ["Keep it", func() -> void: table.visible = false]])
+		var l := [["Repair the mesh", _repair_mesh.bind(id), Color("20734a")]] if can_repair(id, error) else []
+		message("The import did not work", Advice.of(error), l + [["Remove the import", func() -> void: exec({"cmd": "feature.delete", "feature": id}), Color("20734a") if l.is_empty() else U.C_KEY], ["Keep it", func() -> void: table.visible = false]])
 		tick(0.9, 0.12)
 		return
 	fit()
@@ -2380,6 +2408,8 @@ func _on_table(id: String) -> void:
 			exec({"cmd": "feature.edit", "feature": _shown, "keep": sides[(sides.find(_feature(_shown).get("keep", "both")) + 1) % 3]})
 		"reload":
 			_read_again(_shown)
+		"repair":
+			_repair_mesh(_shown)
 		"bname":
 			var bid := int(a)
 			ask("Name of the solid", part.solid_name(bid).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "solid.set", "body": bid, "name": n}), "", Callable(), true)

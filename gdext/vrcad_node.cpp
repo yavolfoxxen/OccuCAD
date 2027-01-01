@@ -52,11 +52,15 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("face_triangles", "body", "face"), &VrCad::face_triangles);
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::DICTIONARY, "state")));
     ADD_SIGNAL(MethodInfo("model_changed", PropertyInfo(Variant::DICTIONARY, "result")));
+    ADD_SIGNAL(MethodInfo("command_started", PropertyInfo(Variant::STRING, "name")));
+    ADD_SIGNAL(MethodInfo("command_failed", PropertyInfo(Variant::STRING, "name"), PropertyInfo(Variant::STRING, "error")));
 }
 Dictionary VrCad::exec(const Dictionary& cmd) {
-    json c = toJson(cmd), r = session_->exec(c);
-    if (r["ok"].get<bool>()) {
-        std::string n = c.value("cmd", "");
+    json c = toJson(cmd); const std::string n = c.contains("cmd") && c["cmd"].is_string() ? c["cmd"].get<std::string>() : "";
+    emit_signal("command_started", String::utf8(n.c_str()));
+    json r = session_->exec(c);
+    if (!r["ok"].get<bool>()) emit_signal("command_failed", String::utf8(n.c_str()), String::utf8(r.value("error", "").c_str()));
+    else {
         if (n != "eval" && n != "mesh.get" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n.rfind("fit.", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n != "group.begin" && n != "group.end") dirty_ = stale_ = true;
     }
     return toVariant(r);
