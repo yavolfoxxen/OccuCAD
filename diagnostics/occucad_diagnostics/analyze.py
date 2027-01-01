@@ -22,6 +22,7 @@ VOICE = re.compile(r"Voice: (\d+) ms for ([\d.]+) s of sound, mode (\w+), (\w+)"
 COMMAND = re.compile(r"Command: (\S+)")
 FAILED = re.compile(r"Command error: (\S+): (.*)")
 ERROR = re.compile(r"((?:SCRIPT |SHADER )?ERROR|WARNING)(?:, (\d+) times)?: (.*?)(?: \((res://[^()]*|[^()]*:\d+ in [^()]*)\))?$")
+MARK = re.compile(r"Last command before the stop: (\S+)")   # In the log of the next start
 LAST = 15               # Commands before a stop
 
 
@@ -37,7 +38,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": ""})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -45,7 +46,10 @@ def app_log(text):
         if words in ("Pause", "Resume"):   # The headset can end the app after a pause. The app also saves the part after the line "Pause".
             now["closed"] = words == "Pause"
             continue
-        if f := COMMAND.match(words):
+        if f := MARK.match(words):   # The line is about the session before this one.
+            if len(sessions) > 1:
+                sessions[-2]["stopped_by"] = f[1]
+        elif f := COMMAND.match(words):
             now["commands"].append({"time": time, "name": f[1], "error": ""})
         elif f := FAILED.match(words):
             now["commands"].append({"time": time, "name": f[1], "error": f[2]})
@@ -207,7 +211,7 @@ def stopped(r):
         last = i + 1 == len(r["sessions"])
         ends = [e for e in r["exits"] if e["time"] >= s["start"] and (last or e["time"] <= r["sessions"][i + 1]["start"])]
         # Android gives the newest reason. If the user closed the app, or an update did it, this is not a problem.
-        if s["commands"] and not s["closed"] and (ends[0]["code"] != 10 if ends else not last or r["ended"]):
+        if (s["stopped_by"] or s["commands"] and not s["closed"]) and (ends[0]["code"] != 10 if ends else not last or r["ended"]):
             out.append(s)
     return out
 
@@ -221,6 +225,9 @@ def problems(r):
     if r["crashes"] and not any(e["bad"] for e in r["exits"]):
         out += [f"{c['time']}: the app stopped. {c['reason']}" for c in r["crashes"]]
     for s in stopped(r):
+        if s["stopped_by"]:   # The log leaves out a command that comes again quickly, but this name is exact.
+            out.append(f"{s['end']}: the app stopped without a pause. The last command was \"{s['stopped_by']}\".")
+            continue
         c = s["commands"][-1]
         out.append(f"{s['end']}: the app stopped without a pause. The last command in the log is \"{c['name']}\" at {c['time'][11:]}.")
     errors = [m for m in r["messages"] if m["kind"] != "WARNING"] or sorted((e for s in r["sessions"] for e in s["errors"] if e["kind"] != "WARNING"), key=lambda e: -e["count"])
@@ -293,7 +300,7 @@ def summary(r, missing=()):
     for c in r["crashes"]:
         o += [f"## Stop of the app at {c['time']}", "", c["reason"], "", "```"] + c["stack"] + ["```", ""]
     for s in stopped(r)[-5:]:
-        o += [f"## Last commands before the stop at {s['end']}", ""] + _table(["Time", "Command", "Error"], [[c["time"], c["name"], c["error"]] for c in s["commands"][-LAST:]])
+        o += [f"## Last commands before the stop at {s['end']}", ""] + _table(["Time", "Command", "Error"], [[c["time"], c["name"], c["error"]] for c in s["commands"][-LAST:]] + ([["At the stop", s["stopped_by"], ""]] if s["stopped_by"] else []))
     own = [e for s in r["sessions"] for e in s["errors"]]
     if own:
         o += ["## Errors and warnings in the log of the app", ""] + _table(["Type", "Count", "First time", "Message", "Place"], [[e["kind"], e["count"], e["first"], e["text"], e["place"]] for e in own[-60:]])
