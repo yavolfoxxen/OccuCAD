@@ -21,6 +21,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - The lesson tells you if your thumb hides the hand panel (#420).
 - Correction: "Lid" on some grid boxes stopped the app. Now the lid shows an error, and the grid box does not change.
 - The log writes how far the pointer moves on the sketch plane when the user pulls the trigger from 10 % to 60 % (#398).
+
 ## 0.14.0 (2027-01-01)
 
 - "Shell" operates after "Fill with pattern" or "Wrap" on a round face, for example for a cup with a grip. The hollow space does not follow the pattern. Before, it almost always gave an error (#408).
