@@ -49,6 +49,7 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("pick_edge_ray", "body", "from", "dir", "angle"), &VrCad::pick_edge_ray);
     ClassDB::bind_method(D_METHOD("calculating"), &VrCad::calculating);
     ClassDB::bind_method(D_METHOD("fit_triangles", "pair"), &VrCad::fit_triangles);
+    ClassDB::bind_method(D_METHOD("touch_triangles"), &VrCad::touch_triangles);
     ClassDB::bind_method(D_METHOD("plate_mesh", "object"), &VrCad::plate_mesh);
     ClassDB::bind_method(D_METHOD("face_triangles", "body", "face"), &VrCad::face_triangles);
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::DICTIONARY, "state")));
@@ -175,6 +176,7 @@ Ref<ArrayMesh> VrCad::plate_mesh(int object) {
     for (int64_t i = 0; i + 2 < p.size(); i += 3) { n[i] = n[i + 1] = n[i + 2] = (a[i + 1] - a[i]).cross(a[i + 2] - a[i]).normalized(); std::swap(a[i + 1], a[i + 2]); }   // Godot uses clockwise front faces.
     Array m; m.resize(Mesh::ARRAY_MAX); m[Mesh::ARRAY_VERTEX] = p; m[Mesh::ARRAY_NORMAL] = q; out->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, m); return out;
 }
+PackedVector3Array VrCad::touch_triangles() { return points(session_->touchTriangles()); }
 PackedVector3Array VrCad::face_triangles(int body, int face) { return points(session_->faceTriangles(body, face)); }
 // The triangles that hang in the air on a 3D printer. The print face is at the bottom. "limit" is the angle between a face and the printer, in degrees.
 Dictionary VrCad::support_faces(int body, int face, double limit) {

@@ -101,6 +101,7 @@ bool tooNear(Part& a, Part& b, double gap, FitPair& out, const std::atomic<bool>
     out.kind = FitPair::Gap; out.gap = best < 1e-6 ? 0 : best; out.at = {p.x, p.y, p.z}; return true;
 }
 }
+double meshDistance(const Mesh& m, Vec3 p, double limit) { return distance(m, {p.x, p.y, p.z}, limit); }
 void FitCheck::work(Job& j, std::vector<FitPart> in, double gap) {
 #ifdef __linux__
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);   // The other threads use this processor first.

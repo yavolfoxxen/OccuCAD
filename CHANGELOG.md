@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Print plate" shows all visible solids and sculptures on the plate of your 3D printer. Select the size of the printer one time. "Arrange" puts the solids on the plate without overlaps, and you can also pull and turn them, or print more copies of one. A solid that does not fit is red, and a text tells the size. STL, 3MF and OBJ files use these places. The model does not move (#300).
+- "Joint" lets you move the solids of a mechanism. Make a hinge, a slide, or the two together, and pull the solid. Red shows where it goes into a different solid. You can set limits, type an exact angle or distance, and connect two gears so that they turn together. The part and the exports keep the normal positions (#306).
 
 ## 0.10.0 (2026-12-31)
 
