@@ -56,7 +56,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | Key in `p` | Contents |
 |---|---|
-| `edge_sigs` | The edges of a fillet or a chamfer. See "Faces and edges" below. |
+| `edge_sigs` | The edges of a fillet or a chamfer, or the one edge of a `hinge`. `body2` is then the second solid, which the core found. See "Faces and edges" below. |
 | `sides` | Only in `now` of a chamfer with `radius2` or `angle`: for each edge, the normal `[x, y, z]` of the first face |
 | `face_sigs` | The open faces of a shell, the faces of a draft, a thread, a `remove_faces` or a `move_faces`, or the one face of a `fill` or a `wrap` |
 | `shapes` | Only in `now` of a `fill`: the number of shapes |
