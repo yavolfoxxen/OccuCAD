@@ -9,16 +9,44 @@ const R_OUT := 268.0      # Texture points.
 const R_IN := 82.0
 
 signal chosen(id: String)
+signal favorite(id: String)    # The user pushed the thumbstick in at a tool.
+
+const C_FITS := Color("1d4a33")   # The color of the tools that fit the selection. They are also on the hand panel.
+const C_FAVORITE := Color("ffd166")
 
 var tree: Array = []
 var title := ""
 var enabled: Callable          # func(id: String) -> bool
 var sector := -1
 var marks: Array = []        # Tools that the lesson shows with a frame.
+var fits: Array = []         # Tools that fit the selection.
+var favorites: Array = []
+var need: Callable             # func(id: String) -> String. The reason why a tool is dim.
+var tip := Tip.new()
 var sticky := false            # The wheel stays open. The trigger selects.
 var _start := Vector3.ZERO     # Hand position at the centre of the wheel.
 var _dwell := 0.0
 var _parents: Array = []
+
+## The hint below the wheel.
+class Tip extends "panel.gd":
+	const WIDE := 640.0
+	var _key := ""
+
+	func show_text(text: String, bad: bool, small: String) -> void:
+		visible = text != ""
+		if _key == text + small or text == "":
+			return
+		_key = text + small
+		items.clear()
+		var y := 8.0
+		for l in _wrap(text, WIDE - 40, 25):
+			items.append({"rect": Rect2(14, y, WIDE - 28, 32), "text": l, "size": 25, "col": U.C_BAD if bad else U.C_TEXT})
+			y += 32
+		if small != "":
+			items.append({"rect": Rect2(14, y, WIDE - 28, 28), "text": small, "size": 19, "col": U.C_DIM})
+			y += 28
+		setup(Vector2(WIDE, y + 8))
 
 func _init() -> void:
 	super()
@@ -27,6 +55,8 @@ func _init() -> void:
 func build() -> void:
 	setup(Vector2(600, 600))
 	set_priority(60)
+	tip.set_priority(61)
+	add_child(tip)
 
 func open(items_: Array, title_: String, hand: Vector3, eye: Vector3, sticky_: bool = false) -> void:
 	tree = items_
@@ -51,6 +81,41 @@ func is_marked(it: Variant) -> bool:
 
 func close() -> void:
 	visible = false
+
+## The tool of an item. A group with the name of its first tool starts this tool, but only in a different group.
+func tool_of(it: Variant) -> String:
+	if it is String:
+		return it
+	return it[1] if not _parents.is_empty() and it[0] == Actions.label(it[1]) else ""
+
+func _can(it: Variant) -> bool:
+	if not enabled.is_valid():
+		return true
+	return Actions.leaves(it[2]).any(func(id: String) -> bool: return enabled.call(id)) if it is Array else enabled.call(it)
+
+func refresh() -> void:
+	super()
+	if sector < 0 or sector >= tree.size():
+		tip.visible = false
+		return
+	var it: Variant = tree[sector]
+	var id := tool_of(it)
+	if id == "":
+		tip.show_text(Actions.inside(it), false, "Move farther to open this group.")
+	elif not (enabled.is_valid() and not enabled.call(id)):
+		var small := "Thumbstick in: %s." % ("remove from the favorites" if id in favorites else "add to the favorites")
+		tip.show_text(Actions.hint(id), false, "Move farther for: %s. %s" % [Actions.inside(it), small] if it is Array else small)
+	else:
+		tip.show_text(need.call(id) if need.is_valid() else "", true, Actions.hint(id))
+	if tip.visible:
+		tip.position = Vector3(0, -(size_px.y + tip.size_px.y) * 0.5 / PPM - 0.004, 0.001)
+
+## The user pushes the thumbstick in at a tool.
+func mark_favorite() -> void:
+	var id := tool_of(tree[sector]) if sector >= 0 else ""
+	if id != "":
+		favorite.emit(id)
+		refresh()
 
 ## Direction of an item: 0 is up, then clockwise.
 static func sector_of(v: Vector2, n: int) -> int:
@@ -119,7 +184,8 @@ func release(hand: Vector3) -> void:
 		sticky = true
 		_enter(it, hand)
 		return
-	if enabled.is_valid() and not enabled.call(it):
+	if enabled.is_valid() and not enabled.call(it):   # The hint tells what is necessary. The user can select a different tool.
+		sticky = true
 		return
 	close()
 	chosen.emit(it)
@@ -138,9 +204,9 @@ func _paint(c: Control) -> void:
 		var it: Variant = tree[i]
 		if it is String and it == "":
 			continue
-		var ok: bool = it is Array or not enabled.is_valid() or enabled.call(it)
+		var ok := _can(it)
 		var active := i == sector
-		c.draw_colored_polygon(p, U.C_ACCENT if active and ok else U.C_PANEL)
+		c.draw_colored_polygon(p, U.C_ACCENT if active and ok else C_FITS if ok and tool_of(it) in fits else U.C_PANEL)
 		if is_marked(it):
 			p.append(p[0])
 			c.draw_polyline(p, U.C_ACCENT, 6.0, true)
@@ -150,6 +216,8 @@ func _paint(c: Control) -> void:
 		var m := o + Vector2.from_angle(a) * (R_IN + R_OUT) * 0.52
 		Actions.draw_icon(c, m - Vector2(0, 16), 50, Actions.item_icon(it), col)
 		put(c, Rect2(m + Vector2(-76, 14), Vector2(152, 30)), Actions.item_label(it), 23, col, 1)
+		if tool_of(it) in favorites:
+			c.draw_circle(m + Vector2(34, -40), 7.0, C_FAVORITE)
 		if it is Array:
 			var e := o + Vector2.from_angle(a) * (R_OUT + 13)
 			var d := Vector2.from_angle(a) * 9.0

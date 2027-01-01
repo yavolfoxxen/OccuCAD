@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The document and the command interface. See docs/INTERFACE.md.
 #pragma once
+#include "cage.h"
 #include "expr.h"
 #include "formats.h"
 #include "fit.h"
@@ -14,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include "stop.h"
 #include <thread>
 namespace vrcad {
 using json = nlohmann::json;
@@ -27,6 +29,18 @@ struct Feature {
     std::shared_ptr<const Sketch> sketch;
     // Only for "import":
     std::shared_ptr<Imported> solid;
+    // Only for "mesh":
+    std::shared_ptr<const Cage> cage;
+};
+// A sculpture of digital clay. The library in sculpt/ makes the data, and the core only keeps it. All copies of the document share the data.
+struct Sculpture {
+    int id = 0;
+    std::string name, color;
+    bool hidden = false;
+    std::shared_ptr<const std::string> data;
+    std::string how;              // Its function in the final part: "" (a separate object), "add", "cut" or "common"
+    std::vector<int> replaces;    // Solids that are not in the final part, because this sculpture is a copy of them
+    int stamp = 0;                // Different for each data. It tells the interface that the clay is different.
 };
 struct Document {
     std::vector<Variable> vars;
@@ -36,6 +50,7 @@ struct Document {
     json scan = json::object();   // The link to a scan: file, unit, origin. The core only keeps it.
     // The display data of the solids. The key is the id of the solid. Each item can have name, color, hidden, and print (the face that goes on the printer).
     json solids = json::object();
+    std::vector<Sculpture> sculptures;
     size_t visible() const;       // The number of visible features
     void show(size_t n);          // Puts the marker after n features
     void insert(const Feature& f);   // Puts a new feature at the marker
@@ -63,6 +78,7 @@ struct Result {
 // Calculates the solids. It keeps the result of each step.
 class Evaluator {
 public:
+    StopLimits limits;                     // A feature that needs more time or more memory gets an error.
     Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0, int view = 0);   // view: show the bodies before this feature
     // Calculates one feature again with other sizes. It gives the solids after the feature. Not for a feature that repeats another feature.
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves);
@@ -83,6 +99,7 @@ bool sameGeo(const Geometry& a, const Geometry& b);       // True if geoState gi
 bool sameCon(const Constraint& a, const Constraint& b);   // True if conState gives the same data for the two.
 class Session {
 public:
+    StopLimits limits;                     // Change it only before the first command.
     Session();
     ~Session();
     json exec(const json& cmd);            // Does not throw.
@@ -91,6 +108,8 @@ public:
     // With "sketches", the result has no data in "sketches". The caller gets the sketches, and makes data only for the parts that changed.
     json state(std::map<int, SketchShown>* sketches = nullptr);
     std::shared_ptr<const Result> result();      // The newest finished result.
+    std::shared_ptr<const Result> waitShort(double seconds);   // The same as wait(), but an error after this time.
+    double calculating();                         // The seconds since the last change of the solids, or 0 if the result is ready.
     std::shared_ptr<const Result> wait();        // Waits for the calculation. For tests and export.
     int pickFace(int body, int triangle);
     std::vector<float> faceTriangles(int body, int face);   // x y z for each corner. Face 0 is the full body.
@@ -134,7 +153,7 @@ private:
     std::mutex m_;
     std::condition_variable cv_, done_;
     std::optional<std::pair<Document, int>> job_;
-    std::atomic<uint64_t> newest_{0};
+    std::atomic<uint64_t> newest_{0}; std::chrono::steady_clock::time_point changed_;
     bool stop_ = false;
     std::shared_ptr<const Result> result_ = std::make_shared<Result>();
     uint64_t absorbed_ = 0;
@@ -159,6 +178,7 @@ private:
     void checkFeature(const Feature& f);
     json inputs(int feature);
     json faceHandle(int body, int face);
+    json sculptureCmd(const std::string& op, const json& c);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars(int before = 0);   // Also the named sizes of the sketches before this feature.
     const Feature* sizeOwner(const std::string& name) const;   // The sketch that has a reference dimension with this name

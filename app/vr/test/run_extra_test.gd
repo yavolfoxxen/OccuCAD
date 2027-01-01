@@ -547,6 +547,9 @@ func t_lesson() -> void:
 	ui.action("help")
 	await shot("lesson_help")
 	press_item(ui.help, "lesson")
+	check(ui.table.visible and not ui.lesson.on, "the list of the lessons")
+	await shot("lessons")
+	press_item(ui.table, "learn:part")
 	check(ui.lesson.on and not ui.help.visible and cad.get_state()["features"].is_empty(), "the lesson starts with an empty part")
 	var copy: String = str(last("save").get("path", ""))
 	check(copy.ends_with("/before_lesson_1.vrcad"), "a part that is not saved goes to a file: " + copy)
@@ -630,7 +633,7 @@ func t_lesson() -> void:
 	ui._file = "gear"
 	ui._dirty = false
 	cad.log_.clear()
-	ui._on_help("lesson")
+	ui.start_lesson("part")
 	check(ui.lesson.on and last("save").is_empty() and ui.part_name() == "", "a saved part needs no copy")
 	ui.lesson.renamed("gear", "wheel")
 	check(str(ui.lesson._before["path"]).ends_with("/wheel.vrcad"), "a new file name during the lesson")
@@ -638,13 +641,13 @@ func t_lesson() -> void:
 	check(not ui.lesson.on and ui.part_name() == "gear" and cad.get_state()["features"].size() == parts, "Undo brings the part back and stops the lesson")
 	# "Keep the plate" keeps the copy.
 	ui._dirty = true
-	ui._on_help("lesson")
+	ui.start_lesson("part")
 	write("before_lesson_1.vrcad")
 	ui.lesson.stop(false)
 	check(not ui.lesson.on and FileAccess.file_exists(copy) and ui._toast.contains("before_lesson_1"), "keep the plate: the copy stays")
 	# An empty part.
 	cad.exec({"cmd": "new"})
-	ui._on_help("lesson")
+	ui.start_lesson("part")
 	cad.log_.clear()
 	ui._open_help()
 	press_item(ui.help, "lesson")
@@ -712,6 +715,7 @@ func t_marker() -> void:
 	press_item(ui.table, "mark_down")
 	check(last("history.marker").get("feature") == 0 and ui.table.rows.size() == 4 and ui.table.rows[3][0]["text"] == "New features go here", "the last position is the end")
 	press_item(ui.table, "sizes:%d" % ids[1])
+	ui.table.scroll(1)   # The row is below the first seven rows.
 	press_item(ui.table, "mark_here")
 	check(last("history.marker").get("feature") == ids[1], "hide the features after this feature")
 	ui.table.visible = false

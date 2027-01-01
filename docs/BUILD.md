@@ -21,6 +21,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 | Android NDK | 29.0.14206865 |
 | laz-perf, Alembic, Imath | 3.4.0, 1.8.13, 3.2.2. `cloud/build.sh` gets them and adds the corrections in `scripts/patches/`. |
 | nanoflann | 1.10.0. It is in `cloud/third_party/`. |
+| Manifold | 3.5.5. Only `sculpt/` uses it. |
 
 ## Build and test on a PC
 
@@ -34,16 +35,18 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 6. To measure the speed, build the target `core_bench` and run `core_bench`. For the interface, run `godot --headless --path app -s res://vr/test/run_bench.gd`. To see the number of draw calls also, use `xvfb-run` and no `--headless`. Compare the times before and after a change on the same PC.
 7. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
 8. For the point cloud library, run `cloud/build.sh tests` and `cloud/build.sh host`. Then run `godot --headless --path app -s res://cloud/test/cloud_node_test.gd` and `res://cloud/test/scan_editor_test.gd`. To examine one file, run `../build/cloud-tests/cloud_tests <file>`.
-9. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.
-10. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
+9. For the sculpt library, run `sculpt/build.sh tests` and `sculpt/build.sh host`. Then run `godot --headless --path app -s res://sculpt/test/sculpt_editor_test.gd`. To measure the speed, run `../build/clay-tests/clay_tests bench`.
+10. The mesh library is a part of the core library. To test it alone, build the target `mesh_tests` and run `mesh_tests 500 1`: 500 random tests from number 1. For the headset tools, run `godot --headless --path app -s res://mesh/test/mesh_editor_test.gd`. With `-- --random 7`, the number selects the random steps.
+11. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.
+12. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
 
 ## Automatic tests on GitHub
 
 GitHub does these tests for each pull request and for each push to `main`. The file is `.github/workflows/test.yml`.
 
 1. It runs `scripts/check_docs.py`.
-2. It builds OpenCASCADE, the core, the voice library and the point cloud library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh` or of a file in `scripts/patches/`, is slow.
-3. It runs the core tests, 20 random tests, the text tests of the voice library, the tests of the point cloud library and all Godot tests.
+2. It builds OpenCASCADE, the core, the voice library, the point cloud library and the sculpt library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh` or of a file in `scripts/patches/`, is slow.
+3. It runs the core tests, 20 random tests, the text tests of the voice library, the tests of the point cloud library, the sculpt library and the mesh library, and all Godot tests.
 
 It does not build the APK, and it cannot do a test in the headset. It runs `random_hand_test.gd` with three numbers.
 
@@ -55,7 +58,7 @@ It does not build the APK, and it cannot do a test in the headset. It runs `rand
 2. Run `scripts/build_core.sh arm64`.
 3. Optional: run the ARM tests on a PC with `scripts/test_arm.sh`. It uses the package `qemu-user-static`, and runs some tests at the same time.
 4. Set `ANDROID_NDK`. Then run `app/voice/build.sh arm64` for the voice library.
-5. Run `cloud/build.sh arm64` for the point cloud library.
+5. Run `cloud/build.sh arm64` for the point cloud library, and `sculpt/build.sh arm64` for the sculpt library.
 6. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.
 
 To make the separate app that measures the display of points, run `cloud/build_test_apk.sh <output.apk>`. It makes its own key.

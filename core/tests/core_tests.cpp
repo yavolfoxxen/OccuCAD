@@ -698,6 +698,37 @@ static void manyTools() {
     CHECK(std::fabs(volume(sum) - one * 10 * 10) < 1e-3); CHECK(BRepCheck_Analyzer(sum).IsValid());
     CHECK(std::fabs(volume(cut) - (one * 10 * 5 - (39 * 3 + 4) * 2 * 1)) < 1e-3);
 }
+static void stops() {   // A new command, a time limit and a memory limit stop a slow feature (#257)
+    auto fill = [](Session& s) {   // Long cylinders that all cross each other. Together they need many seconds.
+        ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}}); s.wait();
+        ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3"}, {"height", "100"}, {"at", {0, 0, 0}}, {"op", "new"}}); s.wait();
+        ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", 2}, {"axis", "X"}, {"count", "150"}, {"angle", "360"}});
+    };
+    auto now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+    {
+        Session s; fill(s); const double t0 = now(); while (s.calculating() > 0 && now() - t0 < 0.5) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(s.calculating() > 0.4);
+        { const double t = now(); json e = s.exec({{"cmd", "export"}, {"path", "stop.step"}}); CHECK(now() - t < 6); if (e["ok"] == false) CHECK(e["error"].get<std::string>().find("Try again") != std::string::npos); }   // An export does not stop the picture for a long time.
+        const double t = now(); ok(s, {{"cmd", "undo"}}); auto r = s.wait();
+        std::printf("  stop after %.2f s\n", now() - t); CHECK(now() - t < 3); CHECK(r->errors.empty()); CHECK(r->bodies.size() == 2); CHECK(s.calculating() == 0);
+    }
+    {   // A stop during the calculation of the triangles must not leave a solid without triangles.
+        Session s; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}}); int empty = 0;
+        for (int i = 0; i < 300; ++i) {
+            ok(s, {{"cmd", "feature.edit"}, {"feature", 1}, {"x", std::to_string(10 + i % 7)}}); std::this_thread::sleep_for(std::chrono::microseconds(20 * (i % 60)));
+            ok(s, {{"cmd", "var.set"}, {"name", "a"}, {"expr", std::to_string(i)}}); for (auto& [id, b] : s.wait()->bodies) empty += b.mesh->tri.empty();
+        }
+        CHECK(empty == 0);
+    }
+    double few;   // The time for two copies. The emulator needs more time than a PC.
+    { Session s; fill(s); ok(s, {{"cmd", "feature.edit"}, {"feature", 3}, {"count", "2"}}); s.wait(); const double t = now(); ok(s, {{"cmd", "feature.edit"}, {"feature", 3}, {"count", "3"}}); s.wait(); few = now() - t; }
+    for (bool memory : {false, true}) {
+        Session s; if (memory) { s.limits.megabytes = 20; s.limits.seconds = 2000; } else s.limits.seconds = few * 3 + 0.3;
+        fill(s); const double t = now(), had = memoryUsed(); auto r = s.wait(); std::printf("  %s limit: %.2f s, %.0f MB, %s\n", memory ? "memory" : "time", now() - t, memoryUsed() - had, r->errors.count(3) ? r->errors.at(3).c_str() : "no error"); CHECK(now() - t < 8 + 60 * few); CHECK(r->bodies.size() == 2);   // The solids from before the feature stay.
+        CHECK(r->errors.count(3) && r->errors.at(3).find(memory ? "too much memory" : "too much time") != std::string::npos);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", 3}, {"count", "2"}}); r = s.wait(); if (!memory) CHECK(r->errors.empty());   // A simpler feature operates again.
+    }
+}
 // A face with a closed line of four internal edges. Without our patch, OpenCASCADE used all the memory (#249).
 static void internalLine() {
     const TopoDS_Edge common = BRepBuilderAPI_MakeEdge(gp_Pnt(10, 0, 0), gp_Pnt(10, 10, 0)); BRep_Builder b; TopoDS_Compound two; b.MakeCompound(two);
@@ -1096,6 +1127,42 @@ static void groups() {   // The solver divides a sketch into groups. The result 
         for (size_t i = 0; i < a.cons.size(); ++i) CHECK(a.cons[i].id == b.cons[i].id && a.cons[i].value == b.cons[i].value);
     }
     std::printf("  %d solved, %d not solved\n", solved, conflicts); CHECK(solved > 100); CHECK(worse < 4);   // The solver does not always find the same solution, also with one group.
+}
+// A mesh that the user edits. It is a usual solid of the part.
+static json cageOf(const occumesh::Mesh& m) { return cageJson(Cage{m, 0}, false); }
+static void editedMeshes() {
+    using namespace occumesh; Session s; const json box20 = cageOf(box({20, 20, 20}, 1));
+    int a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", box20}})["feature"]; noErrors(s); NEAR(vol(s, a), 8000, 1e-6);
+    { auto r = s.wait(); int n = 0; for (TopExp_Explorer e(r->bodies.at(a).shape, TopAbs_FACE); e.More(); e.Next()) ++n; CHECK(n == 6); }   // Triangles on one plane are one face.
+    auto feature = [&](int id) { const json all = s.state(); for (auto& f : all["features"]) if (f["id"] == id) return f; return json(); };
+    CHECK(feature(a)["face_count"] == 6 && !feature(a).contains("mesh")); const int first = feature(a)["mesh_id"];
+    // An exact hole through the mesh, and a mesh that cuts an exact cylinder
+    ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "40"}, {"at", {0, 0, -20}}, {"op", "cut"}}); noErrors(s); NEAR(vol(s, a), 8000 - PI * 25 * 20, 1e-6);
+    { s.wait(); int round = 0; for (int i = 1; i <= 7; ++i) round += std::fabs(ok(s, {{"cmd", "face_info"}, {"body", a}, {"face", i}})["radius"].get<double>() - 5) < 1e-9; CHECK(round == 1); }
+    occumesh::Mesh m = box({20, 20, 20}, 1); Selection t; t.kind = Kind::Face; for (size_t f = 0; f < 6; ++f) if (m.normal(f).z > 0.9) t.faces.insert((int)f); extrude(m, t, 10, false);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(m)}}); noErrors(s); NEAR(vol(s, a), 12000 - PI * 25 * 30, 1e-6); CHECK(feature(a)["mesh_id"] != first && feature(a)["face_count"] == 10);
+    ok(s, {{"cmd", "undo"}}); NEAR(vol(s, a), 8000 - PI * 25 * 20, 1e-6); CHECK(feature(a)["mesh_id"] == first); ok(s, {{"cmd", "redo"}}); NEAR(vol(s, a), 12000 - PI * 25 * 30, 1e-6);
+    json g = ok(s, {{"cmd", "mesh.get"}, {"feature", a}}); CHECK(g["sizes"].size() == 10 && g["points"].size() == 12 && g["smooth"] == 0);
+    // The file
+    const std::string path = "mesh.vrcad"; ok(s, {{"cmd", "save"}, {"path", path}}); { Session q; ok(q, {{"cmd", "load"}, {"path", path}}); noErrors(q); NEAR(vol(q, a), 12000 - PI * 25 * 30, 1e-6); json h = ok(q, {{"cmd", "mesh.get"}, {"feature", a}}); CHECK(h["points"] == g["points"] && h["corners"] == g["corners"]); ok(q, {{"cmd", "export"}, {"path", "mesh.stl"}}); }
+    { std::ifstream f(path); json j = json::parse(f); CHECK(j["version"] == 7); for (int k = 0; k < 4; ++k) { json d = j; auto& e = d["features"][0]["mesh"]; if (k == 0) e["corners"][3] = 99; if (k == 1) e["sizes"][0] = 1000000; if (k == 2) e["points"].push_back(1); if (k == 3) d["features"][0].erase("mesh"); std::ofstream("bad.vrcad") << d.dump(); Session q; err(q, {{"cmd", "load"}, {"path", "bad.vrcad"}}); } }
+    // The smooth surface
+    ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", box20}, {"smooth", 2}})["feature"]; noErrors(s); { const auto q = smoothed(box({20, 20, 20}, 1), 2); double v = 0; for (auto& t : triangulate(q)) v += dot(q.points[(size_t)t[0]], cross(q.points[(size_t)t[1]], q.points[(size_t)t[2]])) / 6; NEAR(vol(s, a), v, 1e-6); }   // The faces are not flat, so the triangles give the volume. ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"smooth", 0}}); NEAR(vol(s, a), 8000, 1e-6); err(s, {{"cmd", "feature.edit"}, {"feature", a}, {"smooth", 9}});
+    // A mesh that is not correct keeps its data and tells what to do.
+    auto error = [&] { auto r = s.wait(); return r->errors.count(a) ? r->errors.at(a) : std::string(); }; m = box({20, 20, 20}, 1); t = {}; t.faces = {0}; occumesh::Mesh open = m; Selection u = t; remove(open, u); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(open)}}); CHECK(error().find("4 open edges") != std::string::npos);
+    occumesh::Mesh turned = m; u = t; flip(turned, u); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(turned)}}); CHECK(error().find("Outside") != std::string::npos);
+    occumesh::Mesh through = m; for (auto& p : through.points) if (p.z > 0 && p.x > 0) p = {-16, p.y, 0}; ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(through)}}); CHECK(error().find("through each other") != std::string::npos);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", cageOf(ball(10, 30))}, {"smooth", 3}}); CHECK(error().find("The maximum is") != std::string::npos);
+    json wrong = box20; wrong["corners"][1] = wrong["corners"][0]; err(s, {{"cmd", "feature.edit"}, {"feature", a}, {"mesh", wrong}}); err(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}}); err(s, {{"cmd", "mesh.get"}, {"feature", 99}});
+    // Two meshes, and a fillet on a mesh
+    ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", box20}})["feature"]; m = box({10, 10, 10}, 1); for (auto& p : m.points) p.z += 13; ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "add"}, {"mesh", cageOf(m)}}); noErrors(s); NEAR(vol(s, a), 8000 + 800, 1e-6);
+    ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"edges", {1}}, {"radius", "2"}}); noErrors(s);
+    // A mesh in the place of a solid. The features before and after it stay.
+    ok(s, {{"cmd", "new"}}); a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}, {"op", "new"}})["feature"]; { const int b = ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "replace"}, {"body", a}, {"mesh", cageOf(box({10, 10, 10}, 1))}})["feature"]; noErrors(s); NEAR(vol(s, a), 1000, 1e-6); CHECK(s.wait()->bodies.size() == 1);
+        ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "2"}, {"height", "40"}, {"at", {0, 0, -20}}, {"op", "cut"}}); noErrors(s); NEAR(vol(s, a), 1000 - PI * 4 * 10, 1e-6); ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"suppressed", true}}); }
+    err(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "replace"}, {"mesh", box20}}); err(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "20"}, {"op", "replace"}, {"body", a}});
+    // The time for a large mesh
+    for (int n : {10, 25}) { m = ball(30, n); auto t0 = std::chrono::steady_clock::now(); ok(s, {{"cmd", "new"}}); ok(s, {{"cmd", "feature.add"}, {"type", "mesh"}, {"op", "new"}, {"mesh", cageOf(m)}}); noErrors(s); auto t1 = std::chrono::steady_clock::now(); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "80"}, {"at", {0, 0, -40}}, {"op", "cut"}}); noErrors(s); std::printf("  %zu triangles: solid %.0f ms, cut %.0f ms\n", m.triangles(), std::chrono::duration<double, std::milli>(t1 - t0).count(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count()); }
 }
 static void partInfo() {
     Session s; auto info = [&](int b = 0) { return ok(s, {{"cmd", "part_info"}, {"body", b}}); };
@@ -2028,6 +2095,29 @@ static void farPull() {
         ok(s, {{"cmd", "sketch.fillet"}, {"a", r[a]}, {"b", r[(a + 3) % 4]}, {"radius", first ? "2.08" : std::to_string(U(5, 40) / 10.0)}});
         s.exec({{"cmd", "sketch.drag"}, {"geo", r[g]}, {"pos", pos}, {"to", to}, {"live", true}}); CHECK(largest(s, k) < 1000);
     }
+}
+// Sculptures: the core keeps their data, and puts their triangles in a file together with the solids.
+static void sculptures() {
+    auto bodyOf = [](Session& t) { return t.wait()->bodies.begin()->first; };
+    const std::string path = "clay.vrcad", ply = "clay.ply"; Session s; CHECK(s.state()["sculptures"].empty()); auto n = [&](Session& t) { return t.state()["sculptures"].size(); };
+    const int a = ok(s, {{"cmd", "sculpture.set"}, {"data", "QUJD"}, {"color", "#C08060"}})["sculpture"]; json q = s.state()["sculptures"][0]; CHECK(q["name"] == "Sculpture 1" && q["color"] == "#c08060" && q["hidden"] == false && !q.contains("data")); const int stamp = q["stamp"];
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"data", "REVG"}, {"live", true}}); ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"data", "REVH"}, {"live", true}}); CHECK(ok(s, {{"cmd", "sculpture.get"}, {"sculpture", a}})["data"] == "REVH"); CHECK(s.state()["sculptures"][0]["stamp"] != stamp);
+    ok(s, {{"cmd", "undo"}}); CHECK(ok(s, {{"cmd", "sculpture.get"}, {"sculpture", a}})["data"] == "QUJD"); CHECK(s.state()["sculptures"][0]["stamp"] == stamp);
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"name", "Handle"}}); ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"hidden", true}}); const int b = ok(s, {{"cmd", "sculpture.set"}, {"data", "QUJD"}})["sculpture"]; CHECK(a != b && s.state()["sculptures"][0]["hidden"] == true && s.state()["sculptures"][0]["stamp"] == stamp);
+    ok(s, {{"cmd", "save"}, {"path", path}}); { std::ifstream f(path); CHECK(json::parse(f)["version"] == 7); } Session z; ok(z, {{"cmd", "load"}, {"path", path}}); CHECK(n(z) == 2 && z.state()["sculptures"][0]["name"] == "Handle" && z.state()["sculptures"][0]["hidden"] == true); CHECK(ok(z, {{"cmd", "sculpture.get"}, {"sculpture", b}})["data"] == "QUJD");
+    for (json c : {json{{"data", ""}}, json{{"data", "a b"}}, json{{"data", 5}}, json{{"name", "x"}}, json{{"sculpture", 99}, {"data", "QUJD"}}, json{{"sculpture", a}, {"color", "red"}}}) { c["cmd"] = "sculpture.set"; err(s, c); } err(s, {{"cmd", "sculpture.get"}}); err(s, {{"cmd", "sculpture.delete"}, {"sculpture", 99}}); CHECK(n(s) == 2);
+    ok(s, {{"cmd", "sculpture.delete"}, {"sculpture", a}}); CHECK(n(s) == 1); ok(s, {{"cmd", "undo"}}); CHECK(n(s) == 2);
+    { std::ofstream f(ply); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n10 0 0\n0 10 0\n0 0 10\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
+    const json m = {{{"path", ply}, {"name", "Handle"}, {"color", "#c08060"}}}; auto volumeOf = [](const std::string& p, const std::string& f) { double v = 0; for (auto& t : readMesh(readFile(p), f)) for (size_t i = 0; i < t.tri.size(); i += 3) { auto &a = t.pos[t.tri[i]], &b = t.pos[t.tri[i + 1]], &c = t.pos[t.tri[i + 2]]; v += (a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)) / 6; } return v; };
+    err(s, {{"cmd", "export"}, {"path", "clay.stl"}}); for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) { ok(s, {{"cmd", "export"}, {"path", "clay_out." + f}, {"meshes", m}}); if (f != "glb") NEAR(volumeOf("clay_out." + f, f), 1000. / 6, 1e-3); }
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}, {"at", {50, 0, 0}}}); for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) { ok(s, {{"cmd", "export"}, {"path", "clay_out." + f}, {"meshes", m}}); if (f != "glb") NEAR(volumeOf("clay_out." + f, f), 1000 + 1000. / 6, 1e-3); }
+    ok(s, {{"cmd", "export"}, {"path", "clay_out.stl"}, {"meshes", m}, {"skip", {bodyOf(s)}}}); NEAR(volumeOf("clay_out.stl", "stl"), 1000. / 6, 1e-3); err(s, {{"cmd", "export"}, {"path", "clay_out.step"}, {"meshes", m}});
+    // An object with a solid uses the print side of the solid. Here the face at X = 45 goes down, so the height of the sculpture is its size in X.
+    const int body = bodyOf(s); int side = 0; for (int i = 1; i <= 6; ++i) { json f = ok(s, {{"cmd", "face_info"}, {"body", body}, {"face", i}}); if (f["normal"][0].get<double>() < -0.9) side = i; } CHECK(side > 0);
+    ok(s, {{"cmd", "solid.set"}, {"body", body}, {"print_face", side}}); json w = m; w[0]["body"] = body; { std::ofstream f(ply); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n5 0 0\n35 0 0\n5 10 0\n5 0 10\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
+    ok(s, {{"cmd", "export"}, {"path", "clay_out.stl"}, {"meshes", w}, {"skip", {body}}}); { double lo = 1e9, hi = -1e9; for (auto& t : readMesh(readFile("clay_out.stl"), "stl")) for (auto& p : t.pos) { lo = std::min(lo, p.z); hi = std::max(hi, p.z); } NEAR(lo, 0, 1e-5); NEAR(hi, 30, 1e-4); }
+    ok(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "cut"}, {"replaces", {body}}}); ok(s, {{"cmd", "save"}, {"path", path}}); Session y; ok(y, {{"cmd", "load"}, {"path", path}}); for (auto& x : y.state()["sculptures"]) if (x["id"] == b) CHECK(x["how"] == "cut" && x["replaces"] == json({body})); err(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "melt"}});
+    for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) std::remove(("clay_out." + f).c_str()); std::remove(path.c_str()); std::remove(ply.c_str());
 }
 // The link to a scan (#129), and a group that is cancelled (#155)
 static void scanAndCancel() {
@@ -3068,7 +3158,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"many tools", manyTools},
         {"gears", gears},
         {"new planes", newPlanes},
-        {"point pattern", pointPattern},
+        {"stop", stops},
         {"internal line", internalLine},
         {"helixes", helixes},
         {"pulls", pulls},
@@ -3084,6 +3174,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"face drawing", faceDxf},
         {"keep meshes", keepMeshes}, {"solid looks", solidLooks}, {"thin shell", thinShell}, {"place solids", placeSolids}, {"split solids", splitSolids}, {"scale solids", scaleSolids}, {"examine fit", examineFit}, {"chamfer with two sizes", twoSizeChamfer}, {"cut lines", cutLines}, {"nuts and inserts", nutsAndInserts}, {"two directions", twoDirections}, {"touching mesh", touchingMesh},
         {"new solids", newSolids},
+        {"edited meshes", editedMeshes},
         {"part info", partInfo},
         {"quick drag", quickDrag},
         {"cache", cache},
@@ -3097,7 +3188,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"shapes", shapes},
         {"damaged", damaged},
         {"limits", limits},
-        {"scan and cancel", scanAndCancel},
+        {"sculptures", sculptures}, {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
         {"background", background},
         {"large changes", largeChanges},

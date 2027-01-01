@@ -55,6 +55,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `support_faces(body: int, print_face: int, limit: float) -> Dictionary` | Finds the triangles that need support on a 3D printer, with `print_face` at the bottom. `limit` is the angle to the printer in degrees. Gives `triangles` (PackedVector3Array, 0.02 mm in front of the face) and `area`. A triangle that is less than 1 degree flatter than the limit is not in the result, because the triangles of a round face are not exact. |
 | `pick_ray(body: int, from: Vector3, dir: Vector3) -> Dictionary` | Finds the nearest triangle of a solid on a ray. Gives an empty dictionary if there is none. If not, it gives `position`, `normal` (it points out of the solid), `triangle` and `face`. Use this, and do not make a `TriangleMesh` from `body_mesh`: that stops the picture for some frames. |
 | `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
+| `calculating() -> float` | The seconds since the last change of the solids, or 0 if the result is ready. A new command stops the calculation. An export waits 5 seconds or less for the solids, and `sketch.project` 2 seconds. Then they give an error, and the user can try again. |
 | `fit_triangles(pair: int) -> PackedVector3Array` | The triangles of one pair of `fit.state`: the surface of the overlap, or the parts of the faces with a gap that is too small. |
 | `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
@@ -79,11 +80,12 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 |---|---|---|
 | `new`, `undo`, `redo` | | |
 | `save`, `load` | `path`. For `save`, also `background` (bool, optional) | With `background`, a different thread writes the file, and the command does not wait. The result then has `last_error`: the error of an earlier save of this type, or "". A later `save` without `background`, a `load` and the end of the app wait until the file is complete. |
-| `export` | `path`, `body` (optional, for one solid), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". |
+| `export` | `path`, `body` (optional, for one solid), `meshes` and `skip` (optional), `sketch` (for DXF), or `body` and `face` (for DXF) | The end of `path` selects the format. See "Files of other programs". `meshes` adds objects from PLY files, for example sculptures: `path`, `name`, `color` and `body` (optional: the solid that gives the print side). A STEP, IGES or BREP file cannot contain them. `skip` has the bodies that do not go into the file. |
 | `export_stl`, `export_step`, `export_3mf` | `path`, `body` (optional) | The same as `export`, but the name of the command selects the format. |
 | `import` | `path`, and optional: `op` ("new"), `body`, `name`, `scale`, `rx`, `ry`, `rz`, `at` | `feature`, `name`. For a DXF file: `sketch`, and possibly `skipped`. |
 | `group.begin`, `group.end` | `name` (optional, for `group.begin`) | All commands between them are one undo step. `undo` closes an open group. `name` tells the user what the step is. Without it, the core makes a name from the commands. A new feature always gives its own name. |
 | `group.cancel` | | Closes the group and brings back the part, the open sketch and the Redo steps from the time of `group.begin`. It is not an undo step. |
+| `mesh.get` | `feature` (of the type `mesh`) | `points`, `sizes`, `corners`, `sharp` and `smooth`. See "Meshes". This command does not change the part. |
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name` | |
@@ -205,6 +207,9 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
 | `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
+| `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. |
+| `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
+| `sculpture.delete` | `sculpture` | Deletes the sculpture |
 | `face.handle` | `body`, `face` | The arrow that pulls a face. See "Pull a face". |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
@@ -228,6 +233,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `cone` | `plane`, `radius`, `radius2`, `height`, `at`, `down` |
 | `torus` | `plane`, `radius`, `radius2`, `at` |
 | `gear` | `plane`, `at`, `down`, `module`, `teeth`, `height`, and optionally `pressure`, `backlash`, `angle`, `internal`, `bore`, `rim`. See "Gears". |
+| `mesh` | `mesh` (Dictionary), and optionally `smooth` (0 to 3). `op` can also be `replace`. See "Meshes". |
 | `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. |
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
 | `fillet` | `body`, `edges` (Array of edge numbers), `radius` |
@@ -250,6 +256,16 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
+
+**Meshes.** The feature `mesh` makes a solid from points and flat faces that the user edits. `mesh` has these fields:
+
+- `points`: an Array of `[x, y, z]`, or an Array of numbers with 3 numbers for each point
+- `sizes`: the number of corners of each face
+- `corners`: the point numbers of all faces, one face after the other. The first point is 0. The corners of a face go counterclockwise when you look at it from the outside.
+- `sharp` (optional): pairs of point numbers. These edges stay sharp when the surface is smooth.
+
+`smooth` divides each face and makes the surface round (Catmull-Clark). Each level has 4 times more faces. The mesh must be closed. If not, the feature gets an error that tells the problem, and the core keeps the mesh. The solid can have a maximum of 20 000 triangles. It is an exact solid with flat faces, so all later features can use it.
+With `op` = `replace`, the mesh takes the place of the solid `body`. If the user stops the feature, the first solid comes back. To change a mesh, send `feature.edit` with a new `mesh`. The node `VrMesh` has the tools. See [MESH_EDITING.md](MESH_EDITING.md).
 
 **Join or new solids.** `mirror`, `polar`, `linear`, `path_pattern` and `point_pattern` join the copies to the same solid. With `op` = `new`, the copies make a new solid, and its id is the id of the feature. Copies that do not touch stay separate pieces of this one body. If all sources are cuts, there is an error. To join again, set `op` to `add`.
 
@@ -422,6 +438,7 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
   "marker": int,                             # the last visible feature, or 0 if all features are visible
   "solids": {"1": {"name", "color", "hidden", "print_face"}},   # only the solids and the fields that have a value. The key is the body.
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary
+  "sculptures": [{"id", "name", "color", "hidden", "how", "replaces", "stamp"}],   # "stamp" is different after each change of the data
   "show_before": int,                        # the feature of `feature.show_before`, or 0
   "variables": [{"name", "expr", "value"}],
   "sizes": [{"name", "value", "sketch", "constraint"}],   // the reference dimensions with a name
@@ -445,6 +462,18 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
 }
 ```
 
+## Text and colors of panels
+
+These rules apply to all panels in the headset, also to the panels of the scan mode and the sculpt mode.
+
+- Text must have 16 points or more (`SMALL` in `app/vr/panel.gd`). One metre has 2000 points, so 16 points are 8 mm. At 0.5 m, this is approximately 0.9 degrees, or 18 pixels of a Quest 2.
+- Instructions must have 22 points or more.
+- `put()` makes a text smaller if it is too wide. This is for names from the user. For our own names, make the space larger or the name shorter. For a row of buttons with icons, use `row()`.
+- The contrast between a text and its background must be 4.5 to 1 or more. This is the value of WCAG 2.2, level AA. Use the colors in `app/vr/util.gd`. `C_DIM` and `C_BAD` are only for `C_PANEL` and `C_KEY`, not for the green and blue buttons.
+- An item that is not available can have less contrast.
+
+`text_sizes()` in `app/vr/test/run_tests.gd` examines the hand panel and the colors. The values are from calculations. No person has examined them in a headset.
+
 ## Module interfaces
 
 VR interface: `app/vr/vr_root.tscn`, root script with `func setup(cad: Node, voice: Node) -> void`. `voice` can be null.
@@ -461,3 +490,39 @@ Voice: `app/voice/voice_input.tscn`, root script with:
 `app/voice/README.md` has the other functions, for example `set_variables` and `set_commands`.
 
 If the voice module needs a native library, supply the arm64 `.so` files, the `.gdextension` file, the source code and the license.
+
+### Modes of the VR interface
+
+The app is always in exactly one mode: the part, a sketch, or an added mode such as the scan mode. **The mode that is open gets all inputs.** The wheel, the hand panel, Undo and Redo (X and Y), B and the voice always operate in the same way, but the tools are the tools of the mode. A new mode must obey these rules, so that the user learns the controls one time:
+
+1. The wheel has 8 items or less. A group has 8 items or less, and there are at most three steps to a tool. Put the usual tools in the first step.
+2. The tool that ends the mode is at the bottom of the wheel, directly or in the group there. The hand panel always shows it as a favorite.
+3. An item keeps its direction in all later versions. Use `""` for an empty place, and put a new tool in a group.
+4. `suggestions()` gives only the tools that fit the present selection, 7 or less. `can()` gives false for a tool that cannot start now. The wheel then shows it dim, with the reason.
+5. Each tool has a hint: one sentence with 75 characters or less.
+6. B goes back one step. `back()` gives false if there is nothing to stop. The wheel then opens.
+7. The trigger draws or selects. A holds the snap or accepts. A push of the thumbstick opens the number pad or completes a step.
+
+An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `app/cloud/scan_editor.gd`, `app/sculpt/sculpt_editor.gd` and `app/mesh/mesh_editor.gd` are the examples, and `app/vr/test/mock_mode.gd` is the smallest one.
+
+| Name | Description |
+|---|---|
+| `NAME` | The name in small letters, for example "scan". It is the title of the wheel and the key for the favorites. |
+| `LIST` | The tools: id, and then `label`, `icon` and `hint`. Start each id with the name of the mode, for example `scan_clean`. |
+| `WHEEL` | The wheel. The form is in `actions.gd`. |
+| `END` | The id of the tool that ends the mode. If there are changes that are not saved, this tool tells the user, and it ends the mode at the second push. |
+| `ALSO` | Optional: more commands of the app that operate in this mode, for example `["save"]`. |
+| `active` | True while the mode is open. |
+| `reach` | The length of the pointer in metres. |
+| `can(id)`, `action(id)` | Tells if a tool can start. Starts it. |
+| `back()`, `next()` | B. A push of the thumbstick. |
+| `prompt()`, `suggestions()` | The text and the tools on the hand panel. |
+| `phrases()` | The spoken words: words to id. |
+| `undo()`, `redo()`, `can_undo`, `can_redo` | The changes of the mode. They are not changes of the part. |
+| `need(id)` | Optional: the reason why a tool is dim. Without it, the text comes from `hints.gd`. |
+| `hint()` | Optional: the text on the hand panel if there are no tools to show. |
+| `viewing` | Optional: true while the mode only shows a result. The mode then gets the trigger and B, but the wheel has the tools of the part. |
+| `bounds()` | The size of the data, for "Fit view". |
+| `update(main, free, dt)` | Each frame. `free` is false while the user points to a panel or uses the wheel. |
+
+The commands in `IN_MODES` (`vr_root.gd`), for example "Files" and "Fit view", operate in each mode. `added_mode()` gives the open added mode or null, `_mode()` also gives a mode with `viewing`, `mode_name()` gives its name, and `editor()` gives the object that gets the tools now.

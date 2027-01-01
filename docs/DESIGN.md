@@ -17,6 +17,10 @@ app/main.gd            |                              |-- expr:    expressions a
 
 The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its own node and its own undo steps. [Point clouds](POINT_CLOUDS.md) describes it.
 
+The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its own node. [Sculptures](SCULPTING.md) describes it.
+
+The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and faces. It does not use Godot or OpenCASCADE. The core uses it for the feature `mesh`, and the node `VrMesh` uses it for the display. [Mesh editing](MESH_EDITING.md) describes it.
+
 ## Decisions
 
 | Decision | Reason |
@@ -28,7 +32,33 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 | planegcs and OpenCASCADE, not all of FreeCAD | The other FreeCAD code depends on Qt and Python. |
 | Commands are JSON data | One interface for the app, the tests and the random test |
 | Point clouds are not in the document | One undo step is a copy of the document, and a scan has millions of points. An error in the cloud library cannot change the CAD core. |
+| Sculptures are in the document | Without the clay, a part is not complete. All copies of the document share the data of a sculpture, so an undo step needs no more memory. |
 | One undo step is a copy of the document | A document is small. Solids are not in it, because the core can calculate them again. |
+
+## Digital clay
+
+| Decision | Reason |
+|---|---|
+| A grid of distances, not a mesh with triangles | The user can add clay, make a hole or join two shapes, and the surface is always closed. With triangles, long pulls make bad triangles, and a new shape needs a new mesh. A grid needs more memory for small details. |
+| Only blocks near the surface, with 16-bit values | The memory increases with the surface, not with the volume. |
+| A block does not change after it is made | A stroke makes new blocks. Thus an undo step keeps only the old blocks. |
+| One thread for each sculpture | The display never waits for the clay. |
+| Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
+| The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
+| Manifold for the combination, not OpenCASCADE | OpenCASCADE is much too slow for 100 000 faces. Manifold always gives a closed surface. |
+| Manifold is only in the library of the sculptures | Its license is Apache-2.0. OpenCASCADE has the LGPL 2.1 only. See [LICENSE_RULES.md](research/LICENSE_RULES.md). |
+
+## Meshes
+
+| Decision | Reason |
+|---|---|
+| A mesh is a feature of the part, not a separate object | It has a position in the history and the same undo steps. It can join, cut and intersect the other solids, and STEP files contain it. |
+| Faces can have more than four corners | Tools such as "Inset" and "Loop cut" need the faces that the user sees, not triangles. |
+| The core makes an exact solid from the mesh | Round holes and fillets of the other features stay exact. The time increases with the number of triangles, so the limit is 20 000. |
+| Each change sends the full mesh to the core | The meshes are small, and an undo step then needs no special code. |
+| An open mesh stays in the part, with an error | The user must be able to remove a face and close the hole later. |
+| "Change into a mesh" replaces the solid with a feature | The first solid stays in the history. The user can go back to it. |
+| Our own code for the tools | The code of Blender has the license GPL, so we cannot copy it into this app. We used only the known ideas and published methods (Catmull-Clark, edge collapse). |
 
 ## Calculation of the solids
 
@@ -36,8 +66,10 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 2. `Session::submit` gives a copy to the worker thread.
 3. `Evaluator::run` goes through the features in order. It keeps the result of each feature.
 4. Each feature has a key: its data with all values calculated. If the key is the same as before, the evaluator uses the old result. After a different key, it can also reuse a solid, boolean or body operation when its inputs are the same. It calculates features with automatic body selection and patterns again.
-5. If a newer document arrives, the evaluator stops and starts with that one.
+5. If a newer document arrives, the evaluator stops and starts with that one. It also stops during a feature (`stop.h`).
 6. If a feature has an error, the evaluator keeps the bodies from before it and continues.
+
+**Stop of a slow feature.** `Stop` in `stop.h` has the rules for one feature: a newer document, 120 seconds, or 1500 MB more memory than before the feature. The evaluator puts it in `stopNow()` for its thread. `Progress` gives it to OpenCASCADE, which asks `UserBreak` many times during a boolean operation, a shell, "Remove faces" and a mesh. Give `Progress::range()` to each new call of this type. After a stop, a function of OpenCASCADE can return a result that looks correct. Thus the evaluator looks at `Stop::why()` after each feature and does not use such a result. OpenCASCADE does not ask during a fillet, a sweep or `UnifySameDomain`. There, the stop comes at the start of the next operation.
 
 The worker thread and the threads of OpenCASCADE have a low priority. Thus the frame rate has priority on the headset.
 
@@ -105,6 +137,12 @@ A sketch can also get a different plane (`sketch.set_plane`). Then the solid tha
 - **Corner:** the core keeps two edges that end at the corner, and finds them again. Thus a corner needs no search of its own. If two edges have two common ends, the core uses the end that is nearest to the last position. The seam of a cylinder is not a corner, because the user does not see it.
 - **Fillet, chamfer, shell, projected edges, a pad up to a face, and the axis or the plane of a pattern** use the search.
 - A file from version 0.2.1 or before has less data. The core then uses the number or the nearest edge.
+
+## Quick access to the tools
+
+The wheel has more than 100 tools. Many tools need three steps. We did not move them, because the hand learns a direction, and a different place makes this practice useless. The row "My tools" on the hand panel gives a shorter way. A tool keeps its place in the row until a new tool replaces it. A row that sorts the tools again after each use moves the buttons, and the user must then read them each time.
+
+The wheel does not hide the tools that cannot start. It shows them dim and tells the reason. A tool that is not there teaches nothing.
 
 ## Automatic constraints
 

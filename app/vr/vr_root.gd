@@ -14,6 +14,8 @@ const Wheel := preload("wheel.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
+const Advice := preload("advice.gd")
+const MyTools := preload("my_tools.gd")
 const Section := preload("section.gd")
 const Magnifier := preload("magnifier.gd")
 const Picture := preload("picture.gd")
@@ -21,6 +23,7 @@ const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
+const Lessons := preload("lessons.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
 const Supports := preload("supports.gd")
@@ -29,9 +32,11 @@ const FitCheck := preload("fit_check.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
+const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
+const MeshEditor := preload("res://mesh/mesh_editor.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"length": "Length", "length2": "Second length", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
@@ -40,33 +45,36 @@ const SIZES := {"length": "Length", "length2": "Second length", "gap": "Distance
 ## The name is different for these features.
 const SIZES_OF := {"chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"distance": "0", "angle": "90", "x": "0", "y": "0"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const WHICH := ["All solids", "Selected solid", "One file for each"]
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
+const OPTIONS := {"smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "loft": ["smooth", "closed"]}
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
 ## The files that the app makes, and their use.
 const EXPORTS := {"step": "Exact solids, for other CAD programs", "stl": "Triangles, for a 3D printer", "3mf": "Triangles with a unit, for a 3D printer", "iges": "Exact solids, for old CAD programs",
 	"brep": "Exact solids, for FreeCAD", "obj": "Triangles, for 3D programs", "ply": "Triangles, for scan programs", "glb": "Triangles, for viewers and web pages", "dxf": "Lines of one sketch, for a laser cutter"}
+const EXACT := ["step", "iges", "brep"]   # These files cannot contain a sculpture.
 const FILE_TYPES := ["vrcad", "step", "stl", "3mf", "iges", "brep", "obj", "ply", "glb", "dxf"]
 const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "obj", "ply", "dxf"]
 const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 ## These commands do not change the part.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide"]
-## These commands also operate in the scan mode.
-const IN_SCAN := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help"]
+## These commands also operate in each added mode, for example the scan mode.
+const IN_MODES := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help", "lessons"]
 const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
 var files_dir := "user://parts"
+var _clay_file := ""        # The triangles of the clay that become a solid.
+const SLOW := 1.5          # Seconds. After this time, the hand panel tells the user that the app calculates.
 var importing := 0          # The import feature that the core calculates now.
 var _import_type := ""
 var _fit_next := false      # Show the full part after the next calculation.
@@ -98,11 +106,14 @@ var keypad := Keypad.new()
 var table := Table.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
+var lessons_done: Array = []
 var room := Room.new()
 var hand_panel := HandPanel.new()
 var hand_labels := HandLabels.new()
 var frame_times := FrameTimes.new()
 var scan := ScanEditor.new()     # The scan mode. It is active while a point cloud is open.
+var mesh := MeshEditor.new()     # The mesh mode: points, edges and faces
+var clay := SculptEditor.new()   # The sculpt mode, and the sculptures of the part.
 var cube := ViewCube.new()
 var active := 0            # Sketch that is open, or 0.
 var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.5, 0))
@@ -143,7 +154,9 @@ var _warm_n := 3           # Frames with these materials
 var _shown := 0            # Feature in the table of sizes.
 var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
-var _scan_on := false      # The scan mode was active in the last frame.
+var modes: Array = [mesh, clay, scan]  # The added modes. docs/INTERFACE.md has the functions that a mode needs. add_mode() adds one.
+var mine := MyTools.new()
+var _mode_before: Variant = null   # The added mode of the last frame
 var _with_unit := RegEx.create_from_string("[0-9.] *(mm|cm|m|in)\\b")   # A variable with a unit is a length.
 var _live := {}            # The number pad shows its value in the model before OK.
 var _last := {"part": "", "sketch": ""}   # Last tool, for "again".
@@ -173,11 +186,13 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	U.inches = bool(c.get_value("units", "inches", false))
 	help.inches = U.inches
 	if not simulated:
+		mine.read(c, func(mode: String, id: String) -> bool: return id in Actions.leaves(_wheel_of(mode)))
 		if c.get_value("hand", "left", false):
 			_swap()
 		hand_labels.on = c.get_value("hand", "labels", true)
 		frame_times.on = c.get_value("hand", "frame_times", false)
 		help.times = frame_times.on
+		lessons_done = c.get_value("lessons", "done", [])
 		if first:
 			_open_help.call_deferred()
 
@@ -208,6 +223,8 @@ func _build() -> void:
 	wheel.build()
 	wheel.enabled = can
 	wheel.chosen.connect(action)
+	wheel.favorite.connect(_favorite)
+	wheel.need = need
 	for p: Node3D in [keypad, table, help, hand_panel, lesson]:
 		add_child(p)
 	keypad.setup(Vector2(640, 600))
@@ -219,12 +236,16 @@ func _build() -> void:
 	table.pressed.connect(_on_table)
 	table.picture = _picture_of
 	add_child(_picture)
-	hand_panel.pressed.connect(action)
+	hand_panel.pressed.connect(_on_hand_panel)
 	hand_panel.set_priority(40)
 	help.pressed.connect(_on_help)
 	lesson.ui = self
 	room.ui = self
-	lesson.pressed.connect(func(id: String) -> void: lesson.stop(id == "back"))
+	lesson.pressed.connect(func(id: String) -> void:
+		if id == "lessons":
+			action(id)
+		else:
+			lesson.stop(id == "back"))
 	_ray = _line_node(Color(1, 1, 1, 0.55))
 	_dot = MeshInstance3D.new()
 	var b := SphereMesh.new()
@@ -239,6 +260,8 @@ func _build() -> void:
 	_info = _label(44, 0.0004)
 	hand_labels.ui = self
 	scan.ui = self
+	clay.ui = self
+	mesh.ui = self
 	hand_labels.setup()
 	frame_times.ui = self
 	frame_times.setup()
@@ -327,9 +350,9 @@ func sync() -> void:
 	_on_state(cad.get_state())
 
 func toast(t: String, bad: bool = false) -> void:
-	_toast = t
+	_toast = Advice.of(t) if bad else t
 	_toast_bad = bad
-	_toast_t = 4.0 if bad else 2.0
+	_toast_t = clampf(_toast.length() * 0.06, 4.0, 9.0) if bad else 2.0   # The user must have the time to read it.
 
 func tick(power: float, time: float = 0.02) -> void:
 	if not simulated:
@@ -440,8 +463,73 @@ func show_info(at: Variant, info: String, snap: String) -> void:
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if main == right else HORIZONTAL_ALIGNMENT_LEFT
 	_info.global_transform = Transform3D(b.scaled(Vector3.ONE * d / 0.6), (at as Vector3) + (b.y * 0.022 + b.x * 0.016 * side) * d / 0.6)
 
+## Adds a mode, for example a tool set for a different type of data. docs/INTERFACE.md has the rule.
+func add_mode(m: Object) -> void:
+	modes.append(m)
+	Actions.more.append(m.LIST)
+	mine.start(m.NAME, Actions.leaves(m.WHEEL).slice(0, MyTools.MOST - 1) + [m.END], m.END)
+
+## The added mode that is open, or null.
+func added_mode() -> Object:
+	for m: Object in modes:
+		if m.active:
+			return m
+	return null
+
+## The object that gets the tools now: an added mode, the sketch or the part.
+func editor() -> Object:
+	var m := added_mode()
+	return m if m != null else sketch if active != 0 else part
+
+## The mode that shows its own data: the open added mode, or a mode that only shows a result (`viewing`). Or null.
+func _mode() -> Object:
+	for m: Object in modes:
+		if m.active or m.get("viewing") == true:
+			return m
+	return null
+
+## The commands of the app that operate in the open added mode
+func _also() -> Array:
+	var more: Variant = added_mode().get("ALSO")
+	return IN_MODES if more == null else IN_MODES + more
+
+func mode_name() -> String:
+	var m := added_mode()
+	return m.NAME if m != null else "sketch" if active != 0 else "part"
+
+func _wheel_of(mode: String) -> Array:
+	for m: Object in modes:
+		if m.NAME == mode:
+			return m.WHEEL
+	return Actions.WHEEL_SKETCH if mode == "sketch" else Actions.WHEEL_PART if mode == "part" else []
+
 func can(id: String) -> bool:
-	return scan.can(id) if scan.active or id == "scan_mark" else sketch.can(id) if active != 0 else part.can(id)
+	return scan.can(id) if id == "scan_mark" else editor().can(id)
+
+func _on_hand_panel(id: String) -> void:
+	if id in mine.tools(mode_name()) and not can(id):
+		toast(need(id), true)
+	else:
+		action(id)
+
+## The reason why a tool is dim.
+func need(id: String) -> String:
+	if added_mode() != null and added_mode().has_method("need"):
+		return added_mode().need(id)
+	return Actions.Hints.need(id, part.bodies.size(), part.sketches.size())
+
+## Adds a tool to the favorites on the hand panel, or removes it.
+func _favorite(id: String) -> void:
+	var m := mode_name()
+	if not id in Actions.leaves(_wheel_of(m)):
+		return
+	tick(0.5)
+	if not mine.toggle(m, id):
+		toast("%d favorites are the maximum. Remove one first: point to it and push the thumbstick in." % MyTools.MOST, true)
+		return
+	wheel.favorites = mine._of(m)["favorites"]
+	toast("%s is a favorite on the hand panel." % Actions.label(id) if mine.is_favorite(m, id) else "%s is not a favorite now." % Actions.label(id))
+	_save_settings()
 
 func action(id: String) -> void:
 	tick(0.5)
@@ -451,11 +539,17 @@ func action(id: String) -> void:
 	# A new command stops the number pad, because its value is for the last command.
 	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
-	if scan.active and not id in IN_SCAN and not ViewCube.SIDES.has(id):
-		_scan_action(id)
+	if clay.viewing and not id in IN_MODES and not ViewCube.SIDES.has(id):
+		clay.stop_view()
+	var mode := mode_name()
+	if can(id) and id in Actions.leaves(_wheel_of(mode)):
+		mine.used(mode, id)
+	if added_mode() != null and not id in _also() and not ViewCube.SIDES.has(id):
+		_mode_action(added_mode(), id)
 		return
 	match id:
 		"undo", "redo":
+			mesh.stop()
 			var was := _signature()
 			if exec({"cmd": id}).get("ok", false):
 				# After Undo, the removed step is the next Redo step. After Redo, it is the next Undo step.
@@ -475,6 +569,16 @@ func action(id: String) -> void:
 		"solid_snap":
 			sketch.solid_snap = not sketch.solid_snap
 			toast("The snap finds the edges of the solid." if sketch.solid_snap else "The snap finds only the sketch.")
+		"sculpture":
+			_ask_sculpture()
+		"edit_mesh":
+			_ask_mesh()
+		"final_part":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			else:
+				part.cancel()
+				clay.view_final()
 		"variables":
 			_show_table("variables")
 		"history":
@@ -496,7 +600,7 @@ func action(id: String) -> void:
 			if active != 0:
 				toast("Complete the sketch first.", true)
 			elif weight.solids().size() < 2:
-				toast("Two visible solids are necessary.", true)
+				toast("Two visible solids are necessary. Make a second solid, or select \"Show all solids\".", true)
 			else:
 				var l := part.selected_solids()
 				part.cancel()
@@ -513,7 +617,7 @@ func action(id: String) -> void:
 		"again":
 			var t: String = _last["sketch" if active != 0 else "part"]
 			if t == "":
-				toast("There is no tool to repeat.", true)
+				toast("There is no tool to repeat. Start a tool on the wheel first.", true)
 			else:
 				action(t)
 				toast(Actions.label(t))
@@ -529,9 +633,9 @@ func action(id: String) -> void:
 			if active == 0:
 				toast("This command is for a sketch. Open a sketch first.", true)
 			elif part.bodies.is_empty():
-				toast("There is no solid.", true)
+				toast(need("sketch_cut"), true)
 			elif not section.in_sketch and not section.in_front():
-				toast("No material is in front of the sketch.", true)
+				toast("No material is in front of the sketch. Turn the model to look from the other side.", true)
 			else:
 				section.toggle_sketch()
 				toast("The material in front of the sketch is hidden." if section.in_sketch else "The full solid is visible.")
@@ -548,13 +652,15 @@ func action(id: String) -> void:
 				sketch.name_dimension()
 			else:
 				_make_variable()
+		"lessons":
+			_show_table("lessons")
 		"fit_view":
 			fit()
 		"true_size":
 			_true_size()
 		"real_room":
 			if not room.show_real(not room.on):
-				toast("This headset cannot show the real room.", true)
+				toast("This headset cannot show the real room. All other tools operate.", true)
 			else:
 				toast("The real room is visible. Start the tool again to hide it." if room.on else "The real room is hidden.")
 		"finish_sketch":
@@ -572,36 +678,132 @@ func action(id: String) -> void:
 				show_side(ViewCube.SIDES[id])
 		_ when ScanEditor.LIST.has(id):
 			toast("This command is for a scan. Open a scan in the Files panel first.", true)
+		_ when MeshEditor.LIST.has(id):
+			toast("This command is for a mesh. Start the tool Mesh first.", true)
+		_ when SculptEditor.LIST.has(id):
+			toast("This command is for a sculpture. Start the tool Sculpture first.", true)
 		_:
 			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "edit_text", "reference"]):
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "reference"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "areas"]:
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "areas"]:
 					_last["part"] = id
 				part.action(id)
 			else:
 				toast("This command is for a sketch. Open a sketch first." if active == 0 else "Complete the sketch first.", true)
 
-## Undo and redo change the scan, not the part.
-func _scan_action(id: String) -> void:
+## In an added mode, Undo and Redo change the data of the mode, not the part.
+func _mode_action(m: Object, id: String) -> void:
 	if id == "undo" or id == "redo":
-		if scan.undo() if id == "undo" else scan.redo():
+		if m.undo() if id == "undo" else m.redo():
 			toast("%s: complete." % Actions.label(id))
-	elif ScanEditor.LIST.has(id):
-		scan.action(id)
+	elif m.LIST.has(id):
+		m.action(id)
 	else:
-		toast("This command is not for a scan. Select \"Close scan\" first.", true)
+		toast("This command does not operate here. Select \"%s\" first." % Actions.label(m.END), true)
 
-## A part replaces the scan. Gives false if the scan has changes: then the user must push the button again.
-func _leave_scan() -> bool:
-	if scan.active:
-		scan.action("scan_close")
-	return not scan.active
+## A part replaces the data of an added mode. Gives false if it has changes: then the user must push the button again.
+func _leave_mode() -> bool:
+	mesh.finish()
+	clay.stop_view()
+	clay.finish()   # The part keeps a sculpture.
+	if added_mode() != null:
+		added_mode().action(added_mode().END)
+	return added_mode() == null
+
+# --- Meshes ---
+
+## A mesh to edit: the selected mesh, a new shape, or a copy of a solid.
+func _ask_mesh() -> void:
+	if active != 0:
+		toast("Complete the sketch first.", true)
+	elif _feature(part.selected_feature()).get("type") == "mesh":
+		_edit_mesh(part.selected_feature())
+	else:
+		_show_table("new_mesh")
+
+func _edit_mesh(id: int) -> void:
+	if active != 0 or scan.active or clay.active:
+		toast("Complete the sketch first." if active != 0 else "Close the scan first." if scan.active else "Select Finish sculpture first.", true)
+	else:
+		_sculpt(mesh.edit.bind(id))
+
+## The solid that a mesh can replace: the solid of the selection, or the only solid. 0: there is none.
+func _solid_for_mesh() -> int:
+	var full := part.bodies.keys().filter(func(b: int) -> bool: return part.bodies[b]["solid"])
+	return _selected_body() if _selected_body() != 0 else int(full[0]) if full.size() == 1 else 0
+
+# --- Sculptures ---
+
+## A new sculpture: a ball of clay, or a copy of a solid.
+func _ask_sculpture() -> void:
+	if active != 0:
+		toast("Complete the sketch first.", true)
+		return
+	var full := part.bodies.keys().filter(func(b: int) -> bool: return part.bodies[b]["solid"])
+	if full.is_empty():
+		_sculpt(clay.start)
+		return
+	var b := _selected_body() if _selected_body() != 0 else int(full[0]) if full.size() == 1 else 0
+	var l := [["Ball of clay", _sculpt.bind(clay.start), Color("20734a")], ["Copy of %s" % part.solid_name(b) if b != 0 else "Copy of all solids", _sculpt.bind(clay.start_from.bind([b] if b != 0 else full))], ["Cancel", func() -> void: table.visible = false]]
+	message("New sculpture", "Start with a ball of clay, or with clay that has the shape of a solid. The solid does not change. To change an old sculpture, open the history.", l)
+
+func _sculpt(start: Callable) -> void:
+	mesh.finish()
+	if lesson.on and lesson.id != "sculpture":
+		lesson.stop(false)
+	part.cancel()
+	part.sel.clear()
+	part._no_arrows()
+	section.stop()
+	table.visible = false
+	start.call()
+
+## The clay becomes a solid with flat faces. The sculpture stays in the part, but it is hidden.
+func import_clay(path: String) -> void:
+	clay.finish(true)
+	if importing != 0:
+		toast("The app still reads the last file.", true)
+		return
+	save_needed.emit()
+	var r := exec({"cmd": "import", "path": path})
+	if r.get("ok", false):
+		_import_type = "clay"
+		_clay_file = path   # The worker of the core reads the file later. _import_end() deletes it.
+		importing = int(r["feature"])
+
+func _on_clay_row(k: String, i: int) -> void:
+	var s: Dictionary = clay._data(i)
+	if s.is_empty():
+		return
+	match k:
+		"clay_edit":
+			if active != 0 or scan.active:
+				toast("Complete the sketch first." if active != 0 else "Close the scan first.", true)
+			else:
+				_sculpt(clay.edit.bind(i))
+		"clay_how":
+			var all: Array = SculptEditor.HOW.keys()
+			exec({"cmd": "sculpture.set", "sculpture": i, "how": all[(all.find(s["how"]) + 1) % all.size()]})
+			_show_table("history", false)
+		"clay_hide":
+			exec({"cmd": "sculpture.set", "sculpture": i, "hidden": not s["hidden"]})
+			_show_table("history", false)
+		"clay_kill":
+			exec({"cmd": "sculpture.delete", "sculpture": i})
+			toast("Delete: complete. Push X to undo.")
+			_show_table("history", false)
+		"clay_name":
+			ask_text("Name of the sculpture", s["name"], func(n: String) -> void:
+				exec({"cmd": "sculpture.set", "sculpture": i, "name": n})
+				_show_table("history", false))
 
 ## Opens a point cloud. The part stays open, but it is not visible.
 func open_scan(path: String) -> void:
+	mesh.finish()
+	clay.finish()
 	if active != 0:
 		toast("Complete the sketch first.", true)
 		return
@@ -617,7 +819,7 @@ func open_scan(path: String) -> void:
 	part._no_arrows()
 	section.stop()
 	table.visible = false
-	_scan_changed()
+	_mode_changed()
 
 ## The scan that belongs to the part: {file, unit, origin}, or empty.
 func _linked() -> Dictionary:
@@ -634,23 +836,24 @@ func scan_saved() -> void:
 	if scan.shown or not _linked().is_empty():
 		link_scan()
 
-## The scan mode starts or stops. It also stops if the file has an error.
-func _scan_changed() -> void:
-	_scan_on = scan.active
+## An added mode starts or stops. The scan mode also stops if the file has an error.
+func _mode_changed() -> void:
+	var last: Variant = _mode_before
+	_mode_before = added_mode()
 	if voice != null:
 		voice.set_commands(_phrases())
-	if not scan.active:
+	if last == scan:
 		if not scan.shown:
 			view.least = view.SMALLEST
 		fit()
 
 func _phrases() -> Dictionary:
 	var out := Actions.phrases(active != 0)
-	if scan.active:   # The words of the scan have priority. Commands for the part are not necessary.
+	if added_mode() != null:   # The words of the mode have priority. Commands for the part are not necessary.
 		for k: String in out.keys():
-			if not out[k] in IN_SCAN and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
+			if not out[k] in _also() and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
 				out.erase(k)
-		out.merge(ScanEditor.phrases(), true)
+		out.merge(added_mode().phrases(), true)
 	elif scan.colored() and active == 0:
 		var words := ScanEditor.phrases()
 		for k: String in words:
@@ -697,8 +900,8 @@ func _ask_new_name(name_: String, value: String, cancel: Callable = Callable(), 
 
 ## The pointer on the model or on the sketch plane, in the world. Gives null if the pointer is not there.
 func _focus() -> Variant:
-	if scan.active:
-		return main.aim.origin - main.aim.basis.z.normalized() * scan.reach
+	if added_mode() != null:
+		return main.aim.origin - main.aim.basis.z.normalized() * added_mode().reach
 	if active != 0:
 		var p: Variant = sketch._pointer(main)
 		return sketch.view.to_global(Vector3(p.x, p.y, 0)) if p != null else null
@@ -706,7 +909,7 @@ func _focus() -> Variant:
 
 ## True if the user pushes the button that starts the last tool again.
 func _repeats() -> bool:
-	if scan.active or main.trigger_held or section.moving or _last["sketch" if active != 0 else "part"] == "":
+	if _mode() != null or main.trigger_held or section.moving or _last["sketch" if active != 0 else "part"] == "":
 		return false
 	return main.click_down and sketch.tool == "select" if active != 0 else main.low_down and part.tool == "select"
 
@@ -721,7 +924,12 @@ func fit() -> void:
 		view.fit(b.get_center(), b.get_longest_axis_size(), head)
 
 func _bounds() -> AABB:
-	return scan.bounds() if scan.active or (scan.shown and part.bodies.is_empty()) else part.bounds()
+	if added_mode() != null:
+		return added_mode().bounds()
+	var c: AABB = clay.box()
+	if c.size != Vector3.ZERO:
+		return c if part.bodies.is_empty() and part.sketches.is_empty() else c.merge(part.bounds())
+	return scan.bounds() if (scan.shown and part.bodies.is_empty()) else part.bounds()
 
 ## The centre of the part or of the sketch stays in its position.
 func _true_size() -> void:
@@ -756,6 +964,7 @@ func _on_state(st: Dictionary) -> void:
 	state = st
 	var was := active
 	active = int(st.get("active_sketch", 0))
+	clay.load_state(st)
 	part.load_state(st)
 	if importing != 0 and _feature(importing).is_empty():   # The user removed the import.
 		importing = 0
@@ -785,6 +994,7 @@ func _on_state(st: Dictionary) -> void:
 		elif not scan.active:
 			scan.attach(_path(_linked()["file"]), _linked())
 			view.least = 0.0002
+	mesh.load_state()
 	if table.visible:
 		_show_table(_table_kind, false)
 	if voice != null and voice.has_method("set_variables"):
@@ -808,6 +1018,8 @@ func _on_model(r: Dictionary) -> void:
 	for k: Variant in e:
 		if part.handle.held or part.handle2.held:   # The arrow becomes red.
 			break
+		if mesh.active and int(k) == mesh.feature:   # The mode shows what is wrong.
+			continue
 		toast(str(e[k]), true)
 		tick(0.9, 0.12)
 		break
@@ -821,6 +1033,8 @@ func _check(t: String, is_name: bool) -> Dictionary:
 # --- Panels ---
 
 func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
+	if p == table and lesson.on:   # The table must not hide the lesson.
+		right_ += 0.08
 	var fwd := -head.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
@@ -832,29 +1046,38 @@ func _open_help() -> void:
 	help.left_handed = main == left
 	help.labels = hand_labels.on
 	help.in_lesson = lesson.on
+	help.wheel = _wheel_of(mode_name())
+	help.mode = mode_name().capitalize()
+	help.favorites = mine._of(mode_name())["favorites"]
+	help.group = 0
 	help.go("controls")
 	_place_panel(help, 0.6, 0.0, -0.08)
 	_save_settings()
+
+func start_lesson(id: String) -> void:
+	table.visible = false
+	if keypad.visible:
+		keypad.cancel()
+	if lesson.on:
+		lesson._close_mode()
+	if not _leave_mode():
+		return
+	lesson.start(id)
+	if lesson.on:
+		_place_panel(lesson, 0.62, -0.36, 0.0)
 
 func _on_help(id: String) -> void:
 	match id:
 		"close":
 			help.visible = false
-		"about", "controls", "voice", "licenses", "previous", "next":
+		"about", "controls", "tools", "voice", "licenses", "previous", "next":
 			help.go(id)
 		"lesson":
 			help.visible = false
 			if lesson.on:
 				lesson.stop(true)
-				return
-			table.visible = false
-			if keypad.visible:
-				keypad.cancel()
-			if not _leave_scan():
-				return
-			lesson.start()
-			if lesson.on:
-				_place_panel(lesson, 0.75, -0.3, 0.0)
+			else:
+				_show_table("lessons")
 		"swap":
 			_swap()
 			help.show_page()
@@ -885,6 +1108,21 @@ func _on_help(id: String) -> void:
 		_:
 			if id.begins_with("file:"):
 				help.go(id.substr(5))
+			elif id.begins_with("group:"):
+				help.group = int(id.substr(6))
+				help.part = 0
+				help.show_page()
+			elif id.begins_with("star:"):
+				_favorite(id.substr(5))
+				help.favorites = mine._of(mode_name())["favorites"]
+				help.show_page()
+			elif id.begins_with("tool:"):
+				var t := id.substr(5)
+				if can(t):
+					help.visible = false
+					action(t)
+				else:
+					toast(need(t), true)
 
 func _swap() -> void:
 	main = left if main == right else right
@@ -900,6 +1138,8 @@ func _save_settings() -> void:
 	c.set_value("hand", "labels", hand_labels.on)
 	c.set_value("hand", "frame_times", frame_times.on)
 	c.set_value("units", "inches", U.inches)
+	c.set_value("lessons", "done", lessons_done)
+	mine.save(c)
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
@@ -934,6 +1174,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Scan: " + (scan.file.get_file() if scan.loaded() else linked), "w": 0.46}, {"id": "scan_edit", "text": "Edit", "w": 0.15, "off": active != 0 or not scan.loaded()},
 					{"id": "scan_show", "text": "Hide" if scan.shown else "Show", "w": 0.16, "align": 1, "off": not scan.loaded()},
 					{"id": "scan_drop", "text": "Remove", "w": 0.23, "align": 1, "bg": Color("4a3340"), "off": linked == ""}])
+			for c: Dictionary in state.get("sculptures", []):
+				var i := str(int(c["id"]))
+				rows.append([{"id": "clay_name:" + i, "text": c["name"], "w": 0.34, "col": U.C_DIM if c["hidden"] else U.C_TEXT}, {"id": "clay_edit:" + i, "text": "Edit", "w": 0.12, "off": active != 0 or clay.active or not SculptEditor.available()},
+					{"id": "clay_how:" + i, "text": SculptEditor.HOW[c["how"]], "w": 0.2, "align": 1}, {"id": "clay_hide:" + i, "text": "Show" if c["hidden"] else "Hide", "w": 0.16, "align": 1}, {"id": "clay_kill:" + i, "text": "Delete", "w": 0.18, "align": 1, "bg": Color("4a3340")}])
+			if not clay.listed().is_empty():
+				foot = [{"id": "final_part", "text": "Show the final part", "w": 0.6, "align": 1, "bg": Color("20734a"), "off": active != 0 or clay.working}]
 			for f: Dictionary in all:
 				var i := str(int(f["id"]))
 				var sizes := _feature_sizes(f)
@@ -948,9 +1194,11 @@ func _show_table(kind: String, place: bool = true) -> void:
 					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": text, "w": 0.1}]
 				elif sk:
 					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": "Plane", "w": 0.1}]
+				elif f.get("type") == "mesh":
+					main_cells = [{"id": "mesh_edit:" + i, "text": "Edit", "w": 0.1, "off": active != 0 or later or hide}, {"id": "sizes:" + i, "text": "Sizes", "w": 0.1}]
 				if sk and later:   # The core opens only the sketches before the marker.
 					main_cells[0]["off"] = true
-				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": Color("1f6fb8") if int(f["id"]) == chosen else U.C_KEY, "col": U.C_BAD if err and not later else dim}] + main_cells + [
+				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": U.C_ON if int(f["id"]) == chosen else U.C_KEY, "col": U.C_TEXT if int(f["id"]) == chosen else U.C_BAD if err and not later else dim}] + main_cells + [
 					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
 					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
 					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
@@ -966,7 +1214,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				return
 			title = str(f.get("name", ""))
 			if str(f.get("error", "")) != "":
-				for l: String in hand_panel._wrap(str(f["error"]), 730.0, 28):
+				for l: String in hand_panel._wrap(Advice.of(str(f["error"])), 730.0, 28):
 					rows.append([{"text": l, "w": 1.0, "col": U.C_BAD}])
 			if f.get("type") == "import" and str(f.get("file", "")) != "":
 				rows.append([{"text": "File", "w": 0.2}, {"text": f["file"], "w": 0.5, "col": U.C_DIM}, {"id": "reload", "text": "Read again", "w": 0.3, "align": 1}])
@@ -976,7 +1224,9 @@ func _show_table(kind: String, place: bool = true) -> void:
 			var sizes_at := rows.size()
 			var its := _feature_sizes(f)
 			if f.get("type") == "sketch":
-				its = ["offset", "angle"] if f.has("plane") or f.has("face_body") else ["offset"]   # A plane through three points has no angle.
+				its = ["offset", "angle"] if f.get("plane_kind", "") == "tangent" or (not f.has("plane_kind") and (f.has("plane") or f.has("face_body"))) else ["offset"]   # A plane through three points has no angle.
+				if f.has("plane_kind"):
+					rows.append([{"text": "Plane", "w": 0.5}, {"text": {"middle": "Middle of two faces", "tangent": "On a round face", "across": "Across a line"}.get(f["plane_kind"], ""), "w": 0.5}])
 				f = {"offset": "0", "angle": "0"}.merged(f, true)
 			for s: String in its:
 				var more := _more_sizes(f).has(s)
@@ -1000,7 +1250,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows = rows.slice(0, sizes_at) + where + rows.slice(sizes_at)
 			else:
 				rows.append_array(where)
-			if PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import":
+			if f.get("type") == "mesh":
+				rows.append([{"text": "Faces", "w": 0.5}, {"text": str(int(f.get("face_count", 0))), "w": 0.5}])
+				rows.append([{"text": "Smooth level", "w": 0.5}, {"id": "mesh_level", "text": str(int(f.get("smooth", 0))) if int(f.get("smooth", 0)) > 0 else "Not smooth", "w": 0.5}])
+				if f.get("op") == "replace":
+					rows.append([{"text": "In the place of", "w": 0.5}, {"text": part.solid_name(int(f.get("body", 0))), "w": 0.5}])
+			if PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import" or (f.get("type") == "mesh" and f.get("op") != "replace"):
 				rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new"), str(f.get("op"))), "w": 0.5}])
 			if _uses_solid(f) and (state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
 				rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": part.solid_name(int(f["body"])) if part.bodies.has(int(f.get("body", 0))) else "Select", "w": 0.5}])
@@ -1021,7 +1276,15 @@ func _show_table(kind: String, place: bool = true) -> void:
 						rows.append([{"text": "Nut", "w": 0.5}, {"id": "nut", "text": NUTS[f.get("nut", "")], "w": 0.5}])
 					rows.append([{"text": "Head", "w": 0.5}, {"id": "head", "text": PartEditor.HEADS[PartEditor.SCREW_HEADS.find(f.get("head", "none"))], "w": 0.5}])
 				rows.append_array(more_rows)
+			var parts := PartEditor.sections(f)
+			if not parts.is_empty():   # The buttons of the copies use the place at the bottom.
+				rows.append([{"text": "Sections, in sequence", "w": 0.5}, {"id": "elements", "text": Actions.label("edit_sections"), "w": 0.5, "align": 1, "bg": Color("20734a")}])
+			for i in parts.size():
+				rows.append([{"text": "Section %d: %s" % [i + 1, _feature(parts[i]).get("name", "")], "w": 0.5}, {"id": "section_up:%d" % i, "text": "Up", "w": 0.2, "align": 1, "off": i == 0},
+					{"id": "section_off:%d" % i, "text": "Remove", "w": 0.3, "align": 1, "off": parts.size() < (4 if f.get("closed", false) else 3)}])
 			for o: String in OPTIONS_OF.get(f.get("type"), []):
+				if o == "closed" and parts.size() < 3:
+					continue
 				if o == "flip" and not f.has("radius2") and not f.has("angle"):
 					continue
 				if o == "countersink" and str(f.get("screw", "")) != "":
@@ -1056,14 +1319,14 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": "Use the full face", "w": 0.5}, {"id": "full_face", "text": "Yes" if str(f.get("length", "")) == "" else "No", "w": 0.5}])
 			foot = [{"id": "history", "text": "History", "w": 0.16, "align": 1}]
 			if f.get("type") == "sketch":
-				if float(str(f["angle"])) != 0.0 or not str(f["angle"]).is_valid_float():
+				if not f.has("plane_kind") and (float(str(f["angle"])) != 0.0 or not str(f["angle"]).is_valid_float()):
 					rows.append([{"text": "The plane turns about", "w": 0.5}, {"text": "An edge", "w": 0.5} if f.has("edge_body") else {"id": "plane_axis", "text": "Its %s axis" % f.get("axis", "X"), "w": 0.5}])
 				rows.append([{"text": "Turn on the plane", "w": 0.5}, {"id": "plane_turn", "text": "%d\u00b0" % int(f.get("turn", 0)), "w": 0.5}])
 				rows.append([{"text": "Turned over", "w": 0.5}, {"id": "plane_over", "text": "Yes" if f.get("over", false) else "No", "w": 0.5}])
 				if int(f.get("follows", 0)) != 0:
 					rows.append([{"text": "It follows %s" % _feature(int(f["follows"])).get("name", ""), "w": 0.5}, {"id": "release", "text": "Make independent", "w": 0.5}])
 				foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
-			if PartEditor.EDITS.has(f.get("type")):
+			if PartEditor.EDITS.has(f.get("type")) and parts.is_empty():
 				foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
 			if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
 				foot.append({"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
@@ -1078,7 +1341,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var look: Dictionary = part.look(id)
 				var hid: bool = part.is_hidden(id)
 				var print_ := int(look.get("print_face", -1))
-				rows.append([{"id": "bname:" + i, "text": part.solid_name(id), "w": 0.27, "bg": Color("1f6fb8") if id in chosen else U.C_KEY, "col": U.C_DIM if hid else U.C_TEXT},
+				rows.append([{"id": "bname:" + i, "text": part.solid_name(id), "w": 0.27, "bg": U.C_ON if id in chosen else U.C_KEY, "col": U.C_DIM if hid and not id in chosen else U.C_TEXT},
 					{"id": "bcolor:" + i, "text": "Color", "w": 0.11, "align": 1, "bg": part.color_of(id), "col": _on_color(part.color_of(id))},
 					{"id": "bmaterial:" + i, "text": "Material" if weight.grams(id) <= 0.0 else "%s, %s" % [Weight.name_of(look), Weight.text(weight.grams(id))], "w": 0.28, "align": 1},
 					{"id": "bhide:" + i, "text": "Show" if hid else "Hide", "w": 0.1, "align": 1}, {"id": "bonly:" + i, "text": "Only", "w": 0.09, "align": 1},
@@ -1106,7 +1369,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for m: String in Weight.MATERIALS:
 				if rows.is_empty() or rows[-1].size() == 3:
 					rows.append([])
-				rows[-1].append({"id": "material:" + m, "text": "%s %s" % [m, U.num(Weight.MATERIALS[m], 2)], "w": 1.0 / 3.0, "align": 1, "bg": Color("1f6fb8") if look.get("material", "") == m else U.C_KEY})
+				rows[-1].append({"id": "material:" + m, "text": "%s %s" % [m, U.num(Weight.MATERIALS[m], 2)], "w": 1.0 / 3.0, "align": 1, "bg": U.C_ON if look.get("material", "") == m else U.C_KEY})
 			rows.append([{"text": "The number is the density in g/cm\u00b3.%s" % (" This solid: %s." % U.num(Weight.density(look), 3) if Weight.density(look) > 0.0 else ""), "w": 1.0, "col": U.C_ACCENT}])
 			foot = [{"id": "solids", "text": "Solids", "w": 0.22, "align": 1}, {"id": "density", "text": "Type the density", "w": 0.35, "align": 1}, {"id": "material:", "text": "No material", "w": 0.28, "align": 1, "off": Weight.density(look) <= 0.0}]
 		"fits":
@@ -1115,7 +1378,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
 			for i in fits.pairs().size():
 				var p: Dictionary = fits.pairs()[i]
-				rows.append([{"id": "fit_pair:%d" % i, "text": "%s and %s" % [part.solid_name(int(p["a"])), part.solid_name(int(p["b"]))], "w": 0.6, "bg": Color("1f6fb8") if fits.chosen == i else U.C_KEY},
+				rows.append([{"id": "fit_pair:%d" % i, "text": "%s and %s" % [part.solid_name(int(p["a"])), part.solid_name(int(p["b"]))], "w": 0.6, "bg": U.C_ON if fits.chosen == i else U.C_KEY},
 					{"text": fits.result(p), "w": 0.4, "col": U.C_BAD if p["kind"] == "overlap" else U.C_TEXT}])
 			foot = [{"id": "fit_gap", "text": "Smallest gap: %s" % ("not used" if fits._gap() <= 0.0 else U.length(fits._gap())), "w": 0.45, "align": 1},
 				{"id": "fit_stop", "text": "Stop", "w": 0.2, "align": 1} if fits.running() else {"id": "fit_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "fit_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
@@ -1159,7 +1422,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			for t: String in types:
 				var face: bool = t == "dxf" and not _export_face().is_empty()
 				var off: bool = t == "dxf" and _export_sketch() == 0 and not face
-				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": "Outline and holes of the selected face" if face else EXPORTS[t] if not off else "Select a sketch or a flat face first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
+				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": "Outline and holes of the selected face" if face else EXPORTS[t] + (". Without the sculptures" if t in EXACT and not clay.listed().is_empty() else "") if not off else "Select a sketch or a flat face first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
 			if active == 0:   # The print side is important at this step.
 				var with_side := part.bodies.keys().filter(func(b: int) -> bool: return part.look(b).has("print_face"))
 				if part.can("print_side"):
@@ -1168,7 +1431,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 				elif not with_side.is_empty():
 					rows.push_front([{"text": "STL, 3MF and OBJ: the print side is at the bottom.", "w": 0.7, "col": U.C_ACCENT}, {"id": "solids", "text": "Solids", "w": 0.3, "align": 1}])
 			foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
-			if active == 0 and part.bodies.size() > 1:
+			if active == 0 and part.bodies.size() + clay.listed().size() > 1:
 				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
 			if not info.is_empty():
 				foot.append({"text": "%s, %s" % [info["size"], _solids_text(info["solids"])], "w": 0.56, "col": U.C_TEXT if info["solids"] == 1 else U.C_ACCENT})
@@ -1184,6 +1447,26 @@ func _show_table(kind: String, place: bool = true) -> void:
 			rows = [[{"id": "scan:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "srename", "text": "Rename", "w": 1.0}],
 				[{"id": "sdelete", "text": "Delete", "w": 1.0, "bg": Color("4a3340")}]]
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
+		"new_mesh":
+			title = "Mesh"
+			for f: Dictionary in state.get("features", []):
+				if f.get("type") == "mesh" and not f.get("suppressed", false):
+					rows.append([{"id": "mesh_edit:%d" % int(f["id"]), "text": "Edit %s" % f["name"], "w": 1.0}])
+			if _solid_for_mesh() != 0:
+				rows.append([{"id": "mesh_from", "text": "Change %s into a mesh" % part.solid_name(_solid_for_mesh()), "w": 1.0}])
+			elif not part.bodies.is_empty():
+				rows.append([{"text": "To change a solid into a mesh, select one of its faces first.", "w": 1.0, "col": U.C_DIM}])
+			rows.append([{"text": "New mesh:", "w": 1.0, "col": U.C_ACCENT}])
+			for n: String in MeshEditor.SHAPES:
+				if rows[-1].size() == 3 or rows[-1][0].has("col"):
+					rows.append([])
+				rows[-1].append({"id": "mesh_new:" + n, "text": n, "w": 1.0 / 3.0, "align": 1})
+		"lessons":
+			title = "Lessons"
+			for l: String in Lessons.LIST:
+				var row: Dictionary = Lessons.LIST[l]
+				rows.append([{"id": "learn:" + l, "text": row["title"], "w": 0.3, "bg": U.C_KEY if lessons_done.has(l) else Color("20734a")}, {"text": row["about"], "w": 0.56}, {"text": "Done" if lessons_done.has(l) else "%d min" % row["minutes"], "w": 0.14, "col": U.C_ACCENT if lessons_done.has(l) else U.C_DIM}])
+			rows.append([{"text": "The app keeps your part safe, and opens it again after the lesson.", "w": 1.0, "col": U.C_DIM}])
 		"message":
 			title = _message["title"]
 			for l: String in hand_panel._wrap(_message["text"], 730.0, 28):
@@ -1196,7 +1479,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 		table.top = 0
 		if kind == "history":   # Show the row of the selected feature.
 			for i in rows.size():
-				if rows[i][0].get("bg") == Color("1f6fb8"):
+				if rows[i][0].get("bg") == U.C_ON:
 					table.top = maxi(0, i - 3)
 					break
 				if int(state.get("marker", 0)) != 0 and rows[i][-1].get("id") == "mark_end":
@@ -1416,13 +1699,16 @@ func _read_again(id: int) -> void:
 func _import_end(error: String) -> void:
 	var id := importing
 	importing = 0
+	if _clay_file != "":
+		DirAccess.remove_absolute(_clay_file)
+		_clay_file = ""
 	if error != "":
 		_toast_t = 0.0
 		message("The import did not work", error, [["Remove the import", func() -> void: exec({"cmd": "feature.delete", "feature": id}), Color("20734a")], ["Keep it", func() -> void: table.visible = false]])
 		tick(0.9, 0.12)
 		return
 	fit()
-	toast("The import is complete.")
+	toast("The solid is in the part. The sculpture is hidden." if _import_type == "clay" else "The import is complete.")
 	if _import_type == "vrcad":   # Here the user types the position.
 		_shown = id
 		_show_table("feature")
@@ -1560,6 +1846,7 @@ func _signature() -> int:
 	for v: Dictionary in state.get("variables", []):
 		a.append([v["name"], str(v["expr"])])
 	a.append(_linked())
+	a.append(state.get("sculptures", []))
 	var all: Dictionary = state.get("sketches", {})
 	for k: Variant in all:
 		var sk: Dictionary = all[k]
@@ -1629,7 +1916,7 @@ func _new_name() -> String:
 	return _file if _file != "" else _free_name("part")
 
 func _changed() -> bool:
-	return _dirty and not (state.get("features", []).is_empty() and state.get("variables", []).is_empty() and _linked().is_empty())
+	return _dirty and not (state.get("features", []).is_empty() and state.get("sculptures", []).is_empty() and state.get("variables", []).is_empty() and _linked().is_empty())
 
 ## "Open" and "New part" remove the part. If it has changes, the user can save them first.
 func _ask_changes(go: Callable) -> void:
@@ -1649,6 +1936,7 @@ func _ask_save(name_: String, then := Callable()) -> void:
 	ask("Name of the part", name_, func(n: String) -> void: _save_as(n, then), "", Callable(), true)
 
 func _save_as(n: String, then := Callable(), show := true) -> void:
+	clay.keep_copy()
 	var save := func() -> void:
 		if exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
 			_file = n
@@ -1707,7 +1995,7 @@ func _selected_body() -> int:
 
 ## The selected type of export. The app exports all solids if there is only one, or if no solid is selected.
 func _which_now() -> int:
-	return 0 if part.bodies.size() < 2 or (_which == 1 and _selected_body() == 0) else _which
+	return 0 if part.bodies.size() + clay.listed().size() < 2 or (_which == 1 and _selected_body() == 0) else _which
 
 ## The files of one export: [name, solid]. Solid 0 is all solids.
 func _export_files(n: String, type: String) -> Array:
@@ -1723,6 +2011,37 @@ func _export_files(n: String, type: String) -> Array:
 		used[name_.to_lower()] = true
 		out.append(["%s.%s" % [name_, type], b])
 	return out
+
+## The same, for the objects of the final part: [name, number of the object from 1]
+func _object_files(n: String, type: String, objects: Array) -> Array:
+	var w := _which_now()
+	if w == 0:
+		return [["%s.%s" % [n, type], 0]]
+	var out: Array = []
+	var used := {}
+	for i in objects.size():
+		if w == 1 and not _selected_body() in objects[i]["parts"].map(func(p: Variant) -> int: return int(p)):
+			continue
+		var name_ := "%s_%s" % [n, str(objects[i]["name"]).validate_filename().replace(" ", "_")]
+		if used.has(name_.to_lower()):
+			name_ += "_%d" % (i + 1)
+		used[name_.to_lower()] = true
+		out.append(["%s.%s" % [name_, type], i + 1])
+	return out
+
+## The core writes the solids that did not change. The other objects are in files with triangles.
+func _objects_for(cmd: Dictionary, objects: Array, only: int) -> void:
+	var skip: Array = part.bodies.keys()
+	var meshes: Array = []
+	for i in objects.size():
+		var o: Dictionary = objects[i]
+		if only != 0 and only != i + 1:
+			continue
+		if o["path"] == "":
+			skip.erase(int(o["body"]))
+		else:
+			meshes.append({"path": o["path"], "name": o["name"], "color": o["color"], "body": o["body"]})
+	cmd.merge({"skip": skip, "meshes": meshes})
 
 static func _solids_text(n: int) -> String:
 	return "1 solid" if n == 1 else "%d solids" % n
@@ -1742,10 +2061,12 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 	var n := _file if _file != "" else _free_name("part")
 	var files := _export_files(n, type)
 	var face := _export_face()
-	var write := func() -> void:
+	var write := func(r: Dictionary) -> void:   # r: the final part with the sculptures, or {}
 		for f: Array in files:
 			var cmd := {"cmd": "export", "path": _path(f[0])}
-			if type == "dxf" and _export_sketch() != 0:
+			if not r.is_empty():
+				_objects_for(cmd, r["objects"], f[1])
+			elif type == "dxf" and _export_sketch() != 0:
 				cmd["sketch"] = _export_sketch()
 			elif type == "dxf":
 				cmd.merge(face)
@@ -1756,6 +2077,8 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 			_exported[f[0]] = true
 		if files.size() > 1:
 			toast("%d files are ready: %s, ..." % [files.size(), files[0][0]])
+		elif not r.is_empty():
+			toast("The file is ready: %s.%s" % [files[0][0], SculptEditor.unused_text(r)])
 		else:
 			var info := _part_info() if type != "dxf" else {}
 			toast("The file is ready: %s%s" % [files[0][0], ". It has %d separate solids." % info["solids"] if int(info.get("solids", 1)) > 1 else ""])
@@ -1764,6 +2087,15 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 			var names := files.map(func(f: Array) -> String: return f[0])
 			message("The file is ready" if files.size() == 1 else "%d files are ready" % files.size(), "%s. To send it with the browser of the headset, or to open it in a different app, copy it to the folder Download." % ", ".join(names.slice(0, 3)) if files.size() == 1 else "%s. To send them with the browser of the headset, copy them to the folder Download." % (", ".join(names.slice(0, 3)) + (", ..." if files.size() > 3 else "")),
 				[["Copy to Download", _send_files.bind(names), Color("20734a")], ["Files", func() -> void: _show_table("files", false)]])
+	if not type in EXACT and type != "dxf" and not clay.listed().is_empty():
+		var only := write
+		write = func(_r: Dictionary) -> void:
+			table.visible = false
+			toast("The app calculates the final part.")
+			clay.final(false, func(r: Dictionary) -> void:
+				if not r.is_empty():
+					files.assign(_object_files(n, type, r["objects"]))
+					only.call(r))
 	var there := files.filter(func(f: Array) -> bool: return _in_use((f[0] as String).get_basename(), [type]) and not _exported.has(f[0]))
 	if int(state.get("marker", 0)) != 0 and not all_ and type != "dxf":
 		message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
@@ -1780,9 +2112,9 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 				_show_table("feature"), Color("20734a")],
 			["Export without it" if bad.size() == 1 else "Export without them", func() -> void: _export(type, all_, true)], ["Cancel", func() -> void: _show_table("files", false)]])
 	elif not there.is_empty():   # The file can be from a different program.
-		_ask_replace(there[0][0], write, func() -> void: _show_table("files", false))
+		_ask_replace(there[0][0], write.bind({}), func() -> void: _show_table("files", false))
 	else:
-		write.call()
+		write.call({})
 
 func _ask_replace(n: String, yes: Callable, no: Callable) -> void:
 	message("The name is in use", "There is already a file with the name \"%s\". It is possibly a different part. If you replace it, Undo cannot bring it back." % n,
@@ -1803,7 +2135,7 @@ static func _feature_sizes(f: Dictionary) -> Array:
 static func _more_sizes(f: Dictionary) -> Array:
 	match f.get("type"):
 		"pad", "pocket":
-			return (["length2"] if not f.get("symmetric", false) and not f.get("through2", false) else []) + (["gap"] if f.get("to_face", false) else []) + (["gap2"] if f.get("to_face2", false) else [])
+			return (["length2"] if not f.get("symmetric", false) and not f.get("through2", false) else []) + ["taper"] + (["gap"] if f.get("to_face", false) else []) + (["gap2"] if f.get("to_face2", false) else [])
 		"revolve", "groove":
 			return ["angle2"]
 		"place":
@@ -1846,11 +2178,11 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["angle", "angle2", "nut_angle", "pressure", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pressure", "rx", "ry", "rz"] else "" if size in ["count", "turns", "teeth", "scale", "factor"] else "mm"
 
 ## True for a feature that adds to a solid or cuts it.
 static func _uses_solid(f: Dictionary) -> bool:
-	return f.get("type") in ["pocket", "groove", "hole", "rib"] or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") == "import") and f.get("op", "new") != "new")
+	return f.get("type") in ["pocket", "groove", "hole", "rib"] or ((PartEditor.SHAPES.has(f.get("type")) or f.get("type") in ["import", "mesh"]) and not f.get("op", "new") in ["new", "replace"])
 
 func _feature(id: int) -> Dictionary:
 	for f: Dictionary in state.get("features", []):
@@ -2031,6 +2363,8 @@ func _on_table(id: String) -> void:
 		"supports":
 			part.action("supports")
 			_show_table(_table_kind, false)
+		"learn":
+			start_lesson(a)
 		"full_face":   # With a length, the thread does not use the full face.
 			var tid := _shown
 			if str(_feature(tid).get("length", "")) != "":
@@ -2078,6 +2412,12 @@ func _on_table(id: String) -> void:
 		"chamfer_type":   # The shape stays the same until the user changes the new value.
 			var bevel := _feature(_shown)
 			exec([{"cmd": "feature.edit", "feature": _shown, "radius2": str(bevel.get("radius", "2"))}, {"cmd": "feature.edit", "feature": _shown, "angle": "45"}, {"cmd": "feature.edit", "feature": _shown, "angle": ""}][_chamfer_type(bevel)])
+		"section_up", "section_off":
+			var parts := PartEditor.sections(_feature(_shown))
+			var part_: int = parts.pop_at(int(a))
+			if k == "section_up":
+				parts.insert(int(a) - 1, part_)
+			exec({"cmd": "feature.edit", "feature": _shown, "sketches": parts})
 		"wall_side":
 			var sides := ["both", "one", "other"]
 			exec({"cmd": "feature.edit", "feature": _shown, "thin_side": sides[(sides.find(_feature(_shown).get("thin_side", "both")) + 1) % 3]})
@@ -2119,6 +2459,26 @@ func _on_table(id: String) -> void:
 			_save()
 		"save_as":
 			_ask_save(_new_name())
+		"mesh_edit":
+			_edit_mesh(int(a))
+		"mesh_from":
+			if _solid_for_mesh() != 0:
+				_sculpt(mesh.start_from.bind(_solid_for_mesh()))
+		"mesh_new":
+			table.visible = false
+			ask("Size of the mesh", U.start_value("20", "mm"), func(e: String) -> void:
+				var v := float(cad.exec({"cmd": "eval", "expr": e}).get("value", 0.0))
+				if v > 0.0:
+					_sculpt(mesh.start.bind(MeshEditor.SHAPES[a], v))
+				else:
+					toast("The value must be more than 0.", true))
+		"mesh_level":
+			MeshEditor.set_smooth(self, _shown, (int(_feature(_shown).get("smooth", 0)) + 1) % 4)
+		"clay_edit", "clay_how", "clay_hide", "clay_kill", "clay_name":
+			_on_clay_row(k, int(a))
+		"final_part":
+			table.visible = false
+			action("final_part")
 		"files":
 			_show_table("files", false)
 		"file":
@@ -2167,10 +2527,10 @@ func _on_table(id: String) -> void:
 				table.visible = false
 				view.least = 0.0002
 				scan.resume()
-				_scan_changed()
+				_mode_changed()
 		"scan":
 			open_scan(ProjectSettings.globalize_path(files_dir.path_join(a)))
-		"open", "clear" when not _leave_scan():
+		"open", "clear" when not _leave_mode():
 			pass
 		"open":
 			_ask_changes(func() -> void: _open_part(a))
@@ -2240,7 +2600,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			return
 	match id:
 		"":
-			toast("No command agrees with \"%s\"." % text, true)
+			toast("No command agrees with \"%s\". \"Help\", then \"Tools\" shows the names." % text, true)
 			return
 		"var.set":   # The module can hear a wrong value. Thus the user must accept it.
 			offer("Set %s? Say \"okay\", or push OK." % name_, expr, func(e: String) -> void:
@@ -2250,16 +2610,20 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 		"ok":
 			if active != 0:
 				sketch.next()
-			else:
+			elif mesh.active:
+				mesh.accept()
+			elif not clay.active:
 				part.next()
 		"cancel":
 			_back(main.grip.origin)
 		"unlock_view", "lock_view":
 			if view.locked != (id == "lock_view"):
 				_toggle_lock()
-		_ when scan.active:
+		_ when added_mode() != null:
 			_toast_t = 0.0
 			action(id)
+			if mesh.active and expr != "" and not keypad.blocks():   # For example "extrude ten"
+				mesh.size(float(cad.exec({"cmd": "eval", "expr": U.pad_input(expr, "mm") if id in ["mesh_extrude", "mesh_inset", "mesh_bevel"] else expr}).get("value", 0.0)))
 			if expr != "" and keypad.blocks():   # The tool asks for its size immediately.
 				keypad.enter(expr, true)
 				keypad.key("ok")
@@ -2270,7 +2634,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			_toast_t = 0.0
 			var uses := true
 			if active == 0:
-				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split"]
+				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper"]
 				part.spoken = expr if uses else ""
 				part.spoken2 = expr2 if uses else ""
 				action(id)
@@ -2298,6 +2662,7 @@ func _notification(what: int) -> void:
 		transfer.resumed()
 	if scan != null and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		scan.keep_copy()
+		clay.keep_copy()
 
 func _process(dt: float) -> void:
 	if cad == null:
@@ -2386,21 +2751,26 @@ func frame(dt: float) -> void:
 	if active != 0 and sketch.tool != "select":
 		_last["sketch"] = sketch.tool   # The thumbstick can also change the tool.
 	# The user pushed a button of the panel, such as "All edges" or "Pad", and continues without a movement of the hand.
-	if over == hand_panel and active == 0 and not keypad.blocks() and (main.low_down and part.want().ends_with("?") or main.click_down and part.want() == "pull"):
+	if over == hand_panel and active == 0 and _mode() == null and not keypad.blocks() and (main.low_down and part.want().ends_with("?") or main.click_down and part.want() == "pull"):
 		part.next()
+	if over == hand_panel and main.click_down and hand_panel.pointed() != "" and not keypad.blocks() and not (active == 0 and part.want() == "pull"):
+		_favorite(hand_panel.pointed())
 	if free and _repeats():
 		action("again")   # The editors must not use the same push of the button.
-	elif scan.active:
-		scan.update(main, free, dt)
+	elif _mode() != null:
+		var m: Variant = _mode()
+		m.update(main, free, dt)
 		if free and main.click_down:
-			scan.next()
+			m.next()
 	elif active != 0:
 		sketch.update(main, free, dt)
 	else:
 		part.update(main, free)
-	if scan.active != _scan_on:
-		_scan_changed()
-	part.show_mode(-1 if scan.active else active)
+	if added_mode() != _mode_before:
+		_mode_changed()
+	part.show_mode(-1 if clay.hides_part() or (added_mode() != null and added_mode() != clay) else active)
+	mesh.show()
+	clay.show_with(scan.active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
 	supports.update()
@@ -2418,6 +2788,8 @@ func _wheel(dt: float) -> void:
 	if wheel.visible:
 		if wheel.move(p, main.stick, dt):
 			tick(0.35)
+		if main.click_down:
+			wheel.mark_favorite()
 		if (not wheel.sticky and main.high_up) or (wheel.sticky and (main.trigger_down or main.high_up)):
 			if main.trigger_down:
 				_capture = true
@@ -2443,12 +2815,10 @@ func _open_wheel(at: Vector3, sticky: bool) -> void:
 		return
 	keypad.close()
 	tick(0.4)
-	if scan.active:
-		wheel.open(ScanEditor.WHEEL_SCAN, "Scan", at, eye(), sticky)
-	elif active != 0:
-		wheel.open(Actions.WHEEL_SKETCH, "Sketch", at, eye(), sticky)
-	else:
-		wheel.open(Actions.WHEEL_PART, "Part", at, eye(), sticky)
+	var mode := mode_name()
+	wheel.fits = editor().suggestions()
+	wheel.favorites = mine._of(mode)["favorites"]
+	wheel.open(_wheel_of(mode), mode.capitalize(), at, eye(), sticky)
 
 func _back(p: Vector3) -> void:
 	tick(0.3)
@@ -2460,7 +2830,7 @@ func _back(p: Vector3) -> void:
 		help.visible = false
 	elif table.visible:
 		_on_table("close")
-	elif not (scan.back() if scan.active else sketch.back() if active != 0 else part.back()):
+	elif not (_mode() if _mode() != null else editor()).back():
 		_open_wheel(p, true)
 
 func _pose_hand_panel() -> void:
@@ -2468,13 +2838,13 @@ func _pose_hand_panel() -> void:
 	var g := off.grip.origin
 	var at := g + Vector3.UP * 0.13 + (eye() - g).normalized() * 0.02
 	hand_panel.global_transform = Transform3D(U.facing(at, eye()).scaled(Vector3.ONE * 0.95), at)
-	cube.visible = hand_panel.visible and active == 0 and (scan.active or not part.bodies.is_empty())
+	cube.visible = hand_panel.visible and active == 0 and (added_mode() != null or not part.bodies.is_empty() or not clay.views.is_empty())
 	if cube.visible:
 		cube.pose(at + hand_panel.global_basis.y.normalized() * 0.135, view.turn)
 
 ## The feature that the table shows, or the feature of the row below the pointer. The model shows it in a different color.
 func _marked(over: Node3D) -> int:
-	if not table.visible or active != 0 or scan.active:
+	if not table.visible or active != 0 or _mode() != null:
 		return 0
 	if _table_kind == "feature":
 		return _shown
@@ -2494,8 +2864,8 @@ func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> voi
 		var h: Variant = U.ray_plane(o, d, sketch.view.global_position, sketch.view.global_basis.z)
 		if h != null and (h as Vector3).distance_to(o) < 3.0:
 			e = h
-	elif over == null and scan.active:
-		e = o + d * scan.reach
+	elif over == null and added_mode() != null:
+		e = o + d * added_mode().reach
 	elif over == null and active == 0:
 		e = o + d * clampf(part.reach, 0.05, 2.0)
 	var l := maxf(0.02, o.distance_to(e))
@@ -2503,7 +2873,7 @@ func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> voi
 	_dot.global_position = e
 
 func _show_prompt(dt: float) -> void:
-	var t := _toast if _toast_t > 0.0 else "The app reads the file. This can take some time." if importing != 0 else (scan.prompt() if scan.active else sketch.prompt() if active != 0 else part.prompt())
+	var t: String = _toast if _toast_t > 0.0 else "The app reads the file. This can take some time." if importing != 0 else (_mode() if _mode() != null else editor()).prompt()
 	var bad := _toast_t > 0.0 and _toast_bad
 	if _prompt.text != t:
 		_prompt.text = t
@@ -2522,23 +2892,26 @@ func _show_prompt(dt: float) -> void:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
-	if scan.active:
-		hint = "Hold B for the scan tools"
+	var mode := _mode()
+	if added_mode() != null:
+		hint = mode.hint() if mode.has_method("hint") else "Hold B for the %s tools" % mode.NAME
 	elif active != 0 and sketch.tool == "select" and _last["sketch"] != "" and not hint.begins_with("Red"):
 		hint += "%s Push the thumbstick in to repeat: %s." % ["" if hint == "" or hint.ends_with(".") else ".", Actions.label(_last["sketch"])]
-	var s: Array[String] = scan.suggestions() if scan.active else sketch.suggestions() if active != 0 else part.suggestions()
-	if not scan.active and active == 0 and scan.colored() and scan.can("scan_mark") and part.tool == "select" and part.sel.is_empty():
+	if mode == null and importing == 0 and cad.calculating() > SLOW:
+		hint = "The app calculates the solid. Undo stops it."
+	var s: Array[String] = (mode if mode != null else editor()).suggestions()
+	if mode == null and active == 0 and scan.colored() and scan.can("scan_mark") and part.tool == "select" and part.sel.is_empty():
 		s.insert(0, "scan_mark")
-	if active == 0 and part.want().ends_with("?"):
+	if active == 0 and mode == null and part.want().ends_with("?"):
 		hint = "Push A to continue"
-	var fact: String = part.facts() if active == 0 and not scan.active else ""
-	if weight.on and active == 0 and not scan.active and part.tool == "select" and part.sel.is_empty():
+	var fact: String = part.facts() if active == 0 and mode == null else ""
+	if weight.on and active == 0 and mode == null and part.tool == "select" and part.sel.is_empty():
 		fact = weight.hint()
-	if supports.on and active == 0 and not scan.active and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):
+	if supports.on and active == 0 and mode == null and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):
 		fact = supports.text() if fact == "" else "%s. %s" % [fact, supports.text()]
 	var row := _feature(part.marked) if part.marked != 0 else {}
 	if str(row.get("error", "")) != "" and _toast_t <= 0.0:
-		t = "%s: %s" % [row.get("name", ""), row["error"]]
+		t = "%s: %s" % [row.get("name", ""), Advice.of(row["error"])]
 		bad = true
 	elif fact != "":
 		var made: int = part.selected_feature()
@@ -2549,21 +2922,25 @@ func _show_prompt(dt: float) -> void:
 		t = "The app reads the file. This can take some time."
 		bad = false
 	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "solid_snap": sketch.solid_snap, "magnifier": magnifier.on,
-		"no_undo": not (scan.can_undo if scan.active else state.get("can_undo", false)), "no_redo": not (scan.can_redo if scan.active else state.get("can_redo", false))}
-	if int(state.get("marker", 0)) != 0 and active == 0 and not scan.active:
+		"no_undo": not (mode.can_undo if mode != null else state.get("can_undo", false)), "no_redo": not (mode.can_redo if mode != null else state.get("can_redo", false))}
+	if int(state.get("marker", 0)) != 0 and active == 0 and mode == null:
 		flags["note"] = "Later features are hidden. Open the history to show them."
 	var wrong := 0
 	for f: Dictionary in state.get("features", []):
 		wrong += int(f.get("error", "") != "")
-	if scan.active:   # These commands are for the part.
-		for id: String in ["auto_snap", "solid_snap", "history", "magnifier"]:
+	if mode != null:   # These commands are for the part.
+		for id: String in ["auto_snap", "solid_snap", "magnifier"] + ([] if mesh.active else ["history"]):
 			flags["no_" + id] = true
 	elif wrong > 0 and active == 0 and part.tool == "select":
 		flags["alert"] = "1 feature has an error. Open the history." if wrong == 1 else "%d features have an error. Open the history." % wrong
-	if part.is_free() and active == 0 and not scan.active:
+	if part.is_free() and active == 0 and mode == null:
 		if flags.has("alert") or flags.has("note"):   # These messages are more important than the first steps.
 			s.clear()
 		if _toast_t <= 0.0 and _last["part"] != "" and importing == 0:
 			t += " Push A to repeat: %s." % Actions.label(_last["part"])
 	lesson.update()
-	hand_panel.show_state(t, bad, s, flags, lesson.tools)
+	var at_ := hand_panel.pointed()   # The user points to a tool of the panel.
+	if at_ != "" and not bad and Actions.hint(at_) != "":
+		t = "%s: %s" % [Actions.label(at_) if Actions.label(at_) != at_ else HandPanel.TOGGLES.get(at_, at_), Actions.hint(at_) if can(at_) or not at_ in mine.tools(mode_name()) else need(at_)]
+	var name_ := mode_name()
+	hand_panel.show_state(t, bad, s, flags, lesson.tools, mine.tools(name_).map(func(id: String) -> Dictionary: return {"id": id, "dim": not can(id), "favorite": mine.is_favorite(name_, id)}))
