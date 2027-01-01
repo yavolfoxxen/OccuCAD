@@ -22,6 +22,8 @@
  *                                                                         *
  ***************************************************************************/
 
+// Changed by the OccuCAD contributors on 2027-01-01: constraints() gives the list of the constraints.
+
 #pragma once
 
 #include <Eigen/QR>
@@ -267,6 +269,7 @@ public:
     void clear();
     void clearByTag(int tagId);
 
+    const std::vector<Constraint*>& constraints() const { return clist; }
     int addConstraint(Constraint* constr);
     void removeConstraint(Constraint* constr);
 

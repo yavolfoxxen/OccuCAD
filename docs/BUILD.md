@@ -15,7 +15,7 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 | Godot OpenXR Vendors | 5.2.1 |
 | godot-cpp | 10.0.1 |
 | OpenCASCADE | 7.9.3. `scripts/build_occt.sh` also adds the corrections in `scripts/patches/`. After a change there, run it again. Usually, it then builds only some files. |
-| planegcs | From FreeCAD 26.3. It is in `third_party/`. `GCS.cpp` has one change, see [DESIGN.md](DESIGN.md). |
+| planegcs | From FreeCAD 26.3. It is in `third_party/`. `GCS.cpp` and `GCS.h` have small changes, see [DESIGN.md](DESIGN.md). |
 | Eigen | 3.4.0 |
 | Boost (headers) | 1.83 |
 | Android NDK | 29.0.14206865 |

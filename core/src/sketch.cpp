@@ -375,6 +375,7 @@ static Geometry between(const Geometry& a, const Geometry& b, double t) {
 // sketches. During a drag, the constraints do not change. Thus the result of the sparse method must agree with the last
 // result of the dense method. If it does not, the dense method does the work again.
 static thread_local int tQuick = 0;
+static thread_local struct Pick { int first; std::set<int> good; }* tPick = nullptr;   // See Sketch::addWishes.
 static thread_local bool tStep = false;   // One small step of solve(). It does not need the message of a failure.
 // One step of a drag
 SolveResult Sketch::dragOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last) {
@@ -613,9 +614,27 @@ struct Sketch::Shared {
         }
     }
 };
+// Finds the constraints from number "first" that remove a free movement at the present position. The others have priority.
+// Each constraint is a row with the change of its error for each value. A good row has a part that no combination of the
+// good rows before it gives (method of Gram and Schmidt). This needs approximately the time of one examination by the solver.
+static void independent(const std::vector<GCS::Constraint*>& all, const std::vector<double*>& unknown, int first, std::set<int>& good) {
+    const Eigen::Index n = (Eigen::Index)unknown.size(); Eigen::MatrixXd base(n, n); Eigen::Index rank = 0;
+    std::map<double*, std::vector<Eigen::Index>> at; for (Eigen::Index i = 0; i < n; ++i) at[unknown[(size_t)i]].push_back(i);
+    auto add = [&](GCS::Constraint* c) {
+        if (rank == n) return false;
+        Eigen::VectorXd v = Eigen::VectorXd::Zero(n); for (double* p : c->params()) if (auto it = at.find(p); it != at.end()) for (auto i : it->second) v[i] = c->grad(p);
+        const double size = v.norm(); if (!(size > 1e-12)) return false; v /= size;
+        for (int i = 0; i < 2; ++i) { const auto q = base.leftCols(rank); const Eigen::VectorXd k = q.transpose() * v; v.noalias() -= q * k; }   // The second time removes the rounding error.
+        const double rest = v.norm(); if (!(rest > 1e-7)) return false;
+        base.col(rank++) = v / rest; return true;
+    };
+    std::map<int, std::vector<GCS::Constraint*>> wishes;   // A wish can have some rows.
+    for (auto* c : all) if (c->getTag() >= first) wishes[c->getTag()].push_back(c); else add(c);
+    for (auto& [id, rows] : wishes) { const auto before = rank; bool ok = true; for (auto* c : rows) ok = ok && add(c); if (ok) good.insert(id); else rank = before; }
+}
 SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
     constexpr size_t kLarge = 80;   // For a small group, the full examination is quick.
-    if (shareValues) {
+    if (shareValues && !tPick) {
         Shared s(*this);
         if (s.up.size() >= kLarge && !s.done.empty() && !s.loop) {
             const auto start = geos;
@@ -908,6 +927,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         }
     }
     if (unknown.empty()) { res.ok = true; res.dof = 0; return res; }
+    if (tPick) { independent(sys.constraints(), unknown, tPick->first, tPick->good); res.ok = true; return res; }
     sys.declareUnknowns(unknown);
     // The test for redundant constraints solves the full group again. One step needs a time in proportion to the third power
     // of the number of values. In a group of 700 values, 100 steps were 4 seconds. Fewer steps for a large group keep the time
@@ -1725,6 +1745,12 @@ SolveResult Sketch::addWishes(const Wish& wish, const std::map<std::string, doub
     // Each attempt solves the full sketch, so the number of attempts must be small.
     auto test = [&](const Wish& w, SolveResult& r) { Sketch q = *this; for (auto& k : w) q.addConstraint(k.type, k.a, k.b, k.c, k.expr); r = q.solve(vars); return q; };
     Wish good = wish; const int first = nextId; int dof = 0;
+    if (wish.size() > 8) {   // For many wishes, calculate which of them are good. Then one attempt is sufficient.
+        SolveResult r; Sketch q = test(wish, r); if (r.ok && r.redundant.size() <= now.redundant.size()) { *this = q; return r; }
+        Pick pick{first, {}}; { struct Mark { Mark(Pick* p) { tPick = p; } ~Mark() { tPick = nullptr; } } mark(&pick); Sketch z = *this; for (auto& k : wish) z.addConstraint(k.type, k.a, k.b, k.c, k.expr); z.solveOnce(vars, {}); }
+        Wish some; for (size_t i = 0; i < wish.size(); ++i) if (pick.good.count(first + (int)i)) some.push_back(wish[i]);
+        SolveResult t; Sketch u = test(some, t); if (t.ok && (!r.ok || t.dof == r.dof) && t.redundant.size() <= now.redundant.size()) { *this = u; return t; }
+    }
     for (int n = 0; n < 12 && !good.empty(); ++n) {
         SolveResult r; Sketch q = test(good, r); if (!r.ok || (n && r.dof != dof)) break;
         if (r.redundant.size() <= now.redundant.size()) { *this = q; return r; }
