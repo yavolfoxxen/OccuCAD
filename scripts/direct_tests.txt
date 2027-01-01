@@ -24,3 +24,4 @@ tests/input_names_test
 tests/start_time_test
 tests/pointer_guard_test
 tests/mode_log_test
+tests/thumbstick_test

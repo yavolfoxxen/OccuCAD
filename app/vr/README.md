@@ -10,9 +10,9 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Control | Function |
 |---|---|
 | Trigger | Set a point. Select. Push a key on a panel. |
-| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, scan (if a scan is visible), grid. In a pad or a pocket: the shape stops at the flat face below the pointer. |
+| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, scan (if a scan is visible), grid. The thumbstick of the second hand does the same. In a pad or a pocket: the shape stops at the flat face below the pointer. |
 | A, push | In the part: continue to the next step, for example after the selection of edges. Without a tool: start the last tool again. |
-| B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
+| B, push | Go back one step. During a pull in a sketch: put the elements back. If there is nothing to stop, the wheel opens and stays. |
 | B, hold | Open the wheel. Move the hand to an item. Release B. |
 | Thumbstick, push in | Type the size of the shape. Complete a spline. In a sketch without a tool: start the last tool again. |
 | Thumbstick left or right | Change the type of tool, for example centre circle or 3-point circle. In a chain of lines: the next part is a tangent arc, or a line again. |

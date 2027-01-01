@@ -29,7 +29,7 @@ class Shell extends Node3D:
 			depth += 1
 			if depth > 1:
 				return {"ok": true}
-		elif c["cmd"] == "group.end":
+		elif c["cmd"] in ["group.end", "group.cancel"]:
 			depth -= 1
 			if depth > 0:
 				sync()
@@ -91,7 +91,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["size_of_wrong_shape", "typed_guide", "known_size", "axis", "axis_mark", "scale", "split", "copies", "picture"]:
+	for t: String in ["size_of_wrong_shape", "typed_guide", "known_size", "axis", "axis_mark", "scale", "split", "stop_pull", "copies", "picture"]:
 		ui = Shell.new()
 		ui.cad = ClassDB.instantiate("VrCad")
 		ui.add_child(ui.cad)
@@ -228,6 +228,20 @@ func t_split() -> void:
 		line(Vector2(20, 40), Vector2(20, 60))
 		ed.cut(h, Vector2(25, 50))
 		check(ed.tool == tool, "%s stays on" % tool)
+
+
+## B stops a pull. The line goes back, and there is no new undo step.
+func t_stop_pull() -> void:
+	check(not ed.stop_pull(), "there is no pull")
+	var g := line(Vector2(0, 0), Vector2(30, 0))
+	var before: String = ui.state.get("undo_name", "")
+	ed.set_tool("select")
+	ui.exec({"cmd": "group.begin", "name": "Move"}, true)
+	ed._drag = true
+	ui.exec({"cmd": "sketch.drag", "refs": [{"geo": g, "pos": 0}], "delta": [0, 15], "live": true}, true)
+	check(ed.stop_pull() and not ed._drag, "the pull stops")
+	check((ed.view.lines[g] as PackedVector2Array)[0].length() < 1e-6, "the line is at its start: %s" % [ed.view.lines[g]])
+	check(ui.state.get("undo_name", "") == before and ui.depth == 0, "no undo step: %s" % ui.state.get("undo_name", ""))
 
 
 ## The elements to copy are gone. Then the tool stops.

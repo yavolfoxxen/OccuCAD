@@ -27,6 +27,8 @@ var trigger_held := false
 var squeeze_held := false
 ## A thumbstick push to one side gives one step. A longer push repeats the step.
 var step := Vector2i.ZERO
+## The thumbstick does nothing until it goes back to its center. A push of the thumbstick also tilts it.
+var muted := false
 
 var _low := false
 var _high := false
@@ -54,17 +56,24 @@ func update(dt: float) -> void:
 	_high = high
 	_click = click
 	_menu = menu
-	var a := _axis
-	if stick.length() < 0.35:
-		a = Vector2i.ZERO
-	elif stick.length() > 0.65:
-		a = Vector2i(signi(roundi(stick.x * 1.2)), 0) if absf(stick.x) > absf(stick.y) else Vector2i(0, signi(roundi(stick.y * 1.2)))
+	muted = click or (muted and stick.length() >= 0.35)
+	var a := Vector2i.ZERO if muted else stick_axis(stick, _axis)
 	step = Vector2i.ZERO
 	_wait -= dt
 	if a != Vector2i.ZERO and (a != _axis or _wait <= 0.0):
 		step = a
 		_wait = 0.45 if a != _axis else 0.16
 	_axis = a
+
+## The direction of the thumbstick: left, right, up, down or none. last: the direction before.
+## Between two directions, the last one stays. Thus a small movement of the thumb does not give many steps.
+static func stick_axis(at: Vector2, last: Vector2i) -> Vector2i:
+	if at.length() < 0.35:
+		return Vector2i.ZERO
+	if at.length() <= 0.65:
+		return last
+	var k := 1.5 if last.y != 0 else 1.0 / 1.5 if last.x != 0 else 1.0
+	return Vector2i(int(signf(at.x)), 0) if absf(at.x) > absf(at.y) * k else Vector2i(0, int(signf(at.y)))
 
 ## Removes hand vibration. Slow movement gets a strong filter and fast movement gets a weak filter.
 func set_aim(raw: Transform3D, dt: float) -> void:
