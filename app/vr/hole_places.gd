@@ -44,7 +44,7 @@ func turn(x: int, y: int) -> void:
 	part.ui.tick(0.3)
 
 func text() -> String:
-	return "%d holes on a circle" % number if mode == "circle" else NAMES[mode]
+	return "%d holes on a circle" % number if mode == "circle" else NAMES[mode] if mode in modes() or _info.is_empty() else "One hole, because this face has no corners"
 
 func how() -> String:
 	return "  Thumbstick left or right: %s.%s" % [text().to_lower(), " Up or down: the number." if mode == "circle" else ""]

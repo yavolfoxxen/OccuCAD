@@ -671,6 +671,8 @@ func stop_pull() -> bool:
 	var pulls := handle.held or handle2.held
 	handle.stop(true)
 	handle2.stop(true)
+	if want() == "way" and pipe.held >= 0:
+		return pipe.back()
 	return pulls
 
 ## True if the tool follows the hand without the trigger

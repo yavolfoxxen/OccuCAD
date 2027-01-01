@@ -275,6 +275,7 @@ func _build() -> void:
 	add_child(part_files._picture)
 	hand_panel.pressed.connect(_on_hand_panel)
 	hand_panel.set_priority(40)
+	help.set_priority(55)   # In front of a table, because the help also gets the pointer first.
 	help.pressed.connect(_on_help)
 	lesson.ui = self
 	room.ui = self
@@ -1094,6 +1095,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			rows.append([{"text": "The app keeps your part safe, and opens it again after the lesson.", "w": 1.0, "col": U.C_DIM}])
 	table.show_rows(title, rows, foot)
 	if place:
+		help.visible = false
 		table.top = 0
 		if kind == "history":   # Show the row of the selected feature.
 			for i in rows.size():
@@ -1392,13 +1394,17 @@ func _wheel(dt: float) -> void:
 		_b_time += dt
 		# While a size follows the hand, the hand always moves. Thus only the time opens the wheel.
 		var moves: bool = p.distance_to(_b_pos) > Wheel.DEAD and not (editor().has_method("follows") and editor().follows())
-		if main.high and (_b_time > WHEEL_TIME or moves):
+		if main.high and holds(_b_time, moves, keypad.blocks()):
 			_b_time = -1.0
 			_open_wheel(_b_pos, false)
 			wheel.move(p, main.stick, dt)
 		elif main.high_up:
 			_b_time = -1.0
 			_back(p)
+
+## True if the push of B opens the wheel. If not, its release is "back". An open number pad prevents the wheel, so a long push also cancels it.
+static func holds(time: float, moves: bool, pad: bool) -> bool:
+	return not pad and (time > WHEEL_TIME or moves)
 
 func _open_wheel(at: Vector3, sticky: bool) -> void:
 	if keypad.blocks():

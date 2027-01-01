@@ -110,6 +110,9 @@ func run() -> void:
 	part.action("hole")
 	h = at(12, 9)
 	check(not h.is_empty() and part.places.modes() == ["one", "circle"], "a round face has no corners: %s" % [part.places.modes()])
+	part.places.mode = "corners"
+	check(not at(12, 9).has("all") and "no corners" in part.prompt(), "the text tells that there is one hole: " + part.prompt())
+	part.places.mode = "one"
 	part.places.turn(1, 0)
 	h = at(12, 9)
 	check((h["p"] - Vector3(12, 9, 5)).length() < 1e-3 and h["plan"]["radius"] == 9.0, "around the hole: %s" % h)
