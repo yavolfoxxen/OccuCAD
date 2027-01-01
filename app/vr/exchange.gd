@@ -66,13 +66,18 @@ func export_rows() -> Array:
 		var with_side: Array = ui.part.bodies.keys().filter(func(b: int) -> bool: return ui.part.look(b).has("print_face"))
 		if ui.part.can("print_side"):
 			var down: bool = ui.part.is_print_side()
-			rows.push_front([{"text": "Selected face at the bottom, for a printer", "w": 0.7}, {"id": "bside", "text": "Yes" if down else "No", "w": 0.3, "align": 1, "bg": Color("20734a") if down else U.C_KEY}])
+			rows.push_front([{"text": "Selected face at the bottom, for a printer" if ui.part.sel.size() == 1 else "Selected faces at the bottom, for a printer", "w": 0.7}, {"id": "bside", "text": "Yes" if down else "No", "w": 0.3, "align": 1, "bg": Color("20734a") if down else U.C_KEY}])
 		elif not with_side.is_empty() and not _plate_used():
 			rows.push_front([{"text": "STL, 3MF and OBJ: the print side is at the bottom.", "w": 0.7, "col": U.C_ACCENT}, {"id": "solids", "text": "Solids", "w": 0.3, "align": 1}])
 		if not ui.state.get("plate", {}).is_empty():
 			rows.push_front([{"text": "STL, 3MF and OBJ: places and copies of the print plate" if _which_now() == 0 else "The places of the print plate are only for a file with all solids.", "w": 0.7, "col": U.C_ACCENT}, {"id": "plate_use", "text": "Yes" if _plate_used() else "No", "w": 0.3, "align": 1, "bg": Color("20734a") if _plate_used() else U.C_KEY, "off": _which_now() != 0}])
 		elif ui.part.bodies.size() + ui.clay.listed().size() > 1:
 			rows.push_front([{"text": "Put the solids on the plate of your printer first", "w": 0.7}, {"id": "print_plate", "text": "Print plate", "w": 0.3, "align": 1, "off": ui.added_mode() != null}])
+		if ui.plate.chosen and not _plate_used() and int(info.get("solids", 0)) == 1 and too_large(info["box"], ui.plate.size):
+			var l: Array = ui.hand_panel._wrap("This solid is larger than your printer: %s x %s x %s. \"Split solid\" makes two parts." % [U.length(ui.plate.size.x, 0), U.length(ui.plate.size.y, 0), U.length(ui.plate.size.z, 0)], 730.0, 28)
+			l.reverse()
+			for t: String in l:
+				rows.push_front([{"text": t, "w": 1.0, "col": U.C_BAD}])
 	foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
 	if ui.active == 0 and ui.part.bodies.size() + ui.clay.listed().size() > 1:
 		foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
@@ -297,7 +302,7 @@ func _export_sketch() -> int:
 
 ## The selected flat face for a DXF file: {body, face}, or {}.
 func _export_face() -> Dictionary:
-	return {"body": ui.part.sel[0]["body"], "face": ui.part.sel[0]["n"]} if ui.active == 0 and ui.part.can("print_side") else {}
+	return {"body": ui.part.sel[0]["body"], "face": ui.part.sel[0]["n"]} if ui.active == 0 and ui.part.sel.size() == 1 and ui.part.can("print_side") else {}
 
 ## The full size and the number of separate solids in the next file, or {} without a solid.
 func _part_info() -> Dictionary:
@@ -308,7 +313,16 @@ func _part_info() -> Dictionary:
 	if int(r.get("solids", 0)) < 1:
 		return {}
 	var s := (U.v3(r["max"]) - U.v3(r["min"])) / (U.INCH if U.inches else 1.0)
-	return {"solids": int(r["solids"]), "size": "%s x %s x %s %s" % [U.num(s.x, 2), U.num(s.y, 2), U.num(s.z, 2), "in" if U.inches else "mm"]}
+	return {"solids": int(r["solids"]), "box": U.v3(r["max"]) - U.v3(r["min"]), "size": "%s x %s x %s %s" % [U.num(s.x, 2), U.num(s.y, 2), U.num(s.z, 2), "in" if U.inches else "mm"]}
+
+## True if a box of this size does not go into the printer, with each of its sides at the bottom.
+static func too_large(box: Vector3, printer: Vector3) -> bool:
+	for up in 3:
+		var a := box[(up + 1) % 3]
+		var b := box[(up + 2) % 3]
+		if box[up] <= printer.z + 0.01 and minf(a, b) <= minf(printer.x, printer.y) + 0.01 and maxf(a, b) <= maxf(printer.x, printer.y) + 0.01:
+			return false
+	return true
 
 ## The selected type of export. The app exports all solids if there is only one, or if no solid is selected.
 func _which_now() -> int:

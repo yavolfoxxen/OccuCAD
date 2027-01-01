@@ -343,11 +343,21 @@ For two gears, make a hinge for each one. Then select "Turn together", and selec
 
 The red parts come from triangles, so they are not exact. For the exact overlap at the normal position, use "Examine fit".
 
+## Print a part
+
+1. Select the flat face that goes on the printer. If the part has more solids, select one face of each.
+2. Say "print side". Or open the wheel, and select "Combine", "Print", then "Print side".
+3. Say "find thin walls". The red areas are too thin. Push "Complete".
+4. For more than one solid, say "print plate". Examine the places, then push "Export plate". For one solid, open the Files panel and push "Export".
+5. Push "3MF". Then push "Copy to Download", and open the file with the program of your printer.
+
+After you set the size of your printer, the table "Export" tells you if the solid is too large for it.
+
 ## Put the solids on the print plate
 
 Use this to print more than one solid at the same time, or to see if a solid fits in your printer.
 
-1. Select the flat bottom face of each solid, and push "Print side". Without this, a solid keeps the direction that it has in the model.
+1. Select the flat bottom face of each solid, and push "Print side" on the hand panel. You can select the faces of all solids first and push it one time. Without this, a solid keeps the direction that it has in the model.
 2. Open the wheel. Select "Combine", "Print", then "Print plate". You can also say "print plate".
 3. The first time, a table asks for the size of your printer. Push a size, for example 220 x 220 x 250, or type the width, the depth and the height. Then push "Show the plate".
 4. The app puts all visible solids and sculptures on the plate. To move a solid, point to it, hold the trigger and pull. To turn it, move the thumbstick left or right. "Arrange" puts all solids on the plate again.

@@ -406,9 +406,9 @@ func selected_solids() -> Array[int]:
 			out.append(int(s["body"]))
 	return out
 
-## True if the selected face is the print side of its solid.
+## True if each selected face is the print side of its solid.
 func is_print_side() -> bool:
-	return can("print_side") and int(look(int(sel[0]["body"])).get("print_face", 0)) == int(sel[0]["n"])
+	return can("print_side") and sel.all(func(s: Dictionary) -> bool: return int(look(int(s["body"])).get("print_face", 0)) == int(s["n"]))
 
 func _solid_action(t: String) -> void:
 	var l := selected_solids()
@@ -417,12 +417,19 @@ func _solid_action(t: String) -> void:
 		ui.toast("All solids are visible.")
 	elif t == "print_side":
 		if not can(t):
-			ui.toast("Select the flat face that goes on the printer first.", true)
+			ui.toast("Select one flat face of each solid first. These faces go on the printer.", true)
 			return
-		var body := int(sel[0]["body"])
 		var off := is_print_side()
-		if ui.exec({"cmd": "solid.set", "body": body, "print_face": 0 if off else int(sel[0]["n"])}).get("ok", false):
-			ui.toast("The print side of %s is removed." % solid_name(body) if off else "Print side: STL, 3MF and OBJ files have this face at the bottom. The model does not move.")
+		var faces := sel.duplicate()
+		var done := true
+		if faces.size() > 1:
+			ui.exec({"cmd": "group.begin", "name": "Print side"}, true)
+		for s: Dictionary in faces:
+			done = ui.exec({"cmd": "solid.set", "body": int(s["body"]), "print_face": 0 if off else int(s["n"])}).get("ok", false) and done
+		if faces.size() > 1:
+			ui.exec({"cmd": "group.end"}, true)
+		if done:
+			ui.toast("The print side of %s is removed." % ", ".join(faces.map(func(s: Dictionary) -> String: return solid_name(int(s["body"])))) if off else "Print side of %d solids: STL, 3MF and OBJ files have these faces at the bottom. The model does not move." % faces.size() if faces.size() > 1 else "Print side: STL, 3MF and OBJ files have this face at the bottom. The model does not move.")
 	elif t == "supports":
 		if not ui.supports.on and ui.supports.solids().is_empty() and can("print_side"):
 			_solid_action("print_side")

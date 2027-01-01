@@ -19,6 +19,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - A message stays longer if its text is long.
 - "Save as" starts with the next free name, for example "box_2". Before, it started with the name of the open part, and OK replaced this file (#475). No person tested this in a headset.
 - "More" in the Files panel shows the variables of the saved part beside those of the open part (#476). No person tested this in a headset.
+- "Print side" accepts one flat face of each solid, in one step. The hand panel shows it first when you select the faces for the printer (#478). No person tested this in a headset.
+- The table "Export" tells you if the solid is larger than your printer (#479). No person tested this in a headset.
+- The user guide has the steps to print a part.
 
 ## 0.18.0 (2027-01-01)
 
