@@ -94,6 +94,12 @@ void VrCloud::finish() {
 }
 
 Dictionary VrCloud::exec(const Dictionary& c) {
+    const String cmd = c.get("cmd", ""); emit_signal("command_started", cmd);   // Before the work, for the log
+    const Dictionary r = run(c);
+    if (!bool(r.get("ok", false))) emit_signal("command_failed", cmd, r.get("error", ""));
+    return r;
+}
+Dictionary VrCloud::run(const Dictionary& c) {
     const String cmd = c.get("cmd", "");
     if (cmd == "cancel") { if (busy_) task_.stop = true; return good(); }
     if (busy_) return fail("Wait until the last command is complete, or cancel it.");
@@ -558,6 +564,8 @@ void VrCloud::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "budget"), "set_budget", "get_budget");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "point_scale"), "set_point_scale", "get_point_scale");
     ADD_SIGNAL(MethodInfo("progress", PropertyInfo(Variant::FLOAT, "value")));
+    ADD_SIGNAL(MethodInfo("command_started", PropertyInfo(Variant::STRING, "name")));
+    ADD_SIGNAL(MethodInfo("command_failed", PropertyInfo(Variant::STRING, "name"), PropertyInfo(Variant::STRING, "error")));
     ADD_SIGNAL(MethodInfo("finished", PropertyInfo(Variant::STRING, "command"), PropertyInfo(Variant::DICTIONARY, "result")));
     ADD_SIGNAL(MethodInfo("changed"));
 }

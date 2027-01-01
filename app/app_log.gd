@@ -13,6 +13,7 @@ var path := ""
 var _file: FileAccess
 var _lock := Mutex.new()
 var _mark: FileAccess
+var _marked := ""           # The name in this file
 var _paused := false
 var _waiting: Array[String] = []
 var _busy := false          # An error of this file must not start this file again.
@@ -43,9 +44,12 @@ func note(text: String) -> void:
 	_lock.unlock()
 
 ## The app writes the name before the command starts. Thus the last line shows the command that stopped the app.
-func command(name: String) -> void:
-	if not _paused:
+## quiet: only the file MARK gets the name.
+func command(name: String, quiet := false) -> void:
+	if not _paused and name != _marked:
 		_set_mark(name)
+	if quiet:
+		return
 	var now := Time.get_ticks_msec()
 	var before: int = _last.get(name, -AGAIN)
 	_last[name] = now
@@ -72,6 +76,7 @@ func _set_mark(name: String) -> void:
 	_mark.seek(0)
 	_mark.store_string(name.left(40).rpad(40))
 	_mark.flush()
+	_marked = name
 
 func command_error(name: String, text: String) -> void:
 	if name == "eval":   # The user types. An incomplete value is not an error of the app.

@@ -176,6 +176,8 @@ func setup() -> void:
 	if node != null or not available():
 		return
 	node = ClassDB.instantiate("VrMesh")
+	if "mode_log" in ui:
+		ui.mode_log.watch(node)
 	root = Node3D.new()
 	root.name = "MeshEditor"
 	ui.model.add_child(root)

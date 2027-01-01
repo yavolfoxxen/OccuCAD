@@ -10,6 +10,7 @@ The newest version is first. No version has had a test in a headset.
 - Correction: a tool stopped when the pointer crossed the hand panel. Now the tool keeps the hand while you hold the trigger or the grip, and a short crossing has no effect. Put the thumb of the second hand on the flat pad beside the buttons to hide the panel (#385).
 - The app shows a text while it loads the interface. Before, the picture stopped for some seconds at the start. The log shows the time of each part of the start (#381).
 - Correction: the log showed 0 MB of memory, and did not show the correct time of a long stop of the picture (#379).
+- The log also has the commands and the errors of the clay, mesh and scan modes (#387).
 - "Scale" in a sketch: draw a shape without exact sizes, or import an SVG file. Then set two points and type their real distance. All other sizes follow. You can also type a factor (#366).
 - "Wrap" puts a text or a shape of a sketch on a cylinder, a cone or in a round hole, raised or cut. The height is equal at all points. It is in "Add", then "Sweep" (#350). An older app cannot open a part with this feature.
 - "Shell" operates on a solid with a thread, for example a bottle neck, a bolt or a nut. The hollow space does not follow the thread. Before, the app calculated for 1 to 30 seconds and then gave an error (#353).

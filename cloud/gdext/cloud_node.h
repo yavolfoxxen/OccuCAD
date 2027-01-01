@@ -30,6 +30,7 @@ public:
     void _notification(int what);
 protected:
     static void _bind_methods();
+    Dictionary run(const Dictionary& cmd);
 private:
     struct Level { RID mesh, instance; uint32_t first = 0, count = 0; bool on = false, stale = false; };
     struct View { std::vector<uint32_t> shown; std::vector<Level> levels; AABB box; size_t dead = 0; int now = -1; };

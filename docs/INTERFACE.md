@@ -735,6 +735,8 @@ The app is always in exactly one mode: the part, a sketch, or an added mode such
 
 `app/vr/pointer_guard.gd` decides if a panel or the mode gets the pointer. While the user holds the trigger or the grip, the mode keeps it. Thus `free` in `update()` stays true if a stroke crosses a panel.
 
+The nodes of the clay, the mesh and the scans have the signals `command_started` and `command_failed`, as the CAD node has. `app/vr/mode_log.gd` writes them to the log with the name of the mode, for example `clay.ball`. It gets each node that is added to `ui.model`. Give other objects to `ui.mode_log.watch()`. `QUIET` has the commands of each frame, which get no line.
+
 An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `app/cloud/scan_editor.gd`, `app/sculpt/sculpt_editor.gd` and `app/mesh/mesh_editor.gd` are the examples, and `app/vr/test/mock_mode.gd` is the smallest one.
 
 | Name | Description |

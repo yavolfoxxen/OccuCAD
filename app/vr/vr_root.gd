@@ -14,6 +14,7 @@ const Wheel := preload("wheel.gd")
 const Posture := preload("posture.gd")
 const ControllerCheck := preload("controller_check.gd")
 const PointerGuard := preload("pointer_guard.gd")
+const ModeLog := preload("mode_log.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -132,6 +133,7 @@ var _toast_bad := false
 var _toast_t := 0.0
 var _b_time := -1.0
 var _b_pos := Vector3.ZERO
+var mode_log := ModeLog.new()     # The commands of the clay, mesh and scan modes, for the log
 var guard := PointerGuard.new()   # A panel does not take the pointer from a tool that operates.
 var _gripped := false
 var _capture := false      # A panel took this trigger pull.
@@ -215,6 +217,7 @@ func _build() -> void:
 	model = Node3D.new()
 	model.name = "ModelRoot"
 	add_child(model)
+	model.child_entered_tree.connect(mode_log.watch)   # The clay and the scan
 	view.root = model
 	view.apply()
 	sketch.ui = self
@@ -750,6 +753,7 @@ func scan_saved() -> void:
 func _mode_changed() -> void:
 	var last: Variant = _mode_before
 	_mode_before = added_mode()
+	mode_log.mode(_mode_before.NAME if _mode_before != null else "")
 	if voice != null:
 		voice.set_commands(spoken._phrases())
 	if last == scan:
