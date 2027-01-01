@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # The points of a pipe in space: the user adds, pulls and removes them. The part editor uses this for "Pipe" and "Change points".
-extends RefCounted
+extends "solid_tool.gd"
 
-const U := preload("util.gd")
 const REACH := 0.12          # In free space, a new point is at this distance from the hand, in metres.
 const NEAR := 0.02           # The pointer selects a point of the pipe in this angle.
 const AXES := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
 
-var part: RefCounted
 ## Each point: p (position), send (the data for the core), on ("" or the element of a solid that it follows)
 var points: Array[Dictionary] = []
 var smooth := false
@@ -47,7 +45,7 @@ func open(f: Dictionary) -> bool:
 	changes = true
 	return true
 
-## True if this step is not necessary for the pipe.
+## The section has the sizes. Only corners need a radius.
 func skips(step: String, data: Dictionary) -> bool:
 	return step in ["diameter", "wall"] and data.has("sketch") or step == "bend" and (smooth or points.size() < 3)
 
@@ -237,13 +235,13 @@ func back() -> bool:
 # --- Display ---
 
 ## Gets the line from the core, if a point changed.
-func _calculate(next: Variant) -> void:
+func _calculate(h: Variant) -> void:
 	var l: Array = points.map(func(q: Dictionary) -> Array: return U.arr3(q["p"]))
-	if next != null and held < 0 and not next.has("point") and not next.has("before"):
-		if not points.is_empty() and points.size() > 1 and _end(next["p"]) == 0:
-			l.push_front(U.arr3(next["p"]))
-		elif points.is_empty() or (next["p"] as Vector3).distance_to(points[-1]["p"]) > 1e-3:
-			l.append(U.arr3(next["p"]))
+	if h != null and held < 0 and not h.has("point") and not h.has("before"):
+		if not points.is_empty() and points.size() > 1 and _end(h["p"]) == 0:
+			l.push_front(U.arr3(h["p"]))
+		elif points.is_empty() or (h["p"] as Vector3).distance_to(points[-1]["p"]) > 1e-3:
+			l.append(U.arr3(h["p"]))
 	var key := [l, smooth, bend]
 	if key == _key:
 		return
@@ -276,3 +274,59 @@ func draw(r: U.Ribbons3, h: Variant, w: float) -> Dictionary:
 	if error != "":
 		info.append(error)
 	return {"at": p, "text": "\n".join(info)}
+
+# --- Functions of solid_tool.gd ---
+
+func question(step: String) -> Array:
+	return ["Diameter of the pipe", "5", "mm"] if step == "diameter" else []
+
+func next(step: String) -> bool:
+	if step != "way":
+		return false
+	if points.size() < 2:
+		part.ui.toast("A pipe needs two points or more.", true)
+	elif part.tool == "edit_points":
+		# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
+		if part.ui.exec({"cmd": "feature.edit", "feature": part.data["feature"], "points": sends(), "smooth": smooth}).get("ok", false):
+			part.ui.toast("The pipe uses the new points.")
+			part.ui.tick(0.6)
+	else:
+		part.data["points"] = sends()
+		part.data["smooth"] = smooth
+		part._advance()
+	return true
+
+func how(step: String, text: String) -> String:
+	if step != "way":
+		return text
+	if changes:
+		text = "Pull a point to move it, or pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it, or in a free place to accept."
+	elif points.is_empty():
+		text = "Pull the trigger at the first point."
+	elif points.size() > 1:
+		text = "%d points. Push the thumbstick in to complete the path. B removes the last point." % points.size()
+	return "%s  Hold A: along an axis.  Thumbstick left or right: %s." % [text, "smooth curve" if smooth else "straight parts"]
+
+func control(main: Variant, o: Vector3, d: Vector3, can_point: bool, pulls: bool) -> bool:
+	if part.want() != "way":
+		return false
+	var h: Variant = part.hover
+	if can_point and main.trigger_down and not pulls and h != null:
+		take(h, o, d)
+	update(main, h if can_point else null)
+	if can_point and main.click_down and held < 0:
+		if h != null and h.has("point") and (changes or h["point"] < points.size() - 1):
+			remove(h["point"])
+		else:
+			part.next()
+	return true
+
+func preview(r: U.Ribbons3, w: float) -> Dictionary:
+	var q := draw(r, part.hover if part.want() == "way" else null, w)
+	if q.has("text") and not q.has("at"):
+		q["at"] = points[-1]["p"]
+	return q
+
+func command(_tool: String, d: Dictionary, op: String) -> void:
+	d["type"] = "pipe"
+	d["op"] = op

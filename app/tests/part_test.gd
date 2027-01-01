@@ -575,12 +575,12 @@ func t_panel_row() -> void:
 	var editor: GDScript = load("res://vr/part_editor.gd")
 	var mine: Array = load("res://vr/my_tools.gd").START["part"]
 	var face: Array[String] = ["new_sketch", "hole", "shell", "edit_feature", "edit_sketch", "copy_feature", "hide_feature", "delete", "taper"]
-	var row: Array = editor.fit_row(face, mine)
+	var row: Array = editor.PartOffers.fit_row(face, mine)
 	check("shell" in row and not "new_sketch" in row and row.size() == 7, "the row for a face: %s" % [row])
 	var few: Array[String] = ["new_sketch", "hole", "shell"]
-	check(editor.fit_row(few, mine) == few, "a short row stays")
+	check(editor.PartOffers.fit_row(few, mine) == few, "a short row stays")
 	var drawing: Array[String] = ["pad", "pocket", "hole", "revolve", "areas", "edit_sketch", "delete", "change_plane", "copy_sketch"]
-	check("pad" in editor.fit_row(drawing, mine), "a sketch keeps Pad, because the lesson uses it")
+	check("pad" in editor.PartOffers.fit_row(drawing, mine), "a sketch keeps Pad, because the lesson uses it")
 
 
 func t_loft_hole() -> void:

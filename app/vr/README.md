@@ -99,13 +99,20 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `part_areas.gd` | Selects some shapes of a sketch for a tool |
 | `place_tool.gd` | "Put on solid": pairs of elements on two solids |
 | `part_measure.gd` | Sizes of the selected element, distance between two elements |
-| `part_editor.gd` | The selection, the steps of the tools for solids, and the commands for features |
+| `part_steps.gd` | Steps of the open tool: start, selected element, next step |
+| `part_sizes.gd` | Questions of a tool that are more than one number |
+| `part_commands.gd` | Command for the core at the end of a tool |
+| `part_offers.gd` | Possible tools, tools on the hand panel |
+| `part_prompt.gd` | Instruction for the step that is in work |
+| `part_editor.gd` | Selection, open tool, actions, Undo, each frame |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |
 | `voice_fields.gd` | Finds the number that a spoken number changes |
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |
 | `panel.gd` | Base of all panels. It draws to a texture only after a change. |
+| `solid_tool.gd` | Base of a tool for solids that has its own file |
+| `bolt_tool.gd` | "Bolt and nut": questions, command, nut that fits |
 | `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
@@ -138,6 +145,12 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `util.gd` | Geometry and line drawing |
 
 To add a tool: add it to `LIST` and to a wheel in `actions.gd`, and add its sentence to `hints.gd`. Then add its steps to `DRAW` or `FITS` in `sketch_editor.gd`, or to `STEPS` in `part_tools.gd`.
+
+If a tool for solids needs more than usual steps, give it its own file:
+
+1. Extend `solid_tool.gd` and change only the functions that the tool needs. `bolt_tool.gd` is an example.
+2. Add its object to `own` in `part_editor.gd`.
+3. Run `part_tools_test` with `-- --write`. It adds the new tool to `part_tools.json`.
 
 ## Tests
 

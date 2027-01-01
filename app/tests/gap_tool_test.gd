@@ -217,7 +217,7 @@ func t_bolt() -> void:
 	part.action("bolt")
 	part.data["at"] = [5, 0, 0]
 	part._advance()
-	check(ui.pad["title"] == PartEditor.BOLT["diameter"] and ui.keypad.extra[0] == "Head: six sides", "the diameter and the head: %s" % ui.pad)
+	check(ui.pad["title"] == PartEditor.BoltTool.TEXTS["diameter"] and ui.keypad.extra[0] == "Head: six sides", "the diameter and the head: %s" % ui.pad)
 	ui.keypad.extra[1].call()
 	check(ui.keypad.extra[0] == "Head: round", "the key changes the head")
 	ui.keypad.extra[1].call()
@@ -241,7 +241,7 @@ func t_bolt_table() -> void:
 	var b := last()
 	check(v._feature_sizes(b) == ["length", "diameter"] and v._more_sizes(b) == ["pitch", "width", "height", "clearance"], "the sizes: %s" % str(v._feature_sizes(b)))
 	check(float(b["usual"]["width"]) == 10.0 and float(b["usual"]["pitch"]) == 1.0, "the usual sizes: %s" % str(b["usual"]))
-	var n := PartEditor.nut_for(b)
+	var n := PartEditor.BoltTool.nut_for(b)
 	check(n["at"][1] == "(2) + 2.5 * (6)" and n["at"][0] == 1.0 and n["left"] and n["plane"] == "YZ", "the nut in a different plane: %s" % str(n))
 	ui.exec(n)
 	await ready_()
