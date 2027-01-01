@@ -95,7 +95,7 @@ double screwOf(const TopoDS_Face& f, const gp_Ax1& axis) {
     for (auto& q : all) if (std::fabs(q.turn + h * q.rise) > 0.03 * std::fabs(h)) return 0;
     return h;
 }
-struct Screw { std::set<int> faces, tops; bool touches = false; };   // tops: the cylinders that stay. touches: the thread is adjacent, but the selection has no face of it.
+struct Screw { std::set<int> faces, tops; bool touches = false; double pitch = 0; };   // tops: the cylinders that stay. touches: the thread is adjacent, but the selection has no face of it.
 // All faces of the thread that contains one of the faces `on`: the sides, the bottom and the flat ends of the groove.
 Screw threadAt(const Solid& s, const std::set<int>& on) {
     auto type = [&](int i) { return BRepAdaptor_Surface(s.face(i)).GetType(); };
@@ -120,7 +120,7 @@ Screw threadAt(const Solid& s, const std::set<int>& on) {
         const bool hole = isHole(s.face(first)); auto radius = [&](int k) { return BRepAdaptor_Surface(s.face(k)).Cylinder().Radius(); };
         std::set<int> beside; for (int k : rounds) s.around(k, [&](const TopoDS_Edge&, int j) { if (sides.count(j)) beside.insert(k); });
         double top = radius(*beside.begin()); for (int k : beside) top = hole ? std::min(top, radius(k)) : std::max(top, radius(k));
-        Screw r; r.faces = sides; for (int k : beside) if (std::fabs(radius(k) - top) > 1e-5) r.faces.insert(k); else r.tops.insert(k);
+        Screw r; r.pitch = pitch; r.faces = sides; for (int k : beside) if (std::fabs(radius(k) - top) > 1e-5) r.faces.insert(k); else r.tops.insert(k);
         for (int k : sides) s.around(k, [&](const TopoDS_Edge&, int j) {   // The flat end of a groove that stops in the solid
             if (r.faces.count(j) || type(j) != GeomAbs_Plane || std::fabs(middle(s.face(j)).Dot(gp_Vec(c.Axis().Direction()))) > 0.7) return;
             bool all = true; s.around(j, [&](const TopoDS_Edge&, int q) { if (!sides.count(q) && !rounds.count(q)) all = false; }); if (all) r.faces.insert(j);
@@ -281,7 +281,7 @@ std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s) {
         const BRepAdaptor_Surface a(m.face(i), false); if (a.GetType() != GeomAbs_Cylinder) continue;
         const Screw q = threadAt(m, {i}); if (q.faces.empty()) continue;
         done.insert(q.faces.begin(), q.faces.end()); done.insert(q.tops.begin(), q.tops.end());
-        const TopoDS_Face top = m.face(*q.tops.begin()); const gp_Cylinder c = BRepAdaptor_Surface(top, false).Cylinder(); ThreadRing r; r.axis = c.Axis(); r.hole = isHole(top); r.top = r.groove.root = r.full.root = c.Radius();
+        const TopoDS_Face top = m.face(*q.tops.begin()); const gp_Cylinder c = BRepAdaptor_Surface(top, false).Cylinder(); ThreadRing r; r.axis = c.Axis(); r.pitch = q.pitch; r.hole = isHole(top); r.top = r.groove.root = r.full.root = c.Radius();
         auto add = [&](int k, ThreadRing::Part& to) {
             for (TopExp_Explorer e(m.faces(k), TopAbs_EDGE); e.More(); e.Next()) {
                 const TopoDS_Edge edge = TopoDS::Edge(e.Current()); if (BRep_Tool::Degenerated(edge)) continue;
@@ -301,6 +301,21 @@ std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s) {
         out.push_back(r);
     }
     return out;
+}
+// Each side of one thread crosses all turns of the other thread. OpenCASCADE then calculates for more than a minute (#358).
+bool threadsCross(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    auto curved = [](const TopoDS_Shape& s) { for (TopExp_Explorer e(s, TopAbs_FACE); e.More(); e.Next()) if (const auto t = BRepAdaptor_Surface(TopoDS::Face(e.Current()), false).GetType(); t == GeomAbs_BSplineSurface || t == GeomAbs_BezierSurface || t == GeomAbs_OtherSurface) return true; return false; };
+    if (!curved(a) || !curved(b)) return false;
+    const auto p = threadsOf(a); if (p.empty()) return false;
+    const auto q = threadsOf(b);
+    for (auto& x : p) for (auto& y : q) {
+        const gp_Dir d = x.axis.Direction(); if (!d.IsParallel(y.axis.Direction(), 1e-4) || gp_Lin(x.axis).Distance(y.axis.Location()) > 0.01) continue;
+        if (std::fabs(x.pitch - y.pitch) <= 0.05 * std::max(std::fabs(x.pitch), std::fabs(y.pitch))) continue;
+        if (std::max(x.top, x.groove.root) < std::min(y.top, y.groove.root) || std::max(y.top, y.groove.root) < std::min(x.top, x.groove.root)) continue;
+        const double at = gp_Vec(x.axis.Location(), y.axis.Location()).Dot(gp_Vec(d)), way = d.Dot(y.axis.Direction()) > 0 ? 1 : -1, m = at + way * y.groove.from, n = at + way * y.groove.to;
+        if (std::min(m, n) < x.groove.to - 0.01 && std::max(m, n) > x.groove.from + 0.01) return true;
+    }
+    return false;
 }
 TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces) {
     if (faces.empty()) fail("Select one face or more");

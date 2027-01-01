@@ -6,6 +6,7 @@ The newest version is first. No version has had a test in a headset.
 
 - "Wrap" puts a text or a shape of a sketch on a cylinder, a cone or in a round hole, raised or cut. The height is equal at all points (#350). An older app cannot open a part with this feature.
 - "Shell" operates on a solid with a thread, for example a bottle neck, a bolt or a nut. The hollow space does not follow the thread. Before, the app calculated for 1 to 30 seconds and then gave an error (#353).
+- A join of two threads that cross, for example "Mirror" of a bolt through its own axis, gives an error quickly. Before, it could calculate for more than a minute (#358).
 
 ## 0.12.0 (2027-01-01)
 
