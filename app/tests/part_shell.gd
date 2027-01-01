@@ -33,6 +33,11 @@ class Magnifier extends RefCounted:
 		return 1.0
 
 
+class FeatureTable extends RefCounted:
+	func _size_name(_f: Dictionary, field: String) -> String:
+		return field
+
+
 var cad: Node
 var state := {}
 var part := PartEditor.new()
@@ -42,6 +47,7 @@ var view := View.new()
 var table := {"visible": false}
 var clay := Clay.new()
 var magnifier := Magnifier.new()
+var feature_table := FeatureTable.new()
 var keypad := {"visible": false}
 var main := {"low": false}
 var _table_kind := ""
@@ -66,9 +72,6 @@ func toast(t: String, _bad: bool = false) -> void:
 
 func _show_table(_kind: String, _place: bool = true) -> void:
 	pass
-
-func _size_name(_f: Dictionary, field: String) -> String:
-	return field
 
 func show_info(_at: Variant, _info: String, _snap: String) -> void:
 	pass
