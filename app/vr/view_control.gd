@@ -73,12 +73,13 @@ func face_plane(centre: Vector2, extent: float, head: Transform3D) -> void:
 	var s := clampf(0.42 / maxf(extent, 1.0) * 1000.0, least, 40.0) if extent > 0.0 else zoom
 	go(at - q * (plane * Vector3(centre.x, centre.y, 0.0)) * s * 0.001, q, s)
 
-func fit(centre: Vector3, extent: float, head: Transform3D) -> void:
+## q: the direction of the model. Without it, the model does not turn.
+func fit(centre: Vector3, extent: float, head: Transform3D, q: Quaternion = turn) -> void:
 	var fwd := -head.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
 	var s := clampf(0.35 / maxf(extent, 1.0) * 1000.0, least, 40.0)
-	go(head.origin + fwd * 0.65 + Vector3.DOWN * 0.3 - turn * centre * s * 0.001, turn, s)
+	go(head.origin + fwd * 0.65 + Vector3.DOWN * 0.3 - q * centre * s * 0.001, q, s)
 
 func update(main: Variant, off: Variant, dt: float) -> bool:
 	if _t < 1.0:

@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- "Find thin walls" shows the walls of solids, meshes and sculptures that are too thin for a 3D printer (#299). The start value is 0.8 mm. Push a row of the list to go to the thinnest place.
+
 ## 0.10.0 (2026-12-31)
 
 - Correction: an export during the work on a sculpture did not have the changes of the last 20 seconds. Also rarely, "Finish sculpture" and "Save" lost the last stroke.

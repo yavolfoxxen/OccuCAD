@@ -30,6 +30,7 @@ const HandLabels := preload("hand_labels.gd")
 const Supports := preload("supports.gd")
 const Weight := preload("weight.gd")
 const FitCheck := preload("fit_check.gd")
+const ThinWalls := preload("thin_walls.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
@@ -102,6 +103,7 @@ var section := Section.new()
 var supports := Supports.new()
 var weight := Weight.new()
 var fits := FitCheck.new()
+var thin := ThinWalls.new()
 var magnifier := Magnifier.new()
 var wheel := Wheel.new()
 var keypad := Keypad.new()
@@ -216,6 +218,8 @@ func _build() -> void:
 	weight.setup()
 	fits.ui = self
 	fits.setup()
+	thin.ui = self
+	thin.setup()
 	magnifier.ui = self
 	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
@@ -611,6 +615,16 @@ func action(id: String) -> void:
 				part.cancel()
 				fits.start(l)
 				_show_table("fits")
+		"thin_walls":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif thin.solids().is_empty() and thin.clays().is_empty():
+				toast("Make a solid or a sculpture first, or show a hidden one.", true)
+			else:
+				var l := part.selected_solids()
+				part.cancel()
+				thin.start(l)
+				_show_table("thin")
 		"import":
 			_show_table("imports")
 		"save":
@@ -1405,6 +1419,17 @@ func _show_table(kind: String, place: bool = true) -> void:
 					{"text": fits.result(p), "w": 0.4, "col": U.C_BAD if p["kind"] == "overlap" else U.C_TEXT}])
 			foot = [{"id": "fit_gap", "text": "Smallest gap: %s" % ("not used" if fits._gap() <= 0.0 else U.length(fits._gap())), "w": 0.45, "align": 1},
 				{"id": "fit_stop", "text": "Stop", "w": 0.2, "align": 1} if fits.running() else {"id": "fit_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "fit_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
+		"thin":
+			title = "Find thin walls"
+			for l: String in hand_panel._wrap(thin.text(), 730.0, 28):
+				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
+			for i in thin.objects().size():
+				var o: Dictionary = thin.objects()[i]
+				var found: bool = o["kind"] in ["thin", "good"]
+				rows.append([{"id": "thin_go:%d" % i if found else "", "text": thin.name_of(o), "w": 0.5, "bg": U.C_ON if thin.chosen == i else U.C_KEY, "off": not found},
+					{"text": thin.result(o), "w": 0.5, "col": U.C_BAD if o["kind"] == "thin" else U.C_TEXT}])
+			foot = [{"id": "thin_limit", "text": "Smallest wall: %s" % U.length(thin.limit_mm()), "w": 0.45, "align": 1},
+				{"id": "thin_stop", "text": "Stop", "w": 0.2, "align": 1} if thin.running() else {"id": "thin_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "thin_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
 		"screws":
 			title = "Screw size of the hole"
 			for s: Dictionary in _screws():
@@ -2468,6 +2493,22 @@ func _on_table(id: String) -> void:
 		"fit_end":
 			fits.end()
 			table.visible = false
+		"thin_go":
+			thin.choose(int(a))
+		"thin_limit":
+			ask("Smallest permitted wall", U.pad_value(thin.limit, "mm"), func(e: String) -> void:
+				var v: Dictionary = cad.exec({"cmd": "eval", "expr": e})
+				if not v.get("ok", false) or float(v["value"]) < 0.01 or float(v["value"]) > 100.0:
+					toast("Type a thickness from %s to %s." % [U.length(0.01), U.length(100.0)], true)
+					return
+				thin.limit = e)
+		"thin_stop":
+			thin.stop()
+		"thin_again":
+			thin.again()
+		"thin_end":
+			thin.end()
+			table.visible = false
 		"bhide":
 			if part.is_hidden(int(a)):
 				exec({"cmd": "solid.set", "body": int(a), "hidden": false})
@@ -2910,6 +2951,7 @@ func frame(dt: float) -> void:
 	supports.update()
 	weight.update()
 	fits.update()
+	thin.update()
 	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:
 		_capture = false

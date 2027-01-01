@@ -110,7 +110,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -200,6 +200,19 @@ Use this before you print parts that go together.
 6. Push "Complete" to remove the colors.
 
 For a part with many solids, this can take some time. You can continue to work, or push "Stop". If you change the part, the app examines it again. To open the list again, push "Examine fit" on the hand panel.
+
+## Find walls that are too thin
+
+Use this before you print. A 3D printer cannot make a wall that is thinner than the line of its nozzle.
+
+1. To examine only some solids, select a face of each one. To examine all visible solids, meshes and sculptures, select nothing.
+2. Open the wheel. Select "Combine", "Print", then "Find thin walls". You can also say "find thin walls".
+3. The start value for the smallest wall is 0.8 mm. This is two lines of a nozzle with 0.4 mm. To change it, push "Smallest wall" and type a different value.
+4. The areas that are too thin are red. The list shows the smallest wall of each object.
+5. Push a row. The view moves to the thinnest place of this object, and a mark shows it.
+6. Push "Complete" to remove the colors.
+
+A sharp edge is not an error if the angle between its two faces is more than 30 degrees. Push "Stop" to stop a long calculation. If you change the part, the app examines it again. To open the list again, push "Find thin walls" on the hand panel.
 
 ## See the inside of a solid
 
