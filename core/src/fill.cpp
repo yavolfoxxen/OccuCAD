@@ -54,7 +54,7 @@ struct Cell { std::vector<V2> bone; double round = 0, area = 0; };
 Cell cellOf(const FillShape& f) {
     Cell c; const double s = f.size;
     if (f.kind == FillShape::Honeycomb) { const double r = s / std::sqrt(3.0); for (int i = 0; i < 6; ++i) c.bone.push_back({r * std::cos((30 + 60 * i) * kPi / 180), r * std::sin((30 + 60 * i) * kPi / 180)}); c.area = s * s * std::sqrt(3.0) / 2; }
-    else if (f.kind == FillShape::Diamond) { const double r = s / std::sqrt(2.0); c.bone = {{r, 0}, {0, r}, {-r, 0}, {0, -r}}; c.area = s * s; }
+    else if (f.kind == FillShape::Diamond || f.kind == FillShape::Grip) { const double r = s / std::sqrt(2.0); c.bone = {{r, 0}, {0, r}, {-r, 0}, {0, -r}}; c.area = s * s; }
     else if (f.kind == FillShape::Slot) { const double h = (f.length - s) / 2; c.bone = {{-h, 0}, {h, 0}}; c.round = s / 2; c.area = kPi * s * s / 4 + 2 * h * s; }
     else { c.bone = {{0, 0}}; c.round = s / 2; c.area = kPi * s * s / 4; }
     return c;
@@ -71,6 +71,10 @@ TopoDS_Face faceAt(const Cell& c, V2 m, const gp_Ax3& ax) {
 }
 double areaOf(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::SurfaceProperties(s, g); return std::fabs(g.Mass()); }
 }
+V2 fillStep(const FillShape& f) {
+    const double step = f.size + f.wall, k = f.spread; const bool diamond = f.kind == FillShape::Diamond || f.kind == FillShape::Grip;
+    return {k * (f.kind == FillShape::Slot ? f.length + f.wall : diamond ? step * std::sqrt(2.0) : step), k * (f.kind == FillShape::Slot ? step : diamond ? step / std::sqrt(2.0) : step * std::sqrt(3.0) / 2)};
+}
 TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillShape& f, int* count, std::vector<std::vector<Vec3>>* lines) {
     if (!(f.size >= 0.01)) fail("The size of the shapes must be more than zero");
     if (!(f.wall >= 0.01)) fail("The wall between the shapes must be more than zero");
@@ -81,8 +85,8 @@ TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillS
         const auto edge = borderOf(area, ax); if (edge.empty()) fail("The face has no border");
         V2 lo{1e99, 1e99}, hi{-1e99, -1e99}; for (auto& s : edge) for (V2 p : {s.a, s.b}) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)}; }
         // The middle of the pattern is the middle of the area. Each second row moves by half of a step.
-        const V2 mid{(lo.x + hi.x) / 2, (lo.y + hi.y) / 2}; const double step = f.size + f.wall; const Cell cell = cellOf(f);
-        const double dx = f.kind == FillShape::Slot ? f.length + f.wall : f.kind == FillShape::Diamond ? step * std::sqrt(2.0) : step, dy = f.kind == FillShape::Slot ? step : f.kind == FillShape::Diamond ? step / std::sqrt(2.0) : step * std::sqrt(3.0) / 2;
+        const V2 mid{(lo.x + hi.x) / 2, (lo.y + hi.y) / 2}; const Cell cell = cellOf(f);
+        const auto [dx, dy] = fillStep(f);
         const double nx = (hi.x - lo.x) / dx + 3, ny = (hi.y - lo.y) / dy + 3; if (nx * ny > 40.0 * kMostFill) fail("The pattern has too many shapes. Use a larger size");
         double reach = cell.round; for (auto& p : cell.bone) reach = std::max(reach, std::hypot(p.x, p.y) + cell.round);
         std::vector<V2> full, part; const int I = (int)(nx / 2) + 1, J = (int)(ny / 2) + 1;

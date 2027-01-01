@@ -28,7 +28,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["face", "sketch", "many", "change", "table"]:
+	for t: String in ["face", "sketch", "many", "change", "table", "round"]:
 		ui = Shell.new()
 		ui.start(root)
 		part = ui.part
@@ -166,3 +166,22 @@ func t_table() -> void:
 	check(not last().has("through") and str(last()["depth"]) == "1", "a depth replaces \"Through all\": %s" % last())
 	ui.exec({"cmd": "feature.edit", "feature": id, "through": true})
 	check(not last().has("depth"), "\"Through all\" replaces the depth")
+
+
+## The side of a cylinder gets a grip.
+func t_round() -> void:
+	var knob := int(ui.exec({"cmd": "feature.add", "type": "cylinder", "op": "new", "radius": "15", "height": "20", "at": [200, 0, 0]})["feature"])
+	await ui.ready_()
+	part.action("fill_pattern")
+	var h: Variant = part.pick._find(Vector3(400, 0, 10), Vector3.LEFT)
+	check(h != null and h["body"] == knob, "the pointer finds the round face: %s" % h)
+	part._take(h)
+	sizes("4", "0.5", "2")
+	part.filling.turn(-1, 0)
+	check(part.filling.shape == "grip", "the last type is the grip: %s" % part.filling.shape)
+	part.filling.calculate(part.data)
+	check(part.filling.error == "" and part.filling.count > 30, "the preview has the shapes: %d %s" % [part.filling.count, part.filling.error])
+	part.data["depth"] = "-0.8"
+	part._finish()
+	await ui.ready_()
+	check(last()["type"] == "fill" and last()["error"] == "" and int(last()["shapes"]) == part.filling.count, "the feature is complete: %s" % last())

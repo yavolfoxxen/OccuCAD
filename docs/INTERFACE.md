@@ -229,7 +229,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, and `path` (a second sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
-| `fill` | `faces` (one flat face) with `body`, or `sketch` (also with `areas`), `shape`, `size`, `wall`, `border`, `depth` or `through`, `partial`, `length`, `angle`, `reversed`. See "A pattern that fills a face". |
+| `fill` | `faces` (one flat face, cylinder, round hole or cone) with `body`, or `sketch` (also with `areas`), `shape`, `size`, `wall`, `border`, `depth` or `through`, `partial`, `length`, `angle`, `reversed`. See "A pattern that fills a face". |
 | `wrap` | `sketch` (also with `areas`), `faces` (one cylinder, round hole or cone) with `body`, `height`, `op` (`add` or `cut`). See "A sketch on a round face". |
 | `pipe` | `points`, `diameter`, `wall` (optional; without it, the pipe has no hole), `bend` (optional: the radius of the corners), `smooth` (optional), `sketch` (optional: a closed sketch as the section, in place of `diameter` and `wall`). See "A pipe through points". |
 | `loft` | `sketches` (Array of two or more sketch ids, in sequence), `smooth`, `closed`. The older form `sketch`, `sketch2` also works. See "Loft". |
@@ -273,15 +273,17 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 
 #### A pattern that fills a face
 
-A `fill` puts equal shapes in a flat area and cuts them from the solid. These are its fields:
+A `fill` puts equal shapes in a flat area or on a round face, and cuts them from the solid. These are its fields:
 
-- `shape`: `honeycomb` (if you do not give it), `round`, `slot` or `diamond`.
+- `shape`: `honeycomb` (if you do not give it), `round`, `slot`, `diamond` or `grip`. A `grip` is a diamond with a narrow end. Its sides are at 45 degrees, but the end is not smaller than 20 % of the size.
 - `size` (expr): the distance between two parallel sides of a honeycomb cell or a diamond, the diameter of a round hole, or the width of a slot. `length` (expr) is the full length of a slot. Without it, the length is 4 times the width.
 - `wall` (expr): the material between two shapes. `border` (expr, 0 if you do not give it): the distance from the edge of the area and from its holes.
 - `partial` (true): the pattern also uses the parts of the shapes at the border. It does not use a part that is smaller than 10 % of the shape. Without `partial`, it uses only full shapes.
 - `depth` (expr) or `through` (true). A negative `depth` makes raised shapes. `depth` removes `through`, and `through` removes `depth`.
 - `angle` (expr, degrees): the turn of the pattern. Its middle is the middle of the area.
 - `reversed` (true): only for a `sketch`. The cut goes in the direction of the normal.
+
+On a face that goes fully around, the last shape fits to the first one. For this, the core turns the pattern a little and makes the walls a little thicker. `through` cuts through the wall of a tube, but not through the opposite side. On a cone, the sizes are exact at the middle of the face.
 
 `faces` removes `sketch`, and `sketch` removes `faces`. A `fill` has no `op`. The maximum is 3000 shapes. In the state, `shapes` is the number of shapes.
 

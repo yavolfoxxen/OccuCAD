@@ -297,6 +297,11 @@ With a gap, each surface of the thread moves into the material by this distance.
 - `volume()` has an error of approximately 1 % of the wrapped shape. The tests thus use a more exact calculation.
 - Limits: no shape can go fully around the face, and a ball or a free face is not possible.
 
+`fillRound()` uses the same method for a pattern. It makes the round face flat, and `fillFace()` puts the shapes on it.
+
+- A boolean with many bent sides is slow: 100 openings in a tube needed 13 seconds. Thus a small shape has straight sides, and one boolean with a layer gives the exact depth. This needs 1.5 seconds.
+- To the axis, the space between the shapes becomes smaller. Thus the shapes also become smaller when the depth is large.
+
 ## Gears
 
 `core/src/gear.cpp` has our own calculation. The idea and the default values of FreeCAD helped, but its code uses a straight line below the base circle. For a gear with less than 17 teeth, the tip of the other gear then goes into this line.

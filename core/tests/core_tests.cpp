@@ -4087,6 +4087,38 @@ static void wraps() {
         NEAR(size(s, b) - V, ring(area, 15, 15, 16), 1e-2); std::printf("  6 letters: %.0f ms\n", ms); CHECK(ms < 20000);
     }
 }
+static void roundFills() {
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
+    auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid()); };
+    auto round = [](Session& s, int b, double radius = 0) { auto r = s.wait(); const auto& q = r->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) { const std::string k = faceInfo(q, i).kind; if (k == "cone" || (k == "cylinder" && (radius == 0 || std::fabs(faceSig(q, i).radius - radius) < 1e-6))) return i; } return 0; };
+    auto shapes = [](Session& s, int f) { s.wait(); const json st = s.state(); for (auto& x : st["features"]) if (x["id"] == f) return x.value("shapes", 0); return -1; };
+    auto tube = [](Session& s) { const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "40"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "17"}, {"height", "40"}, {"op", "cut"}, {"body", b}}); noErrors(s); return b; };
+    // The positions of the openings on a circle around the tube: the number of parts of material, and the longest and the shortest opening
+    auto around = [](Session& s, int b, double z) { const TopoDS_Shape q = s.wait()->bodies.at(b).shape; BRepClass3d_SolidClassifier c(q); std::vector<int> in; const int n = 1440; for (int i = 0; i < n; ++i) { const double a = 2 * PI * i / n; c.Perform(gp_Pnt(18.5 * std::cos(a), 18.5 * std::sin(a), z), 1e-6); in.push_back(c.State() == TopAbs_IN); } std::array<int, 3> out{0, 0, n}; int first = 0; while (first < n && !(in[(size_t)first] && !in[(size_t)((first + 1) % n)])) ++first; for (int i = 1, run = 0; i <= n; ++i) { if (!in[(size_t)((first + i) % n)]) ++run; else if (run) { ++out[0]; out[1] = std::max(out[1], run); out[2] = std::min(out[2], run); run = 0; } } return out; };
+    {   // A tube. The pattern has no visible start: all openings on a circle have the same size.
+        Session s; const int b = tube(s), n = round(s, b, 20); const double V = PI * 111 * 40; const json base = {{"cmd", "feature.add"}, {"type", "fill"}, {"faces", {n}}, {"body", b}, {"size", "6"}, {"wall", "1.5"}, {"border", "3"}, {"through", true}};
+        const json pre = ok(s, {{"cmd", "fill.preview"}, {"face", n}, {"body", b}, {"size", "6"}, {"wall", "1.5"}, {"border", "3"}}); CHECK(pre["error"] == "" && pre["count"] > 40 && pre["lines"].size() == pre["count"]);
+        bool near = true; for (auto& l : pre["lines"]) for (auto& p : l) near = near && std::fabs(std::hypot(p[0].get<double>(), p[1].get<double>()) - 20.02) < 1e-3; CHECK(near);
+        const int f = ok(s, base)["feature"]; noErrors(s); valid(s, b); const int k = shapes(s, f); CHECK(k == pre["count"]); const auto a = around(s, b, 20); CHECK(a[0] == 16); CHECK(a[1] - a[2] <= 1); CHECK(V - vol(s, b) > k * 36 * std::sqrt(3.0) / 2 * 3 * 0.8 && V - vol(s, b) < k * 36 * std::sqrt(3.0) / 2 * 3);
+        auto edit = [&](json c) { c["cmd"] = "feature.edit"; c["feature"] = f; auto t0 = std::chrono::steady_clock::now(); ok(s, c); s.wait(); if (getenv("TIME")) std::printf("  %s %.0f ms\n", c.dump().c_str(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()); };
+        edit({{"angle", "20"}}); noErrors(s); valid(s, b); std::printf("  %d and %d shapes\n", k, shapes(s, f)); CHECK(shapes(s, f) > 0.4 * k);
+        edit({{"angle", ""}, {"shape", "round"}, {"depth", "1"}}); noErrors(s); valid(s, b); NEAR(V - vol(s, b), shapes(s, f) * PI * 9 * (1 - 0.0125), 0.1 * (V - vol(s, b)));
+        edit({{"shape", "diamond"}, {"partial", true}, {"depth", "-1"}}); noErrors(s); valid(s, b); CHECK(vol(s, b) > V + 500);
+        edit({{"shape", "grip"}, {"partial", false}, {"size", "4"}, {"wall", "0.5"}}); noErrors(s); valid(s, b); { const double q = shapes(s, f) * 16 * (1 + 0.5 + 0.25) / 3; NEAR(vol(s, b) - V, q, 0.06 * q); }
+        edit({{"shape", "slot"}, {"length", "20"}, {"size", "4"}, {"wall", "2"}}); noErrors(s); valid(s, b);
+        edit({{"depth", "25"}}); CHECK(error(s, f) == "The height goes past the axis. Make it smaller"); edit({{"depth", "1"}, {"border", "25"}}); CHECK(error(s, f) == "No shape fits in this face. Use a smaller size or a smaller border"); ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); noErrors(s);
+        ok(s, {{"cmd", "save"}, {"path", "roundfill.vrcad"}}); std::ifstream in("roundfill.vrcad"); CHECK(json::parse(in)["version"] == 11); Session t; ok(t, {{"cmd", "load"}, {"path", "roundfill.vrcad"}}); noErrors(t); NEAR(vol(t, b), vol(s, b), 1e-2); std::remove("roundfill.vrcad");
+    }
+    {   // The inner face, and a cone
+        Session s; const int b = tube(s); const double V = vol(s, b); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "fill"}, {"faces", {round(s, b, 17)}}, {"body", b}, {"size", "6"}, {"wall", "2"}, {"border", "3"}, {"through", true}})["feature"]; noErrors(s); valid(s, b); NEAR(V - vol(s, b), shapes(s, f) * 36 * std::sqrt(3.0) / 2 * 3, 0.03 * (V - vol(s, b)));
+        Session c; const int q = ok(c, {{"cmd", "feature.add"}, {"type", "cone"}, {"radius", "20"}, {"radius2", "12"}, {"height", "40"}})["feature"]; const double W = vol(c, q); ok(c, {{"cmd", "feature.add"}, {"type", "fill"}, {"shape", "grip"}, {"faces", {round(c, q)}}, {"body", q}, {"size", "4"}, {"wall", "0.5"}, {"border", "3"}, {"depth", "-1"}}); noErrors(c); valid(c, q); CHECK(vol(c, q) > W + 300);
+    }
+    {   // "Grip" on a flat face: raised and cut
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "5"}})["feature"]; auto r = s.wait(); int n = 0; for (int i = 1; i <= 6; ++i) if (faceInfo(r->bodies.at(b).shape, i).normal.z > 0.9) n = i;
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "fill"}, {"shape", "grip"}, {"faces", {n}}, {"body", b}, {"size", "4"}, {"wall", "1"}, {"border", "1"}, {"depth", "-1"}})["feature"]; noErrors(s); valid(s, b); const double q = shapes(s, f) * 16 * (1 + 0.5 + 0.25) / 3; NEAR(vol(s, b), 6000 + q, 1e-3);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"depth", "1"}}); noErrors(s); valid(s, b); NEAR(vol(s, b), 6000 - q, 1e-3);
+    }
+}
 static void pipes() {
     auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
     auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid() && !crossesItself(i->second.shape)); };
@@ -4243,6 +4275,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"no area", noArea},
         {"tight sweeps", tightSweeps},
     {"wrap", wraps},
+        {"fill of round faces", roundFills},
         {"pipes", pipes},
         {"fills", fills},
         {"large radius", largeRadius},

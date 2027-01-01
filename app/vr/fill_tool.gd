@@ -2,7 +2,7 @@
 # The last step of "Fill with pattern": the user sees the shapes on the face, and selects their type. The part editor uses this.
 extends "solid_tool.gd"
 
-const SHAPES := {"honeycomb": "Honeycomb", "round": "Round holes", "slot": "Slots", "diamond": "Diamonds"}
+const SHAPES := {"honeycomb": "Honeycomb", "round": "Round holes", "slot": "Slots", "diamond": "Diamonds", "grip": "Grip"}
 const MANY := 300   # With more shapes, the app asks before the calculation.
 
 var shape := "honeycomb"

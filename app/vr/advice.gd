@@ -56,7 +56,7 @@ const NEXT := {   # One entry on each line. This prevents git conflicts.
 	"The wall between the shapes must be more than zero": "A printer needs approximately 1 mm.",
 	"The length of a slot must be more than its width": "For equal sizes, use \"Round holes\".",
 	"The depth must not be zero": "Use \"Through all\", a depth, or a negative depth for raised shapes.",
-	"Select one flat face": "The pattern can fill only one flat face.",
+	"Select one flat face, cylinder, round hole or cone": "The pattern can fill only one face, and not a ball or a free face.",
 	"A pipe needs two points or more": "Pull the trigger at the first point and at the last point.",
 	"A pipe can have 200 points or less": "Use a second pipe for the other points.",
 	"The radius of the corners must be more than half of the diameter": "Set the radius to 0 for sharp corners, or use a larger one.",

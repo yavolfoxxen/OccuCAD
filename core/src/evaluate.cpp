@@ -8,8 +8,8 @@ GearShape gearOf(const json& p, const std::map<std::string, double>& v) {
     return {value(p, "module", v), (int)std::lround(std::clamp(n, -1e6, 1e6)), value(p, "pressure", v, "20"), value(p, "height", v), size("backlash", "0"), size("bore", "0"), size("rim", "0"), value(p, "angle", v, "0"), flag(p, "internal")};
 }
 FillShape fillOf(const json& p, const std::map<std::string, double>& vars) {
-    static const std::map<std::string, int> kinds = {{"honeycomb", FillShape::Honeycomb}, {"round", FillShape::Round}, {"slot", FillShape::Slot}, {"diamond", FillShape::Diamond}};
-    FillShape f; auto it = kinds.find(text(p, "shape", "honeycomb")); if (it == kinds.end()) bad("The shape must be honeycomb, round, slot or diamond");
+    static const std::map<std::string, int> kinds = {{"honeycomb", FillShape::Honeycomb}, {"round", FillShape::Round}, {"slot", FillShape::Slot}, {"diamond", FillShape::Diamond}, {"grip", FillShape::Grip}};
+    FillShape f; auto it = kinds.find(text(p, "shape", "honeycomb")); if (it == kinds.end()) bad("The shape must be honeycomb, round, slot, diamond or grip");
     f.kind = (decltype(f.kind))it->second; f.size = value(p, "size", vars); f.wall = value(p, "wall", vars); f.border = value(p, "border", vars, "0"); f.angle = value(p, "angle", vars, "0"); f.cut = flag(p, "partial");
     if (f.kind == FillShape::Slot) f.length = p.contains("length") ? value(p, "length", vars) : 4 * f.size;
     return f;
@@ -551,11 +551,18 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         TopoDS_Shape area; gp_Ax3 a;
         if (p.contains("face_sigs")) {
             std::vector<EdgeSig> e = refSigs(p, "face_sigs", body, s.moves); if (!findItems(s.bodies.at(body), e, true)) bad("A face was not found. Select the faces again");
-            a = fillPlane(s.bodies.at(body), e[0].index); area = subFace(s.bodies.at(body), e[0].index); s.now["face_sigs"] = json::array({sig(e[0])});
+            s.now["face_sigs"] = json::array({sig(e[0])});
+            if (!faceInfo(s.bodies.at(body), e[0].index).planar) {   // A round face
+                const bool through = flag(p, "through"); const double L = through ? 0 : value(p, "depth", vars); if (!through && std::fabs(L) < 1e-3) bad("The depth must not be zero");
+                int n = 0; t = fillRound(s.bodies.at(body), e[0].index, fillOf(p, vars), std::fabs(L), op == '-', &n); s.now["shapes"] = n;
+            } else { a = fillPlane(s.bodies.at(body), e[0].index); area = subFace(s.bodies.at(body), e[0].index); }
         } else { a = plane("sketch"); area = profileOf(p, sk("sketch"), a, vars, &s.now); }
-        int n = 0; const TopoDS_Shape shapes = fillFace(area, a, fillOf(p, vars), &n); s.now["shapes"] = n;
+        if (t.IsNull()) {
+        int n = 0; const FillShape one = fillOf(p, vars); const TopoDS_Shape shapes = fillFace(area, a, one, &n); s.now["shapes"] = n;
         const double L = flag(p, "through") ? across(a.Location()) : value(p, "depth", vars); if (std::fabs(L) < 1e-3) bad("The depth must not be zero");
-        t = extrude(shapes, flag(p, "reversed") ? a.Direction() : a.Direction().Reversed(), 0, L);
+        const double to = flag(p, "reversed") ? L : -L;
+        t = one.kind == FillShape::Grip && !flag(p, "through") ? narrow(shapes, a, to, gripEnd(one, L)) : extrude(shapes, flag(p, "reversed") ? a.Direction() : a.Direction().Reversed(), 0, L);
+        }
     }
     else if (f.type == "wrap") {
         std::vector<EdgeSig> e = refSigs(p, "face_sigs", body, s.moves); if (!findItems(s.bodies.at(body), e, true)) bad("The round face was not found. Select the face again");

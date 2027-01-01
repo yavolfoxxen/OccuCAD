@@ -30,7 +30,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			if s != null or h.is_empty():
 				return s
 			var f := _face_of(h)
-			return f if _is_flat(f["body"], f["n"]) else null
+			return f if f["n"] > 0 and (_is_flat(f["body"], f["n"]) or _is_round(f["body"], f["n"])) else null
 		"pin":
 			return part.pins.find(int(part.data["feature"]), o, d)
 		"sketch":

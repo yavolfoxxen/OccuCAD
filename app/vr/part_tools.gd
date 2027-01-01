@@ -36,7 +36,7 @@ const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_
 	"sweep": "edit_path", "path_pattern": "edit_path", "pipe": "edit_points"}
 const HOW := {
 	"sketch_any": "Select a sketch.", "sketch": "Select a closed sketch.", "sketches?": "Select two sketches or more, in sequence. The first or the last one can have only one point. Then push A.", "path": "Select the sketch of the path, edges of a solid, or a pipe.",
-	"filled": "Point to a flat face, or select a closed sketch. The pattern fills it.",
+	"filled": "Point to a flat or round face, or select a closed sketch. The pattern fills it.",
 	"wrapped": "Select a cylinder, a round hole or a cone. The sketch goes around it.",
 	"fill": "Pull the trigger to accept. Push the thumbstick in to type a depth.",
 	"way": "Pull the trigger at each point. Pull a point to move it. Hold A for a straight direction.",
