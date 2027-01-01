@@ -14,7 +14,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LONGEST = 25
 # Files that a different owner changes at this time. Remove a name when its text is correct.
-LATER = {"part_editor.gd"}
+LATER = set()
 SKIP = {"third_party", "addons", "android", "build", "licenses", ".git", ".godot", "bin"}
 # Word that is not approved: the word to use. A key is a regular expression.
 WORDS = {

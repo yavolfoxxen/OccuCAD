@@ -474,8 +474,8 @@ func t_history() -> void:
 	var it: Dictionary = ui.table.find("fname:%d" % pad)
 	var m: Vector2 = (it["rect"] as Rect2).get_center() - ui.table.size_px * 0.5
 	aim(ui.table.to_global(Vector3(m.x, -m.y, 0) / ui.table.PPM))
-	check(ui.part.marked == pad and ui.part._faces_of(pad).size() == 6, "the row marks the faces of the pad: %d, %d faces" % [ui.part.marked, ui.part._faces_of(pad).size()])
-	check(ui.part._face_mesh.get_surface_count() == 1, "the model shows the faces in color")
+	check(ui.part.marked == pad and ui.part.preview._faces_of(pad).size() == 6, "the row marks the faces of the pad: %d, %d faces" % [ui.part.marked, ui.part.preview._faces_of(pad).size()])
+	check(ui.part.preview._face_mesh.get_surface_count() == 1, "the model shows the faces in color")
 	await shot("history_mark")
 	check(ui.part._sketch_of(pad) == sk and ui.part._sketch_of(sk) == sk, "the sketch of a feature")
 	aim(Vector3(0.8, 1.9, -0.6))

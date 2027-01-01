@@ -128,7 +128,7 @@ func run() -> void:
 	await solid("pad")
 	check(absf(volume() - 28000) < 10, "volume of the plate is %f" % volume())
 	var plate: int = st()["features"].filter(func(f: Dictionary) -> bool: return f["type"] == "pad")[0]["id"]
-	check(ui.part._faces_of(plate).size() == 6 and ui.part._sketch_of(plate) != 0, "the core tells the faces of the pad: %d" % ui.part._faces_of(plate).size())
+	check(ui.part.preview._faces_of(plate).size() == 6 and ui.part._sketch_of(plate) != 0, "the core tells the faces of the pad: %d" % ui.part.preview._faces_of(plate).size())
 	# A hole near one corner.
 	side_view()
 	aim3(Vector3(5, 3, 10))
@@ -2816,7 +2816,7 @@ func positions() -> void:
 	check(ui.part.hover != null and ui.part.hover.get("text", "") == "Corner" and ui.part.hover["body"] == small, "a corner of the small box: %s" % [ui.part.hover])
 	pull()
 	aim3(Vector3(-20, 20, 10))
-	check(ui.part.want() == "to" and ui.part._ghost.visible and ui.part._ghost.position.is_equal_approx(Vector3(-25, -5, -10)), "the lines show the new position: %s" % ui.part._ghost.position)
+	check(ui.part.want() == "to" and ui.part.preview._ghost.visible and ui.part.preview._ghost.position.is_equal_approx(Vector3(-25, -5, -10)), "the lines show the new position: %s" % ui.part.preview._ghost.position)
 	await shot("move_ghost")
 	pull()
 	await solid("a moved solid")
@@ -2824,7 +2824,7 @@ func positions() -> void:
 	check(move["type"] == "transform" and move["dx"] == "-25" and move["dy"] == "-5" and move["dz"] == "-10", "the distances: %s" % [move])
 	check(ui.part.bodies[small]["mesh"].get_aabb().position.is_equal_approx(Vector3(-20, 10, 0)), "the new place: %s" % ui.part.bodies[small]["mesh"].get_aabb())
 	frames(2)
-	check(ui.table.visible and ui._shown == int(move["id"]) and not ui.table.find("size:rz").is_empty() and ui.table.find("copy:mirror3d").is_empty() and not ui.part._ghost.visible, "the table has the distances and the angles")
+	check(ui.table.visible and ui._shown == int(move["id"]) and not ui.table.find("size:rz").is_empty() and ui.table.find("copy:mirror3d").is_empty() and not ui.part.preview._ghost.visible, "the table has the distances and the angles")
 	await shot("move_table")
 	press_item(ui.table, "size:rz")
 	ui.keypad.text = "45"
@@ -2899,7 +2899,7 @@ func pattern_axes() -> void:
 	await solid("a plate with a boss and a hole")
 	var three: Array = st()["features"].map(func(f: Dictionary) -> int: return int(f["id"]))
 	var plate_id: int = three[0]
-	var face_of := func(id: int) -> Dictionary: return {"kind": "face", "body": plate_id, "n": ui.part._faces_of(id)[0][1], "p": Vector3.ZERO}
+	var face_of := func(id: int) -> Dictionary: return {"kind": "face", "body": plate_id, "n": ui.part.preview._faces_of(id)[0][1], "p": Vector3.ZERO}
 	ui.part.sel.assign([face_of.call(three[2])])
 	check(ui.part.suggestions().has("copy_feature") and ui.part.suggestions().size() <= 7, "the hand panel can copy the feature: %s" % [ui.part.suggestions()])
 	ui.action("linear3d")
@@ -3031,7 +3031,7 @@ func solid_looks() -> void:
 	aim3(Vector3(5, 5, 20))
 	pull()
 	aim3(Vector3(20, 20, 10))
-	check(part.want() == "to" and part._ghost.visible, "the lines show the copy")
+	check(part.want() == "to" and part.preview._ghost.visible, "the lines show the copy")
 	pull()
 	await solid("a copied solid")
 	var c := int(st()["features"][-1]["id"])
@@ -3580,8 +3580,8 @@ func put_on() -> void:
 	check(absf(box_of(b).position.z - box_of(a).end.z - 2.0) < 1e-3, "2 mm between the faces: %s" % box_of(b))
 	# A pair that is not possible: the last position comes back.
 	var good := box_of(b)
-	part._next_pair(flat.call(b, Vector3.RIGHT))
-	part._next_pair(flat.call(a, Vector3.BACK))
+	part.placing._next_pair(flat.call(b, Vector3.RIGHT))
+	part.placing._next_pair(flat.call(a, Vector3.BACK))
 	await solid("a second pair")
 	await solid("the last position")
 	check(part.want() == "place?" and str(st()["features"][-1].get("error", "")) == "" and part.data["pairs"].size() == part.data["good"].size(), "no error stays: %s" % [st()["features"][-1]])

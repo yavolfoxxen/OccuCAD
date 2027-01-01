@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Shows the solids and makes the features of the part: pad, pocket, sweep, patterns and other commands.
-extends RefCounted
+# The selection, and the steps of the open tool for solids. At the end of the steps it sends the command for the feature.
+# The lists are in part_tools.gd, the display in part_display.gd, the search in part_pick.gd and the preview in part_draw.gd.
+extends "part_tools.gd"
 
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
@@ -11,116 +12,10 @@ const FillTool := preload("fill_tool.gd")
 const Pins := preload("pins.gd")
 const PartDisplay := preload("part_display.gd")
 const PartPick := preload("part_pick.gd")
-
-## Steps of each command. A step with "?" at the end takes many elements.
-const STEPS := {
-	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"], "hole": ["points", "diameter", "pull"],
-	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
-	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketches?"], "edit_sections": ["sketches?"], "edit_path": ["path"],
-	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
-	"cone": ["at", "radius", "radius2", "height"], "torus": ["at", "radius", "radius2"], "gear": ["at", "module", "teeth", "height"],
-	"bolt": ["at", "diameter", "length", "clearance"],
-	"far_sketch": ["plane", "offset"],
-	"angle_sketch": ["plane", "hinge", "tilt"], "model_plane": ["guide"], "points_sketch": ["corner1", "corner2", "corner3"],
-	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
-	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
-	"join": ["body", "body2"], "subtract": ["body", "body2", "clearance"], "common": ["body", "body2"],
-	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"], "points3d": ["places", "base"],
-	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "lid": ["rim"], "pins": ["pin"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
-	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"], "wall": ["sketch_any", "thin", "pull"], "rib": ["sketch_any", "thickness"],
-	"pipe": ["way", "diameter", "bend", "wall"], "edit_points": ["way"],
-	"fill_pattern": ["filled", "size", "wall", "border", "fill"],
-	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
-	"areas": ["area?"],
-}
-## These tools can use only some of the areas between the lines of a sketch.
-const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix", "fill_pattern"]
-## These tools can also use a plane on a round face, across a line, or in the middle of two faces.
-const SKETCH_PLANES := ["new_sketch", "change_plane", "copy_sketch"]
-const PLANE_KEYS := ["plane", "body", "face", "face2", "body2", "at", "angle", "across", "across_sketch", "end"]
-const COPIES := ["mirror3d", "polar3d", "linear3d", "path3d", "points3d"]
-## The user changes the edges or the faces of these features. The model then shows the solid before the feature.
-const EDITS := {"fillet": "edit_edges", "chamfer": "edit_edges", "shell": "edit_faces", "draft": "edit_faces", "thread": "edit_faces", "remove_faces": "edit_faces", "move_faces": "edit_faces", "fill": "edit_faces", "loft": "edit_sections",
-	"sweep": "edit_path", "path_pattern": "edit_path", "pipe": "edit_points"}
-const HOW := {
-	"sketch_any": "Select a sketch.", "sketch": "Select a closed sketch.", "sketches?": "Select two sketches or more, in sequence. The first or the last one can have only one point. Then push A.", "path": "Select the sketch of the path, edges of a solid, or a pipe.",
-	"filled": "Point to a flat face, or select a closed sketch. The pattern fills it.",
-	"fill": "Pull the trigger to accept. Push the thumbstick in to type a depth.",
-	"way": "Pull the trigger at each point. Pull a point to move it. Hold A for a straight direction.",
-	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",
-	"places": "Select a sketch with points or circles. Each one gets a copy.",
-	"base": "Select the point of the first shape. For the pink point, push A.",
-	"pull": "Pull to the length. Pull the trigger to accept. Push the thumbstick in to type a value.",
-	"line": "Select the axis: a line of the sketch, or the red or green axis.",
-	"at": "Set the position.", "edge?": "Select edges, or a face for all its edges. Then push A.", "face?": "Select the faces. Then push A.",
-	"area?": "Point to a shape of the sketch and pull the trigger. Pull again to remove it. Then push A.",
-	"body": "Select the first solid.", "body2": "Select the second solid.",
-	"plane": "Select a plane or a flat face.", "guide": "Select a line or an edge for a plane across it, a round face for a plane on it, or the first of two flat faces.",
-	"face2": "Select the second flat face. The plane is in the middle.", "axis": "Select the X, Y or Z axis, a straight or round edge, or a round face.",
-	"from": "Select a point of the solid to move, for example a corner.", "to": "Select the new position of this point. To type the distances, push A.",
-	"knife": "Select a plane, a flat face, or a line of a sketch. It divides the solid.",
-	"rim": "Select the flat face around the opening of a box, or the top of a closed solid.",
-	"pin": "Point to the cut face. The trigger sets a pin, or removes the pin at this place. Push A to complete.",
-	"own": "Select a face, a hole or a round edge of the solid that moves.", "other": "Select the face or the hole of the other solid.",
-	"place?": "Push A to accept. Thumbstick up or down: turn it over. Left or right: turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes.",
-	"corner": "Select the corner that does not move.",
-	"hinge": "Select the line that the new plane turns about: an axis or a straight edge.",
-	"neutral": "Select the flat face that keeps its size. For the bottom of the solid, push A.",
-	"corner1": "Select a corner of the solid. It becomes the origin.", "corner2": "Select the second corner. It gives the X direction.", "corner3": "Select the third corner.",
-}
-## The instruction for the faces is different for these tools.
-const FACES := {"shell": "Select the faces to open. Then push A.", "draft": "Select the faces to tilt. Then push A.",
-	"thread": "Select a cylinder or a round hole. Then push A.", "remove_faces": "Select all faces of a hole, a round edge or a text, or one face of a thread. Then push A.",
-	"move_faces": "Select flat faces, or round faces for a new radius. Then push A."}
-const CHAMFERS := ["One size", "Two sizes", "Size and angle"]
-## Coarse ISO threads: outer diameter and pitch in mm.
-const THREADS := [[2.0, 0.4], [2.5, 0.45], [3.0, 0.5], [4.0, 0.7], [5.0, 0.8], [6.0, 1.0], [8.0, 1.25], [10.0, 1.5], [12.0, 1.75], [14.0, 2.0], [16.0, 2.0],
-	[18.0, 2.5], [20.0, 2.5], [22.0, 2.5], [24.0, 3.0], [27.0, 3.0], [30.0, 3.5]]
-const ASK := {
-	"module": ["Module: size of the teeth", "1", "mm"], "teeth": ["Number of teeth", "20", ""],
-	"factor": ["Scale factor. 1.5 is 150 %", "2", ""],
-	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
-	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"], "tilt": ["Angle of the plane", "45", "\u00b0"],
-	"thin": ["Thickness of the wall", "2", "mm"], "diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
-	"clearance": ["Gap around the second solid. 0 = no gap", "0", "mm"],
-	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
-	"bend": ["Radius of the corners. 0: sharp corners", "", "mm"], "wall": ["Wall. 0 makes a pipe without a hole", "0", "mm"],
-	"size": ["Size of one shape", "8", "mm"], "border": ["Border without shapes", "3", "mm"],
-	"pitch": ["Pitch: distance between two turns", "5", "mm"], "turns": ["Number of turns", "5", ""],
-}
-const NOT_CLOSED := "This sketch has no closed shape, or its lines cross. Select a closed sketch."
-const SIDES := ["One side", "Two sides", "Through all", "Two lengths"]
-const THROUGH := 2
-const TWO_LENGTHS := 3       # The user pulls the two directions, one after the other.
-const OPS := ["new", "add", "cut"]
-const LINK_NAME := {"new": "Independent copy", "follow": "The copy follows the first sketch"}   # For "Copy sketch"
-## The number pad has these questions for "Bolt and nut".
-const BOLT := {"diameter": "Diameter of the thread. 6 = M6", "length": "Length without the head", "clearance": "Gap between the threads. 0 = no gap"}
-const WAYS := {"": "Closed on all sides", "z": "Open up", "-z": "Open down", "x": "Open to the X side", "-x": "Open away from X", "y": "Open to the Y side", "-y": "Open away from Y"}   # For "Subtract"
-const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirror or a pattern.
-const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
-## The user selects add, cut or new solid for these tools.
-const LIDS := {"edge": "With an edge", "snap": "With a snap", "screws": "With screws"}
-const KEEP := {"both": "Keep the two sides", "front": "Keep the front", "back": "Keep the back"}
-const TURNS := {"path": "Turns with the path", "fixed": "Keeps its direction", "upright": "Stays upright"}   # The shape of a sweep
-const LOFTS := ["Straight", "Smooth", "Straight, closed", "Smooth, closed"]   # "Closed" connects the last sketch to the first one.
-const WALL_SIDES := {"both": "Thickness on the two sides", "one": "Thickness on one side", "other": "Thickness on the other side"}
-const SHAPES := ["pad", "wall", "revolve", "sweep", "pipe", "loft", "helix", "box", "cylinder", "sphere", "cone", "torus", "gear", "bolt"]
-const HEADS := ["Plain", "Counterbore", "Countersink", "Nut at the end"]
-const NUT := 3               # Only for a screw.
-const SCREW_HEADS := ["none", "counterbore", "countersink"]   # The same types in the core.
-const PLANES := {"XY": Vector3.BACK, "XZ": Vector3.UP, "YZ": Vector3.RIGHT}
-const SPOT := 0              # Id of the temporary sketch for a hole on a face.
-const DEEP_ANGLE := 0.035    # The pointer can move this angle (2 degrees) before it releases an element behind others.
-## The axes of each base plane in the core: X and Y of the sketch.
-const PLANE_AXES := {"XY": {"X": "X", "Y": "Y"}, "XZ": {"X": "X", "Z": "Y"}, "YZ": {"Y": "X", "Z": "Y"}}
-const AXES := {"X": Vector3.RIGHT, "Y": Vector3.UP, "Z": Vector3.BACK}
-const SOLID_COLOR := Color("9fb4c8")
-const EDGE_COLOR := Color("16202c")
-## The user selects one of these colors for a solid. The first one is the normal color.
-const COLORS := {"Grey": SOLID_COLOR, "White": Color("e8e8e4"), "Black": Color("3c4046"), "Red": Color("d9534f"), "Orange": Color("e8923a"),
-	"Yellow": Color("e6cf4a"), "Green": Color("5cb06a"), "Blue": Color("4a8fdc"), "Violet": Color("9a72d0")}
-const AXIS_COL := {"X": Color("f25a5a"), "Y": Color("66d966"), "Z": Color("5a8cff")}
+const PartDraw := preload("part_draw.gd")
+const PartAreas := preload("part_areas.gd")
+const PlaceTool := preload("place_tool.gd")
+const PartMeasure := preload("part_measure.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -140,8 +35,6 @@ var _screw := {}             # Sizes of the selected screw, or {}.
 var _pulled := 0                     # The new "Move faces". Its arrow is visible until the user selects something.
 var _last := 0                       # Result of last_feature() for the state `_last_of`.
 var _last_of := {}
-var _ghost_of: Array = []            # The solid of `_ghost` and its mesh.
-var _ghost := MeshInstance3D.new()   # The lines of the solid at its new position.
 var marked := 0              # Feature that the pointer shows in the history, or 0.
 var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
@@ -161,15 +54,15 @@ var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
-var _over := ArrayMesh.new()
-var _face_mesh := ArrayMesh.new()
-var _face_key := ""
 var _used := {}
 var _later := {}              # Features after the marker of the history. They have no effect.
-var _face_node: MeshInstance3D
 var pins := Pins.new()
 var display := PartDisplay.new()
 var pick := PartPick.new()
+var preview := PartDraw.new()
+var area_pick := PartAreas.new()
+var placing := PlaceTool.new()
+var sizes := PartMeasure.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -179,21 +72,29 @@ func setup() -> void:
 	display.part = self
 	pick.ui = ui
 	pick.part = self
+	preview.ui = ui
+	preview.part = self
+	area_pick.ui = ui
+	area_pick.part = self
+	placing.ui = ui
+	placing.part = self
+	sizes.ui = ui
+	sizes.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
-	for a: Array in [[_face_mesh, 3], [_over, 4]]:
+	for a: Array in [[preview._face_mesh, 3], [preview._over, 4]]:
 		var m := MeshInstance3D.new()
 		m.mesh = a[0]
 		m.material_override = U.flat_material(true, a[1])
 		ui.model.add_child(m)
-		if a[0] == _face_mesh:
-			_face_node = m
+		if a[0] == preview._face_mesh:
+			preview._face_node = m
 			display._face_mat = m.material_override
-	_ghost.material_override = U.flat_material(true, 3)
-	_ghost.material_override.albedo_color = U.C_ACCENT
-	_ghost.visible = false
-	ui.model.add_child(_ghost)
+	preview._ghost.material_override = U.flat_material(true, 3)
+	preview._ghost.material_override.albedo_color = U.C_ACCENT
+	preview._ghost.visible = false
+	ui.model.add_child(preview._ghost)
 	ui.model.add_child(display._edges)
 	display._edge_mat = StandardMaterial3D.new()
 	display._edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -236,7 +137,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 	pick._spots = {}
 	pick._axes = {}
 	pick._pipes = {}
-	_face_key = ""
+	preview._face_key = ""
 	# Face numbers can change, but not in a solid that is the same.
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch" or (changed is Array and not changed.has(int(s.get("body", 0))) and bodies.has(int(s.get("body", 0)))))
 	if tool == "areas":   # The sketch did not change.
@@ -359,17 +260,17 @@ func action(t: String) -> void:
 	ui.section.moving = false
 	var sketch := _sketch_now()
 	if tool == "areas" and not data.has("feature") and t in AREA_TOOLS:   # The tool uses the areas that the user selected.
-		_choose(sketch, _points_of(picks))
+		area_pick._choose(sketch, area_pick._points_of(picks))
 	if changing():
 		cancel()
 	match t:
 		"areas":
 			if tool in AREA_TOOLS and data.has("sketch") and can(t):
-				_open_areas(int(data["sketch"]), data.get("areas", []), 0, tool)
+				area_pick._open_areas(int(data["sketch"]), data.get("areas", []), 0, tool)
 			elif selected_feature() != 0 and can(t):
 				change_areas(selected_feature())
 			elif sketch != 0 and tool == "select" and can(t):
-				_open_areas(sketch, _shapes.get("areas", []))
+				area_pick._open_areas(sketch, _shapes.get("areas", []))
 			elif tool != "areas":
 				ui.toast("Select a sketch with two or more shapes first.", true)
 			return
@@ -647,7 +548,7 @@ func can(t: String) -> bool:
 			if selected_feature() != 0:
 				return can_areas(selected_feature())
 			var id := int(data.get("sketch", 0)) if tool in AREA_TOOLS else _selected_sketch()
-			return sketches.has(id) and _areas(id).size() > (1 if (sketches[id] as SketchView).closed else 0)
+			return sketches.has(id) and area_pick._areas(id).size() > (1 if (sketches[id] as SketchView).closed else 0)
 		"pad", "pocket", "revolve", "groove", "helix":
 			return not sketches.is_empty()
 		"hole":
@@ -748,7 +649,7 @@ func suggestions() -> Array[String]:
 			out.append_array(["change_plane", "copy_sketch"])
 		"face":
 			facts()
-			var two := _group().size() == 2 and float(_between().get("angle", 90.0)) < 0.01 and _group().all(func(s: Dictionary) -> bool: return pick._is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
+			var two := _group().size() == 2 and float(sizes._between().get("angle", 90.0)) < 0.01 and _group().all(func(s: Dictionary) -> bool: return pick._is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
 			out.append_array(["thread", "shell"] if sel[-1].get("round", false) else ["model_plane" if two else "new_sketch", "hole", "shell"])
 			if sel.size() > 1 or not handle.valid:   # No size controls this face, for example in an import.
 				out.append_array(["move_faces", "remove_faces"])
@@ -863,142 +764,13 @@ func changing() -> bool:
 
 ## True if this finished feature can use only some shapes of its sketch.
 func can_areas(id: int) -> bool:
-	var f: Dictionary = ui._feature(id)
-	return f.get("type", "") in AREA_TOOLS and sketches.has(int(f.get("sketch", 0))) and _areas(int(f["sketch"])).size() > 1
+	return area_pick.can_areas(id)
 
-## The areas between the lines of a sketch: {at, tris, box}. The result stays until the sketch changes.
-func _areas(id: int) -> Array:
-	var v: SketchView = sketches[id]
-	var old: Dictionary = v.get_meta("areas", {})
-	if old.is_empty() or not is_same(old["data"], v.data):
-		var out: Array = []
-		for a: Dictionary in ui.cad.exec({"cmd": "sketch.areas", "sketch": id}).get("areas", []):
-			var l := PackedVector2Array()
-			var c: Array = a["triangles"]
-			for i in range(0, c.size() - 1, 2):
-				l.append(Vector2(c[i], c[i + 1]))
-			if l.is_empty():
-				continue
-			var box := Rect2(l[0], Vector2.ZERO)
-			for q in l:
-				box = box.expand(q)
-			out.append({"at": U.v2(a["at"]), "tris": l, "box": box})
-		old = {"data": v.data, "list": out}
-		v.set_meta("areas", old)
-	return old["list"]
-
-## The number of the area at this point, or -1.
-func _area_at(id: int, q: Vector2) -> int:
-	var l := _areas(id)
-	for i in l.size():
-		if (l[i]["box"] as Rect2).grow(1e-6).has_point(q):
-			var t: PackedVector2Array = l[i]["tris"]
-			for k in range(0, t.size() - 2, 3):
-				# Also accept a point on the line between two triangles. The function of Godot does not.
-				var a := (t[k + 1] - t[k]).cross(q - t[k])
-				var b := (t[k + 2] - t[k + 1]).cross(q - t[k + 1])
-				var c := (t[k] - t[k + 2]).cross(q - t[k + 2])
-				if minf(a, minf(b, c)) >= -1e-6 or maxf(a, maxf(b, c)) <= 1e-6:
-					return i
-	return -1
-
-func _points_of(list: Array) -> Array:
-	return list.map(func(p: Dictionary) -> Array: return U.arr(p["at"]))
-
-## Keeps the selected areas for the next tool. An empty list means all shapes.
-func _choose(id: int, areas: Array) -> void:
-	_shapes = {} if areas.is_empty() else {"sketch": id, "areas": areas, "seen": sketches[id].data}
-
-## Starts the selection of areas. feature: the finished feature that gets them. then: the tool that continues after it.
-func _open_areas(id: int, areas: Array, feature: int = 0, then: String = "") -> void:
-	var was := op
-	var words := [spoken, spoken2]
-	if feature == 0:
-		cancel()
-	sel.clear()
-	_no_arrows()
-	spoken = words[0]
-	spoken2 = words[1]
-	tool = "areas"
-	step = 0
-	data = {"sketch": id, "seen": sketches[id].data}
-	if feature != 0:
-		data["feature"] = feature
-	if then != "":
-		data["then"] = then
-		data["op"] = was
-	for a: Array in areas:
-		var i := _area_at(id, U.v2(a))
-		if i >= 0:
-			picks.append(_area(id, i))
-
-func _area(id: int, i: int) -> Dictionary:
-	return {"kind": "area", "body": 0, "n": i, "at": _areas(id)[i]["at"]}
 
 ## Changes the areas that a finished feature uses. The model shows the solid before the feature.
 func change_areas(id: int) -> void:
-	var sketch := int(ui._feature(id)["sketch"])
-	var now: Dictionary = ui.exec({"cmd": "sketch.areas", "sketch": sketch, "feature": id})
-	cancel()
-	if not now.get("ok", false) or not ui.exec({"cmd": "feature.show_before", "feature": id}).get("ok", false):
-		return
-	_open_areas(sketch, now["areas"].filter(func(a: Dictionary) -> bool: return a.get("selected", false)).map(func(a: Dictionary) -> Array: return a["at"]), id)
-	if now.get("lost", false):
-		ui.toast("Some of the shapes are not in the sketch now. Select new ones.", true)
+	area_pick.change_areas(id)
 
-
-## The lines around these areas. A line between two of the areas is not in the result.
-func _outline(id: int, areas: Array) -> Array[PackedVector2Array]:
-	var ends := {}
-	for a: Array in areas:
-		var i := _area_at(id, U.v2(a))
-		if i < 0:
-			continue
-		var t: PackedVector2Array = _areas(id)[i]["tris"]
-		for k in range(0, t.size() - 2, 3):
-			for e in 3:
-				var p := t[k + e].snappedf(1e-3)
-				var q := t[k + (e + 1) % 3].snappedf(1e-3)
-				var key := [p, q] if p < q else [q, p]
-				if not ends.erase(key):   # The second triangle at a line removes it. Thus only the outer lines stay.
-					ends[key] = true
-	var near := {}
-	for k: Array in ends:
-		for e in 2:
-			if not near.has(k[e]):
-				near[k[e]] = []
-			near[k[e]].append(k[1 - e])
-	var out: Array[PackedVector2Array] = []
-	for k: Array in ends.keys():
-		if not ends.has(k):
-			continue
-		var line := PackedVector2Array([k[0]])
-		var at: Vector2 = k[0]
-		var more := true
-		while more:
-			more = false
-			for q: Vector2 in near[at]:
-				if ends.erase([at, q] if at < q else [q, at]):
-					line.append(q)
-					at = q
-					more = true
-					break
-		out.append(line)
-	return out
-
-## The centre of a sketch, or its only point
-func _middle(id: int) -> Vector2:
-	return (sketches[id] as SketchView).hole_points()[0] if _is_tip(id) else (sketches[id] as SketchView).bounds().get_center()
-
-## The centre of the shapes that the tool uses
-func _centre(v: SketchView) -> Vector2:
-	var out := Rect2()
-	for a: Array in data.get("areas", []):
-		var i := _area_at(int(data["sketch"]), U.v2(a))
-		if i >= 0:
-			var b: Rect2 = _areas(int(data["sketch"]))[i]["box"]
-			out = b if out.size == Vector2.ZERO else out.merge(b)
-	return out.get_center() if out.size != Vector2.ZERO else v.bounds().get_center()
 
 ## Shows the solid before the feature, with its edges or faces selected. The user adds or removes some, and pushes A.
 func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"), "")) -> void:
@@ -1105,7 +877,7 @@ func next() -> void:
 	ui.section.moving = false
 	match want():
 		"area?":
-			_areas_done()
+			area_pick._areas_done()
 		"fill":
 			ui.ask("Depth. Minus: raised shapes. 0: through all", data.get("depth", "2"), func(e: String) -> void:
 				data["depth"] = e
@@ -1199,30 +971,6 @@ func number_field() -> Callable:
 		return (handle2 if handle2.hover or not handle.valid else handle).type_value
 	return Callable()
 
-func _areas_done() -> void:
-	var at := _points_of(picks)
-	var id := int(data["sketch"])
-	if data.has("feature"):
-		# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
-		if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "areas": at}).get("ok", false):
-			ui.toast("The feature uses the selected shapes." if not at.is_empty() else "The feature uses all shapes.")
-			ui.tick(0.6)
-		return
-	if at.is_empty() and not (sketches[id] as SketchView).closed:
-		ui.toast("This sketch has open ends. Select one shape or more.", true)
-		return
-	var then: String = data.get("then", "")
-	var was: String = data.get("op", op)
-	var words := [spoken, spoken2]
-	cancel()
-	_choose(id, at)
-	select_sketch(id)
-	ui.tick(0.6)
-	if then != "":
-		spoken = words[0]
-		spoken2 = words[1]
-		action(then)
-		op = was
 
 func _take(h: Dictionary) -> void:
 	match want():
@@ -1256,8 +1004,8 @@ func _take(h: Dictionary) -> void:
 			_shapes = {}
 			if not some.is_empty():
 				data["areas"] = some
-			elif want() in ["sketch", "filled"] and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not _areas(h["id"]).is_empty():
-				_open_areas(h["id"], [], 0, tool)
+			elif want() in ["sketch", "filled"] and tool in AREA_TOOLS and not (sketches[h["id"]] as SketchView).closed and not area_pick._areas(h["id"]).is_empty():
+				area_pick._open_areas(h["id"], [], 0, tool)
 				ui.toast("This sketch has open ends. Select the shapes to use.")
 				return
 			elif want() != "path" and not (sketches[h["id"]] as SketchView).closed:
@@ -1387,7 +1135,7 @@ func _take(h: Dictionary) -> void:
 			if h["body"] == data["body"]:
 				ui.toast("Select a face or a hole of a different solid.", true)
 				return
-			_place(h)
+			placing._place(h)
 			return
 		"from":
 			data["body"] = h["body"]
@@ -1567,11 +1315,6 @@ func _ask_chamfer(v: String) -> void:
 		chamfer_type = (chamfer_type + 1) % CHAMFERS.size()
 		_ask_chamfer(ui.keypad.text))
 
-static func _hexagon(at: Vector2, radius: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for i in 7:
-		out.append(at + Vector2.from_angle(TAU * i / 6.0) * radius)
-	return out
 
 func _no_arrows() -> void:
 	handle.clear()
@@ -1592,9 +1335,6 @@ func use_screw(size: Dictionary, fit: String) -> void:
 			head = 0
 	_advance()
 
-## Radius of the head of the hole, for the preview.
-func _head_radius() -> float:
-	return _size * (0.9 if head == 1 else 1.0) if _screw.is_empty() else (float(_screw["nut"]) + 0.4) / sqrt(3.0) if head == NUT else float(_screw[SCREW_HEADS[head]]) * 0.5
 
 ## The standard pitch for a cylinder or a hole. A hole has the inner diameter of the thread.
 func _pitch(body: int, face: int) -> float:
@@ -1781,62 +1521,6 @@ func _finish() -> void:
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
-## The solid moves immediately, so the user sees the new position. Then the user can change it.
-func _place(h: Dictionary) -> void:
-	var pair := _pair(data["own"], h)
-	var r: Dictionary = ui.exec({"cmd": "feature.add", "type": "place", "body": data["body"], "to_body": h["body"], "pairs": [pair]})
-	if not r.get("ok", false):
-		return
-	picks.clear()
-	data = {"body": data["body"], "to_body": h["body"], "feature": int(r["feature"]), "pairs": [pair], "good": [pair]}
-	ui._toast_t = 0.0   # The instruction must be visible.
-	step += 1
-	ui.tick(0.6)
-
-static func _pair(own: Dictionary, h: Dictionary) -> Dictionary:
-	return own.merged({"to_" + str(h["kind"]): h["n"], "flip": false})
-
-## The second and the third pair. The movement of the solid does not change the numbers of its faces.
-func _next_pair(h: Dictionary) -> void:
-	if not h["body"] in [data["body"], data["to_body"]]:
-		ui.toast("Select one of the two solids.", true)
-		return
-	if data["pairs"].size() == 3:
-		ui.toast("Three pairs are the maximum.", true)
-		return
-	var own: bool = h["body"] == data["body"]
-	var first: Dictionary = data.get("half", {})
-	if first.is_empty() or (first["body"] == data["body"]) == own:   # The user can start with one of the two solids.
-		data["half"] = h
-		picks.assign([h])
-		ui.tick(0.4)
-		return
-	var mine := h if own else first
-	data.erase("half")
-	picks.clear()
-	var all: Array = data["pairs"] + [_pair({mine["kind"]: mine["n"]}, first if own else h)]
-	if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "pairs": all}).get("ok", false):
-		data["pairs"] = all
-		ui.tick(0.6)
-
-func _adjust(main: Variant) -> void:
-	var id := int(data["feature"])
-	if main.step.y != 0:   # The last pair turns over.
-		var all: Array = data["pairs"].duplicate(true)
-		all[-1]["flip"] = not all[-1]["flip"]
-		if ui.exec({"cmd": "feature.edit", "feature": id, "flips": all.map(func(p: Dictionary) -> bool: return p["flip"])}).get("ok", false):
-			data["pairs"] = all
-			ui.tick(0.3)
-	elif main.step.x != 0:
-		var was := str(ui._feature(id).get("angle", ""))
-		if was != "" and not was.is_valid_float():
-			ui.toast("The angle is an expression. Change it in the table of the feature.", true)
-			return
-		var a := fposmod(float(was) + 90.0 * main.step.x, 360.0)
-		if ui.exec({"cmd": "feature.edit", "feature": id, "angle": "" if a == 0.0 else U.num(a)}).get("ok", false):
-			ui.tick(0.3)
-	elif main.click_down:
-		ui.ask_live("Distance", str(ui._feature(id).get("distance", "0")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id, "distance": e})
 
 ## A new solid is ready. If a change of the position is not possible, the last correct position comes back.
 func result(errors: Dictionary) -> void:
@@ -1956,7 +1640,7 @@ func update(main: Variant, can_point: bool) -> void:
 			ui.section.moving = false
 			ui.tick(0.5)
 		hover = null
-		_draw(o, d, eye)
+		preview._draw(o, d, eye)
 		return
 	var before := _to_face
 	_to_face = can_point and main.low and want() == "pull" and tool in ["pad", "pocket", "wall"]
@@ -2015,12 +1699,12 @@ func update(main: Variant, can_point: bool) -> void:
 			ui.toast(LOFTS[loft_type])
 			ui.tick(0.3)
 		if want() == "place?" and not main.low_down:
-			_adjust(main)
+			placing._adjust(main)
 		elif tool != "select" and ((main.low_down and not _to_face) or main.click_down):
 			next()
 	if want() != was:   # The element below the pointer was for the last step.
 		hover = null
-	_draw(o, d, eye)
+	preview._draw(o, d, eye)
 
 ## The element below the pointer, in the world. Gives null if there is no element.
 func pointed(main: Variant) -> Variant:
@@ -2067,11 +1751,11 @@ func _click() -> void:
 	if hover == null:
 		return
 	if want() == "place?":
-		_next_pair(hover)
+		placing._next_pair(hover)
 	elif want() == "pin":
 		pins.flip(int(data["feature"]), hover)
 	elif want() == "area?":
-		_flip(picks, _area(int(data["sketch"]), hover["n"]))
+		_flip(picks, area_pick._area(int(data["sketch"]), hover["n"]))
 		ui.tick(0.4)
 	elif want() == "sketches?":
 		if not _is_tip(hover["id"]) and not (sketches[hover["id"]] as SketchView).closed:
@@ -2164,7 +1848,7 @@ func _flip(list: Array[Dictionary], h: Dictionary) -> void:
 
 func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 	var v: SketchView = sketches[int(data["sketch"])]
-	var c := _centre(v)
+	var c := area_pick._centre(v)
 	var n := v.transform.basis.z * _way()
 	var t := U.ray_axis(o, d, v.transform * Vector3(c.x, c.y, 0), n)
 	var s := U.grid_step(ui.view.mm()) * (0.1 if main.squeeze_held and not ui.off.squeeze_held else 0.5)
@@ -2237,7 +1921,7 @@ func _pull_to_face(main: Variant) -> void:
 ## If the user looks along the pull direction, the length is not visible. Turn the model.
 func _turn_to_side() -> void:
 	var v: SketchView = sketches[int(data["sketch"])]
-	var c := _centre(v)
+	var c := area_pick._centre(v)
 	var at := v.to_global(Vector3(c.x, c.y, 0))
 	var to_eye: Vector3 = (ui.eye() - at).normalized()
 	if absf(v.global_basis.z.normalized().dot(to_eye)) > 0.8:
@@ -2254,72 +1938,12 @@ func edge_at(main: Variant) -> Variant:
 
 ## Sizes of the selected element, or the measurement between two elements.
 func facts() -> String:
-	if tool != "select" or sel.is_empty() or sel[0]["kind"] == "sketch":
-		return ""
-	if sel.size() == 2:
-		var m := _between()
-		if m.is_empty():
-			return ""
-		var t := "Distance %s" % U.length(m["distance"], 2)
-		if m.has("angle"):
-			t += ", parallel" if absf(m["angle"]) < 0.005 else ", angle %s\u00b0" % U.num(m["angle"], 2)
-		return t
-	if sel.size() != 1:
-		return ""
-	var s := sel[0]
-	if not s.has("facts"):
-		var r: Dictionary = ui.cad.exec({"cmd": s["kind"] + "_info", "body": s["body"], s["kind"]: s["n"]})
-		var out := ""
-		if r.get("ok", false):
-			var radius := float(r.get("radius", 0.0))
-			out = "Diameter %s, " % U.length(radius * 2.0, 2) if radius > 0.0 else ""
-			s["feature"] = int(r.get("feature", 0))
-			s["round"] = s["kind"] == "face" and str(r.get("kind", "")) == "cylinder"
-			s["value"] = ["diameter", radius * 2.0] if radius > 0.0 else ["length", float(r["length"])] if s["kind"] == "edge" else ["area", float(r["area"])]
-			if s["kind"] == "edge":
-				out += "length %s" % U.length(r["length"], 2)
-			else:
-				out += "area %s in\u00b2" % U.num(float(r["area"]) / (U.INCH * U.INCH), 3) if U.inches else "area %s mm\u00b2" % U.num(r["area"], 1)
-				var b: Dictionary = ui.cad.exec({"cmd": "measure", "body": s["body"]})
-				if b.get("ok", false):
-					var v := float(b["volume"])
-					var g: float = ui.weight.grams(int(s["body"]))
-					if g > 0.0:
-						out += ", weight of the solid %s (%s)" % [ui.weight.text(g), ui.weight.name_of(look(int(s["body"])))]
-					var f: Dictionary = ui._feature(int(s["feature"]))
-					if f.has("pitch_diameter"):
-						out += ", pitch diameter of the gear %s" % U.length(float(f["pitch_diameter"]))
-					if U.inches:
-						out += ", volume of the solid %s in\u00b3" % U.num(v / (U.INCH * U.INCH * U.INCH), 3)
-					else:
-						out += ", volume of the solid %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
-			out = out.left(1).to_upper() + out.substr(1)
-		s["facts"] = out
-	return s["facts"]
+	return sizes.facts()
 
 ## Name and value of the measurement, for a variable. Two elements that touch give the angle. Gives [] if there is no measurement.
 func measured() -> Array:
-	if facts() == "":
-		return []
-	if sel.size() == 1:
-		return sel[0].get("value", [])
-	var m := _between()
-	if float(m["distance"]) < 1e-6:
-		return ["angle", float(m["angle"])] if m.has("angle") else []
-	return ["distance", float(m["distance"])]
+	return sizes.measured()
 
-## The core measures only one time for each pair.
-func _between() -> Dictionary:
-	if tool != "select" or sel.size() != 2 or sel[0]["kind"] == "sketch":
-		return {}
-	var key := str([sel[0]["kind"], sel[0]["body"], sel[0]["n"]])
-	var s := sel[1]
-	if s.get("pair", "") != key:
-		var q := sel.map(func(e: Dictionary) -> Dictionary: return {"body": e["body"], e["kind"]: e["n"]})
-		var r: Dictionary = ui.cad.exec({"cmd": "measure_between", "a": q[0], "b": q[1]})
-		s["pair"] = key
-		s["between"] = r if r.get("ok", false) else {}
-	return s["between"]
 
 ## Two different elements can be in the selection for a measurement. The tools use only the last kind.
 func _group() -> Array[Dictionary]:
@@ -2354,7 +1978,7 @@ func _use_plane(h: Dictionary) -> bool:
 func _sources_centre() -> Vector3:
 	var box: Variant = null
 	for id in sources:
-		for f: Array in _faces_of(id):
+		for f: Array in preview._faces_of(id):
 			for p: Vector3 in ui.cad.face_triangles(f[0], f[1]):
 				box = AABB(p, Vector3.ZERO) if box == null else (box as AABB).expand(p)
 	if box == null:   # The full solid
@@ -2371,285 +1995,6 @@ func _nearest_place() -> int:
 
 # --- Drawing ---
 
-func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
-	var r := U.Ribbons3.new()
-	r.eye = eye
-	var w := 0.0011 if ui.magnifier.on else 0.0022   # The magnifier makes the lines wider.
-	var w_ := want()
-	var act: int = int(data.get("sketch", 0))
-	var parts: Array = picks.map(func(p: Dictionary) -> int: return p["id"]) if w_ == "sketches?" else []   # The sections of a loft
-	var again := false
-	for id: int in sketches:
-		var v: SketchView = sketches[id]
-		if not v.visible:
-			continue
-		var on: bool = id == act or id == _selected_sketch() or parts.has(id) or (hover != null and hover["kind"] == "sketch" and hover["id"] == id and not hover.has("open"))
-		var lw := eye.distance_to(v.transform.origin) * w
-		var old: float = v.get_meta("w", 0.0)
-		if ui.view.other_width(old, lw) and (old == 0.0 or not again):   # New lines for one sketch in each frame.
-			again = true
-			v.set_meta("w", lw)
-			v.rebuild(lw, [], true)
-			v.show_grid(Vector2.ZERO, 1.0, lw, false)
-			v.overlay(U.Ribbons.new())
-		if on:
-			for g: int in v.lines:
-				if not v.guides.has(g):
-					r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_ACCENT)
-	if w_ == "area?" or not _shapes.is_empty() or (w_ == "line" and data.has("areas")):
-		var id := int(_shapes["sketch"]) if not _shapes.is_empty() else act
-		var on: Array = picks.map(func(p: Dictionary) -> int: return p["n"]) if w_ == "area?" else (_shapes["areas"] if not _shapes.is_empty() else data["areas"]).map(func(a: Array) -> int: return _area_at(id, U.v2(a)))
-		for i in _areas(id).size():
-			var near: bool = w_ == "area?" and hover != null and hover.get("n", -1) == i
-			if near or on.has(i):
-				var l := _lift(sketches[id], _areas(id)[i]["tris"], 0.0)
-				var c := Color(U.C_ACCENT if on.has(i) else Color.WHITE, 0.5 if near and on.has(i) else 0.35 if on.has(i) else 0.2)
-				for k in range(0, l.size() - 2, 3):
-					r.quad3(l[k], l[k + 1], l[k + 2], l[k + 2], c)
-	if w_ == "pin":
-		pins.draw(int(data["feature"]), r, w, hover)
-	if marked != 0 and sketches.has(_sketch_of(marked)):   # The sketch is possibly hidden.
-		var v: SketchView = sketches[_sketch_of(marked)]
-		for g: int in v.lines:
-			r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_SNAP)
-	var al := pick._axis_length()
-	for a: String in AXES:
-		var c: Color = AXIS_COL[a]
-		if w_ == "axis" or (w_ == "hinge" and data.has("plane") and PLANE_AXES[data["plane"]].has(a)):
-			var h: bool = hover != null and hover["kind"] == "axis" and hover["axis"] == a
-			r.seg3(-AXES[a] * al, AXES[a] * al, w * (4.0 if h else 2.2), U.C_ACCENT if h else c)
-		else:
-			r.seg3(Vector3.ZERO, AXES[a] * al * 0.35, w, Color(c, 0.75))
-	if hover != null and (w_ == "face2" or (w_ in ["plane", "guide"] and tool in SKETCH_PLANES and hover["kind"] != "plane" and not (hover["kind"] == "face" and pick._is_flat(hover["body"], hover["n"])))):
-		var p := pick._plane_ahead(hover)
-		if p.get("ok", false):
-			var t := SketchView.frame(p)
-			var k: float = 0.075 / ui.view.mm()
-			var c := [t * Vector3(-k, -k, 0), t * Vector3(k, -k, 0), t * Vector3(k, k, 0), t * Vector3(-k, k, 0)]
-			r.quad3(c[0], c[1], c[2], c[3], Color(U.C_ACCENT, 0.4))
-			for i in 4:
-				r.seg3(c[i], c[(i + 1) % 4], w, U.C_ACCENT)
-			r.seg3(t.origin, t * Vector3(0, 0, k * 0.5), w * 1.5, U.C_ACCENT)
-	if hover != null and hover["kind"] == "curve":
-		var v: SketchView = sketches[hover["id"]]
-		r.path3(_lift(v, v.lines[hover["geo"]], 0.0), w * 3.0, Color.WHITE)
-	if w_ in ["plane", "knife"]:
-		for n: String in PLANES:
-			var h: bool = hover != null and hover["kind"] == "plane" and hover["plane"] == n
-			var c := pick._plane_corners(n)
-			var k: Color = U.C_ACCENT if h else AXIS_COL[{"XY": "Z", "XZ": "Y", "YZ": "X"}[n]]
-			r.quad3(c[0], c[1], c[2], c[3], Color(k, 0.4 if h else 0.16))
-			for i in 4:
-				r.seg3(c[i], c[(i + 1) % 4], w, k)
-	var info := ""
-	var at: Variant = null
-	if w_ == "line":
-		var v: SketchView = sketches[act]
-		var ext := pick._axis_length() * 0.8
-		for g: int in [-1, -2]:
-			var x: Vector3 = v.transform.basis.x if g == -1 else v.transform.basis.y
-			r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w, AXIS_COL["X" if g == -1 else "Y"])
-			if hover != null and hover["geo"] == g:
-				r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w * 2.5, U.C_ACCENT)
-		if hover != null and int(hover["geo"]) > 0:
-			r.path3(_lift(v, v.lines[hover["geo"]], 0.0), w * 3.0, Color.WHITE)
-	elif w_ == "pull":
-		var v: SketchView = sketches[act]
-		var n := _way()
-		var c := U.C_BAD if tool in ["pocket", "hole"] or (tool in SHAPES and op == "cut") else U.C_ACCENT
-		var two := side == 1 and not _to_face
-		var lo := -length * 0.5 * n if two else 0.0
-		var hi := length * 0.5 * n if two else length * n
-		if data.has("second"):   # The first length stays visible.
-			lo = -absf(data["second"]) * n
-		var shapes: Array[PackedVector2Array] = []
-		if tool == "hole":
-			for q in v.hole_points():
-				shapes.append(U.arc_points(q, _size * 0.5, 0, TAU))
-				if head > 0:
-					shapes.append(U.arc_points(q, _head_radius(), 0, TAU) if head != NUT else _hexagon(q, _head_radius()))
-		elif data.has("thin"):
-			shapes = _wall
-		elif data.has("areas"):
-			shapes = _outline(act, data["areas"])
-		else:
-			for g: int in v.lines:
-				if not v.guides.has(g) and v.lines[g].size() > 1:
-					shapes.append(v.lines[g])
-		for l in shapes:
-			var a := _lift(v, l, lo)
-			var b := _lift(v, l, hi)
-			r.path3(b, w, c)
-			r.path3(a, w, c)
-			for i in range(1, a.size()):
-				r.quad3(a[i - 1], a[i], b[i], b[i - 1], Color(c, 0.22))
-			r.seg3(a[0], b[0], w * 0.7, c)
-		var m := _centre(v)
-		var p0: Vector3 = v.transform * Vector3(m.x, m.y, 0)
-		var p1: Vector3 = v.transform * Vector3(m.x, m.y, length * n)
-		r.seg3(p0, p1, w * 1.2, Color.WHITE)
-		r.dot3(p1, w * 4.0, Color.WHITE)
-		info = ("Up to this face" if hover != null else "Point to a flat face") if _to_face else _option() if side == THROUGH or data.get("through2", false) else "%s   %s" % [U.length(absf(length)), _option()]
-		if data.has("taper"):
-			info += "\nSides: %s\u00b0" % data["taper"]
-		at = p1
-	elif w_ == "sketches?":   # A line through the sections shows their sequence.
-		var l := PackedVector3Array()
-		for id: int in parts.filter(func(i: int) -> bool: return sketches.has(i)):
-			var c := _middle(id)
-			l.append(sketches[id].transform * Vector3(c.x, c.y, 0))
-			r.dot3(l[-1], w * 4.0, U.C_ACCENT)
-		if l.size() > 2 and (loft_type > 1 if tool == "loft" else ui._feature(int(data["feature"])).get("closed", false)):
-			l.append(l[0])
-		if l.size() > 1:
-			r.path3(l, w * 1.2, U.C_SNAP)
-		if hover != null:
-			var c := _middle(hover["id"])
-			at = sketches[hover["id"]].transform * Vector3(c.x, c.y, 0)
-			info = "Section %d" % (parts.find(hover["id"]) + 1) if parts.has(hover["id"]) else "New section %d" % (parts.size() + 1)
-	elif w_ == "base":
-		var v: SketchView = sketches[act]
-		var l := v.hole_places()
-		var near := int(hover["geo"]) if hover != null else _nearest_place()
-		for g: int in l:
-			var p: Vector3 = v.transform * Vector3(l[g].x, l[g].y, 0.0)
-			var s := eye.distance_to(p) * (0.014 if g == near else 0.009)
-			r.path3(_lift(v, U.arc_points(l[g], s, 0, TAU), 0.0), w * (3.0 if g == near else 1.6), U.C_SNAP if g == near else U.C_ACCENT)
-	elif w_ == "points" and hover != null and hover["kind"] == "spot":
-		var c: Color = U.C_ACCENT if hover["text"].contains(",") else U.C_SNAP
-		var f := SketchView.frame(hover)
-		for a: Vector3 in [f.basis.x, f.basis.y]:
-			r.seg3(hover["p"] - a * eye.distance_to(hover["p"]) * 0.03, hover["p"] + a * eye.distance_to(hover["p"]) * 0.03, w, c)
-		r.dot3(hover["p"], w * 3.5, c)
-		info = hover["text"]
-		at = hover["p"]
-	elif w_ == "at" and hover != null:
-		var p: Vector3 = hover["p"]
-		r.dot3(p, w * 3.0, U.C_BAD if op == "cut" else U.C_ACCENT)
-		r.seg3(Vector3.ZERO, p, w * 0.6, Color(U.C_ACCENT, 0.5))
-		info = "%s, %s, %s" % [U.length(p.x), U.length(p.y), U.length(p.z)] if U.inches else "%s, %s, %s" % [U.num(p.x), U.num(p.y), U.num(p.z)]
-		if hover.has("text"):
-			info = hover["text"] + "\n" + info
-		if not bodies.is_empty():
-			info += "\n" + OP_NAME[op]
-		at = p
-	elif tool == "fill_pattern" and data.has("wall"):
-		info = filling.draw(r, data, w)
-		at = o + d * 0.3 / ui.view.mm()
-	elif tool in ["pipe", "edit_points"]:
-		var q := pipe.draw(r, hover if w_ == "way" else null, w)
-		info = q.get("text", "")
-		at = q.get("at", pipe.points[-1]["p"] if info != "" else null)
-	elif w_ in ["from", "to"] and hover != null:
-		at = hover["p"]
-		r.dot3(at, w * 3.5, U.C_SNAP if hover.has("text") else U.C_ACCENT)
-		info = hover.get("text", "")
-		if w_ == "to":
-			var by: Vector3 = hover["p"] - data["from"]
-			r.seg3(data["from"], at, w * 1.2, U.C_ACCENT)
-			info = (info + "\n" if info != "" else "") + "%s, %s, %s" % [U.length(by.x), U.length(by.y), U.length(by.z)]
-	_ghost.visible = w_ == "to" and hover != null and bodies.has(int(data["body"]))
-	if _ghost.visible:
-		var of := [int(data["body"]), bodies[int(data["body"])]["mesh"]]
-		if of != _ghost_of:
-			_ghost_of = of
-			_ghost.mesh = ui.cad.body_edges(of[0])
-		_ghost.position = hover["p"] - data["from"]
-	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
-		if s["kind"] == "edge":
-			_edge(r, s, w * 2.4, Color.WHITE if s == hover else U.C_ACCENT)
-	if w_.begins_with("corner"):
-		var l: Array = data.get("points", []).map(func(a: Array) -> Vector3: return U.v3(a))
-		if hover != null:
-			l.append(hover["p"])
-			r.dot3(hover["p"], w * 5.0, Color.WHITE)
-		for i in l.size():
-			r.dot3(l[i], w * 3.5, U.C_ACCENT)
-			r.seg3(l[i], l[(i + 1) % l.size()], w * 1.2, U.C_ACCENT)
-		if l.size() == 3:
-			r.quad3(l[0], l[1], l[2], l[0], Color(U.C_ACCENT, 0.3))
-	var m := _between()
-	if not m.is_empty() and float(m["distance"]) > 1e-6:
-		var a := U.v3(m["points"][0])
-		var b := U.v3(m["points"][1])
-		r.seg3(a, b, w * 1.4, U.C_SNAP)
-		r.dot3(a, w * 3.0, U.C_SNAP)
-		r.dot3(b, w * 3.0, U.C_SNAP)
-		info = U.length(m["distance"], 2)
-		at = (a + b) * 0.5
-	if not pick._deep.is_empty() and hover != null:
-		info = pick._deep["text"]
-		at = hover["p"]
-	for h: PullHandle in [handle2, handle] if handle2.hover or handle2.held else [handle, handle2]:
-		var size := h.draw(r, d)
-		if size != "" and at == null:
-			info = size
-			at = h.label_at()
-	_highlight()
-	r.commit(_over)
-	ui.show_info(ui.model.global_transform * (at as Vector3) if at != null else null, info, "")
-
-func _edge(r: U.Ribbons3, s: Dictionary, w: float, c: Color) -> void:
-	if not s.has("line"):
-		s["line"] = ui.cad.edge_points(s["body"], s["n"]) if ui.cad.has_method("edge_points") else PackedVector3Array()
-	if (s["line"] as PackedVector3Array).is_empty():
-		r.dot3(s["p"], w * 2.0, c)
-	else:
-		r.path3(s["line"], w, c)
-
-func _lift(v: SketchView, l: PackedVector2Array, z: float) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	for p in l:
-		out.append(v.transform * Vector3(p.x, p.y, z))
-	return out
-
-## Colours the selected faces and the face below the pointer. Builds the mesh only after a change.
-func _highlight() -> void:
-	var list: Array = []
-	for s: Dictionary in Array(sel) + Array(picks):
-		if s["kind"] == "face":
-			list.append([s["body"], s["n"], Color(U.C_ACCENT, 0.55)])
-	if data.has("body") and tool in ["join", "subtract", "common"]:
-		list.append([data["body"], 0, Color(U.C_ACCENT, 0.4)])
-	if hover != null and hover["kind"] in ["face", "body"]:
-		list.append([hover["body"], hover.get("n", 0), Color(1, 1, 1, 0.3)])
-	for id: int in ([marked] if marked != 0 else []) + (sources if tool in COPIES else []):
-		for f: Array in _faces_of(id):
-			list.append([f[0], f[1], Color(U.C_SNAP, 0.35)])
-	var key := str(list)
-	if key == _face_key:
-		return
-	_face_key = key
-	var r := U.Ribbons.new()
-	for h: Array in list:
-		if not bodies.has(h[0]) or bodies[h[0]]["mesh"] == null:
-			continue
-		var p: PackedVector3Array = ui.cad.face_triangles(h[0], h[1])
-		var c := PackedColorArray()
-		c.resize(p.size())
-		c.fill(h[2])
-		r.v.append_array(p)
-		r.c.append_array(c)
-	r.commit(_face_mesh)
-
-## The faces that a feature made: [solid, face]. The result stays until the solid changes.
-func _faces_of(feature: int) -> Array:
-	var out := []
-	for id: int in bodies:
-		var b: Dictionary = bodies[id]
-		if not b["solid"]:   # Also a hidden solid
-			continue
-		if not b.has("made"):
-			var made := {}
-			var by: Array = ui.cad.exec({"cmd": "face_features", "body": id}).get("features", [])   # One command for all faces.
-			for i in by.size():
-				var f := int(by[i])
-				if not made.has(f):
-					made[f] = []
-				made[f].append([id, i + 1])
-			b["made"] = made
-		out.append_array(b["made"].get(feature, []))
-	return out
 
 ## The sketch of a feature. A sketch gives itself. 0: there is no sketch.
 func _sketch_of(feature: int) -> int:

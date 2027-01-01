@@ -67,7 +67,7 @@ func use_materials(solid: Variant, edge: Material, face: Material) -> void:
 	if _other[0] == solid and _other[1] == edge:
 		return
 	_other = [solid.duplicate() if solid != null else null, edge]
-	part._face_node.material_override = face if face != null else _face_mat
+	part.preview._face_node.material_override = face if face != null else _face_mat
 	for id: int in part.bodies:
 		_paint(id)
 	_edges.material_override = edge if edge != null else _edge_mat
@@ -95,10 +95,10 @@ func show_mode(active: int) -> void:
 		for c: Color in _mats:
 			_set_clear(_mats[c])
 	if active != 0:
-		part._over.clear_surfaces()
-		part._ghost.visible = false
-		part._face_mesh.clear_surfaces()
-		part._face_key = ""
+		part.preview._over.clear_surfaces()
+		part.preview._ghost.visible = false
+		part.preview._face_mesh.clear_surfaces()
+		part.preview._face_key = ""
 
 func bounds() -> AABB:
 	var a := AABB()
