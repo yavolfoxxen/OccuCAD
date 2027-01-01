@@ -41,7 +41,10 @@ LOADED = re.compile(r"Time of the start: (.*)")
 # app/vr/controller_check.gd
 CONTROLLERS = re.compile(r"Controllers: (found|no position)\. Left: (.*)\. Right: (.*)")
 MODE = re.compile(r"Mode (\w+): (start|end)")
-MODE_START = re.compile(r"Start of mode (\w+): longest frame (\d+) ms")
+MODE_START = re.compile(r"Start of mode (\w+): longest frame (\d+) ms(?:, ([\d.]+) s after the start)?")
+CLAY = re.compile(r"Clay: (.*), (\d+) triangles in the view")
+CLAY_SIZE = re.compile(r"(\d+) triangles with a step of ([\d.]+) mm")
+CLAY_LIMIT = re.compile(r"Clay: (\d+) frames per second with (\d+) triangles in the view\. New limit: (\d+)")
 PAD = re.compile(r"Thumb pad: first touch, (left|right) hand")
 BUTTON = re.compile(r"Button: first touch without a push, (left|right) (trigger|stick|low|high)")
 TRIGGER = re.compile(r"Trigger movement: ([\d.]+) mm in the sketch, ([\d.]+) mm in the headset")
@@ -63,7 +66,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "modes": []})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "clay": [], "limits": [], "modes": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -95,12 +98,17 @@ def app_log(text):
             now["details"].append({"time": time, "text": words.strip()})
         elif f := MODE.match(words):
             if f[2] == "start":
-                now["modes"].append({"mode": f[1], "start": time, "end": "", "ms": None})
+                now["modes"].append({"mode": f[1], "start": time, "end": "", "ms": None, "after": ""})
             elif now["modes"] and now["modes"][-1]["mode"] == f[1]:
                 now["modes"][-1]["end"] = time
         elif f := MODE_START.match(words):
             if now["modes"] and now["modes"][-1]["mode"] == f[1]:
-                now["modes"][-1]["ms"] = int(f[2])
+                now["modes"][-1].update(ms=int(f[2]), after=f[3] or "")
+        elif f := CLAY_LIMIT.match(words):
+            now["limits"].append({"time": time, "fps": int(f[1]), "shown": int(f[2]), "limit": int(f[3])})
+        elif f := CLAY.match(words):
+            size = CLAY_SIZE.findall(f[1])
+            now["clay"].append({"time": time, "triangles": sum(int(n) for n, _ in size), "step": min((float(x) for _, x in size), default=0), "shown": int(f[2])})
         elif f := PAD.match(words):
             now["pads"].append({"time": time, "hand": f[1]})
         elif f := TRIGGER.match(words):
@@ -481,7 +489,15 @@ def summary(r, missing=()):
                                                                                  for name, d in (("In the sketch", [p["sketch_mm"] for p in pulls]), ("In the headset", [p["headset_mm"] for p in pulls]))])
     modes = [m for s in r["sessions"] for m in s["modes"]]
     if modes:
-        o += ["## Clay, mesh and scan", ""] + _table(["Mode", "Start", "End", "Longest frame at the start (ms)"], [[m["mode"], m["start"], m["end"][11:], "" if m["ms"] is None else m["ms"]] for m in modes[-30:]])
+        o += ["## Clay, mesh and scan", ""] + _table(["Mode", "Start", "End", "Longest frame at the start (ms)", "Seconds after the start"], [[m["mode"], m["start"], m["end"][11:], "" if m["ms"] is None else m["ms"], m["after"]] for m in modes[-30:]])
+    clay = [(c, f) for s in r["sessions"] for c in s["clay"] for f in [next((f for f in s["frames"] if f["time"] >= c["time"]), {})]]
+    if clay:
+        rows = clay[-20:]
+        o += ["### Triangles of the clay", "", f"Largest number: {max(c['triangles'] for c, _ in clay)}. Largest number in the view: {max(c['shown'] for c, _ in clay)}.", ""]
+        o += _table(["Time", "Triangles", "Step (mm)", "In the view", "Frames per second"], [[c["time"], c["triangles"], c["step"] or "", c["shown"], f.get("fps", "")] for c, f in rows])
+    limits = [x for s in r["sessions"] for x in s["limits"]]
+    if limits:
+        o += ["The app made the display of the clay simpler:", ""] + _table(["Time", "Frames per second", "Triangles in the view", "New limit"], [[x["time"], x["fps"], x["shown"], x["limit"]] for x in limits[-20:]])
     voice = [v for s in r["sessions"] for v in s["voice"] if "loudest" in v]
     if voice:
         o += ["## Voice", ""]
