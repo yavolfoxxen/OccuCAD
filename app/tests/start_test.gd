@@ -26,6 +26,7 @@ func test_log(main: Node) -> bool:
 	var log_: RefCounted = main._log
 	var path := "user://log_test_%d.txt" % OS.get_process_id()
 	log_.open(path)
+	log_._last.clear()   # At the start, the app possibly opened the last part, and the log does not repeat this command for 1 second.
 	for i in 30:
 		main.cad.exec({"cmd": "sketch.add"})
 		push_warning("A test warning for \"Secret part\" in /storage/emulated/0/My Secret parts/a Secret file.vrcad")
