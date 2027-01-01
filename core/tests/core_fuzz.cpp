@@ -94,8 +94,10 @@ int main(int n, char** a) {
             {   // Pins, joints, the print plate, thin walls and the fit. Their own numbers keep the older seeds the same.
                 std::mt19937 z(seed * 1000 + i + 500); auto Z = [&](int m) { return (int)(z() % m); }; auto one = [&](const std::vector<int>& v) { return v.empty() ? 0 : v[(size_t)Z((int)v.size())]; };
                 std::vector<int> splits, pins; for (auto& f : st["features"]) { if (f["type"] == "split") splits.push_back(f["id"]); if (f["type"] == "pins") pins.push_back(f["id"]); }
-                if (!splits.empty() && !Z(3)) { const char *shape[] = {"round", "square", "dovetail"}, *on[] = {"back", "front", "loose"}; c = {{"cmd", "feature.add"}, {"type", "pins"}, {"split", one(splits)}, {"shape", shape[Z(3)]}, {"on", on[Z(3)]}, {"pin_size", Z(3) ? "2" : ex()}, {"pin_depth", Z(3) ? "2" : ex()}, {"pin_gap", Z(3) ? "0.1" : ex()}, {"places", Z(2) ? json("auto") : json{{X() / 4, X() / 4}, {X() / 4, X() / 4}}}}; k = 30; }
+                if (k == 38) {}   // The app shows an earlier solid now, so the command must stay.
+                else if (!splits.empty() && !Z(3)) { const char *shape[] = {"round", "square", "dovetail"}, *on[] = {"back", "front", "loose"}; c = {{"cmd", "feature.add"}, {"type", "pins"}, {"split", one(splits)}, {"shape", shape[Z(3)]}, {"on", on[Z(3)]}, {"pin_size", Z(3) ? "2" : ex()}, {"pin_depth", Z(3) ? "2" : ex()}, {"pin_gap", Z(3) ? "0.1" : ex()}, {"places", Z(2) ? json("auto") : json{{X() / 4, X() / 4}, {X() / 4, X() / 4}}}}; k = 30; }
                 else if (!pins.empty() && !Z(4)) { c = {{"cmd", "feature.edit"}, {"feature", one(pins)}, {"pin_size", ex()}, {"places", "auto"}}; k = 33; }
+                else if (!bo.empty() && !Z(15)) { const int b = one(bo); const char* o[] = {"none", "edge", "snap"}; c = {{"cmd", "feature.add"}, {"type", "lid"}, {"body", b}, {"plane_body", b}, {"plane_face", 1 + Z(8)}, {"kind", o[Z(3)]}, {"thickness", Z(3) ? "1.5" : ex()}, {"lip", Z(3) ? "3" : ex()}, {"lip_gap", Z(3) ? "0.2" : ex()}}; if (!Z(3)) c["distance"] = ex(); k = 33; }
                 if (!bo.empty() && !Z(4)) {
                     s.exec({{"cmd", "joint.set"}, {"body", one(bo)}, {"to", one(bo)}, {"on", one(bo)}, {Z(2) ? "face" : "edge", 1 + Z(12)}, {"kind", Z(2) ? "hinge" : Z(2) ? "slide" : "cylinder"}}); json v = json::object(); int j = 0;
                     if (const json now = s.state(); now.contains("joints")) for (auto& q : now["joints"]) { j = q["id"]; v[std::to_string(j)] = {Z(360), Z(40) - 20}; }
@@ -124,6 +126,7 @@ int main(int n, char** a) {
                 ++done; continue;
             }
             auto t = std::chrono::steady_clock::now(); json q = s.exec(c); auto res = s.wait(); double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+            if (getenv("TRACE")) { std::printf("%d %d %s %s bodies:", i, k, q["ok"].dump().c_str(), (c.dump().substr(0, 260) + " " + q.value("error", "")).c_str()); for (auto& [id, b] : res->bodies) std::printf(" %d", id); std::printf("\n"); }
             ++done; okay += q["ok"] == true; if (q["ok"] == false) errors[q["error"]]++; for (auto& [id, e] : res->errors) errors["F: " + e]++;
             if (k == 38) s.exec({{"cmd", "feature.show_before"}, {"feature", 0}});
             if (ms > worst) { worst = ms; if (ms > 1500) std::printf("slow: seed %d step %d %.0f ms %s\n", seed, i, ms, c.dump().c_str()); }
@@ -160,7 +163,7 @@ int main(int n, char** a) {
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); if (ms > 5000) std::printf("slow file %s: seed %d body %d %.0f ms\n", f, seed, id, ms);
         }
         double va = 0, vb = 0; for (auto& [i, x] : s.wait()->bodies) va += volume(x.shape); for (auto& [i, x] : b.wait()->bodies) vb += volume(x.shape);
-        if (std::fabs(va - vb) > 1e-4 * (1 + std::fabs(va))) { ++bad; std::printf("different after load: seed %d %g %g\n", seed, va, vb); }
+        if (std::fabs(va - vb) > 1e-4 * (1 + std::fabs(va))) { ++bad; std::printf("different after load: seed %d %g %g\n", seed, va, vb); for (auto* r : {&s, &b}) { std::printf(" errors:"); for (auto& [i, e] : r->wait()->errors) std::printf(" %d %s;", i, e.c_str()); std::printf("\n"); } }
         while (s.exec({{"cmd", "undo"}})["ok"] == true) {} if (!s.state()["features"].empty()) { ++bad; std::printf("undo failed: seed %d\n", seed); }
     }
     if (stops) std::printf("%ld times Undo stopped a command\n", stops);
