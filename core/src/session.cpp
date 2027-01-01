@@ -2,6 +2,7 @@
 // The session: the threads, the undo steps, and the general commands.
 #include "session_util.h"
 #ifdef __linux__
+#include <fcntl.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -21,6 +22,9 @@ static void lowPriority() {   // The other threads use all processors. A low pri
 static void writeDocument(const Document& d, const std::string& path) {   // A file that is not complete never replaces the old file.
     const std::string tmp = path + ".tmp";
     { std::ofstream f(tmp, std::ios::binary); f << documentToJson(d).dump(); f.flush(); if (!f) bad("The app cannot write the file"); }
+#ifdef __linux__   // Without this, the file can be empty after the battery stops the headset.
+    if (const int fd = ::open(tmp.c_str(), O_WRONLY); fd >= 0) { ::fsync(fd); ::close(fd); }
+#endif
     if (std::rename(tmp.c_str(), path.c_str())) bad("The app cannot write the file");
 }
 void Session::writeLoop() {

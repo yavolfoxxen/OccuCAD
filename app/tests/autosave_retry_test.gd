@@ -27,8 +27,9 @@ class View extends Node3D:
 	var mesh := Mode.new()
 	var scan := Mode.new()
 	var frame_times: Object = FrameTimes.new()
+	var name_ := "Test"
 	func part_name() -> String:
-		return "Test"
+		return name_
 	func toast(t: String, _bad: bool = false) -> void:
 		said.append(t)
 
@@ -121,6 +122,23 @@ func run() -> void:
 	m._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	check(saved() != previous and m._save_timer <= 0.0, "a pause saves the part after an error")
 	m._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+
+	# The user opens a different part. If the app stops before the next save, the old file must not have the new name.
+	m._autosave(false)
+	check(FileAccess.get_file_as_string(Main.AUTOSAVE_NAME) == "Test", "the name after a save")
+	previous = saved()
+	check(m.cad.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10"}).ok, "a different part")
+	view.name_ = "Other"
+	m._name_changed()
+	check(saved() == previous and FileAccess.get_file_as_string(Main.AUTOSAVE_NAME) == "Test" or FileAccess.get_file_as_string(Main.AUTOSAVE_NAME) in ["", "Other"] and m._save_check, "the file and the name agree")
+	DirAccess.make_dir_absolute(block)
+	m._autosave(true)
+	finish(m)
+	check(saved() == previous and FileAccess.get_file_as_string(Main.AUTOSAVE_NAME) == "", "after an error, the old file has no name")
+	DirAccess.remove_absolute(block)
+	m._autosave(true)
+	finish(m)
+	check(saved() != previous and FileAccess.get_file_as_string(Main.AUTOSAVE_NAME) == "Other", "the new file has the new name")
 
 	m.free()
 	for f: String in kept:
