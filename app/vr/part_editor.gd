@@ -11,6 +11,7 @@ const FillTool := preload("fill_tool.gd")
 const Pins := preload("pins.gd")
 const PartDisplay := preload("part_display.gd")
 const PartPick := preload("part_pick.gd")
+const PartDraw := preload("part_draw.gd")
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
@@ -140,8 +141,6 @@ var _screw := {}             # Sizes of the selected screw, or {}.
 var _pulled := 0                     # The new "Move faces". Its arrow is visible until the user selects something.
 var _last := 0                       # Result of last_feature() for the state `_last_of`.
 var _last_of := {}
-var _ghost_of: Array = []            # The solid of `_ghost` and its mesh.
-var _ghost := MeshInstance3D.new()   # The lines of the solid at its new position.
 var marked := 0              # Feature that the pointer shows in the history, or 0.
 var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
@@ -161,15 +160,12 @@ var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
-var _over := ArrayMesh.new()
-var _face_mesh := ArrayMesh.new()
-var _face_key := ""
 var _used := {}
 var _later := {}              # Features after the marker of the history. They have no effect.
-var _face_node: MeshInstance3D
 var pins := Pins.new()
 var display := PartDisplay.new()
 var pick := PartPick.new()
+var preview := PartDraw.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -179,21 +175,23 @@ func setup() -> void:
 	display.part = self
 	pick.ui = ui
 	pick.part = self
+	preview.ui = ui
+	preview.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
-	for a: Array in [[_face_mesh, 3], [_over, 4]]:
+	for a: Array in [[preview._face_mesh, 3], [preview._over, 4]]:
 		var m := MeshInstance3D.new()
 		m.mesh = a[0]
 		m.material_override = U.flat_material(true, a[1])
 		ui.model.add_child(m)
-		if a[0] == _face_mesh:
-			_face_node = m
+		if a[0] == preview._face_mesh:
+			preview._face_node = m
 			display._face_mat = m.material_override
-	_ghost.material_override = U.flat_material(true, 3)
-	_ghost.material_override.albedo_color = U.C_ACCENT
-	_ghost.visible = false
-	ui.model.add_child(_ghost)
+	preview._ghost.material_override = U.flat_material(true, 3)
+	preview._ghost.material_override.albedo_color = U.C_ACCENT
+	preview._ghost.visible = false
+	ui.model.add_child(preview._ghost)
 	ui.model.add_child(display._edges)
 	display._edge_mat = StandardMaterial3D.new()
 	display._edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -236,7 +234,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 	pick._spots = {}
 	pick._axes = {}
 	pick._pipes = {}
-	_face_key = ""
+	preview._face_key = ""
 	# Face numbers can change, but not in a solid that is the same.
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch" or (changed is Array and not changed.has(int(s.get("body", 0))) and bodies.has(int(s.get("body", 0)))))
 	if tool == "areas":   # The sketch did not change.
@@ -947,49 +945,6 @@ func change_areas(id: int) -> void:
 		ui.toast("Some of the shapes are not in the sketch now. Select new ones.", true)
 
 
-## The lines around these areas. A line between two of the areas is not in the result.
-func _outline(id: int, areas: Array) -> Array[PackedVector2Array]:
-	var ends := {}
-	for a: Array in areas:
-		var i := _area_at(id, U.v2(a))
-		if i < 0:
-			continue
-		var t: PackedVector2Array = _areas(id)[i]["tris"]
-		for k in range(0, t.size() - 2, 3):
-			for e in 3:
-				var p := t[k + e].snappedf(1e-3)
-				var q := t[k + (e + 1) % 3].snappedf(1e-3)
-				var key := [p, q] if p < q else [q, p]
-				if not ends.erase(key):   # The second triangle at a line removes it. Thus only the outer lines stay.
-					ends[key] = true
-	var near := {}
-	for k: Array in ends:
-		for e in 2:
-			if not near.has(k[e]):
-				near[k[e]] = []
-			near[k[e]].append(k[1 - e])
-	var out: Array[PackedVector2Array] = []
-	for k: Array in ends.keys():
-		if not ends.has(k):
-			continue
-		var line := PackedVector2Array([k[0]])
-		var at: Vector2 = k[0]
-		var more := true
-		while more:
-			more = false
-			for q: Vector2 in near[at]:
-				if ends.erase([at, q] if at < q else [q, at]):
-					line.append(q)
-					at = q
-					more = true
-					break
-		out.append(line)
-	return out
-
-## The centre of a sketch, or its only point
-func _middle(id: int) -> Vector2:
-	return (sketches[id] as SketchView).hole_points()[0] if _is_tip(id) else (sketches[id] as SketchView).bounds().get_center()
-
 ## The centre of the shapes that the tool uses
 func _centre(v: SketchView) -> Vector2:
 	var out := Rect2()
@@ -1567,11 +1522,6 @@ func _ask_chamfer(v: String) -> void:
 		chamfer_type = (chamfer_type + 1) % CHAMFERS.size()
 		_ask_chamfer(ui.keypad.text))
 
-static func _hexagon(at: Vector2, radius: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for i in 7:
-		out.append(at + Vector2.from_angle(TAU * i / 6.0) * radius)
-	return out
 
 func _no_arrows() -> void:
 	handle.clear()
@@ -1592,9 +1542,6 @@ func use_screw(size: Dictionary, fit: String) -> void:
 			head = 0
 	_advance()
 
-## Radius of the head of the hole, for the preview.
-func _head_radius() -> float:
-	return _size * (0.9 if head == 1 else 1.0) if _screw.is_empty() else (float(_screw["nut"]) + 0.4) / sqrt(3.0) if head == NUT else float(_screw[SCREW_HEADS[head]]) * 0.5
 
 ## The standard pitch for a cylinder or a hole. A hole has the inner diameter of the thread.
 func _pitch(body: int, face: int) -> float:
@@ -1956,7 +1903,7 @@ func update(main: Variant, can_point: bool) -> void:
 			ui.section.moving = false
 			ui.tick(0.5)
 		hover = null
-		_draw(o, d, eye)
+		preview._draw(o, d, eye)
 		return
 	var before := _to_face
 	_to_face = can_point and main.low and want() == "pull" and tool in ["pad", "pocket", "wall"]
@@ -2020,7 +1967,7 @@ func update(main: Variant, can_point: bool) -> void:
 			next()
 	if want() != was:   # The element below the pointer was for the last step.
 		hover = null
-	_draw(o, d, eye)
+	preview._draw(o, d, eye)
 
 ## The element below the pointer, in the world. Gives null if there is no element.
 func pointed(main: Variant) -> Variant:
@@ -2354,7 +2301,7 @@ func _use_plane(h: Dictionary) -> bool:
 func _sources_centre() -> Vector3:
 	var box: Variant = null
 	for id in sources:
-		for f: Array in _faces_of(id):
+		for f: Array in preview._faces_of(id):
 			for p: Vector3 in ui.cad.face_triangles(f[0], f[1]):
 				box = AABB(p, Vector3.ZERO) if box == null else (box as AABB).expand(p)
 	if box == null:   # The full solid
@@ -2371,285 +2318,6 @@ func _nearest_place() -> int:
 
 # --- Drawing ---
 
-func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
-	var r := U.Ribbons3.new()
-	r.eye = eye
-	var w := 0.0011 if ui.magnifier.on else 0.0022   # The magnifier makes the lines wider.
-	var w_ := want()
-	var act: int = int(data.get("sketch", 0))
-	var parts: Array = picks.map(func(p: Dictionary) -> int: return p["id"]) if w_ == "sketches?" else []   # The sections of a loft
-	var again := false
-	for id: int in sketches:
-		var v: SketchView = sketches[id]
-		if not v.visible:
-			continue
-		var on: bool = id == act or id == _selected_sketch() or parts.has(id) or (hover != null and hover["kind"] == "sketch" and hover["id"] == id and not hover.has("open"))
-		var lw := eye.distance_to(v.transform.origin) * w
-		var old: float = v.get_meta("w", 0.0)
-		if ui.view.other_width(old, lw) and (old == 0.0 or not again):   # New lines for one sketch in each frame.
-			again = true
-			v.set_meta("w", lw)
-			v.rebuild(lw, [], true)
-			v.show_grid(Vector2.ZERO, 1.0, lw, false)
-			v.overlay(U.Ribbons.new())
-		if on:
-			for g: int in v.lines:
-				if not v.guides.has(g):
-					r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_ACCENT)
-	if w_ == "area?" or not _shapes.is_empty() or (w_ == "line" and data.has("areas")):
-		var id := int(_shapes["sketch"]) if not _shapes.is_empty() else act
-		var on: Array = picks.map(func(p: Dictionary) -> int: return p["n"]) if w_ == "area?" else (_shapes["areas"] if not _shapes.is_empty() else data["areas"]).map(func(a: Array) -> int: return _area_at(id, U.v2(a)))
-		for i in _areas(id).size():
-			var near: bool = w_ == "area?" and hover != null and hover.get("n", -1) == i
-			if near or on.has(i):
-				var l := _lift(sketches[id], _areas(id)[i]["tris"], 0.0)
-				var c := Color(U.C_ACCENT if on.has(i) else Color.WHITE, 0.5 if near and on.has(i) else 0.35 if on.has(i) else 0.2)
-				for k in range(0, l.size() - 2, 3):
-					r.quad3(l[k], l[k + 1], l[k + 2], l[k + 2], c)
-	if w_ == "pin":
-		pins.draw(int(data["feature"]), r, w, hover)
-	if marked != 0 and sketches.has(_sketch_of(marked)):   # The sketch is possibly hidden.
-		var v: SketchView = sketches[_sketch_of(marked)]
-		for g: int in v.lines:
-			r.path3(_lift(v, v.lines[g], 0.0), w * 1.6, U.C_SNAP)
-	var al := pick._axis_length()
-	for a: String in AXES:
-		var c: Color = AXIS_COL[a]
-		if w_ == "axis" or (w_ == "hinge" and data.has("plane") and PLANE_AXES[data["plane"]].has(a)):
-			var h: bool = hover != null and hover["kind"] == "axis" and hover["axis"] == a
-			r.seg3(-AXES[a] * al, AXES[a] * al, w * (4.0 if h else 2.2), U.C_ACCENT if h else c)
-		else:
-			r.seg3(Vector3.ZERO, AXES[a] * al * 0.35, w, Color(c, 0.75))
-	if hover != null and (w_ == "face2" or (w_ in ["plane", "guide"] and tool in SKETCH_PLANES and hover["kind"] != "plane" and not (hover["kind"] == "face" and pick._is_flat(hover["body"], hover["n"])))):
-		var p := pick._plane_ahead(hover)
-		if p.get("ok", false):
-			var t := SketchView.frame(p)
-			var k: float = 0.075 / ui.view.mm()
-			var c := [t * Vector3(-k, -k, 0), t * Vector3(k, -k, 0), t * Vector3(k, k, 0), t * Vector3(-k, k, 0)]
-			r.quad3(c[0], c[1], c[2], c[3], Color(U.C_ACCENT, 0.4))
-			for i in 4:
-				r.seg3(c[i], c[(i + 1) % 4], w, U.C_ACCENT)
-			r.seg3(t.origin, t * Vector3(0, 0, k * 0.5), w * 1.5, U.C_ACCENT)
-	if hover != null and hover["kind"] == "curve":
-		var v: SketchView = sketches[hover["id"]]
-		r.path3(_lift(v, v.lines[hover["geo"]], 0.0), w * 3.0, Color.WHITE)
-	if w_ in ["plane", "knife"]:
-		for n: String in PLANES:
-			var h: bool = hover != null and hover["kind"] == "plane" and hover["plane"] == n
-			var c := pick._plane_corners(n)
-			var k: Color = U.C_ACCENT if h else AXIS_COL[{"XY": "Z", "XZ": "Y", "YZ": "X"}[n]]
-			r.quad3(c[0], c[1], c[2], c[3], Color(k, 0.4 if h else 0.16))
-			for i in 4:
-				r.seg3(c[i], c[(i + 1) % 4], w, k)
-	var info := ""
-	var at: Variant = null
-	if w_ == "line":
-		var v: SketchView = sketches[act]
-		var ext := pick._axis_length() * 0.8
-		for g: int in [-1, -2]:
-			var x: Vector3 = v.transform.basis.x if g == -1 else v.transform.basis.y
-			r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w, AXIS_COL["X" if g == -1 else "Y"])
-			if hover != null and hover["geo"] == g:
-				r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w * 2.5, U.C_ACCENT)
-		if hover != null and int(hover["geo"]) > 0:
-			r.path3(_lift(v, v.lines[hover["geo"]], 0.0), w * 3.0, Color.WHITE)
-	elif w_ == "pull":
-		var v: SketchView = sketches[act]
-		var n := _way()
-		var c := U.C_BAD if tool in ["pocket", "hole"] or (tool in SHAPES and op == "cut") else U.C_ACCENT
-		var two := side == 1 and not _to_face
-		var lo := -length * 0.5 * n if two else 0.0
-		var hi := length * 0.5 * n if two else length * n
-		if data.has("second"):   # The first length stays visible.
-			lo = -absf(data["second"]) * n
-		var shapes: Array[PackedVector2Array] = []
-		if tool == "hole":
-			for q in v.hole_points():
-				shapes.append(U.arc_points(q, _size * 0.5, 0, TAU))
-				if head > 0:
-					shapes.append(U.arc_points(q, _head_radius(), 0, TAU) if head != NUT else _hexagon(q, _head_radius()))
-		elif data.has("thin"):
-			shapes = _wall
-		elif data.has("areas"):
-			shapes = _outline(act, data["areas"])
-		else:
-			for g: int in v.lines:
-				if not v.guides.has(g) and v.lines[g].size() > 1:
-					shapes.append(v.lines[g])
-		for l in shapes:
-			var a := _lift(v, l, lo)
-			var b := _lift(v, l, hi)
-			r.path3(b, w, c)
-			r.path3(a, w, c)
-			for i in range(1, a.size()):
-				r.quad3(a[i - 1], a[i], b[i], b[i - 1], Color(c, 0.22))
-			r.seg3(a[0], b[0], w * 0.7, c)
-		var m := _centre(v)
-		var p0: Vector3 = v.transform * Vector3(m.x, m.y, 0)
-		var p1: Vector3 = v.transform * Vector3(m.x, m.y, length * n)
-		r.seg3(p0, p1, w * 1.2, Color.WHITE)
-		r.dot3(p1, w * 4.0, Color.WHITE)
-		info = ("Up to this face" if hover != null else "Point to a flat face") if _to_face else _option() if side == THROUGH or data.get("through2", false) else "%s   %s" % [U.length(absf(length)), _option()]
-		if data.has("taper"):
-			info += "\nSides: %s\u00b0" % data["taper"]
-		at = p1
-	elif w_ == "sketches?":   # A line through the sections shows their sequence.
-		var l := PackedVector3Array()
-		for id: int in parts.filter(func(i: int) -> bool: return sketches.has(i)):
-			var c := _middle(id)
-			l.append(sketches[id].transform * Vector3(c.x, c.y, 0))
-			r.dot3(l[-1], w * 4.0, U.C_ACCENT)
-		if l.size() > 2 and (loft_type > 1 if tool == "loft" else ui._feature(int(data["feature"])).get("closed", false)):
-			l.append(l[0])
-		if l.size() > 1:
-			r.path3(l, w * 1.2, U.C_SNAP)
-		if hover != null:
-			var c := _middle(hover["id"])
-			at = sketches[hover["id"]].transform * Vector3(c.x, c.y, 0)
-			info = "Section %d" % (parts.find(hover["id"]) + 1) if parts.has(hover["id"]) else "New section %d" % (parts.size() + 1)
-	elif w_ == "base":
-		var v: SketchView = sketches[act]
-		var l := v.hole_places()
-		var near := int(hover["geo"]) if hover != null else _nearest_place()
-		for g: int in l:
-			var p: Vector3 = v.transform * Vector3(l[g].x, l[g].y, 0.0)
-			var s := eye.distance_to(p) * (0.014 if g == near else 0.009)
-			r.path3(_lift(v, U.arc_points(l[g], s, 0, TAU), 0.0), w * (3.0 if g == near else 1.6), U.C_SNAP if g == near else U.C_ACCENT)
-	elif w_ == "points" and hover != null and hover["kind"] == "spot":
-		var c: Color = U.C_ACCENT if hover["text"].contains(",") else U.C_SNAP
-		var f := SketchView.frame(hover)
-		for a: Vector3 in [f.basis.x, f.basis.y]:
-			r.seg3(hover["p"] - a * eye.distance_to(hover["p"]) * 0.03, hover["p"] + a * eye.distance_to(hover["p"]) * 0.03, w, c)
-		r.dot3(hover["p"], w * 3.5, c)
-		info = hover["text"]
-		at = hover["p"]
-	elif w_ == "at" and hover != null:
-		var p: Vector3 = hover["p"]
-		r.dot3(p, w * 3.0, U.C_BAD if op == "cut" else U.C_ACCENT)
-		r.seg3(Vector3.ZERO, p, w * 0.6, Color(U.C_ACCENT, 0.5))
-		info = "%s, %s, %s" % [U.length(p.x), U.length(p.y), U.length(p.z)] if U.inches else "%s, %s, %s" % [U.num(p.x), U.num(p.y), U.num(p.z)]
-		if hover.has("text"):
-			info = hover["text"] + "\n" + info
-		if not bodies.is_empty():
-			info += "\n" + OP_NAME[op]
-		at = p
-	elif tool == "fill_pattern" and data.has("wall"):
-		info = filling.draw(r, data, w)
-		at = o + d * 0.3 / ui.view.mm()
-	elif tool in ["pipe", "edit_points"]:
-		var q := pipe.draw(r, hover if w_ == "way" else null, w)
-		info = q.get("text", "")
-		at = q.get("at", pipe.points[-1]["p"] if info != "" else null)
-	elif w_ in ["from", "to"] and hover != null:
-		at = hover["p"]
-		r.dot3(at, w * 3.5, U.C_SNAP if hover.has("text") else U.C_ACCENT)
-		info = hover.get("text", "")
-		if w_ == "to":
-			var by: Vector3 = hover["p"] - data["from"]
-			r.seg3(data["from"], at, w * 1.2, U.C_ACCENT)
-			info = (info + "\n" if info != "" else "") + "%s, %s, %s" % [U.length(by.x), U.length(by.y), U.length(by.z)]
-	_ghost.visible = w_ == "to" and hover != null and bodies.has(int(data["body"]))
-	if _ghost.visible:
-		var of := [int(data["body"]), bodies[int(data["body"])]["mesh"]]
-		if of != _ghost_of:
-			_ghost_of = of
-			_ghost.mesh = ui.cad.body_edges(of[0])
-		_ghost.position = hover["p"] - data["from"]
-	for s: Dictionary in Array(sel) + Array(picks) + ([hover] if hover != null else []):
-		if s["kind"] == "edge":
-			_edge(r, s, w * 2.4, Color.WHITE if s == hover else U.C_ACCENT)
-	if w_.begins_with("corner"):
-		var l: Array = data.get("points", []).map(func(a: Array) -> Vector3: return U.v3(a))
-		if hover != null:
-			l.append(hover["p"])
-			r.dot3(hover["p"], w * 5.0, Color.WHITE)
-		for i in l.size():
-			r.dot3(l[i], w * 3.5, U.C_ACCENT)
-			r.seg3(l[i], l[(i + 1) % l.size()], w * 1.2, U.C_ACCENT)
-		if l.size() == 3:
-			r.quad3(l[0], l[1], l[2], l[0], Color(U.C_ACCENT, 0.3))
-	var m := _between()
-	if not m.is_empty() and float(m["distance"]) > 1e-6:
-		var a := U.v3(m["points"][0])
-		var b := U.v3(m["points"][1])
-		r.seg3(a, b, w * 1.4, U.C_SNAP)
-		r.dot3(a, w * 3.0, U.C_SNAP)
-		r.dot3(b, w * 3.0, U.C_SNAP)
-		info = U.length(m["distance"], 2)
-		at = (a + b) * 0.5
-	if not pick._deep.is_empty() and hover != null:
-		info = pick._deep["text"]
-		at = hover["p"]
-	for h: PullHandle in [handle2, handle] if handle2.hover or handle2.held else [handle, handle2]:
-		var size := h.draw(r, d)
-		if size != "" and at == null:
-			info = size
-			at = h.label_at()
-	_highlight()
-	r.commit(_over)
-	ui.show_info(ui.model.global_transform * (at as Vector3) if at != null else null, info, "")
-
-func _edge(r: U.Ribbons3, s: Dictionary, w: float, c: Color) -> void:
-	if not s.has("line"):
-		s["line"] = ui.cad.edge_points(s["body"], s["n"]) if ui.cad.has_method("edge_points") else PackedVector3Array()
-	if (s["line"] as PackedVector3Array).is_empty():
-		r.dot3(s["p"], w * 2.0, c)
-	else:
-		r.path3(s["line"], w, c)
-
-func _lift(v: SketchView, l: PackedVector2Array, z: float) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	for p in l:
-		out.append(v.transform * Vector3(p.x, p.y, z))
-	return out
-
-## Colours the selected faces and the face below the pointer. Builds the mesh only after a change.
-func _highlight() -> void:
-	var list: Array = []
-	for s: Dictionary in Array(sel) + Array(picks):
-		if s["kind"] == "face":
-			list.append([s["body"], s["n"], Color(U.C_ACCENT, 0.55)])
-	if data.has("body") and tool in ["join", "subtract", "common"]:
-		list.append([data["body"], 0, Color(U.C_ACCENT, 0.4)])
-	if hover != null and hover["kind"] in ["face", "body"]:
-		list.append([hover["body"], hover.get("n", 0), Color(1, 1, 1, 0.3)])
-	for id: int in ([marked] if marked != 0 else []) + (sources if tool in COPIES else []):
-		for f: Array in _faces_of(id):
-			list.append([f[0], f[1], Color(U.C_SNAP, 0.35)])
-	var key := str(list)
-	if key == _face_key:
-		return
-	_face_key = key
-	var r := U.Ribbons.new()
-	for h: Array in list:
-		if not bodies.has(h[0]) or bodies[h[0]]["mesh"] == null:
-			continue
-		var p: PackedVector3Array = ui.cad.face_triangles(h[0], h[1])
-		var c := PackedColorArray()
-		c.resize(p.size())
-		c.fill(h[2])
-		r.v.append_array(p)
-		r.c.append_array(c)
-	r.commit(_face_mesh)
-
-## The faces that a feature made: [solid, face]. The result stays until the solid changes.
-func _faces_of(feature: int) -> Array:
-	var out := []
-	for id: int in bodies:
-		var b: Dictionary = bodies[id]
-		if not b["solid"]:   # Also a hidden solid
-			continue
-		if not b.has("made"):
-			var made := {}
-			var by: Array = ui.cad.exec({"cmd": "face_features", "body": id}).get("features", [])   # One command for all faces.
-			for i in by.size():
-				var f := int(by[i])
-				if not made.has(f):
-					made[f] = []
-				made[f].append([id, i + 1])
-			b["made"] = made
-		out.append_array(b["made"].get(feature, []))
-	return out
 
 ## The sketch of a feature. A sketch gives itself. 0: there is no sketch.
 func _sketch_of(feature: int) -> int:

@@ -68,7 +68,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Rows of buttons.** `row()` in `panel.gd` puts names on two lines and gives a long name a wider button, so that the text does not become too small. The rules are in [INTERFACE.md](../../docs/INTERFACE.md).
 - **In bed and in a small space.** `posture.gd` calculates the position of `XROrigin3D` from the head, so that the view is the front and the top of the head is up. `come_in_front()` in `vr_root.gd` uses it, and then moves the model and the panels. `_follow_posture()` does this at the start, after a reset of the view by the headset, and after a long push of the menu button.
 - **View cube.** `view_cube.gd` has the functions `hit`, `point` and `press`, the same as a panel. `turn_for()` calculates the direction of the model.
-- **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` asks the core one time for each face, and keeps the result until the solid changes.
+- **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` in `part_draw.gd` asks the core one time for each face, and keeps the result until the solid changes.
 - **Look of a solid.** `look()` in `part_display.gd` reads `solids` from the state: name, color, `hidden` and `print_face`. `_paint()` gives each color its own material. `bodies[id]["solid"]` is false for a hidden solid, so all functions of the pointer ignore it. `full` is true if the solid has a mesh.
 - **Files without a cable.** `transfer.gd` copies files to and from the folder Download in a different thread. Android 11 or later lets the app write its own files there without a permission. To read a file of a different app, `pick()` opens the file selector of Android through Godot, and the answer is a `content://` address. On a Quest, the answer can be late or not there, so `resumed()` starts a time limit. In the tests, `folder` is a normal folder and `show_selector` is a false selector.
 - **Text.** `letters.gd` gets the contours from the font of Godot and gives the core lines and quadratic curves. A text is a line (the base line) with `outline` in the state. The height of the letters is a `distance` on the base line: `(height)*ratio`. `formula()` in `sketch_view.gd` separates the height from the ratio, and does the same for the angle between two lines.
@@ -94,6 +94,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
 | `part_display.gd` | How the user sees the solids: colors, edges, hidden solids, section |
 | `part_pick.gd` | Finds the element of the part on the line of the pointer |
+| `part_draw.gd` | Draws the preview of the open tool and the selected elements |
 | `part_editor.gd` | The selection, the steps of the tools for solids, and the commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |

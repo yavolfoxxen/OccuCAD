@@ -81,7 +81,7 @@ func t_face() -> void:
 	part.filling.calculate(part.data)
 	var n: int = part.filling.count
 	check(n > 15 and part.filling._lines.size() == n, "the preview has the shapes: %d" % n)
-	part._draw(lo + Vector3(20, 20, 100), Vector3.FORWARD, lo + Vector3(20, 20, 100))
+	part.preview._draw(lo + Vector3(20, 20, 100), Vector3.FORWARD, lo + Vector3(20, 20, 100))
 	check("Fill with pattern" in part.prompt() and "honeycomb" in part.prompt(), "the instruction has the type: %s" % part.prompt())
 	part.filling.turn(0, 1)
 	part.filling.calculate(part.data)

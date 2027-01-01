@@ -63,7 +63,7 @@ func t_draw() -> void:
 	for p: Vector3 in [Vector3.ZERO, Vector3(40, 0, 0), Vector3(40, 30, 0), Vector3(9, 9, 9)]:
 		add(p)
 	check(part.back() and part.pipe.points.size() == 3, "B removes the last point")
-	part._draw(Vector3(0, 0, 100), Vector3.FORWARD, Vector3(0, 0, 100))
+	part.preview._draw(Vector3(0, 0, 100), Vector3.FORWARD, Vector3(0, 0, 100))
 	part.pipe._calculate({"p": Vector3(40, 30, 30)})
 	check(part.pipe._line.size() == 4 and part.pipe.error == "", "the preview shows the next part: %d" % part.pipe._line.size())
 	part.next()
