@@ -13,6 +13,10 @@ var high := false                    # B or Y.
 var click := false                   # Thumbstick push.
 var menu := false
 var rest := false                    # The thumb is on the flat pad beside the buttons.
+var on_trigger := false              # A finger is on this button. The grip and the menu button cannot feel a finger.
+var on_stick := false
+var on_low := false
+var on_high := false
 
 # True only in the frame of the change.
 var trigger_down := false
@@ -74,6 +78,14 @@ static func stick_axis(at: Vector2, last: Vector2i) -> Vector2i:
 		return last
 	var k := 1.5 if last.y != 0 else 1.0 / 1.5 if last.x != 0 else 1.0
 	return Vector2i(int(signf(at.x)), 0) if absf(at.x) > absf(at.y) * k else Vector2i(0, int(signf(at.y)))
+
+## The buttons with a finger on them: name -> true if the user also pushes the button.
+func touched() -> Dictionary:
+	var out := {}
+	for b: Array in [["trigger", on_trigger, trigger > 0.15], ["stick", on_stick, click or stick.length() > 0.35], ["low", on_low, low], ["high", on_high, high], ["rest", rest, false]]:
+		if b[1] or b[2]:
+			out[b[0]] = b[2]
+	return out
 
 ## Removes hand vibration. Slow movement gets a strong filter and fast movement gets a weak filter.
 func set_aim(raw: Transform3D, dt: float) -> void:

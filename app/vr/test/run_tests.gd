@@ -836,11 +836,11 @@ func t_feature() -> void:
 	var old: Transform3D = ui.head
 	ui.right.grip.origin = Vector3(0.18, 1.15, -0.3)
 	frames()
-	var labels: Array = ui.hand_labels._nodes
-	check(not labels[0].visible, "no button labels when the user does not look at the controller")
+	var labels: Dictionary = ui.hand_labels._sides[1].labels
+	check(not labels["high"].visible, "no button labels when the user does not look at the controller")
 	ui.head = Transform3D(Basis.looking_at(ui.right.grip.origin - old.origin), old.origin)
-	frames()
-	check(labels[0].visible and labels[0].text.contains("A: Pad") and labels[0].text.contains("B: go back"), "button labels of the first hand: " + labels[0].text)
+	frames(60)   # The texts need a look of 0.5 s.
+	check(labels["low"].visible and labels["low"].text.contains("A: Pad") and labels["high"].text.contains("B: go back"), "button labels of the first hand: " + labels["low"].text)
 	await shot("hand_labels")
 	ui._swap()
 	check(ui.hand_labels.main_lines()[-2].begins_with("Y:") and "\n".join(ui.hand_labels.off_lines()).contains("A: undo"), "the labels are correct for the left hand")

@@ -9,7 +9,7 @@ var ui: Node3D
 var text := ""             # Empty: the app has a controller.
 var _time := 0.0
 var _seen := ""            # The last state in the log
-var _rested: Array[String] = []   # Hands with a touch of the flat pad
+var _rested: Array[String] = []   # Hands with a touch of the flat pad, and hands with a button
 var _next := 0.0           # Time to the next line of the log
 
 ## valid: one controller or more has a position.
@@ -53,6 +53,13 @@ func note_rest(left: bool, right: bool) -> void:
 		if h[1] and not h[0] in _rested:
 			_rested.append(h[0])
 			_note("Thumb pad: first touch, %s hand" % h[0])
+
+## Writes the first touch of each button to the log, for the same reason. touched: refer to hand.gd
+func note_touch(hand: String, touched: Dictionary) -> void:
+	for b: String in touched:
+		if b != "rest" and not touched[b] and not (hand + b) in _rested:
+			_rested.append(hand + b)
+			_note("Button: first touch without a push, %s %s" % [hand, b])
 
 func _note(t: String) -> void:
 	var start := ui.get_node_or_null("/root/Main")

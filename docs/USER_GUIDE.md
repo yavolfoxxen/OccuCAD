@@ -34,7 +34,13 @@ The menu button opens the help. Hold it to put everything in front of you.
 
 The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
 
-To see the function of each button at this time, look at a controller. The texts are at its side. To hide them, push the menu button, then "Hide the button labels".
+The app shows a model of each controller. Its buttons move with your fingers.
+
+To see what a button does now, look at the controller and put a finger on the button. Do not push it. The button gets a different color, and the text shows for 4 seconds. The text changes with the mode and the tool.
+
+The grip and the menu button cannot feel a finger. To see their texts, look directly at the controller for half a second. If no finger is on a button, you then see the texts of all buttons. The trigger shows through the controller, because it is behind it.
+
+To hide the texts, push the menu button, then "Hide the button labels".
 
 To see if the picture is smooth, push the menu button, then "Show the frame times". The text is below the panel of the second hand. The headset needs 72 frames per second. The text is red if a frame was late.
 

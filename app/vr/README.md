@@ -122,7 +122,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `hole_places.gd` | The positions of "Hole" on a flat face: one, at each corner, or on a circle |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
-| `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |
+| `hand_labels.gd` | The texts at the buttons of the controllers. They tell the function of each button at this time. Each line starts with the name of its button. If you change a control, also change this file. An added mode gives its lines with `labels(a)`. |
+| `controller_model.gd`, `controllers/` | The models of the Quest 2 controllers. The buttons move, and the touched button has a different color. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
 | `section.gd`, `magnifier.gd` | Section view (also "Cut at sketch") and magnifier |
 | `weight.gd` | The materials, the weight, and the mark at the centre of gravity |

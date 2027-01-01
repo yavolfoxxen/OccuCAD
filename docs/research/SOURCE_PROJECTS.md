@@ -20,6 +20,7 @@ Date of the last check: 2026-12-31. We read each license in the source of the pr
 | [Godot](https://github.com/godotengine/godot) | 4.8 | MIT. It contains more than 100 parts with other permissive licenses. | The 3D engine | Include `Godot-MIT.txt` and `Godot-COPYRIGHT.txt`. |
 | [Open Sans](https://github.com/googlefonts/opensans) | the copy in Godot 4.8 | OFL-1.1 | All text in the app, and the letters of the tool "Text" | The notice is in `Godot-COPYRIGHT.txt`. A part with letters has no conditions from this license. |
 | [godot-cpp](https://github.com/godotengine/godot-cpp) | 10.0.1 | MIT | The connection from C++ to Godot | Include the notice. |
+| [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), package `@webxr-input-profiles/assets` | 1.0.20 | MIT | The models of the Quest 2 controllers (`oculus-touch-v3`) in `app/vr/controllers/`. We removed the pictures from the model files. The two models use one picture. | Include the notice (`app/licenses/WebXR-controller-models-MIT.txt`). |
 | [Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors) | 5.2.1 | MIT | Quest 2 functions | Include the notice. See note A. |
 | [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) | 1.1.63, from the Godot 4.8 build settings | Apache-2.0 | The connection to the headset | Include the license text. |
 | [JsonCpp](https://github.com/open-source-parsers/jsoncpp) (in the OpenXR loader) | 1.9.6 | MIT or public domain | A part of `libopenxr_loader.so` | Include `JsonCpp-MIT.txt`. |

@@ -433,6 +433,14 @@ func prompt() -> String:
 		return "Red: %s." % ", ".join(touching.slice(0, 3).map(func(p: Array) -> String: return "%s goes into %s" % [ui.part.solid_name(int(p[1])), ui.part.solid_name(int(p[0]))]))
 	return "Pull a solid to move it on its joint. Hold A for steps."
 
+## The texts at the controller. a: the name of the lower button
+func labels(a: String) -> Array:
+	if making.has("body"):
+		return ["Trigger: select the solid that holds it", "%s: no solid holds it" % a]
+	if not making.is_empty():
+		return ["Trigger: select"]
+	return ["Trigger, hold: move a solid", "%s, hold: steps" % a] + (["Thumbstick, push in: type a position"] if can("joint_value") else [])
+
 func hint() -> String:
 	return "Push the thumbstick in to type a position" if making.is_empty() and can("joint_value") else "Hold B for the joint tools"
 
