@@ -830,6 +830,13 @@ static void directEdits() {   // Remove faces and move faces, also of an importe
         TopoDS_Shape two = boolean(boolean(box, pin(20, 15, -1, 4, 20), '-'), makeBox(gp_Ax3(gp_Pnt(20, 25, -1), gp_Dir(0, 0, 1)), 60, 20, 20), '-'); NEAR(exactVolume(roundFaces(two, roundFace(two, 12, 4), 5)), 6000 - 125 * PI, 1e-2);   // Only a half of a hole
         const TopoDS_Shape dome = boolean(box, makeSphere(gp_Ax3(gp_Pnt(20, 15, 10), gp_Dir(0, 0, 1)), 4), '+'); NEAR(exactVolume(roundFaces(dome, roundFace(dome, 13, 4), 5)), v0 + 250 * PI / 3, 1e-2); NEAR(exactVolume(removeFaces(dome, roundFace(dome, 13, 4))), v0, 1e-3);
     }
+    auto howMany = [](const TopoDS_Shape& q, TopAbs_ShapeEnum t) { TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, t, m); return m.Extent(); };
+    {   // Many adjacent faces: the foot of a box with holes for magnets, and the edge at its top (#370)
+        GridShape g; g.columns = 2; g.magnets = true; const TopoDS_Shape box = makeGrid(gp_Ax3(), g); int foot = 0, top = 0;
+        for (int i = 1; i <= howMany(box, TopAbs_FACE); ++i) { const FaceInfo q = faceInfo(box, i); if (q.kind == "plane" && std::fabs(q.origin.z) < 1e-6 && q.origin.x < -20) foot = i; if (q.kind == "plane" && std::fabs(q.origin.z - 25.15) < 1e-6) top = i; }
+        CHECK(foot > 0 && top > 0); std::string why; try { removeFaces(box, {foot}); } catch (const KernelError& e) { why = e.text; } CHECK(why.find("cannot close") != std::string::npos);
+        const TopoDS_Shape sharp = removeFaces(box, {top}); CHECK(BRepCheck_Analyzer(sharp).IsValid()); NEAR(exactVolume(sharp), 27242.112, 0.01);
+    }
 }
 static void helixes() {   // A helix and a thread
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
