@@ -84,6 +84,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `view_control.gd` | Position, turn and size of the model. Locked view. |
 | `sketch_editor.gd` | Snap, sketch tools, selection, constraints |
 | `letters.gd` | The shapes of the letters for the tool "Text" |
+| `../photo/photo_tools.gd` | Measures in these pictures: ruler, perspective, edges, second plane, and the table "Picture" |
 | `sketch_picture.gd` | Pictures on the planes of the sketches: reads the file, and shows the picture |
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
 | `part_editor.gd` | Display and selection of solids, commands for features |

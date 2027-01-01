@@ -19,6 +19,8 @@ The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its o
 
 The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its own node. [Sculptures](SCULPTING.md) describes it.
 
+The photo module (`photo/`, `app/photo/`) measures in photos. It is also a separate library with its own node. [Photos](PHOTOS.md) describes it.
+
 The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and faces. It does not use Godot or OpenCASCADE. The core uses it for the feature `mesh`, and the node `VrMesh` uses it for the display. [Mesh editing](MESH_EDITING.md) describes it.
 
 ## Decisions
@@ -299,6 +301,8 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 **SVG files.** `svg.cpp` is our own small reader, without a library. A logo can have thousands of curves, and the solver is too slow for them. Thus "One shape" uses the outlines of a text with no words. Separate lines stay possible for a simple drawing. Curves of the third degree and arcs become curves of the second degree, because an outline has only these.
 
 **Pictures.** The picture of a sketch is in the document, not in a separate file, so a part stays complete when you copy it. All undo steps share its data. The interface makes a large photo smaller (maximum 2048 pixels) before it sends it. The core does not read the picture. It changes only the numbers of its position. A picture has no effect on the solids. An old app ignores pictures, so the file version stays the same.
+
+**Measures in pictures.** The library in `photo/` finds rulers, sheets and edges. We did not use OpenCV, because we need only some of its functions, and our own code is small. The app always asks before it uses a scale or a frame, because a false one makes an incorrect part. The edges are not in the document. The app calculates them again when it is necessary, and only the copies are curves of the sketch. The perspective needs a rectangle of a known size: the marks of one ruler give the scale only along the ruler. The result replaces the photo, so the rest of the app needs no perspective. The position of the camera stays as three numbers. For a parallel plane, these give the correct picture with only a different size and position, because the lines from the camera keep the shape on parallel planes.
 
 - **Letters:** the interface gets the contours from the font of Godot. The core gets lines and quadratic curves, which are the shapes in a TrueType font. The solid has the same curves, with no approximation.
 - **Holes in letters:** the core finds them in the same way as all other closed shapes in a sketch.

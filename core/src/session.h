@@ -57,6 +57,7 @@ struct Picture {
     double strength = 0.6;        // 0 to 1. 1: the picture is not transparent.
     bool hidden = false;
     int stamp = 0;                // Different for each data
+    double eyeX = 0, eyeY = 0, eye = 0;   // The camera above the picture: from the center, along the sides of the picture, and the distance. The unit is the width. 0: not known
 };
 struct Document {
     std::vector<Variable> vars;

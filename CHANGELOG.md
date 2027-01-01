@@ -4,6 +4,10 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Find a ruler" in the table of "Picture" finds the marks of a ruler in a photo, and proposes the scale. You confirm the unit or type a different length (#323).
+- "Photo from an angle" corrects the perspective of a photo with a sheet of paper, a bank card or a different rectangle of a known size (#323).
+- The app can show the edges in a photo. The lines that you draw snap to them, and "Picture edges" copies them into the sketch as lines, arcs and circles (#323).
+- "Add a second plane" puts the same photo on a parallel plane. If the app knows the distance of the camera, the size is correct for the height of this plane (#323).
 - "Mask" protects an area of a sculpture, and the brushes do not change it. Protected clay is dark. "Invert mask", "Grow mask" and "Clear mask" change the full mask. "Add solid to clay" can protect the area of the solid (#308).
 - "Shape of the tip" shows a list and has your own stamps: a letter, a screw head or a different solid of the part. A stamp adds or removes clay, and the app keeps the last five (#308).
 - "Pins" adds pins and holes to a divided solid, so that the two pieces fit together: round, square or a dovetail, with a gap (#301). An older app cannot open a part with pins.

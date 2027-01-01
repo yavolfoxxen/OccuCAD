@@ -57,6 +57,8 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"picture": "Puts a photo or a plan on the sketch plane, to draw over it.",
 	"picture_size": "Sets the size from a distance that you know.",
 	"picture_move": "Moves a point of the picture, for example to the origin.",
+	"picture_corners": "Sets the corners of a sheet, to correct the perspective.",
+	"picture_edges": "Copies edges of the photo into the sketch as lines and arcs.",
 	"picture_level": "Turns the picture until a line is straight.",
 	"finish_sketch": "Goes back to the part. You can open the sketch again.",
 	# Part: sketches and planes
@@ -214,6 +216,8 @@ const NEEDS := {
 	"edit_text": "Select a text first.",
 	"picture_size": "Select \"Picture\" first, to put a picture on this sketch.",
 	"picture_move": "Select \"Picture\" first, to put a picture on this sketch.",
+	"picture_corners": "Select \"Picture\" first, to put a picture on this sketch.",
+	"picture_edges": "Select \"Picture\" first, to put a picture on this sketch.",
 	"picture_level": "Select \"Picture\" first, to put a picture on this sketch.",
 	"edit_sketch": "Select a sketch first, or a face that a sketch made.",
 	"delete": "Select an item first.",

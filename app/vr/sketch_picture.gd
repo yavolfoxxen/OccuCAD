@@ -19,6 +19,10 @@ static func read(path: String) -> Dictionary:
 	var k := float(MOST) / maxi(i.get_width(), i.get_height())
 	if k < 1.0:
 		i.resize(maxi(1, roundi(i.get_width() * k)), maxi(1, roundi(i.get_height() * k)), Image.INTERPOLATE_LANCZOS)
+	return pack(i)
+
+## The data of an image for the document
+static func pack(i: Image) -> Dictionary:
 	var bytes := i.save_webp_to_buffer(true, 0.85) if i.detect_alpha() != Image.ALPHA_NONE else i.save_jpg_to_buffer(0.85)
 	return {"data": Marshalls.raw_to_base64(bytes), "width": i.get_width(), "height": i.get_height()} if not bytes.is_empty() else {}
 

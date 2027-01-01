@@ -230,8 +230,9 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `format` (the format of `data`: 1 without this field), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. If `format` is 2 or more, the part file gets version 9, so that an older app does not open it. |
 | `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
 | `sculpture.delete` | `sculpture` | Deletes the sculpture |
-| `picture.set` | `data` (the bytes of a JPG or WebP file as Base64 text, maximum 16 MB), `x` and `y` (the center), `width`, `height`, `angle` (degrees), `strength` (0.05 to 1), `hidden`, `sketch` | Adds or changes the picture on the plane of a sketch. Only a new picture must have `data`. Without `sketch`, this and the next commands use the open sketch. A sketch has one picture or none. |
+| `picture.set` | `data` (the bytes of a JPG or WebP file as Base64 text, maximum 16 MB), `x` and `y` (the center), `width`, `height`, `angle` (degrees), `strength` (0.05 to 1), `hidden`, `camera`, `sketch` | Adds or changes the picture on the plane of a sketch. Only a new picture must have `data`. Without `sketch`, this and the next commands use the open sketch. A sketch has one picture or none. |
 | `picture.fit` | `how`, `a` and `b` (two points on the plane), `distance` (only for "size") | "size": the distance from `a` to `b` becomes `distance`, and `a` stays. "move": the point at `a` goes to `b`. "level": the line from `a` to `b` becomes horizontal or vertical. |
+| `picture.copy` | `distance` (expr), `sketch` | Makes a new sketch on a parallel plane with the same picture, and does not open it. A positive distance goes to the side from which the user sees the sketch. Gives `sketch`, and `scaled`: true if the picture has a camera. |
 | `picture.get` | | `data` of the picture. This command does not change the part. |
 | `picture.delete` | | Deletes the picture |
 | `face.handle` | `body`, `face` | The arrow that pulls a face. See "Pull a face". |
@@ -239,6 +240,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.rename` | `feature`, `name` | |
 | `feature.suppress` | `feature`, `on` | |
 | `feature.move` | `feature`, `before` (feature id, or 0 for the end) | Changes the position in the history. A sketch must stay after the solids of its copied model edges. |
+
+`camera` is the position of the camera above the picture: [x, y, distance]. `x` and `y` go from the center along the sides of the picture, and the unit of the three values is the width of the picture. Thus they stay correct when the picture moves, turns or gets a different size. A distance of 0 means that the position is not known. New `data` without `camera` removes the old position. If the position is known, `picture.copy`, and `feature.edit` with `offset`, change the size of the picture for the new height of the plane.
 
 | `type` | Fields |
 |---|---|
@@ -525,7 +528,7 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
   "joints": [{"id", "body", "to", "kind", "angle", "distance", "flip", "gear", "ratio", "at", "dir", "gone"}],   # Only the fields that have a value. gone: the axis does not exist now.
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary
   "sculptures": [{"id", "name", "color", "hidden", "how", "replaces", "stamp"}],   # "stamp" is different after each change of the data
-  "pictures": [{"sketch", "x", "y", "width", "height", "angle", "strength", "hidden", "stamp"}],
+  "pictures": [{"sketch", "x", "y", "width", "height", "angle", "strength", "hidden", "stamp", "camera"}],
   "show_before": int,                        # the feature of `feature.show_before`, or 0
   "variables": [{"name", "expr", "value"}],
   "sizes": [{"name", "value", "sketch", "constraint"}],   // the reference dimensions with a name

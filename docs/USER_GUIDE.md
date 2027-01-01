@@ -89,7 +89,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
-| Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points |
+| Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points. In "Picture": Picture, Picture edges |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
@@ -373,16 +373,46 @@ A text has a base line. You can move its ends, and use constraints on it as on a
 
 ## Draw over a photo
 
-You can put a photo or a plan on the plane of a sketch, and then draw on it. For a photo, hold the camera straight above the object, and put a ruler next to it.
+You can put a photo or a plan on the plane of a sketch, and then draw on it. For a photo, hold the camera straight above the object. Put a ruler next to it, at the height of the edges that you want to measure.
 
 1. Copy the picture to the headset. "Move files without a cable" tells you how.
 2. In a sketch, hold B and select "Curve", then "Picture". Push "Select a file". Without an open sketch, "Import" in the Files panel makes a new sketch for the picture.
-3. Push "From a distance that you know". Set two points of the picture, for example two marks of the ruler. Type their distance, and push OK. The picture then has the correct size.
-4. To put a point of the picture on the origin, push "Move a point of the picture". Set the point, and then the origin.
-5. If the picture is at an angle, push "Make a line straight". Set the two ends of an edge that must be horizontal or vertical.
-6. Draw over the picture. "Strength" makes the picture less or more transparent.
+3. Push "Find a ruler". A green line shows the marks that the app found. Examine the unit, and push "Use 1 mm". If the unit is different, type the length of the green line.
+4. If there is no ruler, push "Two points". Set two points with a known distance, type the distance, and push OK.
+5. To put a point of the picture on the origin, push "Move a point". Set the point, and then the origin.
+6. To turn the picture, push "Make straight". Set the two ends of an edge that must be horizontal or vertical.
+7. Draw over the picture. "Strength" makes the picture less or more transparent.
 
-To change or hide the picture later, select "Picture" again. Each sketch can have one picture. For a front view and a side view, use two sketches on different planes. The picture is in the file of the part. It is not in an export.
+To change or hide the picture later, select "Picture" again. Each sketch can have one picture. The picture is in the file of the part. It is not in an export.
+
+### Use the edges of the photo
+
+1. In the table of "Picture", push "Show" in the row "Edges". Orange lines show the edges that the app found. "Fewer" and "More" change their number.
+2. Draw. The points snap to the corners, the centres and the lines of the orange edges.
+3. To copy an edge, select "Picture edges" on the wheel. Point to an orange edge and pull the trigger. It becomes a line, an arc or a circle of the sketch.
+4. To copy the full outline, push the thumbstick in. The app connects its ends.
+
+The copies have no dimensions. Add the exact sizes, because a photo is never fully accurate. Shadows and reflections also give edges.
+
+### Photo from an angle
+
+A ruler gives the scale in only one direction. To correct the perspective, the app needs a flat rectangle of a known size, such as a sheet of paper or a bank card. It must be on the same surface as the object.
+
+1. In the table of "Picture", push "Photo from an angle". Select the type of the rectangle, or type its size.
+2. A green frame shows the rectangle that the app found. Push "Yes", or push "Other frame".
+3. If the frame is not correct, push "Set the corners", and set the four corners. The app then finds the exact position of each corner.
+
+The photo then shows the surface from above, in the correct size. This also gives the distance of the camera.
+
+### More planes for one photo
+
+The size is correct only for one height. A surface nearer to the camera looks too large. With the camera at 300 mm, a surface 20 mm above the ruler looks 7 % too large.
+
+1. In the table of "Picture", push "Add a second plane".
+2. If the app asks for the distance of the camera, measure it or estimate it, and type it. Some photos contain the data of the lens. Then the app calculates the distance from the scale.
+3. Type the distance of the new plane. A positive distance is in the direction to the camera.
+
+The app makes a new sketch with the same photo. The size of the photo is correct for the height of this plane. You can make as many planes as you want. "Move this plane" changes the distance later, and the size follows. If the distance contains a variable, a change of this variable moves the plane, but the photo keeps its size.
 
 ## Straight lines and a level model
 

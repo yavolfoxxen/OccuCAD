@@ -98,7 +98,8 @@ static void testEdges() {
         const Curve* hole = like(c, Curve::Circle, m({110, 100}), 2); check(hole, n + "hole"); if (hole) { near(hole->radius, 12 * k, 0.15, n + "radius"); near(length(hole->center - m({110, 100})), 0, 0.1, n + "centre"); }
         for (P2 q : {P2{85, 65}, P2{215, 65}, P2{215, 135}, P2{85, 135}}) { const P2 at = q + unit({q.x < 150 ? -1.0 : 1.0, q.y < 100 ? -1.0 : 1.0}) * r; const Curve* a = like(c, Curve::Arc, m(at), 6); check(a, n + "round corner"); if (a) { near(a->radius, r * k, 1.5, n + "radius of the corner"); near(a->sweep(), 1.5708, 0.15, n + "angle of the corner"); } }
         for (P2 q : {P2{160, 80}, P2{160, 120}, P2{200, 120}}) { const auto h = snaps(c, m(q) + P2{2, 1}, 8); check(!h.empty() && h[0].kind == Snap::End, n + "corner of the triangle"); if (!h.empty()) near(length(h[0].p - m(q)), 0, 0.4, n + "position of the corner"); }
-        const Curve* top = like(c, Curve::Line, m({150, 50}), 8); check(top, n + "upper side"); if (top) { near(top->size(), 130 * k, 6, n + "length of the side"); near(top->a.y, m({150, 50}).y, 0.1, n + "height of the side"); }
+        const Curve* side = like(c, Curve::Line, m({180, 120}), 3); check(side && outline(c, int(side - c.data())).size() == 3, n + "the triangle is one outline"); if (hole) check(outline(c, int(hole - c.data())).size() == 1, n + "the hole is one outline");
+        const Curve* top = like(c, Curve::Line, m({150, 50}), 8); check(top, n + "upper side"); if (top) { near(top->size(), 130 * k, 6, n + "length of the side"); if (top) check(outline(c, int(top - c.data())).size() == 8, n + "the plate is one outline"); near(top->a.y, m({150, 50}).y, 0.1, n + "height of the side"); }
     }
     Shot s; s.noise = 6; check(edges(gray(take([](P2) { return 120.0; }, matrixOf(s), s))).empty(), "noise has no edges");
     // The ends of an arc

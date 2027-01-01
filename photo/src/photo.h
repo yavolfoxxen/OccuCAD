@@ -55,6 +55,9 @@ struct EdgeOptions {
 };
 std::vector<Curve> edges(const Gray& g, const EdgeOptions& o = {}, const Stop* stop = nullptr);
 
+// All curves that are connected to this one at their ends
+std::vector<int> outline(const std::vector<Curve>& c, int first);
+
 struct Snap { enum Kind { End = 1, Middle = 2, Center = 4, On = 128 } kind = End; P2 p; int curve = -1; };
 // The places near p on the curves. The best one is first: ends, centres, middles, and then the nearest place on a curve.
 std::vector<Snap> snaps(const std::vector<Curve>& c, P2 p, double radius);

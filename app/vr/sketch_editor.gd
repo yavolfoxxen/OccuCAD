@@ -19,9 +19,10 @@ const VERTICAL := 1024
 const PARALLEL := 2048
 const SQUARE := 4096        # Perpendicular to the line that the guide shows.
 const SCAN := 8192          # A point of the scan
+const PHOTO := 16384        # An edge of the picture below the sketch
 const KIND_NAME := {2048: "Parallel", 4096: "Perpendicular", 1: "Point", 2: "Middle", 4: "Centre", 8: "Quarter point", 16: "Intersection", 32: "Tangent", 64: "Perpendicular",
-	128: "On the line", 256: "Grid", 512: "Horizontal", 1024: "Vertical", 8192: "Scan point"}
-const GROUPS := {"All": 16383, "Point": EXACT, "Tangent": TANGENT, "Line": PERP | ON | HORIZONTAL | VERTICAL | PARALLEL | SQUARE, "Scan": SCAN, "Grid": GRID}
+	128: "On the line", 256: "Grid", 512: "Horizontal", 1024: "Vertical", 8192: "Scan point", 16384: "Edge of the picture"}
+const GROUPS := {"All": 32767, "Point": EXACT, "Tangent": TANGENT, "Line": PERP | ON | HORIZONTAL | VERTICAL | PARALLEL | SQUARE, "Scan": SCAN, "Picture": PHOTO, "Grid": GRID}
 
 ## Number of points and the instruction for each point.
 const DRAW := {
@@ -43,6 +44,7 @@ const DRAW := {
 	"picture_size": ["Set the first of two points of the picture with a known distance.", "Set the second point. Then type the distance."],
 	"picture_move": ["Set a point of the picture.", "Set the new position of this point, for example the origin."],
 	"picture_level": ["Set the start of a line that must be horizontal or vertical.", "Set the end of the line."],
+	"picture_corners": ["Set a corner of the rectangle.", "Set the next corner.", "Set the third corner.", "Set the last corner."],
 	"linear2d": ["Set the first point of the direction, for example a point of the elements.", "Set the position of the next copy. Thumbstick up or down: number of copies."],
 	"copy2d": ["Set a point of the elements.", "Set the new position of this point."],
 	"turn2d": ["Set the centre.", "Set a point on the elements.", "Turn the elements to the new position."],
@@ -51,7 +53,7 @@ const DRAW := {
 const COPIES := ["linear2d", "copy2d", "turn2d"]
 ## Similar tools. The thumbstick changes between them before the first point.
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot", "rect3", "arc_slot"], ["arc3", "arc_center", "spline"]]
-const ON_PICTURE := {"picture_size": "size", "picture_move": "move", "picture_level": "level"}   # They change the picture, not the lines.
+const ON_PICTURE := {"picture_size": "size", "picture_move": "move", "picture_level": "level", "picture_corners": "corners"}   # They change the picture, not the lines.
 const CORNERS := ["corner", "cut_corner"]   # They use one corner, or all corners of the selection.
 const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
 const TURNS := ["arc_center", "arc_slot"]   # The third point sets an angle. It can be more than 180 degrees.
@@ -73,6 +75,7 @@ const HOW := {
 	"cut_corner": "Select a corner, or two lines or arcs that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
+	"picture_edges": "Point to an orange edge. Trigger: copy it. Thumbstick in: copy the full outline.",
 	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend.",
 	"extend": "Point to a line or an arc, near its end. Pull the trigger. Thumbstick left or right: Trim.",
 	"spline_points": "Point to a spline to add a point there. Point to a point of a spline to remove it. Pull the trigger.",
@@ -179,7 +182,7 @@ func changed() -> void:
 			left.append(s)
 	selection = left
 	# Undo or "Delete" removed the elements that the tool copies, or the picture that it moves.
-	if (tool in COPIES + ["mirror2d", "polar2d"] and _geos().is_empty()) or (ON_PICTURE.has(tool) and ui.pictures.of(ui.active).is_empty()):
+	if (tool in COPIES + ["mirror2d", "polar2d"] and _geos().is_empty()) or ((ON_PICTURE.has(tool) or tool == "picture_edges") and ui.pictures.of(ui.active).is_empty()):
 		set_tool("select")
 	# A command can remove the element below the pointer, for example Trim on a full line.
 	if hover is Dictionary and int(hover.get("geo", 0)) > 0 and not view.lines.has(int(hover["geo"])):
@@ -291,7 +294,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan", "picture_size", "picture_level"] or (tool == "picture_move" and placed.is_empty()):   # The lines of a picture are not in the sketch.
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan", "picture_edges"]:
 		hits.clear()
 		_lock_axis()
 		return
@@ -359,8 +362,20 @@ func _same(k: Dictionary) -> int:
 			return i
 	return -1
 
+## The edges of the picture near a point. Its corners and centres are in the first list.
+func _photo_hits(p: Vector2, r: float) -> Array:
+	var near: Array[Dictionary] = []
+	var along: Array[Dictionary] = []
+	for h: Dictionary in ui.photo.snaps(p, r):
+		if placed.is_empty() or (h["p"] as Vector2).distance_to(placed[-1]["p"]) > 1e-6:
+			(near if h["kind"] in [1, 4] else along).append({"p": h["p"], "ref": null, "kind": PHOTO, "edge": h["curve"]})
+	return [near, along]
+
 func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	var r := _radius() * (3.0 if wide else 1.0)
+	var photo := _photo_hits(p, r)
+	if ON_PICTURE.has(tool) and not (tool == "picture_move" and not placed.is_empty()):   # These points are in the picture, not in the sketch.
+		return photo[0] + photo[1]
 	var a: Variant = anchor()
 	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step, "solid": solid_snap}
 	if a != null:
@@ -387,6 +402,9 @@ func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	var s: Variant = ui.scan.snap(p, r)
 	if s != null and (a == null or (s as Vector2).distance_to(a) > 1e-6):
 		grid.push_front({"p": s, "ref": null, "kind": SCAN})
+	if tool != "picture_move" and not _pulls_point():
+		exact.append_array(photo[0])
+		grid = photo[1] + grid
 	if a == null:
 		return exact + curve + grid
 	var from: Vector2 = a
@@ -592,7 +610,7 @@ func can(t: String) -> bool:
 		return _text_selected() != 0
 	if t == "delete":
 		return not selection.is_empty()
-	if ON_PICTURE.has(t):
+	if ON_PICTURE.has(t) or t == "picture_edges":
 		return not ui.pictures.of(ui.active).is_empty()
 	return true
 
@@ -648,13 +666,15 @@ func action(t: String) -> void:
 					if ui.exec({"cmd": "sketch.offset", "ids": g, "distance": e}).get("ok", false):
 						selection.clear()
 						_dirty = true)
-		"picture_size", "picture_move", "picture_level":
+		"picture_size", "picture_move", "picture_level", "picture_corners", "picture_edges":
 			var p: Dictionary = ui.pictures.of(ui.active)
 			if p.is_empty():
 				ui.toast(ui.need(t), true)
 				return
 			if p["hidden"]:
 				ui.exec({"cmd": "picture.set", "hidden": false})
+			if t == "picture_edges" and not ui.photo.edges_on:
+				ui.photo.show_edges(true)
 			selection.clear()
 			set_tool(t)
 		"mirror2d", "polar2d", "linear2d", "copy2d", "turn2d":
@@ -1182,6 +1202,10 @@ func _buttons(main: Variant, p: Vector2) -> void:
 	if tool == "fit_scan":
 		_fit_scan(main, p)
 		return
+	if tool == "picture_edges":
+		if main.trigger_down or main.click_down:
+			copy_edge(p, main.click_down)
+		return
 	if tool in CUTS and main.step.x != 0 and not main.low:
 		set_tool(CUTS[1 - CUTS.find(tool)])
 		ui.toast(Actions.label(tool))
@@ -1237,6 +1261,22 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			ui.tick(0.4)
 		elif tool != "dimension" or selection.size() == 2:   # One line can also start a pair.
 			_apply(tool, o)
+
+## Makes a curve of the sketch from the edge of the picture at this point. full: also from all edges that are connected to it
+func copy_edge(p: Vector2, full: bool) -> void:
+	var i: int = ui.photo.edge_at(p, _radius() * 2.0)
+	if i < 0:
+		ui.toast("There is no edge here. Point to an orange line." if ui.photo.has_edges() else "Wait for the edges of the picture.", true)
+		return
+	var ids: Array = ui.photo.copy(ui.photo.outline(i) if full else PackedInt32Array([i]))
+	if ids.is_empty():
+		return
+	ui.tick(0.5)
+	_last_ids = ids
+	_last_tool = tool
+	_dirty = true
+	if full:
+		ui.toast("Copied: %d edge%s. %s" % [ids.size(), "" if ids.size() == 1 else "s", "The shape is closed." if view.closed else "The shape is open."])
 
 ## Shows the shape in the points of the scan below the pointer. The trigger adds it to the sketch.
 func _fit_scan(main: Variant, p: Vector2) -> void:
@@ -1620,6 +1660,11 @@ func _has_constraint(t: String, geo: int) -> bool:
 
 ## The two points of the picture are complete.
 func _fit_picture() -> void:
+	if tool == "picture_corners":
+		var l := placed.map(func(q: Dictionary) -> Vector2: return q["p"])
+		set_tool("select")
+		ui.photo.corners(l)
+		return
 	var cmd := {"cmd": "picture.fit", "sketch": ui.active, "how": ON_PICTURE[tool], "a": U.arr(placed[0]["p"]), "b": U.arr(placed[1]["p"])}
 	var now: float = (placed[0]["p"] as Vector2).distance_to(placed[1]["p"])
 	set_tool("select")
@@ -1916,6 +1961,8 @@ func _draw_overlay(at: Variant) -> void:
 				"picture_size", "picture_move", "picture_level":
 					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
 					info = "%s\u00b0" % U.num(rad_to_deg((c - a).angle()), 1) if tool == "picture_level" else U.length(a.distance_to(c), 2)
+				"picture_corners":
+					r.path(PackedVector2Array(pts + [c] + ([a] if pts.size() > 1 else [])), _w, U.C_SNAP)
 				"linear2d", "copy2d":
 					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
 					info = U.length(a.distance_to(c), 2)
@@ -1946,6 +1993,15 @@ func _draw_overlay(at: Variant) -> void:
 				var z := inv * q
 				l.append(Vector2(z.x, z.y))
 			r.path(l, _w * 2.0, U.C_ACCENT)
+	elif at != null and tool == "picture_edges":
+		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
+		var i: int = ui.photo.edge_at(at, _radius() * 2.0)
+		if i >= 0:
+			var full: PackedInt32Array = ui.photo.outline(i)
+			for l: PackedVector2Array in ui.photo.lines(full):
+				r.path(l, _w, Color(U.C_SNAP, 0.55))
+			r.path(ui.photo.lines(PackedInt32Array([i]))[0], _w * 1.8, U.C_ACCENT)
+			info = "Push the thumbstick in: all %d edges" % full.size() if full.size() > 1 else ""
 	elif at != null and tool == "fit_scan":
 		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
 		if not _found.is_empty():

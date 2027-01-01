@@ -251,6 +251,14 @@ std::vector<Curve> edges(const Gray& g, const EdgeOptions& o, const Stop* stop) 
     return out;
 }
 
+std::vector<int> outline(const std::vector<Curve>& c, int first) {
+    std::vector<int> out; if (first < 0 || size_t(first) >= c.size()) return out;
+    std::vector<char> have(c.size(), 0); have[size_t(first)] = 1; out.push_back(first);
+    for (size_t k = 0; k < out.size(); ++k) { const Curve a = c[size_t(out[k])]; if (a.type == Curve::Circle) continue;
+        for (size_t i = 0; i < c.size(); ++i) if (!have[i] && c[i].type != Curve::Circle) for (P2 p : {a.a, a.b}) for (P2 q : {c[i].a, c[i].b}) if (!have[i] && length(p - q) < 0.01) { have[i] = 1; out.push_back(int(i)); } }
+    return out;
+}
+
 std::vector<Snap> snaps(const std::vector<Curve>& c, P2 p, double radius) {
     std::vector<Snap> out;
     const auto add = [&](Snap::Kind k, P2 q, size_t i) { if (length(q - p) <= radius && !std::any_of(out.begin(), out.end(), [&](auto& s) { return length(s.p - q) < 0.01; })) out.push_back({k, q, int(i)}); };

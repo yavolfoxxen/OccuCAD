@@ -9,3 +9,4 @@ cloud/test/cloud_node_test
 sculpt/test/clay_keep_test
 sculpt/test/clay_hollow_test
 sculpt/test/clay_mask_test
+photo/test/photo_tools_test
