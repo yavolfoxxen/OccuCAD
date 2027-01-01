@@ -8,6 +8,8 @@ const Weight := preload("weight.gd")
 const ViewCube := preload("view_cube.gd")
 const RED := Color(1.0, 0.12, 0.12, 0.85)
 
+const BUTTONS := ["thin_go", "thin_limit", "thin_stop", "thin_again", "thin_end"]
+
 var ui: Node3D
 var on := false
 var limit := "0.8"               # The smallest permitted wall: a number or an expression. 0.8 mm is two lines of a nozzle with 0.4 mm.
@@ -203,3 +205,40 @@ func _show() -> void:
 	r.commit(_mesh)
 	if ui.table.visible and ui._table_kind == "thin":
 		ui._show_table("thin", false)
+
+## The table with the results: [title, rows, the buttons at the bottom]
+func thin_rows() -> Array:
+	var rows: Array = []
+	var foot: Array = []
+	var title := ""
+	title = "Find thin walls"
+	for l: String in ui.hand_panel._wrap(text(), 730.0, 28):
+		rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
+	for i in objects().size():
+		var o: Dictionary = objects()[i]
+		var found: bool = o["kind"] in ["thin", "good"]
+		rows.append([{"id": "thin_go:%d" % i if found else "", "text": name_of(o), "w": 0.5, "bg": U.C_ON if chosen == i else U.C_KEY, "off": not found},
+			{"text": result(o), "w": 0.5, "col": U.C_BAD if o["kind"] == "thin" else U.C_TEXT}])
+	foot = [{"id": "thin_limit", "text": "Smallest wall: %s" % U.length(limit_mm()), "w": 0.45, "align": 1},
+		{"id": "thin_stop", "text": "Stop", "w": 0.2, "align": 1} if running() else {"id": "thin_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "thin_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
+	return [title, rows, foot]
+
+## The buttons of this table. k: the first part of the id, a: the rest
+func press(k: String, a: String) -> void:
+	match k:
+		"thin_go":
+			choose(int(a))
+		"thin_limit":
+			ui.ask("Smallest permitted wall", U.pad_value(limit, "mm"), func(e: String) -> void:
+				var v: Dictionary = ui.cad.exec({"cmd": "eval", "expr": e})
+				if not v.get("ok", false) or float(v["value"]) < 0.01 or float(v["value"]) > 100.0:
+					ui.toast("Type a thickness from %s to %s." % [U.length(0.01), U.length(100.0)], true)
+					return
+				limit = e)
+		"thin_stop":
+			stop()
+		"thin_again":
+			again()
+		"thin_end":
+			end()
+			ui.table.visible = false

@@ -108,9 +108,11 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `pins.gd` | "Pins": the cut face of a divided solid, and the places of the pins. Also the places of the screws of a lid |
 | `part_files.gd` | The files of the parts and the scans, the Files panel, and the name of the open part. `vr_root.gd` keeps `part_name()`, `restored()` and `recover()` for the start scene |
 | `module_links.gd` | The links between the part and the modes for meshes, sculptures and scans: it starts these modes and operates their rows in the history |
-| `questions.gd` | The number pad, the letter pad, the messages with buttons and the names of new variables. Other files call `ui.ask()`, `ui.ask_text()`, `ui.ask_live()`, `ui.offer()` and `ui.message()` |
+| `questions.gd` | The number pad, the letter pad, the messages with buttons, and the table of the variables. Other files call `ui.ask()`, `ui.ask_text()`, `ui.ask_live()`, `ui.offer()` and `ui.message()` |
 | `exchange.gd` | Import and export, pictures, saved parts in a part, and the folder Download. `vr_root.gd` keeps `importing` for the start scene |
-| `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. `vr_root.gd` has the other tables. |
+| `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. |
+| `solid_table.gd` | The tables of the solids: names, colors, materials and weight |
+| `history_table.gd` | The history: the sequence of the features, and the place for new features |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |

@@ -47,11 +47,12 @@ const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
 const Questions := preload("questions.gd")
 const ModuleLinks := preload("module_links.gd")
+const SolidTable := preload("solid_table.gd")
+const HistoryTable := preload("history_table.gd")
 const VoiceFields := preload("voice_fields.gd")
 
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
-const MARK := Color("6b4a10")   # Buttons of the marker in the history.
 const FILE_TYPES := ["vrcad", "step", "stl", "3mf", "iges", "brep", "obj", "ply", "glb", "dxf", "svg"]
 ## These commands do not change the part.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
@@ -98,6 +99,8 @@ var part_files := PartFiles.new()
 var exchange := Exchange.new()
 var questions := Questions.new()
 var links := ModuleLinks.new()
+var solid_table := SolidTable.new()
+var history_table := HistoryTable.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
 var lessons_done: Array = []
@@ -126,6 +129,28 @@ var _b_time := -1.0
 var _b_pos := Vector3.ZERO
 var _capture := false      # A panel took this trigger pull.
 var _table_kind := ""
+# The tables. Each function is in the file that owns the data, and gives [title, rows, the buttons at the bottom].
+var _tables := {
+	"variables": questions.variable_rows,
+	"history": history_table.history_rows,
+	"solids": solid_table.solid_rows,
+	"colors": solid_table.color_rows,
+	"materials": solid_table.material_rows,
+	"screws": feature_table.screw_rows,
+	"files": part_files.files_rows,
+	"exports": exchange.export_rows,
+	"file": part_files.file_rows,
+	"scan_file": part_files.scan_file_rows,
+	"new_mesh": links.mesh_rows,
+	"message": questions.message_rows,
+	"imports": exchange.import_rows.bind("imports"),
+	"parts": exchange.import_rows.bind("parts"),
+	"feature": feature_table.feature_rows,
+	"fits": fits.fit_rows,
+	"thin": thin.thin_rows,
+}
+# The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
+var _owners: Array = [feature_table, part_files, exchange, questions, links, solid_table, history_table, fits, thin]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -139,7 +164,6 @@ var _here := false         # The headset gave the position of the head, and the 
 var _warm: Node3D          # Refer to Shaders.warm()
 var _warm_n := 3           # Frames with these materials
 var _shown := 0            # Feature in the table of sizes.
-var _kill := 0             # Feature of the last Delete button.
 var _depth := 0            # Number of open groups.
 var modes: Array = [mesh, clay, scan]  # The added modes. docs/INTERFACE.md has the functions that a mode needs. add_mode() adds one.
 var mine := MyTools.new()
@@ -196,6 +220,8 @@ func _build() -> void:
 	exchange.ui = self
 	questions.ui = self
 	links.ui = self
+	solid_table.ui = self
+	history_table.ui = self
 	part.setup()
 	section.ui = self
 	section.setup()
@@ -1027,149 +1053,18 @@ func _save_settings() -> void:
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
+	if kind == "feature" and _feature(_shown).is_empty():
+		kind = "history"
 	_table_kind = kind
 	var rows: Array = []
 	var foot: Array = []
 	var title := ""
+	if _tables.has(kind):
+		var r: Array = _tables[kind].call()
+		title = r[0]
+		rows = r[1]
+		foot = r[2]
 	match kind:
-		"variables":
-			title = "Variables"
-			for v: Dictionary in state.get("variables", []):
-				var n: String = v["name"]
-				var e := str(v["expr"])
-				var val := U.num(float(v["value"]))
-				if U.inches and questions._with_unit.search(e) != null:
-					val = U.length(float(v["value"]))
-				rows.append([{"id": "name:" + n, "text": n, "w": 0.4}, {"id": "value:" + n, "text": e if e == val else "%s = %s" % [e, val], "w": 0.42},
-					{"id": "drop:" + n, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
-			for v: Dictionary in state.get("sizes", []):   # Results of the sketches. The sketch changes them.
-				var owner_: Array = state.get("features", []).filter(func(f: Dictionary) -> bool: return int(f["id"]) == int(v["sketch"]))
-				rows.append([{"text": v["name"], "w": 0.4}, {"text": "(%s)" % U.length(float(v["value"])) if U.inches else "(%s)" % U.num(float(v["value"])), "w": 0.3}, {"text": owner_[0]["name"] if not owner_.is_empty() else "", "w": 0.3}])
-			foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
-		"history":
-			title = "History"
-			# The row of the selected face or edge has a different color.
-			var chosen: int = part.selected_feature() if part.has_method("selected_feature") else part.handle.feature
-			var all: Array = state.get("features", [])
-			var mark := int(state.get("marker", 0))
-			var later := false
-			var linked := str(links._linked().get("file", ""))
-			if not scan.active and (scan.loaded() or linked != ""):
-				rows.append([{"text": "Scan: " + (scan.file.get_file() if scan.loaded() else linked), "w": 0.46}, {"id": "scan_edit", "text": "Edit", "w": 0.15, "off": active != 0 or not scan.loaded()},
-					{"id": "scan_show", "text": "Hide" if scan.shown else "Show", "w": 0.16, "align": 1, "off": not scan.loaded()},
-					{"id": "scan_drop", "text": "Remove", "w": 0.23, "align": 1, "bg": Color("4a3340"), "off": linked == ""}])
-			for c: Dictionary in state.get("sculptures", []):
-				var i := str(int(c["id"]))
-				rows.append([{"id": "clay_name:" + i, "text": c["name"], "w": 0.34, "col": U.C_DIM if c["hidden"] else U.C_TEXT}, {"id": "clay_edit:" + i, "text": "Edit", "w": 0.12, "off": active != 0 or clay.active or not SculptEditor.available()},
-					{"id": "clay_how:" + i, "text": SculptEditor.HOW[c["how"]], "w": 0.2, "align": 1}, {"id": "clay_hide:" + i, "text": "Show" if c["hidden"] else "Hide", "w": 0.16, "align": 1}, {"id": "clay_kill:" + i, "text": "Delete", "w": 0.18, "align": 1, "bg": Color("4a3340")}])
-			if not clay.listed().is_empty():
-				foot = [{"id": "final_part", "text": "Show the final part", "w": 0.6, "align": 1, "bg": Color("20734a"), "off": active != 0 or clay.working}]
-			for f: Dictionary in all:
-				var i := str(int(f["id"]))
-				var sizes := FeatureTable._feature_sizes(f)
-				var text := "" if f.get("type") == "import" else ", ".join(sizes.map(func(s: String) -> String: return FeatureTable._size_text(f, s)))
-				var sk: bool = f.get("type") == "sketch"
-				var err := str(f.get("error", "")) != ""
-				var hide: bool = f.get("suppressed", false)
-				var dim := U.C_TEXT if not (hide or later) else U.C_DIM
-				# A sketch at a distance has two buttons: open the sketch, and change the distance.
-				var main_cells: Array = [{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2}]
-				if sk and text != "":
-					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": text, "w": 0.1}]
-				elif sk:
-					main_cells = [{"id": "edit:" + i, "text": "Edit", "w": 0.1}, {"id": "sizes:" + i, "text": "Plane", "w": 0.1}]
-				elif f.get("type") == "mesh":
-					main_cells = [{"id": "mesh_edit:" + i, "text": "Edit", "w": 0.1, "off": active != 0 or later or hide}, {"id": "sizes:" + i, "text": "Sizes", "w": 0.1}]
-				if sk and later:   # The core opens only the sketches before the marker.
-					main_cells[0]["off"] = true
-				rows.append([{"id": "fname:" + i, "text": str(f.get("name", f.get("type", ""))), "w": 0.34, "bg": U.C_ON if int(f["id"]) == chosen else U.C_KEY, "col": U.C_TEXT if int(f["id"]) == chosen else U.C_BAD if err and not later else dim}] + main_cells + [
-					{"id": "up:" + i, "text": "Up", "w": 0.08, "align": 1}, {"id": "down:" + i, "text": "Down", "w": 0.11, "align": 1},
-					{"id": "hide:" + i, "text": "Show" if hide else "Hide", "w": 0.12, "align": 1},
-					{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
-				if int(f["id"]) == mark or (mark == 0 and f == all[-1]):
-					later = true
-					rows.append([{"text": "New features go here", "w": 0.4, "col": U.C_ACCENT}, {"id": "mark_up", "text": "Up", "w": 0.15, "align": 1, "bg": MARK, "off": f == all[0]},
-						{"id": "mark_down", "text": "Down", "w": 0.15, "align": 1, "bg": MARK, "off": mark == 0}, {"id": "mark_end", "text": "To the end", "w": 0.3, "align": 1, "bg": MARK, "off": mark == 0}])
-		"feature":
-			var f := _feature(_shown)
-			if f.is_empty():
-				_table_kind = "history"
-				_show_table("history", place)
-				return
-			var r: Array = feature_table.feature_rows()
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
-		"solids":
-			title = "Solids"
-			var chosen: Array[int] = part.selected_solids()
-			for id: int in part.bodies:
-				var i := str(id)
-				var look: Dictionary = part.look(id)
-				var hid: bool = part.is_hidden(id)
-				var print_ := int(look.get("print_face", -1))
-				rows.append([{"id": "bname:" + i, "text": part.solid_name(id), "w": 0.27, "bg": U.C_ON if id in chosen else U.C_KEY, "col": U.C_DIM if hid and not id in chosen else U.C_TEXT},
-					{"id": "bcolor:" + i, "text": "Color", "w": 0.11, "align": 1, "bg": part.color_of(id), "col": _on_color(part.color_of(id))},
-					{"id": "bmaterial:" + i, "text": "Material" if weight.grams(id) <= 0.0 else "%s, %s" % [Weight.name_of(look), Weight.text(weight.grams(id))], "w": 0.28, "align": 1},
-					{"id": "bhide:" + i, "text": "Show" if hid else "Hide", "w": 0.1, "align": 1}, {"id": "bonly:" + i, "text": "Only", "w": 0.09, "align": 1},
-					{"text": ""} if print_ < 0 else {"id": "bprint:" + i, "text": "Side: off" if print_ > 0 else "Side lost", "w": 0.15, "align": 1, "col": U.C_TEXT if print_ > 0 else U.C_BAD}])
-				if print_ < 0:
-					rows[-1].pop_back()
-			for l: String in hand_panel._wrap(weight.total_text(), 730.0, 28):
-				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
-			foot = [{"id": "weight", "text": "Centre of gravity", "w": 0.3, "align": 1, "on": weight.on, "bg": U.C_KEY, "off": part.bodies.is_empty()}, {"id": "bshow", "text": "Show all", "w": 0.17, "align": 1, "off": part.hidden_solids() == 0}]
-			if supports.on or not supports.solids().is_empty():
-				foot.append({"id": "supports", "text": "Support faces", "w": 0.24, "align": 1, "on": supports.on, "bg": U.C_KEY})
-			if part.can("print_side"):
-				foot.append({"id": "bside", "text": "Print side: this face", "w": 0.29, "align": 1, "bg": Color("20734a")})
-		"colors":
-			title = "Color of %s" % part.solid_name(_shown)
-			for c: String in PartEditor.COLORS:
-				var cell := {"id": "color:" + c, "text": c, "w": 1.0 / 3.0, "align": 1, "bg": PartEditor.COLORS[c], "col": _on_color(PartEditor.COLORS[c])}
-				if rows.is_empty() or rows[-1].size() == 3:
-					rows.append([])
-				rows[-1].append(cell)
-			foot = [{"id": "solids", "text": "Solids", "w": 0.25, "align": 1}]
-		"materials":
-			title = "Material of %s" % part.solid_name(_shown)
-			var look: Dictionary = part.look(_shown)
-			for m: String in Weight.MATERIALS:
-				if rows.is_empty() or rows[-1].size() == 3:
-					rows.append([])
-				rows[-1].append({"id": "material:" + m, "text": "%s %s" % [m, U.num(Weight.MATERIALS[m], 2)], "w": 1.0 / 3.0, "align": 1, "bg": U.C_ON if look.get("material", "") == m else U.C_KEY})
-			rows.append([{"text": "The number is the density in g/cm\u00b3.%s" % (" This solid: %s." % U.num(Weight.density(look), 3) if Weight.density(look) > 0.0 else ""), "w": 1.0, "col": U.C_ACCENT}])
-			foot = [{"id": "solids", "text": "Solids", "w": 0.22, "align": 1}, {"id": "density", "text": "Type the density", "w": 0.35, "align": 1}, {"id": "material:", "text": "No material", "w": 0.28, "align": 1, "off": Weight.density(look) <= 0.0}]
-		"fits":
-			title = "Examine fit"
-			for l: String in hand_panel._wrap(fits.text(), 730.0, 28):
-				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
-			for i in fits.pairs().size():
-				var p: Dictionary = fits.pairs()[i]
-				rows.append([{"id": "fit_pair:%d" % i, "text": "%s and %s" % [part.solid_name(int(p["a"])), part.solid_name(int(p["b"]))], "w": 0.6, "bg": U.C_ON if fits.chosen == i else U.C_KEY},
-					{"text": fits.result(p), "w": 0.4, "col": U.C_BAD if p["kind"] == "overlap" else U.C_TEXT}])
-			foot = [{"id": "fit_gap", "text": "Smallest gap: %s" % ("not used" if fits._gap() <= 0.0 else U.length(fits._gap())), "w": 0.45, "align": 1},
-				{"id": "fit_stop", "text": "Stop", "w": 0.2, "align": 1} if fits.running() else {"id": "fit_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "fit_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
-		"thin":
-			title = "Find thin walls"
-			for l: String in hand_panel._wrap(thin.text(), 730.0, 28):
-				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
-			for i in thin.objects().size():
-				var o: Dictionary = thin.objects()[i]
-				var found: bool = o["kind"] in ["thin", "good"]
-				rows.append([{"id": "thin_go:%d" % i if found else "", "text": thin.name_of(o), "w": 0.5, "bg": U.C_ON if thin.chosen == i else U.C_KEY, "off": not found},
-					{"text": thin.result(o), "w": 0.5, "col": U.C_BAD if o["kind"] == "thin" else U.C_TEXT}])
-			foot = [{"id": "thin_limit", "text": "Smallest wall: %s" % U.length(thin.limit_mm()), "w": 0.45, "align": 1},
-				{"id": "thin_stop", "text": "Stop", "w": 0.2, "align": 1} if thin.running() else {"id": "thin_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "thin_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
-		"screws":
-			var r: Array = feature_table.screw_rows()
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
-		"files":
-			var r: Array = part_files.files_rows()
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
 		"picture":
 			title = "Picture below the sketch"
 			var p: Dictionary = pictures.of(active)
@@ -1181,16 +1076,6 @@ func _show_table(kind: String, place: bool = true) -> void:
 				var l: Array = photo.rows(p)
 				rows = l[0]
 				foot = l[1]
-		"imports", "parts":
-			var r: Array = exchange.import_rows(kind)
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
-		"exports":
-			var r: Array = exchange.export_rows()
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
 		"joint":
 			title = "Joints"
 			rows = joint.rows()
@@ -1199,32 +1084,12 @@ func _show_table(kind: String, place: bool = true) -> void:
 			title = "Print plate"
 			rows = plate.rows()
 			foot = [{"id": "plate:end", "text": "Show the plate", "w": 0.4, "align": 1, "bg": Color("20734a")}]
-		"file":
-			var r: Array = part_files.file_rows()
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
-		"scan_file":
-			var r: Array = part_files.scan_file_rows()
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
-		"new_mesh":
-			var r: Array = links.mesh_rows()
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
 		"lessons":
 			title = "Lessons"
 			for l: String in Lessons.LIST:
 				var row: Dictionary = Lessons.LIST[l]
 				rows.append([{"id": "learn:" + l, "text": row["title"], "w": 0.3, "bg": U.C_KEY if lessons_done.has(l) else Color("20734a")}, {"text": row["about"], "w": 0.56}, {"text": "Done" if lessons_done.has(l) else "%d min" % row["minutes"], "w": 0.14, "col": U.C_ACCENT if lessons_done.has(l) else U.C_DIM}])
 			rows.append([{"text": "The app keeps your part safe, and opens it again after the lesson.", "w": 1.0, "col": U.C_DIM}])
-		"message":
-			var r: Array = questions.message_rows()
-			title = r[0]
-			rows = r[1]
-			foot = r[2]
 	table.show_rows(title, rows, foot)
 	if place:
 		table.top = 0
@@ -1237,30 +1102,6 @@ func _show_table(kind: String, place: bool = true) -> void:
 					table.top = maxi(0, i - 3)
 		_place_panel(table, 0.58, 0.0, -0.1)
 
-## Moves the marker of the history. The model shows only the features before it.
-func _move_marker(to: String) -> void:
-	var ids: Array = state.get("features", []).map(func(f: Dictionary) -> int: return int(f["id"]))
-	var mark := int(state.get("marker", 0))
-	var i := ids.size() - 1 if mark == 0 else ids.find(mark)
-	match to:
-		"mark_up":
-			i -= 1
-		"mark_down":
-			i += 1
-		"mark_here":
-			i = ids.find(_shown)
-	if i < 0 or i >= ids.size():
-		return
-	part.cancel()
-	exec({"cmd": "history.marker", "feature": 0 if to == "mark_end" or i == ids.size() - 1 else ids[i]})
-
-func _move_feature(id: int, up: bool) -> void:
-	var ids: Array = state.get("features", []).map(func(f: Dictionary) -> int: return int(f["id"]))
-	var i := ids.find(id)
-	if i < 0 or (up and i == 0) or (not up and i == ids.size() - 1):
-		return
-	var before: int = ids[i - 1] if up else (ids[i + 2] if i + 2 < ids.size() else 0)
-	exec({"cmd": "feature.move", "feature": id, "before": before})
 
 # --- Files ---
 
@@ -1324,68 +1165,15 @@ func _on_table(id: String) -> void:
 	var cut := id.find(":")
 	var k := id if cut < 0 else id.left(cut)
 	var a := "" if cut < 0 else id.substr(cut + 1)
-	if k in FeatureTable.BUTTONS:
-		feature_table.press(k, a)
-		return
-	if k in PartFiles.BUTTONS:
-		part_files.press(k, a)
-		return
-	if k in Exchange.BUTTONS:
-		exchange.press(k, a)
-		return
-	if k in Questions.BUTTONS:
-		questions.press(k, a)
-		return
-	if k in ModuleLinks.BUTTONS:
-		links.press(k, a)
-		return
+	for o: Object in _owners:
+		if k in o.BUTTONS:
+			o.press(k, a)
+			return
 	match k:
 		"close":
 			table.visible = false
 			if _table_kind == "screws" and part.want() == "diameter":
 				part.cancel()
-		"new":
-			ask("Name of the variable", "", func(n: String) -> void:
-				ask("Value of %s" % n, "10", func(e: String) -> void: exec({"cmd": "var.set", "name": n, "expr": e}), Keypad.VARIABLE), "", Callable(), true)
-		"name":
-			ask("New name", a, func(n: String) -> void: exec({"cmd": "var.rename", "name": a, "new_name": n}), "", Callable(), true)
-		"value":
-			for v: Dictionary in state.get("variables", []):
-				if v["name"] == a:
-					ask_live("Value of %s" % a, str(v["expr"]), func(e: String) -> Dictionary: return {"cmd": "var.set", "name": a, "expr": e}, Keypad.VARIABLE)
-		"drop":
-			exec({"cmd": "var.delete", "name": a})
-		"fname":
-			ask("New name", str(_feature(int(a)).get("name", "")).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "feature.rename", "feature": int(a), "name": n}), "", Callable(), true)
-		"bname":
-			var bid := int(a)
-			ask("Name of the solid", part.solid_name(bid).replace(" ", "_"), func(n: String) -> void: exec({"cmd": "solid.set", "body": bid, "name": n}), "", Callable(), true)
-		"bcolor":
-			_shown = int(a)
-			_show_table("colors", false)
-		"color":
-			var c: Color = PartEditor.COLORS[a]
-			exec({"cmd": "solid.set", "body": _shown, "color": "" if c == PartEditor.SOLID_COLOR else "#" + c.to_html(false)})
-			_show_table("solids", false)
-		"bmaterial":
-			_shown = int(a)
-			_show_table("materials", false)
-		"material":
-			exec({"cmd": "solid.set", "body": _shown, "material": a, "density": Weight.MATERIALS.get(a, 0.0)})
-			_show_table("solids", false)
-		"density":
-			var bid := _shown
-			var look: Dictionary = part.look(bid)
-			ask("Density in g/cm\u00b3", U.num(Weight.density(look), 3) if Weight.density(look) > 0.0 else "1.24", func(e: String) -> void:
-				var v: Dictionary = cad.exec({"cmd": "eval", "expr": e})
-				if not v.get("ok", false) or float(v["value"]) <= 0.0 or float(v["value"]) > 100.0:
-					toast("Type a density from 0 to 100 g/cm\u00b3.", true)
-					return
-				var name_: String = look.get("material", "")
-				exec({"cmd": "solid.set", "body": bid, "density": float(v["value"]), "material": name_ if name_ != "" else Weight.OWN}), "")
-		"weight":
-			action("weight")
-			_show_table("solids", false)
 		"joint":
 			joint.pressed(a)
 		"plate":
@@ -1396,92 +1184,8 @@ func _on_table(id: String) -> void:
 		"print_plate":
 			table.visible = false
 			action("print_plate")
-		"fit_pair":
-			fits.choose(int(a))
-		"fit_gap":
-			ask("Smallest permitted gap. 0: not used", U.pad_value("0.2" if fits._gap() <= 0.0 else fits.gap, "mm"), func(e: String) -> void:
-				var v: Dictionary = cad.exec({"cmd": "eval", "expr": e})
-				if not v.get("ok", false) or float(v["value"]) < 0.0 or float(v["value"]) > 100.0:
-					toast("Type a distance from 0 to %s." % U.length(100.0), true)
-					return
-				fits.gap = e)
-		"fit_stop":
-			fits.stop()
-		"fit_again":
-			fits.again()
-		"fit_end":
-			fits.end()
-			table.visible = false
-		"thin_go":
-			thin.choose(int(a))
-		"thin_limit":
-			ask("Smallest permitted wall", U.pad_value(thin.limit, "mm"), func(e: String) -> void:
-				var v: Dictionary = cad.exec({"cmd": "eval", "expr": e})
-				if not v.get("ok", false) or float(v["value"]) < 0.01 or float(v["value"]) > 100.0:
-					toast("Type a thickness from %s to %s." % [U.length(0.01), U.length(100.0)], true)
-					return
-				thin.limit = e)
-		"thin_stop":
-			thin.stop()
-		"thin_again":
-			thin.again()
-		"thin_end":
-			thin.end()
-			table.visible = false
-		"bhide":
-			if part.is_hidden(int(a)):
-				exec({"cmd": "solid.set", "body": int(a), "hidden": false})
-			else:
-				part.hide_solids([int(a)] as Array[int])
-		"bonly":
-			exec({"cmd": "solid.show", "body": int(a)})
-		"bshow":
-			exec({"cmd": "solid.show"})
-		"bprint":
-			exec({"cmd": "solid.set", "body": int(a), "print_face": 0})
-		"bside":
-			part.action("print_side")
-			_show_table(_table_kind, false)
-		"solids":
-			_show_table("solids", false)
-		"supports":
-			part.action("supports")
-			_show_table(_table_kind, false)
 		"learn":
 			start_lesson(a)
-		"sizes":
-			_shown = int(a)
-			_show_table("feature", false)
-		"history":
-			_show_table("history", false)
-		"solid":
-			table.visible = false
-			part.change_elements(_shown, "edit_body")
-		"shapes":
-			table.visible = false
-			part.change_areas(_shown)
-		"edit":
-			table.visible = false
-			part.open_sketch(int(a))
-		"hide":
-			exec({"cmd": "feature.suppress", "feature": int(a), "on": not _feature(int(a)).get("suppressed", false)})
-		"kill":
-			# If other features use this feature, the user must push the button two times.
-			var again := _kill == int(a) and _toast_t > 0.0
-			_kill = int(a)
-			var r := exec({"cmd": "feature.delete", "feature": int(a), "with_dependents": again}, true)
-			if r.get("ok", false):
-				_kill = 0
-				toast("Delete: complete. Push X to undo.")
-			else:
-				toast(str(r.get("error", "")).trim_suffix(".") + ". Push Delete again to delete all of them.", true)
-		"mark_up", "mark_down", "mark_here", "mark_end":
-			_move_marker(k)
-		"up", "down":
-			_move_feature(int(a), k == "up")
-		"final_part":
-			table.visible = false
-			action("final_part")
 		"pic":
 			photo.press(a)
 		"pic_real":

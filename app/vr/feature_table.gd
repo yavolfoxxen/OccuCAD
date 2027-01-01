@@ -31,7 +31,7 @@ const OPTIONS := {"partial": "Parts of shapes at the border", "smooth": "Smooth"
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
 	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
-const BUTTONS := ["screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
+const BUTTONS := ["solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "bolt_head", "bolt_start", "bolt_nut",
 	"second_gear", "percent", "each_axis", "fixed", "exit", "lid_kind", "lid_fit", "lid_head", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
@@ -228,6 +228,12 @@ func screw_rows() -> Array:
 ## The buttons of these tables. k: the first part of the id, a: the rest
 func press(k: String, a: String) -> void:
 	match k:
+		"solid":
+			ui.table.visible = false
+			ui.part.change_elements(ui._shown, "edit_body")
+		"shapes":
+			ui.table.visible = false
+			ui.part.change_areas(ui._shown)
 		"screws":
 			ui._show_table("screws", false)
 		"screw":

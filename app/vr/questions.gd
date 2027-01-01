@@ -7,7 +7,7 @@ const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const Keypad := preload("keypad.gd")
 
-const BUTTONS := ["answer"]
+const BUTTONS := ["answer", "new", "name", "value", "drop"]
 
 var ui: Node3D
 var _live := {}            # The number pad shows its value in the model before OK.
@@ -30,9 +30,40 @@ func message_rows() -> Array:
 		foot.append({"id": "answer:%d" % i, "text": b[i][0], "w": 1.0 / b.size(), "align": 1, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY})
 	return [title, rows, foot]
 
+## The variables, and the results of the sketches
+func variable_rows() -> Array:
+	var rows: Array = []
+	var foot: Array = []
+	var title := ""
+	title = "Variables"
+	for v: Dictionary in ui.state.get("variables", []):
+		var n: String = v["name"]
+		var e := str(v["expr"])
+		var val := U.num(float(v["value"]))
+		if U.inches and _with_unit.search(e) != null:
+			val = U.length(float(v["value"]))
+		rows.append([{"id": "name:" + n, "text": n, "w": 0.4}, {"id": "value:" + n, "text": e if e == val else "%s = %s" % [e, val], "w": 0.42},
+			{"id": "drop:" + n, "text": "Delete", "w": 0.18, "bg": Color("4a3340"), "align": 1}])
+	for v: Dictionary in ui.state.get("sizes", []):   # Results of the sketches. The sketch changes them.
+		var owner_: Array = ui.state.get("features", []).filter(func(f: Dictionary) -> bool: return int(f["id"]) == int(v["sketch"]))
+		rows.append([{"text": v["name"], "w": 0.4}, {"text": "(%s)" % U.length(float(v["value"])) if U.inches else "(%s)" % U.num(float(v["value"])), "w": 0.3}, {"text": owner_[0]["name"] if not owner_.is_empty() else "", "w": 0.3}])
+	foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
+	return [title, rows, foot]
+
 ## The buttons of these tables. k: the first part of the id, a: the rest
 func press(k: String, a: String) -> void:
 	match k:
+		"new":
+			ask("Name of the variable", "", func(n: String) -> void:
+				ask("Value of %s" % n, "10", func(e: String) -> void: ui.exec({"cmd": "var.set", "name": n, "expr": e}), Keypad.VARIABLE), "", Callable(), true)
+		"name":
+			ask("New name", a, func(n: String) -> void: ui.exec({"cmd": "var.rename", "name": a, "new_name": n}), "", Callable(), true)
+		"value":
+			for v: Dictionary in ui.state.get("variables", []):
+				if v["name"] == a:
+					ask_live("Value of %s" % a, str(v["expr"]), func(e: String) -> Dictionary: return {"cmd": "var.set", "name": a, "expr": e}, Keypad.VARIABLE)
+		"drop":
+			ui.exec({"cmd": "var.delete", "name": a})
 		"answer":
 			ui.table.visible = false
 			(_message["buttons"][int(a)][1] as Callable).call()

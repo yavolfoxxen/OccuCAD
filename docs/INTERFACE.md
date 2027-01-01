@@ -627,7 +627,7 @@ If the voice module needs a native library, supply the arm64 `.so` files, the `.
 
 ### Tables of the VR interface
 
-A table belongs to the file that owns its data. This file has one function that gives `[title, rows, buttons at the bottom]`, the list `BUTTONS`, and `press(k, a)` for the buttons. `vr_root.gd` only calls them in `_show_table()` and `_on_table()`. `part_files.gd` is the smallest example.
+A table belongs to the file that owns its data. This file has one function that gives `[title, rows, buttons at the bottom]`, the list `BUTTONS`, and `press(k, a)` for the buttons. For a new table, add one line to `_tables` in `vr_root.gd`, and add the object to `_owners`. `_show_table()` and `_on_table()` then use them. `fit_check.gd` is the smallest example.
 
 `app/vr/feature_table.gd` has the table of one feature. For a new feature, change only this file:
 

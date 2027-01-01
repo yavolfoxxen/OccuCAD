@@ -425,7 +425,7 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 	if int(ui.state.get("marker", 0)) != 0 and not all_ and type != "dxf":
 		ui.message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
 			[["Export all", func() -> void:
-				ui._move_marker("mark_end")
+				ui.history_table._move_marker("mark_end")
 				_export(type, true, wrong), Color("20734a")],
 			["Export this part", func() -> void: _export(type, true, wrong)], ["Cancel", func() -> void: ui._show_table("files", false)]])
 	elif type != "dxf" and not wrong and not _failed().is_empty():
