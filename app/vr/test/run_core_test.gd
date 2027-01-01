@@ -3483,7 +3483,7 @@ func nuts() -> void:
 	await solid("a point")
 	var sk := int(st()["features"][-1]["id"])
 	side_view()
-	var screw: Dictionary = ui._screws().filter(func(s: Dictionary) -> bool: return s["screw"] == "M3")[0]
+	var screw: Dictionary = ui.feature_table._screws().filter(func(s: Dictionary) -> bool: return s["screw"] == "M3")[0]
 	part.select_sketch(sk)
 	ui.action("hole")
 	check(part.want() == "diameter", "the diameter is next: %s" % part.want())

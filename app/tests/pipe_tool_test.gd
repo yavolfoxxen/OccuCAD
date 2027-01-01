@@ -217,9 +217,9 @@ func t_path() -> void:
 
 
 func t_table() -> void:
-	var v: Node = load("res://vr/vr_root.gd").new()
+	var v: RefCounted = load("res://vr/feature_table.gd").new()
 	var id := await make([[0, 0, 0], ["30", 0, 0], [30, 30, 0]])
-	v.state = ui.state
+	v.ui = ui
 	var cells: Array = v._pipe_cells(1, ui._feature(id)["points"][1])
 	check(cells.size() == 3 and cells[0]["id"] == "pipe_at:1:0" and cells[0]["text"] == "30", "the cells of a point: %s" % str(cells))
 	check(v._pipe_cells(0, "corner").size() == 1, "one cell for a point on a corner")
@@ -228,4 +228,3 @@ func t_table() -> void:
 	await ui.ready_()
 	check(ui.errors.is_empty() and last()["points"].size() == 2, "the table removes a point")
 	check(v._more_sizes(last()) == ["wall"] and v._feature_sizes(last()) == ["diameter"], "the sizes: %s %s" % [v._more_sizes(last()), v._feature_sizes(last())])
-	v.free()
