@@ -1802,7 +1802,7 @@ func _fit_picture() -> void:
 	ui.ask("Distance between the two points", U.expr(now), func(e: String) -> void:
 		cmd["distance"] = e
 		if ui.exec(cmd).get("ok", false) and ui.active == cmd["sketch"]:
-			ui.fit())   # The size on the display can be very different now.
+			ui.photo.has_scale())
 
 func _commit() -> void:
 	if ON_PICTURE.has(tool):

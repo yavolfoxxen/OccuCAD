@@ -32,6 +32,11 @@ class Off extends RefCounted:   # A check of the part that is not on
 	var on := false
 
 
+class Weight extends RefCounted:   # No material
+	func grams(_body: int) -> float:
+		return 0.0
+
+
 class Mine extends RefCounted:
 	func tools(_mode: String) -> Array:
 		return []
@@ -73,6 +78,7 @@ var magnifier := Magnifier.new()
 var supports := Off.new()
 var fits := Off.new()
 var thin := Off.new()
+var weight := Weight.new()
 var mine := Mine.new()
 var feature_table := FeatureTable.new()
 var keypad := Keypad.new()

@@ -175,8 +175,8 @@ func _one_radius(body: int, faces: Array) -> float:
 		out = x
 	return out
 
-## Makes the sketch on the face, its point and the hole. This is one undo step.
-func _hole_on_face(d: Dictionary) -> void:
+## Makes the sketch on the face, its point and the hole. This is one undo step. Gives the last answer of the core.
+func _hole_on_face(d: Dictionary) -> Dictionary:
 	var at: Array = d["spot"]
 	var plan: Dictionary = d.get("plan", {})
 	d.erase("spot")
@@ -194,3 +194,4 @@ func _hole_on_face(d: Dictionary) -> void:
 	if r.get("ok", false):
 		ui.toast("Hole: complete. To set exact distances, open its sketch." if plan.is_empty() else "Holes: complete. One dimension in the sketch moves all of them.")
 		ui.tick(0.6)
+	return r

@@ -134,7 +134,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 |---|---|
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe, Wrap |
-| Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern |
+| Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern. In "Hole": Hole, Same hole |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear, Bolt and nut |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
@@ -155,6 +155,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - **Holes on a circle:** the pointer sets the radius and the position of the first hole. Move the thumbstick up or down for the number, 2 to 24. Point near the centre of a round edge to put the circle around it.
   - Pull the trigger. The next steps are the same as for one hole. The sketch has one dimension, and it moves all holes. For a different number on a circle, make the holes again.
 - **Hole for a screw:** push "Screw size" on the number pad. "Screw" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
+- **More holes of the same type:** after a hole, push "Same hole" on the hand panel. Each pull of the trigger on a flat face then makes a hole with the same screw, head, nut and depth. Push B to stop. For the sizes of an earlier hole, select its face before you start the tool.
 - **Hole for a nut:** select a screw size. Then move the thumbstick up or down until you see "Nut at the end". The hole gets a pocket with six sides for the nut. In the table of the hole, the row "Nut" moves it to the start of the hole. Other rows give the gap for the printer, the angle, and a slot to push the nut in from the side. "Distance of the nut" puts the pocket in the solid.
 - **Hole for a heat-set insert:** in the table of the screw sizes, push "Insert". The app then sets the diameter and the depth, and the hole is complete. Manufacturers have different sizes, so compare the diameter with the data of your inserts. The table of the hole changes it, and selects a long or a short insert.
 - **Sweep:** select the shape first. Then select the path: a second sketch, edges of a solid, or a pipe.
@@ -224,7 +225,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - "Point that does not move" is the centre of the solid, the origin or a corner. For a corner, the model shows the solid before the scale. Select the corner there.
   - Features that you add later keep their size and stay on their faces.
 - **Split solid:** use this to print a large part in two pieces, or to make a box and its lid from one solid. If there is more than one solid, select it first. Then select what divides it: a base plane, a flat face, or a line of a sketch. A line of a sketch must go fully through the solid, and all its parts must connect. A closed shape divides the solid into its inner and outer part. With a plane or a face, pull the arrow to move the plane, or push the thumbstick in to type the distance. Before you select the plane, move the thumbstick up or down to keep only one side. The table of the feature changes this later.
-- **Lid:** make a box with "Shell", and then select "Lid" and the flat face around the opening. The lid is a new solid with the outline of the box. Its edge goes into the box, with a gap of 0.2 mm on each side. The table of the lid has all the sizes: thickness, height and width of the edge, and gap. If you change the box, the lid changes too.
+- **Lid:** make a box with "Shell", and then push "Lid" on the hand panel. The app uses the flat face around the opening. If there are more solids or openings, select this face first. The lid is a new solid with the outline of the box. Its edge goes into the box, with a gap of 0.2 mm on each side. The table of the lid has all the sizes: thickness, height and width of the edge, and gap. If you change the box, the lid changes too.
   - **With a snap:** the edge has a small ridge, and the box gets a groove for it. Thus the lid stays closed. Select the type with the thumbstick before you select the face, or later in the table. The wall must be at least 1 mm thick.
   - **With screws:** the box gets a post with a hole in each corner, and the lid gets a hole for each screw. The table has the screw size (M2 to M10), and all other sizes change with it. The holes in the box are for a thread, for a heat-set insert or for a nut. A nut goes into its slot from the side, before you close the lid. The head of the screw can be on the lid, in a counterbore or in a countersink. For a head in the lid, a thicker lid is usually necessary.
   - **With clips:** the lid gets arms with hooks, and the box gets an opening for each hook. Push the lid down until the hooks go into the openings. Use this for a box with stiff walls.
@@ -466,7 +467,7 @@ You can put a photo or a plan on the plane of a sketch, and then draw on it. For
 
 1. Copy the picture to the headset. "Move files without a cable" tells you how.
 2. In a sketch, hold B and select "Curve", then "Picture". Push "Select a file". Without an open sketch, "Import" in the Files panel makes a new sketch for the picture.
-3. Push "Find a ruler". A green line shows the marks that the app found. Examine the unit, and push "Use 1 mm". If the unit is different, type the length of the green line. If the ruler has marks at its two sides, the app can also see that the camera was tilted. Then push "Use 1 mm, and correct the angle".
+3. Push "Find a ruler". A green line shows the marks that the app found. Examine the unit, and push "Use 1 mm". If the unit is different, type the length of the green line. If the ruler has marks at its two sides, the app can also see that the camera was tilted. Then push "Use 1 mm, and correct the angle". The table opens again, and the usual next step is green.
 4. If there is no ruler, push "Two points". Set two points with a known distance, type the distance, and push OK.
 5. To put a point of the picture on the origin, push "Move a point". Set the point, and then the origin.
 6. To turn the picture, push "Make straight". Set the two ends of an edge that must be horizontal or vertical.
@@ -506,9 +507,9 @@ This tool finds the full outline and the round holes of one part in the photo.
 4. Examine the green outline. To move a corner, point to it and pull the trigger. Then point to the correct position and pull the trigger again. B brings the corner back.
 5. To add a corner, point to a line and pull the trigger. To remove a corner, put it on the next corner.
 6. To ignore a hole, point to it and pull the trigger. It becomes grey.
-7. Push the thumbstick in. The app copies the outline and the holes into the sketch, in one undo step.
+7. Push the thumbstick in. The app copies the outline and the holes into the sketch, in one undo step. Almost horizontal and vertical lines become exact. If the part is turned in the photo, its lines become parallel or perpendicular to the longest line. Holes of almost the same size become equal.
 
-If the app does not find the part, it gives you the frame, and you can move its corners to the part. If the outline is not correct, set a new frame that is nearer to the part. The copies have no dimensions, so add the exact sizes.
+If the app does not find the part, it gives you the frame, and you can move its corners to the part. If the outline is not correct, set a new frame that is nearer to the part. If a line must not be straight, delete its constraint. The copies have no dimensions, so add the exact sizes.
 
 ### Photo from an angle
 

@@ -2,6 +2,15 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- New tool "Same hole": each pull of the trigger on a flat face makes a hole with the sizes of the last hole, until you push B. Four holes for the same screw needed 20 steps, and now they need 9 (#442).
+- After you set the scale of a photo, the table "Picture" opens again, and the next step is green (#443).
+- The outline of a part from a photo gets constraints: straight lines and equal holes. One dimension then sets a size, and the shape stays straight (#444).
+- After "Shell", the hand panel shows "Lid", and the tool finds the face around the opening. Before, it did not show "Lid" for this face (#445).
+
+No person tested these changes in a headset.
+
 ## 0.16.0 (2027-01-01)
 
 - The app shows models of the Quest 2 controllers, and their buttons move. Put a finger on a button, but do not push it: the button gets a different color, and a text tells what it does now (#449).

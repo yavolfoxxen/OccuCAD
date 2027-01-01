@@ -33,6 +33,7 @@ var detail := 1            # Of DETAILS
 var _stamp := -1           # The picture that the node has
 var _size := Vector2i.ZERO # Its size in pixels
 var _asked := ""           # The stamp and the detail of the last "edges"
+var _scaled := -1          # The picture that got its correct size. The table then shows the next step.
 var _sheet := Vector2.ZERO # The size of the sheet that the user selected: longer side, shorter side
 var _done := {}            # Command -> the function for its result
 var _mark: Array[PackedVector2Array] = []   # Lines in pixels that the app shows for a question
@@ -207,8 +208,8 @@ func copy(list: PackedInt32Array) -> Array:
 		return []
 	return copy_curves(Array(list).map(func(i: int) -> Dictionary: return node.curve(i)), "Picture edges")
 
-## The same for a list of curves, as VrPhoto.curve() gives them. name_: of the undo step
-func copy_curves(list: Array, name_: String) -> Array:
+## The same for a list of curves, as VrPhoto.curve() gives them. name_: of the undo step. then: gets the ids, and continues this step
+func copy_curves(list: Array, name_: String, then := Callable()) -> Array:
 	var m := map(picture())
 	var ids: Array = []
 	var ends: Array = []   # [point on the plane, geo, pos]
@@ -236,6 +237,8 @@ func copy_curves(list: Array, name_: String) -> Array:
 					ui.exec({"cmd": "sketch.constrain", "type": "coincident", "a": {"geo": k[1], "pos": k[2]}, "b": {"geo": g, "pos": e[1]}}, true)
 					break
 			ends.append([e[0], g, e[1]])
+	if then.is_valid() and ids.size() == list.size():
+		then.call(ids)
 	ui.exec({"cmd": "group.end"}, true)
 	ui.sync()
 	return ids
@@ -307,8 +310,15 @@ func _fit(q: Dictionary, distance: String) -> void:
 		return
 	var m := map(p)
 	if ui.exec({"cmd": "picture.fit", "how": "size", "a": U.arr(m * (q["a"] as Vector2)), "b": U.arr(m * (q["b"] as Vector2)), "distance": distance}).get("ok", false):
-		ui.fit()
+		has_scale()
 		ui.toast("The picture has the correct size, for surfaces at the height of the ruler.")
+
+## The picture has its correct size. The table opens again for the next step.
+func has_scale() -> void:
+	_scaled = int(picture().get("stamp", -1))
+	ui.fit()   # The size on the display can be very different now.
+	page = ""
+	ui._show_table("picture")
 
 # --- The perspective ---
 
@@ -386,7 +396,7 @@ func _flat(r: Dictionary, sketch: int, stamp: int) -> void:
 	var c: Vector3 = r["camera"]
 	var eye := [(c.x - mid.x) / rect.size.x, (mid.y - c.y) / rect.size.x, c.z / rect.size.x] if c.z > 0.0 else [0, 0, 0]
 	if ui.exec({"cmd": "picture.set", "data": file["data"], "x": at.x, "y": at.y, "width": rect.size.x, "height": rect.size.y, "camera": eye}).get("ok", false):
-		ui.fit()
+		has_scale()
 		ui.toast("The picture shows the surface from above, in the correct size." + (" The camera was %s above it." % U.length(c.z, 0) if c.z > 0.0 else ""))
 
 # --- A second plane ---
@@ -443,13 +453,14 @@ func rows(p: Dictionary) -> Array:
 	var out: Array = []
 	var key := U.C_KEY
 	var lib := setup()
-	out.append([{"text": "Size", "w": 0.24}, {"id": "pic:ruler", "text": "Find a ruler", "w": 0.36, "align": 1, "bg": GOOD if lib else key, "off": not lib}, {"id": "pic:size", "text": "Two points", "w": 0.4, "align": 1, "bg": key if lib else GOOD}])
+	var ready := _scaled == int(p["stamp"])
+	out.append([{"text": "Size", "w": 0.24}, {"id": "pic:ruler", "text": "Find a ruler", "w": 0.36, "align": 1, "bg": GOOD if lib and not ready else key, "off": not lib}, {"id": "pic:size", "text": "Two points", "w": 0.4, "align": 1, "bg": key if lib or ready else GOOD}])
 	out.append([{"text": "", "w": 0.24}, {"id": "pic:sheet", "text": "Photo from an angle", "w": 0.4, "align": 1, "off": not lib}, {"id": "pic:width", "text": "Width %s" % U.length(float(p["width"]), 2), "w": 0.36, "align": 1}])
 	var n: int = p.get("sizes", []).size()
 	out.append([{"text": "Measure", "w": 0.24}, {"id": "pic:measure", "text": "Measure a size", "w": 0.4, "align": 1}, {"id": "pic:sizes", "text": "%d size%s" % [n, "" if n == 1 else "s"], "w": 0.36, "align": 1, "off": n == 0}])
 	out.append([{"text": "Edges", "w": 0.24}, {"id": "pic:edges", "text": "Hide" if edges_on else "Show", "w": 0.18, "align": 1, "on": edges_on, "off": not lib}, {"id": "pic:copy", "text": "Copy edges", "w": 0.28, "align": 1, "off": not lib},
 		{"id": "pic:fewer", "text": "Fewer", "w": 0.15, "align": 1, "off": not edges_on or detail == 0}, {"id": "pic:more", "text": "More", "w": 0.15, "align": 1, "off": not edges_on or detail == DETAILS.size() - 1}])
-	out.append([{"text": "Part", "w": 0.24}, {"id": "pic:part", "text": "Find the outline of a part", "w": 0.76, "align": 1, "off": not lib}])
+	out.append([{"text": "Part", "w": 0.24}, {"id": "pic:part", "text": "Find the outline of a part", "w": 0.76, "align": 1, "bg": GOOD if ready else key, "off": not lib}])
 	out.append([{"text": "Plane", "w": 0.24}, {"id": "pic:plane", "text": "Add a second plane", "w": 0.4, "align": 1}, {"id": "pic:offset", "text": "Move this plane", "w": 0.36, "align": 1}])
 	out.append([{"text": "Position", "w": 0.24}, {"id": "pic:move", "text": "Move a point", "w": 0.26, "align": 1}, {"id": "pic:level", "text": "Make straight", "w": 0.28, "align": 1}, {"id": "pic:turn", "text": "Turn 90\u00b0", "w": 0.22, "align": 1}])
 	var cells: Array = [{"text": "Strength", "w": 0.24}]

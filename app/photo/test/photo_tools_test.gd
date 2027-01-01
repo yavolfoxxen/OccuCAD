@@ -54,9 +54,6 @@ class Shell extends Base.Shell:
 		started = t
 		sketch.action(t)
 
-	func _show_table(_kind: String, _place: bool = true) -> void:
-		pass
-
 	func _feature(id: int) -> Dictionary:
 		for f: Dictionary in state.get("features", []):
 			if int(f["id"]) == id:
@@ -135,6 +132,7 @@ func run() -> void:
 	ui.photo.press("delete")
 	ui.photo.update(0.3)
 	check(ui.photo.snaps(Vector2.ZERO, 50).is_empty() and ui.photo.node.count() == 0, "no edges without a picture")
+	straight()
 	check(ui.errors.is_empty(), "errors: %s" % [ui.errors])
 	print("photo_tools_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -147,6 +145,9 @@ func ruler() -> void:
 	check(ui.push("Use 1 mm"), "the unit is 1 mm")
 	near(ui.photo.picture()["width"], 900.0 / K, 0.05, "width of the picture")
 	check(ui.fitted, "the view shows the full picture")
+	check(ui.shown == "picture", "the table opens again after the scale")
+	var row: Array = ui.photo.rows(ui.photo.picture())[0].filter(func(r: Array) -> bool: return r[-1].get("id", "") == "pic:part")[0]
+	check(row[-1]["bg"] == ui.photo.GOOD, "the next step is green")
 
 func edges() -> void:
 	var ed := ui.sketch
@@ -316,9 +317,43 @@ func part() -> void:
 	var ids: Array = t.copy()
 	check(ids.size() == 5 and ui.sketch.view.types.size() == n + 5 and ui.sketch.view.closed, "the sketch has the closed part: %s" % ui.said)
 	check(not t.has_shape(), "the copy completes the shape")
+	var kinds: Array = ui.sketch.view.data["constraints"].map(func(c: Dictionary) -> String: return c["type"])
+	check(kinds.count("horizontal") == 2 and kinds.count("vertical") == 2, "the lines of the plate are straight: %s" % [kinds])
 	ui.exec({"cmd": "undo"})
 	check(ui.sketch.view.types.size() == n, "the copy of the part is one undo step")
 	ui.sketch.set_tool("select")
+
+## The constraints for an outline that is not exact
+func straight() -> void:
+	var f: GDScript = load("res://photo/photo_straight.gd")
+	var line := func(a: Vector2, b: Vector2) -> Dictionary: return {"type": "line", "a": a, "b": b}
+	var shape := func(turn: float) -> Array:
+		var p: Array = [Vector2(0, 0), Vector2(300, 3), Vector2(302, 200), Vector2(260, 240), Vector2(-1, 239)].map(func(q: Vector2) -> Vector2: return q.rotated(turn))
+		var l: Array = range(5).map(func(i: int) -> Dictionary: return line.call(p[i], p[(i + 1) % 5]))
+		for r: float in [20.0, 20.4, 30.0, 19.7]:
+			l.append({"type": "circle", "center": Vector2(100, 100), "radius": r})
+		return l
+	var m := Transform2D(Vector2(0.2, 0), Vector2(0, -0.2), Vector2.ZERO)
+	check(f.find(shape.call(0.0), m) == [["horizontal", 0, -1], ["vertical", 1, -1], ["horizontal", 3, -1], ["vertical", 4, -1], ["equal", 6, 5], ["equal", 8, 5]], "straight lines, a cut corner and holes: %s" % [f.find(shape.call(0.0), m)])
+	check(f.find(shape.call(0.5), m).slice(0, 3) == [["perpendicular", 1, 0], ["parallel", 3, 0], ["perpendicular", 4, 0]], "a part that is turned: %s" % [f.find(shape.call(0.5), m)])
+	# In the core: one dimension is sufficient for the width.
+	ui.exec({"cmd": "sketch.close"})
+	ui.exec({"cmd": "sketch.begin", "plane": "XY"})
+	ui.sketch.begin(ui.active)
+	for turn: float in [0.0, 0.5]:
+		var l: Array = shape.call(turn)
+		var lines: Array = l.slice(0, 5)
+		var ids: Array = []
+		for c: Dictionary in lines:
+			ids.append(int(ui.exec({"cmd": "sketch.add", "kind": "line", "points": [SketchView.U.arr(m * (c["a"] as Vector2)), SketchView.U.arr(m * (c["b"] as Vector2))]})["ids"][0]))
+		for i in 5:
+			ui.exec({"cmd": "sketch.constrain", "type": "coincident", "a": {"geo": ids[i], "pos": 2}, "b": {"geo": ids[(i + 1) % 5], "pos": 1}})
+		f.apply(ids, lines, m, ui)
+		var dir := func(i: int) -> Vector2:
+			var q: PackedVector2Array = ui.sketch.view.lines[ids[i]]
+			return q[-1] - q[0]
+		near(absf((dir.call(0) as Vector2).angle_to(dir.call(1))), PI / 2.0, 1e-6, "the corner is exact")
+		near((dir.call(0) as Vector2).length(), 60.0, 0.5, "the length stays")
 
 ## A file with the eight directions of a camera
 func directions() -> void:

@@ -3,6 +3,8 @@
 extends RefCounted
 
 const SketchView := preload("sketch_view.gd")
+const U := preload("util.gd")
+const SameHole := preload("same_hole.gd")
 
 var ui: Node3D
 var part: RefCounted
@@ -18,6 +20,8 @@ func can(t: String) -> bool:
 			return not part.sketches.is_empty()
 		"hole":
 			return not part.sketches.is_empty() or not part.bodies.is_empty()
+		"same_hole":
+			return not part.bodies.is_empty() and not SameHole.last(ui.state).is_empty()
 		"fill_pattern":
 			return not part.bodies.is_empty()
 		"sweep", "sweep_cut":   # The path is a second sketch, or edges of a solid.
@@ -105,6 +109,12 @@ func suggestions() -> Array[String]:
 		for t: String in ["edit_feature", "edit_sketch"]:
 			if can(t):
 				out.append(t)
+		match ui._feature(part.last_feature()).get("type", ""):   # The usual next step
+			"hole":
+				if can("same_hole"):
+					out.push_front("same_hole")
+			"shell":
+				out.push_front("lid")
 		return out
 	match part.sel[-1]["kind"]:
 		"sketch":
@@ -122,7 +132,7 @@ func suggestions() -> Array[String]:
 				out.append_array(["move_faces", "remove_faces"])
 			elif part.bodies.size() > 1:
 				out.append("place")
-			if ui._feature(part._made(part.sel[-1])).get("type") == "shell" and part.pick._is_flat(part.sel[-1]["body"], part.sel[-1]["n"]):
+			if _is_rim(part.sel[-1]):
 				out.push_front("lid")
 		"edge":
 			out.append_array(["fillet", "chamfer"])
@@ -148,6 +158,8 @@ func suggestions() -> Array[String]:
 			out.append(t)
 	if out.size() < 7 and part.sel.size() == 1 and part.sel[0]["kind"] == "edge":
 		out.append("model_plane")
+	if out.size() < 7 and not out.has("lid") and can("print_side"):   # One flat face: the lid of a closed solid
+		out.append("lid")
 	return out
 
 ## The tools of the part that can use the open sketch immediately. They also close the sketch. solid: the part has a solid.
@@ -163,7 +175,43 @@ static func after_sketch(view: SketchView, solid: bool) -> Array[String]:
 ## First the tools with little use go away, then the tools that are also in the row "My tools" (mine).
 static func fit_row(tools: Array[String], mine: Array) -> Array[String]:
 	var out := tools.duplicate()
-	for t: String in ["taper", "copy_sketch", "change_plane", "place"] + mine + ["shell", "hole", "make_variable"]:
+	for t: String in ["taper", "copy_sketch", "change_plane", "place"] + mine + ["shell", "hole", "make_variable", "copy_feature", "hide_feature"]:
 		if out.size() > 7:
 			out.erase(t)
 	return out
+
+## The flat face around the opening of the last "Shell", as an element of the selection. {}: there is none, or more than one.
+func rim() -> Dictionary:
+	var id: int = part.last_feature()
+	if ui._feature(id).get("type", "") != "shell":
+		return {}
+	var made: Array = part.preview._faces_of(id)
+	if made.is_empty():
+		return {}
+	var out := {}
+	var body: int = made[0][0]
+	for i in (ui.cad.exec({"cmd": "face_features", "body": body}).get("features", []) as Array).size():
+		var s := {"kind": "face", "body": body, "n": i + 1}
+		if _is_rim(s):
+			if not out.is_empty():
+				return {}
+			out = s
+	return out
+
+## True if this face is on the outside, and a face in the hollow space of a "Shell" touches its plane. The result stays in s.
+func _is_rim(s: Dictionary) -> bool:
+	if not s.has("rim"):
+		s["rim"] = false
+		var hollow: Array = []
+		for f: Dictionary in ui.state.get("features", []):
+			if f.get("type", "") == "shell":
+				hollow.append_array(part.preview._faces_of(int(f["id"])).filter(func(q: Array) -> bool: return q[0] == s["body"]))
+		var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": s["body"], "face": s["n"]}) if not hollow.is_empty() and not [s["body"], s["n"]] in hollow else {}
+		if r.get("planar", false):
+			var n := U.v3(r["normal"])
+			var at := U.v3(r["origin"])
+			var box: AABB = part.bodies[s["body"]]["mesh"].get_aabb()
+			if (box.get_support(n) - at).dot(n) < 1e-2:
+				s["rim"] = hollow.any(func(q: Array) -> bool:
+					return Array(ui.cad.face_triangles(q[0], q[1])).any(func(p: Vector3) -> bool: return absf((p - at).dot(n)) < 1e-3))
+	return s["rim"]

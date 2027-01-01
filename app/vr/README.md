@@ -94,6 +94,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `letters.gd` | The shapes of the letters for the tool "Text" |
 | `../photo/photo_tools.gd` | Measures in these pictures: ruler, perspective, edges, second plane, and the table "Picture" |
 | `../photo/photo_part.gd` | The outline and the holes of one part in a picture, with corners that the user can move |
+| `../photo/photo_straight.gd` | The constraints for this outline: straight lines and equal holes |
 | `../photo/photo_sizes.gd` | Sizes in a picture, and the scale from real sizes |
 | `sketch_picture.gd` | Pictures on the planes of the sketches: reads the file, and shows the picture |
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
@@ -120,6 +121,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `bolt_tool.gd` | "Bolt and nut": questions, command, nut that fits |
 | `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
 | `hole_places.gd` | The positions of "Hole" on a flat face: one, at each corner, or on a circle |
+| `same_hole.gd` | "Same hole": more holes with the sizes of an earlier one |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
 | `hand_labels.gd` | The texts at the buttons of the controllers. They tell the function of each button at this time. Each line starts with the name of its button. If you change a control, also change this file. An added mode gives its lines with `labels(a)`. |

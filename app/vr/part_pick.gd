@@ -237,7 +237,7 @@ func _find_spot(o: Vector3, d: Vector3) -> Variant:
 		"text": "%s, %s" % [U.length(at.x), U.length(at.y)] if best == null else "Centre of the face" if best == _flat["frame"].origin else "Centre of the round edge"}
 	var back: Transform3D = (_flat["frame"] as Transform3D).affine_inverse()
 	var exact: Vector3 = back * (p as Vector3)
-	return part.places.change(h, Vector2(exact.x, exact.y)) if part.tool == "hole" else h
+	return part.places.change(h, Vector2(exact.x, exact.y)) if part.tool in part.HOLES else h
 
 ## Edge below the pointer. body: only this solid, or 0 for all solids.
 func _find_edge(o: Vector3, d: Vector3, body: int) -> Variant:

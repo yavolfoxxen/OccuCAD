@@ -4,6 +4,7 @@
 extends RefCounted
 
 const U := preload("res://vr/util.gd")
+const Straight := preload("photo_straight.gd")
 const C_PART := Color(0.2, 0.95, 0.35)
 const C_OFF := Color(0.6, 0.6, 0.65)
 const MANY := 14           # More corners than this are probably an incorrect outline.
@@ -166,10 +167,10 @@ func copy() -> Array:
 	if l.is_empty():
 		ui.toast("All holes are off. Point to a hole and pull the trigger to use it.", true)
 		return []
-	var ids: Array = photo.copy_curves(l, "Part from the picture")
+	var ids: Array = photo.copy_curves(l, "Part from the picture", Straight.apply.bind(l, _map(), ui))
 	if not ids.is_empty():
 		var n := circles.filter(func(c: Array) -> bool: return c[2]).size()
-		ui.toast("Copied: the outline with %d curve%s and %d hole%s." % [corners.size(), "" if corners.size() == 1 else "s", n, "" if n == 1 else "s"] if not corners.is_empty() else "Copied: %d circle%s." % [n, "" if n == 1 else "s"])
+		ui.toast("Copied: the outline with %d curve%s and %d hole%s. The straight lines have constraints." % [corners.size(), "" if corners.size() == 1 else "s", n, "" if n == 1 else "s"] if not corners.is_empty() else "Copied: %d circle%s." % [n, "" if n == 1 else "s"])
 		corners.clear()
 		circles.clear()
 	return ids
