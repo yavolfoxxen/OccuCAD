@@ -321,6 +321,39 @@ func part() -> void:
 	check(kinds.count("horizontal") == 2 and kinds.count("vertical") == 2, "the lines of the plate are straight: %s" % [kinds])
 	ui.exec({"cmd": "undo"})
 	check(ui.sketch.view.types.size() == n, "the copy of the part is one undo step")
+	# The real sizes of the photo become dimensions.
+	var z: RefCounted = ui.photo.sizes
+	z.add(Vector2(200, 300) / K, Vector2(500, 300) / K, false)
+	z.add(Vector2(290, 210) / K, Vector2(200, 300) / K, false)   # From the hole to a corner
+	z.add(Vector2(290 - 25.5, 210 - 25.5) / K, Vector2(290 + 25.5, 210 + 25.5) / K, true)
+	var d: Array = z._data(z.list())
+	for i in 3:
+		d[i]["real"] = [50.2, 21.3, 12.1][i]
+		d[i]["use"] = i == 0
+	ui.exec({"cmd": "picture.set", "sizes": d})
+	t.click(Vector2(520, 600 - 280) / K, 1.0)
+	t.click(Vector2(180, 600 - 500) / K, 1.0)
+	calculate()
+	t.copy()
+	var dims: Array = ui.sketch.view.data["constraints"].filter(func(c: Dictionary) -> bool: return c["type"] in ["distance", "diameter"]).map(func(c: Dictionary) -> String: return "%s %s" % [c["type"], c["expr"]])
+	dims.sort()
+	check(dims == ["diameter 12.1", "distance 21.3", "distance 50.2"] and ui.said.ends_with("real sizes: 3."), "the dimensions: %s, %s" % [dims, ui.said])
+	ui.exec({"cmd": "undo"})
+	# Without a scale, the app asks first.
+	var was: Dictionary = ui.photo.picture()
+	ui.exec({"cmd": "picture.set", "width": 100.0, "height": 75.0, "sizes": []})
+	ui.photo._scaled = -1
+	t.click(Vector2(520, 600 - 280) / K, 1.0)
+	t.corners.assign([Vector2(200, 300), Vector2(500, 300), Vector2(500, 480)])
+	t.bulges.assign([0.0, 0.0, 0.0])
+	t.circles.clear()
+	t._stamp = int(ui.photo.picture()["stamp"])
+	t.from = null
+	check(t.copy().is_empty() and ui.box.get("title", "").begins_with("The scale") and t.has_shape(), "a question without a scale: %s" % [ui.box])
+	check(ui.push("Copy with this size") and ui.sketch.view.types.size() == n + 3, "the copy without a scale")
+	ui.exec({"cmd": "undo"})
+	check(ui.sketch.view.types.size() == n, "the end of the test")
+	ui.exec({"cmd": "picture.set", "x": was["x"], "y": was["y"], "width": was["width"], "height": was["height"]})
 	ui.sketch.set_tool("select")
 
 ## The constraints for an outline that is not exact

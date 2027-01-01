@@ -56,6 +56,8 @@ func run() -> void:
 	_dimensions(v)
 	await _errors(v)
 	_variants(v)
+	await _print(v)
+	await _next_hole(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -167,3 +169,57 @@ func _variants(v: Node) -> void:
 	for f in DirAccess.get_files_at(v.files_dir):
 		DirAccess.remove_absolute(v.files_dir.path_join(f))
 	v.files_dir = was
+
+
+## The print side of more than one solid, and a solid that is larger than the printer.
+func _print(v: Node) -> void:
+	var large: Callable = v.exchange.too_large
+	var printer := Vector3(200, 220, 250)
+	check([large.call(Vector3(240, 100, 100), printer), large.call(Vector3(210, 190, 10), printer), large.call(Vector3(260, 10, 10), printer), large.call(Vector3(210, 210, 210), printer)] == [false, false, true, true], "the size of the printer")
+	v._on_table("clear")
+	if v.table.visible and v._table_kind == "message":
+		v._on_table("answer:1")
+	for x in [0, 300]:
+		v.exec({"cmd": "feature.add", "type": "box", "x": "260" if x > 0 else "20", "y": "20", "z": "20", "at": [x, 0, 0], "op": "new"})
+	await _ready_(v)
+	var ids: Array = v.part.bodies.keys()
+	check(ids.size() == 2, "two solids: %s" % [ids])
+	if ids.size() != 2:
+		return
+	v.table.visible = false
+	v.part.sel.assign(ids.map(func(b: int) -> Dictionary: return {"kind": "face", "body": b, "n": 1, "p": Vector3.ZERO}))
+	check(v.part.can("print_side") and v.part.suggestions()[0] == "print_side", "the hand panel has the tool first: %s" % [v.part.suggestions()])
+	v.action("print_side")
+	await _ready_(v)
+	check(ids.all(func(b: int) -> bool: return int(v.part.look(b).get("print_face", 0)) == 1) and v.part.is_print_side(), "the two solids have a print side: %s" % [v.state["solids"]])
+	v.exec({"cmd": "undo"})
+	check(ids.all(func(b: int) -> bool: return not v.part.look(b).has("print_face")), "one undo step")
+	v.part.sel.assign([{"kind": "face", "body": ids[0], "n": 1, "p": Vector3.ZERO}, {"kind": "face", "body": ids[0], "n": 2, "p": Vector3.ZERO}])
+	check(not v.part.can("print_side"), "a solid has only one print side")
+	v.part.sel.assign([{"kind": "face", "body": ids[1], "n": 1, "p": Vector3.ZERO}])
+	v.plate.chosen = true
+	v.exchange._which = 1
+	var rows: Array = v.exchange.export_rows()[1]
+	check(rows[0][0]["text"].begins_with("This solid is larger"), "the large solid: %s" % [rows[0]])
+	v.part.sel[0]["body"] = ids[0]
+	check(not v.exchange.export_rows()[1][0][0]["text"].begins_with("This solid is larger"), "the small solid")
+	v.plate.chosen = false
+	v.exchange._which = 0
+
+
+## The table of a screw hole makes the hole for the thread in the solid below.
+func _next_hole(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var lid := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "40", "y": "40", "z": "5"})["feature"])
+	var base := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "40", "y": "40", "z": "30", "down": true})["feature"])
+	v.exec({"cmd": "sketch.begin", "plane": "XY", "offset": "5"})
+	var sk := int(v.state["active_sketch"])
+	v.exec({"cmd": "sketch.add", "kind": "point", "points": [[10, 10]]})
+	v.exec({"cmd": "sketch.close"})
+	v._shown = int(v.exec({"cmd": "feature.add", "type": "hole", "sketch": sk, "body": lid, "screw": "M3", "through": true})["feature"])
+	await _ready_(v)
+	v._show_table("feature")
+	check(v.feature_table.feature_rows()[1].any(func(r: Array) -> bool: return r.any(func(c: Dictionary) -> bool: return c.get("id", "") == "next_hole")), "the row for the solid below: %s" % [v._feature(v._shown)])
+	v._on_table("next_hole")
+	var f: Dictionary = v.state["features"][-1]
+	check(int(f["body"]) == base and f.get("fit", "") == "thread" and int(f["sketch"]) == sk, "the hole for the thread: %s" % f)

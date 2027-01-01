@@ -153,10 +153,17 @@ func back() -> bool:
 	return was
 
 ## Copies the outline and its holes to the sketch, in one undo step. Gives the ids.
-func copy() -> Array:
+## anyway: the user wants the copy without a scale.
+func copy(anyway := false) -> Array:
 	_drop()
 	if not has_shape():
 		ui.toast("Set a frame around the part first: two opposite corners.", true)
+		return []
+	if not anyway and not photo.scale_known():
+		ui.message("The scale of the photo is not set", "The part now has the size %s. If this is not correct, set the scale first, for example with a ruler. The green outline stays." % size_text(),
+			[["Set the scale", func() -> void: ui._show_table("picture"), Color("20734a")], ["Copy with this size", func() -> void:
+				ui.table.visible = false
+				copy(true)]])
 		return []
 	var l: Array = []
 	for i in corners.size():
@@ -170,7 +177,7 @@ func copy() -> Array:
 	var ids: Array = photo.copy_curves(l, "Part from the picture", Straight.apply.bind(l, _map(), ui))
 	if not ids.is_empty():
 		var n := circles.filter(func(c: Array) -> bool: return c[2]).size()
-		ui.toast("Copied: the outline with %d curve%s and %d hole%s. The straight lines have constraints." % [corners.size(), "" if corners.size() == 1 else "s", n, "" if n == 1 else "s"] if not corners.is_empty() else "Copied: %d circle%s." % [n, "" if n == 1 else "s"])
+		ui.toast("Copied: the outline with %d curve%s and %d hole%s. The straight lines have constraints.%s" % [corners.size(), "" if corners.size() == 1 else "s", n, "" if n == 1 else "s", "" if photo.dims == 0 else " Dimensions from your real sizes: %d." % photo.dims] if not corners.is_empty() else "Copied: %d circle%s." % [n, "" if n == 1 else "s"])
 		corners.clear()
 		circles.clear()
 	return ids

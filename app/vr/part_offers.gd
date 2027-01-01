@@ -65,7 +65,12 @@ func can(t: String) -> bool:
 		"supports":
 			return ui.supports.on or not ui.supports.solids().is_empty() or can("print_side")
 		"print_side":
-			return part.tool == "select" and part.sel.size() == 1 and part.sel[0]["kind"] == "face" and part.pick._is_flat(part.sel[0]["body"], part.sel[0]["n"])
+			var on := {}   # One flat face of each solid
+			for s: Dictionary in part.sel:
+				if s["kind"] != "face" or on.has(s["body"]) or not part.pick._is_flat(s["body"], s["n"]):
+					return false
+				on[s["body"]] = true
+			return part.tool == "select" and not on.is_empty()
 		"taper":
 			return part.want() == "pull" and part.tool in ["pad", "pocket", "wall"] or part.tool == "select" and ui._feature(part.target()).get("type") in ["pad", "pocket"]
 		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points":
@@ -153,12 +158,15 @@ func suggestions() -> Array[String]:
 		for t: String in ["hide_feature", "copy_feature", "edit_faces"]:
 			if out.size() > 7:
 				out.erase(t)
+	elif can("print_side") and (ui.supports.on or part.sel.size() > 1 or not ui.state.get("plate", {}).is_empty()):   # The user selects the faces for the printer.
+		out.push_front("print_side")
+		out.resize(mini(out.size(), 7))
 	for t: String in ["hide_solid", "print_side"]:   # Only if there is a free place.
-		if out.size() < 7 and can(t) and (t != "hide_solid" or part.bodies.size() > 1):
+		if out.size() < 7 and not out.has(t) and can(t) and (t != "hide_solid" or part.bodies.size() > 1):
 			out.append(t)
 	if out.size() < 7 and part.sel.size() == 1 and part.sel[0]["kind"] == "edge":
 		out.append("model_plane")
-	if out.size() < 7 and not out.has("lid") and can("print_side"):   # One flat face: the lid of a closed solid
+	if out.size() < 7 and not out.has("lid") and part.sel.size() == 1 and can("print_side"):   # One flat face: the lid of a closed solid
 		out.append("lid")
 	return out
 

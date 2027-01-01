@@ -250,7 +250,7 @@ const NEEDS := {
 	"PATH": "Make a sketch of the shape first. The path is a sketch, edges or a pipe.",
 	"only_solid": "Select a face of the solid first.",
 	"show_solids": "All solids are visible.",
-	"print_side": "Select one flat face first.",
+	"print_side": "Select one flat face of each solid first.",
 	"areas": "Select a sketch with more than one shape first.",
 	"fit_scan": "Open a scan and show it with the part first.",
 	"make_variable": "Select a face, an edge or a dimension first.",

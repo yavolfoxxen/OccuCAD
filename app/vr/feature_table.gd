@@ -123,6 +123,7 @@ func feature_rows() -> Array:
 			else:
 				rows.append([{"text": "Nut", "w": 0.5}, {"id": "nut", "text": NUTS[f.get("nut", "")], "w": 0.5}])
 			rows.append([{"text": "Head", "w": 0.5}, {"id": "head", "text": PartEditor.HEADS[PartEditor.SCREW_HEADS.find(f.get("head", "none"))], "w": 0.5}])
+		rows.append_array(ui.next_hole.rows(f))
 		rows.append_array(more_rows)
 	var parts := PartEditor.sections(f)
 	if not parts.is_empty():   # The buttons of the copies use the place at the bottom.

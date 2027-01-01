@@ -158,7 +158,7 @@ func _finish() -> void:
 		part._pulled = int(r["feature"])
 		ui.tick(0.6)
 	elif r.get("ok", false):
-		ui.toast("%s: complete." % Actions.label(t))
+		ui.toast("%s: complete.%s" % [Actions.label(t), ui.next_hole.hint(ui._feature(int(r["feature"]))) if t == "hole" else ""])
 		ui.tick(0.6)
 		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "bolt", "sweep", "sweep_cut", "fill_pattern", "wrap", "lid", "printed_hinge", "grid_box", "screw_post"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
@@ -179,7 +179,8 @@ func _hole_on_face(d: Dictionary) -> Dictionary:
 	var many: bool = d.has("plan")
 	var r := on_face(d, "Hole")
 	if r.get("ok", false):
-		ui.toast("Holes: complete. One dimension in the sketch moves all of them." if many else "Hole: complete. To set exact distances, open its sketch.")
+		var below: String = ui.next_hole.hint(ui._feature(int(r["feature"])))
+		ui.toast(("Holes: complete." if many else "Hole: complete.") + below if below != "" else "Holes: complete. One dimension in the sketch moves all of them." if many else "Hole: complete. To set exact distances, open its sketch.")
 		ui.tick(0.6)
 	return r
 

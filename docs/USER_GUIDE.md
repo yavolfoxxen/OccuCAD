@@ -155,6 +155,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - **Holes on a circle:** the pointer sets the radius and the position of the first hole. Move the thumbstick up or down for the number, 2 to 24. Point near the centre of a round edge to put the circle around it.
   - Pull the trigger. The next steps are the same as for one hole. The sketch has one dimension, and it moves all holes. For a different number on a circle, make the holes again.
 - **Hole for a screw:** push "Screw size" on the number pad. "Screw" lets the screw through. "Thread" is for a screw that cuts its thread or for the tool "Thread". The app also sets the size of the head. The table of the hole in the history changes the screw, the clearance and the head.
+- **Screw two solids together:** make the holes for the screw through the upper solid, with "Through all". Then open the table of this hole with "Edit sizes". If a solid is below the hole, push "Make the thread hole". The app makes the holes for the thread in that solid, at the same positions. The thread is three screw diameters long, or goes through a thin solid. Both holes use the same sketch, so they move together. For a heat-set insert, change the row "Hole" of the new hole.
 - **More holes of the same type:** after a hole, push "Same hole" on the hand panel. Each pull of the trigger on a flat face then makes a hole with the same screw, head, nut and depth. Push B to stop. For the sizes of an earlier hole, select its face before you start the tool.
 - **Hole for a nut:** select a screw size. Then move the thumbstick up or down until you see "Nut at the end". The hole gets a pocket with six sides for the nut. In the table of the hole, the row "Nut" moves it to the start of the hole. Other rows give the gap for the printer, the angle, and a slot to push the nut in from the side. "Distance of the nut" puts the pocket in the solid.
 - **Hole for a heat-set insert:** in the table of the screw sizes, push "Insert". The app then sets the diameter and the depth, and the hole is complete. Manufacturers have different sizes, so compare the diameter with the data of your inserts. The table of the hole changes it, and selects a long or a short insert.
@@ -343,11 +344,21 @@ For two gears, make a hinge for each one. Then select "Turn together", and selec
 
 The red parts come from triangles, so they are not exact. For the exact overlap at the normal position, use "Examine fit".
 
+## Print a part
+
+1. Select the flat face that goes on the printer. If the part has more solids, select one face of each.
+2. Say "print side". Or open the wheel, and select "Combine", "Print", then "Print side".
+3. Say "find thin walls". The red areas are too thin. Push "Complete".
+4. For more than one solid, say "print plate". Examine the places, then push "Export plate". For one solid, open the Files panel and push "Export".
+5. Push "3MF". Then push "Copy to Download", and open the file with the program of your printer.
+
+After you set the size of your printer, the table "Export" tells you if the solid is too large for it.
+
 ## Put the solids on the print plate
 
 Use this to print more than one solid at the same time, or to see if a solid fits in your printer.
 
-1. Select the flat bottom face of each solid, and push "Print side". Without this, a solid keeps the direction that it has in the model.
+1. Select the flat bottom face of each solid, and push "Print side" on the hand panel. You can select the faces of all solids first and push it one time. Without this, a solid keeps the direction that it has in the model.
 2. Open the wheel. Select "Combine", "Print", then "Print plate". You can also say "print plate".
 3. The first time, a table asks for the size of your printer. Push a size, for example 220 x 220 x 250, or type the width, the depth and the height. Then push "Show the plate".
 4. The app puts all visible solids and sculptures on the plate. To move a solid, point to it, hold the trigger and pull. To turn it, move the thumbstick left or right. "Arrange" puts all solids on the plate again.
@@ -515,7 +526,7 @@ Push "sizes" in the table of "Picture" to see the list. There you can change or 
 3. To copy an edge, select "Picture edges" on the wheel. Point to an orange edge and pull the trigger. It becomes a line, an arc or a circle of the sketch.
 4. To copy the full outline, push the thumbstick in. The app connects its ends.
 
-The copies have no dimensions. Add the exact sizes, because a photo is never fully accurate. Shadows and reflections also give edges.
+Only your real sizes become dimensions. Add the other exact sizes, because a photo is never fully accurate. Shadows and reflections also give edges.
 
 ### Find the outline of a part
 
@@ -529,7 +540,9 @@ This tool finds the full outline and the round holes of one part in the photo.
 6. To ignore a hole, point to it and pull the trigger. It becomes grey.
 7. Push the thumbstick in. The app copies the outline and the holes into the sketch, in one undo step. Almost horizontal and vertical lines become exact. If the part is turned in the photo, its lines become parallel or perpendicular to the longest line. Holes of almost the same size become equal.
 
-If the app does not find the part, it gives you the frame, and you can move its corners to the part. If the outline is not correct, set a new frame that is nearer to the part. If a line must not be straight, delete its constraint. The copies have no dimensions, so add the exact sizes.
+If the app does not find the part, it gives you the frame, and you can move its corners to the part. If the outline is not correct, set a new frame that is nearer to the part. If a line must not be straight, delete its constraint.
+
+If you gave real sizes in the photo, they become dimensions of the copied lines and holes. Measure between corners or centres, or measure a full circle. Add the other exact sizes yourself. If nobody set the scale of the photo, the app asks before it makes the copy.
 
 ### Photo from an angle
 
