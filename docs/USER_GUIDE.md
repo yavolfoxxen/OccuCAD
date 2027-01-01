@@ -136,7 +136,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe, Wrap |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern. In "Hole": Hole, Same hole |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear, Bolt and nut |
-| Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces |
+| Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room, In front of me. |
@@ -302,6 +302,17 @@ If a pin comes out of the solid, the feature shows an error. Make the pin smalle
 Each hinge turns to the outer side of the edge. The app removes a thin layer between the two solids, so that they do not join during the print. If you print them open, set "Space between the solids" to "No". To see the movement before the print, use "Joint" and select a round part as the axis.
 
 Print the two solids together in one file, and do not move them apart.
+
+## Make posts for a circuit board
+
+"Screw post" makes posts with the correct holes, so you do not need to know the diameters.
+
+1. Open the wheel. Select "Edges", "Faces", then "Screw post". You can also say "screw post".
+2. Point to the floor of the box. Move the thumbstick right for a post at each corner. Pull the trigger at the correct distance from the edges.
+3. Push the purple key until it shows your screw. Then type the height.
+4. In the table, "Holes" changes from a thread to a heat-set insert or a nut. "Foot" makes the posts wider at the bottom, so that they are stronger.
+
+One dimension in the sketch moves all posts.
 
 ## Make storage boxes on a grid
 

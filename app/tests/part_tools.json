@@ -383,6 +383,15 @@
 			"{body: 1, factor: 2, id: 8, name: Scale 1, suppressed: false, type: scale}"
 		]
 	},
+	"screw_post": {
+		"asked": [
+			"Height of the posts = 10"
+		],
+		"features": [
+			"{face_body: 1, id: 8, name: Sketch 5, suppressed: false, type: sketch}",
+			"{body: 1, height: 10, id: 9, name: Screw post 1, screw: M3, sketch: 8, suppressed: false, type: screw_post, usual: {post: 5.7, post_depth: 9.0}}"
+		]
+	},
 	"shell": {
 		"asked": [
 			"Wall thickness = 2"

@@ -233,6 +233,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, and `path` (a second sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
+| `screw_post` | `sketch`, `height`. Optionally `screw`, `post_fit`, `post`, `post_depth`, `foot`, `nut_angle` and `reversed`. See "Posts for screws". |
 | `fill` | `faces` (one flat face, cylinder, round hole or cone) with `body`, or `sketch` (also with `areas`), `shape`, `size`, `wall`, `border`, `depth` or `through`, `partial`, `length`, `angle`, `reversed`. See "A pattern that fills a face". |
 | `wrap` | `sketch` (also with `areas`), `faces` (one cylinder, round hole or cone) with `body`, `height`, `op` (`add` or `cut`). See "A sketch on a round face". |
 | `pipe` | `points`, `diameter`, `wall` (optional; without it, the pipe has no hole), `bend` (optional: the radius of the corners), `smooth` (optional), `sketch` (optional: a closed sketch as the section, in place of `diameter` and `wall`). See "A pipe through points". |
@@ -627,6 +628,18 @@ A `hole` can have a pocket with six sides for a nut. All sizes are `expr` texts 
 - `nut_slot`: the length of a slot from the axis to the side, for example to push the nut in. It goes in the direction of `nut_angle`.
 
 A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hole is for a heat-set insert. `insert` is `long` (if you do not give it) or `short`. Without `length` and `through`, the hole is 1 mm deeper than the insert. `insert_diameter` replaces the diameter of the table. To change from `insert` to a different `fit`, also give `length` or `through`. The command `screw_sizes` gives `nut`, `nut_depth`, `insert`, `insert_outside`, `insert_short` and `insert_long` for each screw. A length of 0 means that the table has no such insert.
+
+#### Posts for screws
+
+`screw_post` makes one post at each point or circle center of the sketch, the same points as for `hole`. The post stands on the sketch plane, and `reversed` (true) puts it on the other side.
+
+- `screw` (`M3` if you do not give it) and `post_fit` (`thread`, `insert` or `nut`) have the same values and the same table as a lid with screws.
+- `post` is the diameter of the posts, and `post_depth` is the depth of the holes. Without them, the core calculates the values, and the state has them in `usual`. An empty text removes a value.
+- Without `post_depth`, the hole is not deeper than the post. A low post gets a short insert. With `post_depth`, the hole can go into the solid below the post.
+- `foot`: the post is wider by this distance at its bottom, on all sides. Its side has 45 degrees.
+- The slot of a nut is open to the middle of all posts. `nut_angle` turns it, in degrees.
+
+The holes also cut a wall that is in a post. Two posts that are too near to each other give an error. `op` can be `add` or `new`.
 
 #### Two directions
 

@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
-	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"], "hole": ["points", "diameter", "pull"], "same_hole": ["points"],
+	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"], "hole": ["points", "diameter", "pull"], "same_hole": ["points"], "screw_post": ["points", "height"],
 	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
 	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketches?"], "edit_sections": ["sketches?"], "edit_path": ["path"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
@@ -27,9 +27,10 @@ const STEPS := {
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
 	"areas": ["area?"],
 }
+## These tools can put one point, a point at each corner or points on a circle on a flat face.
+const HOLES := ["hole", "same_hole", "screw_post"]
 ## These tools can use only some of the areas between the lines of a sketch.
 const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix", "fill_pattern", "wrap"]
-const HOLES := ["hole", "same_hole"]
 ## These tools can also use a plane on a round face, across a line, or in the middle of two faces.
 const SKETCH_PLANES := ["new_sketch", "change_plane", "copy_sketch"]
 const PLANE_KEYS := ["plane", "body", "face", "face2", "body2", "at", "angle", "across", "across_sketch", "end"]

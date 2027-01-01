@@ -160,7 +160,7 @@ func _finish() -> void:
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "bolt", "sweep", "sweep_cut", "fill_pattern", "wrap", "lid", "printed_hinge", "grid_box"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
+		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "bolt", "sweep", "sweep_cut", "fill_pattern", "wrap", "lid", "printed_hinge", "grid_box", "screw_post"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
@@ -175,13 +175,21 @@ func _one_radius(body: int, faces: Array) -> float:
 		out = x
 	return out
 
-## Makes the sketch on the face, its point and the hole. This is one undo step. Gives the last answer of the core.
 func _hole_on_face(d: Dictionary) -> Dictionary:
+	var many: bool = d.has("plan")
+	var r := on_face(d, "Hole")
+	if r.get("ok", false):
+		ui.toast("Holes: complete. One dimension in the sketch moves all of them." if many else "Hole: complete. To set exact distances, open its sketch.")
+		ui.tick(0.6)
+	return r
+
+## Makes the sketch on the face, its points and the feature. This is one undo step. Gives the last result of the core.
+func on_face(d: Dictionary, name: String) -> Dictionary:
 	var at: Array = d["spot"]
 	var plan: Dictionary = d.get("plan", {})
 	d.erase("spot")
 	d.erase("plan")
-	ui.exec({"cmd": "group.begin", "name": "Hole"}, true)
+	ui.exec({"cmd": "group.begin", "name": name}, true)
 	var r: Dictionary = ui.exec({"cmd": "sketch.begin", "body": d["body"], "face": d["face"]})
 	d.erase("face")
 	d["sketch"] = r.get("sketch", 0)
@@ -191,7 +199,4 @@ func _hole_on_face(d: Dictionary) -> Dictionary:
 		if r.get("ok", false):
 			r = ui.exec(c)
 	ui.exec({"cmd": "group.end" if r.get("ok", false) else "group.cancel"}, true)
-	if r.get("ok", false):
-		ui.toast("Hole: complete. To set exact distances, open its sketch." if plan.is_empty() else "Holes: complete. One dimension in the sketch moves all of them.")
-		ui.tick(0.6)
 	return r

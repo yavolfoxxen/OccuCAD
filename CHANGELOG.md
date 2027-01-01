@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- New tool "Screw post": posts for a circuit board or a cover, with the correct hole for a screw, a heat-set insert or a nut. Make one post, a post at each corner of a face, or posts on a circle. One dimension moves all of them (#440). An older app cannot open a part with this tool.
+
 ## 0.17.0 (2027-01-01)
 
 - The app shows models of the Quest 2 controllers, and their buttons move. Put a finger on a button, but do not push it: the button gets a different color, and a text tells what it does now (#449).

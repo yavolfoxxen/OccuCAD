@@ -479,7 +479,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         return;
     }
     // Solid features
-    TopoDS_Shape t; bool apart = false; char op = f.type == "pocket" || f.type == "groove" || f.type == "hole" ? '-' : '+';
+    TopoDS_Shape t, after; std::function<void(TopoDS_Shape&, TopoDS_Shape&)> wider; bool apart = false; char op = f.type == "pocket" || f.type == "groove" || f.type == "hole" ? '-' : '+';
     std::string o = text(p, "op"); bool fresh = false;
     if (o == "new") fresh = true; else if (o == "cut") op = '-'; else if (o == "intersect") op = '&'; else if (o == "add") op = '+';
     if (f.type == "rib") { op = '+'; fresh = false; if (s.bodies.empty()) bad("A rib needs a solid"); }
@@ -541,6 +541,11 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             std::string why; int n = 0; for (auto& [id, b] : s.bodies) try { TopoDS_Shape q = make(id); if (id == kept || !n) { t = q; body = id; } n = id == kept ? -1000 : n + 1; } catch (const KernelError& e) { why = e.text; }
             if (!n) bad(why); if (n > 1) bad("The shape touches more than one solid. Select the solid"); find = false;
         }
+    } else if (f.type == "screw_post") {   // One post at each point of the sketch
+        std::vector<V2> at; gp_Ax3 a = plane("sketch"); const bool back = flag(p, "reversed"); if (back) a = gp_Ax3(a.Location(), a.Direction().Reversed(), a.XDirection());
+        for (auto& g : sk("sketch").geos) if (givesPoint(g)) { const V2 q = g.at(Center), c{q.x, back ? -q.y : q.y}; if (std::none_of(at.begin(), at.end(), [&](V2 o) { return std::hypot(o.x - c.x, o.y - c.y) < 1e-6; })) at.push_back(c); }
+        const PostShape q = postShape(p, vars); screwPosts(at, a, q, t, after);
+        wider = [=](TopoDS_Shape& t, TopoDS_Shape& after) { PostShape k = q; k.screw.post += 0.1; screwPosts(at, a, k, t, after); };
     } else if (f.type == "hole") {   // One hole at each point of the sketch. Circles give their center.
         const Sketch& k = sk("sketch"); std::vector<V2> at;
         for (auto& g : k.geos) if (givesPoint(g)) at.push_back(g.at(Center));
@@ -647,9 +652,11 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     if (fresh || replaces) s.bodies[body] = t;
     else {
         TopoDS_Shape old = s.bodies.at(body); s.bodies[body] = boolean(old, t, op, apart);
+        if (wider && lineContact(s.bodies.at(body)) && !lineContact(old)) { wider(t, after); s.bodies[body] = boolean(old, t, op, apart); }   // A post that only touches a wall goes into it by 0.05 mm.
         if (op == '-' && !removes(old, s.bodies.at(body)) && !overlaps(old, t)) bad("The cut removes no material. Change the direction or the solid");
     }
-    s.tools[f.id] = {{t}, op, body, {}, line};
+    if (!after.IsNull()) s.bodies[body] = boolean(s.bodies[body], after, '-');   // The holes also go through a wall that is in a post.
+    s.tools[f.id] = {{t}, op, body, {}, line}; if (!after.IsNull()) s.tools[f.id].more = {{{after}, '-', body}};
 }
 std::map<int, TopoDS_Shape> Evaluator::redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves) {
     std::map<int, std::shared_ptr<const Sketch>> solved; for (auto& q : d.features) if (q.sketch) solved[q.id] = q.sketch;

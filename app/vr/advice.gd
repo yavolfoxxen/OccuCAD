@@ -16,6 +16,7 @@ const NEXT := {   # One entry on each line. This prevents git conflicts.
 	"The box is too low for this screw. Use a smaller depth of the hole": "Open the table of the lid and change \"Depth of the holes\" or \"Screw\".",
 	"The lid is too thin for the head of the screw. Use a thicker lid or a different head": "Open the table of the lid and change \"Thickness\" or \"Head\".",
 	"A post does not touch the box. Move it to a wall": "Push \"Set or remove screws\" and put the screw nearer to a wall.",
+	"Two posts are too near to each other": "Open the sketch of the posts and move the points, or use a smaller screw.",
 	"A clip needs a straight wall. Use a narrower clip or a different type of lid": "Open the table of the lid and change \"Width of a clip\" or \"Type\".",
 	"There are no two opposite straight walls for the clips. Set the places of the clips, or use a different type of lid": "Push \"Set or remove clips\" in the table of the lid.",
 	"The box is too low for this clip. Use a shorter clip or a smaller hook": "Open the table of the lid and change \"Length of a clip\" or \"Size of the hook\".",

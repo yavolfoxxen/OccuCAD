@@ -27,6 +27,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `13` | A `screw_post`, also in an inserted part |
 | `12` | A `lid` with `kind` = `clips`, also in an inserted part |
 | `11` | A `wrap`, a `hinge`, a `grid_box`, or a `fill` on a round face or with the shape `grip`, also in an inserted part |
 | `10` | A `lid` with `kind` = `screws`, also in an inserted part |
