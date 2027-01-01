@@ -1606,6 +1606,7 @@ std::vector<uint32_t> flatTriangles(const std::vector<std::vector<std::array<dou
 }
 static std::atomic<int> slowMeshes{0};
 int slowMeshCount() { return slowMeshes; }
+TopoDS_Shape ownEdges(const TopoDS_Shape& s) { return BRepBuilderAPI_Copy(s, false, false).Shape(); }
 Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
     return guard("Display", [&] {
         // Do not use the Delabella method. It is fast on a PC, but it stopped the app on ARM64 (docs/DESIGN.md).
@@ -1678,7 +1679,7 @@ Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
                 }
                 TopLoc_Location loc; Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(f, loc);
                 if (t.IsNull()) continue;
-                t->ComputeNormals();
+                if (!t->HasNormals()) t->ComputeNormals();   // Two threads can share finished triangles, so they must not change.
                 gp_Trsf tr = loc.Transformation();
                 for (int k = 1; k <= t->NbNodes(); ++k) {
                     gp_Pnt p = t->Node(k).Transformed(tr); gp_Dir n = t->Normal(k).Transformed(tr); if (rev) n.Reverse();

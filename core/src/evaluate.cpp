@@ -582,7 +582,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         else if (f.type == "mesh") { if (!f.cage) bad("The mesh has no data"); t = cageSolid(*f.cage, num(p, "smooth")); }
         else if (f.type == "import") {
             if (!f.solid && !f.part) bad("The import has no solid");
-            const double k = kPi / 180; t = placed(f.part ? f.part->shape(setOf(p, vars)) : f.solid->shape(), value(p, "scale", vars, "1"), value(p, "rx", vars, "0") * k, value(p, "ry", vars, "0") * k, value(p, "rz", vars, "0") * k, a.Location());
+            const double k = kPi / 180; t = placed(f.part ? f.part->shape(setOf(p, vars)) : ownEdges(f.solid->shape()), value(p, "scale", vars, "1"), value(p, "rx", vars, "0") * k, value(p, "ry", vars, "0") * k, value(p, "rz", vars, "0") * k, a.Location());
         }
         else bad("Unknown feature: " + f.type);
     }
@@ -784,6 +784,12 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     }
     if (newest && newest->load() != mine) keep.insert(meshes_.begin(), meshes_.end());   // A newer document stopped this run. The next run needs the other meshes.
     meshes_ = std::move(keep);
+    if (view >= 0 && !(newest && newest->load() != mine)) {   // An older result than the newest is not used.
+        for (auto& x : r.steps) for (auto& b : x.second) b.second = copies_.of(b.second);
+        for (auto& b : r.bodies) b.second.shape = copies_.of(b.second.shape);
+        for (auto& c : r.cuts) c.second.solid = copies_.of(c.second.solid);
+        copies_.done();
+    }
     r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return r;
 }

@@ -36,14 +36,14 @@ std::map<std::string, double> Inserted::vars(const std::map<std::string, double>
 }
 TopoDS_Shape Inserted::shape(const std::map<std::string, double>& set) {
     std::lock_guard<std::mutex> l(m_);
-    for (auto& k : done_) if (k.first == set) return k.second;
+    for (auto& k : done_) if (k.first == set) return ownEdges(k.second);   // Two threads can use this part at the same time.
     vars(set); const Document d = with(set); Result r = run_.run(d, nullptr, 0, -1);
     if (Stop* s = stopNow(); s && s->why() != Stop::No) bad("The calculation stopped");
     for (auto& f : d.features) if (auto e = r.errors.find(f.id); e != r.errors.end()) bad("Error in the inserted part, in " + f.name + ": " + e->second);
     std::vector<TopoDS_Shape> v; for (auto& [id, b] : r.bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) v.push_back(e.Current());
     if (v.empty()) bad("The saved part has no solid");
     TopoDS_Shape o = v[0]; if (v.size() > 1) { TopoDS_Compound c; BRep_Builder b; b.MakeCompound(c); for (auto& s : v) b.Add(c, s); o = c; }
-    done_.push_back({set, o}); if (done_.size() > 8) done_.pop_front(); return o;
+    done_.push_back({set, o}); if (done_.size() > 8) done_.pop_front(); return ownEdges(o);
 }
 std::shared_ptr<Inserted> readPart(const std::string& path) {
     json j = json::parse(readFile(path), nullptr, false); if (j.is_discarded()) bad("The file is damaged");

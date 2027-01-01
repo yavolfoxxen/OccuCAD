@@ -385,7 +385,7 @@ void writeMesh(const Named& bodies, const std::string& format, const std::string
             std::snprintf(b, sizeof b, "%s{\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.4f,%.4f,%.4f,1],\"metallicFactor\":0.1,\"roughnessFactor\":0.6}}", c, rgb[0], rgb[1], rgb[2]); materials += b;
             list += (k ? "," : "") + std::to_string(k + 1); ++k;
         };
-        for (auto& [name, s] : bodies) add(name, tessellate(s, 0.02));
+        for (auto& [name, s] : bodies) add(name, tessellate(ownEdges(s), 0.02));
         for (auto& m : meshes) add(m.name, shaded(m.mesh));
         std::string j = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"OccuCAD\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"Part\",\"rotation\":[-0.70710678,0,0,0.70710678],\"scale\":[0.001,0.001,0.001],\"children\":[" + list + "]}" + nodes +
             "],\"meshes\":[" + shapes + "],\"materials\":[" + materials + "],\"accessors\":[" + acc + "],\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}";
@@ -409,7 +409,7 @@ void writeMesh(const Named& bodies, const std::string& format, const std::string
     writeFile(path, o);
 }
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double defl, const std::vector<NamedMesh>& meshes) {
-    Mesh m; size_t n = 0; TopExp_Explorer some(s, TopAbs_FACE); if (some.More()) { m = tessellate(s, defl); n = m.tri.size() / 3; }
+    Mesh m; size_t n = 0; TopExp_Explorer some(s, TopAbs_FACE); if (some.More()) { m = tessellate(ownEdges(s), defl); n = m.tri.size() / 3; }
     for (auto& x : meshes) n += x.mesh.tri.size() / 3;
     FILE* f = std::fopen(path.c_str(), "wb"); if (!f) return false;
     char head[80] = "VR CAD binary STL. Units: millimetres"; const uint32_t count = (uint32_t)n;

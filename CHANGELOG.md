@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- Correction: rarely, the app stopped when you opened the table of a feature while it calculated a change of the part (#342).
 - "Lid" has a third type: "With screws". The box gets posts with holes, and the lid gets the holes for the screws. Select the screw size, and a thread, a heat-set insert or a nut. The head of the screw can go into the lid. The app puts the screws in the corners, and you can set or remove them (#321). An older app cannot open a part with such a lid.
 - "Find a ruler" in the table of "Picture" finds the marks of a ruler in a photo, and proposes the scale. You confirm the unit or type a different length (#323).
 - "Photo from an angle" corrects the perspective of a photo with a sheet of paper, a bank card or a different rectangle of a known size (#323).

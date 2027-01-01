@@ -9,6 +9,9 @@
 #include <BRepTools.hxx>
 #include <atomic>
 #include <BRep_Builder.hxx>
+#include <BRep_CurveRepresentation.hxx>
+#include <BRep_TEdge.hxx>
+#include <BRep_TFace.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -1742,6 +1745,19 @@ static void gearShell() {   // A solid with many curved walls that has the same 
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", {top}}, {"thickness", "10"}}); CHECK(s.wait()->errors.count(f));   // Too thick
     }
 }
+static void ownSolids() {   // A new calculation must not change the solids of an older result, because the main thread reads them at the same time (#342).
+    auto data = [](const Result& r) { std::vector<const void*> out; auto add = [&](const TopoDS_Shape& s) { TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, m); for (int i = 1; i <= m.Extent(); ++i) { if (m(i).ShapeType() == TopAbs_EDGE) for (auto& c : Handle(BRep_TEdge)::DownCast(m(i).TShape())->Curves()) out.push_back(c.get()); if (m(i).ShapeType() == TopAbs_FACE) out.push_back(Handle(BRep_TFace)::DownCast(m(i).TShape())->ActiveTriangulation().get()); } };
+        for (auto& x : r.steps) for (auto& b : x.second) add(b.second); for (auto& b : r.bodies) add(b.second.shape); return out; };
+    Session s; ok(s, {{"cmd", "var.set"}, {"name", "d"}, {"expr", "6"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "20"}})["feature"];
+    s.wait(); ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", a}, {"edges", {1}}, {"radius", "d / 3"}}); noErrors(s);
+    for (int i = 0; i < 4; ++i) ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", i % 2 ? "add" : "cut"}, {"body", a}, {"radius", "d / 2"}, {"height", "25"}, {"at", {10 * i - 15, 5, 0}}});
+    noErrors(s);
+    for (const char* d : {"7", "5", "8", "6"}) {
+        const auto old = s.wait(); const auto before = data(*old); const double v = volume(old->bodies.at(a).shape); ok(s, {{"cmd", "var.set"}, {"name", "d"}, {"expr", d}}); const auto now = s.wait(); noErrors(s);
+        CHECK(now != old && data(*old) == before && volume(old->bodies.at(a).shape) == v); CHECK(BRepCheck_Analyzer(now->bodies.at(a).shape).IsValid()); CHECK(now->bodies.at(a).shape.IsEqual(now->steps.back().second.at(a)));
+    }
+    Session q; ok(q, {{"cmd", "load"}, {"path", (ok(s, {{"cmd", "save"}, {"path", "own.vrcad"}}), "own.vrcad")}}); NEAR(volume(q.wait()->bodies.at(a).shape), volume(s.wait()->bodies.at(a).shape), 1e-6);
+}
 static void solidLooks() {
     Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "5"}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "10"}, {"z", "h"}})["feature"];
     const int b = ok(s, {{"cmd", "feature.add"}, {"type", "copy"}, {"body", a}, {"dx", "50"}, {"ry", "90"}})["feature"]; noErrors(s); CHECK(s.wait()->bodies.size() == 2 && about(vol(s, b), 1000));
@@ -2055,7 +2071,6 @@ static void featureCache() {   // Issue 141: keep independent results after an e
     Evaluator tools; before = tools.run(d); CHECK(before.errors.empty());
     d.features[0].p["x"] = 20;
     after = tools.run(d); CHECK(after.errors.empty()); CHECK(after.cached == 2);
-    CHECK(after.steps[2].second.at(2).IsEqual(before.steps[2].second.at(2)));
     NEAR(volume(after.bodies.at(2).shape), volume(before.bodies.at(2).shape), 1e-6);
     fresh = Evaluator().run(d); NEAR(volume(after.bodies.at(2).shape), volume(fresh.bodies.at(2).shape), 1e-6);
 
@@ -4102,7 +4117,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"part info", partInfo},
         {"quick drag", quickDrag},
         {"cache", cache},
-        {"feature cache", featureCache},
+        {"feature cache", featureCache}, {"own solids", ownSolids},
         {"random cache", randomCache},
         {"wishes", wishes},
         {"splines", splines},
