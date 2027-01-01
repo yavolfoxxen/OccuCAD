@@ -12,6 +12,8 @@ SHORT_SOUND = 0.5       # Seconds. A shorter sound has no word, so its time has 
 MOST_FRAME = 111        # ms. Godot does not count more than 8 steps of 1/72 s for one frame, so a longer stop has approximately this time in the log. A version that writes the time of the start uses the clock.
 SLOW_START = 2000       # ms
 LONG_STOP = 300         # ms
+FROZEN = 10             # Pictures that the headset showed again without a break. At 72 Hz, this is 0.14 s.
+MOST_GPU = 1000         # ms. A larger time for one frame is an error of the headset.
 HOT = 45.0              # Degrees Celsius. This value is an estimate.
 
 # ---- The log of the app (app/main.gd, function note) ----
@@ -29,10 +31,13 @@ ERROR = re.compile(r"((?:SCRIPT |SHADER )?ERROR|WARNING)(?:, (\d+) times)?: (.*?
 MARK = re.compile(r"Last command before the stop: (\S+)")   # In the log of the next start
 MICROPHONE = re.compile(r"Voice: the microphone is (on|off) after (\d+) ms")
 LEVEL = re.compile(r"Voice: loudest ([\d.]+), noise ([\d.]+), longest frame (\d+) ms")   # About the sound of the line before it
+AFTER = re.compile(r"Voice: a frame of (\d+) ms after the answer")
+WORDS = re.compile(r"Voice: refused with (\d+) words?")
 WEAK, NEAR_NOISE = 0.0015, 2   # The voice library finds no speech below these limits: loudest sound, and loudest sound / noise.
 LOADED = re.compile(r"Time of the start: (.*)")
 # app/vr/controller_check.gd
 CONTROLLERS = re.compile(r"Controllers: (found|no position)\. Left: (.*)\. Right: (.*)")
+PAD = re.compile(r"Thumb pad: first touch, (left|right) hand")
 HAND = re.compile(r'type "([^"]*)", positions "([^"]*)"')
 NO_CONTROLLERS = (0, 12, 0)   # Up to this version, the app used incorrect names for the positions, and no controller operates. The first test build of 0.13.0 has the correction.
 LAST = 15               # Commands before a stop
@@ -50,7 +55,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": []})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -80,11 +85,20 @@ def app_log(text):
             now["frames"].append(dict(zip(("fps", "slow", "count", "longest", "draw_calls", "mb"), map(int, f.groups())), time=time))
         elif DETAILS.match(words):
             now["details"].append({"time": time, "text": words.strip()})
+        elif f := PAD.match(words):
+            now["pads"].append({"time": time, "hand": f[1]})
         elif f := MICROPHONE.match(words):
             now["microphone"].append({"time": time, "on": f[1] == "on", "ms": int(f[2])})
         elif f := LEVEL.match(words):
             if now["voice"]:
                 now["voice"][-1].update(loudest=float(f[1]), noise=float(f[2]), frame=int(f[3]))
+        elif f := AFTER.match(words):
+            if now["voice"]:
+                v = now["voice"][-1]
+                v["after"] = max(v.get("after", 0), int(f[1]))
+        elif f := WORDS.match(words):
+            if now["voice"]:
+                now["voice"][-1]["words"] = int(f[1])
         elif f := SOLIDS.match(words):
             now["solids"].append({"time": time, "ms": int(f[1])})
         elif f := VOICE.match(words):
@@ -136,7 +150,7 @@ def only_our_crashes(text):
 
 def vrapi(lines, ours=()):
     """The frame data of the headset: one line each second. A field that is missing stays missing."""
-    fields = {"fps": r"FPS=(\d+)", "rate": r"FPS=\d+/(\d+)", "stale": r"Stale=(\d+)", "tear": r"Tear=(\d+)", "gpu_ms": r"App=([\d.]+)ms",
+    fields = {"fps": r"FPS=(\d+)", "rate": r"FPS=\d+/(\d+)", "stale": r"Stale=(\d+)", "stop": r"Stale2/5/10/max=\d+/\d+/\d+/(\d+)", "tear": r"Tear=(\d+)", "gpu_ms": r"App=([\d.]+)ms",
               "gpu": r"GPU%=([\d.]+)", "cpu": r"CPU%=([\d.]+)", "temperature": r"Temp=([\d.]+)C", "free_mb": r"Free=(\d+)MB"}
     out = []
     lines = [l for l in lines if l["tag"] == "VrApi" and "FPS=" in l["text"]]
@@ -148,6 +162,8 @@ def vrapi(lines, ours=()):
             for k, r in fields.items():
                 if m := re.search(r"(?<![\w&])" + r, l["text"]):
                     row[k] = float(m[1])
+            if row.get("gpu_ms", 0) > MOST_GPU:
+                del row["gpu_ms"]
             out.append(row)
     return out
 
@@ -201,7 +217,8 @@ EXITS = {1: ("The app closed itself", False), 2: ("A signal of the system stoppe
          4: ("Crash in Java code", True), 5: ("Crash in native code (C++)", True), 6: ("The app did not answer", True),
          7: ("The app did not start", True), 8: ("A permission changed", False), 9: ("The app used too much of the headset", True),
          10: ("The user or an update closed the app", False), 11: ("The user account stopped", False),
-         12: ("A different process stopped", True), 13: ("The system closed the app", False)}
+         12: ("A different process stopped", True), 13: ("The system closed the app", False), 14: ("The system stopped the paused app", False), 15: ("The state of the package changed", False),
+         16: ("An update closed the app", False)}
 
 
 def exits(text):
@@ -279,9 +296,14 @@ def stopped(r):
         last = i + 1 == len(r["sessions"])
         ends = [e for e in r["exits"] if e["time"] >= s["start"] and (last or e["time"] <= r["sessions"][i + 1]["start"])]
         # Android gives the newest reason. If the user closed the app, or an update did it, this is not a problem.
-        if (s["stopped_by"] or s["commands"] and not s["closed"]) and (ends[0]["code"] != 10 if ends else not last or r["ended"]):
+        if (s["stopped_by"] or s["commands"] and not s["closed"]) and (ends[0]["code"] not in (10, 16) if ends else not last or r["ended"]):
             out.append(s)
     return out
+
+
+def freezes(r):
+    """Stops of the picture, from the frame data of the headset. This is more exact than the log of the app."""
+    return [{"time": f["time"], "ms": round(1000 * f["stop"] / f.get("rate", 72))} for f in r["headset_frames"] if f.get("stop", 0) >= FROZEN]
 
 
 def problems(r):
@@ -318,6 +340,10 @@ def problems(r):
     if stops:
         worst = max(stops, key=lambda f: f["longest"])
         out.append(f"The picture stopped for more than {LONG_STOP / 1000:g} s. Number of periods of 30 s with such a stop: {len(stops)}. The longest: {worst['longest'] / 1000:.1f} s, before {worst['time']}.")
+    frozen = freezes(r)
+    if frozen:
+        worst = max(frozen, key=lambda f: f["ms"])
+        out.append(f"Stops of the picture of {1000 * FROZEN / 72:.0f} ms or more: {len(frozen)}. The longest: {worst['ms'] / 1000:.1f} s at {worst['time']}.")
     solids = [s for x in r["sessions"] for s in x["solids"] if s["ms"] > SLOW_SOLID]
     if solids:
         worst = max(solids, key=lambda s: s["ms"])
@@ -383,6 +409,8 @@ def summary(r, missing=()):
     hands = [c for s in r["sessions"] for c in s["controllers"]]
     if hands:
         o += ["## Controllers", ""] + _table(["Time", "State", "Left", "Right"], [[c["time"], "found" if c["found"] else "no position", _hand_text(c["left"]), _hand_text(c["right"])] for c in hands[-20:]])
+        pads = r["sessions"][-1]["pads"]
+        o += ["Thumb pad, newest start: " + (", ".join(f"{p['hand']} hand touched at {p['time'][11:]}" for p in pads) or "no touch in the log") + ".", ""]
     voice = [v for s in r["sessions"] for v in s["voice"] if "loudest" in v]
     if voice:
         o += ["## Voice", ""]
@@ -391,8 +419,8 @@ def summary(r, missing=()):
             if ms:
                 o += [f"- Time until the microphone is {name}: usually {statistics.median(ms):.0f} ms, maximum {max(ms)} ms"]
         o += [f"- Sounds that were too weak: {sum(map(_weak, voice))} of {len(voice)}", ""]
-        o += _table(["Time", "Sound (s)", "Answer (ms)", "Result", "Loudest", "Noise", "Longest frame (ms)"],
-                    [[v["time"], v["sound"], v["ms"], "accepted" if v["accepted"] else "too weak" if _weak(v) else "refused", v["loudest"], v["noise"], v["frame"]] for v in voice[-40:]])
+        o += _table(["Time", "Sound (s)", "Answer (ms)", "Result", "Words", "Loudest", "Noise", "Longest frame (ms)", "Longest frame after the answer (ms)"],
+                    [[v["time"], v["sound"], v["ms"], "accepted" if v["accepted"] else "too weak" if _weak(v) else "refused", v.get("words", ""), v["loudest"], v["noise"], v["frame"], v.get("after", "")] for v in voice[-40:]])
     if r["headset_frames"]:
         o += ["## Frame data of the headset", "", "The system writes one line each second. A stale frame is a picture that the headset showed again, because the next one was late.", ""]
         rows = []
@@ -402,6 +430,8 @@ def summary(r, missing=()):
             if v:
                 rows.append([name, f"{min(v):g}", f"{statistics.median(v):g}", f"{max(v):g}"])
         o += _table(["Value", "Smallest", "Usual", "Largest"], rows)
+    if frozen := freezes(r):
+        o += ["## Stops of the picture", "", "The headset writes the line up to two seconds after the stop.", ""] + _table(["Time", "Length (ms)"], [[f["time"], f["ms"]] for f in frozen[-40:]])
     details = [d for s in r["sessions"] for d in s["details"]]
     if details:
         o += ["## Frame times with details", "", "The user set \"Show the frame times\" to on.", ""] + _table(["Time", "Data"], [[d["time"], d["text"]] for d in details[-40:]])
