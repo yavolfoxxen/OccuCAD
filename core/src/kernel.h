@@ -79,6 +79,7 @@ constexpr size_t kMostFill = 3000;
 // size: the width of a honeycomb cell or a diamond between two parallel sides, the diameter of a hole, or the width of a slot. cut: also the shapes that the border cuts
 struct FillShape { enum { Honeycomb, Round, Slot, Diamond } kind = Honeycomb; double size = 0, wall = 0, border = 0, length = 0, angle = 0; bool cut = false; };
 TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillShape& f, int* count = nullptr, std::vector<std::vector<Vec3>>* lines = nullptr);   // One face for each shape
+TopoDS_Shape wrap(const TopoDS_Shape& area, const gp_Ax3& plane, const TopoDS_Shape& body, int face, double height, bool cut);   // The flat shape on a round face: one solid for each area
 // The closed shapes of one sketch of a loft. Without a face, the section is the point "at".
 struct Section { TopoDS_Shape face; gp_Pnt at; std::string name; };
 TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& w, const std::vector<gp_Pnt>& at, bool smooth, bool closed);   // One solid of a loft. An empty wire is the point "at".

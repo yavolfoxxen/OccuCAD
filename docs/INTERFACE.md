@@ -230,6 +230,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, and `path` (a second sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
 | `fill` | `faces` (one flat face) with `body`, or `sketch` (also with `areas`), `shape`, `size`, `wall`, `border`, `depth` or `through`, `partial`, `length`, `angle`, `reversed`. See "A pattern that fills a face". |
+| `wrap` | `sketch` (also with `areas`), `faces` (one cylinder, round hole or cone) with `body`, `height`, `op` (`add` or `cut`). See "A sketch on a round face". |
 | `pipe` | `points`, `diameter`, `wall` (optional; without it, the pipe has no hole), `bend` (optional: the radius of the corners), `smooth` (optional), `sketch` (optional: a closed sketch as the section, in place of `diameter` and `wall`). See "A pipe through points". |
 | `loft` | `sketches` (Array of two or more sketch ids, in sequence), `smooth`, `closed`. The older form `sketch`, `sketch2` also works. See "Loft". |
 | `helix` | `sketch` (the profile), `axis` (as for `revolve`), `pitch`, `turns` or `height`, `left`, `reversed`. It moves the profile along a helix around the axis, for example for a spring. At most 100 turns. The turns must not touch. |
@@ -283,6 +284,14 @@ A `fill` puts equal shapes in a flat area and cuts them from the solid. These ar
 - `reversed` (true): only for a `sketch`. The cut goes in the direction of the normal.
 
 `faces` removes `sketch`, and `sketch` removes `faces`. A `fill` has no `op`. The maximum is 3000 shapes. In the state, `shapes` is the number of shapes.
+
+#### A sketch on a round face
+
+A `wrap` bends the closed shapes of a sketch around a round face, for example a text on a knob. Each length along and around the face is the same as in the sketch. On a cone, the length around the face is correct at the middle of the shape. The sides are at 90 degrees to the face.
+
+- `height` (expr) is the size of the raised shape, or the depth with `op` = `cut`. It is always more than zero.
+- The plane of the sketch is beside the face, for example from `sketch.begin` with a round face. Without `faces`, the core uses the round face of this sketch.
+- The shape must be shorter than the way around the face.
 
 #### A pipe through points
 

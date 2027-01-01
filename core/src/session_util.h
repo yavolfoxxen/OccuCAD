@@ -75,6 +75,7 @@ json areasJson(const std::vector<AreaRef>& v);
 std::vector<AreaRef> areasOf(const json& p);
 inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One line for each item. This prevents git conflicts.
     {"pipe", {"diameter", "wall", "bend"}},
+    {"wrap", {"height"}},
     {"fill", {"size", "wall", "border", "depth", "length", "angle"}},
     {"pad", {"length", "length2", "gap", "gap2", "thin", "taper"}},
     {"pocket", {"length", "length2", "gap", "gap2", "thin", "taper"}},
@@ -116,6 +117,7 @@ inline const std::map<std::string, std::string> kNames = {   // One line for eac
     {"nut", "Nut"},
     {"bolt", "Bolt"},
     {"fill", "Fill"},
+    {"wrap", "Wrap"},
     {"pipe", "Pipe"},
     {"rib", "Rib"},
     {"pad", "Pad"},
@@ -218,13 +220,14 @@ TopoDS_Shape profileOf(const json& p, const Sketch& s, const gp_Ax3& a, const st
 // The points that a hole or a pattern uses: points, model points and the centers of circles, but not guide points.
 bool givesPoint(const Geometry& g);
 inline const std::set<std::string> kPattern = {"mirror", "polar", "linear", "path_pattern", "point_pattern"};
-inline const std::set<std::string> kAreas = {"pad", "pocket", "revolve", "groove", "helix", "sweep", "fill"};
+inline const std::set<std::string> kAreas = {"pad", "pocket", "revolve", "groove", "helix", "sweep", "fill", "wrap"};
 // All features that this feature uses. One feature can be in the list two times.
 const Geometry* onlyPoint(const Sketch& s);
 std::vector<int> sectionsOf(const json& p);
 std::vector<int> usesOf(const json& p);
 inline const std::set<std::string> kSolid = {   // One line for each item. This prevents git conflicts.
     "fill",
+    "wrap",
     "pipe",
     "pad",
     "pocket",

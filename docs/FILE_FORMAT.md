@@ -27,7 +27,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
-| `10` | A `lid` with `kind` = `screws`, also in an inserted part |
+| `10` | A `wrap`, or a `lid` with `kind` = `screws`, also in an inserted part |
 | `9` | A `boolean` with `clearance` or `exit`, a `bolt`, a `nut`, a `thread` with `clearance`, a `pipe`, a `fill`, `pins`, a `lid`, an import with `part`, or a sculpture with `format` |
 | `8` | A sweep with `path_sigs`, `twist`, `scale_end` or `orientation` |
 | `7` | A sculpture, a `mesh`, a pad or a pocket with `taper`, a loft with `more`, a loft to a sketch that has only one point, a chamfer with `radius2` or `angle`, a part of an ellipse, a `scale`, a `gear`, a `point_pattern`, a sketch plane with `mid_sig`, `round`, `across_sig` or `across_sketch`, or a `plane_sig2` |
@@ -57,7 +57,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 |---|---|
 | `edge_sigs` | The edges of a fillet or a chamfer. See "Faces and edges" below. |
 | `sides` | Only in `now` of a chamfer with `radius2` or `angle`: for each edge, the normal `[x, y, z]` of the first face |
-| `face_sigs` | The open faces of a shell, the faces of a draft, a thread, a `remove_faces` or a `move_faces`, or the one face of a `fill` |
+| `face_sigs` | The open faces of a shell, the faces of a draft, a thread, a `remove_faces` or a `move_faces`, or the one face of a `fill` or a `wrap` |
 | `shapes` | Only in `now` of a `fill`: the number of shapes |
 | `neutral_sig` | The face that does not change in a draft |
 | `plane_sig`, `plane_body` | The flat face of a mirror or a split, and its body |
