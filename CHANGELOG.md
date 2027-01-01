@@ -2,6 +2,11 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Correction: the picture stopped for 1.5 seconds at the start of a sculpture. The app does not wait for the ball of clay now, and it prepares the clay shaders when the app starts (#386).
+- The log has the commands of the sculptures, the meshes and the scans. It also has the longest stop of the picture at the start of each of these modes (#387).
+
 ## 0.13.0 (2027-01-01)
 
 - Correction of a serious fault: the app did not show the controllers, the wheels and the panel on the hand, and the buttons did nothing. The app asked Godot for the controller positions with incorrect names. All earlier versions have this fault.

@@ -12,6 +12,7 @@ const RESTORE_MARK := "user://restore.mark"
 const AUTOSAVE_NAME := "user://autosave.name"
 const LOG_TIME := 30.0
 const AppLog := preload("res://app_log.gd")
+const ModeLog := preload("res://mode_log.gd")
 
 @onready var cad: Node = $Cad
 var _xr: XRInterface
@@ -20,6 +21,7 @@ var _changed := false
 var _vr: Node
 var _lost := []          # File and reason, if the last part did not open.
 var _log := AppLog.new()
+var _mode_log := ModeLog.new()
 var _frames := 0
 var _slow := 0
 var _log_time := 0.0
@@ -136,6 +138,8 @@ func _measure(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_measure(delta)
+	if _vr != null:
+		_mode_log.update({"clay": _vr.clay, "mesh": _vr.mesh, "scan": _vr.scan}, note)
 	if _save_timer > 0.0:
 		_save_timer -= delta
 		if _save_timer <= 0.0:

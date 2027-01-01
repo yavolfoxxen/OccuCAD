@@ -34,6 +34,7 @@ private:
     struct Level { RID mesh, instance; uint32_t first = 0, count = 0; bool on = false, stale = false; };
     struct View { std::vector<uint32_t> shown; std::vector<Level> levels; AABB box; size_t dead = 0; int now = -1; };
     using Job = std::function<Dictionary(occucloud::Cloud&, occucloud::Task&)>;
+    Dictionary run(const Dictionary& cmd);
     Dictionary start(const String& name, Job job);
     void finish();
     void poll();
