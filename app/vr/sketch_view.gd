@@ -48,7 +48,7 @@ class Mark:
 	var lines: U.Ribbons               # Only a dimension has it.
 	var mid := Vector2.ZERO            # The side of a dimension: see _stale().
 	var side := Vector2.ZERO
-	var first := Vector2.ZERO          # The side for a dimension in the middle of the sketch
+	var first := Vector2.ZERO          # The side for a dimension at the center of the sketch
 	var cells: Array[Vector2i] = []    # Icons in the same cell are adjacent.
 	var at: Array[int] = []            # Position of each icon in its cell
 	var icons := PackedVector3Array()
@@ -429,9 +429,9 @@ func _stale(m: Mark) -> bool:
 			return true
 	return m.side != Vector2.ZERO and _outer(m.mid, m.first) != m.side
 
-## The outer side of the sketch: s or -s. In the middle it is always s. Without this, a small calculation error or an old mark selects the side, and the dimension jumps.
+## The outer side of the sketch for a dimension at mid. s: the side if the dimension is at the center.
 func _outer(mid: Vector2, s: Vector2) -> Vector2:
-	return -s if (mid - bounds().get_center()).dot(s) < -1e-3 * maxf(1.0, bounds().size.length()) else s
+	return -s if (mid - bounds().get_center()).dot(s) < -1e-3 else s
 
 func _new_mark(k: Dictionary, id: int, t: String, dim: bool, w: float, c: Color) -> Mark:
 	var m := Mark.new()
@@ -555,12 +555,14 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 		b.y = a.y
 	elif t == "distance_y":
 		b.x = a.x
-	var first := (b - a).normalized().orthogonal()
+	var s := (b - a).normalized().orthogonal()
+	# Put the dimension on the outer side of the sketch.
 	var mid := (a + b) * 0.5
-	var s := _outer(mid, first)
+	var start := s
+	s = _outer(mid, s)
 	if m != null:
-		m.first = first
 		m.mid = mid
+		m.first = start
 		m.side = s
 	var o := s * w * 16
 	r.seg(a + s * w * 3, a + o * 1.15, thin, c)
