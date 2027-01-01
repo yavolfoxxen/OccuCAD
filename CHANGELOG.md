@@ -2,6 +2,10 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Correction: "Lid" on some grid boxes stopped the app. Now the lid shows an error, and the grid box does not change.
+
 ## 0.13.0 (2027-01-01)
 
 - Correction of a serious fault: the app did not show the controllers, the wheels and the panel on the hand, and the buttons did nothing. The app asked Godot for the controller positions with incorrect names. All earlier versions have this fault.
