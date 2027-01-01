@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Tests of the analysis and of the report file. They read text only. They use no headset and do not simulate one.
+
+Usage: python3 diagnostics/test_diagnostics.py
+"""
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+import zipfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from occucad_diagnostics import adb, analyze, report  # noqa: E402
+
+APP_LOG = """2027-01-01T10:00:00  Start of version 0.9.0 on Quest 2, OpenXR on
+2027-01-01T10:00:03  Voice: the model is ready
+2027-01-01T10:00:30  72 frames per second, 0 slow frames of 2160, longest 14 ms, 60 draw calls, 210 MB
+2027-01-01T10:00:41  Solids: 2400 ms
+2027-01-01T10:00:50  Voice: 900 ms for 1.5 s of sound, mode command, accepted
+2027-01-01T10:01:00  48 frames per second, 400 slow frames of 1440, longest 2413 ms, 190 draw calls, 260 MB
+2027-01-01T10:01:00    48 frames per second, 7 slow of 24, longest 31 ms. Interface 5.1 ms (longest 9.0), drawing 3.0 ms. Graphics processor 9.5 ms, 190 draw calls. 12 solids
+2027-01-01T11:00:00  Start of version 0.9.0 on Quest 2, OpenXR off
+"""
+LOGCAT = """--------- beginning of main
+01-01 10:00:00.100  4321  4350 I godot   : Godot Engine v4.8.stable.official
+01-01 10:00:01.000  4321  4350 E godot   : SCRIPT ERROR: Invalid access to property 'x' on a null instance.
+01-01 10:00:01.000  4321  4350 E godot   :    at: _process (res://vr/hand.gd:12)
+01-01 10:00:02.000  4321  4350 E godot   : SCRIPT ERROR: Invalid access to property 'x' on a null instance.
+01-01 10:00:02.000  4321  4350 E godot   :    at: _process (res://vr/hand.gd:12)
+01-01 10:00:03.000  4321  4350 W godot   : USER WARNING: Autosave: no space
+01-01 10:00:04.000  4321  4400 I VrApi   : FPS=71/72,Prd=38ms,Tear=0,Early=0,Stale=3,VSnc=1,Lat=-1,Fov=2D,CPU4/GPU=4/3,1478/490MHz,OC=FF,TA=0/E0/0,SP=N/N/N,Mem=2092MHz,Free=900MB,PLS=0,Temp=46.0C/0.0C,TW=3.10ms,App=12.50ms,GD=0.00ms,CPU&GPU=12.96ms,LCnt=1(DR72,LM0),GPU%=0.91,CPU%=0.37(W0.50)
+01-01 10:00:05.000  9999  9999 I ActivityManager: Start proc 7777:com.private.other/u0a12
+01-01 10:00:05.100  7777  7777 E AndroidRuntime: FATAL EXCEPTION: main
+01-01 10:00:05.100  7777  7777 E AndroidRuntime: Process: com.private.other, PID: 7777
+01-01 10:00:06.000  5555  5555 F DEBUG   : *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+01-01 10:00:06.000  5555  5555 F DEBUG   : pid: 4321, tid: 4350, name: GLThread  >>> io.github.occucad <<<
+01-01 10:00:06.000  5555  5555 F DEBUG   : signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0
+01-01 10:00:06.000  5555  5555 F DEBUG   :       #00 pc 0000000000123456  /data/app/lib/arm64/libvrcad.android.arm64.so (BuildId: abc)
+"""
+EXITS = """ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+  package: io.github.occucad
+    Historical Process Exit for uid=10123
+        ApplicationExitInfo #0:
+          timestamp=2027-01-01 10:01:20.500 pid=4321 realUid=10123 packageUid=10123 definingUid=10123 user=0
+          process=io.github.occucad reason=5 (CRASH(NATIVE)) subreason=0 (UNKNOWN) status=11
+          importance=100 pss=0.00 rss=1.1GB description=crash state=empty trace=null
+        ApplicationExitInfo #1:
+          timestamp=2026-12-31 09:00:00.000
+          pid=99
+          reason=10 (USER REQUESTED)
+          subreason=0 (UNKNOWN)
+          status=0
+          description=null
+          state=empty
+"""
+FILES = {"app-log.txt": APP_LOG, "logcat.txt": LOGCAT, "exits.txt": EXITS, "device.txt": "ro.product.model=Quest 2\nro.build.version.release=12\n"}
+
+
+class Analysis(unittest.TestCase):
+    def test_app_log(self):
+        a, b = analyze.app_log(APP_LOG)
+        self.assertEqual((a["version"], a["model"], a["openxr"], b["openxr"]), ("0.9.0", "Quest 2", "on", "off"))
+        self.assertEqual([f["slow"] for f in a["frames"]], [0, 400])
+        self.assertEqual((a["solids"][0]["ms"], a["voice"][0]["ms"], len(a["details"]), len(a["other"])), (2400, 900, 1, 1))
+
+    def test_app_writes_what_we_read(self):
+        """A change of these texts in the headset app must also change this app."""
+        main = (HERE / "../app/main.gd").read_text(encoding="utf-8")
+        voice = (HERE / "../app/voice/voice_input.gd").read_text(encoding="utf-8")
+        texts = re.findall(r'note\("([^"]*%[^"]*)"', main + voice)
+        filled = [t.replace("%.1f", "1.5").replace("%d", "7").replace("%s", "accepted") for t in texts]
+        for pattern in (analyze.START, analyze.FRAMES, analyze.SOLIDS, analyze.VOICE):
+            self.assertTrue(any(pattern.match(t) for t in filled), pattern.pattern)
+        self.assertIn(adb.FILES.replace("/files", "/files/parts"), main)
+
+    def test_other_apps_are_removed(self):
+        text = analyze.only_our_app(LOGCAT)
+        self.assertNotIn("com.private.other", text)
+        self.assertIn("libvrcad", text)
+        self.assertIn("VrApi", text)
+        text = analyze.only_our_crashes("Drop box\n" + "=" * 40 + "\nProcess: io.github.occucad\n" + "=" * 40 + "\nProcess: com.private.other\n")
+        self.assertIn("occucad", text)
+        self.assertNotIn("private", text)
+
+    def test_messages(self):
+        m = analyze.messages(analyze.logcat(LOGCAT))
+        self.assertEqual([(x["kind"], x["count"]) for x in m], [("SCRIPT ERROR", 2), ("WARNING", 1)])
+        self.assertEqual(m[0]["place"], "_process (res://vr/hand.gd:12)")
+
+    def test_headset_frames(self):
+        f, = analyze.vrapi(analyze.logcat(LOGCAT))
+        self.assertEqual((f["fps"], f["rate"], f["stale"], f["gpu_ms"], f["gpu"], f["cpu"], f["temperature"], f["free_mb"]), (71, 72, 3, 12.5, 0.91, 0.37, 46, 900))
+
+    def test_crash_and_exit(self):
+        c, = analyze.crashes(analyze.logcat(analyze.only_our_app(LOGCAT)))
+        self.assertIn("SIGSEGV", c["reason"])
+        self.assertEqual(len(c["stack"]), 1)
+        a, b = analyze.exits(EXITS)
+        self.assertEqual((a["code"], a["bad"], a["description"], a["memory"], a["status"]), (5, True, "crash", "1.1GB", "11"))
+        self.assertEqual((b["code"], b["bad"], b["description"]), (10, False, ""))
+
+    def test_problems(self):
+        text = "\n".join(analyze.examine(FILES)["problems"])
+        for words in ("Crash in native code", "error messages: 1.", "11.1 % of the frames", "2.4 s", "46 °C", "OpenXR was off"):
+            self.assertIn(words, text)
+        self.assertEqual(analyze.examine({})["problems"], [])
+        self.assertIn("no data", analyze.summary(analyze.examine({})))
+
+
+class Report(unittest.TestCase):
+    def test_private_data(self):
+        text = report.redact("1WMHH000 a.b@mail.example.com 192.168.1.20 10.0.0.7 aa:bb:cc:dd:ee:ff OpenXR 1.1.0 10.0.1", "1WMHH000")
+        self.assertEqual(text, "[serial number] [email] [address] [address] [address] OpenXR 1.1.0 10.0.1")
+
+    def test_write_and_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            (d / "parts").mkdir()
+            (d / "parts/a.vrcad").write_text("{}")
+            files = report.prepare(FILES)
+            path, text = report.write(files, [("memory.txt", "no answer")], d, d / "parts")
+            again, _ = report.write(files, [], d)
+            self.assertNotEqual(path, again)
+            self.assertEqual(report.read(path), text)
+            with zipfile.ZipFile(path) as z:
+                self.assertTrue({"summary.md", "summary.json", "raw/logcat.txt", "parts/a.vrcad"} <= set(z.namelist()))
+            (d / "log.txt").write_text(APP_LOG)
+            self.assertIn("2.4 s", report.read(d / "log.txt"))
+            (d / "bad.txt").write_text("hello")
+            with self.assertRaises(adb.Error):
+                report.read(d / "bad.txt")
+
+
+class Connection(unittest.TestCase):
+    def test_devices(self):
+        found = adb.parse_devices("List of devices attached\nAB12  device usb:1-1 product:x model:Pixel_8 device:y\n"
+                                  "CD34  device usb:1-2 model:Quest_2 device:hollywood\nEF56  unauthorized usb:1-3\n"
+                                  "GH78  no permissions (user in plugdev group; are your udev rules wrong?); see [http://x]\n")
+        self.assertEqual([d["state"] for d in found], ["device", "device", "unauthorized", "no permissions"])
+        self.assertEqual(adb.choose(found)[0]["serial"], "CD34")
+        self.assertIn("Allow USB debugging", adb.choose(found[2:3])[1])
+        self.assertIn("udev", adb.choose(found[3:])[1])
+        self.assertIsNone(adb.choose([])[0])
+
+    def test_continue_after_a_break(self):
+        a, b, c = "01-01 10:00:00.100 a", "01-01 10:00:00.100 b", "01-01 10:00:00.200 c"
+        j = adb.Join()
+        self.assertEqual([j.is_new(x) for x in ("--------- beginning of main", a, b)], [False, True, True])
+        j.again()
+        self.assertEqual([j.is_new(x) for x in (a, b, c)], [False, False, True])
+        self.assertEqual(j.time, "01-01 10:00:00.200")
+
+
+if __name__ == "__main__":
+    unittest.main()
