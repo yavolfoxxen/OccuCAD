@@ -3580,8 +3580,8 @@ func put_on() -> void:
 	check(absf(box_of(b).position.z - box_of(a).end.z - 2.0) < 1e-3, "2 mm between the faces: %s" % box_of(b))
 	# A pair that is not possible: the last position comes back.
 	var good := box_of(b)
-	part._next_pair(flat.call(b, Vector3.RIGHT))
-	part._next_pair(flat.call(a, Vector3.BACK))
+	part.placing._next_pair(flat.call(b, Vector3.RIGHT))
+	part.placing._next_pair(flat.call(a, Vector3.BACK))
 	await solid("a second pair")
 	await solid("the last position")
 	check(part.want() == "place?" and str(st()["features"][-1].get("error", "")) == "" and part.data["pairs"].size() == part.data["good"].size(), "no error stays: %s" % [st()["features"][-1]])

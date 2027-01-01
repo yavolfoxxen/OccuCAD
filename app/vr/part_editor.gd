@@ -14,6 +14,7 @@ const PartDisplay := preload("part_display.gd")
 const PartPick := preload("part_pick.gd")
 const PartDraw := preload("part_draw.gd")
 const PartAreas := preload("part_areas.gd")
+const PlaceTool := preload("place_tool.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -59,6 +60,7 @@ var display := PartDisplay.new()
 var pick := PartPick.new()
 var preview := PartDraw.new()
 var area_pick := PartAreas.new()
+var placing := PlaceTool.new()
 
 func setup() -> void:
 	pipe.part = self
@@ -72,6 +74,8 @@ func setup() -> void:
 	preview.part = self
 	area_pick.ui = ui
 	area_pick.part = self
+	placing.ui = ui
+	placing.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -1127,7 +1131,7 @@ func _take(h: Dictionary) -> void:
 			if h["body"] == data["body"]:
 				ui.toast("Select a face or a hole of a different solid.", true)
 				return
-			_place(h)
+			placing._place(h)
 			return
 		"from":
 			data["body"] = h["body"]
@@ -1513,62 +1517,6 @@ func _finish() -> void:
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 
-## The solid moves immediately, so the user sees the new position. Then the user can change it.
-func _place(h: Dictionary) -> void:
-	var pair := _pair(data["own"], h)
-	var r: Dictionary = ui.exec({"cmd": "feature.add", "type": "place", "body": data["body"], "to_body": h["body"], "pairs": [pair]})
-	if not r.get("ok", false):
-		return
-	picks.clear()
-	data = {"body": data["body"], "to_body": h["body"], "feature": int(r["feature"]), "pairs": [pair], "good": [pair]}
-	ui._toast_t = 0.0   # The instruction must be visible.
-	step += 1
-	ui.tick(0.6)
-
-static func _pair(own: Dictionary, h: Dictionary) -> Dictionary:
-	return own.merged({"to_" + str(h["kind"]): h["n"], "flip": false})
-
-## The second and the third pair. The movement of the solid does not change the numbers of its faces.
-func _next_pair(h: Dictionary) -> void:
-	if not h["body"] in [data["body"], data["to_body"]]:
-		ui.toast("Select one of the two solids.", true)
-		return
-	if data["pairs"].size() == 3:
-		ui.toast("Three pairs are the maximum.", true)
-		return
-	var own: bool = h["body"] == data["body"]
-	var first: Dictionary = data.get("half", {})
-	if first.is_empty() or (first["body"] == data["body"]) == own:   # The user can start with one of the two solids.
-		data["half"] = h
-		picks.assign([h])
-		ui.tick(0.4)
-		return
-	var mine := h if own else first
-	data.erase("half")
-	picks.clear()
-	var all: Array = data["pairs"] + [_pair({mine["kind"]: mine["n"]}, first if own else h)]
-	if ui.exec({"cmd": "feature.edit", "feature": data["feature"], "pairs": all}).get("ok", false):
-		data["pairs"] = all
-		ui.tick(0.6)
-
-func _adjust(main: Variant) -> void:
-	var id := int(data["feature"])
-	if main.step.y != 0:   # The last pair turns over.
-		var all: Array = data["pairs"].duplicate(true)
-		all[-1]["flip"] = not all[-1]["flip"]
-		if ui.exec({"cmd": "feature.edit", "feature": id, "flips": all.map(func(p: Dictionary) -> bool: return p["flip"])}).get("ok", false):
-			data["pairs"] = all
-			ui.tick(0.3)
-	elif main.step.x != 0:
-		var was := str(ui._feature(id).get("angle", ""))
-		if was != "" and not was.is_valid_float():
-			ui.toast("The angle is an expression. Change it in the table of the feature.", true)
-			return
-		var a := fposmod(float(was) + 90.0 * main.step.x, 360.0)
-		if ui.exec({"cmd": "feature.edit", "feature": id, "angle": "" if a == 0.0 else U.num(a)}).get("ok", false):
-			ui.tick(0.3)
-	elif main.click_down:
-		ui.ask_live("Distance", str(ui._feature(id).get("distance", "0")), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id, "distance": e})
 
 ## A new solid is ready. If a change of the position is not possible, the last correct position comes back.
 func result(errors: Dictionary) -> void:
@@ -1747,7 +1695,7 @@ func update(main: Variant, can_point: bool) -> void:
 			ui.toast(LOFTS[loft_type])
 			ui.tick(0.3)
 		if want() == "place?" and not main.low_down:
-			_adjust(main)
+			placing._adjust(main)
 		elif tool != "select" and ((main.low_down and not _to_face) or main.click_down):
 			next()
 	if want() != was:   # The element below the pointer was for the last step.
@@ -1799,7 +1747,7 @@ func _click() -> void:
 	if hover == null:
 		return
 	if want() == "place?":
-		_next_pair(hover)
+		placing._next_pair(hover)
 	elif want() == "pin":
 		pins.flip(int(data["feature"]), hover)
 	elif want() == "area?":
