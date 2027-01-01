@@ -51,7 +51,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Exact points.** `_snap_point()` in `part_editor.gd` finds a corner, the middle of an edge or a centre in 0.015 radians of the ray. The last flat face stays in `_spots`, so the centre of a hole is available when the ray goes into the hole. `_ghost` shows the lines of a solid at its new position.
 - **Items behind.** `_go_behind()` in `part_editor.gd` keeps the element of the thumbstick in `_deep` until the pointer moves 2 degrees away from it. The highlight shows through the solid.
 - **Feature of a face.** `selected_feature()` in `part_editor.gd` gives the feature that made the selected face or edge. A change of the solid clears the selection.
-- **Import.** `_import()` in `vr_root.gd` sends `save_needed`, and the start scene saves the part. `importing` contains the id of the import until the worker is ready. The start scene does not save in that time, because the file can stop the app. `_is_mesh()` reads the start of a PLY file: a file without triangles is a scan.
+- **Import.** `_import()` in `exchange.gd` sends `save_needed`, and the start scene saves the part. `importing` contains the id of the import until the worker is ready. The start scene does not save in that time, because the file can stop the app. `_is_mesh()` reads the start of a PLY file: a file without triangles is a scan.
 - **Operation.** `op` in `part_editor.gd` is `new`, `add` or `cut`. A box, a cylinder or a cone that cuts from a top face gets the core field `down`. It then goes from its position in the direction of -Z, and a new height changes the depth.
 - **Level model.** After a free movement, an axis that is less than 8 degrees from the vertical becomes vertical.
 - **Sizes.** Each size is an expression, such as `width/2 + 3`. The number pad has buttons for the variables.
@@ -107,6 +107,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `pins.gd` | "Pins": the cut face of a divided solid, and the places of the pins. Also the places of the screws of a lid |
 | `part_files.gd` | The files of the parts and the scans, the Files panel, and the name of the open part. `vr_root.gd` keeps `part_name()`, `restored()` and `recover()` for the start scene |
+| `exchange.gd` | Import and export, pictures, saved parts in a part, and the folder Download. `vr_root.gd` keeps `importing` for the start scene |
 | `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. `vr_root.gd` has the other tables. |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |

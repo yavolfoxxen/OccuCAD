@@ -44,20 +44,13 @@ const FillTool := preload("fill_tool.gd")
 const LidTool := preload("lid_tool.gd")
 const FeatureTable := preload("feature_table.gd")
 const PartFiles := preload("part_files.gd")
+const Exchange := preload("exchange.gd")
 const VoiceFields := preload("voice_fields.gd")
 
-const WHICH := ["All solids", "Selected solid", "One file for each"]
 
 const WHEEL_TIME := 0.2     # Hold B for this time to open the wheel.
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
-## The files that the app makes, and their use.
-const EXPORTS := {"step": "Exact solids, for other CAD programs", "stl": "Triangles, for a 3D printer", "3mf": "Triangles with a unit, for a 3D printer", "iges": "Exact solids, for old CAD programs",
-	"brep": "Exact solids, for FreeCAD", "obj": "Triangles, for 3D programs", "ply": "Triangles, for scan programs", "glb": "Triangles, for viewers and web pages", "dxf": "Lines of one sketch, for a laser cutter"}
-const EXACT := ["step", "iges", "brep"]   # These files cannot contain a sculpture.
 const FILE_TYPES := ["vrcad", "step", "stl", "3mf", "iges", "brep", "obj", "ply", "glb", "dxf", "svg"]
-const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "obj", "ply", "dxf", "svg", "jpg", "jpeg", "png", "webp"]
-const DRAWINGS := ["dxf", "svg"]   # These files go into a sketch.
-const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 ## These commands do not change the part.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide", "mesh.read"]
@@ -67,12 +60,8 @@ const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
 var files_dir := "user://parts"
-var _clay_file := ""        # The triangles of the clay that become a solid.
 const SLOW := 1.5          # Seconds. After this time, the hand panel tells the user that the app calculates.
 var importing := 0          # The import feature that the core calculates now.
-var _import_type := ""
-var _fit_next := false      # Show the full part after the next calculation.
-var _exported := {}         # Files that this session made. The app can replace them without a question.
 ## The start scene keeps the name of the part for the next start.
 signal part_saved
 signal save_needed   # The next step can stop the app. The start scene saves the part immediately.
@@ -104,6 +93,7 @@ var keypad := Keypad.new()
 var table := Table.new()
 var feature_table := FeatureTable.new()
 var part_files := PartFiles.new()
+var exchange := Exchange.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
 var lessons_done: Array = []
@@ -132,7 +122,6 @@ var _b_time := -1.0
 var _b_pos := Vector3.ZERO
 var _capture := false      # A panel took this trigger pull.
 var _table_kind := ""
-var _which := 0           # The solids of an export: see WHICH.
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -203,6 +192,7 @@ func _build() -> void:
 	part.ui = self
 	feature_table.ui = self
 	part_files.ui = self
+	exchange.ui = self
 	part.setup()
 	section.ui = self
 	section.setup()
@@ -828,8 +818,8 @@ func import_clay(path: String) -> void:
 	save_needed.emit()
 	var r := exec({"cmd": "import", "path": path})
 	if r.get("ok", false):
-		_import_type = "clay"
-		_clay_file = path   # The worker of the core reads the file later. _import_end() deletes it.
+		exchange._import_type = "clay"
+		exchange._clay_file = path   # The worker of the core reads the file later. _import_end() deletes it.
 		importing = int(r["feature"])
 
 func _on_clay_row(k: String, i: int) -> void:
@@ -1105,11 +1095,11 @@ func _on_model(r: Dictionary) -> void:
 	part.load_bodies(r.get("bodies", []), r.get("changed"))
 	var e: Dictionary = r.get("errors", {})
 	part.result(e)
-	if _fit_next:
-		_fit_next = false
+	if exchange._fit_next:
+		exchange._fit_next = false
 		fit()
 	if importing != 0 and (e.has(importing) or part.bodies.has(importing)):
-		_import_end(str(e.get(importing, "")))
+		exchange._import_end(str(e.get(importing, "")))
 		return
 	for k: Variant in e:
 		if part.handle.held or part.handle2.held:   # The arrow becomes red.
@@ -1403,43 +1393,15 @@ func _show_table(kind: String, place: bool = true) -> void:
 				rows = l[0]
 				foot = l[1]
 		"imports", "parts":
-			title = "Import a file" if kind == "imports" else "Insert a saved part"
-			for f in _import_files().filter(func(f: Dictionary) -> bool: return kind == "imports" or f["type"] == "vrcad"):
-				var saved: bool = f["type"] == "vrcad"
-				rows.append([{"picture": f["name"], "w": 0.11} if saved else {"text": str(f["type"]).to_upper(), "w": 0.11, "col": U.C_DIM}, {"id": "import:" + f["name"], "text": f["name"].get_basename() if saved else f["name"], "w": 0.61}, {"text": PartFiles._date(f["time"]), "w": 0.28, "col": U.C_DIM}])
-			if rows.is_empty():
-				for l: String in hand_panel._wrap("There is no saved part. Save a part, and make a new part. Then you can insert the saved part." if kind == "parts" else "There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
-					rows.append([{"text": l, "w": 1.0}])
-			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
-			if transfer.available():
-				foot.append({"id": "pick", "text": "From Download", "w": 0.4, "align": 1, "bg": Color("20734a"), "off": transfer.busy})
+			var r: Array = exchange.import_rows(kind)
+			title = r[0]
+			rows = r[1]
+			foot = r[2]
 		"exports":
-			title = "Export the part" if active == 0 else "Export the sketch"
-			var info := _part_info() if active == 0 else {}
-			var types := EXPORTS.keys() if active == 0 else ["dxf"]   # In a sketch, the user wants the sketch.
-			if not _export_face().is_empty():
-				types.erase("dxf")
-				types.push_front("dxf")
-			for t: String in types:
-				var face: bool = t == "dxf" and not _export_face().is_empty()
-				var off: bool = t == "dxf" and _export_sketch() == 0 and not face
-				rows.append([{"id": "export:" + t, "text": t.to_upper(), "w": 0.16, "align": 1, "off": off}, {"text": "Outline and holes of the selected face" if face else EXPORTS[t] + (". Without the sculptures" if t in EXACT and not clay.listed().is_empty() else "") if not off else "Select a sketch or a flat face first.", "w": 0.84, "col": U.C_DIM if off else U.C_TEXT}])
-			if active == 0:   # The print side is important at this step.
-				var with_side := part.bodies.keys().filter(func(b: int) -> bool: return part.look(b).has("print_face"))
-				if part.can("print_side"):
-					var down: bool = part.is_print_side()
-					rows.push_front([{"text": "Selected face at the bottom, for a printer", "w": 0.7}, {"id": "bside", "text": "Yes" if down else "No", "w": 0.3, "align": 1, "bg": Color("20734a") if down else U.C_KEY}])
-				elif not with_side.is_empty() and not _plate_used():
-					rows.push_front([{"text": "STL, 3MF and OBJ: the print side is at the bottom.", "w": 0.7, "col": U.C_ACCENT}, {"id": "solids", "text": "Solids", "w": 0.3, "align": 1}])
-				if not state.get("plate", {}).is_empty():
-					rows.push_front([{"text": "STL, 3MF and OBJ: places and copies of the print plate" if _which_now() == 0 else "The places of the print plate are only for a file with all solids.", "w": 0.7, "col": U.C_ACCENT}, {"id": "plate_use", "text": "Yes" if _plate_used() else "No", "w": 0.3, "align": 1, "bg": Color("20734a") if _plate_used() else U.C_KEY, "off": _which_now() != 0}])
-				elif part.bodies.size() + clay.listed().size() > 1:
-					rows.push_front([{"text": "Put the solids on the plate of your printer first", "w": 0.7}, {"id": "print_plate", "text": "Print plate", "w": 0.3, "align": 1, "off": added_mode() != null}])
-			foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
-			if active == 0 and part.bodies.size() + clay.listed().size() > 1:
-				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
-			if not info.is_empty():
-				foot.append({"text": "%s, %s" % [info["size"], _solids_text(info["solids"])], "w": 0.56, "col": U.C_TEXT if info["solids"] == 1 else U.C_ACCENT})
+			var r: Array = exchange.export_rows()
+			title = r[0]
+			rows = r[1]
+			foot = r[2]
 		"joint":
 			title = "Joints"
 			rows = joint.rows()
@@ -1566,356 +1528,14 @@ func recover(path: String, reason: String) -> void:
 	part_files.recover(path, reason)
 
 
-## A PLY file can contain points (a scan) or triangles (a solid). The start of the file tells it.
-static func _is_mesh(path: String) -> bool:
-	if path.get_extension().to_lower() != "ply":
-		return false
-	var f := FileAccess.open(path, FileAccess.READ)
-	var head_ := f.get_buffer(4096).get_string_from_ascii() if f != null else ""
-	var i := head_.find("element face ")
-	return i >= 0 and head_.substr(i + 13).to_int() > 0
-
 ## The text on a button with this color.
 static func _on_color(c: Color) -> Color:
 	return Color.BLACK if c.get_luminance() > 0.3 else Color.WHITE
 
-## The files that the core can import, and the saved parts without the open part: {name, type, time}. The newest file is first.
-func _import_files() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	DirAccess.make_dir_recursive_absolute(files_dir)
-	for f in DirAccess.get_files_at(files_dir):
-		var t := f.get_extension().to_lower()
-		if t == "vrcad" and f.get_basename() != part_files._file or t in IMPORTS and (t != "ply" or _is_mesh(files_dir.path_join(f))):
-			out.append({"name": f, "type": t, "time": FileAccess.get_modified_time(files_dir.path_join(f))})
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return a["name"].naturalnocasecmp_to(b["name"]) < 0 if a["time"] == b["time"] else a["time"] > b["time"])
-	return out
-
-## The core reads the file later. A file with incorrect data can stop the app, so the start scene saves the part first.
-## shape is only for an SVG file: one object (true) or separate lines (false). Without it, the app asks.
-func _import(f: String, shape: Variant = null) -> void:
-	var t := f.get_extension().to_lower()
-	if importing != 0:
-		toast("The app still reads the last file.", true)
-		return
-	if t in SketchPicture.TYPES:
-		_import_picture(f)
-		return
-	if active != 0 and not t in DRAWINGS:
-		toast("Complete the sketch first.", true)
-		return
-	if t == "svg" and shape == null:
-		message("How do you want to use %s?" % f, "\"One shape\" is best for a logo. You move it and change its size as one object. \"Separate lines\" lets you change each line, but a drawing can have 500 lines or less.",
-			[["One shape", _import.bind(f, true), Color("20734a")], ["Separate lines", _import.bind(f, false)], ["Cancel", func() -> void: table.visible = false]])
-		return
-	if not _leave_mode():   # The user must see the import. A sketch cannot be open together with a scan, a sculpture or a mesh.
-		return
-	part.cancel()
-	save_needed.emit()
-	var was_open := active != 0
-	var r := exec({"cmd": "import", "path": part_files._path(f), "shape": shape == true})
-	if not r.get("ok", false):
-		return
-	table.visible = false
-	if t in DRAWINGS:
-		fit()
-		var skipped := int(r.get("skipped", 0))
-		toast(("The curves of %s are in the sketch." % f if was_open else "%s is a new sketch." % f) + ("" if skipped == 0 else " The app did not import %d curve%s." % [skipped, "" if skipped == 1 else "s"]), skipped > 0)
-		if shape == true:
-			sketch.size_of_drawing(int(r["ids"][0]))
-		return
-	_import_type = t
-	importing = int(r["feature"])
-
-## Puts a picture on the plane of the open sketch, or on a new sketch.
-func _import_picture(f: String) -> void:
-	var file := SketchPicture.read(part_files._path(f), photo.direction_of(part_files._path(f)))
-	if file.is_empty():
-		message("The app cannot read this picture", "The file \"%s\" is damaged, or it has a different type than its name. Save it as a JPG or PNG file." % f, [["Close", func() -> void: table.visible = false]])
-		return
-	if not _leave_mode():
-		return
-	part.cancel()
-	exec({"cmd": "group.begin", "name": "Picture"}, true)
-	if active == 0:
-		exec({"cmd": "sketch.begin", "plane": "XY"})
-		sync()
-	var cmd := SketchPicture.command(active, file, pictures.of(active))
-	cmd["camera"] = photo.camera_of(part_files._path(f), file["width"], file["height"])
-	var ok: bool = active != 0 and exec(cmd).get("ok", false)
-	exec({"cmd": "group.end"}, true)
-	if ok:
-		sync()
-		fit()
-		_show_table("picture")
-
-## Copies files of the app to Download/OccuCAD.
-func _send_files(names: Array) -> void:
-	table.visible = false
-	toast("The app copies the file. Wait.")
-	transfer.send(names.map(part_files._path), func(bad: Array) -> void:
-		if bad.is_empty():
-			message("The copy is complete", "%s: Files app of the headset, folder Download, then OccuCAD. The browser can also select it there." % (names[0] if names.size() == 1 else "%d files" % names.size()),
-				[["Close", func() -> void: table.visible = false, Color("20734a")], ["Files", func() -> void: _show_table("files", false)]])
-		else:
-			message("The copy did not work", "The app cannot write to the folder Download: %s. The storage is possibly full. The file is still in the folder of the app. With a USB cable, you can copy it to a PC." % ", ".join(bad.slice(0, 3)),
-				[["Try again", _send_files.bind(bad), Color("20734a")], ["Close", func() -> void: table.visible = false]]))
-
-## The user selects a file of a different app, for example from the browser.
-func _pick_file() -> void:
-	if transfer.busy:
-		toast("The app still copies the last file.", true)
-		return
-	table.visible = false
-	save_needed.emit()
-	if transfer.pick(_receive_file):
-		toast("Select the file. If the app stays dark after that, push the Meta button.")
-	else:
-		message("The file selector does not open", "This headset does not let the app open the file selector. Connect the USB cable, and copy the file to the folder of the parts.", [["Close", func() -> void: table.visible = false]])
-
-func _receive_file(uri: String) -> void:
-	if uri == "":
-		toast("No file is selected.")
-		return
-	var n: String = Transfer.name_of(uri)
-	var t := n.get_extension().to_lower()
-	scan.setup()   # This gives the file types.
-	if not (t == "vrcad" or t in IMPORTS or t in scan.extensions):
-		message("The app cannot read this file", "The name of the file is \"%s\". The app reads parts, CAD files and scans: %s." % [n, ", ".join(["vrcad"] + IMPORTS + Array(scan.extensions).filter(func(e: String) -> bool: return not e in IMPORTS))],
-			[["Select a different file", _pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
-		return
-	var base := n.get_basename()
-	if part_files._in_use(base, [t]):
-		base = part_files._free_name(base, [t])
-	n = "%s.%s" % [base, t]
-	toast("The app copies %s. Wait." % n)
-	transfer.receive(uri, part_files._path(n), func(ok: bool) -> void:
-		if not ok:
-			message("The copy did not work", "The app cannot read the file, or the storage is full.", [["Try again", _pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
-		elif t in IMPORTS and (t != "ply" or _is_mesh(part_files._path(n))):
-			_show_table("imports")
-			_import(n)
-		else:   # A part or a scan
-			_show_table("files")
-			toast("%s is in the list. Select it to open it." % n))
-
-## Reads the file of an import again, because the file changed. The later features stay.
-func _read_again(id: int) -> void:
-	var f := str(_feature(id).get("file", ""))
-	if not FileAccess.file_exists(part_files._path(f)):
-		toast("The file %s is not in the folder of the parts." % f, true)
-		return
-	save_needed.emit()
-	if exec({"cmd": "import.reload", "feature": id, "path": part_files._path(f)}).get("ok", false):
-		toast("The app reads %s again." % f)
-
-## True if the mesh tools can open the file of an import that did not work.
-func can_repair(id: int, error: String) -> bool:
-	return "mesh tools" in Advice.of(error) and _feature(id).get("type") == "import" and FileAccess.file_exists(part_files._path(str(_feature(id).get("file", ""))))
-
-## The triangles of the file take the place of the import, so that the user can correct them.
-func _repair_mesh(id: int) -> void:
-	if active != 0 or scan.active or clay.active:
-		toast("Complete the sketch first." if active != 0 else "Close the scan first." if scan.active else "Select Finish sculpture first.", true)
-		return
-	var f := str(_feature(id).get("file", ""))
-	var r := exec({"cmd": "mesh.read", "path": part_files._path(f)})
-	if not r.get("ok", false):
-		return
-	var open := func(k: float) -> void:
-		r["points"] = r["points"].map(func(p: Array) -> Array: return [p[0] * k, p[1] * k, p[2] * k])
-		_sculpt(mesh.start_file.bind(id, f.get_basename(), r))
-	if not f.get_extension().to_lower() in MESHES:
-		open.call(1.0)
-		return
-	var box := AABB(U.v3(r["points"][0]), Vector3.ZERO)
-	for p: Array in r["points"]:
-		box = box.expand(U.v3(p))
-	message("Select the unit of the file", "This type of file has no unit. With millimetres, the size is %s x %s x %s mm." % [U.num(box.size.x), U.num(box.size.y), U.num(box.size.z)],
-		[["Millimetre", open.bind(1.0), Color("20734a")], ["Inch", open.bind(25.4)], ["Metre", open.bind(1000.0)]])
-
-## The core has the solid of the file, or an error.
-func _import_end(error: String) -> void:
-	var id := importing
-	importing = 0
-	if _clay_file != "":
-		DirAccess.remove_absolute(_clay_file)
-		_clay_file = ""
-	if error != "":
-		_toast_t = 0.0
-		var l := [["Repair the mesh", _repair_mesh.bind(id), Color("20734a")]] if can_repair(id, error) else []
-		message("The import did not work", Advice.of(error), l + [["Remove the import", func() -> void: exec({"cmd": "feature.delete", "feature": id}), Color("20734a") if l.is_empty() else U.C_KEY], ["Keep it", func() -> void: table.visible = false]])
-		tick(0.9, 0.12)
-		return
-	fit()
-	toast("The solid is in the part. The sculpture is hidden." if _import_type == "clay" else "The import is complete.")
-	if _import_type == "vrcad":   # Here the user types the position and the sizes.
-		_shown = id
-		_show_table("feature")
-	if _import_type in MESHES:
-		var m: Dictionary = cad.exec({"cmd": "measure", "body": id})
-		var size := (U.v3(m["max"]) - U.v3(m["min"])) if m.get("ok", false) else Vector3.ZERO
-		var set_ := func(k: String) -> void:
-			table.visible = false
-			if exec({"cmd": "feature.edit", "feature": id, "scale": k}).get("ok", false):
-				_fit_next = true
-		message("Select the unit of the file", "This type of file has no unit. With millimetres, the size is %s x %s x %s mm. You can change the scale later in the history." % [U.num(size.x), U.num(size.y), U.num(size.z)],
-			[["Millimetre", func() -> void: table.visible = false, Color("20734a")], ["Inch", set_.bind("25.4")], ["Metre", set_.bind("1000")]])
-
-
-## The sketch for a DXF file: the open sketch or the selected one. 0: there is no such sketch.
-func _export_sketch() -> int:
-	return active if active != 0 else part._selected_sketch()
-
-## The selected flat face for a DXF file: {body, face}, or {}.
-func _export_face() -> Dictionary:
-	return {"body": part.sel[0]["body"], "face": part.sel[0]["n"]} if active == 0 and part.can("print_side") else {}
-
-## The full size and the number of separate solids in the next file, or {} without a solid.
-func _part_info() -> Dictionary:
-	var cmd := {"cmd": "part_info"}
-	if _which_now() == 1:
-		cmd["body"] = _selected_body()
-	var r: Dictionary = cad.exec(cmd) if not part.bodies.is_empty() else {}
-	if int(r.get("solids", 0)) < 1:
-		return {}
-	var s := (U.v3(r["max"]) - U.v3(r["min"])) / (U.INCH if U.inches else 1.0)
-	return {"solids": int(r["solids"]), "size": "%s x %s x %s %s" % [U.num(s.x, 2), U.num(s.y, 2), U.num(s.z, 2), "in" if U.inches else "mm"]}
 
 ## The solid of the selected face or edge, or 0.
 func _selected_body() -> int:
 	return int(part.sel[-1].get("body", 0)) if not part.sel.is_empty() else 0
-
-## The selected type of export. The app exports all solids if there is only one, or if no solid is selected.
-func _which_now() -> int:
-	return 0 if part.bodies.size() + clay.listed().size() < 2 or (_which == 1 and _selected_body() == 0) else _which
-
-## The next STL, 3MF or OBJ file uses the places of the print plate.
-func _plate_used() -> bool:
-	return plate.use and _which_now() == 0 and not state.get("plate", {}).is_empty()
-
-## The files of one export: [name, solid]. Solid 0 is all solids.
-func _export_files(n: String, type: String) -> Array:
-	var w := _which_now() if type != "dxf" else 0
-	if w == 0:
-		return [["%s.%s" % [n, type], 0]]
-	var out: Array = []
-	var used := {}
-	for b: int in ([_selected_body()] if w == 1 else part.bodies.keys()):
-		var name_ := "%s_%s" % [n, part.solid_name(b).validate_filename().replace(" ", "_")]
-		if used.has(name_.to_lower()):
-			name_ += "_%d" % b
-		used[name_.to_lower()] = true
-		out.append(["%s.%s" % [name_, type], b])
-	return out
-
-## The same, for the objects of the final part: [name, number of the object from 1]
-func _object_files(n: String, type: String, objects: Array) -> Array:
-	var w := _which_now()
-	if w == 0:
-		return [["%s.%s" % [n, type], 0]]
-	var out: Array = []
-	var used := {}
-	for i in objects.size():
-		if w == 1 and not _selected_body() in objects[i]["parts"].map(func(p: Variant) -> int: return int(p)):
-			continue
-		var name_ := "%s_%s" % [n, str(objects[i]["name"]).validate_filename().replace(" ", "_")]
-		if used.has(name_.to_lower()):
-			name_ += "_%d" % (i + 1)
-		used[name_.to_lower()] = true
-		out.append(["%s.%s" % [name_, type], i + 1])
-	return out
-
-## The core writes the solids that did not change. The other objects are in files with triangles.
-func _objects_for(cmd: Dictionary, objects: Array, only: int) -> void:
-	var skip: Array = part.bodies.keys()
-	var meshes: Array = []
-	for i in objects.size():
-		var o: Dictionary = objects[i]
-		if only != 0 and only != i + 1:
-			continue
-		if o["path"] == "":
-			skip.erase(int(o["body"]))
-		else:
-			meshes.append({"path": o["path"], "name": o["name"], "color": o["color"], "body": o["body"], "id": int(o["parts"][0])})
-	cmd.merge({"skip": skip, "meshes": meshes})
-
-static func _solids_text(n: int) -> String:
-	return "1 solid" if n == 1 else "%d solids" % n
-
-## The visible features that have an error. The file does not contain them.
-func _failed() -> Array:
-	var out: Array = []
-	for f: Dictionary in state.get("features", []):
-		if str(f.get("error", "")) != "" and not f.get("suppressed", false):
-			out.append(f)
-		if int(f["id"]) == int(state.get("marker", 0)):
-			break
-	return out
-
-## all_: the user knows that the marker hides some features. wrong: the user knows that some features have an error.
-func _export(type: String, all_ := false, wrong := false) -> void:
-	clay.keep_copy()   # The file must have the last changes of the clay.
-	var n := part_files._file if part_files._file != "" else part_files._free_name("part")
-	var files := _export_files(n, type)
-	var face := _export_face()
-	var write := func(r: Dictionary) -> void:   # r: the final part with the sculptures, or {}
-		for f: Array in files:
-			var cmd := {"cmd": "export", "path": part_files._path(f[0])}
-			if _plate_used() and type in ["stl", "3mf", "obj"]:   # Only the objects that the plate shows
-				cmd["plate"] = true
-				cmd.merge(plate.command(r))
-			elif not r.is_empty():
-				_objects_for(cmd, r["objects"], f[1])
-			elif type == "dxf" and _export_sketch() != 0:
-				cmd["sketch"] = _export_sketch()
-			elif type == "dxf":
-				cmd.merge(face)
-			elif f[1] != 0:
-				cmd["body"] = f[1]
-			if not exec(cmd).get("ok", false):
-				return
-			_exported[f[0]] = true
-		if files.size() > 1:
-			toast("%d files are ready: %s, ..." % [files.size(), files[0][0]])
-		elif not r.is_empty():
-			toast("The file is ready: %s.%s" % [files[0][0], SculptEditor.unused_text(r)])
-		else:
-			var info := _part_info() if type != "dxf" else {}
-			toast("The file is ready: %s%s" % [files[0][0], ". It has %d separate solids." % info["solids"] if int(info.get("solids", 1)) > 1 else ""])
-		_show_table("files", false)
-		if transfer.available():
-			var names := files.map(func(f: Array) -> String: return f[0])
-			message("The file is ready" if files.size() == 1 else "%d files are ready" % files.size(), "%s. To send it with the browser of the headset, or to open it in a different app, copy it to the folder Download." % ", ".join(names.slice(0, 3)) if files.size() == 1 else "%s. To send them with the browser of the headset, copy them to the folder Download." % (", ".join(names.slice(0, 3)) + (", ..." if files.size() > 3 else "")),
-				[["Copy to Download", _send_files.bind(names), Color("20734a")], ["Files", func() -> void: _show_table("files", false)]])
-	if not type in EXACT and type != "dxf" and not clay.listed().is_empty():
-		var only := write
-		write = func(_r: Dictionary) -> void:
-			table.visible = false
-			toast("The app calculates the final part.")
-			clay.final(false, func(r: Dictionary) -> void:
-				if not r.is_empty():
-					files.assign(_object_files(n, type, r["objects"]))
-					only.call(r))
-	var there := files.filter(func(f: Array) -> bool: return part_files._in_use((f[0] as String).get_basename(), [type]) and not _exported.has(f[0]))
-	if int(state.get("marker", 0)) != 0 and not all_ and type != "dxf":
-		message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
-			[["Export all", func() -> void:
-				_move_marker("mark_end")
-				_export(type, true, wrong), Color("20734a")],
-			["Export this part", func() -> void: _export(type, true, wrong)], ["Cancel", func() -> void: _show_table("files", false)]])
-	elif type != "dxf" and not wrong and not _failed().is_empty():
-		var bad := _failed()
-		var names := ", ".join(bad.slice(0, 3).map(func(f: Dictionary) -> String: return str(f["name"]))) + (", ..." if bad.size() > 3 else "")
-		message("The part has an error" if bad.size() == 1 else "The part has %d errors" % bad.size(), "The file will not contain: %s. %s" % [names, str(bad[0]["error"]).trim_suffix(".") + "."],
-			[["Show the feature", func() -> void:
-				_shown = int(bad[0]["id"])
-				_show_table("feature"), Color("20734a")],
-			["Export without it" if bad.size() == 1 else "Export without them", func() -> void: _export(type, all_, true)], ["Cancel", func() -> void: _show_table("files", false)]])
-	elif not there.is_empty():   # The file can be from a different program.
-		part_files._ask_replace(there[0][0], write.bind({}), func() -> void: _show_table("files", false))
-	else:
-		write.call({})
 
 
 ## True for a feature that adds to a solid or cuts it.
@@ -1937,6 +1557,9 @@ func _on_table(id: String) -> void:
 		return
 	if k in PartFiles.BUTTONS:
 		part_files.press(k, a)
+		return
+	if k in Exchange.BUTTONS:
+		exchange.press(k, a)
 		return
 	match k:
 		"close":
@@ -2096,10 +1719,6 @@ func _on_table(id: String) -> void:
 		"final_part":
 			table.visible = false
 			action("final_part")
-		"fsend":
-			_send_files([part_files._shown_file + ".vrcad"])
-		"pick":
-			_pick_file()
 		"answer":
 			table.visible = false
 			(_message["buttons"][int(a)][1] as Callable).call()
@@ -2125,8 +1744,6 @@ func _on_table(id: String) -> void:
 				_mode_changed()
 		"scan":
 			open_scan(ProjectSettings.globalize_path(files_dir.path_join(a)))
-		"imports", "exports":
-			_show_table(k)
 		"pic":
 			photo.press(a)
 		"pic_real":
@@ -2135,15 +1752,6 @@ func _on_table(id: String) -> void:
 			photo.sizes.remove(a.to_int())
 		"pic_strength":
 			exec({"cmd": "picture.set", "strength": a.to_float() / 100.0})
-		"import":
-			_import(a)
-		"export":
-			_export(a)
-		"which":
-			_which = posmod(_which_now() + 1, 3)
-			if _which == 1 and _selected_body() == 0:
-				_which = 2
-			_show_table("exports", false)
 
 # --- Voice ---
 
@@ -2341,7 +1949,7 @@ func _read_controllers(dt: float) -> void:
 func frame(dt: float) -> void:
 	if transfer.lost(dt):
 		message("There is no file from the selector", "The headset did not give the file to the app. Open the selector again. If it does not operate, connect the USB cable and copy the file to the folder of the parts: %s" % part_files._path("").trim_prefix("/storage/emulated/0/"),
-			[["Try again", _pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
+			[["Try again", exchange._pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
 	left.update(dt)
 	right.update(dt)
 	_toast_t -= dt

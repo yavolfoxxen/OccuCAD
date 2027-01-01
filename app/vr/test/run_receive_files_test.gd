@@ -36,7 +36,7 @@ func t_receive_files() -> void:
 		write(ui.part_files._path(second), "second")
 		var source := down.path_join("%s.%s" % [name, ext])
 		write(source, "new file")
-		ui._receive_file(source)
+		ui.exchange._receive_file(source)
 		for i in 200:
 			if not ui.transfer.busy:
 				break
@@ -48,7 +48,7 @@ func t_receive_files() -> void:
 
 		var unique := down.path_join("%s_unique.%s" % [name, ext])
 		write(unique, "unique")
-		ui._receive_file(unique)
+		ui.exchange._receive_file(unique)
 		for i in 200:
 			if not ui.transfer.busy:
 				break

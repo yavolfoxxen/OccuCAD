@@ -56,7 +56,7 @@ func start(which := "part") -> void:
 		Lessons.write_scan()
 		ui.open_scan(ProjectSettings.globalize_path(Lessons.SCAN_FILE))
 	id = which
-	did = {"files": ui._exported.duplicate()}
+	did = {"files": ui.exchange._exported.duplicate()}
 	_before = before
 	_from = {} if second else from
 	on = true

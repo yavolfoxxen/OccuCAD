@@ -134,7 +134,7 @@ func _files() -> Array[Dictionary]:
 		var p: String = ui.files_dir.path_join(f)
 		if f.get_extension() == "vrcad":
 			out.append({"name": f.get_basename(), "path": p, "type": "vrcad", "time": FileAccess.get_modified_time(p)})
-		elif f.get_extension().to_lower() in ui.scan.extensions and not ui._is_mesh(p):
+		elif f.get_extension().to_lower() in ui.scan.extensions and not ui.exchange._is_mesh(p):
 			out.append({"name": f, "path": p, "type": "scan", "time": FileAccess.get_modified_time(p)})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["name"].naturalnocasecmp_to(b["name"]) < 0 if a["time"] == b["time"] else a["time"] > b["time"])

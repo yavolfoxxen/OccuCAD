@@ -2007,7 +2007,7 @@ func files() -> void:
 			if ui.importing == 0:
 				break
 		check(ui.importing == 0 and absf(volume() - 6000.0) < 1.0, "import of %s: %f" % [t, volume()])
-		check((ui.table.visible and ui._table_kind == "message") == ui.MESHES.has(t), "a question about the unit only for a mesh: " + t)
+		check((ui.table.visible and ui._table_kind == "message") == ui.exchange.MESHES.has(t), "a question about the unit only for a mesh: " + t)
 	check(saves[0] == 7, "the app saves the part before each import")
 	await shot("import_unit")
 	press_item(ui.table, "answer:1")
@@ -2034,7 +2034,7 @@ func files() -> void:
 	f.store_string("solid bad")
 	f.close()
 	var n: int = st()["features"].size()
-	ui._import("bad.stl")
+	ui.exchange._import("bad.stl")
 	for i in 300:
 		await process_frame
 		if ui.importing == 0:
@@ -2051,7 +2051,7 @@ func files() -> void:
 	ui.exec({"cmd": "save", "path": other})
 	ui.exec({"cmd": "new"})
 	ui.table.visible = false
-	ui._import("cube.stl")
+	ui.exchange._import("cube.stl")
 	check(ui.importing == 1, "the import is feature 1")
 	ui.exec({"cmd": "load", "path": other})
 	check(ui.importing == 0, "a different part forgets the import")
@@ -2083,18 +2083,18 @@ func files() -> void:
 	check(have.has("pair_Box_1.stl") and have.has("pair_Box_2.stl") and not have.has("pair.stl"), "two files: %s" % [have])
 	var second: int = ui.part.bodies.keys()[1]
 	ui.part.sel.assign([{"kind": "face", "body": second, "n": 1, "p": Vector3.ZERO}])
-	ui._which = 1
+	ui.exchange._which = 1
 	ui._show_table("exports")
 	check(ui.table.find("which")["text"] == "Selected solid", "the selected solid")
 	press_item(ui.table, "export:brep")
 	have = DirAccess.get_files_at(ui.files_dir)
 	check(have.has("pair_Box_2.brep") and not have.has("pair_Box_1.brep"), "one file: %s" % [have])
 	ui.part.sel.clear()
-	ui._which = 0
+	ui.exchange._which = 0
 	ui.table.visible = false
 	ui.part_files._file = ""
 	ui.exec({"cmd": "new"})
-	ui._import(dxf)
+	ui.exchange._import(dxf)
 	check(ui.active != 0 and ui.sketch.view.lines.size() == 4, "import of a DXF file makes a sketch: %d" % ui.sketch.view.lines.size())
 	check(not ui._toast.contains("did not import"), "all curves came in: " + ui._toast)
 	# A file with two items that the core cannot read.
@@ -2104,9 +2104,9 @@ func files() -> void:
 	var g := FileAccess.open(ui.files_dir.path_join("part_skip.dxf"), FileAccess.WRITE)
 	g.store_string(text_.left(at) + "0\n3DSOLID\n8\n0\n0\n3DSOLID\n8\n0\n" + text_.substr(at))
 	g.close()
-	ui._import("part_skip.dxf")
+	ui.exchange._import("part_skip.dxf")
 	check(ui._toast.ends_with("The app did not import 2 curves.") and ui._toast_bad, "the number of curves that did not come in: " + ui._toast)
-	ui._import("cube.step")
+	ui.exchange._import("cube.step")
 	check(ui.importing == 0, "a solid cannot come into an open sketch")
 	ui.action("finish_sketch")
 	for x in DirAccess.get_files_at(ui.files_dir):
@@ -3005,7 +3005,7 @@ func solid_looks() -> void:
 	press_item(ui.table, "export:dxf")
 	check(FileAccess.get_file_as_string(ui.files_dir.path_join("plate.dxf")).count("LINE") >= 4, "the DXF file has the outline")
 	ui._show_table("exports")
-	ui._which = 1
+	ui.exchange._which = 1
 	press_item(ui.table, "export:stl")
 	var made := DirAccess.get_files_at(ui.files_dir)
 	check(made.size() == 2, "the STL file: %s" % [made])
@@ -3020,7 +3020,7 @@ func solid_looks() -> void:
 					low = minf(low, z)
 					high = maxf(high, z)
 			check(absf(low) < 1e-3 and absf(high - 40.0) < 1e-3, "the plate stands on its side: %s to %s" % [low, high])
-	ui._which = 0
+	ui.exchange._which = 0
 	ui._show_table("solids")
 	press_item(ui.table, "bprint:%d" % a)
 	check(not part.look(a).has("print_face"), "no print side")
@@ -3154,19 +3154,19 @@ func downloads() -> void:
 	await solid("an import from Download")
 	check(FileAccess.file_exists(ui.files_dir.path_join("my knob.stl")) and st()["features"].size() == 1 and st()["features"][0]["type"] == "import", "the import: %s" % [st()["features"]])
 	# No file, a different type, no selector, no answer
-	ui._receive_file("")
+	ui.exchange._receive_file("")
 	check(ui._toast == "No file is selected.", "no file")
 	FileAccess.open(down.path_join("a.pdf"), FileAccess.WRITE).store_string("text")
-	ui._receive_file(down.path_join("a.pdf"))
+	ui.exchange._receive_file(down.path_join("a.pdf"))
 	check(ui._message["title"] == "The app cannot read this file", "a type that the app cannot read")
-	ui._receive_file(down.path_join("lost.stl"))
+	ui.exchange._receive_file(down.path_join("lost.stl"))
 	check(await copied(), "the end of a bad copy")
 	check(ui._message["title"] == "The copy did not work" and not FileAccess.file_exists(ui.files_dir.path_join("lost.stl")), "a lost file")
 	ui.transfer.show_selector = func(_b: Callable) -> int: return ERR_UNAVAILABLE
-	ui._pick_file()
+	ui.exchange._pick_file()
 	check(ui._message["title"] == "The file selector does not open" and not ui.transfer.picking, "no selector")
 	ui.transfer.show_selector = func(_b: Callable) -> int: return OK
-	ui._pick_file()
+	ui.exchange._pick_file()
 	ui.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	ui.frame(5.0)
 	check(ui.table.visible and ui._message["title"] == "There is no file from the selector", "no answer from the selector")

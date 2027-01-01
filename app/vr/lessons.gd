@@ -192,7 +192,7 @@ static func _print(l: Object) -> Array:
 	var part: Object = ui.part
 	if ui.active != 0:
 		return [1, "This lesson needs no sketch. Push %s to undo it." % l._key("X"), "X", ["undo"]]
-	for f: String in ui._exported:
+	for f: String in ui.exchange._exported:
 		if f.get_extension() in ["3mf", "stl", "obj"] and not l.did["files"].has(f):
 			return [l.count() + 1]
 	var sides: Array = ui.supports.solids()

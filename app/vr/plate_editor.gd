@@ -201,7 +201,7 @@ func command(r: Dictionary) -> Dictionary:
 		return {"skip": hidden}
 	var cmd := {}
 	var all: Array = r["objects"].filter(func(o: Dictionary) -> bool: return not int(o["body"]) in hidden)
-	ui._objects_for(cmd, all, 0)
+	ui.exchange._objects_for(cmd, all, 0)
 	return cmd
 
 ## Reads the objects. With sculptures, the app first calculates the final part.
@@ -356,7 +356,7 @@ func action(id: String) -> void:
 			ui.toast("%s is not on the plate now. \"Printer size\" has the list of all solids." % objects[id_]["name"] if places[id_].is_empty() else "The copy is gone.")
 		"plate_export":
 			use = true
-			ui._which = 0
+			ui.exchange._which = 0
 			ui._show_table("exports")
 		"plate_done":
 			finish()

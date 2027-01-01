@@ -278,13 +278,13 @@ func with_solids() -> void:
 	press_item(ui.table, "clay_how:" + id)
 	press_item(ui.table, "clay_how:" + id)
 	check(clays()[0]["how"] == "", "separate")
-	ui._which = 2
-	ui._export("stl")
+	ui.exchange._which = 2
+	ui.exchange._export("stl")
 	await wait_for(func() -> bool: return not ui.clay.working, "the second export is complete")
 	near(stl_volume(ui.files_dir.path_join("part_Sculpture_1.stl")), 2.0 * half, 0.01, "file of the sculpture")
 	near(stl_volume(ui.files_dir.path_join("part_%s.stl" % ui.part.solid_name(plate).replace(" ", "_"))), 72000.0, 0.001, "file of the solid")
-	ui._which = 0
-	ui._export("step")
+	ui.exchange._which = 0
+	ui.exchange._export("step")
 	check(FileAccess.file_exists(ui.files_dir.path_join("part.step")), "a STEP file has only the solids: " + ui._toast)
 	# A solid that cuts the clay, with a space around it
 	ui.action("history")
@@ -301,7 +301,7 @@ func with_solids() -> void:
 			break
 		await process_frame
 		frames()
-	var clay_file: String = ui._clay_file
+	var clay_file: String = ui.exchange._clay_file
 	check(ui.part.bodies.size() == 2 or clay_file != "" and FileAccess.file_exists(clay_file), "the file stays until the core reads it")
 	await wait_for(func() -> bool: return ui.part.bodies.size() == 2 and ui.importing == 0, "the clay is a solid: " + ui._toast)
 	check(clay_file != "" and not FileAccess.file_exists(clay_file), "then the app deletes the file")
@@ -326,7 +326,7 @@ func with_solids() -> void:
 	var v := clay_volume()
 	ui.action("clay_done")
 	ready()
-	ui._export("stl")
+	ui.exchange._export("stl")
 	await wait_for(func() -> bool: return not ui.clay.working, "export of the copy")
 	near(stl_volume(ui.files_dir.path_join("part.stl")), v, 0.001, "the file has the clay, but not the solid below it")
 	ui.table.visible = false

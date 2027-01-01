@@ -56,7 +56,7 @@ func feature_rows() -> Array:
 			var e := str(v["expr"])
 			var val := U.num(float(v["value"]))
 			rows.append([{"text": v["name"], "w": 0.5}, {"id": "pvar:" + str(v["name"]), "text": e if e == val else "%s = %s" % [e, val], "w": 0.28 if v["changed"] else 0.5}] + ([{"id": "pback:" + str(v["name"]), "text": "Back", "w": 0.22, "align": 1}] if v["changed"] else []))
-		if ui.can_repair(int(f["id"]), str(f.get("error", ""))):
+		if ui.exchange.can_repair(int(f["id"]), str(f.get("error", ""))):
 			rows.append([{"id": "repair", "text": "Repair the mesh", "w": 1.0, "align": 1, "bg": Color("20734a")}])
 	if f.has("pitch_diameter"):
 		rows.append([{"text": "Pitch diameter", "w": 0.5}, {"text": U.length(float(f["pitch_diameter"])), "w": 0.5, "col": U.C_ACCENT}])
@@ -379,7 +379,7 @@ func press(k: String, a: String) -> void:
 			var sides := PartEditor.KEEP.keys()
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "keep": sides[(sides.find(ui._feature(ui._shown).get("keep", "both")) + 1) % 3]})
 		"reload":
-			ui._read_again(ui._shown)
+			ui.exchange._read_again(ui._shown)
 		"pvar":
 			var part_id: int = ui._shown
 			for v: Dictionary in ui._feature(part_id).get("part_vars", []):
@@ -388,7 +388,7 @@ func press(k: String, a: String) -> void:
 		"pback":   # The value of the saved part again
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "set": {a: ""}})
 		"repair":
-			ui._repair_mesh(ui._shown)
+			ui.exchange._repair_mesh(ui._shown)
 		"full_face":   # With a length, the thread does not use the full face.
 			var tid: int = ui._shown
 			if str(ui._feature(tid).get("length", "")) != "":
