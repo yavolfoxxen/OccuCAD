@@ -61,6 +61,7 @@ func run() -> void:
 	await _origin(v)
 	await _largest(v)
 	_long_history(v)
+	await _face_edges(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -294,3 +295,17 @@ func _long_history(v: Node) -> void:
 	for i in 8:
 		v.table.step(1, 20000 + i * 160)
 	check(v.table.top == 4 + 4 * 3, "quicker after 4 steps: %d" % v.table.top)
+
+
+## The edges that "Model edges" shows for a face.
+func _face_edges(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var id := int(v.exec({"cmd": "feature.add", "type": "cylinder", "op": "new", "radius": "5", "height": "8"})["feature"])
+	while v.cad.calculating() > 0.0 or not v.part.bodies.has(id):
+		v.sync()
+		await process_frame
+	var n := []
+	for f in range(1, 4):
+		n.append(v.part.pick.edges_of(id, f).size())
+	n.sort()
+	check(n == [1, 1, 2], "the edges of the faces of a cylinder: %s" % [n])

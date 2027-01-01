@@ -53,7 +53,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"scale2d": "Type one real size. All other sizes follow.",
 	"construction": "Changes a curve to a guide line, or back.",
 	"connect_ends": "Closes the small gaps between the ends of lines.",
-	"project": "Copies an edge of the solid into the sketch.",
+	"project": "Copies an edge, or all edges of a face, into the sketch.",
 	"cut_lines": "Copies the lines where the sketch plane cuts the solid.",
 	"sketch_cut": "Hides the material in front of the sketch.",
 	"picture": "Puts a photo or a plan on the sketch plane, to draw over it.",

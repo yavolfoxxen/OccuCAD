@@ -79,7 +79,7 @@ const HOW := {
 	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
 	"cut_corner": "Select a corner, or two lines or arcs that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
-	"project": "Point to an edge or a corner of the solid. Pull the trigger to copy it.",
+	"project": "Point to an edge, a corner or a face of the solid. Pull the trigger to copy it.",
 	"picture_edges": "Point to an orange edge. Trigger: copy it. Thumbstick in: copy the full outline.",
 	"picture_sizes": "Set two points, or point to a line or a circle. To correct a size, point to its number.",
 	"picture_part": "Set two opposite corners of a rough frame around the part.",
@@ -138,7 +138,7 @@ var _pull_t := -1.0             # Time and element of the last selection. A fast
 var _pull_ref := {}
 var _dim: Array = []            # Two points that wait for the direction of their dimension.
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
-var _edge: Variant = null       # Edge or corner of the solid below the pointer.
+var _edge: Variant = null       # Edge, corner or face of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
 var _arc := false               # The next part of the chain of lines is a tangent arc.
 var _last_key := ""
@@ -1280,12 +1280,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 	if tool == "project":
 		if _edge != null:
 			ui.tick(0.5)
-			var c := {"cmd": "sketch.project", "body": _edge["body"]}
-			if _edge["kind"] == "corner":
-				c["corners"] = [[_edge["p"].x, _edge["p"].y, _edge["p"].z]]
-			else:
-				c["edges"] = [_edge["n"]]
-			ui.exec(c)
+			copy_model(_edge)
 	elif tool in CUTS:
 		if hover != null and int(hover["geo"]) > 0:
 			cut(int(hover["geo"]), p)
@@ -1325,6 +1320,21 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			ui.tick(0.4)
 		elif tool != "dimension" or selection.size() == 2:   # One line can also start a pair.
 			_apply(tool, o)
+
+## Copies an edge, a corner or all edges of a face into the sketch. h: the result of edge_at()
+func copy_model(h: Dictionary) -> void:
+	var c := {"cmd": "sketch.project", "body": h["body"]}
+	if h["kind"] == "corner":
+		c["corners"] = [U.arr3(h["p"])]
+	elif h["kind"] == "face":
+		c["face"] = h["n"]
+	else:
+		c["edges"] = [h["n"]]
+	var ids: Array = ui.exec(c).get("ids", [])
+	if h["kind"] == "face" and not ids.is_empty():
+		selection.assign(ids.map(func(g: Variant) -> Dictionary: return {"geo": int(g), "pos": 0}))
+		ui.toast("%d lines from the face. They follow the solid." % ids.size())
+		_dirty = true
 
 ## Makes a curve of the sketch from the edge of the picture at this point. full: also from all edges that are connected to it
 func copy_edge(p: Vector2, full: bool) -> void:
@@ -2113,11 +2123,15 @@ func _draw_overlay(at: Variant) -> void:
 			r.ring(Vector2(q.x, q.y), _w * 4.5, _w * 1.2, U.C_ACCENT)
 			info = "Corner"
 		elif _edge != null:
-			var l := PackedVector2Array()
-			for q: Vector3 in ui.cad.edge_points(_edge["body"], _edge["n"]):
-				var z := inv * q
-				l.append(Vector2(z.x, z.y))
-			r.path(l, _w * 2.0, U.C_ACCENT)
+			var face: bool = _edge["kind"] == "face"
+			var edges: Array = ui.part.pick.edges_of(_edge["body"], _edge["n"]) if face else [_edge["n"]]
+			for e: int in edges:
+				var l := PackedVector2Array()
+				for q: Vector3 in ui.cad.edge_points(_edge["body"], e):
+					var z := inv * q
+					l.append(Vector2(z.x, z.y))
+				r.path(l, _w * 2.0, U.C_ACCENT)
+			info = "All edges of the face" if face else ""
 	elif at != null and tool == "picture_sizes":
 		info = ui.photo.sizes.draw(r, at, _w, _radius() * 2.0)
 	elif at != null and tool == "picture_part":

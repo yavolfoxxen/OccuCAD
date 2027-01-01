@@ -786,6 +786,25 @@ static void internalLine() {
     int faces = 0; for (TopExp_Explorer e(u.Shape(), TopAbs_FACE); e.More(); e.Next()) ++faces;
     CHECK(faces == 1);
 }
+static void faceLines() {   // All edges of a face in one step
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}})["feature"]; s.wait(); int top = faceAt(s, b, {0, 0, 1}, 10);
+    const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", top}})["sketch"]; s.wait();
+    const json copy = {{"cmd", "sketch.project"}, {"body", b}, {"face", top}}; json ids = ok(s, copy)["ids"]; CHECK(ids.size() == 4); CHECK(ok(s, copy)["ids"] == ids); CHECK(sk(s, k)["geos"].size() == 4); CHECK(sk(s, k)["dof"] == 0);
+    json in = ok(s, {{"cmd", "sketch.offset"}, {"ids", ids}, {"distance", "-2"}})["ids"]; CHECK(in.size() == 4); CHECK(sk(s, k)["closed"] == true);
+    ok(s, {{"cmd", "sketch.close"}}); const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"op", "join"}, {"length", "3"}})["feature"]; noErrors(s); NEAR(vol(s), 6000 + 26 * 16 * 3, 1e-6);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "40"}}); noErrors(s); NEAR(vol(s), 8000 + 36 * 16 * 3, 1e-6); (void)p;
+    {   // From the side, a flat face is one line. The edges of a round face are two circles at the same position.
+        Session z; const int c = ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "8"}})["feature"]; z.wait(); int side = 0; for (int i = 1; i <= 3; ++i) if (!faceInfo(z.wait()->bodies.at(c).shape, i).planar) side = i;
+        CHECK(ok(z, {{"cmd", "edge_group"}, {"body", c}, {"face", side}, {"all", true}})["edges"].size() == 2);
+        const int q = ok(z, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; z.wait(); CHECK(ok(z, {{"cmd", "sketch.project"}, {"body", c}, {"face", side}})["ids"].size() == 1); CHECK(sk(z, q)["geos"][0]["type"] == "circle");
+        CHECK(z.exec({{"cmd", "sketch.project"}, {"body", c}, {"face", 9}})["ok"] == false);
+    }
+    {   // An edge at a fillet is not sharp, but it is an edge of the face.
+        Session z; const int c = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}})["feature"]; z.wait(); const int t = faceAt(z, c, {0, 0, 1}, 10); json rim = ok(z, {{"cmd", "edge_group"}, {"body", c}, {"face", t}})["edges"];
+        ok(z, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", c}, {"edges", rim}, {"radius", "2"}}); noErrors(z); const int u = faceAt(z, c, {0, 0, 1}, 10);
+        const int q = ok(z, {{"cmd", "sketch.begin"}, {"body", c}, {"face", u}})["sketch"]; z.wait(); CHECK(ok(z, {{"cmd", "sketch.project"}, {"body", c}, {"face", u}})["ids"].size() == 4); CHECK(sk(z, q)["geos"].size() == 4);
+    }
+}
 static void largestSizes() {   // The error of a fillet and a chamfer tells the largest size that works.
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}})["feature"]; s.wait();
     const int top = faceAt(s, b, {0, 0, 1}, 10); CHECK(top); json rim = s.exec({{"cmd", "edge_group"}, {"body", b}, {"face", top}})["edges"]; CHECK(rim.size() == 4);
@@ -4713,6 +4732,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"direct edits", directEdits},
         {"import on the origin", importOnOrigin},
         {"largest sizes", largestSizes},
+        {"face lines", faceLines},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},

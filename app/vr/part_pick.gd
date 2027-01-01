@@ -564,7 +564,7 @@ func _all_hits(o: Vector3, d: Vector3) -> Array[Dictionary]:
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["t"] < b["t"])
 	return out
 
-## Edge or corner of a solid below the pointer, for the sketch editor.
+## Edge, corner or face of a solid below the pointer, for the sketch editor.
 func edge_at(main: Variant) -> Variant:
 	var inv: Transform3D = ui.model.global_transform.affine_inverse()
 	var o: Vector3 = inv * main.aim.origin
@@ -576,7 +576,17 @@ func edge_at(main: Variant) -> Variant:
 	if hit.is_empty():
 		return _find_outer_edge(o, d)
 	var e := int(ui.cad.pick_edge(hit["body"], hit["p"], (hit["p"] as Vector3).distance_to(o) * 0.025))
-	return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]} if e > 0 else null
+	if e > 0:
+		return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
+	var f := _face_of(hit)
+	return f if f["n"] > 0 else null
+
+## The numbers of all edges of a face. The result stays until the solid changes.
+func edges_of(body: int, face: int) -> Array:
+	var b: Dictionary = part.bodies[body]
+	if b.get("edges_of", [0])[0] != face:
+		b["edges_of"] = [face, ui.cad.exec({"cmd": "edge_group", "body": body, "face": face, "all": true}).get("edges", [])]
+	return b["edges_of"][1]
 
 ## Examines all triangles of a face. The result stays until the solid changes.
 func _is_round(body: int, face: int) -> bool:

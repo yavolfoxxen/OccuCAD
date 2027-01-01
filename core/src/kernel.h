@@ -183,6 +183,7 @@ int findFace(const TopoDS_Shape& s, const EdgeSig& f);     // Gives 0 if the fac
 struct NutPocket { double width = 0, depth = 0, angle = 0, slot = 0; bool outside = false; std::vector<double> start; };   // "start" is the distance from the sketch, for each hole.
 TopoDS_Shape holes(const std::vector<V2>& at, const gp_Ax3& plane, double d, double depth, double headD, double headDepth, bool cone, const NutPocket* nut = nullptr);
 double exitOf(const TopoDS_Shape& s, const gp_Pnt& p, const gp_Dir& d);   // The distance to the last point where the line leaves the solid, or -1
+std::vector<int> faceEdges(const TopoDS_Shape& s, int face);   // All edges of a face that the user sees (face_lines.cpp)
 std::vector<int> sharpEdges(const TopoDS_Shape& s, int face = 0);   // The edges where the solid has an angle. face: only the edges of this face
 std::vector<int> smoothChain(const TopoDS_Shape& s, const std::vector<int>& edges);   // Adds the sharp edges that continue in the same direction
 std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int face);   // The centres of the round edges of a flat face

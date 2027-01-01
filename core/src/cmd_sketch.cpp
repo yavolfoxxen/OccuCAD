@@ -298,6 +298,16 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             Geometry g = projectCorner(m, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first;
             s.geos.push_back(g); made.push_back(g.id); s.addConstraint(Con::Lock, {g.id, Start});
         }
+        if (c.contains("face")) {   // All edges of the face. From the side, two edges can be one line, and an edge can be a point.
+            std::vector<Geometry> lines;
+            for (int shown : faceEdges(shape, num(c, "face"))) {
+                const int e = below(shown); Geometry g = projectEdge(old->second, e, r->planes.at(active_));
+                if (g.type == Geo::Point || std::any_of(lines.begin(), lines.end(), [&](auto& k) { return farFrom(g, k) < 1e-5; })) continue;
+                lines.push_back(g); auto have = std::find_if(s.geos.begin(), s.geos.end(), [&](auto& k) { return k.extBody == it->first && !k.isCorner() && !k.isSection() && !k.cut && findEdge(old->second, k.ext) == e; });
+                if (have != s.geos.end()) { made.push_back(have->id); continue; }   // The sketch already has this line.
+                g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(old->second, e); s.geos.push_back(g); made.push_back(g.id); lock(g);
+            }
+        }
         if (c.contains("edges")) for (int shown : ints(c, "edges")) { const int e = below(shown); Geometry g = projectEdge(old->second, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(old->second, e); s.geos.push_back(g); made.push_back(g.id); lock(g); }
         if (flag(c, "cut")) {   // The lines where the sketch plane cuts the solid
             std::vector<int> faces = c.contains("faces") ? ints(c, "faces") : std::vector<int>(); TopTools_IndexedMapOfShape all; TopExp::MapShapes(old->second, TopAbs_FACE, all);
