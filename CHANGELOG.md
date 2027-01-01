@@ -5,9 +5,6 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## Not released
 
 - The first voice command after a change of a variable, or after you open or close a sketch, gives its answer faster (#389).
-
-## Not released
-
 - Correction: a shape of "Wrap" or "Fill with pattern" on a cylinder was a thread for "Remove faces", "Shell" and booleans, and they gave an error (#399).
 - Correction: rarely, "Draft" made a solid that was inside out. Now it gives an error (#400).
 - Correction: rarely, a pattern or "Mirror" left loose faces in the solid (#401).
