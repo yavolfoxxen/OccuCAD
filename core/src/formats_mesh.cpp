@@ -179,7 +179,16 @@ std::vector<TriMesh> read3mf(const std::string& d) {
         auto it = objects.find(p.id); if (it == objects.end() || depth > 8) damaged(); way.push_back(p.at);
         if (!it->second.m.tri.empty()) {
             TriMesh m = it->second.m; if ((total += m.tri.size() / 3) > 40 * kMaxTriangles) fail("The mesh has too many triangles");
-            for (auto& q : m.pos) { for (size_t i = way.size(); i-- > 0;) q = way[i](q); q = {q.x * unit, q.y * unit, q.z * unit}; } out.push_back(m);
+            for (auto& q : m.pos) { for (size_t i = way.size(); i-- > 0;) q = way[i](q); q = {q.x * unit, q.y * unit, q.z * unit}; }
+            // A mirror changes the direction of the triangles. Reverse them to keep the inside and the cavities.
+            bool mirror = false;
+            for (auto& w : way) {
+                const double* a = w.m;
+                const double det = a[0] * (a[4] * a[8] - a[5] * a[7]) - a[1] * (a[3] * a[8] - a[5] * a[6]) + a[2] * (a[3] * a[7] - a[4] * a[6]);
+                if (det < 0) mirror = !mirror;
+            }
+            if (mirror) for (size_t i = 0; i + 2 < m.tri.size(); i += 3) std::swap(m.tri[i + 1], m.tri[i + 2]);
+            out.push_back(m);
         }
         for (auto& c : it->second.parts) add(c, way, depth + 1);
     };

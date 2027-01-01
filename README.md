@@ -21,6 +21,7 @@ You draw sketches in 3D space, add constraints and named variables, and make sol
 | [docs/MESH_EDITING.md](docs/MESH_EDITING.md) | Commands and limits of the mesh tools |
 | [app/vr/README.md](app/vr/README.md) | Controls and the VR interface |
 | [app/voice/README.md](app/voice/README.md) | Voice entry |
+| [diagnostics/README.md](diagnostics/README.md) | Diagnostics app for a Linux PC: get logs and measurements from the headset |
 | [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md) | Format of the saved files |
 | [docs/BUILD.md](docs/BUILD.md) | How to build the app |
 | [docs/DESIGN.md](docs/DESIGN.md) | How the app works, and the reasons for the decisions |

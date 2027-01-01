@@ -10,3 +10,4 @@ app/addons/godotopenxrvendors/
 *.import
 *.tmp
 core_tests_*/
+__pycache__/

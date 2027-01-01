@@ -53,9 +53,7 @@ func main_lines() -> PackedStringArray:
 	var b: String = n[1]
 	var l := PackedStringArray()
 	if ui.wheel.visible:
-		l.append("Move the hand to an item")
-		l.append("Trigger: select" if ui.wheel.sticky else "%s, release: select" % b)
-		return l
+		return l   # The panel below the wheel has the text. A label here is behind the wheel.
 	if ui.keypad.blocks():
 		l.append("Trigger: push a key")
 		if not ui._live.is_empty():

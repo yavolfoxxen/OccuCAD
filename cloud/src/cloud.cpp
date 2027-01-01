@@ -162,6 +162,14 @@ std::vector<uint32_t> Cloud::chosen() const {
     return out;
 }
 
+Skin Cloud::surface(const SurfaceOptions& o, Task& t) const {
+    std::vector<uint32_t> l = living();
+    removeHidden(l);
+    std::vector<V3> p(l.size());
+    for (size_t i = 0; i < p.size(); ++i) p[i] = pos[l[i]];
+    return makeSurface(p, spacing_, o, t);
+}
+
 const Tree& Cloud::tree(Task& t) const {
     if (!tree_) tree_ = std::make_unique<Tree>(pos, living(), t.threads);
     return *tree_;
