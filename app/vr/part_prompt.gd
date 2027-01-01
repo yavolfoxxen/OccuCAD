@@ -46,6 +46,8 @@ func prompt() -> String:
 			h = "Point into the opening, near a straight wall. The trigger sets a clip at this wall, or removes the clip at this place. Push A to complete."
 	elif part.tool == "hole" and part.want() == "points":
 		h += part.places.how()
+	elif part.tool == "same_hole":
+		h = part.own[part.tool].how("points", h + part.places.how())
 	elif part.own.has(part.tool):
 		h = part.own[part.tool].how(part.want(), h)
 	if part.want() == "pull":

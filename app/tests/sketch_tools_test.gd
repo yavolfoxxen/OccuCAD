@@ -23,6 +23,7 @@ class Shell extends Node3D:
 	var said := ""
 	var depth := 0
 	var fitted := false
+	var shown := ""          # The last table
 
 	func exec(c: Dictionary, quiet: bool = false) -> Dictionary:
 		if c["cmd"] == "group.begin":
@@ -56,6 +57,9 @@ class Shell extends Node3D:
 
 	func fit() -> void:
 		fitted = true
+
+	func _show_table(kind: String, _place: bool = true) -> void:
+		shown = kind
 
 	func need(_id: String) -> String:
 		return "need"
@@ -273,7 +277,7 @@ func t_picture() -> void:
 	ed._place(at(0, 0))
 	ed._place(at(10, 0))
 	ui.answer("5")
-	check(ui.fitted, "the view shows the full picture after a new size")
+	check(ui.fitted and ui.shown == "picture", "the view shows the full picture after a new size, and the table opens again")
 	ui.exec({"cmd": "picture.set", "x": 100, "y": 50, "width": 40, "height": 20, "angle": 90})
 	check(SketchPicture.box(ui.pictures.of(ui.active)).is_equal_approx(Rect2(90, 30, 20, 40)), "the box of the picture: %s" % SketchPicture.box(ui.pictures.of(ui.active)))
 	ed.action("picture_move")

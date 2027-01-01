@@ -61,6 +61,10 @@ func _begin(t: String, start := {}) -> void:
 				_advance()   # The number pad opens.
 			else:
 				part.step = 1
+	elif first == "rim" and part.sel.is_empty():
+		var rim: Dictionary = part.offers.rim()
+		if not rim.is_empty():
+			_take(rim)
 	elif first in ["filled", "rim"]:
 		for s in part._group():
 			if s["kind"] == "face" and (part.pick._is_flat(s["body"], s["n"]) or first == "filled" and part.pick._is_round(s["body"], s["n"])):

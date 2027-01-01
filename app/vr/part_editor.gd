@@ -15,6 +15,7 @@ const GridBoxTool := preload("grid_box_tool.gd")
 const PipeTool := preload("pipe_tool.gd")
 const FillTool := preload("fill_tool.gd")
 const HolePlaces := preload("hole_places.gd")
+const SameHole := preload("same_hole.gd")
 const Pins := preload("pins.gd")
 const PartDisplay := preload("part_display.gd")
 const PartPick := preload("part_pick.gd")
@@ -66,7 +67,7 @@ var _to_face := false        # The user holds A in a pad or a pocket: the shape 
 var places := HolePlaces.new()  # The positions of "Hole" on a face
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
-var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new()}   # Tool -> its object (solid_tool.gd)
+var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new(), "same_hole": SameHole.new()}   # Tool -> its object (solid_tool.gd)
 var _used := {}
 var _later := {}              # Features after the marker of the history. They have no effect.
 var pins := Pins.new()
@@ -800,7 +801,7 @@ func update(main: Variant, can_point: bool) -> void:
 	if was == "pin":   # After a change of the solids
 		pins.read(int(data["feature"]), bodies.values().map(func(b: Dictionary) -> Variant: return b.get("mesh")))
 	hover = pick._find(o, d) if can_point else null
-	if can_point and tool == "hole" and want() == "points" and (hover == null or hover["kind"] == "spot"):
+	if can_point and tool in HOLES and want() == "points" and (hover == null or hover["kind"] == "spot"):
 		places.turn(main.step.x, main.step.y)
 	elif can_point:
 		pick._go_behind(o, d, main.step.x)

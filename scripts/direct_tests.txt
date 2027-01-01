@@ -28,4 +28,5 @@ tests/thumbstick_test
 tests/pull_release_test
 tests/lesson_test
 tests/hole_places_test
+tests/same_hole_test
 tests/autosave_retry_test
