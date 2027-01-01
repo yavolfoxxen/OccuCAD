@@ -5,12 +5,13 @@
 # With EXTRA_TK=";TKDESTEP;TKDEIGES" the build includes STEP and IGES files. This adds about 3000 files.
 set -eo pipefail
 T=$1; R=$(cd "$(dirname "$0")/../.." && pwd)
-# Our corrections of OpenCASCADE. Each one is in the source only one time.
-for p in "$(cd "$(dirname "$0")" && pwd)"/patches/occt-*.patch; do
+# Our corrections of OpenCASCADE. Two patches can change the same file, so if one is not in the source, apply all of them again to the initial files.
+P=("$(cd "$(dirname "$0")" && pwd)"/patches/occt-*.patch)
+for p in "${P[@]}"; do
   git -C "$R/src/occt" apply --reverse --check "$p" 2>/dev/null && continue
-  # The source can contain an older version of this patch. Thus get the initial files first.
-  sed -n 's#^+++ b/##p' "$p" | xargs git -C "$R/src/occt" checkout --
-  git -C "$R/src/occt" apply "$p"
+  sed -n 's#^+++ b/##p' "${P[@]}" | sort -u | xargs git -C "$R/src/occt" checkout --
+  git -C "$R/src/occt" apply "${P[@]}"
+  break
 done
 X=()
 [ $T = arm64 ] && X=(-DCMAKE_TOOLCHAIN_FILE=$R/tools/sdk/ndk/29.0.14206865/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static)
