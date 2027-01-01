@@ -48,7 +48,8 @@ private:
     std::string error_;
     std::atomic<int> state_{LOADING};
     // Only the second thread uses these.
-    std::unique_ptr<occuvoice::Grammar> grammars_[6];
+    std::unique_ptr<occuvoice::Grammar> grammars_[7];
+    bool old_[7] = {};  // The list used old words.
     std::vector<std::string> used_variables_;
     occuvoice::Commands used_commands_;
     bool lists_ready_ = false;  // All lists agree with the used words.

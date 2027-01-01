@@ -239,11 +239,21 @@ const std::vector<SizeRule>& sizeRules() {
         {{"cylinder"}, {{"radius", ""}, {"diameter", " / 2"}}, {"height", "length"}, {}},
         {{"chamfer"}, {{"size", ""}}, {"size"}, {}},
         {{"sphere"}, {{"radius", ""}, {"diameter", " / 2"}}, {}, {}},
-        {{"circle", "hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {}, {}}};
+        {{"circle"}, {{"diameter", ""}, {"radius", " * 2"}}, {}, {}},
+        {{"hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {"depth"}, {}},
+        {{"pad", "pocket", "screw_post"}, {{"height", ""}, {"depth", ""}, {"length", ""}}, {}, {}},
+        {{"fillet"}, {{"radius", ""}, {"size", ""}}, {}, {}},
+        {{"shell", "rib"}, {{"thickness", ""}}, {}, {}},
+        {{"thread"}, {{"pitch", ""}}, {}, {}},
+        {{"helix"}, {{"pitch", ""}}, {"turns"}, {}},
+        {{"gear"}, {{"module", ""}}, {"teeth"}, {"height", "thickness"}},
+        {{"linear3d"}, {{"count", ""}}, {"distance"}, {}},
+        {{"polar3d", "path3d"}, {{"count", ""}}, {}, {}}};
     return v;
 }
 const std::vector<std::string>& sizeNames() {
-    static const std::vector<std::string> v = {"length", "width", "height", "depth", "radius", "diameter", "distance", "angle"};
+    static const std::vector<std::string> v = {"length", "width", "height", "depth", "radius", "diameter", "distance", "angle",
+                                                 "thickness", "size", "count", "pitch", "turns", "gap", "teeth", "module", "border"};
     return v;
 }
 namespace {
@@ -265,7 +275,7 @@ bool readSize(const Words& w, size_t b, size_t e, const std::vector<std::string>
     out.name.clear();
     if (!value(b)) {
         if (b + 1 >= e || std::find(sizeNames().begin(), sizeNames().end(), w[b]) == sizeNames().end() || !value(b + 1)) return false;
-        out.name = w[b] == "depth" ? "height" : w[b];
+        out.name = w[b];
     }
     size_t at = out.expr.find(" deg");
     if (at == std::string::npos) return true;
