@@ -8,6 +8,10 @@ from . import PACKAGE
 LATE_PART = 0.02        # More late frames than this are visible to the user.
 SLOW_SOLID = 1000       # ms
 SLOW_VOICE = 1500       # ms
+SHORT_SOUND = 0.5       # Seconds. A shorter sound has no word, so its time has no value.
+MOST_FRAME = 111        # ms. Godot does not count more than 8 steps of 1/72 s for one frame, so a longer stop has approximately this time in the log. A version that writes the time of the start uses the clock.
+SLOW_START = 2000       # ms
+LONG_STOP = 300         # ms
 HOT = 45.0              # Degrees Celsius. This value is an estimate.
 
 # ---- The log of the app (app/main.gd, function note) ----
@@ -23,6 +27,11 @@ COMMAND = re.compile(r"Command: (\S+)")
 FAILED = re.compile(r"Command error: (\S+): (.*)")
 ERROR = re.compile(r"((?:SCRIPT |SHADER )?ERROR|WARNING)(?:, (\d+) times)?: (.*?)(?: \((res://[^()]*|[^()]*:\d+ in [^()]*)\))?$")
 MARK = re.compile(r"Last command before the stop: (\S+)")   # In the log of the next start
+LOADED = re.compile(r"Time of the start: (.*)")
+# app/vr/controller_check.gd
+CONTROLLERS = re.compile(r"Controllers: (found|no position)\. Left: (.*)\. Right: (.*)")
+HAND = re.compile(r'type "([^"]*)", positions "([^"]*)"')
+NO_CONTROLLERS = (0, 12, 0)   # Up to this version, the app used incorrect names for the positions, and no controller operates. The first test build of 0.13.0 has the correction.
 LAST = 15               # Commands before a stop
 
 
@@ -38,7 +47,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": ""})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -49,6 +58,10 @@ def app_log(text):
         if f := MARK.match(words):   # The line is about the session before this one.
             if len(sessions) > 1:
                 sessions[-2]["stopped_by"] = f[1]
+        elif f := LOADED.match(words):
+            now["loading"] = [{"step": n, "ms": int(ms)} for n, ms in re.findall(r"(?:^|, )(.+?) (\d+) ms", f[1])]
+        elif f := CONTROLLERS.match(words):
+            now["controllers"].append({"time": time, "found": f[1] == "found", "left": _hand(f[2]), "right": _hand(f[3])})
         elif f := COMMAND.match(words):
             now["commands"].append({"time": time, "name": f[1], "error": ""})
         elif f := FAILED.match(words):
@@ -85,10 +98,19 @@ def logcat(text):
     return out
 
 
-def only_our_app(text):
+def our_processes(lines):
+    """The process numbers of our app. Another VR app, or the home of the headset, also writes VrApi lines."""
+    out = {l["pid"] for l in lines if l["tag"].lower() == "godot"}
+    for l in lines:
+        if l["tag"] == "ActivityManager" and (m := re.search(r"Start proc (\d+):" + re.escape(PACKAGE) + r"\b", l["text"])):
+            out.add(int(m[1]))
+    return out
+
+
+def only_our_app(text, more=()):
     """Removes lines of other apps from the Android log. They are private and do not help."""
     lines = logcat(text)
-    ours = {l["pid"] for l in lines if l["tag"].lower() == "godot"}
+    ours = our_processes(lines) | set(more)
     # A stop of the app: the system process that writes the stack is not ours, but it writes the name of our app.
     stops = {(l["tag"], l["pid"]) for l in lines if l["tag"] in ("DEBUG", "AndroidRuntime") and PACKAGE in l["text"]}
     vrapi = any(l["tag"] == "VrApi" and l["pid"] in ours for l in lines)
@@ -104,13 +126,16 @@ def only_our_crashes(text):
     return ("=" * 40 + "\n").join(e for e in re.split(r"^={10,}\n", text, flags=re.M) if PACKAGE in e)
 
 
-def vrapi(lines):
+def vrapi(lines, ours=()):
     """The frame data of the headset: one line each second. A field that is missing stays missing."""
     fields = {"fps": r"FPS=(\d+)", "rate": r"FPS=\d+/(\d+)", "stale": r"Stale=(\d+)", "tear": r"Tear=(\d+)", "gpu_ms": r"App=([\d.]+)ms",
               "gpu": r"GPU%=([\d.]+)", "cpu": r"CPU%=([\d.]+)", "temperature": r"Temp=([\d.]+)C", "free_mb": r"Free=(\d+)MB"}
     out = []
+    lines = [l for l in lines if l["tag"] == "VrApi" and "FPS=" in l["text"]]
+    if any(l["pid"] in ours for l in lines):
+        lines = [l for l in lines if l["pid"] in ours]
     for l in lines:
-        if l["tag"] == "VrApi" and "FPS=" in l["text"]:
+        if "LCnt=0(" not in l["text"]:   # Without a layer, the app shows no picture, for example after a pause. The times have no value then.
             row = {"time": l["time"]}
             for k, r in fields.items():
                 if m := re.search(r"(?<![\w&])" + r, l["text"]):
@@ -198,10 +223,45 @@ def examine(files):
     r = {"app_version": version[1] if version else sessions[-1]["version"] if sessions else "", "model": device.get("ro.product.model", ""),
          "android": device.get("ro.build.version.release", ""), "system": device.get("ro.build.display.id", ""),
          "sessions": sessions, "messages": messages(lines), "crashes": crashes(lines),
-         "exits": exits(files.get("exits.txt", "")), "headset_frames": vrapi(lines),
+         "exits": exits(files.get("exits.txt", "")), "headset_frames": vrapi(lines, our_processes(lines)),
+         "memory_mb": round(int(m[1]) / 1024) if (m := re.search(r"TOTAL PSS:\s+(\d+)", files.get("memory.txt", ""))) else 0,
          "ended": "No process found" in files.get("memory.txt", "")}   # The app did not run when the report was made.
     r["problems"] = problems(r)
     return r
+
+
+def _hand(text):
+    m = HAND.match(text)
+    return {"on": bool(m), "type": m[1] if m else "", "positions": m[2].split() if m else []}
+
+
+def _hand_text(h):
+    if not h["on"]:
+        return "no controller"
+    return f"{h['type'] or 'type not known'}, positions: {' '.join(h['positions']) or 'none'}"
+
+
+def controllers(sessions):
+    """A sentence about the controllers in the newest session, or "". The app can have the same reasons, see controller_check.gd."""
+    if not sessions:
+        return ""
+    s = sessions[-1]
+    number = tuple(int(n) for n in re.findall(r"\d+", s["version"])[:3])
+    if number and number <= NO_CONTROLLERS and not s["controllers"]:
+        return f"No controller operates in version {s['version']} of OccuCAD, because of an error in the app. Install a later version."
+    if not s["controllers"] or any(c["found"] for c in s["controllers"]):   # A controller that sleeps for some time is not a problem.
+        return ""
+    c = s["controllers"][-1]
+    both = (c["left"], c["right"])
+    if any("hand" in h["type"] for h in both):
+        why = "The headset followed the hands. Hold the controllers, and push a button on each one."
+    elif any(h["positions"] for h in both):
+        why = "The headset knew their position, but the app did not get it. This is an error in the app."
+    elif any(h["on"] and h["type"] not in ("", "none") for h in both):
+        why = "The headset did not see them. Hold them in front of you, in a room with sufficient light."
+    else:
+        why = "The app did not find them. Push a button on each controller, and examine the batteries."
+    return f"{c['time']}: OccuCAD got no position of a controller. {why}"
 
 
 def stopped(r):
@@ -230,6 +290,8 @@ def problems(r):
             continue
         c = s["commands"][-1]
         out.append(f"{s['end']}: the app stopped without a pause. The last command in the log is \"{c['name']}\" at {c['time'][11:]}.")
+    if text := controllers(r["sessions"]):
+        out.append(text)
     errors = [m for m in r["messages"] if m["kind"] != "WARNING"] or sorted((e for s in r["sessions"] for e in s["errors"] if e["kind"] != "WARNING"), key=lambda e: -e["count"])
     if errors:
         out.append(f"Different error messages: {len(errors)}. The most frequent ({errors[0]['count']} times): {errors[0]['text']}")
@@ -239,11 +301,20 @@ def problems(r):
     if count and slow / count > LATE_PART:
         worst = max(frames, key=lambda f: f["slow"] / max(1, f["count"]))
         out.append(f"{100 * slow / count:.1f} % of the frames were late. Worst period: {worst['time']}, {worst['fps']} frames per second, {worst['draw_calls']} draw calls.")
+    loads = [(sum(x["ms"] for x in s["loading"]), s) for s in r["sessions"] if s["loading"]]
+    if loads and max(loads, key=lambda x: x[0])[0] > SLOW_START:
+        ms, s = max(loads, key=lambda x: x[0])
+        slow = max(s["loading"], key=lambda x: x["ms"])
+        out.append(f"{s['start']}: the start needed {ms / 1000:.1f} s. The slowest step: {slow['step']}, {slow['ms'] / 1000:.1f} s.")
+    stops = [f for s in r["sessions"] if s["loading"] for f in s["frames"][1:] if f["longest"] > LONG_STOP]   # The first period has the start.
+    if stops:
+        worst = max(stops, key=lambda f: f["longest"])
+        out.append(f"The picture stopped for more than {LONG_STOP / 1000:g} s. Number of periods of 30 s with such a stop: {len(stops)}. The longest: {worst['longest'] / 1000:.1f} s, before {worst['time']}.")
     solids = [s for x in r["sessions"] for s in x["solids"] if s["ms"] > SLOW_SOLID]
     if solids:
         worst = max(solids, key=lambda s: s["ms"])
         out.append(f"Calculations of solids longer than {SLOW_SOLID / 1000:g} s: {len(solids)}. The longest: {worst['ms'] / 1000:.1f} s at {worst['time']}.")
-    voice = [v["ms"] for s in r["sessions"] for v in s["voice"]]
+    voice = [v["ms"] for s in r["sessions"] for v in s["voice"] if v["sound"] >= SHORT_SOUND]
     if voice and statistics.median(voice) > SLOW_VOICE:
         out.append(f"The voice answer is slow: usually {statistics.median(voice):.0f} ms.")
     hot = [f["temperature"] for f in r["headset_frames"] if f.get("temperature", 0) >= HOT]
@@ -259,10 +330,21 @@ def _table(head, rows):
     return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(clean, x)) + " |" for x in rows] + [""]
 
 
+def _longest(s):
+    most = max((x["longest"] for x in s["frames"]), default="")
+    return f"{most} or more" if s["frames"] and most >= MOST_FRAME and not s["loading"] else most
+
+
+def _voice(s):
+    v = [x["ms"] for x in s["voice"] if x["sound"] >= SHORT_SOUND]
+    return round(statistics.median(v)) if v else ""
+
+
 def summary(r, missing=()):
     """Writes the results as Markdown."""
     o = ["# OccuCAD diagnostic report", ""]
-    o += [f"- App: {r['app_version'] or 'not known'}", f"- Headset: {r['model'] or 'not known'}, Android {r['android'] or 'not known'}, system {r['system'] or 'not known'}", ""]
+    o += [f"- App: {r['app_version'] or 'not known'}", f"- Headset: {r['model'] or 'not known'}, Android {r['android'] or 'not known'}, system {r['system'] or 'not known'}"]
+    o += ([f"- Memory of the app at the time of the report: {r['memory_mb']} MB"] if r["memory_mb"] else []) + [""]
     o += ["## Problems", ""]
     if r["problems"]:
         o += [f"{i}. {p}" for i, p in enumerate(r["problems"], 1)]
@@ -280,9 +362,15 @@ def summary(r, missing=()):
             f = s["frames"]
             n = sum(x["count"] for x in f)
             rows.append([s["start"], s["end"][11:], s["version"], round(statistics.median(x["fps"] for x in f)) if f else "", f"{100 * sum(x['slow'] for x in f) / n:.1f} %" if n else "",
-                         max((x["longest"] for x in f), default=""), max((x["draw_calls"] for x in f), default=""), max((x["mb"] for x in f), default=""),
-                         max((x["ms"] for x in s["solids"]), default=""), round(statistics.median(x["ms"] for x in s["voice"])) if s["voice"] else ""])
+                         _longest(s), max((x["draw_calls"] for x in f), default=""), max((x["mb"] for x in f), default="") or "",
+                         max((x["ms"] for x in s["solids"]), default=""), _voice(s)])
         o += _table(["Start", "Last line", "Version", "Frames per second", "Late frames", "Longest frame (ms)", "Draw calls", "Memory (MB)", "Slowest solid (ms)", "Voice (ms)"], rows)
+    loads = [s for s in r["sessions"] if s["loading"]][-5:][::-1]
+    if loads:
+        o += ["## Time of the start", ""] + _table(["Start", "Total (ms)", "Steps (ms)"], [[s["start"], sum(x["ms"] for x in s["loading"]), ", ".join(f"{x['step']} {x['ms']}" for x in s["loading"])] for s in loads])
+    hands = [c for s in r["sessions"] for c in s["controllers"]]
+    if hands:
+        o += ["## Controllers", ""] + _table(["Time", "State", "Left", "Right"], [[c["time"], "found" if c["found"] else "no position", _hand_text(c["left"]), _hand_text(c["right"])] for c in hands[-20:]])
     if r["headset_frames"]:
         o += ["## Frame data of the headset", "", "The system writes one line each second. A stale frame is a picture that the headset showed again, because the next one was late.", ""]
         rows = []

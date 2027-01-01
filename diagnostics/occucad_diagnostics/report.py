@@ -48,7 +48,9 @@ def collect(headset, parts=None, step=lambda text: None):
 
 def prepare(files, serial=""):
     """Removes data of other apps and private data."""
-    return {n: redact(FILTERS.get(n, lambda t: t)(t), serial) for n, t in files.items()}
+    ours = analyze.our_processes(analyze.logcat(files.get("logcat.txt", "")))   # A recording does not always have a line that shows our process.
+    filters = {**FILTERS, "recording.txt": lambda t: analyze.only_our_app(t, ours)}
+    return {n: redact(filters.get(n, lambda t: t)(t), serial) for n, t in files.items()}
 
 
 def write(files, missing, folder=FOLDER, parts=None):

@@ -95,6 +95,34 @@ class Analysis(unittest.TestCase):
         f, = analyze.vrapi(analyze.logcat(LOGCAT))
         self.assertEqual((f["fps"], f["rate"], f["stale"], f["gpu_ms"], f["gpu"], f["cpu"], f["temperature"], f["free_mb"]), (71, 72, 3, 12.5, 0.91, 0.37, 46, 900))
 
+    def test_first_real_report(self):
+        """Lines as in the first report from a headset (Quest 2, Android 14, 2027-01-01)."""
+        line = "01-01 06:5%d:00.000 %5d 21525 I VrApi   : FPS=%d/72,Prd=24ms,Stale=0,App=%sms,LCnt=%d(DR72,LM0),GPU%%=0.17\n"
+        log = "01-01 06:45:28.991  1528  1565 I ActivityManager: Start proc 20695:io.github.occucad/u0a80 for next-top-activity\n"
+        record = line % (1, 20695, 12, "2635249221632.00", 0) + line % (2, 20695, 72, "0.93", 1) + line % (3, 3014, 67, "2.00", 1)
+        files = report.prepare({"logcat.txt": log, "recording.txt": record, "memory.txt": "           TOTAL PSS:   434060            TOTAL RSS:   590412"})
+        self.assertNotIn(" 3014 ", files["recording.txt"])
+        r = analyze.examine(files)
+        self.assertEqual([(f["fps"], f["gpu_ms"]) for f in r["headset_frames"]], [(72, 0.93)])
+        self.assertEqual(r["memory_mb"], 424)
+        s, = analyze.app_log("2027-01-01T06:45:30  Start of version 0.12.0 on Quest 2, OpenXR on\n2027-01-01T06:46:04  70 frames per second, 21 slow frames of 2109, longest 120 ms, 3 draw calls, 0 MB\n"
+                             "2027-01-01T06:46:05  Voice: 1 ms for 0.1 s of sound, mode command, refused\n2027-01-01T06:46:09  Voice: 120 ms for 2.1 s of sound, mode command, refused\n")
+        self.assertEqual((analyze._longest(s), analyze._voice(s)), ("120 or more", 120))
+
+    def test_time_of_the_start(self):
+        text = ("2027-01-01T10:00:00  Start of version 0.13.0 on Quest 2, OpenXR on\n"
+                "2027-01-01T10:00:03  Time of the start: engine and OpenXR 130 ms, last part 3 ms, voice 10 ms, load the interface 2143 ms, add the interface 2 ms, prepare the interface 10 ms, first pictures 29 ms\n"
+                "2027-01-01T10:00:30  70 frames per second, 9 slow frames of 2100, longest 900 ms, 60 draw calls, 420 MB\n"
+                "2027-01-01T10:01:00  70 frames per second, 9 slow frames of 2100, longest 1200 ms, 60 draw calls, 430 MB\n")
+        s, = analyze.app_log(text)
+        self.assertEqual([(x["step"], x["ms"]) for x in s["loading"]], [("engine and OpenXR", 130), ("last part", 3), ("voice", 10), ("load the interface", 2143),
+                                                                         ("add the interface", 2), ("prepare the interface", 10), ("first pictures", 29)])
+        self.assertEqual(analyze._longest(s), 1200)
+        r = analyze.examine({"app-log.txt": text})
+        self.assertIn("2027-01-01 10:00:00: the start needed 2.3 s. The slowest step: load the interface, 2.1 s.", r["problems"])
+        self.assertIn("The picture stopped for more than 0.3 s. Number of periods of 30 s with such a stop: 1. The longest: 1.2 s, before 2027-01-01 10:01:00.", r["problems"])
+        self.assertIn("| 2327 |", analyze.summary(r))
+
     def test_crash_and_exit(self):
         c, = analyze.crashes(analyze.logcat(analyze.only_our_app(LOGCAT)))
         self.assertIn("SIGSEGV", c["reason"])
@@ -153,6 +181,28 @@ class Connection(unittest.TestCase):
         j.again()
         self.assertEqual([j.is_new(x) for x in (a, b, c)], [False, False, True])
         self.assertEqual(j.time, "01-01 10:00:00.200")
+
+    def test_controllers(self):
+        start = "2027-01-01T10:00:00  Start of version %s on Quest 2, OpenXR on\n"
+        line = "2027-01-01T10:00:0%d  Controllers: %s. Left: %s. Right: %s\n"
+        touch, blind, hand, lost = ('type "%s", positions "%s"' % x for x in (("touch_controller", "default aim grip"), ("touch_controller", ""), ("hand_interaction_ext", "default"), ("none", "")))
+        none = "no controller"
+        say = lambda text: analyze.controllers(analyze.app_log(text))
+        s, = analyze.app_log(start % "0.14.0" + line % (5, "found", touch, none))
+        self.assertEqual(s["controllers"], [{"time": "2027-01-01 10:00:05", "found": True, "left": {"on": True, "type": "touch_controller", "positions": ["default", "aim", "grip"]},
+                                             "right": {"on": False, "type": "", "positions": []}}])
+        for left, words in ((touch, "error in the app"), (blind, "sufficient light"), (hand, "followed the hands"), (none, "batteries"), (lost, "batteries")):
+            text = start % "0.14.0" + line % (5, "no position", left, none)
+            self.assertIn(words, say(text))
+            self.assertEqual(say(text + line % (9, "found", touch, touch)), "")
+        out = analyze.summary(analyze.examine({"app-log.txt": text}))
+        self.assertIn("got no position of a controller", out)
+        self.assertIn("## Controllers", out)
+        self.assertIn("Install a later version", say(start % "0.12.0"))
+        self.assertEqual(say(start % "0.13.0"), "")
+        source = HERE / "../app/vr/controller_check.gd"
+        if source.exists():   # It comes with pull request 377.
+            self.assertIn('"Controllers: %s. Left: %s. Right: %s" % ["found" if valid else "no position"', source.read_text(encoding="utf-8"))
 
     def test_commands_and_errors(self):
         text = """2027-01-01T10:00:00  Start of version 0.10.0 on Quest 2, OpenXR on

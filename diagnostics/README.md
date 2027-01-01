@@ -3,13 +3,13 @@
 This app for a Linux PC gets logs and measurements of OccuCAD from the headset. It examines them and writes a report.
 The report is one zip file. Give it to a person or to an AI tool for further analysis.
 
-No person has tested this app with a headset. The tests use text only.
+The first report from a Quest 2 came on 2027-01-01 and was correct. The automatic tests use text only.
 
 ## Install
 
 **Ubuntu, Debian, Mint:** download the `.deb` file. Then run this command in its folder:
 
-`sudo apt install ./occucad-diagnostics_1.2.0_all.deb`
+`sudo apt install ./occucad-diagnostics_1.4.0_all.deb`
 
 It also installs `adb`, Tk and the rules for the USB access. Start "OccuCAD diagnostics" from the list of programs.
 
@@ -49,7 +49,7 @@ The same functions in a terminal:
 |---|---|
 | `summary.md` | The problems, each start of the app, frame data, errors and stops. Read this first. |
 | `summary.json` | The same results as data |
-| `raw/app-log.txt` | The log of OccuCAD: frame rate every 30 seconds, slow solids, voice times, the names of the commands, errors and warnings. It has no part names, no paths and no spoken words |
+| `raw/app-log.txt` | The log of OccuCAD: frame rate every 30 seconds, slow solids and voice times. Also the names of the commands, errors, warnings, the state of the controllers and the time of the start. It has no part names, no paths and no spoken words |
 | `raw/logcat.txt`, `raw/recording.txt` | The Android log: messages and errors of the engine, the frame data of the headset each second, and stops |
 | `raw/exits.txt` | The last ends of the app and their reasons, from Android |
 | `raw/crashes.txt` | Call lists of stops |
