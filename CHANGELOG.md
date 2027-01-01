@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- You can use the app while you lie down, and in a small space. Look where you want to work, for example at the ceiling, and hold the menu button. The model and the panels go there, and this direction is then the front. You can also say "in front of me". The app does the same at the start, and after a reset of the view with the Meta button (#326).
 - "Mask" protects an area of a sculpture, and the brushes do not change it. Protected clay is dark. "Invert mask", "Grow mask" and "Clear mask" change the full mask. "Add solid to clay" can protect the area of the solid (#308).
 - "Shape of the tip" shows a list and has your own stamps: a letter, a screw head or a different solid of the part. A stamp adds or removes clay, and the app keeps the last five (#308).
 - "Pins" adds pins and holes to a divided solid, so that the two pieces fit together: round, square or a dovetail, with a gap (#301). An older app cannot open a part with pins.

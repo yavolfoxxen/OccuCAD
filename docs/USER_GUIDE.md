@@ -29,11 +29,27 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | X, Y | Undo, redo |
 | Trigger, hold | Speak |
 
+The menu button opens the help. Hold it to put everything in front of you.
+
 The panel above the second hand always shows the next step. When you select something, it also shows the commands that fit.
 
 To see the function of each button at this time, look at a controller. The texts are at its side. To hide them, push the menu button, then "Hide the button labels".
 
 To see if the picture is smooth, push the menu button, then "Show the frame times". The text is below the panel of the second hand. The headset needs 72 frames per second. The text is red if a frame was late.
+
+## Use the app in bed or in a small space
+
+You can sit, stand or lie down. It is not necessary to walk or to turn your body, because the model moves, turns and changes its size with the grips. The space for your hands is sufficient.
+
+1. Lie down and look at the place where you want to work, for example the ceiling.
+2. Hold the menu button for one second. The model and the open panels go to this place.
+3. Keep your elbows on the bed. The pointer reaches all panels. To bring the model nearer, hold the grip of the second hand and pull.
+
+When you lie down or sit up, hold the menu button again. You can also say "in front of me", or select "Data", "View", "In front of me" on the wheel. If you lie down before you start the app, the model is immediately in the correct place.
+
+The headset also has a setting for this: "Settings", "Accessibility", "Mobility", "Lying Down Mode". With it, a reset of the view (hold the Meta button) also turns the menus of the headset. OccuCAD operates with this setting on or off. For a small space, set a stationary boundary in the headset.
+
+The part does not change. Its top in the files stays the same.
 
 ## Your first part
 
@@ -112,7 +128,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Remove faces |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room, In front of me. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
@@ -787,7 +803,7 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | "Pad" and "Pocket" are not on the hand panel after you select a sketch | The sketch has open ends, or lines cross. If it has a closed shape, push "Select shapes". If not, select "Edit sketch" and connect the ends. |
 | A message tells that a sketch has open ends | Select "Edit sketch". A red ring shows each open end. If two ends are almost at the same position, select "Connect ends" on the hand panel. Only the path of a sweep can be open. |
 | A tool shows "This sketch has no closed shape" | Lines cross, or the sketch has only points or guide lines. Remove the parts that cross with "Trim". |
-| You cannot find the model | Open the wheel. Select "Data", then "View", then "Fit view". |
+| You cannot find the model, or the panels are behind you | Look where you want to work and hold the menu button. To see the full model, open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first. Point to it, and the text below the wheel tells you what. |
 | You cannot find a tool | Push "Help", then "Tools". You can also say the name of the tool. |
 | The import of an STL file gives an error | Push "Repair the mesh". See [Import](#import). |

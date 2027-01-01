@@ -26,6 +26,7 @@ const CONTROLS := [
 	["Second hand: thumbstick", "Size and turn. In a sketch: lock the direction."],
 	["Second hand: push in", "Lock or unlock the view."],
 	["Second hand: X, Y", "Undo, redo."],
+	["Menu, hold", "Put everything where you look, also if you lie down."],
 	["Second hand: trigger", "Hold and speak a value or a command."],
 ]
 const VOICE := [
