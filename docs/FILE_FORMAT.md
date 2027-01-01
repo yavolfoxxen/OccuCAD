@@ -100,7 +100,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `ts`, `te` | Only for a spline, optional: the derivative `[x, y]` at the start and at the end. Without it, the points give the direction. |
 | `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
 | `ring` | Only for a spline, optional: `true` if the spline is closed. Its first and last points have the same position, and the curve is smooth there. |
-| `tx`, `o` | Only for a text, with `t` = 1 (the base line): the words, and the outline of the letters. The format is that of `outline` in [INTERFACE.md](INTERFACE.md#sketch-commands). The file contains the shapes, so a part does not change if a different app version has a different font. |
+| `tx`, `o` | Only for a text, with `t` = 1 (the base line): the words, and the outline of the letters. The drawing of an SVG file also has them, but without words. The format is that of `outline` in [INTERFACE.md](INTERFACE.md#sketch-commands). The file contains the shapes, so a part does not change if a different app version has a different font. |
 | `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs`. If `xe` is a face (`k` is 10 or more), the geometry is a line where the sketch plane cuts this face. |
 | `xk` | Only for a copied model edge after a trim: 1 if the start is free, 2 if the end is free, 3 for the two ends. For a line, `p` then has the two ends of the full edge. |
 | `xb`, `xc` | Only for a copied corner: the body, and the corner. A corner is `{"a": edge, "b": edge, "p": [x, y, z]}`: two edges that end there, and the last position. |

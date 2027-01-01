@@ -145,4 +145,6 @@ static func type_of(path: String) -> String:
 	for k: Array in [["ISO-10303-21", "step"], ["LASF", "las"], ["ply", "ply"], ["solid", "stl"], ["DBRep_DrawableShape", "brep"], ["CASCADE Topology", "brep"], ["{", "vrcad"], ["PK", "3mf"]]:
 		if t.strip_edges(true, false).begins_with(k[0]):
 			return "laz" if k[1] == "las" and d.size() > 104 and d[104] & 0x80 else k[1]
+	if t.contains("<svg") or t.contains("<!DOCTYPE svg"):
+		return "svg"
 	return "dxf" if t.contains("SECTION") and t.contains("HEADER") else ""

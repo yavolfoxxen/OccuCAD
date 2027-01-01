@@ -61,8 +61,9 @@ const MARK := Color("6b4a10")   # Buttons of the marker in the history.
 const EXPORTS := {"step": "Exact solids, for other CAD programs", "stl": "Triangles, for a 3D printer", "3mf": "Triangles with a unit, for a 3D printer", "iges": "Exact solids, for old CAD programs",
 	"brep": "Exact solids, for FreeCAD", "obj": "Triangles, for 3D programs", "ply": "Triangles, for scan programs", "glb": "Triangles, for viewers and web pages", "dxf": "Lines of one sketch, for a laser cutter"}
 const EXACT := ["step", "iges", "brep"]   # These files cannot contain a sculpture.
-const FILE_TYPES := ["vrcad", "step", "stl", "3mf", "iges", "brep", "obj", "ply", "glb", "dxf"]
-const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "obj", "ply", "dxf"]
+const FILE_TYPES := ["vrcad", "step", "stl", "3mf", "iges", "brep", "obj", "ply", "glb", "dxf", "svg"]
+const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "obj", "ply", "dxf", "svg"]
+const DRAWINGS := ["dxf", "svg"]   # These files go into a sketch.
 const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 ## These commands do not change the part.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
@@ -1618,25 +1619,32 @@ func _import_files() -> Array[Dictionary]:
 	return out
 
 ## The core reads the file later. A file with incorrect data can stop the app, so the start scene saves the part first.
-func _import(f: String) -> void:
+## shape is only for an SVG file: one object (true) or separate lines (false). Without it, the app asks.
+func _import(f: String, shape: Variant = null) -> void:
 	var t := f.get_extension().to_lower()
 	if importing != 0:
 		toast("The app still reads the last file.", true)
 		return
-	if active != 0 and t != "dxf":
+	if active != 0 and not t in DRAWINGS:
 		toast("Complete the sketch first.", true)
+		return
+	if t == "svg" and shape == null:
+		message("How do you want to use %s?" % f, "\"One shape\" is best for a logo. You move it and change its size as one object. \"Separate lines\" lets you change each line, but a drawing can have 500 lines or less.",
+			[["One shape", _import.bind(f, true), Color("20734a")], ["Separate lines", _import.bind(f, false)], ["Cancel", func() -> void: table.visible = false]])
 		return
 	part.cancel()
 	save_needed.emit()
 	var was_open := active != 0
-	var r := exec({"cmd": "import", "path": _path(f)})
+	var r := exec({"cmd": "import", "path": _path(f), "shape": shape == true})
 	if not r.get("ok", false):
 		return
 	table.visible = false
-	if t == "dxf":
+	if t in DRAWINGS:
 		fit()
 		var skipped := int(r.get("skipped", 0))
 		toast(("The curves of %s are in the sketch." % f if was_open else "%s is a new sketch." % f) + ("" if skipped == 0 else " The app did not import %d curve%s." % [skipped, "" if skipped == 1 else "s"]), skipped > 0)
+		if shape == true:
+			sketch.size_of_drawing(int(r["ids"][0]))
 		return
 	_import_type = t
 	importing = int(r["feature"])

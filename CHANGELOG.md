@@ -8,6 +8,8 @@ The newest version is first. No version has had a test in a headset.
 - Joins and cuts are quicker for a solid with many faces, for example with a gear: approximately half of the time on a PC (#141).
 - A change of a part with a gear needs approximately 45 % less time on a PC. Other parts need approximately 14 % less (#141).
 - "Remove faces" is more than two times quicker for a solid with many faces.
+- "Import" reads SVG files, for example a logo or a drawing from Inkscape. "One shape" puts it into the sketch as one object with a width. "Separate lines" lets you change each line (maximum: 500).
+- The green tools on the hand panel do not repeat "My tools" if there are more than 7. Thus "Shell" is on the panel after you select the top face of a box (#278).
 - "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).
 - A sweep can have a twist and a different scale at its end. You select if the shape turns with the path, keeps its direction, or stays upright (#240). An older app cannot open a part that uses these paths or options.
 - "Repair the mesh": if the app cannot import an STL, OBJ, PLY or 3MF file because it has holes or too many triangles, the message has a button that opens the file in the mesh tools. Before, the app told you to use a PC (#277).
