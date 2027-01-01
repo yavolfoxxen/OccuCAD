@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Sculptures: the app also saves the clay each 2 minutes if you work without a pause (#488). No person tested this in a headset.
+
 ## 0.19.0 (2027-01-01)
 
 - After a stop of the app, the restored part cannot have the name of a different part. Before, "Save" could then replace that part (#486).
