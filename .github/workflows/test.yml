@@ -110,7 +110,7 @@ jobs:
           # Each test runs, also after a failure. A script error is also a failure.
           # The tests that simulate the hands, the controllers or the voice do not run (decision of the project owner, 2027-01-01). Their files stay in app/*/test.
           failed=0
-          for t in tests/cad_node_test tests/part_test tests/sketch_tools_test tests/start_test cloud/test/cloud_node_test sculpt/test/clay_keep_test; do
+          for t in tests/cad_node_test tests/part_test tests/plate_test tests/sketch_tools_test tests/start_test cloud/test/cloud_node_test sculpt/test/clay_keep_test; do
             file=$t
             echo "::group::$t"
             code=0; timeout 300 "$GODOT" --headless --path app -s "res://$file.gd" > log.tmp 2>&1 || code=$?

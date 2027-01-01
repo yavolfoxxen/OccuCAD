@@ -21,6 +21,6 @@ S=$((RANDOM + 1)); for i in 0 1; do run "fuzz_$((S + 100 * i))" "$B/core_fuzz" $
 run "parts_$S" "$B/core_parts" "$S" 4 30 &
 wait
 # The tests that simulate the hands, the controllers or the voice do not run (decision of the project owner, 2027-01-01).
-for t in app/tests/cad_node_test.gd app/tests/part_test.gd app/tests/sketch_tools_test.gd app/tests/start_test.gd app/cloud/test/cloud_node_test.gd app/sculpt/test/clay_keep_test.gd; do run "$(basename "$t" .gd)" "$G" --headless --path app -s "res://${t#app/}" & done
+for t in app/tests/cad_node_test.gd app/tests/part_test.gd app/tests/plate_test.gd app/tests/sketch_tools_test.gd app/tests/start_test.gd app/cloud/test/cloud_node_test.gd app/sculpt/test/clay_keep_test.gd; do run "$(basename "$t" .gd)" "$G" --headless --path app -s "res://${t#app/}" & done
 wait
 [ ! -e "$O/failed" ]

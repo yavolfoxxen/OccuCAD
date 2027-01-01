@@ -118,6 +118,7 @@ const LIST := {
 	"support_limit": {"label": "Support angle", "icon": [["l", 0.8,7, 7.2,7], ["l", 0.8,7, 6,1.4], ["l", 4,7, 3.7,5.4, 3,4.6]]},
 	"cut_lines": {"label": "Cut lines", "icon": [["l", 0.8,5.6, 3,2.4, 7.2,2.4, 5,5.6, 0.8,5.6], ["c", 4,4, 0.9]]},
 	"sketch_cut": {"label": "Cut at sketch", "icon": [["l", 0.8,4, 7.2,4], ["l", 2,4, 2,7, 6,7, 6,4], ["l", 2,3, 2,2.4], ["l", 2,1.6, 2,1, 2.6,1], ["l", 3.6,1, 4.4,1], ["l", 5.4,1, 6,1, 6,1.6], ["l", 6,2.4, 6,3]]},
+	"print_plate": {"label": "Print plate", "icon": [["l", 0.8,6.4, 2.4,4.6, 7.2,4.6, 5.6,6.4, 0.8,6.4], ["l", 2.6,4.6, 2.6,2.4, 4,2.4, 4,4.6], ["l", 4.8,4.6, 4.8,1, 6.2,1, 6.2,4.6]]},
 	"print_side": {"label": "Print side", "icon": [["l", 0.8,7, 7.2,7], ["l", 2,5.8, 2,3.4, 6,3.4, 6,5.8, 2,5.8], ["l", 4,0.6, 4,2.6], ["l", 3.2,1.8, 4,2.6, 4.8,1.8]]},
 	"linear3d": {"label": "Line pattern", "icon": [["c", 1.4,4,0.9], ["c", 4,4,0.9], ["c", 6.6,4,0.9]]},
 	# Panels and view
@@ -187,7 +188,7 @@ const WHEEL_PART := [
 	["Cut", "pocket", ["pocket", "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", ["More", "torus", ["torus", "edit_mesh", "sculpture", "gear"]]]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "move_faces", "remove_faces"]], "draft"]],
-	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", ""]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "", "supports", "", "fit_check", ""]]]],
+	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", ""]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "print_plate", "supports", "", "fit_check", ""]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
 	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
@@ -330,6 +331,10 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"isolate": "only_solid",
 	"show everything": "show_solids",
 	"bed side": "print_side",
+	"print bed": "print_plate",
+	"build plate": "print_plate",
+	"plate": "print_plate",
+	"arrange for printing": "print_plate",
 	"pattern along path": "path3d",
 	"copy along path": "path3d",
 	"pattern at points": "points3d",

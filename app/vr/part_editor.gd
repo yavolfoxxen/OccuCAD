@@ -676,6 +676,8 @@ func can(t: String) -> bool:
 			return not sketches.is_empty() and not bodies.is_empty()
 		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "scale", "weight":
 			return not bodies.is_empty()
+		"print_plate":
+			return not bodies.is_empty() or not ui.clay.listed().is_empty()
 		"model_plane":
 			return not bodies.is_empty() or not sketches.is_empty()
 		"join", "subtract", "common", "place", "fit_check":
