@@ -226,7 +226,7 @@ func display() -> void:
 		for id: int in b:
 			var n: MeshInstance3D = part.bodies[id]["node"]
 			log_.append("solid %d: %s %s %s %s %s %s" % [id, n.visible, part.solid_name(id), part.is_hidden(id), part.bodies[id]["solid"], part.color_of(id), [n.material_override.albedo_color, n.material_override.transparency]])
-		log_.append("sketches %s, hidden %d, edges %s %s, size %s" % [part.sketches.keys().map(func(s: int) -> bool: return part.sketches[s].visible), part.hidden_solids(), part._edges.visible, text(part._edges.mesh.get_aabb().size), text(part.bounds())])
+		log_.append("sketches %s, hidden %d, edges %s %s, size %s" % [part.sketches.keys().map(func(s: int) -> bool: return part.sketches[s].visible), part.hidden_solids(), part.display._edges.visible, text(part.display._edges.mesh.get_aabb().size), text(part.bounds())])
 	part.hide_solids([b[2]] as Array[int])
 	log_.append("%s %d" % [v._toast, part.hidden_solids()])
 	part.cancel()

@@ -9,6 +9,7 @@ const PullHandle := preload("pull_handle.gd")
 const PipeTool := preload("pipe_tool.gd")
 const FillTool := preload("fill_tool.gd")
 const Pins := preload("pins.gd")
+const PartDisplay := preload("part_display.gd")
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
@@ -140,11 +141,9 @@ var _screw := {}             # Sizes of the selected screw, or {}.
 var _spots := {}             # The last flat face below the pointer, and its centres, for a position.
 var _axes := {}              # [solid, "edge" or "face", number] -> true if a pattern can use it as an axis. Empty after a change.
 var _pipes := {}             # [solid, face] -> the pipe that made the face, or 0. Empty after a change.
-var _edges := MeshInstance3D.new()   # The edges of all solids that the user can see.
 var _pulled := 0                     # The new "Move faces". Its arrow is visible until the user selects something.
 var _last := 0                       # Result of last_feature() for the state `_last_of`.
 var _last_of := {}
-var _edges_of: Array = []            # The numbers of these solids.
 var _ghost_of: Array = []            # The solid of `_ghost` and its mesh.
 var _ghost := MeshInstance3D.new()   # The lines of the solid at its new position.
 var _flat := {}              # The last flat face below the pointer, with the points that a hole can use.
@@ -175,17 +174,15 @@ var _face_key := ""
 var _used := {}
 var _later := {}              # Features after the marker of the history. They have no effect.
 var _face_node: MeshInstance3D
-var _face_mat: Material
-var _other: Array = [null, null]   # Materials of the section view: {color: material} for solids, a material for edges, or null.
-var _mats := {}              # Color -> material
-var _edge_mat: StandardMaterial3D
-var _clear := false          # The solids are transparent.
 var pins := Pins.new()
+var display := PartDisplay.new()
 
 func setup() -> void:
 	pipe.part = self
 	filling.part = self
 	pins.setup(ui)
+	display.ui = ui
+	display.part = self
 	handle.ui = ui
 	handle2.ui = ui
 	handle2.side = 2
@@ -196,16 +193,16 @@ func setup() -> void:
 		ui.model.add_child(m)
 		if a[0] == _face_mesh:
 			_face_node = m
-			_face_mat = m.material_override
+			display._face_mat = m.material_override
 	_ghost.material_override = U.flat_material(true, 3)
 	_ghost.material_override.albedo_color = U.C_ACCENT
 	_ghost.visible = false
 	ui.model.add_child(_ghost)
-	ui.model.add_child(_edges)
-	_edge_mat = StandardMaterial3D.new()
-	_edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_edge_mat.albedo_color = EDGE_COLOR
-	_edges.material_override = _edge_mat
+	ui.model.add_child(display._edges)
+	display._edge_mat = StandardMaterial3D.new()
+	display._edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	display._edge_mat.albedo_color = EDGE_COLOR
+	display._edges.material_override = display._edge_mat
 
 # --- Model display ---
 
@@ -221,7 +218,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 			var n := MeshInstance3D.new()
 			ui.model.add_child(n)
 			bodies[id] = {"node": n}
-			_paint(id)
+			display._paint(id)
 		elif changed is Array and not changed.has(id):
 			continue
 		var d: Dictionary = bodies[id]
@@ -256,15 +253,9 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 	_deep = {}
 	handle.refresh()
 	handle2.refresh()
-	_edges_of = [0]   # Always make the edges again.
-	_join_edges()
+	display._edges_of = [0]   # Always make the edges again.
+	display._join_edges()
 
-## One mesh has the edges of all solids that the user can see. Thus they need one draw call, not one for each solid.
-func _join_edges() -> void:
-	var all := bodies.keys().filter(func(id: int) -> bool: return bodies[id]["solid"])
-	if all != _edges_of:
-		_edges_of = all
-		_edges.mesh = ui.cad.bodies_edges(PackedInt32Array(all))
 
 ## True if the command in work uses a point, a face or an edge of this solid.
 func _points_to(id: int) -> bool:
@@ -272,70 +263,42 @@ func _points_to(id: int) -> bool:
 
 ## The name, the color, "hidden" and the print side of a solid. {}: nothing is set.
 func look(id: int) -> Dictionary:
-	var all: Dictionary = ui.state.get("solids", {})
-	return all.get(str(id), {})
+	return display.look(id)
 
 func is_hidden(id: int) -> bool:
-	return look(id).get("hidden", false) or ui.clay.replaced.has(id)
+	return display.is_hidden(id)
 
 ## The name of a solid. Without a name, it is the name of its first feature.
 func solid_name(id: int) -> String:
-	var n := str(look(id).get("name", ""))
-	return n if n != "" else str(ui._feature(id).get("name", "Solid %d" % id))
+	return display.solid_name(id)
 
 func color_of(id: int) -> Color:
-	return Color.from_string(str(look(id).get("color", "")), SOLID_COLOR)
+	return display.color_of(id)
 
 func hidden_solids() -> int:
-	var n := 0
-	var all: Dictionary = ui.state.get("solids", {})
-	for k: String in all:   # Only solids with a name, a color or "hidden" are in this list.
-		n += int(all[k].get("hidden", false) and bodies.has(int(k)))
-	return n
+	return display.hidden_solids()
 
-func _paint(id: int) -> void:
-	var c := color_of(id)
-	var m: Material = _other[0].get(c) if _other[0] != null else null
-	if m == null:
-		if not _mats.has(c):
-			var s := StandardMaterial3D.new()
-			s.albedo_color = c
-			s.roughness = 0.55
-			_mats[c] = s
-			_set_clear(s)
-		m = _mats[c]
-	bodies[id]["node"].material_override = m
-
-func _set_clear(m: StandardMaterial3D) -> void:
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if _clear else BaseMaterial3D.TRANSPARENCY_DISABLED
-	m.albedo_color.a = 0.35 if _clear else 1.0
 
 ## The section view gives its materials: {color: material} for the solids. null: the normal materials.
 func use_materials(solid: Variant, edge: Material, face: Material) -> void:
-	if _other[0] == solid and _other[1] == edge:
-		return
-	_other = [solid.duplicate() if solid != null else null, edge]
-	_face_node.material_override = face if face != null else _face_mat
-	for id: int in bodies:
-		_paint(id)
-	_edges.material_override = edge if edge != null else _edge_mat
+	display.use_materials(solid, edge, face)
 
 func edge_material() -> Material:
-	return _edge_mat
+	return display.edge_material()
 
 func is_solid(n: Node) -> bool:
-	return bodies.values().any(func(b: Dictionary) -> bool: return b["node"] == n)
+	return display.is_solid(n)
 
 func is_edges(n: Node) -> bool:
-	return n == _edges
+	return display.is_edges(n)
 
 func load_state(st: Dictionary) -> void:
 	handle.refresh()
 	handle2.refresh()
 	for id: int in bodies:
-		_paint(id)
+		display._paint(id)
 		bodies[id]["solid"] = bodies[id].get("full", false) and not is_hidden(id)
-	_join_edges()
+	display._join_edges()
 	if not bodies.is_empty():   # The user cannot see an element of a hidden solid.
 		sel = sel.filter(func(s: Dictionary) -> bool: return not is_hidden(int(s.get("body", 0))))
 		if data.has("from") and is_hidden(int(data["body"])):
@@ -384,41 +347,10 @@ func load_state(st: Dictionary) -> void:
 
 ## active: the open sketch, 0 for the part, or -1 to hide the full part.
 func show_mode(active: int) -> void:
-	var looks: Dictionary = ui.state.get("solids", {})
-	for id: int in bodies:
-		bodies[id]["node"].visible = active != -1 and (looks.is_empty() and ui.clay.replaced.is_empty() or not is_hidden(id))
-	_edges.visible = active != -1
-	for id: int in sketches:
-		sketches[id].visible = id == active or (active == 0 and not _later.has(id) and (not _used.has(id) or want().begins_with("sketch") or want() in ["path", "points", "filled", "places", "base", "knife", "guide"] or _selected_sketch() == id or (tool == "areas" and int(data["sketch"]) == id)))
-	var clear: bool = active != 0 or ui.scan.colored() or want() == "pin"   # The points and the pins in the solid must be visible.
-	if clear != _clear:
-		_clear = clear
-		for c: Color in _mats:
-			_set_clear(_mats[c])
-	if active != 0:
-		_over.clear_surfaces()
-		_ghost.visible = false
-		_face_mesh.clear_surfaces()
-		_face_key = ""
+	display.show_mode(active)
 
 func bounds() -> AABB:
-	var a := AABB()
-	var first := true
-	for id: int in bodies:
-		if not bodies[id]["solid"]:
-			continue
-		var b: AABB = (bodies[id]["mesh"] as ArrayMesh).get_aabb()
-		a = b if first else a.merge(b)
-		first = false
-	for id: int in sketches:
-		if not sketches[id].visible or sketches[id].lines.is_empty():
-			continue
-		var r: Rect2 = sketches[id].bounds()
-		for p: Vector2 in [r.position, r.end]:
-			var q: Vector3 = sketches[id].transform * Vector3(p.x, p.y, 0)
-			a = AABB(q, Vector3.ZERO) if first else a.expand(q)
-			first = false
-	return a
+	return display.bounds()
 
 # --- Commands ---
 
@@ -579,13 +511,7 @@ func _solid_action(t: String) -> void:
 		hide_solids(l)
 
 func hide_solids(l: Array[int]) -> void:
-	var names := ", ".join(l.map(solid_name))
-	ui.exec({"cmd": "group.begin", "name": "Hide a solid"}, true)
-	for id in l:
-		ui.exec({"cmd": "solid.set", "body": id, "hidden": true})
-	ui.exec({"cmd": "group.end"}, true)
-	_no_arrows()
-	ui.toast("%s: hidden. The part does not change." % names)
+	display.hide_solids(l)
 
 ## Starts a mirror or a pattern of these features.
 func copy(t: String, l: Array[int]) -> void:

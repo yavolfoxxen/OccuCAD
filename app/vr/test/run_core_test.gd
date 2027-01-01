@@ -3196,9 +3196,9 @@ func frame_cost() -> void:
 		ui.exec({"cmd": "feature.add", "type": "box", "x": "8", "y": "8", "z": "8", "op": "new", "at": [12 * i, 0, 0]})
 	await solid("three boxes")
 	var part: RefCounted = ui.part
-	var lines := func() -> int: return part._edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() if part._edges.mesh.get_surface_count() > 0 else 0
+	var lines := func() -> int: return part.display._edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() if part.display._edges.mesh.get_surface_count() > 0 else 0
 	check(lines.call() == 3 * 24, "one mesh has the edges of all solids: %d" % lines.call())
-	check(part.is_edges(part._edges) and part._edges.get_parent() == ui.model, "the edges move with the model")
+	check(part.is_edges(part.display._edges) and part.display._edges.get_parent() == ui.model, "the edges move with the model")
 	var one: int = part.bodies.keys()[1]
 	ui.exec({"cmd": "solid.set", "body": one, "hidden": true})
 	frames()
@@ -3320,7 +3320,7 @@ func cut_at_sketch() -> void:
 	frames()
 	var s: RefCounted = ui.section
 	check(s.active() and s.hides(Vector3(15, 15, 5)) and not s.hides(Vector3(15, 15, -5)) and not s.hides(Vector3(15, 15, 0)), "the material near the user is hidden")
-	check(ui.part._other[0] != null, "the solids have the material with the cut")
+	check(ui.part.display._other[0] != null, "the solids have the material with the cut")
 	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-15, -15], [15, 15]]})
 	frames(2)
 	await shot("cut_at_sketch")
@@ -3336,7 +3336,7 @@ func cut_at_sketch() -> void:
 	check(ui.sketch._edge == null or not s.hides(ui.sketch._edge["p"]), "Model edges finds only visible edges")
 	ui.action("finish_sketch")
 	frames()
-	check(not s.active() and not s.in_sketch and ui.part._other[0] == null, "the view is normal after the sketch")
+	check(not s.active() and not s.in_sketch and ui.part.display._other[0] == null, "the view is normal after the sketch")
 	open_sketch()
 	check(not s.active(), "a new sketch shows the full solid")
 	ui.action("section")

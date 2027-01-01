@@ -92,6 +92,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `../photo/photo_sizes.gd` | Sizes in a picture, and the scale from real sizes |
 | `sketch_picture.gd` | Pictures on the planes of the sketches: reads the file, and shows the picture |
 | `sketch_view.gd` | Display of one sketch, its constraints and its dimensions |
+| `part_display.gd` | How the user sees the solids: colors, edges, hidden solids, section |
 | `part_editor.gd` | Display and selection of solids, commands for features |
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |
