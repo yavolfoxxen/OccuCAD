@@ -9,12 +9,12 @@ namespace occuvoice {
 bool wordsToExpr(const std::string& words, const std::vector<std::string>& variables, std::string& expr);
 // "wall thickness" gives "wall_thickness". Returns an empty text if no name is possible.
 std::string wordsToName(const std::string& words);
-struct Command { std::string id, name, expr, expr2; };  // id "var.set" uses name and expr.
+struct Command { std::string id, name, expr, expr2, expr3; };  // id "var.set" uses name and expr.
 using Commands = std::vector<std::pair<std::string, std::string>>;  // Spoken phrase and command id.
 extern const std::vector<std::string> kVerbs;
-// The words for the sizes of a tool: "box width forty height twenty", or "box forty by twenty".
+// The words for the sizes of a tool: "box width forty height twenty", or "box forty by twenty". Only a solid has `third`.
 struct SizeWord { const char* word; const char* change; };  // `change` is " * 2" or " / 2" if the core uses the other size.
-struct SizeRule { std::vector<std::string> ids; std::vector<SizeWord> first; std::vector<std::string> second; };
+struct SizeRule { std::vector<std::string> ids; std::vector<SizeWord> first; std::vector<std::string> second, third; };
 const std::vector<SizeRule>& sizeRules();
 bool wordsToCommand(const std::string& words, const std::vector<std::string>& variables, const Commands& commands, Command& c);
 const std::vector<std::string>& nameWords();

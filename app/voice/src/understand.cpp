@@ -32,7 +32,7 @@ bool newVariable(const std::string& free, const std::vector<std::string>& vars, 
         if (!wordsToExpr(value, vars, expr)) continue;
         std::string id = wordsToName(name);
         for (const auto& v : vars) for (const auto& f : spokenForms(v)) if (f == name) id = v;
-        out = {"var.set", id, expr, ""};
+        out = {"var.set", id, expr, "", ""};
         return !id.empty();
     }
     return false;

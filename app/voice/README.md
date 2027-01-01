@@ -36,7 +36,7 @@ The library uses one worker thread. ONNX Runtime uses two threads for the model 
 |---|---|---|
 | `number` | An `expr` text, for example `12.5 mm` or `width / 2` | The number from the core, or null |
 | `name` | A correct variable name, for example `wall_thickness` | null |
-| `command` | The words | `{"id", "name", "expr", "expr2"}`. `expr2` is the second size, or an empty text. |
+| `command` | The words | `{"id", "name", "expr", "expr2", "expr3"}`. `expr2` and `expr3` are the second and the third size, or an empty text. |
 | `value` | The words | The same fields. The id is `value` for a number (in `expr`), `ok` or `cancel`. Use this mode while the number pad is open. |
 | `size` | The words | The same as `command`. The id is `value` for a number without a tool. Use this mode if the user can change a number now. |
 
@@ -57,7 +57,9 @@ Show the result to the user before you use it. Short words can sound almost the 
 | "line", "draw a circle", "revolve" | command ids `line`, `circle`, `revolve` |
 | "extrude ten millimeters" | id `pad`, expr `10 mm` |
 | "box forty by twenty" | id `rect`, expr `40`, expr2 `20` |
-| "box two by three inches" | id `rect`, expr `2 in`, expr2 `3 in`. One unit is for the two sizes. |
+| "box two by three inches" | id `rect`, expr `2 in`, expr2 `3 in`. One unit is for all sizes. |
+| "box sixty by forty by twenty", "box width sixty depth forty height twenty" | only for the solid: id `box`, expr `60`, expr2 `40`, expr3 `20` |
+| "box width sixty height twenty" | only for the solid: id `box`, expr `60`, expr2 is empty, expr3 `20` |
 | "cylinder radius ten height thirty" | id `cylinder`, expr `10`, expr2 `30`. You can say the height first. |
 | "cylinder diameter twenty height thirty" | id `cylinder`, expr `20 / 2`, expr2 `30` |
 | "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
