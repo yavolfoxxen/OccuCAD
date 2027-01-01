@@ -2,6 +2,12 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Correction: the picture could stop for 0.1 seconds when you start or stop to speak (#380). The probable cause was the start or the stop of the microphone, and a test in the headset must show that the correction is sufficient.
+- The log has the time to open and close the microphone, the volume and the longest frame for each spoken command. It does not have the words.
+- The first voice command after a change of a variable, or after you open or close a sketch, gives its answer faster (#389).
+
 ## 0.13.0 (2027-01-01)
 
 - Correction of a serious fault: the app did not show the controllers, the wheels and the panel on the hand, and the buttons did nothing. The app asked Godot for the controller positions with incorrect names. All earlier versions have this fault.
