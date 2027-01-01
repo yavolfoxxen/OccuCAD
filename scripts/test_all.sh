@@ -6,7 +6,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd); R=$(dirname "$REPO"); O=$R/build/test; G
 mkdir -p "$O"; rm -f "$O"/*; cd "$REPO" || exit 1
 python3 scripts/check_docs.py || touch "$O/failed"
 [ -f "$B/build.ninja" ] || cmake -G Ninja -S . -B "$B" -DOCCT_DIR="$R/build/occt-host-install" > "$O/cmake.log" || exit 1
-ninja -C "$B" vrcad core_tests core_fuzz core_parts core_mix sketch_fuzz mesh_tests > "$O/build.log" 2>&1 || { grep -E 'error' "$O/build.log"; exit 1; }
+ninja -C "$B" vrcad core_tests core_fuzz core_parts core_mix core_change sketch_fuzz mesh_tests > "$O/build.log" 2>&1 || { grep -E 'error' "$O/build.log"; exit 1; }
 cloud/build.sh host > "$O/cloud_build.log" 2>&1 || { echo "FAILURE cloud/build.sh"; tail -5 "$O/cloud_build.log"; touch "$O/failed"; }
 sculpt/build.sh host > "$O/clay_build.log" 2>&1 || { echo "FAILURE sculpt/build.sh"; tail -5 "$O/clay_build.log"; touch "$O/failed"; }
 photo/build.sh host > "$O/photo_build.log" 2>&1 || { echo "FAILURE photo/build.sh"; tail -5 "$O/photo_build.log"; touch "$O/failed"; }
@@ -23,6 +23,7 @@ S=$((RANDOM + 1)); for i in 0 1; do run "fuzz_$((S + 100 * i))" "$B/core_fuzz" $
 run "sketches_$S" "$B/sketch_fuzz" "$S" 30 &
 run "parts_$S" "$B/core_parts" "$S" 4 30 &
 run "mix_$S" "$B/core_mix" "$S" 8 &
+run "change_$S" "$B/core_change" "$S" 20 &
 wait
 # The tests that simulate the hands, the controllers or the voice do not run (decision of the project owner, 2027-01-01).
 # The app tests run at the same time. Each one has its own folder for user://, because they write the same automatic file.

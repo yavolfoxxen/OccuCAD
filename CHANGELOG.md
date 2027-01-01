@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- After a change of an early size or feature, the later features find their faces and edges much more reliably. In a test with random parts, approximately 1 of 20 changes had a fault. Now 2,000 changes had no fault.
+
 ## 0.19.0 (2027-01-01)
 
 - After a stop of the app, the restored part cannot have the name of a different part. Before, "Save" could then replace that part (#486).

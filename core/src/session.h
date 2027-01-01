@@ -113,6 +113,9 @@ private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; TopoDS_Shape line = {}; };   // line: the path of a pipe, for a sweep or a pattern.   // more: a pattern of more than one feature.
     struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; };
     std::vector<Step> steps_;
+    struct Past { std::map<int, TopoDS_Shape> bodies; Moves moves; };
+    static constexpr size_t kPast = 3;
+    std::map<int, std::vector<Past>> past_;   // For each feature that uses a face or an edge: the solids before it in the last correct calculations. The newest is first.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     OwnCopies copies_;                     // The solids of a result are copies, because a different thread reads them.

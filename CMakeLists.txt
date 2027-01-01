@@ -49,6 +49,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/clips.cpp
     core/src/lid.cpp
     core/src/screw_post.cpp
+    core/src/track.cpp
     core/src/scale.cpp
     core/src/loft.cpp
     core/src/taper.cpp
@@ -98,6 +99,8 @@ if(VRCAD_TESTS)
   target_link_libraries(core_parts vrcad_core)
   add_executable(core_mix EXCLUDE_FROM_ALL core/tests/core_mix.cpp)
   target_link_libraries(core_mix vrcad_core)
+  add_executable(core_change EXCLUDE_FROM_ALL core/tests/core_change.cpp)
+  target_link_libraries(core_change vrcad_core)
   add_executable(core_bench EXCLUDE_FROM_ALL core/tests/core_bench.cpp)
   target_link_libraries(core_bench vrcad_core)
   add_executable(core_tests core/tests/core_tests.cpp)

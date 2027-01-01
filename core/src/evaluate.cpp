@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Calculates the solids from the features of the document.
+#include "track.h"
+#include <optional>
 #include "session_util.h"
 namespace vrcad {
 GridShape gridOf(const json& p, const std::map<std::string, double>& v) {
@@ -693,6 +695,11 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         if (newer()) break;                                // A newer document is ready.
         if (r.steps.size() == visible) break;              // The marker is here.
         std::string key, stepErr; json now = json::object();
+        const auto solids = cur.bodies; const Moves moved = cur.moves; std::optional<Track> track;
+        if (auto q = past_.find(f.id); q != past_.end()) {   // The old solids go to the new position, because the data of a face does this also.
+            std::vector<Track::Past> l; for (auto& x : q->second) { l.emplace_back(); for (auto& [b, shape] : x.bodies) { const gp_Trsf a = moveOf(x.moves, b), z = moveOf(moved, b); if (sameMove(a, z)) l.back()[b] = shape; else if (const gp_Trsf t = z * a.Inverted(); std::fabs(t.ScaleFactor() - 1) < 1e-9) l.back()[b] = shape.Moved(TopLoc_Location(t)); } }
+            track.emplace(std::move(l));
+        }
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
         if (f.type == "sketch" && !f.suppressed) {
             solved[f.id] = f.sketch;
@@ -810,6 +817,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         else {
             json k = cur.now; if (!cur.moves.empty() && (f.sketch || !k.empty())) for (auto& [b, t] : cur.moves) k["t"][std::to_string(b)] = trsfJson(t);
             if (!k.empty()) r.now[f.id] = k;
+            bool refers = !cur.now.empty(); if (f.sketch) for (auto& g : f.sketch->geos) refers |= g.extBody != 0;
+            if (refers && !f.suppressed) { auto& q = past_[f.id]; if (q.empty() || !std::equal(q[0].bodies.begin(), q[0].bodies.end(), solids.begin(), solids.end(), [](auto& a, auto& b) { return a.first == b.first && a.second.IsEqual(b.second); })) { q.insert(q.begin(), {solids, moved}); if (q.size() > kPast) q.pop_back(); } }
         }
         if (f.type == "scale" && cur.now.contains("stretch")) { auto& q = r.stretched[f.id]; for (size_t i = 0; i < 6; ++i) q[i] = cur.now["stretch"][i]; }
         if ((f.type == "split" || (f.type == "lid" && f.p.contains("distance"))) && cur.error.empty() && cur.bodies.count(f.id)) { const int b = num(f.p, "body"); r.partOf[f.id] = b ? b : num(cur.now, "body"); }
@@ -819,7 +828,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     // The steps after the marker stay correct if no step before them changed. The same is true if a newer document stopped this run.
     if (same && (visible < d.features.size() || newer()))
         steps_.insert(steps_.end(), oldSteps.begin() + std::min(n, oldSteps.size()), oldSteps.end());
-    if (!newest || newest->load() == mine) std::erase_if(keys_, [&](auto& k) { return !solved.count(k.first); });   // Deleted sketches.
+    if (!newest || newest->load() == mine) { std::erase_if(keys_, [&](auto& k) { return !solved.count(k.first); }); std::erase_if(past_, [&](auto& k) { return !d.find(k.first); }); }   // Deleted sketches.
     r.planes = planes;
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> keep;
     r.shown = r.steps.size();
