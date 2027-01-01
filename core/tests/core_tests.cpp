@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include "plate.h"
 #include <iterator>
 #include <gp_Vec.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -2223,6 +2224,44 @@ static void sculptures() {
     ok(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "cut"}, {"replaces", {body}}}); ok(s, {{"cmd", "save"}, {"path", path}}); Session y; ok(y, {{"cmd", "load"}, {"path", path}}); for (const json all = y.state(); auto& x : all["sculptures"]) if (x["id"] == b) CHECK(x["how"] == "cut" && x["replaces"] == json({body})); err(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "melt"}});
     for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) std::remove(("clay_out." + f).c_str()); std::remove(path.c_str()); std::remove(ply.c_str());
 }
+static void printPlate() {   // Places on the plate of a printer
+    {   // Boxes without an overlap, in the plate
+        std::vector<PlateBox> b; for (int i = 0; i < 24; ++i) b.push_back({i, 20. + i % 5 * 9, 15. + i % 3 * 20}); int out = -1; auto p = arrangePlate(b, {}, 300, 300, 5, out); CHECK(out == 0);
+        auto size = [&](size_t i) { return p[i].angle == 90 ? V2{b[i].d, b[i].w} : V2{b[i].w, b[i].d}; }; double lo = 1e9, hi = -1e9;
+        for (size_t i = 0; i < b.size(); ++i) {
+            const V2 s = size(i); CHECK(p[i].x - s.x / 2 > -1e-6 && p[i].x + s.x / 2 < 300 + 1e-6 && p[i].y - s.y / 2 > -1e-6 && p[i].y + s.y / 2 < 300 + 1e-6); lo = std::min(lo, p[i].x - s.x / 2); hi = std::max(hi, p[i].x + s.x / 2);
+            for (size_t k = 0; k < i; ++k) { const V2 q = size(k); CHECK(std::max(std::fabs(p[i].x - p[k].x) - (s.x + q.x) / 2, std::fabs(p[i].y - p[k].y) - (s.y + q.y) / 2) > 5 - 1e-6); }
+        }
+        CHECK(about(lo + hi, 300));   // In the middle
+        p = arrangePlate({{1, 50, 210}, {2, 300, 10}, {3, 50, 50}}, {}, 220, 220, 5, out); CHECK(out == 1 && p[1].x - 150 > 220); p = arrangePlate({{1, 100, 20}}, {}, 30, 120, 5, out); CHECK(out == 0 && p[0].angle == 90 && about(p[0].x, 15) && about(p[0].y, 60));
+        p = arrangePlate({{1, 40, 40}}, {{20, 20, 40, 40}}, 100, 100, 5, out); CHECK(out == 0 && about(p[0].x, 65) && about(p[0].y, 20));
+        std::vector<PlateBox> many(200, {1, 90, 80}); arrangePlate(many, {}, 220, 220, 1, out); CHECK(out == 196);
+        auto h = convexOutline({{0, 0}, {5, 0}, {10, 0}, {10, 10}, {5, 5}, {0, 10}, {0, 0}}); CHECK(h.size() == 4);
+    }
+    Session s; auto boxOf = [&](double x, double y, double z, double at) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", std::to_string(x)}, {"y", std::to_string(y)}, {"z", std::to_string(z)}, {"at", {at, 0, 0}}, {"op", "new"}})["feature"].get<int>(); };
+    const int a = boxOf(10, 20, 30, 0), b = boxOf(40, 20, 5, 100); noErrors(s); const std::string A = std::to_string(a), B = std::to_string(b); int side = 0;
+    for (int f = 1; f <= 6; ++f) if (ok(s, {{"cmd", "face_info"}, {"body", a}, {"face", f}})["normal"][0].get<double>() > 0.9) side = f;
+    ok(s, {{"cmd", "solid.set"}, {"body", a}, {"print_face", side}}); s.wait();
+    json o = ok(s, {{"cmd", "plate.objects"}})["objects"]; CHECK(o.size() == 2); const json& p = o[0]["id"] == a ? o[0] : o[1]; CHECK(about(p["size"][0], 30) && about(p["size"][1], 20) && about(p["size"][2], 10) && p["outline"].size() == 4 && p["side_gone"] == false);
+    { auto t = s.plateTriangles(a); CHECK(t.size() == 12 * 9); double lo = 1e9, hi = -1e9, x = 0; for (size_t i = 0; i < t.size(); i += 3) { lo = std::min<double>(lo, t[i + 2]); hi = std::max<double>(hi, t[i + 2]); x = std::max<double>(x, t[i]); } NEAR(lo, 0, 1e-4); NEAR(hi, 10, 1e-4); NEAR(x, 15, 1e-4); CHECK(s.plateTriangles(99).empty()); }
+    CHECK(s.state()["plate"].empty()); CHECK(ok(s, {{"cmd", "plate.arrange"}, {"width", 220}, {"depth", 220}, {"copies", {{A, 3}}}})["outside"] == 0); CHECK(s.state()["plate"][A].size() == 3 && s.state()["plate"][B].size() == 1); CHECK(s.state()["undo_name"] == "Arrange the print plate");
+    const json was = s.state()["plate"]; ok(s, {{"cmd", "plate.set"}, {"objects", {{B, {{20, 10, 0}, {100, 50, 90}}}}}}); CHECK(s.state()["plate"][A] == was[A] && s.state()["plate"][B].size() == 2); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["plate"] == was); ok(s, {{"cmd", "redo"}});
+    auto box = [&](const std::string& f, bool plate) { ok(s, {{"cmd", "export"}, {"path", f}, {"plate", plate}}); Session q; ok(q, {{"cmd", "import"}, {"path", f}}); noErrors(q); auto i = ok(q, {{"cmd", "part_info"}}); std::remove(f.c_str()); return std::array<double, 7>{i["min"][0], i["min"][1], i["min"][2], i["max"][0], i["max"][1], i["max"][2], i["solids"]}; };
+    ok(s, {{"cmd", "plate.set"}, {"objects", {{A, json::array({{50, 60, 90}})}}}}); for (std::string f : {"plate.stl", "plate.3mf", "plate.obj"}) { auto q = box(f, true); CHECK(q[6] == 3 && about(q[0], 0) && about(q[1], 0) && about(q[2], 0) && about(q[3], 110) && about(q[4], 75) && about(q[5], 10)); }
+    CHECK(box("plate.3mf", false)[6] == 2);   // Without the places: one line, as before
+    ok(s, {{"cmd", "export"}, {"path", "plate.3mf"}, {"plate", true}}); { auto z = readZip(fileText("plate.3mf")); CHECK(z["3D/3dmodel.model"].find("(2)") != std::string::npos); } std::remove("plate.3mf");
+    // A new solid gets a place, and the others stay.
+    const int d = boxOf(10, 10, 10, 200); noErrors(s); ok(s, {{"cmd", "plate.objects"}}); const json then = s.state()["plate"]; ok(s, {{"cmd", "plate.arrange"}, {"width", 220}, {"depth", 220}, {"only_new", true}}); CHECK(s.state()["plate"][std::to_string(d)].size() == 1 && s.state()["plate"][A] == then[A] && s.state()["plate"][B] == then[B]);
+    ok(s, {{"cmd", "save"}, {"path", "plate.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "plate.vrcad"}}); CHECK(z.state()["plate"] == s.state()["plate"]); }
+    { json j = json::parse(fileText("plate.vrcad")); for (json bad : {json(3), json{{"x", json::array()}}, json{{"1", 3}}, json{{"1", {{1, 2}}}}, json{{"1", {{1, 2, 1e9}}}}}) { j["plate"] = bad; std::ofstream("plate.vrcad") << j.dump(); Session z; err(z, {{"cmd", "load"}, {"path", "plate.vrcad"}}); } } std::remove("plate.vrcad");
+    // A sculpture on the plate. A solid without a copy is not in the file.
+    { std::ofstream f("plate.ply"); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n0 0 5\n10 0 5\n0 10 5\n0 0 15\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
+    const json m = {{{"path", "plate.ply"}, {"name", "Clay"}, {"id", 77}}}; o = ok(s, {{"cmd", "plate.objects"}, {"meshes", m}, {"skip", {d}}})["objects"]; CHECK(o.size() == 3 && o[2]["id"] == 77 && o[2]["name"] == "Clay" && about(o[2]["size"][2], 10));
+    ok(s, {{"cmd", "plate.set"}, {"objects", {{"77", json::array({{30, 40, 0}})}, {A, json::array()}, {B, json::array()}}}}); ok(s, {{"cmd", "export"}, {"path", "plate.stl"}, {"plate", true}, {"meshes", m}, {"skip", {d}}});
+    { Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9}; for (auto& t : readMesh(fileText("plate.stl"), "stl")) for (auto& q : t.pos) { lo = {std::min(lo.x, q.x), std::min(lo.y, q.y), std::min(lo.z, q.z)}; hi = {std::max(hi.x, q.x), std::max(hi.y, q.y), std::max(hi.z, q.z)}; } CHECK(about(lo.x, 25) && about(hi.x, 35) && about(lo.y, 35) && about(lo.z, 0) && about(hi.z, 10)); }
+    err(s, {{"cmd", "export"}, {"path", "plate.stl"}, {"plate", true}, {"skip", {d}}}); err(s, {{"cmd", "plate.arrange"}, {"width", 0}, {"depth", 5}}); err(s, {{"cmd", "plate.arrange"}, {"width", 200}, {"depth", 200}, {"copies", {{A, 101}}}}); err(s, {{"cmd", "plate.set"}, {"objects", {{"a", json::array()}}}}); err(s, {{"cmd", "plate.melt"}});
+    ok(s, {{"cmd", "plate.clear"}}); CHECK(s.state()["plate"].empty()); std::remove("plate.stl"); std::remove("plate.ply");
+}
 static void pictures() {   // A picture below the lines of a sketch
     Session s; err(s, {{"cmd", "picture.set"}, {"data", "QUJD"}}); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"], o = k; err(s, {{"cmd", "picture.set"}, {"width", 50}}); err(s, {{"cmd", "picture.get"}}); CHECK(s.state()["pictures"].empty());
     auto p = [&](Session& t) { return t.state()["pictures"][0]; };
@@ -3531,6 +3570,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"damaged", damaged},
         {"limits", limits},
         {"sculptures", sculptures},
+        {"print plate", printPlate},
         {"pictures", pictures},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},
