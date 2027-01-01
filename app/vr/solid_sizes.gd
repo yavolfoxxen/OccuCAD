@@ -43,6 +43,9 @@ func _fields() -> Array:
 func begin() -> void:
 	said = next_said
 	next_said = {}
+	for f: Array in MORE.get(part.tool, []):   # The user said it before the selection of the shapes.
+		if said.has(f[0]):
+			part.data[f[0]] = take(f[0])
 
 func names() -> Array:
 	return _fields().map(func(f: Array) -> String: return f[1])
@@ -86,12 +89,25 @@ func use(list: Array) -> bool:
 				part.side = 0
 			part.data.erase("through2")
 			part._pull_done(take("pull"))
-	elif WORDS.has(now):   # The pad was open for this step.
+	elif WORDS.has(now):   # The pad or the table of the screws was open for this step.
+		if ui.table.visible and ui._table_kind == "screws":
+			if not said.has(now):
+				ui.toast(", ".join(tell))
+				return true
+			ui.table.visible = false
 		part.step -= 1
 		part._advance()
 	else:
 		ui.toast("%s. %s" % [", ".join(tell), part.HOW.get(now, "")])
 	return true
+
+## All values that the user said, for the next start of the tool
+func all() -> Dictionary:
+	var out := said.duplicate()
+	for f: Array in MORE.get(part.tool, []):
+		if part.data.has(f[0]):
+			out[f[0]] = part.data[f[0]]
+	return out
 
 ## Gives the value for this step, and removes it from the list.
 func take(step: String) -> String:

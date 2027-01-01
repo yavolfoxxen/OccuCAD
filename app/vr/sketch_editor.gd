@@ -1610,6 +1610,10 @@ func _use_spoken() -> void:
 func size_names() -> Array:
 	return _sizes.names()
 
+## True if the open number pad belongs to the shape in progress.
+func size_pad() -> bool:
+	return not size_names().is_empty()
+
 ## Tells the user which sizes to say. Empty if no shape is in progress.
 func size_hint() -> String:
 	return _sizes.hint()

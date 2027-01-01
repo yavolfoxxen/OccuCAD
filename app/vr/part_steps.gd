@@ -14,9 +14,9 @@ var part: RefCounted
 func _begin(t: String, start := {}) -> void:
 	var sketch: int = part._sketch_now()
 	part.tool = t
-	part.saying.begin()
 	part.step = 0
 	part.data = start.duplicate()
+	part.saying.begin()
 	part.side = 0
 	part.op = "add" if t in part.COPIES or t in ["pad", "wall", "revolve", "sweep", "pipe", "loft", "helix"] and not part.bodies.is_empty() else "both" if t == "split" else "edge" if t == "lid" else "new"
 	part.picks.clear()
@@ -209,7 +209,7 @@ func _take(h: Dictionary) -> void:
 				if n > 0 and part.tool in ["pad", "pocket"]:
 					var t: String = part.tool
 					var id := int(h["id"])
-					var size: String = part.spoken   # "Extrude ten"
+					var size: String = part.spoken if part.spoken != "" else part.saying.take("pull")   # "Extrude ten"
 					part.cancel()
 					ui.message(Actions.label(t), "This sketch has %d open ends. The tool can make a wall along its lines." % n, [
 						["Thin wall", func() -> void:
