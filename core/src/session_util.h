@@ -109,7 +109,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"place", {"distance", "angle", "x", "y"}},
     {"scale", {"factor", "x", "y", "z"}},
     {"split", {"distance"}},
-    {"lid", {"thickness", "distance", "lip", "lip_width", "lip_gap", "snap", "post", "post_depth"}},
+    {"lid", {"thickness", "distance", "lip", "lip_width", "lip_gap", "snap", "post", "post_depth", "clip_width", "clip_length", "clip_thickness", "clip_hook"}},
     {"hinge", {"diameter", "clearance", "border", "count"}},
     {"pins", {"pin_size", "pin_depth", "pin_gap", "pin_angle"}},
     {"sketch", {"offset", "angle"}},
@@ -287,6 +287,7 @@ double insertDepth(const json& p);
 HoleSize screwHole(const json& p);
 // The posts and the holes of a lid with screws. A size that the user did not type comes from the table.
 LidScrews lidScrews(const json& p, const std::map<std::string, double>& vars);
+LidClips lidClips(const json& p, const std::map<std::string, double>& vars);
 // ---------------------------------------------------------------- inserted.cpp
 // The values that the user changed in an inserted part, with the variables of the open part
 std::map<std::string, double> setOf(const json& p, const std::map<std::string, double>& vars);

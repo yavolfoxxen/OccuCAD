@@ -12,6 +12,8 @@ const SketchEditor := preload("sketch_editor.gd")
 const PartEditor := preload("part_editor.gd")
 const Wheel := preload("wheel.gd")
 const Posture := preload("posture.gd")
+const ControllerCheck := preload("controller_check.gd")
+const PointerGuard := preload("pointer_guard.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -26,6 +28,7 @@ const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
+const PartOffers := preload("part_offers.gd")
 const Lessons := preload("lessons.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
@@ -78,6 +81,7 @@ var state := {}
 var model: Node3D
 var view := ViewControl.new()
 var posture := Posture.new()   # The user sits, stands or lies down.
+var controllers := ControllerCheck.new()   # Tells why there is no controller.
 var left := Hand.new()
 var right := Hand.new()
 var main: Hand = right     # The hand that draws.
@@ -129,6 +133,8 @@ var _toast_bad := false
 var _toast_t := 0.0
 var _b_time := -1.0
 var _b_pos := Vector3.ZERO
+var guard := PointerGuard.new()   # A panel does not take the pointer from a tool that operates.
+var _gripped := false
 var _capture := false      # A panel took this trigger pull.
 var _table_kind := ""
 # The tables. Each function is in the file that owns the data, and gives [title, rows, the buttons at the bottom].
@@ -158,6 +164,7 @@ var photo := PhotoTools.new()         # Measures in these pictures, and has the 
 var transfer := Transfer.new()   # Files from and to the folder Download
 var _bar: MeshInstance3D
 var _placed := false
+var _frame_at := 0         # Time of the last frame in microseconds. 0: the app was not active.
 var _here := false         # The headset gave the position of the head, and the room is around the user.
 var _warm: Node3D          # Refer to Shaders.warm()
 var _warm_n := 3           # Frames with these materials
@@ -272,7 +279,9 @@ func _build() -> void:
 	lesson.ui = self
 	room.ui = self
 	lesson.pressed.connect(func(id: String) -> void:
-		if id == "lessons":
+		if id == "skip":
+			lesson.skip()
+		elif id == "lessons":
 			action(id)
 		else:
 			lesson.stop(id == "back"))
@@ -289,6 +298,7 @@ func _build() -> void:
 	_prompt = _label(48, 0.00055)
 	_info = _label(44, 0.0004)
 	hand_labels.ui = self
+	controllers.ui = self
 	scan.ui = self
 	clay.ui = self
 	mesh.ui = self
@@ -487,9 +497,16 @@ func _favorite(id: String) -> void:
 	toast("%s is a favorite on the hand panel." % Actions.label(id) if mine.is_favorite(m, id) else "%s is not a favorite now." % Actions.label(id))
 	_save_settings()
 
+## Closes the sketch if this tool of the part can use it immediately, for example "Pad" for a closed shape.
+func finish_for(id: String) -> void:
+	if active != 0 and added_mode() == null and id in PartOffers.after_sketch(sketch.view, true):
+		action("finish_sketch")
+
 func action(id: String) -> void:
+	finish_for(id)
 	tick(0.5)
 	sketch.drop()   # A command during a pull is a different undo step.
+	part.drop()
 	if not _toast_bad:   # The user must see the text of the new tool.
 		_toast_t = 0.0
 	# A new command stops the number pad, because its value is for the last command.
@@ -1192,6 +1209,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
 		transfer.resumed()
+		_frame_at = 0
 	if scan != null and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		scan.keep_copy()
 		clay.keep_copy()
@@ -1201,6 +1219,8 @@ func _process(dt: float) -> void:
 		return
 	if not simulated:
 		_read_controllers(dt)
+		controllers.update(left.valid or right.valid, dt)
+		controllers.note_rest(left.rest, right.rest)
 	if not simulated:
 		_follow_posture(dt)
 	if not _placed and (simulated or _here):
@@ -1216,7 +1236,8 @@ func _process(dt: float) -> void:
 		_warm.visible = _warm_n > 0
 	var t := Time.get_ticks_usec()
 	frame(dt)
-	frame_times.update(dt, (Time.get_ticks_usec() - t) / 1000.0)
+	frame_times.update((t - _frame_at) / 1.0e6 if _frame_at > 0 else dt, (Time.get_ticks_usec() - t) / 1000.0)   # After a long stop, dt is too short.
+	_frame_at = t
 
 ## The front is where the user looks at the start, after a reset of the view, or after a long push of the menu button.
 func _follow_posture(dt: float) -> void:
@@ -1251,6 +1272,7 @@ func _read_controllers(dt: float) -> void:
 		h.high = a.is_button_pressed("by_button")
 		h.click = a.is_button_pressed("primary_click")
 		h.menu = a.is_button_pressed("menu_button")
+		h.rest = a.is_button_pressed("thumbrest_touch")
 
 ## One step of the interface. The tests call this function directly.
 func frame(dt: float) -> void:
@@ -1260,6 +1282,7 @@ func frame(dt: float) -> void:
 	left.update(dt)
 	right.update(dt)
 	_toast_t -= dt
+	view.keep_stick = active != 0 and _mode() == null and main.low   # It selects the snap.
 	var two := view.update(main, off, dt)
 	_pose_hand_panel()
 	if off.low_down:
@@ -1279,8 +1302,16 @@ func frame(dt: float) -> void:
 	var d := -main.aim.basis.z.normalized()
 	var over: Node3D = null
 	var hit_at := o + d * 1.5
-	for p: Node3D in [keypad, help, table, lesson, hand_panel, cube]:
-		var q: Variant = null if over != null or wheel.visible else p.hit(o, d)
+	var panels: Array[Node3D] = [keypad, help, table, lesson, hand_panel, cube]
+	var hits: Array = panels.map(func(p: Node3D) -> Variant: return null if wheel.visible else p.hit(o, d))
+	var first := hits.find_custom(func(q: Variant) -> bool: return q != null)
+	var grip_down: bool = main.squeeze_held and not _gripped
+	_gripped = main.squeeze_held
+	if not guard.panel_gets(first >= 0, first >= 0 and panels[first] in [hand_panel, cube], main.trigger_down or grip_down, main.trigger_held or main.squeeze_held, dt):
+		first = -1
+	for i in panels.size():
+		var p := panels[i]
+		var q: Variant = hits[i] if i == first else null
 		if q != null:
 			over = p
 			hit_at = cube.at if p == cube else U.ray_plane(o, d, p.global_position, p.global_basis.z)
@@ -1340,6 +1371,7 @@ func frame(dt: float) -> void:
 func _wheel(dt: float) -> void:
 	var p := main.grip.origin
 	if wheel.visible:
+		main.muted = true   # A tilt that selects an item must not also change the new tool.
 		if wheel.move(p, main.stick, dt):
 			tick(0.35)
 		if main.click_down:
@@ -1351,12 +1383,16 @@ func _wheel(dt: float) -> void:
 			if not wheel.visible:
 				_b_time = -1.0
 		return
-	if main.high_down:
+	if main.high_down and editor().has_method("stop_pull") and editor().stop_pull():
+		tick(0.3)
+	elif main.high_down:
 		_b_time = 0.0
 		_b_pos = p
 	elif _b_time >= 0.0:
 		_b_time += dt
-		if main.high and (_b_time > WHEEL_TIME or p.distance_to(_b_pos) > Wheel.DEAD):
+		# While a size follows the hand, the hand always moves. Thus only the time opens the wheel.
+		var moves: bool = p.distance_to(_b_pos) > Wheel.DEAD and not (editor().has_method("follows") and editor().follows())
+		if main.high and (_b_time > WHEEL_TIME or moves):
 			_b_time = -1.0
 			_open_wheel(_b_pos, false)
 			wheel.move(p, main.stick, dt)
@@ -1389,7 +1425,7 @@ func _back(p: Vector3) -> void:
 		_open_wheel(p, true)
 
 func _pose_hand_panel() -> void:
-	hand_panel.visible = off.valid or simulated
+	hand_panel.visible = (off.valid or simulated) and not off.rest   # With the thumb on the flat pad, no panel is in the way of the tool.
 	var g := off.grip.origin
 	var at := g + Vector3.UP * 0.13 + (eye() - g).normalized() * 0.02
 	hand_panel.global_transform = Transform3D(U.facing(at, eye()).scaled(Vector3.ONE * 0.95), at)
@@ -1430,6 +1466,9 @@ func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> voi
 func _show_prompt(dt: float) -> void:
 	var t: String = _toast if _toast_t > 0.0 else "The app reads the file. This can take some time." if importing != 0 else (_mode() if _mode() != null else editor()).prompt()
 	var bad := _toast_t > 0.0 and _toast_bad
+	if controllers.text != "":
+		t = controllers.text
+		bad = true
 	if _prompt.text != t:
 		_prompt.text = t
 	_prompt.modulate = U.C_BAD if bad else U.C_TEXT
@@ -1442,7 +1481,7 @@ func _show_prompt(dt: float) -> void:
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
 	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
-	_prompt.visible = not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not hand_panel.visible)
+	_prompt.visible = controllers.text != "" or not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not (off.valid or simulated))
 	var hint := "Hold B for the tools"
 	if active != 0:
 		var n := int(sketch.view.data.get("dof", -1))

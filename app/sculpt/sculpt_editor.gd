@@ -4,6 +4,8 @@
 extends RefCounted
 
 const U := preload("res://vr/util.gd")
+const SlowHand := preload("res://vr/slow_hand.gd")
+const AppLog := preload("res://app_log.gd")
 const LIST := {
 	"clay_add": {"label": "Clay", "icon": [["c", 3.2,4.8,2.4], ["l", 6.2,0.9, 6.2,3.5], ["l", 4.9,2.2, 7.5,2.2]], "hint": "Adds clay, or removes it."},
 	"clay_smooth": {"label": "Smooth clay", "icon": [["l", 0.8,5.6, 1.8,4.4, 3,3.6, 4.4,3.4, 5.8,3.8, 7.2,5], ["l", 1,7, 7,7], ["d", 4.4,1.6]], "hint": "Makes the surface smooth."},
@@ -136,7 +138,7 @@ var working := false            # The library calculates the final part.
 var _stroke := false
 var _color := COLORS[0]
 var _mirror_x := 0.0
-var _slow_from: Variant = null  # Position of the hand at the start of the slow movement
+var _slow := SlowHand.new()
 var _hold: Variant = null       # "Move all clay": the hand and the clay at the start
 var _ball: MeshInstance3D       # The brush
 var _plane: MeshInstance3D      # The cut plane, or the mirror plane
@@ -182,6 +184,7 @@ static func phrases() -> Dictionary:
 
 func _make(color: String) -> Dictionary:
 	var n: Node3D = ClassDB.instantiate("VrClay")
+	AppLog.watch(n, "clay")
 	var m := ShaderMaterial.new()
 	m.shader = load("res://sculpt/clay.gdshader")
 	m.set_shader_parameter("color", Color(color))
@@ -391,12 +394,10 @@ func start() -> void:
 		at = Vector3(b.get_center().x, b.get_center().y, b.end.z + r)
 	_new(r / 65.0)
 	_replaces = []
-	node.call("exec", {"cmd": "ball", "center": at, "radius": r})
-	node.call("wait")
+	node.call("exec", {"cmd": "ball", "center": at, "radius": r})   # The user sees the progress. The display must not wait for the clay.
 	_enter()
 	if b.size == Vector3.ZERO:
 		view_box(AABB(at - Vector3.ONE * r, Vector3.ONE * r * 2.0))
-	ui.toast("Hold the trigger to add clay. Push A to remove clay.")
 
 ## New clay with the shape of these solids. The solids do not change.
 func start_from(list: Array) -> void:
@@ -616,6 +617,7 @@ func redo() -> bool:
 	return _step("redo")
 func _step(cmd: String) -> bool:
 	_end_stroke()
+	_drop_hold()
 	_read()
 	if not (can_undo if cmd == "undo" else can_redo):
 		ui.toast("There is no earlier step of the clay. To go back in the part, select Finish sculpture first." if cmd == "undo" else "There is no step to do again.", true)
@@ -643,6 +645,7 @@ func _solids() -> Array:
 
 func action(i: String) -> void:
 	_end_stroke()
+	_drop_hold()
 	if not can(i):
 		ui.toast("There is no mask. Select Mask first, and paint on the clay." if i in ["clay_mask_grow", "clay_mask_clear"] and not state.get("empty", true) else "Make a solid in the part first." if i in ["clay_solid", "clay_subtract", "clay_part"] else "Make the sculpture hollow first." if i in ["clay_hole", "clay_inside"] and not state.get("empty", true) else "There is no clay.", true)
 		return
@@ -1024,6 +1027,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 				v["bad"] = not r.get("ok", false)
 				if v["bad"] and active and from == node:   # The user opened it before the app read its data. Without this, "Finish" would delete it.
 					_stop()
+	if int(r.get("ms", 0)) > 100:
+		AppLog.write("Clay: %s %d ms" % [cmd, r["ms"]])
 	if from != node or not active:
 		if not r.get("ok", false):
 			ui.toast(str(r.get("error", "")), true)
@@ -1042,6 +1047,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 		ui.tick(0.9, 0.12)
 		return
 	match cmd:
+		"ball":
+			ui.toast("Hold the trigger to add clay. Push A to remove clay.")
 		"inside":
 			_on_inside(r)
 		"write":
@@ -1084,15 +1091,9 @@ func update(main: Variant, free: bool, dt: float) -> void:
 		_still += dt
 		if _still > KEEP and _seen != _kept and _commit == "" and not state["empty"]:
 			_keep("keep")
-	var o: Vector3 = main.aim.origin
-	if main.squeeze_held:   # The grip makes the pointer slow: 5 to 1.
-		if _slow_from == null:
-			_slow_from = o
-		o = (_slow_from as Vector3).lerp(o, 0.2)
-	else:
-		_slow_from = null
+	var o: Vector3 = _slow.pose(main.aim, main.squeeze_held, main.trigger_held or main.trigger_up, free).origin
 	var d: Vector3 = -main.aim.basis.z.normalized()
-	if free and _hold == null:
+	if free and _hold == null and not main.muted:
 		if absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
 			radius = clampf(radius * exp(main.stick.y * dt * 1.6), 0.002, 0.15)
 		elif absf(main.stick.x) > 0.3 and not _stroke:
@@ -1248,6 +1249,16 @@ func next() -> void:
 	elif tool == "clay_hole":
 		_ask("Diameter of the opening", _hole, _set_hole)
 
+## The movement of all clay stops, and the clay goes back.
+func _drop_hold() -> void:
+	if _hold != null:
+		_hold = null
+		node.transform = Transform3D.IDENTITY
+
+## B while the trigger operates. Gives false if there is no stroke and no movement.
+func stop_pull() -> bool:
+	return active and (_stroke or _hold != null) and back()
+
 ## Gives true if it stopped something. If not, the wheel opens.
 func back() -> bool:
 	if viewing:
@@ -1257,8 +1268,7 @@ func back() -> bool:
 		_end_stroke()
 		return true
 	if _hold != null:
-		_hold = null
-		node.transform = Transform3D.IDENTITY
+		_drop_hold()
 		return true
 	if BUSY.has(state.get("command", "")):
 		node.call("exec", {"cmd": "cancel"})

@@ -62,6 +62,8 @@
 
 #include "GCS.h"
 #include "qp_eq.h"
+#include "sparse_step.h"    // OccuCAD
+#include "sparse_pivot.h"   // OccuCAD: QuickLU, QuickQR
 
 // NOTE: In CMakeList.txt -DEIGEN_NO_DEBUG is set (it does not work with a define here), to solve
 // this: this is needed to fix this SparseQR crash
@@ -2160,7 +2162,17 @@ SolveStatus System::solve_LM(SubSystem* subsys, bool isRedundantsolving)
         // J^T J, J^T e
         subsys->calcJacobi(J);
 
-        A = J.transpose() * J;
+        // OccuCAD: most values of J are zero. Thus a sparse matrix has the same result in much less time.
+        const bool sparse = xsize >= sparseStepThreshold;
+        Eigen::SparseMatrix<double> As;
+        if (sparse) {
+            const Eigen::SparseMatrix<double> Js = J.sparseView();
+            As = Js.transpose() * Js;
+            A = As;
+        }
+        else {
+            A = J.transpose() * J;
+        }
         g = J.transpose() * e;
 
         // Compute ||J^T e||_inf
@@ -2190,12 +2202,23 @@ SolveStatus System::solve_LM(SubSystem* subsys, bool isRedundantsolving)
             // solve augmented functions A*h=-g
             // OccuCAD: A is symmetric, and the added mu makes it positive definite. Thus the Cholesky method gives
             // the same result in much less time. If it fails, use the initial method.
-            Eigen::LLT<Eigen::MatrixXd> llt(A);
-            if (llt.info() == Eigen::Success) {
-                h = llt.solve(g);
+            bool solved = false;
+            if (sparse) {
+                Eigen::SimplicialLLT<Eigen::SparseMatrix<double>> llt;
+                llt.setShift(mu);
+                llt.compute(As);
+                if ((solved = llt.info() == Eigen::Success)) {
+                    h = llt.solve(g);
+                }
             }
-            if (llt.info() != Eigen::Success || !((A * h - g).norm() < 1e-9 * g.norm())) {
-                h = A.fullPivLu().solve(g);
+            else {
+                Eigen::LLT<Eigen::MatrixXd> llt(A);
+                if ((solved = llt.info() == Eigen::Success)) {
+                    h = llt.solve(g);
+                }
+            }
+            if (!solved || !((A * h - g).norm() < 1e-9 * g.norm())) {
+                h = QuickLU(A).solve(g);
             }
             double rel_error = (A * h - g).norm() / g.norm();
 
@@ -2379,7 +2402,7 @@ SolveStatus System::solve_DL(SubSystem* subsys, bool isRedundantsolving)
         // https://forum.kde.org/viewtopic.php?f=74&t=129439#p346104
         if (moved) switch (dogLegGaussStep) {
             case FullPivLU:
-                h_gn = Jx.fullPivLu().solve(-fx);
+                h_gn = QuickLU(Jx).solve(-fx);
                 break;
             case LeastNormFullPivLU:
                 h_gn = Jx.adjoint() * (Jx * Jx.adjoint()).fullPivLu().solve(-fx);
@@ -4565,7 +4588,7 @@ SolveStatus System::solve(SubSystem* subsysA, SubSystem* subsysB, bool isRedunda
     }
     int xsize = plistAB.size();
 
-    Eigen::MatrixXd B = Eigen::MatrixXd::Identity(xsize, xsize);
+    SparseStep quick(xsize);   // OccuCAD: it also keeps B, see sparse_step.h
     Eigen::MatrixXd JA(csizeA, xsize);
     Eigen::MatrixXd Y, Z;
 
@@ -4575,7 +4598,6 @@ SolveStatus System::solve(SubSystem* subsysA, SubSystem* subsysB, bool isRedunda
     Eigen::VectorXd grad(xsize);
     Eigen::VectorXd h(xsize);
     Eigen::VectorXd y(xsize);
-    Eigen::VectorXd Bh(xsize);
 
     // We assume that there are no common constraints in subsysA and subsysB
     subsysA->redirectParams();
@@ -4599,15 +4621,38 @@ SolveStatus System::solve(SubSystem* subsysA, SubSystem* subsysB, bool isRedunda
 
     double mu = 0;
     lambda.setZero();
+    Eigen::VectorXd begin = x;
+    const double wanted = subsysB->error();
     for (int iter = 1; iter < maxIterNumber; iter++) {
-        int status = qp_eq(B, grad, JA, resA, xdir, Y, Z);
-        if (status) {
+        if (late && iter > 1 && late()) {
+            // OccuCAD: there is no more time. Go to the nearest position that fulfils subsysA. If it is not nearer to the
+            // target than the start, go back to the start.
+            for (int i = 0; i < 6 && subsysA->error() > smallF && quick.set(JA); i++) {
+                x -= quick.least(resA);
+                subsysA->setParams(plistAB, x);
+                subsysB->setParams(plistAB, x);
+                subsysA->calcJacobi(plistAB, JA);
+                subsysA->calcResidual(resA);
+            }
+            if (!(subsysA->error() <= smallF && subsysB->error() < wanted)) {
+                subsysA->setParams(plistAB, begin);
+                subsysB->setParams(plistAB, begin);
+            }
             break;
+        }
+        const bool sparse = xsize >= sparseStepThreshold && quick.set(JA) && quick.step(grad, resA, xdir);
+        if (!sparse) {
+            Eigen::MatrixXd B = quick.dense();
+            int status = qp_eq(B, grad, JA, resA, xdir, Y, Z);
+            if (status) {
+                break;
+            }
         }
 
         x0 = x;
         lambda0 = lambda;
-        lambda = Y.transpose() * (B * xdir + grad);
+        const Eigen::VectorXd Bx = quick.timesB(xdir);
+        lambda = sparse ? quick.multipliers(Bx + grad) : Eigen::VectorXd(Y.transpose() * (Bx + grad));
         lambdadir = lambda - lambda0;
 
         // line search
@@ -4621,7 +4666,7 @@ SolveStatus System::solve(SubSystem* subsysA, SubSystem* subsysB, bool isRedunda
             // Eq. 18.36
             mu = std::max(
                 mu,
-                (grad.dot(xdir) + std::max(0., 0.5 * xdir.dot(B * xdir)))
+                (grad.dot(xdir) + std::max(0., 0.5 * xdir.dot(Bx)))
                     / ((1. - rho) * resA.lpNorm<1>())
             );
 
@@ -4641,7 +4686,7 @@ SolveStatus System::solve(SubSystem* subsysA, SubSystem* subsysB, bool isRedunda
             bool first = true;
             while (f > f0 + eta * alpha * deriv) {
                 if (first) {
-                    xdir1 = -Y * resA;
+                    xdir1 = sparse ? Eigen::VectorXd(-quick.least(resA)) : Eigen::VectorXd(-Y * resA);
                     x += xdir1;  // = x0 + alpha * xdir + xdir1
                     subsysA->setParams(plistAB, x);
                     subsysB->setParams(plistAB, x);
@@ -4677,13 +4722,7 @@ SolveStatus System::solve(SubSystem* subsysA, SubSystem* subsysB, bool isRedunda
         y = grad - JA.transpose() * lambda - y;  // Eq. 18.13
 
         if (iter > 1) {
-            double yTh = y.dot(h);
-            if (yTh != 0) {
-                Bh = B * h;
-                // Now calculate the BFGS update on B
-                B += 1. / yTh * y * y.transpose();
-                B -= 1. / h.dot(Bh) * (Bh * Bh.transpose());
-            }
+            quick.change(y, h);   // The BFGS update on B
         }
 
         double err = subsysA->error();
@@ -4758,6 +4797,10 @@ void System::makeReducedJacobian(
 
 
     J = Eigen::MatrixXd::Zero(clist.size(), pdiagnoselist.size());
+    std::multimap<double*, int> columns;
+    for (int j = 0; j < int(pdiagnoselist.size()); j++) {
+        columns.emplace(pdiagnoselist[j], j);
+    }
 
     int jacobianconstraintcount = 0;
     int allcount = 0;
@@ -4766,8 +4809,11 @@ void System::makeReducedJacobian(
         ++allcount;
         if (constr->getTag() >= 0 && constr->isDriving()) {
             jacobianconstraintcount++;
-            for (int j = 0; j < int(pdiagnoselist.size()); j++) {
-                J(jacobianconstraintcount - 1, j) = constr->grad(pdiagnoselist[j]);
+            for (double* p : constr->params()) {   // OccuCAD: the other values are zero.
+                const auto range = columns.equal_range(p);
+                for (auto it = range.first; it != range.second; ++it) {
+                    J(jacobianconstraintcount - 1, it->second) = constr->grad(p);
+                }
             }
 
             // parallel processing: create tag multiplicity map
@@ -5129,7 +5175,7 @@ void System::makeDenseQRDecomposition(
 
         if (JG.rows() > 0 && JG.cols() > 0) {
 
-            qrJT.compute(JG);
+            qrJT = QuickQR(JG);
 
             rowsNum = qrJT.rows();
             colsNum = qrJT.cols();
@@ -5461,13 +5507,20 @@ void System::eliminateNonZerosOverPivotInUpperTriangularMatrix(Eigen::MatrixXd& 
     for (int i = 1; i < rank; i++) {
         // eliminate non zeros above pivot
         assert(R(i, i) != 0);
+        // OccuCAD: the same calculation, one column after the other. Only the values that are not zero change the other rows.
+        std::vector<std::pair<int, double>> rows;
         for (int row = 0; row < i; row++) {
             if (fabs(R(row, i)) > 1e-10) {
-                double coef = R(row, i) / R(i, i);
-                R.block(row, i + 1, 1, R.cols() - i - 1) -= coef
-                    * R.block(i, i + 1, 1, R.cols() - i - 1);
+                rows.emplace_back(row, R(row, i) / R(i, i));
             }
             R(row, i) = 0;
+        }
+        for (int j = i + 1; j < R.cols() && !rows.empty(); j++) {
+            if (const double value = R(i, j); value != 0) {
+                for (const auto& [row, coef] : rows) {
+                    R(row, j) -= coef * value;
+                }
+            }
         }
     }
 }

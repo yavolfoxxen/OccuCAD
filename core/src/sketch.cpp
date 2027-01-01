@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "sketch.h"
+#include "solve_memory.h"
 #include "expr.h"
 #include "spline.h"
 #include "GCS.h"
@@ -379,6 +380,15 @@ static Geometry between(const Geometry& a, const Geometry& b, double t) {
 static thread_local int tQuick = 0;
 static thread_local struct Pick { int first; std::set<int> good; }* tPick = nullptr;   // See Sketch::addWishes.
 static thread_local bool tStep = false;   // One small step of solve(). It does not need the message of a failure.
+// The time of a live pull. It is the time of the thread, so that other programs have no effect on the result.
+static thread_local double tEnd = 0;
+static double threadTime() { timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+static bool late() { return tEnd > 0 && threadTime() > tEnd; }
+struct LiveTime {
+    const double before = tEnd;
+    explicit LiveTime(bool live) { if (live && !tEnd) tEnd = threadTime() + Sketch::liveSeconds; }
+    ~LiveTime() { tEnd = before; }
+};
 // One step of a drag
 SolveResult Sketch::dragOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last) {
     if (last && last->ok && last->conflicting.empty()) {
@@ -387,6 +397,10 @@ SolveResult Sketch::dragOnce(const std::map<std::string, double>& vars, const Pu
         tQuick = kQuick; SolveResult r; try { r = solveOnce(vars, pulls); } catch (...) { tQuick = 0; throw; } tQuick = 0;
         auto sorted = [](std::vector<int> v) { std::sort(v.begin(), v.end()); return v; };
         if (r.conflicting.empty() && sorted(r.redundant) == sorted(last->redundant)) { r.freeGeos = last->freeGeos; return r; }
+        if (late()) {   // There is no time for the dense method. solveValues() examined each constraint, thus a position that it found is correct.
+            if (r.ok) { r.freeGeos = last->freeGeos; r.redundant = last->redundant; r.dof = last->dof; } else *this = start;
+            return r;
+        }
         *this = start;
     }
     return solveOnce(vars, pulls);
@@ -406,19 +420,20 @@ SolveResult Sketch::dragTo(const std::map<std::string, double>& vars, const Pull
     };
     if (!jumps(start, hand, target)) return r;
     for (int n : {8, 64}) {
+        if (late()) break;
         *this = start; V2 from = hand; bool good = true; SolveResult now;
         for (int i = 1; i <= n && good; ++i) {
             const Sketch before = *this; const V2 to{hand.x + (target.x - hand.x) * i / n, hand.y + (target.y - hand.y) * i / n};
             Pulls part = pulls; for (auto& p : part) if (!p.hold) p.to = {p.to.x + to.x - target.x, p.to.y + to.y - target.y};   // All points move by the same distance.
             now = dragOnce(vars, part, nullptr); good = now.ok && !jumps(before, from, to); if (good) { r = now; from = to; continue; }
-            *this = before; if (n == 64 && i > 1) return r;   // The hand moves on, and the sketch stays here.
+            *this = before; if ((n == 64 || late()) && i > 1) return r;   // The hand moves on, and the sketch stays here.
         }
         if (good) return r;
     }
     *this = start; r = {}; r.ok = false; r.error = "The sketch cannot follow this movement"; return r;
 }
 SolveResult Sketch::move(const std::map<std::string, double>& vars, const std::vector<Ref>& refs, V2 delta, const SolveResult* last) {
-    Pulls pulls; std::set<std::pair<int, int>> done;
+    const LiveTime limit(last); Pulls pulls; std::set<std::pair<int, int>> done;
     auto add = [&](const Geometry& g, int pos) { if (!done.insert({g.id, pos}).second) return; const V2 p = g.at(pos); pulls.push_back({{g.id, pos}, {p.x + delta.x, p.y + delta.y}}); };
     for (auto& r : refs) {
         const Geometry* g = geo(r.geo); if (!g || g->extBody) continue;   // A projected edge follows the solid.
@@ -435,6 +450,7 @@ SolveResult Sketch::move(const std::map<std::string, double>& vars, const std::v
     return dragTo(vars, pulls, last);
 }
 SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* drag, V2 target, const SolveResult* last, const std::vector<EdgeMove>* moves) {
+    const LiveTime limit(drag && last);
     if (drag) {
         const Geometry* g = geo(drag->geo); if (g && drag->pos == Edge && (g->type == Geo::Circle || g->type == Geo::Arc)) {   // The radius changes. The center stays, if the constraints let the edge go to the target.
             const Sketch start = *this; SolveResult r = dragTo(vars, {{*drag, target}, {{g->id, Center}, g->at(Center), true}}, last);
@@ -636,6 +652,12 @@ static void independent(const std::vector<GCS::Constraint*>& all, const std::vec
     for (auto& [id, rows] : wishes) { const auto before = rank; bool ok = true; for (auto* c : rows) ok = ok && add(c); if (ok) good.insert(id); else rank = before; }
 }
 SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
+    if (!shareValues || tPick || tStep || !pulls.empty() || cons.size() < 30) return examineGroup(vars, pulls, fixed);   // A small group is quick.
+    static thread_local SolveMemory memory; std::string key = SolveMemory::key(*this, vars, fixed);
+    SolveResult r; if (memory.find(key, *this, r)) return r;
+    r = examineGroup(vars, pulls, fixed); memory.keep(std::move(key), *this, r); return r;
+}
+SolveResult Sketch::examineGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
     constexpr size_t kLarge = 80;   // For a small group, the full examination is quick.
     if (shareValues && !tPick) {
         Shared s(*this);
@@ -643,7 +665,7 @@ SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const 
             const auto start = geos;
             SolveResult r = solveValues(vars, pulls, fixed, &s);
             if (r.ok) return r;
-            if ((tQuick || tStep) && !s.loop) { geos = start; return r; }   // A live pull must be quick. The hand moves on, and the sketch stays here.
+            if ((tQuick || tStep) && (!s.loop || late())) { geos = start; return r; }   // A live pull must be quick. The hand moves on, and the sketch stays here.
             geos = start;   // The full examination finds the constraints for the message.
         }
     }
@@ -949,11 +971,13 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     }
     if (unknown.empty()) { res.ok = true; res.dof = 0; return res; }
     if (tPick) { independent(sys.constraints(), unknown, tPick->first, tPick->good); res.ok = true; return res; }
+    if (mostEquations && sys.constraints().size() > mostEquations) { res.error = "These are too many connected curves for one step. Select fewer curves"; return res; }
     sys.declareUnknowns(unknown);
     // The test for redundant constraints solves the full group again. One step needs a time in proportion to the third power
     // of the number of values. In a group of 700 values, 100 steps were 4 seconds. Fewer steps for a large group keep the time
     // below 0.5 seconds on a PC. If the steps are not sufficient, the solver reports a conflict and the command has no effect.
     { const double n = (double)unknown.size(); sys.maxIterRedundant = (int)std::clamp(1e9 / (n * n * n), 4.0, 100.0); }
+    sys.late = late;
     if (tQuick) sys.autoQRThreshold = tQuick;   // planegcs uses the sparse method from this number of values.
     sys.qrpivotThreshold = 1e-10;   // The solver has an error of 1e-10 mm. With a smaller limit, this error can hide that a constraint is redundant.
     sys.initSolution();
@@ -1008,6 +1032,11 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         if (auto* c = id > 0 ? circ({id, Edge}) : nullptr; c && tooShort(*c->rad, id)) { res.error = "A circle has no radius"; return res; }
         if (s.type == Geo::Ellipse) { for (int i : {1, 2}) if (std::hypot(*s.k[i].x - *s.k[0].x, *s.k[i].y - *s.k[0].y) < 1e-6) { res.error = "An ellipse has no size"; return res; } }
         else for (size_t i = 1; i < s.k.size(); ++i) if (std::hypot(*s.k[i].x - *s.k[i - 1].x, *s.k[i].y - *s.k[i - 1].y) < 1e-6) { res.error = "A spline has two points at the same position"; return res; }
+    }
+    // planegcs divides the error of a direction by the lengths at the start. Thus the error of two lines that became very short is small, also if the direction is not correct.
+    for (auto& k : cons) if (k.type == Con::Parallel || k.type == Con::Perpendicular) if (GCS::Line *m = line(k.a), *n = line(k.b); m && n) {
+        const double x = *m->p2.x - *m->p1.x, y = *m->p2.y - *m->p1.y, u = *n->p2.x - *n->p1.x, w = *n->p2.y - *n->p1.y;
+        if (std::fabs(k.type == Con::Parallel ? x * w - y * u : x * u + y * w) > 1e-3 * std::hypot(x, y) * std::hypot(u, w)) { res.error = "The solver found no solution"; return res; }
     }
     for (auto& g : geos) {
         Slot& s = slot[g.id];

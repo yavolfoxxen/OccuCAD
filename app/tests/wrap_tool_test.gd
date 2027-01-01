@@ -6,6 +6,7 @@ extends SceneTree
 const PartEditor := preload("res://vr/part_editor.gd")
 const WrapTool := preload("res://vr/wrap_tool.gd")
 const Shell := preload("part_shell.gd")
+const FeatureTable := preload("res://vr/feature_table.gd")
 
 var ui: Shell
 var part: PartEditor
@@ -27,8 +28,8 @@ func run() -> void:
 		quit(1)
 		return
 	check(WrapTool.height(" 2 ") == {"height": "2", "op": "add"}, "a height")
-	check(WrapTool.height("-0.5") == {"height": "0.5", "op": "cut"}, "a depth")
-	check(WrapTool.height("-a + 1") == {"height": "-(-a + 1)", "op": "cut"}, "a depth with a formula")
+	check(WrapTool.height("0.5", "cut") == {"height": "0.5", "op": "cut"}, "a depth")
+	check(WrapTool.height("a + 1", "cut") == {"height": "a + 1", "op": "cut"}, "a depth with a formula")
 	for t: String in ["touching", "beside"]:
 		ui = Shell.new()
 		ui.start(root)
@@ -83,13 +84,21 @@ func t_touching() -> void:
 	part.select_sketch(k)
 	check(part.offers.suggestions()[0] == "wrap", "the hand panel has the tool first: %s" % [part.offers.suggestions()])
 	part.action("wrap")
-	check(ui.pad.get("title") == "Height. Minus: cut into the solid", "only the height is necessary: %s" % ui.pad.get("title"))
-	ui.answer("-1.5")
+	check(ui.pad.get("title") == "Height" and ui.keypad.choice.get("value") == "raised", "only the height is necessary, and the shape is raised: %s" % ui.pad.get("title"))
+	ui.keypad.choice["value"] = "cut"
+	ui.answer("1.5")
 	await ui.ready_()
 	check(last()["type"] == "wrap" and last()["error"] == "" and last()["op"] == "cut", "the feature is complete: %s" % last())
 	volume_is(18.5, "cut")
-	ui.exec({"cmd": "feature.edit", "feature": last()["id"], "op": "add"})
+	var table := FeatureTable.new()
+	table.ui = ui
+	ui._shown = int(last()["id"])
+	table.press("size", "height")
+	check(ui.keypad.choice.get("value") == "cut" and ui.pad.get("value") == "1.5", "the table shows the cut: %s" % [ui.pad])
+	ui.keypad.choice["value"] = "raised"
+	ui.answer("1.5")
 	await ui.ready_()
+	check(last()["error"] == "" and last().get("op", "add") == "add", "the table changes the cut to a raised shape: %s" % last())
 	volume_is(21.5, "raised")
 
 

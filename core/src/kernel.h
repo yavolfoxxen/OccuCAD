@@ -90,7 +90,7 @@ struct Section { TopoDS_Shape face; gp_Pnt at; std::string name; };
 TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& w, const std::vector<gp_Pnt>& at, bool smooth, bool closed);   // One solid of a loft. An empty wire is the point "at".
 bool crossesItself(const TopoDS_Shape& s);   // Examines the triangles. Quick, but not exact.
 TopoDS_Shape loft(const std::vector<Section>& all, bool smooth, bool closed);   // closed: the last section continues to the first one.
-TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op);  // '+' '-' '&'
+TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool apart = false);  // '+' '-' '&'. apart: the solids of b do not touch each other. Not for '+', because OpenCASCADE then gives an incorrect result.
 bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b);   // True if the two solids have a common volume.
 bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b);
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
@@ -111,6 +111,7 @@ TopoDS_Shape cutThread(const TopoDS_Shape& s, int face, double pitch, double len
 TopoDS_Shape draft(const TopoDS_Shape& s, const std::vector<int>& faces, int neutral, double degrees);
 // Removes faces and closes the solid with the adjacent faces, for example a hole, a round edge or a text.
 TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces);
+TopoDS_Shape withoutShapes(const TopoDS_Shape& s, const std::set<int>& faces, bool* all);   // Removes the full holes, pockets and raised shapes that contain these faces. Null if a face is not in one. all: the faces are complete shapes.
 // Moves each face by "distance" out of the solid (or into it, if negative). The adjacent faces become longer or shorter.
 TopoDS_Shape moveFaces(const TopoDS_Shape& s, const std::vector<int>& faces, double distance);
 TopoDS_Shape roundFaces(const TopoDS_Shape& s, const std::vector<int>& faces, double radius);   // The new radius of cylinders, round holes and balls
@@ -121,6 +122,7 @@ struct ThreadRing { gp_Ax1 axis; bool hole = false; double top = 0, pitch = 0; s
 std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s);
 int threadsCross(const TopoDS_Shape& a, const TopoDS_Shape& b);   // 2: two threads with different pitches or directions are at the same place. 1: two threads with the same pitch.
 TopoDS_Shape threadShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, const std::vector<ThreadRing>& threads);   // The hollow space does not follow the threads.
+TopoDS_Shape patternShell(const TopoDS_Shape& s, const TopoDS_Shape& plain, const std::vector<int>& open, double t, double deep);   // plain: the solid before the pattern. deep: the depth of the pattern. The hollow space does not follow the pattern.
 TopoDS_Shape prismShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, bool* thick = nullptr);   // Null if the solid does not have the same outline at each height, or if the function does not work
 bool curvedWalls(const TopoDS_Shape& s);   // True if a face is not a plane, a cylinder, a cone, a ball or a ring
 TopoDS_Shape smallerArea(const TopoDS_Shape& area, double border);   // The area without its border. The result can have some faces or none.
@@ -140,6 +142,12 @@ void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that 
 Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // It changes the edges of "s". Use ownEdges(s) if a different thread can read "s".
 TopoDS_Shape ownEdges(const TopoDS_Shape& s);   // A copy with its own faces and edges. The curves and the surfaces are not copied.
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
+// The corners of the outline of a flat face (face_corners.cpp), in its own axes. in: the directions into the face from the two edges. A fillet can be between them.
+// most: the largest distance from the edges, so that the points at two corners do not change places. edge: the outline is one circle.
+struct FaceCorner { V2 at; int a = 0, b = 0; V2 inA, inB; };
+struct RoundEdge { int edge = 0; V2 center; };
+struct FaceCorners { std::vector<FaceCorner> corners; std::vector<RoundEdge> centers; double most = 0; int edge = 0; V2 center; double radius = 0; };
+FaceCorners faceCorners(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
 std::vector<Geometry> cutFace(const TopoDS_Shape& s, int face, const gp_Ax3& plane);   // The lines where the plane cuts the face. None if the face is in the plane.
@@ -249,9 +257,14 @@ struct LidScrews {
     double nutWidth = 0, nutHeight = 0, nutAt = 0;   // A slot for a nut in each post, nutAt below the lid. nutWidth 0: no nut
     bool automatic = true; std::vector<V2> at;       // The places in the axes of the plane
 };
-struct LidSpec { double thickness = 2, lip = 4, width = 1.5, gap = 0.2, depth = 0, ridge = 0; LidScrews screws = {}; gp_Trsf move = {}; };   // move: the movement of the solid, so that the places of the screws move with it
-struct Lidded { TopoDS_Shape box, lid, opening; gp_Ax3 plane; std::vector<V2> at; };   // opening: the areas of the openings on the plane. at: the places of the screws
+struct LidClips {   // Arms on the lid that bend. Each one has a hook, and the box has an opening for it. (clips.cpp)
+    double width = 0, length = 0, thickness = 1.5, hook = 0.6;   // width 0: no clips. length 0: 12 mm, or less in a low box. hook: how far it goes into the wall
+    bool hidden = false, automatic = true; std::vector<V2> at;   // hidden: the opening does not go through the wall.
+};
+struct LidSpec { double thickness = 2, lip = 4, width = 1.5, gap = 0.2, depth = 0, ridge = 0; LidScrews screws = {}; LidClips clips = {}; gp_Trsf move = {}; };   // move: the movement of the solid, so that the places of the screws move with it
+struct Lidded { TopoDS_Shape box, lid, opening; gp_Ax3 plane; std::vector<V2> at; double length = 0, bend = 0; };   // opening: the areas of the openings on the plane. at: the places of the screws or clips. length, bend: of the clips. bend: the largest stretch of the material in %
 bool hasOpening(const TopoDS_Shape& s, int face);   // True if a flat face goes around an opening
+void addClips(Lidded& out, const LidSpec& q, const std::vector<TopoDS_Shape>& holes, const gp_Ax3& a);   // For makeLid()
 void makeLid(const TopoDS_Shape& s, int face, const LidSpec& q, Lidded& out);   // After an error, out has the opening and the plane if the core found them.
 // ---------------------------------------------------------------- Scale (scale.cpp)
 TopoDS_Shape stretch(const TopoDS_Shape& s, double x, double y, double z, const gp_Pnt& fixed);   // A different factor for each axis. Round faces become splines.

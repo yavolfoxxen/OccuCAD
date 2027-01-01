@@ -48,6 +48,7 @@ void VrCad::_bind_methods() {
     ClassDB::bind_method(D_METHOD("pick_ray", "body", "from", "dir"), &VrCad::pick_ray);
     ClassDB::bind_method(D_METHOD("pick_edge_ray", "body", "from", "dir", "angle"), &VrCad::pick_edge_ray);
     ClassDB::bind_method(D_METHOD("calculating"), &VrCad::calculating);
+    ClassDB::bind_method(D_METHOD("save_status"), &VrCad::save_status);
     ClassDB::bind_method(D_METHOD("fit_triangles", "pair"), &VrCad::fit_triangles);
     ClassDB::bind_method(D_METHOD("touch_triangles"), &VrCad::touch_triangles);
     ClassDB::bind_method(D_METHOD("plate_mesh", "object"), &VrCad::plate_mesh);
@@ -132,6 +133,7 @@ void VrCad::_process(double) {
         known_ = now;
         for (auto& [id, e] : r->errors) errors[id] = String::utf8(e.c_str());
         out["bodies"] = bodies; out["changed"] = changed; out["errors"] = errors; out["ms"] = r->ms;
+        out["mesh_ms"] = r->meshMs; out["slowest"] = r->slowest; out["slowest_ms"] = r->slowestMs; out["features"] = (int)r->steps.size(); out["calculated"] = (int)r->steps.size() - r->cached;
         emit_signal("model_changed", out);
     }
     if (dirty_) { dirty_ = false; emit_signal("state_changed", get_state()); }
@@ -198,6 +200,7 @@ Dictionary VrCad::support_faces(int body, int face, double limit) {
     }
     r["area"] = area; r["triangles"] = out; return r;
 }
+Dictionary VrCad::save_status() { return toVariant(session_->saveStatus()); }
 Dictionary VrCad::pick_ray(int body, const Vector3& o, const Vector3& d) {
     auto h = session_->pickRay(body, {o.x, o.y, o.z}, {d.x, d.y, d.z}); Dictionary r; if (h.tri < 0) return r;
     r["position"] = Vector3(h.p.x, h.p.y, h.p.z); r["normal"] = Vector3(h.n.x, h.n.y, h.n.z); r["triangle"] = h.tri; r["face"] = session_->pickFace(body, h.tri);

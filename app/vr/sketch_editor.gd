@@ -7,6 +7,9 @@ const Actions := preload("actions.gd")
 const HandPanel := preload("hand_panel.gd")
 const SketchView := preload("sketch_view.gd")
 const Letters := preload("letters.gd")
+const PartOffers := preload("part_offers.gd")
+const TriggerMove := preload("trigger_move.gd")
+const AppLog := preload("res://app_log.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
 const EXACT := 1 | 2 | 4 | 8 | 16
@@ -56,7 +59,7 @@ const COPIES := ["linear2d", "copy2d", "turn2d"]
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot", "rect3", "arc_slot"], ["arc3", "arc_center", "spline"]]
 const ON_PICTURE := {"picture_size": "size", "picture_move": "move", "picture_level": "level", "picture_corners": "corners"}   # They change the picture, not the lines.
 const CORNERS := ["corner", "cut_corner"]   # They use one corner, or all corners of the selection.
-const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
+const CUTS := ["trim", "extend", "split2d"]   # The thumbstick also changes between these.
 const TURNS := ["arc_center", "arc_slot"]   # The third point sets an angle. It can be more than 180 degrees.
 ## Selection patterns. P: point, L: line, C: circle or arc, S: spline, E: ellipse.
 const FITS := {
@@ -79,8 +82,9 @@ const HOW := {
 	"picture_edges": "Point to an orange edge. Trigger: copy it. Thumbstick in: copy the full outline.",
 	"picture_sizes": "Set two points, or point to a line or a circle. To correct a size, point to its number.",
 	"picture_part": "Set two opposite corners of a rough frame around the part.",
-	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend.",
-	"extend": "Point to a line or an arc, near its end. Pull the trigger. Thumbstick left or right: Trim.",
+	"trim": "Point to the part to remove. Pull the trigger. Thumbstick left or right: Extend, Split.",
+	"extend": "Point to a line or an arc, near its end. Pull the trigger. Thumbstick left or right: Split, Trim.",
+	"split2d": "Point to the position of the new point. Pull the trigger. Thumbstick left or right: Trim, Extend.",
 	"spline_points": "Point to a spline to add a point there. Point to a point of a spline to remove it. Pull the trigger.",
 	"fit_scan": "Point to the points of the scan. Thumbstick left or right: line, circle or arc.",
 	"mirror2d": "Select the mirror line.", "polar2d": "Select the centre point.",
@@ -126,6 +130,7 @@ var _drag := false
 var _drag_refs: Array[Dictionary] = []   # Curves and points that move together. Empty: only the point or the size below the pointer changes.
 var _grab := Vector2.ZERO        # From the pointer to the first point of the pulled curve
 var _box: Variant = null        # Second corner of the box that selects many elements.
+var _trigger_move := TriggerMove.new()
 var _clock := 0.0
 var _pull_t := -1.0             # Time and element of the last selection. A fast second pull selects the chain.
 var _pull_ref := {}
@@ -144,6 +149,7 @@ var _found_t := 0.0
 var _text := {}                 # Words and shape for the tool "Text". See letters.gd.
 
 func begin(sketch_id: int) -> void:
+	_trigger_move.reset()
 	id = sketch_id
 	axis = 0
 	set_tool("line" if view.lines.is_empty() else "select")
@@ -151,6 +157,7 @@ func begin(sketch_id: int) -> void:
 	_last_ids = []
 
 func set_tool(t: String) -> void:
+	_trigger_move.reset()
 	spoken = ""
 	spoken2 = ""
 	_dim = []
@@ -172,6 +179,18 @@ func drop() -> void:
 	if _drag:
 		_drag = false
 		ui.exec({"cmd": "group.end"}, true)
+
+## B during a pull: the elements go back to their start. Gives false if there is no pull.
+func stop_pull() -> bool:
+	if not _drag and _box == null:
+		return false
+	var moved := _drag
+	_drag = false
+	drop()
+	_dirty = true
+	if moved:
+		ui.exec({"cmd": "group.cancel"}, true)
+	return true
 
 func changed() -> void:
 	_dirty = true
@@ -218,11 +237,15 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 	var centre := view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0))
 	_w = clampf(ui.eye().distance_to(centre), 0.2, 3.0) * 0.0024 / mm()
 	var step := U.grid_step(mm())
-	if ui.view.locked and ui.off.step.x != 0 and not ui.off.squeeze_held:
+	if ui.view.locked and ui.off.step.x != 0 and not ui.off.squeeze_held and not main.low:
 		axis = posmod(axis + ui.off.step.x, 3)
 		ui.toast(AXIS_NAME[axis])
 		ui.tick(0.3)
 	var at: Variant = _pointer(main) if can_point else null
+	var moved := _trigger_move.sample(main, at, Time.get_ticks_msec())
+	if moved >= 0.0:
+		var scale := view.global_basis.x.length() * 1000.0
+		AppLog.write("Trigger movement: %.2f mm in the sketch, %.2f mm in the headset" % [moved, moved * scale])
 	if at != null:
 		_snap(at, main, step)
 		if tool in TURNS and placed.size() == 2:   # Follow the pointer, also through 180 degrees.
@@ -255,25 +278,32 @@ func _pointer(main: Variant) -> Variant:
 	var o: Vector3 = main.aim.origin
 	var d: Vector3 = -main.aim.basis.z
 	var n := view.global_basis.z.normalized()
-	var tip := o + d * 0.05
-	var p: Vector2
-	if absf((tip - view.global_position).dot(n)) < 0.03:
-		var l := view.to_local(tip)
-		p = Vector2(l.x, l.y)
-	else:
-		var h: Variant = U.ray_plane(o, d, view.global_position, n)
-		if h == null or (h as Vector3).distance_to(o) > 6.0:
-			return null
-		var l := view.to_local(h)
-		p = Vector2(l.x, l.y)
-	# Hold the grip for slow, accurate movement.
-	if main.squeeze_held and not ui.off.squeeze_held:
+	var at: Variant = touch_or_ray(o, d, view.global_position, n)
+	if at == null:
+		return null
+	var l := view.to_local(at)
+	var p := Vector2(l.x, l.y)
+	# Hold the grip for slow, accurate movement. If the grip opens before the trigger, the pulled point must not move.
+	if (main.squeeze_held or (_precise and (main.trigger_held or main.trigger_up))) and not ui.off.squeeze_held:
 		if not _precise:
 			_precise = true
 			_precise_from = p
 		return _precise_from + (p - _precise_from) * 0.2
 	_precise = false
 	return p
+
+## The point on the plane below the pointer, in the world. Null: there is none.
+## Nearer than 2 cm, the tip of the controller touches the plane. Farther than 5 cm, the ray points to it. Between them, the point moves from one to the other.
+static func touch_or_ray(o: Vector3, d: Vector3, at: Vector3, n: Vector3) -> Variant:
+	var tip := o + d * 0.05
+	var far := (tip - at).dot(n)
+	var k := smoothstep(0.02, 0.05, absf(far))
+	var h: Variant = U.ray_plane(o, d, at, n) if k > 0.0 else null
+	if h != null and (h as Vector3).distance_to(o) > 6.0:
+		h = null
+	if h == null:
+		return null if k >= 1.0 else tip - n * far
+	return (tip - n * far).lerp(h, k)
 
 ## The part of the plane in front of the user.
 func _focus() -> Vector2:
@@ -299,19 +329,20 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan", "picture_edges", "picture_sizes", "picture_part"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "split2d", "spline_points", "project", "fit_scan", "picture_edges", "picture_sizes", "picture_part"]:
 		hits.clear()
 		_lock_axis()
 		return
 	var all := _find_hits(p, step, held)
 	if held:
-		if main.step.y != 0:
+		var turn: Vector2i = main.step if main.step != Vector2i.ZERO else ui.off.step   # It is difficult for one thumb to hold A and move its thumbstick.
+		if turn.y != 0:
 			var names: Array = []
 			for g: String in GROUPS:
 				if all.any(func(h: Dictionary) -> bool: return h["kind"] & GROUPS[g] != 0):
 					names.append(g)
 			if not names.is_empty():
-				group = names[posmod(names.find(group) - main.step.y, names.size())]
+				group = names[posmod(names.find(group) - turn.y, names.size())]
 				_pick = 0
 				_pinned = false
 				ui.tick(0.3)
@@ -324,8 +355,8 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 				i = 0
 			_pick = maxi(i, 0)
 			_pinned = i >= 0
-		if main.step.x != 0 and not hits.is_empty():
-			_pick = posmod(_pick + main.step.x, hits.size())
+		if turn.x != 0 and not hits.is_empty():
+			_pick = posmod(_pick + turn.x, hits.size())
 			_pinned = true
 			ui.tick(0.3)
 	else:
@@ -580,6 +611,11 @@ func suggestions() -> Array[String]:
 			out.append("sketch_cut")
 			if ui.section.in_sketch:
 				out.append("cut_lines")
+		if placed.is_empty() and out.size() < 3:   # The next step after the sketch
+			var next_: Array = PartOffers.after_sketch(view, not ui.part.bodies.is_empty()).filter(func(t: String) -> bool: return t in ["pad", "pocket", "hole"])
+			if not next_.is_empty():
+				out.append("finish_sketch")
+				out.append_array(next_)
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -1232,7 +1268,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			copy_edge(p, main.click_down)
 		return
 	if tool in CUTS and main.step.x != 0 and not main.low:
-		set_tool(CUTS[1 - CUTS.find(tool)])
+		set_tool(CUTS[posmod(CUTS.find(tool) + signi(main.step.x), CUTS.size())])
 		ui.toast(Actions.label(tool))
 		ui.tick(0.3)
 		return
@@ -1249,7 +1285,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 			ui.exec(c)
 	elif tool in CUTS:
 		if hover != null and int(hover["geo"]) > 0:
-			ui.exec({"cmd": "sketch." + tool, "geo": hover["geo"], "point": U.arr(p)})
+			cut(int(hover["geo"]), p)
 	elif tool == "spline_points":
 		if hover != null and view.types.get(int(hover.get("geo", 0))) == "spline":
 			ui.tick(0.5)
@@ -1727,6 +1763,13 @@ func _turn(angle: String) -> void:
 	else:
 		placed.resize(1)
 
+## Trim, Extend or Split at a point of a curve.
+func cut(geo: int, p: Vector2) -> void:
+	var ok: bool = ui.exec({"cmd": "sketch." + tool.trim_suffix("2d"), "geo": geo, "point": U.arr(p)}).get("ok", false)
+	if ok and tool == "split2d":   # The next step is a pull of the new point.
+		ui.toast("Pull the new point to move it.")
+		set_tool("select")
+
 ## Changes the size of the selected elements, or of all elements. how: factor, or from and distance.
 func _scale(center: Vector2, how: Dictionary) -> void:
 	if tool == "scale2d":
@@ -2140,6 +2183,9 @@ func _draw_overlay(at: Variant) -> void:
 			elif view.lines.has(hover["geo"]):
 				for l: PackedVector2Array in [view.lines[hover["geo"]]] + (view.texts[hover["geo"]]["lines"] if view.texts.has(hover["geo"]) else []):
 					r.path(l, _w * 1.8, U.C_BAD if tool == "trim" else U.C_ACCENT)
+				if tool == "split2d":
+					r.dot(U.poly_nearest(view.lines[hover["geo"]], at), _w * 2.6, U.C_SNAP)
+					info = "New point"
 				if tool == "spline_points":
 					r.dot(U.poly_nearest(view.lines[hover["geo"]], at), _w * 2.6, U.C_SNAP)
 					info = "Add a point"

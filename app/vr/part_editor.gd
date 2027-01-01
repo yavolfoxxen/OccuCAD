@@ -14,6 +14,7 @@ const HingeTool := preload("hinge_tool.gd")
 const GridBoxTool := preload("grid_box_tool.gd")
 const PipeTool := preload("pipe_tool.gd")
 const FillTool := preload("fill_tool.gd")
+const HolePlaces := preload("hole_places.gd")
 const Pins := preload("pins.gd")
 const PartDisplay := preload("part_display.gd")
 const PartPick := preload("part_pick.gd")
@@ -62,6 +63,7 @@ var handle := PullHandle.new()   # The arrow on a finished feature.
 var handle2 := PullHandle.new()  # The arrow for its second direction.
 var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
+var places := HolePlaces.new()  # The positions of "Hole" on a face
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
 var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new()}   # Tool -> its object (solid_tool.gd)
@@ -89,6 +91,7 @@ func setup() -> void:
 	pick.ui = ui
 	pick.part = self
 	preview.ui = ui
+	places.part = self
 	preview.part = self
 	area_pick.ui = ui
 	area_pick.part = self
@@ -161,6 +164,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 		cancel()
 	pick._flat = {}
 	pick._spots = {}
+	places.refresh()
 	pick._axes = {}
 	pick._pipes = {}
 	preview._face_key = ""
@@ -647,6 +651,7 @@ func cancel() -> void:
 	picks.clear()
 	_screw = {}
 	pipe.clear()
+	places.clear()
 	_pulled = 0
 	if sketches.has(SPOT):
 		sketches[SPOT].queue_free()
@@ -655,6 +660,22 @@ func cancel() -> void:
 		ui.table.visible = false
 	if stop:
 		ui.exec({"cmd": "feature.show_before", "feature": 0}, true)
+
+## A command during a pull of an arrow is a different undo step.
+func drop() -> void:
+	handle.stop(false)
+	handle2.stop(false)
+
+## B during a pull of an arrow: the size goes back. Gives false if there is no pull.
+func stop_pull() -> bool:
+	var pulls := handle.held or handle2.held
+	handle.stop(true)
+	handle2.stop(true)
+	return pulls
+
+## True if the tool follows the hand without the trigger
+func follows() -> bool:
+	return want() == "pull"
 
 func back() -> bool:
 	if ui.section.moving:
@@ -777,7 +798,9 @@ func update(main: Variant, can_point: bool) -> void:
 	if was == "pin":   # After a change of the solids
 		pins.read(int(data["feature"]), bodies.values().map(func(b: Dictionary) -> Variant: return b.get("mesh")))
 	hover = pick._find(o, d) if can_point else null
-	if can_point:
+	if can_point and tool == "hole" and want() == "points" and (hover == null or hover["kind"] == "spot"):
+		places.turn(main.step.x, main.step.y)
+	elif can_point:
 		pick._go_behind(o, d, main.step.x)
 	reach = 0.3 if hover == null else 0.6
 	if hover != null and pick._hit.has("t"):

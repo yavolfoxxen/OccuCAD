@@ -17,8 +17,9 @@ class Section extends RefCounted:
 
 
 class View extends RefCounted:
+	var scale := 0.001   # The size of 1 mm in the room
 	func mm() -> float:
-		return 0.001
+		return scale
 	func other_width(_a: float, _b: float) -> bool:
 		return false
 
@@ -52,8 +53,13 @@ class Keypad:
 	var visible := false
 	var text := ""
 	var extra := Callable()
+	var choice := {}
 	func add_extra(_label: String, action: Callable) -> void:
 		extra = action
+	func add_choice(c: Dictionary) -> void:
+		choice = c
+	func enter(t: String, replace: bool = false) -> void:
+		text = t if replace else text + t
 
 var cad: Node
 var state := {}
@@ -97,6 +103,10 @@ func _show_table(_kind: String, _place: bool = true) -> void:
 func show_info(_at: Variant, _info: String, _snap: String) -> void:
 	pass
 
+## A fixed point at the side of the part
+func eye() -> Vector3:
+	return Vector3(1.0e6, 0, 0)
+
 func tick(_power: float, _time: float = 0.0) -> void:
 	pass
 
@@ -108,6 +118,10 @@ func _feature(id: int) -> Dictionary:
 
 func ask(title: String, value: String, done: Callable, _unit: String = "mm", _cancel: Callable = Callable(), _name: bool = false) -> void:
 	pad = {"title": title, "value": value, "done": done}
+	keypad.choice = {}
+
+func ask_live(title: String, value: String, make: Callable, unit: String = "mm") -> void:
+	ask(title, value, func(e: String) -> void: exec(make.call(e)), unit)
 
 func answer(t: String) -> void:
 	var done: Callable = pad.get("done", Callable())

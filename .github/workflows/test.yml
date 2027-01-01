@@ -81,11 +81,13 @@ jobs:
         run: scripts/build_core.sh host
       - name: Random commands
         run: |
-          ninja -C ../build/core-host core_fuzz core_parts sketch_fuzz mesh_tests
+          ninja -C ../build/core-host core_fuzz core_parts core_mix sketch_fuzz mesh_tests
           "$(find ../build/core-host -name mesh_tests -type f | head -1)" 500 "$GITHUB_RUN_NUMBER"
           timeout 600 ../build/core-host/core_fuzz 1 20
           timeout 600 ../build/core-host/sketch_fuzz 1 40
           timeout 600 ../build/core-host/core_parts 1 6 40
+          # These seeds had a fault before.
+          for s in 1047 1179 1182 3034 3162 5077 7239; do timeout 120 ../build/core-host/core_mix $s 1; done
       - name: Build the voice library, and test its text rules
         run: |
           app/voice/get_model.sh

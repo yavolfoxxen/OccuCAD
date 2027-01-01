@@ -10,9 +10,9 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Control | Function |
 |---|---|
 | Trigger | Set a point. Select. Push a key on a panel. |
-| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, scan (if a scan is visible), grid. In a pad or a pocket: the shape stops at the flat face below the pointer. |
+| A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, scan (if a scan is visible), grid. The thumbstick of the second hand does the same. In a pad or a pocket: the shape stops at the flat face below the pointer. |
 | A, push | In the part: continue to the next step, for example after the selection of edges. Without a tool: start the last tool again. |
-| B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
+| B, push | Go back one step. During a pull in a sketch: put the elements back. If there is nothing to stop, the wheel opens and stays. |
 | B, hold | Open the wheel. Move the hand to an item. Release B. |
 | Thumbstick, push in | Type the size of the shape. Complete a spline. In a sketch without a tool: start the last tool again. |
 | Thumbstick left or right | Change the type of tool, for example centre circle or 3-point circle. In a chain of lines: the next part is a tangent arc, or a line again. |
@@ -22,6 +22,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Second hand: thumbstick | Up or down: size. Left or right: turn by 15 degrees. In a locked sketch: lock the direction (free, horizontal, vertical). |
 | Second hand: thumbstick, push in | Lock or unlock the view |
 | Second hand: X and Y | Undo and redo |
+| Second hand: thumb on the flat pad beside the buttons | Hides the hand panel and the view cube. They come back when the thumb goes away. |
 | Second hand: trigger, hold | Speak a value or a command |
 | Menu button | Help |
 
@@ -39,7 +40,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Open ends.** `open_ends()` in `sketch_view.gd` finds the ends that no other end touches, from the points in the state. `gaps()` gives the pairs with a distance of less than 5% of the sketch. `open_text()` gives no message for one open line with its ends far apart, because that can be a path.
 - **Colors.** Blue sketch lines can move. Green sketch lines cannot move. Red constraints are in conflict.
 - **Model edges.** The tool "Model edges" copies an edge of the solid into the sketch as a guide line, or a corner as a point.
-- **Holes.** Draw points or circles in a sketch. Then select "Hole". Thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
+- **Holes.** Draw points or circles in a sketch. Then select "Hole". On a flat face, no sketch is necessary: thumbstick left or right selects one hole, a hole at each corner, or holes on a circle. During the last step, thumbstick left or right: depth or through all. Thumbstick up or down: plain, counterbore or countersink. The head sizes follow the diameter: 1.8 times for a counterbore and 2 times for a countersink.
 - **Messages.** The hand panel shows the next step. The text in the room shows only short messages.
 - **Licenses.** The help panel shows the notice and all files from `app/licenses/`.
 - **Optional number pad.** `ui.offer()` opens the pad at the side after a shape. It does not stop the other tools, and the next pull of the trigger closes it. `ui.ask()` opens a pad that stops the other tools. A spoken variable also uses an optional pad, so the user can examine it.
@@ -83,6 +84,10 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 |---|---|
 | `vr_root.gd` | Input, panels, voice, prompts. It calls the editors in each frame. |
 | `hand.gd` | State of one controller, filter for hand vibration |
+| `trigger_move.gd` | Measures the movement of the pointer when the user pulls the trigger in a sketch |
+| `slow_hand.gd` | The slow pointer while the grip is held, for clay, meshes and scans |
+| `pointer_guard.gd` | Decides if a panel or the tool gets the pointer |
+| `controller_check.gd` | Tells why the app gets no position of a controller, in a text and in the log |
 | `posture.gd` | Sit, stand or lie down: the position of the room around the user |
 | `view_control.gd` | Position, turn and size of the model. Locked view. |
 | `sketch_editor.gd` | Snap, sketch tools, selection, constraints |
@@ -114,6 +119,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `solid_tool.gd` | Base of a tool for solids that has its own file |
 | `bolt_tool.gd` | "Bolt and nut": questions, command, nut that fits |
 | `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
+| `hole_places.gd` | The positions of "Hole" on a flat face: one, at each corner, or on a circle |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
 | `hand_labels.gd` | The texts at the controllers. They tell the function of each button at this time. If you change a control, also change this file. |
@@ -131,7 +137,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `history_table.gd` | The history: the sequence of the features, and the place for new features |
 | `grid_box_tool.gd` | "Grid box": its questions, its command and its rows in the table |
 | `hinge_tool.gd` | "Printed hinge": the command and its row in the table |
-| `wrap_tool.gd` | "Wrap": the height with a minus for a cut, and the face of a sketch that already touches it |
+| `wrap_tool.gd` | "Wrap": the height, and the face of a sketch that already touches it |
+| `surface_choice.gd` | "Raised" or "Cut" for "Wrap" and "Fill with pattern" |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |
@@ -139,10 +146,11 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |
 | `lesson.gd` | The panel of the lessons, and the lesson for the first part |
+| `lesson_skip.gd` | "Skip": the app does a step of a lesson |
 | `lessons.gd` | The list of the lessons, and the steps of the other lessons |
 | `view_cube.gd` | Small cube for the standard views |
 | `picture.gd` | Picture of a part for the Files panel |
-| `shaders.gd` | Shader code for the section view and the magnifier. `warm()` compiles it at the start. |
+| `shaders.gd` | Shader code for the section view and the magnifier. `warm()` compiles it, and the clay shaders, at the start. |
 | `frame_times.gd` | The display of the frame times |
 | `transfer.gd` | Files from and to the folder Download |
 | `util.gd` | Geometry and line drawing |

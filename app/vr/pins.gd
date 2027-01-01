@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # "Pins": the user sets pins on the cut face of a divided solid, so that the two sides fit together.
 # The feature "pins" of the core has the sizes. Each change is a step of Undo.
-# The screws of a lid use the same tool.
+# The screws and the clips of a lid use the same tool.
 extends RefCounted
 
 const U := preload("util.gd")
@@ -58,12 +58,18 @@ func read(id: int, now: Array) -> void:
 func is_lid(id: int) -> bool:
 	return ui._feature(id).get("type") == "lid"
 
-## The diameter of a pin, or of the post for a screw
+## The word for an item of this feature
+func item(id: int) -> String:
+	return "pin" if not is_lid(id) else "clip" if ui._feature(id).get("kind") == "clips" else "screw"
+
+## The diameter of a pin, or of the post for a screw, or the width of a clip
 func _size(f: Dictionary) -> float:
+	if f.get("kind") == "clips":
+		return _value(f, "clip_width")
 	return float(f.get("usual", {}).get("post", 6.0)) if f.get("type") == "lid" else _value(f, "pin_size")
 
 func _value(f: Dictionary, k: String) -> float:
-	return float(ui.cad.exec({"cmd": "eval", "expr": str(f.get(k, START[k]))}).get("value", 0.0))
+	return float(ui.cad.exec({"cmd": "eval", "expr": str(f.get(k, START.get(k, "0")))}).get("value", 0.0))
 
 ## The point of the cut face below the pointer. "n" is the pin at this point, or -1.
 func find(id: int, o: Vector3, d: Vector3) -> Variant:
@@ -97,7 +103,7 @@ func flip(id: int, h: Dictionary) -> void:
 	var l := places.duplicate()
 	if h["n"] >= 0:
 		if l.size() == 1:
-			ui.toast("One screw is necessary. For a lid without screws, change its type in the table." if is_lid(id) else "One pin is necessary. To remove all pins, delete the feature.", true)
+			ui.toast("One %s is necessary. For a lid without %ss, change its type in the table." % [item(id), item(id)] if is_lid(id) else "One pin is necessary. To remove all pins, delete the feature.", true)
 			return
 		l.remove_at(h["n"])
 	else:

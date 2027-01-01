@@ -128,6 +128,8 @@ struct Sketch {
     std::vector<int> copy(const std::vector<int>& ids, V2 delta, std::map<int, int>* made = nullptr);
     // Turns the curves around a point. The constraints between them stay correct. A constraint to a different curve goes away if it is not correct now.
     bool turn(const std::vector<int>& ids, V2 center, double degrees);
+    // Divides a curve at the nearest point to p. The two parts stay connected. Gives an error text, or "" and the id of the new part.
+    std::string split(int id, V2 p, int& made);
     // Makes the curves larger or smaller, from a center. The dimensions between them get new values. Without ids: all curves.
     bool scale(const std::vector<int>& ids, V2 center, double factor);
     // Finds the part that extend() adds: from the end of the curve that is near p to the next curve.
@@ -163,8 +165,11 @@ struct Sketch {
     SolveResult solveOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);
     SolveResult dragOnce(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last);
     SolveResult dragTo(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last);
+    static inline double liveSeconds = 0.25;   // The longest time of one live pull. Only a very dense sketch needs more.
+    static inline thread_local size_t mostEquations = 0;   // Not 0: solve() refuses a group of connected curves with more equations.
     static inline thread_local bool shareValues = true;   // Only a test sets this to false.
     SolveResult solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);   // The solver for one group. Use solve().
+    SolveResult examineGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed = nullptr);
     struct Shared;
     SolveResult solveValues(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed, Shared* shared);
     // Gives all snap points near p. The nearest strong snap is first. anchor is the start point of the current line.

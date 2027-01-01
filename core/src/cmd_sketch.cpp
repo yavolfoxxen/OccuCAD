@@ -256,6 +256,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
     else if (op == "add_point") { if (const std::string e = s.addKnot(num(c, "geo"), pt(c.at("point"))); !e.empty()) bad(e); }
     else if (op == "remove_point") { if (const std::string e = s.removeKnot(num(c, "geo"), num(c, "pos")); !e.empty()) bad(e); }
+    else if (op == "split") { int made = 0; if (const std::string e = s.split(num(c, "geo"), pt(c.at("point")), made); !e.empty()) bad(e); out["ids"] = {num(c, "geo"), made}; }
     else if (op == "trim") { if (!s.trim(num(c, "geo"), pt(c.at("point")), &wish)) bad("Trim cannot use this curve"); }
     else if (op == "fillet" || op == "chamfer") {
         const bool cut = op == "chamfer"; const char* size = cut ? "distance" : "radius";
@@ -369,6 +370,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (!q.ok) bad(q.error);
         f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, q, !dragging_); namedSizes(*f, *old); return out;   // Only the version before the drag stays.
     } else bad("Unknown command: sketch." + op);
+    // These commands can connect hundreds of curves in one step. 2000 equations need some seconds on a PC, and 4000 need minutes.
+    struct Limit { explicit Limit(bool on) { Sketch::mostEquations = on ? 2000 : 0; } ~Limit() { Sketch::mostEquations = 0; } } limit(op == "offset" || op == "mirror" || op == "polar" || op == "linear");
     SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) bad(r.error);
     // The examination is for the position before the change. In a special position, for example two parallel lines, a constraint can seem redundant.
     if (!r.redundant.empty()) { Sketch t = s; if (SolveResult q = t.solve(v); q.ok) { s = std::move(t); r = std::move(q); } }

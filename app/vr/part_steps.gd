@@ -166,10 +166,12 @@ func _take(h: Dictionary) -> void:
 		"points" when h["kind"] == "spot":
 			var v := SketchView.new()
 			ui.model.add_child(v)
-			v.load_sketch({"origin": h["origin"], "normal": h["normal"], "xdir": h["xdir"], "geos": [{"id": 1, "type": "point", "points": [{"pos": 3, "p": h["at"]}]}]})
+			v.load_sketch({"origin": h["origin"], "normal": h["normal"], "xdir": h["xdir"], "geos": h.get("all", [Vector2(h["at"][0], h["at"][1])]).map(func(p: Vector2) -> Dictionary: return {"id": 1, "type": "point", "points": [{"pos": 3, "p": [p.x, p.y]}]})})
 			part.sketches[part.SPOT] = v
 			part.data["sketch"] = part.SPOT
 			part.data["spot"] = h["at"]
+			if h.has("plan"):
+				part.data["plan"] = h["plan"]
 			part.data["body"] = h["body"]
 			part.data["face"] = h["n"]
 		"points":
@@ -358,6 +360,12 @@ func _advance() -> void:
 		next()
 	elif w == "":
 		part._finish()
+	elif part.tool == "wrap" and w == "height" and part.spoken != "" and preload("surface_choice.gd").negative(ui, U.pad_input(part.spoken, "mm")):
+		var said: String = part.spoken
+		part.spoken = part.spoken2
+		part.spoken2 = ""
+		own.ask(w)
+		ui.keypad.enter(said, true)
 	elif part.spoken != "" and (w == "pull" or part.ASK.has(w)):
 		part.length = 1.0
 		part.data["length" if w == "pull" else w] = U.pad_input(part.spoken, "mm" if w == "pull" else part.ASK[w][2])

@@ -26,6 +26,7 @@ var _cancel: Callable
 var _first := 0                # First variable on the buttons.
 var _info := ""
 var _ok := true
+var choice := {}               # "raised" or "cut" for a shape on a face. The function that receives the value reads it.
 var _extra: Array = []          # One more key: text and function. The function closes the pad.
 var _original := ""            # The value that opened the pad, as the core has it.
 var _first_text := ""          # The same value in the selected unit.
@@ -44,6 +45,7 @@ func open(title_: String, value: String, done: Callable, cancel: Callable = Call
 	text = _first_text
 	_done = done
 	_extra = []
+	choice = {}
 	_cancel = cancel
 	unit = unit_
 	name_mode = name_
@@ -94,6 +96,9 @@ func key(id: String) -> void:
 		"cancel":
 			cancel()
 			return
+		"choice:raised", "choice:cut":
+			if not choice.is_empty():
+				choice["value"] = id.trim_prefix("choice:")
 		"extra":
 			visible = false
 			(_extra[1] as Callable).call()
@@ -125,6 +130,10 @@ func key(id: String) -> void:
 				return
 	_layout()
 
+func add_choice(c: Dictionary) -> void:
+	choice = c
+	_layout()
+
 ## Adds a key below the numbers.
 func add_extra(label: String, action: Callable) -> void:
 	_extra = [label, action]
@@ -135,6 +144,7 @@ func keep() -> Dictionary:
 	var d := {"transform": global_transform}
 	for k: String in ["title", "text", "unit", "name_mode", "free", "letters", "optional", "confirm", "_done", "_cancel", "_original", "_first_text", "_extra"]:
 		d[k] = get(k)
+	d["choice"] = choice
 	return d
 
 func open_again(d: Dictionary) -> void:
@@ -178,6 +188,13 @@ func _layout() -> void:
 			items[-1]["rect"] = Rect2(24, 128, w - 298, 34)
 			_key(w - 262, 126, 242, 40, "make", "Name this value" if number else "Make \"%s\"" % u[0], Color("3b3163"), 24)
 	var y := 172.0
+	if not choice.is_empty():
+		var half := (w - 46) / 2.0
+		for i in 2:
+			var id: String = ["raised", "cut"][i]
+			_key(20 + i * (half + 6), y, half, 60, "choice:" + id, ["Raised", "Cut"][i], U.C_KEY, 28)
+			items[-1]["on"] = choice["value"] == id
+		y += 66
 	if letters:
 		var rows := ["1234567890", "qwertyuiop", "asdfghjkl_", "zxcvbnm"]
 		if free:
@@ -247,6 +264,9 @@ func _validate() -> void:
 	var r: Dictionary = check.call(text if name_mode else value(), name_mode)
 	_ok = r.get("ok", false)
 	var v: float = r.get("value", 0.0)
+	if _ok and not choice.is_empty() and v < 0.0:
+		_ok = false
+		r = {"error": preload("surface_choice.gd").ERROR}
 	if not _ok:
 		_info = str(r.get("error", "This value is not correct."))
 	elif unit == VARIABLE:   # The app does not know if a variable is a length.

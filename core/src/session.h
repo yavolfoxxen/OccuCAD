@@ -97,6 +97,8 @@ struct Result {
     std::map<int, int> partOf;             // A solid that a split made: the solid before the split
     size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;
+    double meshMs = 0;                     // The part of this time for the triangles
+    int slowest = 0; double slowestMs = 0; // The feature that needed the most time in this run
     uint64_t serial = 0;
     int cached = 0;                        // number of features that the evaluator did not calculate again
 };
@@ -114,6 +116,7 @@ private:
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     OwnCopies copies_;                     // The solids of a result are copies, because a different thread reads them.
+    TopoDS_Shape beforePattern(const Document& d, int body, const std::map<std::string, double>& vars, double& deep) const;
     void apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
 };
 // A saved part that is in the open part. It keeps its own features and variables. All copies of the document share it.
@@ -151,6 +154,7 @@ public:
     json state(std::map<int, SketchShown>* sketches = nullptr);
     std::shared_ptr<const Result> result();      // The newest finished result.
     std::shared_ptr<const Result> waitShort(double seconds);   // The same as wait(), but an error after this time.
+    json saveStatus();                            // Gives an error of a save with "background" only one time.
     double calculating();                         // The seconds since the last change of the solids, or 0 if the result is ready.
     std::shared_ptr<const Result> wait();        // Waits for the calculation. For tests and export.
     int pickFace(int body, int triangle);

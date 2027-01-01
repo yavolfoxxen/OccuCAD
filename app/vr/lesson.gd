@@ -5,6 +5,7 @@ extends "panel.gd"
 
 const Lessons := preload("lessons.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
+const Skip := preload("lesson_skip.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const PICTURE := Rect2(20, 74, 150, 186)
 
@@ -16,6 +17,7 @@ var did := {}                 # What the user did, if the part does not show it.
 var key := ""                 # Control in the picture: "trigger", "A", "B", "stick", or of the second hand: "X", "grip". "": no picture.
 var tools: Array = []         # Tools that the wheel and the hand panel show with a frame.
 var _text := ""
+var _skipped := false         # The user skipped the last step.
 var _from := {}               # The step in the list of vr_root.gd that started the lesson.
 var _before := {}             # The part before the lesson: {name, dirty, path, copy}. Empty: there was no part.
 
@@ -61,6 +63,7 @@ func start(which := "part") -> void:
 	_from = {} if second else from
 	on = true
 	step = 0
+	_skipped = false
 	visible = true
 	update()
 
@@ -142,11 +145,22 @@ func _key(k: String) -> String:
 func _features(type: String) -> Array:
 	return ui.state.get("features", []).filter(func(f: Dictionary) -> bool: return f.get("type") == type)
 
+## The app does this step for the user.
+func skip() -> void:
+	if on and step > 0 and step <= count():
+		_skipped = Skip.run(self) > 0
+		update()
+
 ## Call in each frame.
 func update() -> void:
 	if not on:
 		return
-	var s := _find()
+	if step > count():   # The lesson is complete. The user can continue with the part, and the steps do not come back.
+		ui.wheel.set_marks(tools)
+		return
+	var s := [count() + 1] if _skipped else _find()
+	if s[0] <= count() and ui.off.rest and "hand panel" in str(s[1]):
+		s = [s[0], "The hand panel is hidden. Lift the thumb of the second hand from the flat pad.", "", s[3]]
 	if s[0] > count():
 		s = [s[0], Lessons.LIST[id]["end"], "", ["history"] if id in ["part", "holes"] else []]
 	ui.wheel.set_marks(s[3])
@@ -179,40 +193,34 @@ func _find() -> Array:
 	var want: String = part.want()
 	if part.tool == "new_sketch":
 		if solid:
-			return [6, "Point to the top face of the plate. Pull the trigger.", "trigger", []]
+			return [7, "Point to the top face of the plate. Pull the trigger.", "trigger", []]
 		return [2, "Point to one of the three planes. Pull the trigger.", "trigger", []]
-	# A sketch without a pad or a hole on it.
+	if solid:
+		return Lessons.hole(self, 6)
+	# A sketch without a pad on it.
 	var free: Array = part.sketches.keys().filter(func(id: int) -> bool: return not part._used.has(id))
 	if free.is_empty():
-		var again := "Hold %s. Move the hand up to \"New sketch\". Release %s." % [_key("B"), _key("B")]
-		return [6 if solid else 1, ("Now make the hole. " if solid else "") + again, "B", ["new_sketch"]]
-	var tool := "hole" if solid else "pad"
-	var n := 9 if solid else 5
-	if part.tool != tool:
+		return [1, "Hold %s. Move the hand up to \"New sketch\". Release %s." % [_key("B"), _key("B")], "B", ["new_sketch"]]
+	if part.tool != "pad":
 		if part.tool != "select":
-			return [n, "This is a different tool. Push %s to stop it." % _key("B"), "B", []]
-		if part.suggestions().has(tool):
-			return [n, "Push \"%s\" on the hand panel." % Actions.label(tool), "trigger", [tool]]
+			return [4, "This is a different tool. Push %s to stop it." % _key("B"), "B", []]
+		if part.suggestions().has("pad"):
+			return [4, "Push \"%s\" on the hand panel." % Actions.label("pad"), "trigger", ["pad"]]
 		if part._selected_sketch() != 0:
-			return [n, "The sketch is not correct for this step. Push %s to undo it." % _key("X"), "X", ["undo"]]
-		return [n, "Point to a line of the sketch. Pull the trigger to select it." if not solid else "Point to the point of the sketch. Pull the trigger to select the sketch.", "trigger", []]
+			return [4, "The sketch is not correct for this step. Push %s to undo it." % _key("X"), "X", ["undo"]]
+		return [4, "Point to a line of the sketch. Pull the trigger to select it.", "trigger", []]
 	if ui.keypad.blocks():
-		return [n, "Type the diameter, for example 5. Push OK." if want == "diameter" else "Type the length. Push OK.", "trigger", []]
+		return [5, "Type the length. Push OK.", "trigger", []]
 	if want == "pull":
-		if solid:
-			return [n, "The hole goes through the full plate. Pull the trigger to accept it.", "trigger", []]
-		return [n, "Move the hand to pull the plate to its length. Pull the trigger to accept.", "trigger", []]
-	return [n, "Point to the sketch. Pull the trigger.", "trigger", []]
-
-func _finish(n: int) -> Array:
-	return [n, "The sketch is complete. Hold %s. Move the hand down to \"Finish sketch\". Release %s." % [_key("B"), _key("B")], "B", ["finish_sketch"]]
+		return [5, "Move the hand to pull the plate to its length. Pull the trigger to accept.", "trigger", []]
+	return [5, "Point to the sketch. Pull the trigger.", "trigger", []]
 
 func _plate_sketch() -> Array:
 	var sk: Object = ui.sketch
 	if ui.keypad.blocks():
 		return [3, "Type the %s of the plate, for example %s. Push OK." % ["height" if ui.keypad.title == "Height" else "width", "2" if U.inches else "40"], "trigger", []]
 	if sk.view.closed and sk.placed.is_empty():
-		return _finish(4)
+		return [4, "The sketch is complete. Push \"%s\" on the hand panel." % Actions.label("pad"), "trigger", ["pad"]]
 	if not sk.view.lines.is_empty():
 		return [3, "The shape is not closed. Push %s to undo it." % _key("X"), "X", ["undo"]]
 	if not sk.tool in ["rect", "rect_center"]:
@@ -221,10 +229,11 @@ func _plate_sketch() -> Array:
 		return [3, "Point to the grid. Pull the trigger to set the first corner.", "trigger", []]
 	return [3, "Push the thumbstick in to type the size. As an alternative, pull the trigger at the opposite corner.", "stick", []]
 
+## The user makes the hole with a sketch. This is not necessary, but it is also correct.
 func _hole_sketch() -> Array:
 	var sk: Object = ui.sketch
 	if not sk.view.hole_points().is_empty():
-		return _finish(8)
+		return [7, "Push \"%s\" on the hand panel." % Actions.label("hole"), "trigger", ["hole"]]
 	if sk.tool != "point":
 		return [7, "Hold %s. Move the hand to \"Curve\", then to \"Point\". Release %s." % [_key("B"), _key("B")], "B", ["point"]]
 	return [7, "Point to the position of the hole on the plate. Pull the trigger.", "trigger", []]
@@ -254,7 +263,7 @@ static func _way(items_: Array, tool: String) -> Array:
 func _layout() -> void:
 	items.clear()
 	var end := step > count()
-	items.append({"rect": Rect2(20, 14, 540, 46), "text": "%s: complete" % Lessons.LIST[id]["title"] if end else "%s: step %d of %d" % [Lessons.LIST[id]["title"], step, count()], "size": 26, "col": U.C_DIM, "align": 0})
+	items.append({"rect": Rect2(20, 14, 540 if end else 395, 46), "text": "%s: complete" % Lessons.LIST[id]["title"] if end else "%s: step %d of %d" % [Lessons.LIST[id]["title"], step, count()], "size": 26, "col": U.C_DIM, "align": 0})
 	if end and not _before.is_empty():
 		items.append({"id": "back", "rect": Rect2(20, 210, 230, 50), "text": "Open my part", "size": 24, "bg": U.C_KEY})
 	if end:
@@ -262,12 +271,14 @@ func _layout() -> void:
 		items.append({"id": "lessons", "rect": Rect2(510, 210, 230, 50), "text": "More lessons", "size": 24, "bg": Color("20734a")})
 	else:
 		items.append({"id": "back", "rect": Rect2(580, 14, 160, 46), "text": "Stop", "size": 24, "bg": Color("4a3340")})
+		items.append({"id": "skip", "rect": Rect2(425, 14, 145, 46), "text": "Skip", "size": 24, "bg": U.C_KEY})
+		items.append({"rect": Rect2(20, 268, 720, 34), "text": "%s: one step back. Skip: the app does this step." % _key("X"), "size": 22, "col": U.C_DIM, "align": 0})
 	var x := 20.0 if key == "" else PICTURE.end.x + 20
 	var y := 78.0
 	for l in ui.hand_panel._wrap(_text, 730.0 - x, 30):
 		items.append({"rect": Rect2(x, y, 740 - x, 38), "text": l, "size": 30, "align": 0})
 		y += 42
-	setup(Vector2(760, 274))
+	setup(Vector2(760, 274 if end else 310))
 
 func _paint(c: Control) -> void:
 	super(c)

@@ -233,8 +233,11 @@ func _find_spot(o: Vector3, d: Vector3) -> Variant:
 	var at := Vector2(local.x, local.y)
 	if best == null:
 		at = at.snappedf(U.grid_step(ui.view.mm()))
-	return {"kind": "spot", "body": _flat["body"], "n": _flat["n"], "p": _flat["frame"] * Vector3(at.x, at.y, 0), "at": [at.x, at.y], "origin": _flat["origin"], "normal": _flat["normal"], "xdir": _flat["xdir"],
+	var h := {"kind": "spot", "body": _flat["body"], "n": _flat["n"], "p": _flat["frame"] * Vector3(at.x, at.y, 0), "at": [at.x, at.y], "origin": _flat["origin"], "normal": _flat["normal"], "xdir": _flat["xdir"],
 		"text": "%s, %s" % [U.length(at.x), U.length(at.y)] if best == null else "Centre of the face" if best == _flat["frame"].origin else "Centre of the round edge"}
+	var back: Transform3D = (_flat["frame"] as Transform3D).affine_inverse()
+	var exact: Vector3 = back * (p as Vector3)
+	return part.places.change(h, Vector2(exact.x, exact.y)) if part.tool == "hole" else h
 
 ## Edge below the pointer. body: only this solid, or 0 for all solids.
 func _find_edge(o: Vector3, d: Vector3, body: int) -> Variant:

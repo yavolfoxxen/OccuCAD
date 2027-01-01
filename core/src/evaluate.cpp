@@ -222,6 +222,26 @@ static gp_Ax3 firstPlane(const Document& d, const Feature& f, const std::map<std
     if (f.p.contains("offset")) a.Translate(gp_Vec(a.Direction()) * value(f.p, "offset", vars));
     return a;
 }
+// The solid before the last patterns and wrapped shapes on it, or nothing. deep: the largest depth of their cuts
+TopoDS_Shape Evaluator::beforePattern(const Document& d, int body, const std::map<std::string, double>& vars, double& deep) const {
+    TopoDS_Shape out; if (steps_.size() > d.features.size() || steps_.empty()) return out;
+    auto at = [&](size_t i) { auto k = steps_[i].bodies.find(body); return k == steps_[i].bodies.end() ? TopoDS_Shape() : k->second; };
+    auto shallow = [&](const Feature& f) {   // True for a pattern or a wrapped shape. It also finds the depth.
+        if (f.type == "wrap") { if (text(f.p, "op") == "cut") deep = std::max(deep, value(f.p, "height", vars)); return true; }
+        if (f.type == "fill") { if (!flag(f.p, "through")) deep = std::max(deep, value(f.p, "depth", vars)); return true; }
+        return false;
+    };
+    for (size_t i = steps_.size() - 1; i > 0; --i) {
+        const TopoDS_Shape now = at(i), old = at(i - 1); if (old.IsNull()) break; if (now.IsEqual(old)) continue;
+        const Feature& f = d.features[i]; bool all = shallow(f);
+        if (f.type == "linear" || f.type == "polar" || f.type == "mirror") {   // A pattern of these features
+            std::vector<int> from = f.p.contains("sources") ? ints(f.p, "sources") : std::vector<int>{}; if (const int k = num(f.p, "source")) from.push_back(k);
+            all = !from.empty(); for (int k : from) { const Feature* q = d.find(k); all = all && q && shallow(*q); }
+        }
+        if (!all) break; out = old;
+    }
+    return out;
+}
 void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved) {
     const json& p = f.p;
     auto plane = [&](const char* k) -> const gp_Ax3& { auto it = planes.find(num(p, k)); if (it == planes.end()) bad("The sketch does not exist"); return it->second; };
@@ -270,7 +290,8 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             for (auto& x : e) { open.push_back(x.index); now.push_back(sig(x)); }
         }
         else open = ints(p, "faces");   // An old file has only the numbers.
-        s.bodies[b] = shell(s.bodies.at(b), open, value(p, "thickness", vars)); if (!now.empty()) s.now["face_sigs"] = now; return;
+        double deep = 0; const TopoDS_Shape plain = beforePattern(d, b, vars, deep);
+        s.bodies[b] = plain.IsNull() ? shell(s.bodies.at(b), open, value(p, "thickness", vars)) : patternShell(s.bodies.at(b), plain, open, value(p, "thickness", vars), deep); if (!now.empty()) s.now["face_sigs"] = now; return;
     }
     if (f.type == "thread") {
         int b = bodyOf("body"); json q = json::array(); std::vector<EdgeSig> e = refSigs(p, "face_sigs", b, s.moves);
@@ -339,10 +360,11 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         LidSpec q; q.thickness = value(p, "thickness", vars, "2"); q.lip = value(p, "lip", vars, "4"); q.width = value(p, "lip_width", vars, "1.5"); q.gap = value(p, "lip_gap", vars, "0.2");
         if (p.contains("distance") && !((q.depth = value(p, "distance", vars)) > 0)) bad("The distance of the cut must be more than zero");
         if (text(p, "kind", "edge") == "snap" && !((q.ridge = value(p, "snap", vars, "0.4")) > 0)) bad("The size of the snap must be from 0.1 to 5 mm");
-        const bool screws = text(p, "kind", "edge") == "screws"; if (screws) { q.screws = lidScrews(p, vars); q.move = moveOf(s.moves, b); }
-        Lidded r; auto keep = [&] { if (screws && !r.opening.IsNull()) s.cuts[f.id] = {b, r.plane, extrude(r.opening, r.plane.Direction(), -1, 1), moveOf(s.moves, b)}; };
-        try { makeLid(s.bodies.at(b), i, q, r); } catch (const KernelError&) { keep(); throw; } keep();   // The user can also move a screw that gives an error.
-        if (screws) { json at = json::array(); for (auto& x : r.at) at.push_back({x.x, x.y}); s.now["places"] = at; } s.bodies[b] = r.box; s.bodies[f.id] = r.lid; s.tools[f.id] = {{r.lid}, '+', f.id, {}}; if (auto m = s.moves.find(b); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second);
+        const bool screws = text(p, "kind", "edge") == "screws"; const bool clips = text(p, "kind", "edge") == "clips"; if (screws) q.screws = lidScrews(p, vars); if (clips) q.clips = lidClips(p, vars); if (screws || clips) q.move = moveOf(s.moves, b);
+        Lidded r; auto keep = [&] { if ((screws || clips) && !r.opening.IsNull()) s.cuts[f.id] = {b, r.plane, extrude(r.opening, r.plane.Direction(), -1, 1), moveOf(s.moves, b)}; };
+        try { makeLid(s.bodies.at(b), i, q, r); } catch (const KernelError&) { keep(); throw; } keep();   // The user can also move a screw or a clip that gives an error.
+        if (clips) { s.now["clip_length"] = r.length; s.now["bend"] = r.bend; }
+        if (screws || clips) { json at = json::array(); for (auto& x : r.at) at.push_back({x.x, x.y}); s.now["places"] = at; } s.bodies[b] = r.box; s.bodies[f.id] = r.lid; s.tools[f.id] = {{r.lid}, '+', f.id, {}}; if (auto m = s.moves.find(b); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second);
         return;
     }
     if (f.type == "pins") {   // Pins and holes between the two sides of a split. The sides can move after the split.
@@ -457,7 +479,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         return;
     }
     // Solid features
-    TopoDS_Shape t; char op = f.type == "pocket" || f.type == "groove" || f.type == "hole" ? '-' : '+';
+    TopoDS_Shape t; bool apart = false; char op = f.type == "pocket" || f.type == "groove" || f.type == "hole" ? '-' : '+';
     std::string o = text(p, "op"); bool fresh = false;
     if (o == "new") fresh = true; else if (o == "cut") op = '-'; else if (o == "intersect") op = '&'; else if (o == "add") op = '+';
     if (f.type == "rib") { op = '+'; fresh = false; if (s.bodies.empty()) bad("A rib needs a solid"); }
@@ -565,13 +587,14 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (p.contains("face_sigs")) {
             std::vector<EdgeSig> e = refSigs(p, "face_sigs", body, s.moves); if (!findItems(s.bodies.at(body), e, true)) bad("A face was not found. Select the faces again");
             s.now["face_sigs"] = json::array({sig(e[0])});
-            if (!faceInfo(s.bodies.at(body), e[0].index).planar) {   // A round face
+            if (const FaceInfo on = faceInfo(s.bodies.at(body), e[0].index); !on.planar) {   // A round face
+                apart = op == '-' && on.kind == "cylinder";
                 const bool through = flag(p, "through"); const double L = through ? 0 : value(p, "depth", vars); if (!through && std::fabs(L) < 1e-3) bad("The depth must not be zero");
                 int n = 0; t = fillRound(s.bodies.at(body), e[0].index, fillOf(p, vars), std::fabs(L), op == '-', &n); s.now["shapes"] = n;
             } else { a = fillPlane(s.bodies.at(body), e[0].index); area = subFace(s.bodies.at(body), e[0].index); }
         } else { a = plane("sketch"); area = profileOf(p, sk("sketch"), a, vars, &s.now); }
         if (t.IsNull()) {
-        int n = 0; const FillShape one = fillOf(p, vars); const TopoDS_Shape shapes = fillFace(area, a, one, &n); s.now["shapes"] = n;
+        apart = op == '-'; int n = 0; const FillShape one = fillOf(p, vars); const TopoDS_Shape shapes = fillFace(area, a, one, &n); s.now["shapes"] = n;
         const double L = flag(p, "through") ? across(a.Location()) : value(p, "depth", vars); if (std::fabs(L) < 1e-3) bad("The depth must not be zero");
         const double to = flag(p, "reversed") ? L : -L;
         t = one.kind == FillShape::Grip && !flag(p, "through") ? narrow(shapes, a, to, gripEnd(one, L)) : extrude(shapes, flag(p, "reversed") ? a.Direction() : a.Direction().Reversed(), 0, L);
@@ -623,7 +646,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     if (!fresh && flag(p, "auto_body")) s.now["body"] = body;
     if (fresh || replaces) s.bodies[body] = t;
     else {
-        TopoDS_Shape old = s.bodies.at(body); combine(t, op, body);
+        TopoDS_Shape old = s.bodies.at(body); s.bodies[body] = boolean(old, t, op, apart);
         if (op == '-' && !removes(old, s.bodies.at(body)) && !overlaps(old, t)) bad("The cut removes no material. Change the direction or the solid");
     }
     s.tools[f.id] = {{t}, op, body, {}, line};
@@ -758,11 +781,12 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         else {
             same = false; cur.key = key; cur.error = stepErr; cur.now = now; cur.inputNow = f.p.value("now", json()); cur.sketchDeps = sketchDeps;
             if (!f.suppressed && stepErr.empty()) {
-                Step before = cur; Stop stop(newer, limits); StopScope scope(stop);
+                Step before = cur; Stop stop(newer, limits); StopScope scope(stop); const auto t1 = std::chrono::steady_clock::now();
                 try { apply(d, f, vars, cur, planes, solved); }
                 catch (const KernelError& e) { auto cuts = std::move(cur.cuts); cur = before; cur.error = e.text; if (f.type == "lid") cur.cuts = std::move(cuts); }
                 catch (const std::exception&) { cur = before; cur.error = "The feature data is not correct"; }
                 catch (...) { cur = before; cur.error = "The feature did not work"; }
+                if (const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(); ms > r.slowestMs) { r.slowestMs = ms; r.slowest = f.id; }
                 if (stop.why() != Stop::No) freeMemory();
                 // After a stop, the result can look correct and have an error. Thus do not use it.
                 if (stop.why() == Stop::Newer) break;
@@ -801,9 +825,10 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         std::shared_ptr<const Mesh> m;
         if (it != meshes_.end() && it->second.first.IsSame(s)) m = it->second.second;
         else {
-            Stop stop(newer, {1e9, 1e9}); StopScope scope(stop);
+            Stop stop(newer, {1e9, 1e9}); StopScope scope(stop); const auto t2 = std::chrono::steady_clock::now();
             try { m = std::make_shared<Mesh>(tessellate(s, displayAccuracy(diagonal(s)))); }
             catch (const KernelError& e) { r.errors[id] = e.text; m = std::make_shared<Mesh>(); }
+            r.meshMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count();
             if (stop.why() != Stop::No) break;   // The mesh is not complete, or it is empty. The next run must not use it.
         }
         keep[id] = {s, m}; r.bodies[id] = {s, m};

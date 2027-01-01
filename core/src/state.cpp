@@ -99,6 +99,10 @@ json Session::state(std::map<int, SketchShown>* sketches) {
         }
         if (f.cage) { o["mesh_id"] = f.cage->id; o["face_count"] = f.cage->mesh.faces.size(); }   // The interface reads the mesh again if mesh_id is different.
         o["id"] = f.id; o["type"] = f.type; o["name"] = f.name; o["suppressed"] = f.suppressed; o["error"] = r->errors.count(f.id) ? r->errors.at(f.id) : "";
+        if (f.type == "lid" && text(f.p, "kind", "edge") == "clips") {   // bend: in %
+            const json n = f.p.value("now", json::object()); o["clips"] = f.p.contains("places") && f.p["places"].is_array() ? f.p["places"].size() : n.contains("places") ? n["places"].size() : 0;
+            if (n.contains("bend")) o["bend"] = n["bend"]; if (n.contains("clip_length")) o["usual"] = {{"clip_length", n["clip_length"]}};
+        }
         if (f.type == "grid_box") try { const GridShape g = gridOf(f.p, v); const GridSize q = gridSize(g); o["outside"] = {q.x, q.y, q.z}; o["usual"] = {{"grid", g.grid}, {"unit", g.unit}, {"wall", g.wall}, {"floor", g.floor}, {"magnet_diameter", g.magnet}, {"magnet_depth", g.magnetDepth}}; } catch (const KernelError&) {}   // For the panel
         if (f.type == "gear") try { const GearSize q = gearSize(gearOf(f.p, v)); o["pitch_diameter"] = q.pitch; o["tip_diameter"] = q.tip; o["root_diameter"] = q.root; } catch (const KernelError&) {}   // For the panel: two gears need the distance (pitch 1 + pitch 2) / 2.
         if (f.type == "bolt" || f.type == "nut") try { const BoltShape b = boltOf(f, v); o["usual"] = {{"pitch", b.pitch}, {"width", b.width}, {"height", f.type == "nut" ? b.nut : b.head}}; } catch (const KernelError&) {}   // For the panel: the sizes that the user did not type

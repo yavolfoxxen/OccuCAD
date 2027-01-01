@@ -11,6 +11,7 @@ signal partial(text: String)
 signal result(mode: String, text: String, value: Variant)
 signal failed(reason: String)
 
+const Microphone := preload("microphone.gd")
 const MODEL_FOLDER := "res://voice/model"
 const PERMISSION := "android.permission.RECORD_AUDIO"
 const START_NOISE := 0.002
@@ -32,6 +33,7 @@ const TEXT_NOT_CLEAR := "\"%s\" is not clear. Say it again."
 @export var threads := 2
 
 var _engine: RefCounted
+var _mic := Microphone.new()
 var _was_ready := false
 var _listening := false
 var _open := 0.0  # Time from the start of the microphone.
@@ -48,6 +50,11 @@ var _speech_at := -1.0
 var _noise := START_NOISE
 var _cad: Node
 var _seconds := 0.0  # Length of the last sound.
+var _loud := 0.0     # Largest volume of the sound, for the log.
+var _frame_at := 0   # Time of the last frame, in microseconds.
+var _longest := 0.0  # Longest frame from the start of the words to the answer, in milliseconds.
+var _busy := false   # From the start of the words to the answer.
+var _after := 0.0    # Time to measure the frames after the answer, in seconds.
 
 
 func _ready() -> void:
@@ -60,6 +67,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	cancel()
+	_mic.stop()
 
 
 ## True when the model is ready.
@@ -84,11 +92,7 @@ func start_listening(mode: String) -> void:
 		_wait_mode = mode
 		OS.request_permission(PERMISSION)
 		return
-	if AudioServer.set_input_device_active(true) != OK:
-		failed.emit(TEXT_NO_MICROPHONE)
-		return
-	# Remove the old sound from the buffer.
-	AudioServer.get_input_frames(AudioServer.get_input_frames_available())
+	_mic.open()
 	_begin(mode, int(AudioServer.get_input_mix_rate()), true)
 
 
@@ -113,6 +117,7 @@ func _finish() -> void:
 
 ## Stops the microphone. There is no result.
 func cancel() -> void:
+	_busy = false
 	_wait_mode = ""
 	_id += 1
 	if _engine != null:
@@ -147,12 +152,15 @@ func _begin(mode: String, rate: int, use_microphone: bool) -> void:
 	_open = 0.0
 	_stop_at = -1.0
 	_listening = true
+	_busy = true
+	_longest = 0.0
+	_loud = 0.0
 
 
 func _end() -> void:
 	_listening = false
 	if _use_microphone:
-		AudioServer.set_input_device_active(false)
+		_mic.close()
 	level.emit(0.0)
 	listening_changed.emit(false)
 
@@ -164,6 +172,16 @@ func _process(delta: float) -> void:
 		_was_ready = true
 		_note("Voice: the model is ready")
 		ready_to_listen.emit()
+	var now := Time.get_ticks_usec()
+	if _busy and _frame_at > 0:
+		_longest = maxf(_longest, (now - _frame_at) / 1000.0)
+	elif _after > 0.0:
+		_after -= delta
+		if now - _frame_at > 30000:
+			_note("Voice: a frame of %d ms after the answer" % ((now - _frame_at) / 1000.0))
+	_frame_at = now
+	for t: Array in _mic.take_times():
+		_note("Voice: the microphone is %s after %d ms" % ["on" if t[0] else "off", t[1]])
 	if _listening:
 		_open += delta
 		_read_microphone()
@@ -174,10 +192,10 @@ func _process(delta: float) -> void:
 func _read_microphone() -> void:
 	if not _use_microphone:
 		return
-	var count := AudioServer.get_input_frames_available()
-	if count <= 0:
+	var frames := _mic.read()
+	if frames.is_empty():
 		return
-	var frames := AudioServer.get_input_frames(count)
+	_rate = int(AudioServer.get_input_mix_rate())
 	var mono := PackedFloat32Array()
 	mono.resize(frames.size())
 	for i in frames.size():
@@ -199,6 +217,7 @@ func _add_sound(mono: PackedFloat32Array) -> void:
 		energy += v * v
 	var volume := sqrt(energy / mono.size())
 	# The noise value goes down quickly and up slowly, so it follows the quiet parts.
+	_loud = maxf(_loud, volume)
 	_noise = volume if volume < _noise else lerpf(_noise, volume, minf(0.3 * seconds, 1.0))
 	if volume > maxf(_noise * 3.0, 0.004):
 		_speech_at = _time
@@ -211,7 +230,7 @@ func _examine_time() -> void:
 			_finish()
 		return
 	if _use_microphone and _sound.is_empty():
-		if _open > 3.0:
+		if _open > 3.0 or _mic.state() == Microphone.BAD:
 			cancel()
 			failed.emit(TEXT_NO_MICROPHONE)
 		return
@@ -239,6 +258,11 @@ func _read_results() -> void:
 				partial.emit(r.words)
 			continue
 		_note("Voice: %d ms for %.1f s of sound, mode %s, %s" % [r.ms, _seconds, _mode, "accepted" if r.ok else "refused"])
+		_note("Voice: loudest %.4f, noise %.4f, longest frame %d ms" % [_loud, _noise, _longest])
+		_busy = false
+		_after = 2.0
+		if not r.ok:   # Only the number of words, because the words are private.
+			_note("Voice: refused with %d words" % r.words.split(" ", false).size())
 		if not r.ok:
 			failed.emit(TEXT_NO_SPEECH if r.words == "" else TEXT_NOT_CLEAR % r.words)
 			return

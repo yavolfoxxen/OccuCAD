@@ -9,10 +9,13 @@ const AGAIN := 1000         # ms. In this time, the log does not show an equal c
 const MARK := "user://last_command.txt"   # Always the exact last command, or nothing after a usual end.
 const MOST := 500           # Different errors
 
+static var _app: WeakRef    # The log of the app, for watch()
+
 var path := ""
 var _file: FileAccess
 var _lock := Mutex.new()
 var _mark: FileAccess
+var _marked := ""
 var _paused := false
 var _waiting: Array[String] = []
 var _busy := false          # An error of this file must not start this file again.
@@ -21,8 +24,22 @@ var _last := {}             # Command -> time
 var _quoted := RegEx.create_from_string("\"[^\"]*\"|'[^']*'")
 var _paths := RegEx.create_from_string("(user://|(?<![\\w/:])/)([^\"]*\\.\\w{2,5}|[^\\s'\",)]+)")
 
+## Writes the commands of a node of an added mode, for example "clay.ball". The node has the same signals as the node of the CAD core.
+static func watch(node: Object, mode: String) -> void:
+	var app: Object = _app.get_ref() if _app != null else null
+	if app != null and node != null and node.has_signal("command_started"):   # An old library does not have the signal.
+		node.connect("command_started", func(n: String) -> void: app.command(mode + "." + n))
+		node.connect("command_failed", func(n: String, e: String) -> void: app.command_error(mode + "." + n, e))
+
+## Writes one line in the log of the app, if there is one.
+static func write(text: String) -> void:
+	var app: Object = _app.get_ref() if _app != null else null
+	if app != null:
+		app.note(text)
+
 ## Before this call, the log keeps its lines. They come after the first line.
 func open(to: String, first := "") -> void:
+	_app = weakref(self)
 	_lock.lock()
 	path = to
 	_file = null
@@ -65,10 +82,13 @@ static func stopped_by() -> String:
 
 ## The text has always 40 characters, so that one short write replaces it.
 func _set_mark(name: String) -> void:
+	if name == _marked and _mark != null:   # A tool can send the same command in each frame.
+		return
 	if _mark == null:
 		_mark = FileAccess.open(MARK, FileAccess.WRITE)
 		if _mark == null:
 			return
+	_marked = name
 	_mark.seek(0)
 	_mark.store_string(name.left(40).rpad(40))
 	_mark.flush()

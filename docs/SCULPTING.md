@@ -23,7 +23,11 @@ Each stroke is one undo step. It keeps only the blocks that changed.
 
 ## Commands
 
-`exec(cmd: Dictionary) -> Dictionary` puts a command in a list, and one thread for each node does the commands in sequence. Thus the display does not wait. The signal `finished(command, result)` gives the result: `ok`, and `error` if the command did not work. `wait()` stops until the list is empty. Positions and lengths are in millimetres, in the space of the node.
+`exec(cmd: Dictionary) -> Dictionary` puts a command in a list, and one thread for each node does the commands in sequence. Thus the display does not wait. The signal `finished(command, result)` gives the result: `ok`, and `error` if the command did not work. `ms` is the time of the calculation in milliseconds. `wait()` stops until the list is empty. Do not use it at the start of the mode, because the picture then stops.
+
+The signals `command_started(name)` and `command_failed(name, error)` are for the log: `AppLog.watch(node, "clay")` in `app/app_log.gd` connects them. `point` and `stroke.move` come in each frame, so they have no `command_started`.
+
+Positions and lengths are in millimetres, in the space of the node.
 
 | `cmd` | Fields | Function and result |
 |---|---|---|

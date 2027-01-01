@@ -9,12 +9,13 @@ const Actions := preload("actions.gd")
 const Advice := preload("advice.gd")
 const Keypad := preload("keypad.gd")
 const FillTool := preload("fill_tool.gd")
+const Choice := preload("surface_choice.gd")
 const LidTool := preload("lid_tool.gd")
 const HingeTool := preload("hinge_tool.gd")
 const GridBoxTool := preload("grid_box_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height in units", "spaces_x": "Spaces in X", "spaces_y": "Spaces in Y", "floor": "Floor", "grid": "Size of one cell", "unit": "Height of one unit", "magnet_diameter": "Diameter of a magnet", "magnet_depth": "Depth of a magnet", "size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height in units", "spaces_x": "Spaces in X", "spaces_y": "Spaces in Y", "floor": "Floor", "grid": "Size of one cell", "unit": "Height of one unit", "magnet_diameter": "Diameter of a magnet", "magnet_depth": "Depth of a magnet", "size": "Size of one shape", "depth": "Depth", "border": "Border", "lip": "Height of the edge", "clip_width": "Width of a clip", "clip_length": "Length of a clip", "clip_thickness": "Thickness of a clip", "clip_hook": "Size of the hook", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
@@ -35,7 +36,7 @@ const OPTIONS_OF := {"grid_box": ["flat", "magnets"], "pad": ["reversed", "symme
 
 const BUTTONS := ["solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "bolt_head", "bolt_start", "bolt_nut",
-	"second_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "pin_shape", "pin_on",
+	"second_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
 	"plane_turn", "plane_over", "release", "plane_tool", "copy", "mesh_level"]
@@ -72,7 +73,7 @@ func feature_rows() -> Array:
 		f = {"offset": "0", "angle": "0"}.merged(f, true)
 	for s: String in its:
 		var more := _more_sizes(f).has(s)
-		rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s), "w": 0.28 if more else 0.5}] + ([{"id": "unset:" + s, "text": "Remove", "w": 0.22, "align": 1}] if more else []))
+		rows.append([{"text": "Height" if s == "depth" and f.get("type") == "fill" and Choice.negative(ui, str(f[s])) else _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": _size_text(f, s, ui), "w": 0.28 if more else 0.5}] + ([{"id": "unset:" + s, "text": "Remove", "w": 0.22, "align": 1}] if more else []))
 	var more_rows: Array = []
 	for s: String in _more_sizes(f):
 		if not _feature_sizes(f).has(s):
@@ -97,7 +98,11 @@ func feature_rows() -> Array:
 		rows.append([{"text": "Smooth level", "w": 0.5}, {"id": "mesh_level", "text": str(int(f.get("smooth", 0))) if int(f.get("smooth", 0)) > 0 else "Not smooth", "w": 0.5}])
 		if f.get("op") == "replace":
 			rows.append([{"text": "In the place of", "w": 0.5}, {"text": ui.part.solid_name(int(f.get("body", 0))), "w": 0.5}])
-	if PartEditor.SHAPES.has(f.get("type")) or f.get("type") in ["import", "wrap"] or (f.get("type") == "mesh" and f.get("op") != "replace"):
+	if f.get("type") == "wrap":
+		rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": "Cut" if f.get("op", "add") == "cut" else "Raised", "w": 0.5}])
+	elif f.get("type") == "fill" and f.has("depth") and not f.get("through", false):
+		rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": "Raised" if Choice.negative(ui, str(f["depth"])) else "Cut", "w": 0.5}])
+	elif PartEditor.SHAPES.has(f.get("type")) or f.get("type") in ["import", "wrap"] or (f.get("type") == "mesh" and f.get("op") != "replace"):
 		rows.append([{"text": "Operation", "w": 0.5}, {"id": "op", "text": PartEditor.OP_NAME.get(f.get("op", "new" if f["type"] != "wrap" else "add"), str(f.get("op"))), "w": 0.5}])
 	if ui._uses_solid(f) and (ui.state.get("bodies", []).size() > 1 or str(f.get("error", "")) != ""):
 		rows.append([{"text": "Solid that it changes", "w": 0.5}, {"id": "solid", "text": ui.part.solid_name(int(f["body"])) if ui.part.bodies.has(int(f.get("body", 0))) else "Select", "w": 0.5}])
@@ -204,8 +209,8 @@ func feature_rows() -> Array:
 		foot.append_array([{"id": "plane_tool:change_plane", "text": "Change plane", "w": 0.25, "align": 1, "bg": Color("20734a")}, {"id": "plane_tool:copy_sketch", "text": "Copy sketch", "w": 0.25, "align": 1}])
 	if PartEditor.EDITS.has(f.get("type")) and parts.is_empty() and PartEditor.EDITS[f["type"]] != "edit_path":
 		foot.append({"id": "elements", "text": Actions.label(PartEditor.EDITS[f["type"]]), "w": 0.35, "bg": Color("20734a"), "align": 1})
-	if f.get("type") == "pins" or LidTool.has_screws(f):
-		foot.append({"id": "pin_set", "text": "Set or remove pins" if f["type"] == "pins" else "Set or remove screws", "w": 0.4, "align": 1, "bg": Color("20734a")})
+	if f.get("type") == "pins" or LidTool.places_button(f) != "":
+		foot.append({"id": "pin_set", "text": "Set or remove pins" if f["type"] == "pins" else LidTool.places_button(f), "w": 0.4, "align": 1, "bg": Color("20734a")})
 	if f.get("type") == "split" and not f.has("sketch") and f.get("keep", "both") == "both":
 		foot.append({"id": "pin_new", "text": "Pins", "w": 0.2, "align": 1, "bg": Color("20734a")})
 	if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
@@ -291,6 +296,17 @@ func press(k: String, a: String) -> void:
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "flips": flips})
 		"size":
 			var id_: int = ui._shown
+			var selected: Dictionary = ui._feature(id_)
+			if selected.get("type") == "fill" and a == "depth":
+				var c := Choice.from_fill(ui, str(selected["depth"]))
+				ui.ask_live("Depth", c["shown"], func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, "depth": Choice.fill_value(c, e)})
+				ui.keypad.add_choice(c)
+				return
+			if selected.get("type") == "wrap" and a == "height":
+				var c := Choice.make("cut" if selected.get("op", "add") == "cut" else "raised")
+				ui.ask_live("Height", str(selected["height"]), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, "height": e, "op": "cut" if c["value"] == "cut" else "add"})
+				ui.keypad.add_choice(c)
+				return
 			ui.ask_live(_size_name(ui._feature(id_), a), str(ui._feature(id_).get(a, "1" if a == "scale" else U.num(float(ui._feature(id_)["usual"][a])) if ui._feature(id_).get("usual", {}).has(a) else "0" if a in ["rx", "ry", "rz"] or ui._feature(id_).get("type") == "sketch" else MORE.get(a, "10"))), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, a: e}, _unit(a, str(ui._feature(id_).get("type"))))
 		"place":
 			var pid: int = ui._shown
@@ -330,6 +346,10 @@ func press(k: String, a: String) -> void:
 			var to: int = all[(all.find(int(f.get("sketch", 0))) + 1) % all.size()]
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "sketch": to, "diameter": f.get("diameter", "5")})
 		"op":   # Each push gives the next operation.
+			var pattern: Dictionary = ui._feature(ui._shown)
+			if pattern.get("type") == "fill":
+				ui.exec({"cmd": "feature.edit", "feature": ui._shown, "depth": Choice.opposite(str(pattern["depth"]))})
+				return
 			var ops: Array = PartEditor.OPS if ui._feature(ui._shown).get("type") != "wrap" else ["add", "cut"]
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "op": ops[(ops.find(str(ui._feature(ui._shown).get("op", "new" if ops.size() > 2 else "add"))) + 1) % ops.size()]})
 		"join_copies":
@@ -371,7 +391,7 @@ func press(k: String, a: String) -> void:
 		"exit":   # The direction in which the second solid goes in
 			var ways: Array = PartEditor.WAYS.keys()
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "exit": ways[(ways.find(ui._feature(ui._shown).get("exit", "")) + 1) % ways.size()]})
-		"lid_kind", "lid_fit", "lid_head":
+		"lid_kind", "lid_fit", "lid_head", "lid_open":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(LidTool.next(ui._feature(ui._shown), k, PartEditor.LIDS.keys())))
 		"pin_shape", "pin_on":
 			var key := k.trim_prefix("pin_")
@@ -424,7 +444,11 @@ func press(k: String, a: String) -> void:
 			var cmd := {"cmd": "feature.edit", "feature": ui._shown, a: not now}
 			if a == "through" and now and ui._feature(ui._shown).get("type") == "fill":
 				var fill_id: int = ui._shown
-				ui.ask("Depth. Minus: raised shapes", U.start_value("2", "mm"), func(e: String) -> void: ui.exec({"cmd": "feature.edit", "feature": fill_id, "depth": e}))
+				var c := Choice.make("cut")
+				ui.ask("Depth", U.start_value("2", "mm"), func(e: String) -> void:
+					if not Choice.refused(ui, e):
+						ui.exec({"cmd": "feature.edit", "feature": fill_id, "depth": Choice.fill_value(c, e)}))
+				ui.keypad.add_choice(c)
 			elif a == "through" and now and str(ui._feature(ui._shown).get("length", "")) == "":
 				ui.ask("Length", U.start_value("10", "mm"), func(e: String) -> void:
 					cmd["length"] = e
@@ -511,7 +535,7 @@ static func _more_sizes(f: Dictionary) -> Array:
 		"grid_box":
 			return GridBoxTool.more_sizes(f)
 		"lid":
-			return ["post", "post_depth"] if LidTool.has_screws(f) else []
+			return LidTool.more_sizes(f)
 		"pins":
 			return ["pin_angle"] if f.get("shape", "round") != "round" else []
 		"sweep":
@@ -545,7 +569,9 @@ func _factor(f: Dictionary) -> float:
 	return float(ui.cad.exec({"cmd": "eval", "expr": str(f.get("factor", "1"))}).get("value", 1.0))
 
 ## A pad or a pocket that stops at a face has no length.
-static func _size_text(f: Dictionary, k: String) -> String:
+static func _size_text(f: Dictionary, k: String, ui: Node = null) -> String:
+	if k == "depth" and f.get("type") == "fill" and Choice.negative(ui, str(f.get(k, ""))):
+		return U.size_text(Choice.opposite(str(f[k])))
 	return "Up to a face" if k == "length" and f.get("to_face", false) or k == "length2" and f.get("to_face2", false) else U.size_text(str(f[k])) if _unit(k, str(f.get("type"))) == "mm" else str(f.get(k, "1" if k == "scale" else "0"))
 
 ## The position of a solid in one direction: a number or an expression.
