@@ -84,7 +84,7 @@ We measured these times on a PC with one thread. A Quest 2 is possibly four time
 | Combination of a box and clay with 377 000 triangles | 3.6 s |
 
 - The app does not make the clay finer if it then has more than 600 000 triangles.
-- The surface can use a maximum of 32 000 blocks (16 x 16 x 16 steps each). Approximately 256 MB of clay data is the limit of a part file. If a change makes more blocks, the app gives an error and the clay stays as it was.
+- The surface can use a maximum of 32 000 blocks (16 x 16 x 16 steps each). Approximately 256 MB of clay data is the limit of a part file. If a change of all the clay (for example "Finer", "Solid to clay" or "Smooth all") makes more blocks, the app gives an error and the clay stays as it was. A stroke of a brush does not examine this limit.
 - The memory has only the blocks near the surface. The air near a stroke needs no blocks.
 - The library divides a long movement of the brush into parts. Thus the memory for one movement stays small.
 - If the thread is too slow for the movement of the hand, it joins some positions of the brush. The clay does not come later and later.
