@@ -6,6 +6,7 @@ extends RefCounted
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const Picture := preload("picture.gd")
+const PartVariants := preload("part_variants.gd")
 
 const BUTTONS := ["save", "save_as", "files", "file", "frename", "fcopy", "fdelete", "scan_file", "srename", "sdelete",
 	"open", "clear"]
@@ -19,6 +20,7 @@ var _switches: Array[Dictionary] = []
 var _lost_switch := false  # The list was too long, so the oldest step is not in it.
 var _dirty := false        # The part has changes that are not in its file.
 var _picture := Picture.new()
+var _variants := PartVariants.new()
 var _pictures := {}        # Path -> [time of the file, texture]
 var _shown_file := ""      # File in the table of one file.
 
@@ -51,6 +53,7 @@ func file_rows() -> Array:
 		[{"id": "fcopy", "text": "Copy", "w": 1.0}], [{"id": "fdelete", "text": "Delete", "w": 1.0, "bg": Color("4a3340")}]]
 	if ui.transfer.available():
 		rows.insert(3, [{"id": "fsend", "text": "Copy to Download", "w": 1.0, "off": ui.transfer.busy}])
+	rows.append_array(_variants.rows(_path(_shown_file + ".vrcad"), ui.state.get("variables", [])))
 	foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 	return [title, rows, foot]
 
@@ -71,7 +74,7 @@ func press(k: String, a: String) -> void:
 		"save":   # Also while a scan is open. The action is then for the scan.
 			_save()
 		"save_as":
-			_ask_save(_new_name())
+			ask_save_as()
 		"files":
 			ui._show_table("files", false)
 		"file":
@@ -82,7 +85,7 @@ func press(k: String, a: String) -> void:
 			_ask_file_name("New name", from, from, func(n: String) -> void: _rename_file(from, n))
 		"fcopy":
 			var from := _shown_file
-			_ask_file_name("Name of the copy", _free_name(from), "", func(n: String) -> void: _copy_file(from, n))
+			_ask_file_name("Name of the copy", _next_name(from), "", func(n: String) -> void: _copy_file(from, n))
 		"fdelete":
 			var n := _shown_file
 			ui.message("Delete the file", "The app deletes the part \"%s\" from the headset. Undo cannot bring it back." % n,
@@ -334,6 +337,13 @@ func _save() -> void:
 	else:
 		_ask_save(_new_name())
 
+## "Save as" makes a variant. The pad starts with the next free name, so that the user does not replace the first part.
+func ask_save_as() -> void:
+	_ask_save(_next_name(_file) if _file != "" else _free_name("part"))
+
+func _next_name(n: String) -> String:
+	return PartVariants.next_name(n, _in_use)
+
 func _new_name() -> String:
 	return _file if _file != "" else _free_name("part")
 
@@ -359,6 +369,7 @@ func _ask_save(name_: String, then := Callable()) -> void:
 
 func _save_as(n: String, then := Callable(), show := true) -> void:
 	ui.clay.keep_copy()
+	var was := _file if _sure and _file.to_lower() != n.to_lower() and _in_use(_file, ["vrcad"]) else ""
 	var save := func() -> void:
 		if ui.exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
 			_file = n
@@ -366,13 +377,13 @@ func _save_as(n: String, then := Callable(), show := true) -> void:
 			_dirty = false
 			ui.part_saved.emit()
 			_take_picture(n)
-			ui.toast("The part \"%s\" is saved." % n)
+			ui.toast("The part \"%s\" is saved.%s" % [n, " The file \"%s\" stays the same." % was if was != "" else ""])
 			if show:
 				ui._show_table("files", false)
 			if then.is_valid():
 				then.call()
 	if _in_use(n) and not (_sure and n.to_lower() == _file.to_lower()):
-		_ask_replace(n, save, func() -> void: _ask_save(_free_name("part"), then))
+		_ask_replace(n, save, func() -> void: _ask_save(_next_name(n), then))
 	else:
 		save.call()
 
