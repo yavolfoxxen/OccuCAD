@@ -4663,6 +4663,17 @@ static void facesAfterTwoChanges() {   // All sizes change, and an early fillet 
     ok(s, {{"cmd", "feature.suppress"}, {"feature", early}, {"on", false}}); noErrors(s); CHECK(std::fabs(vol(s) - want(52, 41, 17, 7, true)) < 0.01);
     ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "undo"}}); noErrors(s); CHECK(std::fabs(vol(s) - want(40, 30, 10, 5, true)) < 0.01);
 }
+static void facesOfInsertedPart() {   // With other sizes, the round pad is wider than the plate. The chamfer must find its edge.
+    {   Session s; for (auto [k, x] : {std::pair{"d", "30"}, {"h", "10"}, {"b", "5"}}) setVar(s, k, x);
+        ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "40"}, {"y", "d"}, {"z", "h"}, {"at", {0, 0, 0}}}); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "add"}, {"radius", "b"}, {"height", "3"}, {"at", {0, 0, "h"}}});
+        int e = 0; const TopoDS_Shape q = s.wait()->bodies.begin()->second.shape; for (int i = 1; i <= 15 && !e; ++i) if (const EdgeSig k = edgeSig(q, i); k.kind == 2 && k.mid.z > 12) e = i;
+        ok(s, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", s.wait()->bodies.begin()->first}, {"edges", {e}}, {"radius", "1"}}); noErrors(s); ok(s, {{"cmd", "save"}, {"path", "round.vrcad"}}); }
+    auto want = [](double d, double h, double b) { return 40 * d * h + PI * b * b * 3 - PI * (b - 1. / 3); };
+    for (int t = 0; t < 2; ++t) {   // The result is the same when the sizes come first and when they come later.
+        Session s; json c = {{"cmd", "import"}, {"path", "round.vrcad"}}; const json sizes = {{"d", "8"}, {"h", "14"}, {"b", "6"}}; if (t) c["set"] = sizes; const int f = ok(s, c)["feature"]; if (!t) { noErrors(s); NEAR(vol(s, f), want(30, 10, 5), 1e-3); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"set", sizes}}); }
+        noErrors(s); NEAR(vol(s, f), want(8, 14, 6), 1e-3);
+    }
+}
 static void renameKeepsNumbers() {
     Session s;
     ok(s, {{"cmd", "var.set"}, {"name", "m"}, {"expr", "3"}});
@@ -4840,6 +4851,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"reuse moved", reuseMoved},
         {"mixed features", mixedFeatures},
         {"faces after two changes", facesAfterTwoChanges},
+        {"faces of an inserted part", facesOfInsertedPart},
         {"patterned shell", patternedShell}, {"tube openings", tubeOpenings}, {"remove a shape", removeShape},
         {"speed", speed},
     };

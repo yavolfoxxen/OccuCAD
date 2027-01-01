@@ -703,10 +703,10 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         if (r.steps.size() == visible) break;              // The marker is here.
         std::string key, stepErr; json now = json::object();
         const auto solids = cur.bodies; const Moves moved = cur.moves; std::optional<Track> track;
-        if (auto q = past_.find(f.id); q != past_.end()) {   // The old solids go to the new position, because the data of a face does this also.
+        if (auto q = past_.find(f.id); compare && q != past_.end()) {   // The old solids go to the new position, because the data of a face does this also.
             std::vector<Track::Past> l; for (auto& x : q->second) { l.emplace_back(); for (auto& [b, shape] : x.bodies) { const gp_Trsf a = moveOf(x.moves, b), z = moveOf(moved, b); if (sameMove(a, z)) l.back()[b] = shape; else if (const gp_Trsf t = z * a.Inverted(); std::fabs(t.ScaleFactor() - 1) < 1e-9) l.back()[b] = shape.Moved(TopLoc_Location(t)); } }
             track.emplace(std::move(l));
-        }
+        } else track.emplace(std::vector<Track::Past>{});   // An inserted part must not use the solids of the open part.
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
         if (f.type == "sketch" && !f.suppressed) {
             solved[f.id] = f.sketch;

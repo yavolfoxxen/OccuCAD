@@ -106,6 +106,7 @@ struct Result {
 class Evaluator {
 public:
     StopLimits limits;                     // A feature that needs more time or more memory gets an error.
+    bool compare = true;                   // Compare the new solids with the old solids, to find faces and edges again.
     Result run(const Document& d, const std::atomic<uint64_t>* newest = nullptr, uint64_t mine = 0, int view = 0);   // view: show the bodies before this feature
     // Calculates one feature again with other sizes. It gives the solids after the feature. Not for a feature that repeats another feature.
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves);
@@ -136,7 +137,7 @@ public:
 private:
     Document with(const std::map<std::string, double>& set) const;
     Document doc_; int levels_ = 1;
-    std::mutex m_; Evaluator run_; std::deque<std::pair<std::map<std::string, double>, TopoDS_Shape>> done_;
+    std::mutex m_; Evaluator run_, again_; std::deque<std::pair<std::map<std::string, double>, TopoDS_Shape>> done_;
 };
 // The data of one sketch for the display. Session::state fills it.
 struct SketchShown { std::shared_ptr<const Sketch> sketch; gp_Ax3 plane; bool closed = false; int dof = -1; std::vector<int> conflicts, redundant, free; };

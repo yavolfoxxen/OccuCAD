@@ -36,9 +36,13 @@ std::map<std::string, double> Inserted::vars(const std::map<std::string, double>
 }
 TopoDS_Shape Inserted::shape(const std::map<std::string, double>& set) {
     std::lock_guard<std::mutex> l(m_);
+    auto stopped = [] { Stop* s = stopNow(); return s && s->why() != Stop::No; };
     for (auto& k : done_) if (k.first == set) return ownEdges(k.second);   // Two threads can use this part at the same time.
-    vars(set); const Document d = with(set); Result r = run_.run(d, nullptr, 0, -1);
-    if (Stop* s = stopNow(); s && s->why() != Stop::No) bad("The calculation stopped");
+    vars(set); const Document d = with(set); run_.compare = false; Result r = run_.run(d, nullptr, 0, -1);
+    // The file has the faces and edges for its own sizes. If a feature does not find them, calculate the part with these sizes first. Then the evaluator compares the solids.
+    // This is only for an error, so that a part from an older version does not change.
+    if (!set.empty() && !r.errors.empty() && !stopped()) { again_.run(doc_, nullptr, 0, -1); if (!stopped()) if (Result q = again_.run(d, nullptr, 0, -1); q.errors.empty()) r = q; }
+    if (stopped()) bad("The calculation stopped");
     for (auto& f : d.features) if (auto e = r.errors.find(f.id); e != r.errors.end()) bad("Error in the inserted part, in " + f.name + ": " + e->second);
     std::vector<TopoDS_Shape> v; for (auto& [id, b] : r.bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) v.push_back(e.Current());
     if (v.empty()) bad("The saved part has no solid");
