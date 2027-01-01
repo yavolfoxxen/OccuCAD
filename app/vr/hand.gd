@@ -78,6 +78,13 @@ func set_aim(raw: Transform3D, dt: float) -> void:
 	var x := raw.basis.y.cross(-_dir).normalized()
 	aim = Transform3D(Basis(x, (-_dir).cross(x), -_dir), _pos)
 
+## The room moved around the user.
+func shift(t: Transform3D) -> void:
+	aim = t * aim
+	grip = t * grip
+	_pos = t * _pos
+	_dir = t.basis * _dir
+
 static func _alpha(speed: float, cutoff: float, gain: float, dt: float) -> float:
 	var r := TAU * (cutoff + gain * speed) * dt
 	return r / (r + 1.0)

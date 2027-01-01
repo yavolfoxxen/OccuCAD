@@ -5,6 +5,7 @@ extends RefCounted
 const U := preload("util.gd")
 const SMALLEST := 0.02
 const STEP := PI / 12.0         # 15 degrees
+const LARGE := 0.6               # A model with this size in the room, in metres, gets a smaller size in bring().
 const UPRIGHT := Quaternion(-0.70710678, 0, 0, 0.70710678)   # The Z axis of the core points up.
 
 var root: Node3D                 # ModelRoot
@@ -15,6 +16,8 @@ var least := SMALLEST             # Smallest zoom. A scan of a landscape needs a
 var locked := false
 var plane := Transform3D.IDENTITY   # Sketch plane in the model, in millimetres.
 var in_sketch := false
+var near := 0.65                 # Distance from the eyes to the model in metres. Refer to posture.gd.
+var low := 0.3                   # The model is this distance below the eyes.
 
 var _a := [Vector3.ZERO, Quaternion.IDENTITY, 1.0]
 var _b := [Vector3.ZERO, Quaternion.IDENTITY, 1.0]
@@ -64,7 +67,7 @@ func face_plane(centre: Vector2, extent: float, head: Transform3D) -> void:
 	var fwd := -head.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
-	var at := head.origin + fwd * 0.65 + Vector3.DOWN * 0.12
+	var at := head.origin + fwd * near + Vector3.DOWN * 0.12
 	# The top goes away from the user by 12 degrees. The elbows can stay down.
 	var z := (-fwd).rotated(fwd.cross(Vector3.UP).normalized(), deg_to_rad(-12.0)).normalized()
 	var x := Vector3.UP.cross(z).normalized()
@@ -79,7 +82,19 @@ func fit(centre: Vector3, extent: float, head: Transform3D, q: Quaternion = turn
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
 	var s := clampf(0.35 / maxf(extent, 1.0) * 1000.0, least, 40.0)
-	go(head.origin + fwd * 0.65 + Vector3.DOWN * 0.3 - q * centre * s * 0.001, q, s)
+	go(head.origin + fwd * near + Vector3.DOWN * low - q * centre * s * 0.001, q, s)
+
+## Brings the model in front of the head after a change of the room. was: the direction of the user in the world before the change.
+## The side that the user saw stays in front, and the size stays if the model is not too large.
+func bring(centre: Vector3, extent: float, head: Transform3D, was: Basis) -> void:
+	finish()
+	var s := zoom
+	fit(centre, extent, head, (was.inverse().get_rotation_quaternion() * turn).normalized())
+	if extent * s * 0.001 < LARGE:
+		_b[0] += _b[1] * centre * (_b[2] - s) * 0.001
+		_b[2] = s
+	finish()   # The room changed in one step, so a movement of the model would only be a disturbance.
+	_grab = 0
 
 func update(main: Variant, off: Variant, dt: float) -> bool:
 	if _t < 1.0:

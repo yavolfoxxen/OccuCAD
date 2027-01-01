@@ -157,6 +157,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"magnifier": "Shows the area around the pointer three times larger.",
 	"true_size": "Shows the part in its real size.",
 	"real_room": "Shows the room around you.",
+	"in_front": "Puts everything where you look, also if you lie down.",
 	"lock_view": "Holds the model at its position.",
 	"help": "Shows the controls and all tools.",
 	"undo": "Removes the last step.",
