@@ -39,6 +39,16 @@ Array arrays(const occuclay::Mesh& m) {          // For the display
     a[RenderingServer::ARRAY_VERTEX] = pos; a[RenderingServer::ARRAY_NORMAL] = normal; a[RenderingServer::ARRAY_INDEX] = tri;
     return a;
 }
+// The surface with not more than this number of triangles. 0: all triangles
+occuclay::Mesh fewer(const Clay& k, int64_t most) {
+    occuclay::Mesh m = k.mesh();
+    if (most > 0 && int64_t(m.tri.size() / 3) > most) {
+        Clay s(1); s.step = k.step; s.origin = k.origin; s.blocks = k.blocks;
+        for (int i = 0; i < 8 && int64_t(m.tri.size() / 3) > most; ++i) { s.resample(s.step * std::max(1.1f, std::sqrt(float(m.tri.size() / 3) / float(most)) * 1.03f)); s.forget(); m = s.mesh(); }
+    }
+    if (m.tri.empty()) throw occuclay::Error("There is no clay.");
+    return m;
+}
 constexpr int64_t kLargest = 256 << 20;         // Bytes of the data without compression
 constexpr int kUpload = 60000;                  // Triangles that go to the graphics processor in one frame. If there is more, the next frame continues.
 }
@@ -185,15 +195,19 @@ Dictionary VrClay::exec(const Dictionary& c) {
     if (cmd == "write") {                       // A PLY file with all triangles. most: a lower resolution, if there are too many triangles
         const std::string path = String(c.get("path", "")).utf8().get_data(); const int64_t most = int64_t(num("most", 0));
         return add(cmd, [path, most](Clay& k) {
-            occuclay::Mesh m = k.mesh();
-            if (most > 0 && int64_t(m.tri.size() / 3) > most) {
-                Clay s(1); s.step = k.step; s.origin = k.origin; s.blocks = k.blocks;
-                for (int i = 0; i < 8 && int64_t(m.tri.size() / 3) > most; ++i) { s.resample(s.step * std::max(1.1f, std::sqrt(float(m.tri.size() / 3) / float(most)) * 1.03f)); s.forget(); m = s.mesh(); }
-            }
-            if (m.tri.empty()) throw occuclay::Error("There is no clay.");
+            const occuclay::Mesh m = fewer(k, most);
             occuclay::writePly(m, path);
             Dictionary d = good(); d["triangles"] = int64_t(m.tri.size() / 3);
             return d;
+        });
+    }
+    if (cmd == "mesh") {                        // The common format of the mesh tools: each point one time, and the corners counterclockwise from outside
+        const int64_t most = int64_t(num("most", 0));
+        return add(cmd, [most](Clay& k) {
+            const occuclay::Mesh m = fewer(k, most); PackedVector3Array p; PackedInt32Array n, c;
+            p.resize(int64_t(m.pos.size())); std::memcpy(p.ptrw(), m.pos.data(), m.pos.size() * sizeof(V3));
+            n.resize(int64_t(m.tri.size() / 3)); n.fill(3); c.resize(int64_t(m.tri.size())); std::memcpy(c.ptrw(), m.tri.data(), m.tri.size() * 4);
+            Dictionary d = good(); d["points"] = p; d["sizes"] = n; d["corners"] = c; return d;
         });
     }
     if (cmd == "combine") {                     // The final combination. parts: {id, path (PLY), solid, how}. The clay of this node has no effect on it.

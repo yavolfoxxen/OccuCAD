@@ -13,6 +13,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <algorithm>
+#include "stop.h"
 #include <cmath>
 
 namespace vrcad {
@@ -52,7 +53,7 @@ Halves splitByLine(const TopoDS_Shape& s, const TopoDS_Shape& line, const gp_Ax3
     if (ends.empty()) fail(text);
     const double size = std::hypot(r.x1 - r.x0, r.y1 - r.y0) + 2 * kEdge;   // The ends go straight on until they are out of the sheet.
     for (auto& [q, d] : ends) lines.Append(BRepBuilderAPI_MakeEdge(q, q.Translated(d * (size * 2))).Edge());
-    faces.Append(sheet(a, r, size / 2)); BRepAlgoAPI_Splitter k; k.SetArguments(faces); k.SetTools(lines); k.Build(); if (k.HasErrors()) fail(text);
+    faces.Append(sheet(a, r, size / 2)); BRepAlgoAPI_Splitter k; k.SetArguments(faces); k.SetTools(lines); Progress g; k.Build(g.range()); if (k.HasErrors()) fail(text);
     TopoDS_Shape left; int n = 0;
     for (TopExp_Explorer e(k.Shape(), TopAbs_FACE); e.More(); e.Next(), ++n) if (BRepClass_FaceClassifier(TopoDS::Face(e.Current()), middle.Translated(side * 1e-3), 1e-6).State() == TopAbs_IN) left = e.Current();
     if (n != 2 || left.IsNull()) fail(text);

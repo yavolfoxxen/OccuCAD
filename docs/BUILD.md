@@ -25,6 +25,8 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 
 ## Build and test on a PC
 
+**Do not use emulation.** The project owner decided this on 2027-01-01. Do not run `scripts/test_arm.sh`, and do not run the tests that simulate the hands, the controllers or the voice. These are the tests in `app/vr/test/`, `app/voice/test/`, `app/mesh/test/` and `app/sculpt/test/`, and `scan_editor_test.gd`, `random_hand_test.gd` and `number_pad_test.gd`. Their files and commands stay here for reference. `scripts/test_all.sh` and the GitHub tests run only the direct tests.
+
 1. Run `EXTRA_TK=";TKDESTEP;TKDEIGES" scripts/build_occt.sh host`. This step takes 15 to 30 minutes with 4 processors.
 2. Run `scripts/build_core.sh host`. It also runs the core tests.
 3. Run `godot --headless --path app --import` one time after you get the source. Without this step, Godot does not find the core library, and the tests do not work. Godot 4.8 can stop with "Segmentation fault" at the end of the first import. This is an error in Godot. Run the command again.
@@ -36,8 +38,9 @@ These steps are for Linux x86_64 (Ubuntu 24.04). The full build uses about 15 GB
 7. For the voice library, run `app/voice/build.sh host`. `app/voice/README.md` has the tests.
 8. For the point cloud library, run `cloud/build.sh tests` and `cloud/build.sh host`. Then run `godot --headless --path app -s res://cloud/test/cloud_node_test.gd` and `res://cloud/test/scan_editor_test.gd`. To examine one file, run `../build/cloud-tests/cloud_tests <file>`.
 9. For the sculpt library, run `sculpt/build.sh tests` and `sculpt/build.sh host`. Then run `godot --headless --path app -s res://sculpt/test/sculpt_editor_test.gd`. To measure the speed, run `../build/clay-tests/clay_tests bench`.
-10. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.
-11. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
+10. The mesh library is a part of the core library. To test it alone, build the target `mesh_tests` and run `mesh_tests 500 1`: 500 random tests from number 1. For the headset tools, run `godot --headless --path app -s res://mesh/test/mesh_editor_test.gd`. With `-- --random 7`, the number selects the random steps.
+11. To run all tests of steps 2 to 5 at the same time, run `scripts/test_all.sh`.
+12. Run `python3 scripts/check_docs.py`. It finds documents that do not agree with the code. It needs no build.
 
 ## Diagnostics app for a Linux PC
 
@@ -50,9 +53,9 @@ GitHub does these tests for each pull request and for each push to `main`. The f
 
 1. It runs `scripts/check_docs.py` and the tests of the diagnostics app.
 2. It builds OpenCASCADE, the core, the voice library, the point cloud library and the sculpt library for a PC. It keeps the OpenCASCADE build. Thus only the first run, or a run after a change of `scripts/build_occt.sh` or of a file in `scripts/patches/`, is slow.
-3. It runs the core tests, 20 random tests, the text tests of the voice library, the tests of the point cloud library and of the sculpt library, and all Godot tests.
+3. It runs the core tests, 20 random tests, the text tests of the voice library, the tests of the point cloud library, the sculpt library and the mesh library, and all Godot tests.
 
-It does not build the APK, and it cannot do a test in the headset. It runs `random_hand_test.gd` with three numbers.
+It does not build the APK, and it cannot do a test in the headset.
 
 `tests/part_test.gd` has a list of bugs with an open issue (`KNOWN`). These bugs do not stop the test. When you correct one of them, remove its number from the list. The test then prevents the same bug in the future.
 
@@ -60,7 +63,7 @@ It does not build the APK, and it cannot do a test in the headset. It runs `rand
 
 1. Run `EXTRA_TK=";TKDESTEP;TKDEIGES" scripts/build_occt.sh arm64`.
 2. Run `scripts/build_core.sh arm64`.
-3. Optional: run the ARM tests on a PC with `scripts/test_arm.sh`. It uses the package `qemu-user-static`, and runs some tests at the same time.
+3. Do not run `scripts/test_arm.sh`, because it uses an emulator.
 4. Set `ANDROID_NDK`. Then run `app/voice/build.sh arm64` for the voice library.
 5. Run `cloud/build.sh arm64` for the point cloud library, and `sculpt/build.sh arm64` for the sculpt library.
 6. Run `scripts/build_apk.sh <keystore> <password> <output.apk>`.

@@ -93,6 +93,7 @@ To stop a tool, push B or say "cancel".
 | Sketch at distance | Opens a sketch parallel to a base plane. | Select a base plane. Type the distance. | Data > Planes > Sketch at distance | "sketch at distance", "offset sketch" |
 | Sketch at angle | Opens a sketch on an inclined plane. The plane follows the solid. | Select a base plane or a flat face. Select an axis or a straight edge. Type the angle. | Data > Planes > Sketch at angle | "sketch at angle", "angled sketch", "inclined sketch" |
 | Sketch through points | Opens a sketch on the plane through three corners of a solid. | Select three corners. The first one is the origin. The second one gives the X direction. | Data > Planes > Sketch through points | "sketch through points", "sketch through three points", "three point sketch" |
+| Sketch on shape | Makes a sketch on a plane from the shape of the model: across the end of a line or an edge, on a round face, or in the middle of two flat faces. The plane follows the model. | Point to a line of a sketch, to an edge or to a round face. The app shows the plane. Pull the trigger. For the middle, select two parallel flat faces. In New sketch, Change plane, Copy sketch, Mirror and Split solid, push A to use these planes. | Data > Planes > Sketch on shape | "sketch on shape", "middle plane", "tangent plane", "plane across line" |
 | Change plane | Puts a finished sketch on a different plane. The features that use the sketch follow it. | Select the sketch. Then select a plane or a flat face. The table then has the distance, the angle and the turn. | Data > Planes > Change plane | "change plane", "move sketch", "different plane", "attach sketch" |
 | Copy sketch | Makes a second sketch on a different plane. | Select the sketch. Move the thumbstick up or down to select an independent copy, or a copy that follows the first sketch. Then select a plane or a flat face. | Data > Planes > Copy sketch | "copy sketch", "duplicate sketch" |
 | Edit sketch | Opens a sketch again. | Select the sketch, or a face of the feature that uses it. Start the tool. | Data > Edit sketch | "edit sketch" |
@@ -128,6 +129,7 @@ To stop a tool, push B or say "cancel".
 | Cone | Makes a solid cone. | Set the position. Type the radius, the radius at the top and the height. | Solid > Cone | "cone", "make a cone" |
 | Gear | Makes a gear with straight teeth. The teeth can also be inside a ring. | Set the position. Type the module, the number of teeth and the thickness. The table then shows the pitch diameter. It also changes the gap between the teeth, the pressure angle and the middle hole. "Add a gear that fits" makes a second gear at the correct distance. | Solid > More > Gear | "gear", "make a gear", "gear wheel", "cog" |
 | Ring | Makes a solid ring. | Set the position. Type the radius and the radius of the tube. | Solid > More > Ring | "ring", "torus", "make a ring" |
+| Mesh | Makes a shape from points, edges and faces that you can move, add and remove. The [tools for a mesh](#tools-for-a-mesh) are then on the wheel. | Select a mesh first to edit it. If not, select a box, a cylinder, a ball, a cone, a ring or a copy of a solid. | Solid > More > Mesh | "mesh", "edit mesh", "new mesh", "edit points", "polygon editing" |
 | Sculpture | Makes an organic shape from digital clay. The [tools for a sculpture](#tools-for-a-sculpture) are then on the wheel. | If the part has a solid, select a ball of clay or a copy of the solid. To change a finished sculpture, push "Edit" in its row in the history. | Solid > More > Sculpture | "sculpture", "clay", "sculpt", "new sculpture", "make a sculpture" |
 
 ### Edges and faces
@@ -186,7 +188,7 @@ To stop a tool, push B or say "cancel".
 | True size | Shows the part in its real size. The centre of the part stays in its position. | Start the tool. Then hold the grip of the second hand to put the part on a table. | Data > View > True size | "true size", "real size", "life size" |
 | Real room | Shows the real room behind the part. The app does not get the pictures of the cameras. | Start the tool. To hide the room, start the tool again. | Data > View > Real room | "real room", "passthrough", "pass through", "show my room", "show the room" |
 | Delete | Removes the selected sketch, or the feature that made the selected face or edge. | Select the sketch, one face or one edge first. Start the tool. If you selected a face or an edge, and other features use its feature, start the tool again to remove all of them. If other features use the sketch, delete it in the history. | Data > Delete | "delete", "delete selection" |
-| Help | Shows the controls, examples for voice, and the licenses. It also starts the lesson for the first part. | Start the tool. | Data > Help | "help" |
+| Help | Shows the controls, examples for voice, and the licenses. It also opens the lessons. | Start the tool. | Data > Help | "help" |
 
 "Save" and "Save as" are buttons of the Files panel and also spoken words ("save", "save file", "save part", "save as"). "Save" writes the file immediately if the part has a name.
 
@@ -246,6 +248,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Copy to Download | Copies an exported file or a saved part to `Download/OccuCAD`, so that the browser of the headset can send it. | Push "Copy to Download" after an export. For a saved part, push "More" in the Files panel. | |
 | From Download | Brings a part, a CAD file or a scan from the folder Download into the app. | Files panel: "Import", then "From Download". Select the file. | |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
+| Lessons | Shows five short lessons: a first part, holes and fillets, a scan, a sculpture, and a file for a 3D printer. The app keeps your part safe. | Push the menu button, then "Lessons: 2 to 5 minutes each". Or push "Lessons" on the hand panel when the part is empty. | "lessons", "lesson", "tutorial", "show me how" |
 | Button labels | Shows the function of each button at the controllers. | Look at a controller. To hide the texts, push the menu button, then "Hide the button labels". | |
 | Frame times | Shows the frames per second, the late frames, and the time of the interface and the graphics. The log gets these numbers also. | Push the menu button, then "Show the frame times". | |
 | Inches | Shows and reads sizes in inches. | Push the menu button, then "Show sizes in inches". | |
@@ -321,3 +324,53 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Move clay | Holds the clay below the brush. It follows your hand and also turns with it. | Move clay | "move clay", "move", "grab", "pull" |
 | Mirror clay | Does each change also on the other side of the clay. Select it again to stop. | Brush > Mirror clay | "mirror clay", "mirror", "symmetry" |
 | Shape of the tip | Changes the tip of "Clay": ball, cube or cylinder. | Brush > Shape of the tip | "shape of the tip", "tip", "change tip" |
+
+## Tools for a mesh
+
+These tools are on the wheel while you edit a mesh. To start, select "Mesh" in the part. Pull the trigger to select a point, an edge or a face. Pull and hold the trigger to move the selection. Move the thumbstick left or right to change between points, edges and faces. While you move the selection, the same thumbstick movement permits only one direction. Push the thumbstick in to type the value. X and Y are undo and redo of the part.
+
+| Tool | What it does | Wheel | Say |
+|---|---|---|---|
+| Extrude | Pulls the selected faces out of the mesh, with new sides. Move your hand for the distance, and pull the trigger to accept it. Edges at an open side get a new face. | Extrude | "extrude", "pull", "push pull" |
+| Inset | Makes a smaller face in each selected face. Faces that touch get one common edge. | Shape > Inset | "inset" |
+| Bevel | Makes a flat face in the place of each selected edge. With two faces that touch, it changes the edges between them. | Shape > Bevel | "bevel", "chamfer", "round edge" |
+| Divide | Divides each selected edge at its middle, and each selected face into four or more faces. | Shape > Divide | "divide", "subdivide" |
+| Bridge | Makes a tunnel between two groups of faces, or a tube between the edges of two holes. | Shape > Bridge | "bridge" |
+| Fill | Makes a face between the selected points or edges. If you select the edge of a hole, it closes the hole. | Shape > Fill | "fill", "make face", "new face" |
+| Merge | Joins the selected points in one point at their middle. Edges and faces give one point for each connected group. | Shape > Merge | "merge", "collapse" |
+| Dissolve | Removes the selected elements, but keeps the surface. The adjacent faces become one face. | Shape > Dissolve | "dissolve" |
+| Connect points | Makes an edge between two selected points of the same face. | Shape > Connect points | "connect points", "connect" |
+| Loop cut | Makes a new edge around the full mesh. Point to an edge and pull the trigger. Move the thumbstick up or down for the number of cuts. Hold A for the middle. | Cut > Loop cut | "loop cut", "edge loop" |
+| Cut with plane | Makes new edges where a plane goes through the mesh. The plane is at the pointer and turns with your hand. Hold A for a main direction. | Cut > Cut with plane | "cut with plane", "knife", "cut" |
+| Add points | Adds a point on the edge or at the position of the pointer. Then use Fill to make a face from the points. | Cut > Add points | "add points", "add point", "new point" |
+| Turn elements | Turns the selection about its middle. The selection follows your hand. Move the thumbstick left or right for one axis. | Move > Turn elements | "turn elements", "turn", "rotate" |
+| Scale elements | Changes the size of the selection. Move your hand up or down. Move the thumbstick left or right for one direction. | Move > Scale elements | "scale elements", "scale", "resize" |
+| Move by distance | Moves the selection by an exact distance in X, Y and Z. | Move > Move by distance | "move by distance", "move" |
+| Copy elements | Makes a copy of the selection in the same mesh. | Move > Copy elements | "copy elements", "duplicate", "copy" |
+| Soft movement | The points near the selection also move, but less. Move the thumbstick up or down for the radius. Select it again to stop. | Move > Soft movement | "soft movement", "proportional editing", "soft" |
+| Make flat | Moves the selected points to one plane. | Move > Make flat | "make flat", "flat" |
+| Relax | Makes the distances between the selected points more equal. Select it many times for more effect. | Move > Relax | "relax" |
+| Finish mesh | Closes the mesh tools. The mesh stays in the part. | Finish mesh | "finish mesh", "finish", "done" |
+| Smooth surface | Shows and calculates a round surface from the mesh. Select it again for a finer level. After level 3 the mesh has flat faces again. | Surface > Smooth surface | "smooth surface", "smooth", "round surface" |
+| Sharp edge | Keeps the selected edges sharp in the smooth surface. Select it again to make them smooth. | Surface > Sharp edge | "sharp edge", "sharp", "crease" |
+| Mirror edits | Does each change also on the other side of the plane X = 0. Select it again for Y, for Z, and to stop. | Surface > Mirror edits | "mirror edits", "mirror", "symmetry" |
+| Copy to other side | Removes one half of the mesh and puts a mirror copy of the other half there. The half near you stays. | Surface > Copy to other side | "copy to other side" |
+| Close holes | Closes all holes with new faces. | Surface > Repair > Close holes | "close holes", "close mesh", "fill holes" |
+| Show open edges | Selects all open edges. They are red. A solid must not have open edges. | Surface > Repair > Show open edges | "show open edges", "find holes" |
+| Outside | Turns all faces to the outside of the mesh. | Surface > Repair > Outside | "outside" |
+| Turn faces over | Turns the selected faces over. | Surface > Repair > Turn faces over | "turn faces over" |
+| Join near points | Joins points that are nearer than the distance that you type. | Surface > Repair > Join near points | "join near points", "weld" |
+| Join triangles | Joins triangles in pairs, so that the mesh has fewer edges. | Surface > Repair > Join triangles | "join triangles" |
+| Fewer faces | Decreases the number of triangles. The shape stays almost the same. | Surface > Repair > Fewer faces | "fewer faces", "simplify" |
+| Show other solids | Hides or shows the solids of the part while you edit. | Surface > Show other solids | "show other solids" |
+| Delete elements | Removes the selected points, edges or faces. This makes a hole in the mesh. | Delete elements | "delete elements", "delete", "remove" |
+| Points | The pointer selects points. | Select > Type > Points | "points", "vertices", "point" |
+| Edges | The pointer selects edges. | Select > Type > Edges | "edges", "edge" |
+| Faces | The pointer selects faces. | Select > Type > Faces | "faces", "face", "polygons" |
+| Select all | Selects the full mesh. Select it again to select nothing. | Select > Select all | "select all" |
+| Select loop | Selects the line of edges that continues from the selected edge. With two adjacent faces, it selects the row of faces. | Select > Select loop | "select loop", "loop" |
+| Select ring | Selects the edges that are opposite each other around the mesh. | Select > Select ring | "select ring", "ring" |
+| Select connected | Selects all elements that are connected to the selection. | Select > Select connected | "select connected" |
+| Select more | Adds the adjacent elements to the selection. | Select > Select more | "select more" |
+| Select less | Removes the elements at the border of the selection. | Select > Select less | "select less" |
+| Invert selection | Selects all elements that were not selected. | Select > Invert selection | "invert selection" |

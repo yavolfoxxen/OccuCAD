@@ -62,7 +62,9 @@ func main_lines() -> PackedStringArray:
 			l.append("Thumbstick up or down: change the value")
 		l.append("%s: cancel" % b)
 		return l
-	if ui.clay.active or ui.clay.viewing:
+	if ui.mesh.active:
+		l.append_array(ui.mesh.labels(a))
+	elif ui.clay.active or ui.clay.viewing:
 		l.append_array(ui.clay.labels(a))
 	elif ui.scan.active:
 		match ui.scan.tool:

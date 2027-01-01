@@ -2,14 +2,14 @@
 
 A `.vrcad` file is one JSON object in UTF-8. The code is in `documentToJson` and `documentFromJson` in `core/src/session.cpp`.
 
-The file contains the steps to make the part. It does not contain solids, because the core calculates them again. It contains the clay of each sculpture.
+The file contains the steps to make the part. It does not contain solids, because the core calculates them again. It contains the clay of each sculpture and the points of each mesh.
 
 ## Top level
 
 | Key | Contents |
 |---|---|
 | `format` | Always `"vrcad"` |
-| `version` | `7` if there is a sculpture, a pad or a pocket with `taper`, a loft with `more`, a loft to a sketch that has only one point, a chamfer with `radius2` or `angle`, a part of an ellipse, a `scale`, a `gear`, a `point_pattern`, a sketch plane with `mid_sig`, `round`, `across_sig` or `across_sketch`, or a `plane_sig2`. If not, `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
+| `version` | `7` if there is a sculpture, a `mesh`, a pad or a pocket with `taper`, a loft with `more`, a loft to a sketch that has only one point, a chamfer with `radius2` or `angle`, a part of an ellipse, a `scale`, a `gear`, a `point_pattern`, a sketch plane with `mid_sig`, `round`, `across_sig` or `across_sketch`, or a `plane_sig2`. If not, `6` if there is a reference dimension (`ref`), a sketch with `home` or `follows`, a closed spline with `ring`, a `rib`, a pad or a pocket with `thin`, a `remove_faces`, a `move_faces`, a `place`, a `split`, a line where a sketch plane cuts a face, a hole with `nut` or with `fit` = `insert`, or a feature with `length2`, `through2`, `to_sig2`, `gap`, `gap2` or `angle2`. If not, `5` if there is a `copy`, a mirror or a pattern with `op` = `new` or with `sources`, a feature with `areas`, or a `shifted` constraint. If not, `4` if there is a hole with `screw`, a `transform`, a pattern with `axis_sig`, a mirror with `plane_sig`, or a text in `at`. If not, `3` if there is a `path_pattern`, a `draft`, a `helix`, a `thread`, an `import`, a shape with `down`, an inclined sketch plane, a copied corner, a text, `xk`, a `rotated` constraint or a `distance` between two circles. If not, `2` if there is `auto_body`, an ellipse, or a spline that has `ts`, `te`, `w` or a point on it. If not, `1`. Thus an old app can read each file that it can calculate. |
 | `vars` | Array of `[name, expr]` |
 | `features` | Array of features, in the sequence of the history |
 | `next` | The id for the next feature |
@@ -29,6 +29,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `p` | The fields of the feature. They are the same as in `feature.add`. |
 | `sketch` | Only for the type `sketch`. See below. |
 | `brep` | Only for the type `import`. The solid as text, in the BREP format of OpenCASCADE. It has the size and the position of the original file, before `scale`, `rx`, `ry`, `rz` and `at`. |
+| `mesh` | Only for the type `mesh`. `points` has 3 numbers for each point. `sizes`, `corners` and `sharp` are the same as in [INTERFACE.md](INTERFACE.md#feature-commands). `smooth` and `op` are in `p`. |
 
 `p` can also contain data that the core adds:
 

@@ -28,6 +28,7 @@
 #include <TopoDS_Compound.hxx>
 #include <algorithm>
 #include <cmath>
+#include "stop.h"
 #include <map>
 namespace vrcad {
 namespace {
@@ -145,7 +146,7 @@ bool enclose(const TopoDS_Shape& s, const Solid& m, const std::set<int>& on, con
         used.push_back(g); args.Append(w);
     });
     if (!ok) return false;
-    BOPAlgo_MakerVolume v; v.SetArguments(args); v.SetIntersect(true); v.SetNonDestructive(true); v.SetFuzzyValue(1e-6); v.Perform(); if (v.HasErrors()) return false;
+    BOPAlgo_MakerVolume v; v.SetArguments(args); v.SetIntersect(true); v.SetNonDestructive(true); v.SetFuzzyValue(1e-6); Progress g; v.Perform(g.range()); if (v.HasErrors()) return false;
     auto images = [&](const TopoDS_Shape& f) { TopTools_IndexedMapOfShape q; for (auto& x : v.Modified(f)) q.Add(x); if (q.IsEmpty()) q.Add(f); return q; };
     const TopTools_IndexedMapOfShape goal = images(target); TopTools_IndexedMapOfShape from;
     for (auto& f : old) { auto q = images(f); if (q.Extent() != 1) return false; from.Add(q(1)); }
@@ -223,7 +224,7 @@ TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces) {
     try {
         const Solid m(s); for (int i : faces) m.face(i);
         const std::set<int> on = withHalves(m, {faces.begin(), faces.end()}); if ((int)on.size() >= m.faces.Extent()) fail(kOpen);
-        BRepAlgoAPI_Defeaturing d; d.SetShape(s); for (int i : on) d.AddFaceToRemove(m.faces(i)); d.SetRunParallel(true); d.Build();
+        BRepAlgoAPI_Defeaturing d; d.SetShape(s); for (int i : on) d.AddFaceToRemove(m.faces(i)); d.SetRunParallel(true); Progress g; d.Build(g.range());
         if (!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed))) fail(kOpen);
         return checked(s, d.Shape(), kOpen);
     } catch (const Standard_Failure&) { fail(kOpen); }

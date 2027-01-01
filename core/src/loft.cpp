@@ -3,6 +3,7 @@
 // OpenCASCADE makes the open lofts. This file gives it outlines that start at corresponding corners, because its own search fails if the planes have a large angle.
 // A closed and smooth loft has its own surface: OpenCASCADE makes a bend where the last section meets the first one.
 #include "kernel.h"
+#include "stop.h"
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -196,6 +197,6 @@ TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& w, const std::vector<g
     BRepOffsetAPI_ThruSections t(true, !smooth || n == 2, 1e-6); size_t k = 0;
     for (size_t i = 0; i < n; ++i) if (w[i].IsNull()) t.AddVertex(BRepBuilderAPI_MakeVertex(at[i]).Vertex()); else t.AddWire(use[k++]);
     if (closed) t.AddWire(use[0]);
-    t.CheckCompatibility(!own && !closed && !divided); t.Build(); if (!t.IsDone()) fail("The loft does not work with these sketches"); return t.Shape();
+    t.CheckCompatibility(!own && !closed && !divided); Progress g; t.Build(g.range()); if (!t.IsDone()) fail("The loft does not work with these sketches"); return t.Shape();
 }
 }

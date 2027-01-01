@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# The panel on the second hand. It shows the next step and the commands that fit the selection.
+# The panel on the second hand. It shows the next step, the commands that fit the selection, and "My tools": the favorites and the last used tools.
 extends "panel.gd"
 
 const FIXED := ["undo", "redo", "lock_view", "auto_snap", "solid_snap", "variables", "history", "help", "magnifier"]
+const TOGGLES := {"auto_snap": "Auto snap", "solid_snap": "Solid snap"}
 const MOST := 7   # Commands for the selection.
+const KEY := 84.0  # Height of the row "My tools"
 var _key := ""
 
-func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary, marks: Array = []) -> void:
-	var key := "%s %s %s %s %s" % [prompt, bad, fits, flags, marks]
+func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionary, marks: Array = [], mine: Array = []) -> void:
+	var key := "%s %s %s %s %s %s" % [prompt, bad, fits, flags, marks, mine]
 	if key == _key:
 		return
 	_key = key
@@ -17,9 +19,10 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	for i in mini(lines.size(), 3):
 		items.append({"rect": Rect2(18, 12 + i * 31 + (16 if lines.size() == 2 else 31 if lines.size() == 1 else 0), 564, 30), "text": lines[i], "size": 25, "col": U.C_BAD if bad else U.C_TEXT, "align": 0})
 	var y := 114.0
-	var wide := 570.0 / clampi(fits.size(), 6, MOST)
+	var tools := []
 	for i in mini(fits.size(), MOST):
-		items.append({"id": fits[i], "rect": Rect2(16 + i * wide, y, wide - 4, 84), "text": Actions.label(fits[i]), "icon": Actions.icon(fits[i]), "size": 17, "bg": Color("20734a")})
+		tools.append({"id": fits[i], "text": Actions.label(fits[i]), "icon": Actions.icon(fits[i]), "bg": Color("20734a")})
+	row(tools, 16, y, 570, 84, 6)
 	if fits.is_empty() and flags.has("alert"):
 		items.append({"id": "history", "rect": Rect2(16, y, 568, 84), "text": flags["alert"], "size": 24, "col": U.C_BAD, "bg": Color("4a3340")})
 	elif fits.is_empty() and flags.has("note") and not flags.get("fact", false):
@@ -27,10 +30,16 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	elif fits.is_empty():
 		items.append({"rect": Rect2(16, y, 568, 84), "text": flags.get("hint", ""), "size": 24, "col": U.C_TEXT if flags.get("fact", false) else U.C_DIM})
 	y += 92
-	var w := 574.0 / FIXED.size()
+	var own := []   # Each tool: {id, dim, favorite}. It keeps its place.
+	for m: Dictionary in mine:
+		own.append({"id": m["id"], "text": Actions.label(m["id"]), "icon": Actions.icon(m["id"]), "bg": Color("5a4a1c") if m["favorite"] else Color("26313f"), "dim": m["dim"]})
+	if not own.is_empty():
+		row(own, 16, y, 572, KEY, MOST)
+		y += KEY + 8
+	var fixed := []
 	for i in FIXED.size():
 		var id: String = FIXED[i]
-		var it := {"id": id, "rect": Rect2(16 + i * w, y, w - 4.7, 84), "size": 15, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
+		var it := {"id": id, "bg": U.C_KEY, "on": flags.get(id, false), "off": flags.get("no_" + id, false)}
 		if id == "auto_snap":
 			it["text"] = "Auto snap"
 			it["icon"] = Actions.LIST["coincident"]["icon"]
@@ -40,20 +49,12 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 		else:
 			it["text"] = Actions.label(id)
 			it["icon"] = Actions.LIST[id]["icon"]
-		items.append(it)
+		fixed.append(it)
+	row(fixed, 16, y, 572, 84)
 	for it in items:
 		it["mark"] = it.get("id", "") in marks
 	setup(Vector2(600, y + 98))
 
-func _wrap(t: String, w: float, fs: int) -> PackedStringArray:
-	var out := PackedStringArray()
-	var l := ""
-	for k in t.split(" ", false):
-		var n := k if l == "" else l + " " + k
-		if ThemeDB.fallback_font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w and l != "":
-			out.append(l)
-			l = k
-		else:
-			l = n
-	out.append(l)
-	return out
+## The tool below the pointer, or "".
+func pointed() -> String:
+	return items[hover].get("id", "") if hover >= 0 and hover < items.size() else ""
