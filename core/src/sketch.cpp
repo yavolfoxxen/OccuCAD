@@ -1957,6 +1957,45 @@ bool Sketch::turn(const std::vector<int>& ids, V2 center, double deg) {
     }
     cons = std::move(keep); return true;
 }
+bool Sketch::scale(const std::vector<int>& ids, V2 center, double f) {
+    std::set<int> in; for (auto& g : geos) if (!g.extBody && (ids.empty() || std::find(ids.begin(), ids.end(), g.id) != ids.end())) in.insert(g.id);
+    if (in.empty()) return false;
+    auto to = [&](double& x, double& y) { x = center.x + (x - center.x) * f; y = center.y + (y - center.y) * f; };
+    for (int id : in) {   // "tan" and "pace" of a spline have no unit.
+        Geometry& g = *geo(id); to(g.v[0], g.v[1]); for (V2& p : g.pts) to(p.x, p.y);
+        if (g.type == Geo::Line || g.type == Geo::Ellipse) to(g.v[2], g.v[3]);
+        if (g.type == Geo::Circle || g.type == Geo::Arc) g.v[2] *= f;
+        if (g.type == Geo::Ellipse) g.v[4] *= f;
+    }
+    const bool onX = std::fabs(center.y) < 1e-9, onY = std::fabs(center.x) < 1e-9;   // An axis through the center stays at its position.
+    auto stays = [&](Ref r) { return in.count(r.geo) || (r.pos == Edge ? (r.geo == kAxisX && onX) || (r.geo == kAxisY && onY) : (r.geo == kAxisX || r.geo == kAxisY) && r.pos == Start && onX && onY); };
+    auto at = [&](Ref r) { const Geometry* g = geo(r.geo); return g ? g->at(r.pos) : V2{0, 0}; };
+    std::vector<Constraint> keep;
+    for (Constraint c : cons) {
+        bool inside = false, outside = false; for (Ref r : {c.a, c.b, c.c}) if (r.geo) { inside |= in.count(r.geo) > 0; outside |= !stays(r); }
+        if (!inside) { keep.push_back(c); continue; }
+        const bool size = c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY || c.type == Con::Radius || c.type == Con::Diameter;
+        if (outside) {
+            const bool points = c.a.pos != Edge && c.b.pos != Edge; const V2 p = at(c.a), q = at(c.b); double now = 0; bool good = false;
+            switch (c.type) {
+                case Con::Coincident: case Con::Tangent: good = points && dist(p, q) < 1e-6; c.type = Con::Coincident; break;
+                case Con::Parallel: case Con::Perpendicular: case Con::Angle: good = !points; break;   // The directions are the same.
+                case Con::Horizontal: good = points && std::fabs(p.y - q.y) < 1e-6; break;
+                case Con::Vertical: good = points && std::fabs(p.x - q.x) < 1e-6; break;
+                case Con::Rotated: case Con::Shifted: good = in.count(c.a.geo) && !in.count(c.b.geo); break;   // The copy follows.
+                default: good = size && (c.reference || (measured(*this, c, now) && std::fabs(now - c.value) < 1e-6)); break;
+            }
+            if (!good) continue;
+        } else if (size && !c.reference) {
+            char t[40]; char* end = nullptr; const double v = std::strtod(c.expr.c_str(), &end);
+            if (end != c.expr.c_str() && !*end) { std::snprintf(t, sizeof t, "%.9g", v * f); c.expr = t; }
+            else { std::snprintf(t, sizeof t, "%.12g", f); c.expr = "(" + c.expr + ")*" + t; }
+            c.value *= f;
+        }
+        keep.push_back(c);
+    }
+    cons = std::move(keep); return true;
+}
 Sketch::Extension Sketch::extension(int id, V2 p) const {
     Extension e; const Geometry* g = geo(id); if (!g || !g->outline.empty() || (g->type != Geo::Line && g->type != Geo::Arc)) return e;
     for (auto& c : cons) if ((c.type == Con::Rotated || c.type == Con::Shifted) && c.b.geo == id) return e;   // A copy has the size of its initial curve.

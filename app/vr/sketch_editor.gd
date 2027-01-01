@@ -48,6 +48,7 @@ const DRAW := {
 	"linear2d": ["Set the first point of the direction, for example a point of the elements.", "Set the position of the next copy. Thumbstick up or down: number of copies."],
 	"copy2d": ["Set a point of the elements.", "Set the new position of this point."],
 	"turn2d": ["Set the centre.", "Set a point on the elements.", "Turn the elements to the new position."],
+	"scale2d": ["Set the centre. It does not move.", "Set a second point, then type the real distance. Thumbstick in: type a factor."],
 }
 ## These tools use the selected elements and do not draw a new one.
 const COPIES := ["linear2d", "copy2d", "turn2d"]
@@ -595,7 +596,7 @@ func suggestions() -> Array[String]:
 	if _geos().size() > 0:
 		if _geos().size() < 3 or not "corner" in out:   # There is no place for all tools.
 			out.append("construction")
-		out.append_array(["offset", "mirror2d", "copy2d", "linear2d", "turn2d"])
+		out.append_array(["offset", "mirror2d", "copy2d", "linear2d", "turn2d", "scale2d"])
 	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
 	if not _dimension_selected().is_empty():
 		out.append("make_variable")
@@ -688,6 +689,10 @@ func action(t: String) -> void:
 				ui.toast("First, select the elements to turn." if t == "turn2d" else "First, select the elements to copy.", true)
 			else:
 				set_tool(t)
+		"scale2d":   # Without a selection, it changes all elements.
+			if _geos().is_empty():
+				ui.toast("All elements get the new size.")
+			set_tool(t)
 		_:
 			if FITS.has(t):
 				var o := fit(t)
@@ -1452,6 +1457,10 @@ func next() -> void:
 		var angle := _turn_angle()
 		ui.ask("Angle. A positive value turns to the left.", U.num(angle, 3) if absf(angle) > 1e-3 else "90", _turn, "\u00b0")
 		return
+	if tool == "scale2d":
+		var o: Vector2 = placed[0]["p"]
+		ui.ask("Factor. 2 is two times larger.", "2", func(e: String) -> void: _scale(o, {"factor": e}), "")
+		return
 	var a: Vector2 = placed[-1]["p"]
 	var c: Vector2 = cursor["p"]
 	var d := (c - a).normalized() if c.distance_to(a) > 1e-6 else Vector2.RIGHT
@@ -1718,6 +1727,19 @@ func _turn(angle: String) -> void:
 	else:
 		placed.resize(1)
 
+## Changes the size of the selected elements, or of all elements. how: factor, or from and distance.
+func _scale(center: Vector2, how: Dictionary) -> void:
+	if tool == "scale2d":
+		set_tool("select")
+	var cmd := {"cmd": "sketch.scale", "center": U.arr(center)}
+	var g := _geos()
+	if not g.is_empty():
+		cmd["ids"] = g
+	cmd.merge(how)
+	if ui.exec(cmd).get("ok", false):
+		_dirty = true
+		ui.fit()   # The size on the display can be very different now.
+
 func _has_constraint(t: String, geo: int) -> bool:
 	return view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] == t and int(k["a"]["geo"]) == geo)
 
@@ -1742,6 +1764,12 @@ func _fit_picture() -> void:
 func _commit() -> void:
 	if ON_PICTURE.has(tool):
 		_fit_picture()
+		return
+	if tool == "scale2d":
+		var o: Vector2 = placed[0]["p"]
+		var p: Vector2 = placed[1]["p"]
+		placed.resize(1)   # If the user closes the pad, the centre stays.
+		ui.ask("Real distance between the two points", U.expr(o.distance_to(p)), func(e: String) -> void: _scale(o, {"from": U.arr(p), "distance": e}))
 		return
 	if tool == "text" and _text.is_empty():   # The user closed the pad.
 		set_tool("select")
@@ -2023,7 +2051,7 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(U.spline_points(PackedVector2Array(pts), closes), _w, g)
 					if closes:
 						info = "Close the curve"
-				"picture_size", "picture_move", "picture_level":
+				"picture_size", "picture_move", "picture_level", "scale2d":
 					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
 					info = "%s\u00b0" % U.num(rad_to_deg((c - a).angle()), 1) if tool == "picture_level" else U.length(a.distance_to(c), 2)
 				"picture_corners":

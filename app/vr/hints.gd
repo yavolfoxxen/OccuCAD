@@ -49,6 +49,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"linear2d": "Copies curves along a line, at equal distances.",
 	"polar2d": "Copies curves around a point.",
 	"turn2d": "Turns curves around a point.",
+	"scale2d": "Type one real size. All other sizes follow.",
 	"construction": "Changes a curve to a guide line, or back.",
 	"connect_ends": "Closes the small gaps between the ends of lines.",
 	"project": "Copies an edge of the solid into the sketch.",
