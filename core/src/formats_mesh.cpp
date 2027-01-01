@@ -238,7 +238,7 @@ static void flattenThin(TriMesh& m) {
 TopoDS_Shape meshSolid(const TriMesh& raw) {
     TriMesh m = weld(raw); if (m.tri.size() / 3 <= kMaxTriangles) flattenThin(m); const int n = (int)m.tri.size() / 3;
     if (n < 4) fail("The mesh is not a solid");
-    if ((size_t)n > kMaxTriangles) fail("The mesh has " + std::to_string(n) + " triangles. The maximum is " + std::to_string(kMaxTriangles) + ". Make it simpler on a PC");
+    if ((size_t)n > kMaxTriangles) fail("The mesh has " + std::to_string(n) + " triangles. The maximum is " + std::to_string(kMaxTriangles) + (raw.tri.size() / 3 > kMostRead ? ". Make it simpler on a PC" : ". The mesh tools can make it simpler"));
     // Each edge must have two triangles.
     std::map<std::pair<int, int>, std::vector<int>> sides; for (int i = 0; i < n; ++i) for (int k = 0; k < 3; ++k) { int a = m.tri[3 * i + k], b = m.tri[3 * i + (k + 1) % 3]; sides[std::minmax(a, b)].push_back(i); }
     // "pair" is the number of the edge of each side of a triangle. If two parts touch along one edge, this edge has four triangles or more.
@@ -247,9 +247,9 @@ TopoDS_Shape meshSolid(const TriMesh& raw) {
     auto side = [&](int t, std::pair<int, int> e) { for (int k = 0; k < 3; ++k) if (std::minmax(m.tri[3 * t + k], m.tri[3 * t + (k + 1) % 3]) == std::pair<const int&, const int&>(e.first, e.second)) return 3 * t + k; return -1; };
     auto join = [&](std::pair<int, int> e, int a, int b) { pair[(size_t)side(a, e)] = pair[(size_t)side(b, e)] = (int)two.size(); two.push_back({a, b}); ends.push_back(e); };
     for (auto& [e, t] : sides) {
-        if (t.size() < 2) fail("The mesh has holes. Repair it on a PC");
+        if (t.size() < 2) fail("The mesh has holes. Repair it with the mesh tools");
         if (t.size() == 2) { join(e, t[0], t[1]); continue; }
-        const char* bad = "More than two triangles use one edge of the mesh. Repair it on a PC"; if (t.size() % 2) fail(bad);
+        const char* bad = "More than two triangles use one edge of the mesh. Repair it with the mesh tools"; if (t.size() % 2) fail(bad);
         auto at = [&](int k) { auto& p = m.pos[(size_t)k]; return gp_Vec(p.x, p.y, p.z); };
         const gp_Vec o = at(e.first); gp_Vec d = at(e.second) - o; if (d.Magnitude() < 1e-12) fail(bad); d.Normalize();
         struct Turn { double angle; bool ahead; int t; }; std::vector<Turn> v; gp_Vec x, y;
@@ -272,7 +272,7 @@ TopoDS_Shape meshSolid(const TriMesh& raw) {
     std::vector<int> part(n, -1); int parts = 0; auto has = [&](int t, int a, int b) { for (int k = 0; k < 3; ++k) if (m.tri[3 * t + k] == a && m.tri[3 * t + (k + 1) % 3] == b) return true; return false; };
     for (int s = 0; s < n; ++s) if (part[s] < 0) {
         std::vector<int> todo{s}; part[s] = parts;
-        while (!todo.empty()) { int t = todo.back(); todo.pop_back(); for (int k = 0; k < 3; ++k) { int a = m.tri[3 * t + k], b = m.tri[3 * t + (k + 1) % 3]; auto& q = two[(size_t)pair[3 * t + k]]; int o = q[0] == t ? q[1] : q[0]; bool same = has(o, a, b); if (part[o] < 0) { if (same) { std::swap(m.tri[3 * o], m.tri[3 * o + 1]); std::swap(pair[3 * o + 1], pair[3 * o + 2]); } part[o] = parts; todo.push_back(o); } else if (same && o != t) fail("The mesh has no inside. Repair it on a PC"); } }
+        while (!todo.empty()) { int t = todo.back(); todo.pop_back(); for (int k = 0; k < 3; ++k) { int a = m.tri[3 * t + k], b = m.tri[3 * t + (k + 1) % 3]; auto& q = two[(size_t)pair[3 * t + k]]; int o = q[0] == t ? q[1] : q[0]; bool same = has(o, a, b); if (part[o] < 0) { if (same) { std::swap(m.tri[3 * o], m.tri[3 * o + 1]); std::swap(pair[3 * o + 1], pair[3 * o + 2]); } part[o] = parts; todo.push_back(o); } else if (same && o != t) fail("The mesh has no inside. Repair it with the mesh tools"); } }
         ++parts;
     }
     try {
@@ -282,7 +282,7 @@ TopoDS_Shape meshSolid(const TriMesh& raw) {
         for (int i = 0; i < n; ++i) {
             const int* t = &m.tri[3 * i]; gp_Pnt p[3]; for (int k = 0; k < 3; ++k) p[k] = gp_Pnt(m.pos[t[k]].x, m.pos[t[k]].y, m.pos[t[k]].z);
             gp_Vec c = gp_Vec(p[0], p[1]).Crossed(gp_Vec(p[0], p[2])); vol[part[i]] += p[0].XYZ() * (p[1].XYZ() ^ p[2].XYZ()) / 6;
-            if (c.Magnitude() < 1e-12) fail("The mesh has triangles without an area. Repair it on a PC");
+            if (c.Magnitude() < 1e-12) fail("The mesh has triangles without an area. Repair it with the mesh tools");
             TopoDS_Wire w; bb.MakeWire(w); for (int k = 0; k < 3; ++k) { int a = t[k], b = t[(k + 1) % 3]; TopoDS_Edge e = edges[(size_t)pair[3 * i + k]]; bb.Add(w, a < b ? e : TopoDS::Edge(e.Reversed())); } w.Closed(true);
             BRepBuilderAPI_MakeFace f(gp_Pln(p[0], gp_Dir(c)), w, true); if (!f.IsDone()) fail("The mesh is not a solid"); bb.Add(shells[part[i]], f.Face());
         }
