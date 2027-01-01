@@ -12,6 +12,7 @@ const RESTORE_MARK := "user://restore.mark"
 const AUTOSAVE_NAME := "user://autosave.name"
 const LOG_TIME := 30.0
 const AppLog := preload("res://app_log.gd")
+const StartView := preload("res://start_view.gd")
 
 @onready var cad: Node = $Cad
 var _xr: XRInterface
@@ -24,6 +25,9 @@ var _frames := 0
 var _slow := 0
 var _log_time := 0.0
 var _longest := 0.0
+var _frame_at := 0         # Time of the last frame in microseconds. 0: the app was not active.
+var _step_at := 0
+var _steps := PackedStringArray()
 
 
 func _ready() -> void:
@@ -39,7 +43,9 @@ func _ready() -> void:
 		note("Last command before the stop: " + stop)
 	cad.command_started.connect(_log.command)
 	cad.command_failed.connect(_log.command_error)
+	_step("engine and OpenXR")
 	_restore()
+	_step("last part")
 	cad.model_changed.connect(_on_model_changed)
 	cad.state_changed.connect(func(_s: Dictionary) -> void: _changed = true)
 	var voice: Node = null
@@ -47,21 +53,50 @@ func _ready() -> void:
 		voice = (load(VOICE_SCENE) as PackedScene).instantiate()
 		voice.name = "Voice"
 		add_child(voice)
-	if ResourceLoader.exists(VR_SCENE):
-		var vr: Node = (load(VR_SCENE) as PackedScene).instantiate()
-		if dir != "":
-			vr.set("files_dir", dir)
-		add_child(vr)
-		vr.call("setup", cad, voice)
-		_vr = vr
-		vr.connect("part_saved", _save_name)
-		vr.connect("save_needed", _autosave)
-		if not _lost.is_empty():
-			vr.call("recover", _lost[0], _lost[1])
-		elif FileAccess.file_exists(AUTOSAVE) and FileAccess.file_exists(AUTOSAVE_NAME):
-			vr.call("restored", FileAccess.get_file_as_string(AUTOSAVE_NAME), AUTOSAVE)
-	else:
-		push_error("The VR interface is not in this build")
+	_step("voice")
+	_start_interface(dir, voice)
+
+
+## Loads the scripts in a different thread, because they need some seconds on the headset. The user sees a text during this time.
+func _start_interface(dir: String, voice: Node) -> void:
+	var view := StartView.new()
+	add_child(view)
+	var found := ResourceLoader.exists(VR_SCENE) and ResourceLoader.load_threaded_request(VR_SCENE) == OK
+	while found and ResourceLoader.load_threaded_get_status(VR_SCENE) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+	var scene: PackedScene = ResourceLoader.load_threaded_get(VR_SCENE) as PackedScene if found else null
+	if scene == null or not scene.can_instantiate():
+		push_error("The VR interface did not load")
+		view.show_text("The interface did not start. Send the log file.")
+		return
+	_step("load the interface")
+	remove_child(view)   # Its camera must stop before the camera of the interface starts.
+	view.queue_free()
+	var vr: Node = scene.instantiate()
+	if dir != "":
+		vr.set("files_dir", dir)
+	add_child(vr)
+	_step("add the interface")
+	vr.call("setup", cad, voice)
+	_vr = vr
+	vr.connect("part_saved", _save_name)
+	vr.connect("save_needed", _autosave)
+	if not _lost.is_empty():
+		vr.call("recover", _lost[0], _lost[1])
+	elif FileAccess.file_exists(AUTOSAVE) and FileAccess.file_exists(AUTOSAVE_NAME):
+		vr.call("restored", FileAccess.get_file_as_string(AUTOSAVE_NAME), AUTOSAVE)
+	_step("prepare the interface")
+	for i in 5:   # The graphics driver compiles the shaders in these frames.
+		await get_tree().process_frame
+	_step("first pictures")
+	note("Time of the start: " + ", ".join(_steps))
+
+
+## Keeps the time since the last step of the start, for the log.
+func _step(what: String) -> void:
+	var now := Time.get_ticks_msec()
+	_steps.append("%s %d ms" % [what, now - _step_at])
+	_step_at = now
 
 
 func _restore() -> void:
@@ -117,7 +152,11 @@ func _exit_tree() -> void:
 
 
 ## Frame times for the log. The headset needs 72 frames each second.
-func _measure(delta: float) -> void:
+## The engine makes "delta" shorter after a long stop, so this function reads the clock.
+func _measure() -> void:
+	var now := Time.get_ticks_usec()
+	var delta := (now - _frame_at) / 1.0e6 if _frame_at > 0 else 0.0
+	_frame_at = now
 	_frames += 1
 	_log_time += delta
 	_longest = maxf(_longest, delta)
@@ -125,7 +164,7 @@ func _measure(delta: float) -> void:
 		_slow += 1
 	if _log_time >= LOG_TIME:
 		note("%d frames per second, %d slow frames of %d, longest %d ms, %d draw calls, %d MB" % [roundi(_frames / _log_time), _slow, _frames, int(_longest * 1000.0),
-			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)])
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), memory()])
 		if _vr != null and _vr.frame_times.on and _vr.frame_times.text != "":   # The user wants to measure. The log then has the details also.
 			note("  " + _vr.frame_times.text.replace("\n", ". "))
 		_frames = 0
@@ -134,8 +173,22 @@ func _measure(delta: float) -> void:
 		_longest = 0.0
 
 
+## The memory of the app in MB, or 0 if it is not known.
+static func memory() -> int:
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	while f != null and not f.eof_reached():
+		var l := f.get_line()
+		if l.begins_with("VmRSS:"):
+			return int(l.trim_prefix("VmRSS:").strip_edges().get_slice(" ", 0)) / 1024
+	if OS.has_feature("android"):   # Godot possibly does not open this file there. This value has no graphics memory.
+		var debug: JavaClass = JavaClassWrapper.wrap("android.os.Debug")
+		if debug != null:
+			return int(debug.getNativeHeapAllocatedSize()) / 1048576
+	return 0
+
+
 func _process(delta: float) -> void:
-	_measure(delta)
+	_measure()
 	if _save_timer > 0.0:
 		_save_timer -= delta
 		if _save_timer <= 0.0:
@@ -147,6 +200,7 @@ func _notification(what: int) -> void:
 		_log.pause(true)
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_log.pause(false)
+		_frame_at = 0
 	# The headset can stop the app at any time after a pause.
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and (_save_timer > 0.0 or _changed):
 		_save_timer = 0.0

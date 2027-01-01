@@ -399,6 +399,8 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 ## Protection from data loss
 
 - `main.gd` saves the document 2 seconds after the last calculation, and also when the headset stops the app. It saves with a temporary file and then renames it.
+- `main.gd` loads the scripts of the interface in a different thread, because this is the slowest part of the start. `start_view.gd` shows a text during this time.
+- After a long stop, Godot makes `delta` shorter. To measure a time, read the clock.
 - If a restored document stops the app, the app does not load it again. The file stays as `autosave.vrcad.stopped`.
 - If the app cannot read the document, the file stays as `autosave.vrcad.damaged`.
 
