@@ -93,11 +93,18 @@ int main(int n, char** a) {
             if (fe.size() && !R(4)) { s.exec({{"cmd", "feature.handle"}, {"feature", pick(fe)}}); s.exec({{"cmd", R(2) ? "face_info" : "edge_info"}, {"body", pick(bo)}, {"face", 1 + R(9)}, {"edge", 1 + R(9)}}); }
             {   // Pins, joints, the print plate, thin walls and the fit. Their own numbers keep the older seeds the same.
                 std::mt19937 z(seed * 1000 + i + 500); auto Z = [&](int m) { return (int)(z() % m); }; auto one = [&](const std::vector<int>& v) { return v.empty() ? 0 : v[(size_t)Z((int)v.size())]; };
-                std::vector<int> splits, pins; for (auto& f : st["features"]) { if (f["type"] == "split") splits.push_back(f["id"]); if (f["type"] == "pins") pins.push_back(f["id"]); }
+                std::vector<int> splits, pins, lids; for (auto& f : st["features"]) { if (f["type"] == "lid") lids.push_back(f["id"]); if (f["type"] == "split") splits.push_back(f["id"]); if (f["type"] == "pins") pins.push_back(f["id"]); }
+                auto screwed = [&](json& q) {
+                    const char *z3[] = {"M2", "M3", "M5"}, *in[] = {"thread", "insert", "nut"}, *top[] = {"none", "counterbore", "countersink"};
+                    q["screw"] = z3[Z(3)]; q["post_fit"] = in[Z(3)]; q["head"] = top[Z(3)]; if (!Z(4)) q["post"] = ex(); if (!Z(4)) q["post_depth"] = ex();
+                    json at = json::array(); for (int j = Z(4); j >= 0; --j) at.push_back({X() / 4, X() / 4}); if (Z(3)) q["places"] = "auto"; else q["places"] = at;
+                };
                 if (k == 38) {}   // The app shows an earlier solid now, so the command must stay.
                 else if (!splits.empty() && !Z(3)) { const char *shape[] = {"round", "square", "dovetail"}, *on[] = {"back", "front", "loose"}; c = {{"cmd", "feature.add"}, {"type", "pins"}, {"split", one(splits)}, {"shape", shape[Z(3)]}, {"on", on[Z(3)]}, {"pin_size", Z(3) ? "2" : ex()}, {"pin_depth", Z(3) ? "2" : ex()}, {"pin_gap", Z(3) ? "0.1" : ex()}, {"places", Z(2) ? json("auto") : json{{X() / 4, X() / 4}, {X() / 4, X() / 4}}}}; k = 30; }
                 else if (!pins.empty() && !Z(4)) { c = {{"cmd", "feature.edit"}, {"feature", one(pins)}, {"pin_size", ex()}, {"places", "auto"}}; k = 33; }
-                else if (!bo.empty() && !Z(15)) { const int b = one(bo); const char* o[] = {"none", "edge", "snap"}; c = {{"cmd", "feature.add"}, {"type", "lid"}, {"body", b}, {"plane_body", b}, {"plane_face", 1 + Z(8)}, {"kind", o[Z(3)]}, {"thickness", Z(3) ? "1.5" : ex()}, {"lip", Z(3) ? "3" : ex()}, {"lip_gap", Z(3) ? "0.2" : ex()}}; if (!Z(3)) c["distance"] = ex(); k = 33; }
+                else if (!bo.empty() && !Z(15)) { const int b = one(bo); const char* o[] = {"none", "edge", "snap", "screws", "screws"}; c = {{"cmd", "feature.add"}, {"type", "lid"}, {"body", b}, {"plane_body", b}, {"plane_face", 1 + Z(8)}, {"kind", o[Z(5)]}, {"thickness", Z(3) ? "1.5" : ex()}, {"lip", Z(3) ? "3" : ex()}, {"lip_gap", Z(3) ? "0.2" : ex()}}; if (!Z(3)) c["distance"] = ex(); k = 33;
+                    if (c["kind"] == "screws") screwed(c); }
+                else if (!lids.empty() && !Z(3)) { c = {{"cmd", "feature.edit"}, {"feature", one(lids)}}; screwed(c); if (!Z(4)) c["kind"] = Z(2) ? "screws" : "edge"; s.exec({{"cmd", "pins.info"}, {"feature", c["feature"]}}); k = 33; }
                 if (!bo.empty() && !Z(4)) {
                     s.exec({{"cmd", "joint.set"}, {"body", one(bo)}, {"to", one(bo)}, {"on", one(bo)}, {Z(2) ? "face" : "edge", 1 + Z(12)}, {"kind", Z(2) ? "hinge" : Z(2) ? "slide" : "cylinder"}}); json v = json::object(); int j = 0;
                     if (const json now = s.state(); now.contains("joints")) for (auto& q : now["joints"]) { j = q["id"]; v[std::to_string(j)] = {Z(360), Z(40) - 20}; }
@@ -106,6 +113,21 @@ int main(int n, char** a) {
                 if (!bo.empty() && !Z(6)) { s.exec({{"cmd", "plate.objects"}}); s.exec({{"cmd", "plate.arrange"}, {"width", 50 + Z(200)}, {"depth", 180}, {"gap", Z(10)}, {"copies", {{std::to_string(one(bo)), Z(8)}}}}); if (!Z(3)) s.exec({{"cmd", "plate.clear"}}); }
                 if (!bo.empty() && !Z(6)) { s.exec({{"cmd", "thin.start"}, {"limit", 0.1 * (1 + Z(30))}}); if (Z(2)) s.exec({{"cmd", "thin.state"}}); if (Z(2)) s.exec({{"cmd", "thin.stop"}}); }
                 if (!bo.empty() && !Z(8)) { s.exec({{"cmd", "fit.start"}, {"gap", "0.3"}}); if (Z(2)) s.exec({{"cmd", "fit.state"}}); }
+            }
+            if (std::mt19937 z(seed * 1000 + i + 700); !sk.empty() && z() % 3 == 0) {   // Pictures on the sketches. Their own numbers keep the older seeds the same.
+                auto Z = [&](int m) { return (int)(z() % m); }; auto F = [&] { return Z(10) ? Z(2001) / 100.0 - 10 : Z(2) ? 0.0 : 1e7; }; json q = {{"sketch", sk[(size_t)Z((int)sk.size())]}};
+                for (int n = Z(4); n >= 0; --n) {
+                    json h = q; const int m = Z(6);
+                    if (m == 0) { h["cmd"] = "picture.set"; h["data"] = "QUJDREVG"; h["width"] = 50 + Z(200); h["height"] = 40 + Z(100); if (Z(2)) h["camera"] = {F() / 10, F() / 10, Z(30) / 10.0}; }
+                    else if (m == 1) { h["cmd"] = "picture.set"; for (auto* w : {"x", "y", "width", "height", "angle", "strength"}) if (!Z(3)) h[w] = F(); if (!Z(3)) h["hidden"] = Z(2) > 0; if (!Z(3)) h["sizes"] = {{{"at", {F(), F(), F(), F()}}, {"circle", Z(2) > 0}, {"real", F()}, {"use", Z(2) > 0}}}; }
+                    else if (m == 2) { h["cmd"] = "picture.copy"; h["distance"] = ex(); }
+                    else if (m == 3) { const char* w[] = {"move", "size", "level"}; h["cmd"] = "picture.fit"; h["how"] = w[Z(3)]; h["a"] = {F(), F()}; h["b"] = {F(), F()}; h["distance"] = ex(); }
+                    else h["cmd"] = m == 4 && !Z(4) ? "picture.delete" : "picture.get";
+                    const auto text = [&] { s.wait(); json v = s.state(); return v["features"].dump() + v.value("pictures", json()).dump() + v["variables"].dump(); }; const std::string was = text(); const json a = s.exec(h);
+                    if (getenv("TRACE")) std::printf("%d/%d %s %s\n", seed, i, h.dump().c_str(), a["ok"] == true ? "" : a.value("error", "").c_str());
+                    const bool write = h["cmd"] != "picture.get"; if (a["ok"] == false) errors[a["error"]]++; if ((a["ok"] == false || !write) && was != text()) { ++bad; std::printf("changed by an error: seed %d step %d %s\n", seed, i, h.dump().c_str()); }
+                    if (a["ok"] == true && write && was != text()) { const std::string now = text(); s.exec({{"cmd", "group.end"}}); s.exec({{"cmd", "undo"}}); if (text() != was) { ++bad; std::printf("incorrect undo: seed %d step %d %s\n", seed, i, h.dump().c_str()); } s.exec({{"cmd", "redo"}}); if (text() != now) { ++bad; std::printf("incorrect redo: seed %d step %d %s\n", seed, i, h.dump().c_str()); } }
+                }
             }
             if (const std::string t = c.value("type", ""); t == "sweep" || t == "path_pattern") {   // A path of edges, and the options of a sweep. Its own numbers keep the older seeds the same.
                 std::mt19937 z(seed * 1000 + i); auto Z = [&](int m) { return (int)(z() % m); };
@@ -119,6 +141,7 @@ int main(int n, char** a) {
                 } else if (t == "sweep") { const char* o[] = {"path", "fixed", "upright"}; if (!Z(3)) c["orientation"] = o[Z(3)]; if (!Z(3)) c["twist"] = std::to_string(30 * (Z(30) - 15)); if (!Z(3)) c["scale_end"] = std::to_string(0.25 * (1 + Z(12))); }
             }
             log.push_back(c); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, i, c.dump().c_str()); std::fflush(stdout); }
+            s.wait();   // Some values in the state come from the solids.
             std::string before = s.state()["features"].dump() + s.state()["variables"].dump() + s.state()["sketches"].dump();
             if (getenv("STOP")) {   // How long does Undo wait for a slow command?
                 const json r = s.exec(c); const auto now = [] { return std::chrono::steady_clock::now(); }; const auto t = now(); while (now() - t < std::chrono::milliseconds(300) && s.calculating() > 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -126,7 +149,7 @@ int main(int n, char** a) {
                 ++done; continue;
             }
             auto t = std::chrono::steady_clock::now(); json q = s.exec(c); auto res = s.wait(); double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
-            if (getenv("TRACE")) { std::printf("%d %d %s %s bodies:", i, k, q["ok"].dump().c_str(), (c.dump().substr(0, 260) + " " + q.value("error", "")).c_str()); for (auto& [id, b] : res->bodies) std::printf(" %d", id); std::printf("\n"); }
+            if (getenv("TRACE")) { std::printf("%d %d %s %s bodies:", i, k, q["ok"].dump().c_str(), (c.dump().substr(0, 260) + " " + q.value("error", "")).c_str()); for (auto& [id, b] : res->bodies) std::printf(" %d=%.6g", id, volume(b.shape)); std::printf("\n"); }
             ++done; okay += q["ok"] == true; if (q["ok"] == false) errors[q["error"]]++; for (auto& [id, e] : res->errors) errors["F: " + e]++;
             if (k == 38) s.exec({{"cmd", "feature.show_before"}, {"feature", 0}});
             if (ms > worst) { worst = ms; if (ms > 1500) std::printf("slow: seed %d step %d %.0f ms %s\n", seed, i, ms, c.dump().c_str()); }
