@@ -18,7 +18,7 @@ func can(t: String) -> bool:
 			return part.sketches.has(id) and part.area_pick._areas(id).size() > (1 if (part.sketches[id] as SketchView).closed else 0)
 		"pad", "pocket", "revolve", "groove", "helix":
 			return not part.sketches.is_empty()
-		"hole":
+		"hole", "screw_post":
 			return not part.sketches.is_empty() or not part.bodies.is_empty()
 		"same_hole":
 			return not part.bodies.is_empty() and not SameHole.last(ui.state).is_empty()
@@ -122,12 +122,12 @@ func suggestions() -> Array[String]:
 				return ["change_plane", "edit_sketch", "copy_sketch", "delete"]
 			if can("wrap") and ui._feature(part.sel[0]["id"]).get("plane_kind", "") == "tangent":
 				out.append("wrap")
-			out.append_array(["pad", "pocket", "hole", "revolve", "areas", "edit_sketch", "delete"] if (part.sketches[part.sel[0]["id"]] as SketchView).closed else ["wall", "rib", "areas", "hole", "edit_sketch", "delete"])
+			out.append_array(["pad", "pocket", "hole", "revolve", "areas", "edit_sketch", "delete"] if (part.sketches[part.sel[0]["id"]] as SketchView).closed else ["wall", "rib", "areas", "hole", "screw_post", "edit_sketch", "delete"])
 			out.append_array(["change_plane", "copy_sketch"])
 		"face":
 			part.facts()
 			var two: bool = part._group().size() == 2 and float(part.sizes._between().get("angle", 90.0)) < 0.01 and part._group().all(func(s: Dictionary) -> bool: return part.pick._is_flat(s["body"], s["n"]))   # The sketch is then in the middle.
-			out.append_array(["thread", "shell"] if part.sel[-1].get("round", false) else ["model_plane" if two else "new_sketch", "hole", "shell"])
+			out.append_array(["thread", "shell"] if part.sel[-1].get("round", false) else ["model_plane" if two else "new_sketch", "hole", "shell", "screw_post"])
 			if part.sel.size() > 1 or not part.handle.valid:   # No size controls this face, for example in an import.
 				out.append_array(["move_faces", "remove_faces"])
 			elif part.bodies.size() > 1:
@@ -175,7 +175,7 @@ static func after_sketch(view: SketchView, solid: bool) -> Array[String]:
 ## First the tools with little use go away, then the tools that are also in the row "My tools" (mine).
 static func fit_row(tools: Array[String], mine: Array) -> Array[String]:
 	var out := tools.duplicate()
-	for t: String in ["taper", "copy_sketch", "change_plane", "place"] + mine + ["shell", "hole", "make_variable", "copy_feature", "hide_feature"]:
+	for t: String in ["taper", "copy_sketch", "change_plane", "screw_post", "place"] + mine + ["shell", "hole", "make_variable", "copy_feature", "hide_feature"]:
 		if out.size() > 7:
 			out.erase(t)
 	return out

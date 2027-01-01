@@ -136,7 +136,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe, Wrap |
 | Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern. In "Hole": Hole, Same hole |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear, Bolt and nut |
-| Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces |
+| Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room, In front of me. |
@@ -302,6 +302,17 @@ If a pin comes out of the solid, the feature shows an error. Make the pin smalle
 Each hinge turns to the outer side of the edge. The app removes a thin layer between the two solids, so that they do not join during the print. If you print them open, set "Space between the solids" to "No". To see the movement before the print, use "Joint" and select a round part as the axis.
 
 Print the two solids together in one file, and do not move them apart.
+
+## Make posts for a circuit board
+
+"Screw post" makes posts with the correct holes, so you do not need to know the diameters.
+
+1. Open the wheel. Select "Edges", "Faces", then "Screw post". You can also say "screw post".
+2. Point to the floor of the box. Move the thumbstick right for a post at each corner. Pull the trigger at the correct distance from the edges.
+3. Push the purple key until it shows your screw. Then type the height.
+4. In the table, "Holes" changes from a thread to a heat-set insert or a nut. "Foot" makes the posts wider at the bottom, so that they are stronger.
+
+One dimension in the sketch moves all posts.
 
 ## Make storage boxes on a grid
 
@@ -609,15 +620,37 @@ The headset asks for permission to use the microphone the first time. If voice d
 |---|---|
 | The number pad is open | A value: "twelve point five", "one and three eighths inches", "an inch and a half", "width divided by two". Then say "okay" or push OK. Say "cancel" to stop. |
 | You point to a number in a table, to the arrow of a feature or to a dimension. Or you selected a line, a circle or two elements in a sketch | Only the number: "twenty". The number pad opens and shows it. Say "okay" or push OK. |
-| You pull a length, or you draw a shape after its first point | Only the number: "twenty". Then say "okay". The number of sides or copies operates in the same way. |
+| You draw a shape in a sketch, after its first point | The sizes: "ten millimeters forty five degrees" for a line, "forty by twenty" for a box, "radius ten" for a circle. The app completes the shape. Undo removes it. The hand panel tells which sizes you can say. The table below this one has all shapes. |
+| You pull a length | Only the number: "twenty". Then say "okay". The number of sides or copies operates in the same way. |
 | The letter pad is open | A name: "wall thickness", or the words of a text |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
 | No pad is open | A tool with a size: "circle twenty", "extrude ten millimeters" |
 | No pad is open | A tool with two sizes: "box forty by twenty", "slot thirty by eight", "cylinder radius ten height thirty". In a sketch, then set the first point. If you say the unit one time, as in "box two by three inches", it is for the two sizes. |
+| No pad is open, and no sketch is open | The three sizes of a solid box: "box sixty by forty by twenty", or "box width sixty depth forty height twenty". Then set the position. |
 | No pad is open | A variable: "set wall thickness to two point four". For a new name, you can use all words: "set antenna to forty". The app shows the name and the value. Say "okay" or push OK to accept them. Say "cancel" to stop. |
 | No pad is open | "again" to start the last tool again |
 | The pad for the size of a new shape is open | Only the number: "twenty". The shape gets this size immediately. Also all commands. |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
+
+The sizes that you can say after the first point of a shape:
+
+| Shape | Sizes, in the usual sequence |
+|---|---|
+| Line | Length, angle |
+| Tangent arc, Centre arc | Radius, angle |
+| Corner box, Centre box | Width, height |
+| Box at an angle, Slot | Length, width, angle |
+| Centre circle | Diameter |
+| Ellipse | First radius, second radius, angle |
+| Curved slot | Radius, angle, width |
+| Polygon | Radius with its unit. A number without a unit is the number of sides. |
+| Text | Height, angle |
+| Copy, Line pattern | Distance, angle |
+| Turn | Angle |
+
+- With a name, the sequence is free: "height twenty width forty". You can also say the radius of a circle.
+- The angle of a line starts at the horizontal direction. A positive angle turns to the left. For an arc, it is the length of the arc in degrees.
+- A size that you do not say comes from the pointer. If you say only the width of a box, the app asks for the height.
 
 Look at each value before you accept it. [The voice document](../app/voice/README.md) has more examples and the test results.
 

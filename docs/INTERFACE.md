@@ -38,7 +38,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
 | `edge_points(body: int, edge: int) -> PackedVector3Array` | Gives the points of one edge. |
 | signal `state_changed(state: Dictionary)` | The document changed. The core sends it one time in each frame, at most. |
-| signals `command_started(name: String)`, `command_failed(name: String, error: String)` | A command starts, or it gives an error. `app/app_log.gd` writes these in the log. Do not call a command in them. The nodes of the clay, the meshes and the scans have the same signals, and `AppLog.watch(node, mode)` connects them. Their names in the log start with the mode, for example `clay.ball`. `app/mode_log.gd` writes the start and the end of each mode, and the longest frame in its first 3 seconds. |
+| signals `command_started(name: String)`, `command_failed(name: String, error: String)` | A command starts, or it gives an error. `app/app_log.gd` writes these in the log. Do not call a command in them. The nodes of the clay, the meshes and the scans have the same signals, and `AppLog.watch(node, mode)` connects them. Their names in the log start with the mode, for example `clay.ball`. `app/mode_log.gd` writes the start and the end of each mode, and the longest frame in its first 3 seconds. `app/sculpt/clay_display.gd` writes the number of triangles of the clay after each stroke and each 30 seconds. |
 | signal `model_changed(result: Dictionary)` | New solids are ready. `result` has `bodies: Array[int]`, `errors: Dictionary` (feature id to text), `ms: float` and `changed: Array[int]` (bodies with a new mesh). For the log: `features` and `calculated` (number of all features, and of those that the core calculated in this run), `slowest` (feature id), `slowest_ms` and `mesh_ms`. |
 
 The core calculates solids on a second thread. `exec` returns before the solids are ready.
@@ -233,6 +233,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, and `path` (a second sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
+| `screw_post` | `sketch`, `height`. Optionally `screw`, `post_fit`, `post`, `post_depth`, `foot`, `nut_angle` and `reversed`. See "Posts for screws". |
 | `fill` | `faces` (one flat face, cylinder, round hole or cone) with `body`, or `sketch` (also with `areas`), `shape`, `size`, `wall`, `border`, `depth` or `through`, `partial`, `length`, `angle`, `reversed`. See "A pattern that fills a face". |
 | `wrap` | `sketch` (also with `areas`), `faces` (one cylinder, round hole or cone) with `body`, `height`, `op` (`add` or `cut`). See "A sketch on a round face". |
 | `pipe` | `points`, `diameter`, `wall` (optional; without it, the pipe has no hole), `bend` (optional: the radius of the corners), `smooth` (optional), `sketch` (optional: a closed sketch as the section, in place of `diameter` and `wall`). See "A pipe through points". |
@@ -628,6 +629,18 @@ A `hole` can have a pocket with six sides for a nut. All sizes are `expr` texts 
 
 A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hole is for a heat-set insert. `insert` is `long` (if you do not give it) or `short`. Without `length` and `through`, the hole is 1 mm deeper than the insert. `insert_diameter` replaces the diameter of the table. To change from `insert` to a different `fit`, also give `length` or `through`. The command `screw_sizes` gives `nut`, `nut_depth`, `insert`, `insert_outside`, `insert_short` and `insert_long` for each screw. A length of 0 means that the table has no such insert.
 
+#### Posts for screws
+
+`screw_post` makes one post at each point or circle center of the sketch, the same points as for `hole`. The post stands on the sketch plane, and `reversed` (true) puts it on the other side.
+
+- `screw` (`M3` if you do not give it) and `post_fit` (`thread`, `insert` or `nut`) have the same values and the same table as a lid with screws.
+- `post` is the diameter of the posts, and `post_depth` is the depth of the holes. Without them, the core calculates the values, and the state has them in `usual`. An empty text removes a value.
+- Without `post_depth`, the hole is not deeper than the post. A low post gets a short insert. With `post_depth`, the hole can go into the solid below the post.
+- `foot`: the post is wider by this distance at its bottom, on all sides. Its side has 45 degrees.
+- The slot of a nut is open to the middle of all posts. `nut_angle` turns it, in degrees.
+
+The holes also cut a wall that is in a post. Two posts that are too near to each other give an error. `op` can be `add` or `new`.
+
 #### Two directions
 
 A pad or a pocket can have a second end on the other side of the sketch. Give one of these fields:
@@ -705,7 +718,7 @@ VR interface: `app/vr/vr_root.tscn`, root script with `func setup(cad: Node, voi
 Voice: `app/voice/voice_input.tscn`, root script with:
 
 - `func is_available() -> bool`
-- `func start_listening(mode: String) -> void`. Modes: `number`, `name`, `command`, `value`, `size`.
+- `func start_listening(mode: String) -> void`. Modes: `number`, `name`, `command`, `value`, `size`, `shape`.
 - `func stop_listening() -> void`
 - signal `partial(text: String)`
 - signal `result(mode: String, text: String, value: Variant)`. For `number`, `text` is an `expr` text for the core.

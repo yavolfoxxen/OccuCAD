@@ -87,10 +87,12 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `trigger_move.gd` | Measures the movement of the pointer when the user pulls the trigger in a sketch |
 | `slow_hand.gd` | The slow pointer while the grip is held, for clay, meshes and scans |
 | `pointer_guard.gd` | Decides if a panel or the tool gets the pointer |
+| `steady_pull.gd` | The trigger uses the pointer from the start of the pull |
 | `controller_check.gd` | Tells why the app gets no position of a controller, in a text and in the log |
 | `posture.gd` | Sit, stand or lie down: the position of the room around the user |
 | `view_control.gd` | Position, turn and size of the model. Locked view. |
 | `sketch_editor.gd` | Snap, sketch tools, selection, constraints |
+| `sketch_sizes.gd` | The sizes that the user says while a shape is in progress. A new drawing tool needs an entry in `SIZES`. |
 | `letters.gd` | The shapes of the letters for the tool "Text" |
 | `../photo/photo_tools.gd` | Measures in these pictures: ruler, perspective, edges, second plane, and the table "Picture" |
 | `../photo/photo_part.gd` | The outline and the holes of one part in a picture, with corners that the user can move |
@@ -120,7 +122,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `solid_tool.gd` | Base of a tool for solids that has its own file |
 | `bolt_tool.gd` | "Bolt and nut": questions, command, nut that fits |
 | `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
-| `hole_places.gd` | The positions of "Hole" on a flat face: one, at each corner, or on a circle |
+| `hole_places.gd` | The positions of "Hole" and "Screw post" on a flat face: one, at each corner, or on a circle |
 | `same_hole.gd` | "Same hole": more holes with the sizes of an earlier one |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |
@@ -139,6 +141,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `solid_table.gd` | The tables of the solids: names, colors, materials and weight |
 | `history_table.gd` | The history: the sequence of the features, and the place for new features |
 | `grid_box_tool.gd` | "Grid box": its questions, its command and its rows in the table |
+| `post_tool.gd` | "Screw post": the height, the screw, the command and its rows in the table |
 | `hinge_tool.gd` | "Printed hinge": the command and its row in the table |
 | `wrap_tool.gd` | "Wrap": the height, and the face of a sketch that already touches it |
 | `surface_choice.gd` | "Raised" or "Cut" for "Wrap" and "Fill with pattern" |

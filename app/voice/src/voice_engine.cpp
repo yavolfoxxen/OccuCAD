@@ -49,7 +49,7 @@ void OccuVoiceEngine::set_commands(const Dictionary& phrases) {
     wake_.notify_one();
 }
 void OccuVoiceEngine::request(int id, const String& mode, const PackedFloat32Array& samples, int rate, bool last) {
-    Job j{id, mode == "name" ? Mode::Name : mode == "command" ? Mode::Command : mode == "value" ? Mode::Value : mode == "size" ? Mode::Size : Mode::Number, {}, rate, last};
+    Job j{id, mode == "name" ? Mode::Name : mode == "command" ? Mode::Command : mode == "value" ? Mode::Value : mode == "size" ? Mode::Size : mode == "shape" ? Mode::Shape : Mode::Number, {}, rate, last};
     std::lock_guard<std::mutex> l(lock_);
     if (!last && (busy_ || !jobs_.empty() || state_ != READY)) return;
     j.samples.assign(samples.ptr(), samples.ptr() + samples.size());
@@ -76,6 +76,15 @@ Dictionary OccuVoiceEngine::take_result() {
     d["name"] = str(a.u.command.name);
     d["expr"] = str(a.u.command.expr);
     d["expr2"] = str(a.u.command.expr2);
+    d["expr3"] = str(a.u.command.expr3);
+    Array sizes;
+    for (const auto& s : a.u.sizes) {
+        Dictionary one;
+        one["name"] = str(s.name);
+        one["expr"] = str(s.expr);
+        sizes.push_back(one);
+    }
+    d["sizes"] = sizes;
     d["ms"] = a.ms;
     return d;
 }
@@ -127,7 +136,7 @@ void OccuVoiceEngine::readWords() {
     std::lock_guard<std::mutex> l(lock_);
     if (!variables_changed_ && !commands_changed_) return;
     for (Mode m : {Mode::Number, Mode::Value}) if (variables_changed_) grammars_[int(m)].reset();
-    for (Mode m : {Mode::Command, Mode::Size}) grammars_[int(m)].reset();
+    for (Mode m : {Mode::Command, Mode::Size, Mode::Shape}) grammars_[int(m)].reset();
     used_variables_ = variables_;
     used_commands_ = commands_;
     variables_changed_ = commands_changed_ = lists_ready_ = false;
@@ -139,7 +148,7 @@ Grammar& OccuVoiceEngine::list(Recognizer& r, Mode mode) {
         if (mode == Mode::Number) buildNumber(*n, used_variables_);
         else if (mode == Mode::Name) buildName(*n);
         else if (mode == Mode::Value) buildValue(*n, used_variables_);
-        else buildCommand(*n, used_variables_, used_commands_, mode == Mode::Size);
+        else buildCommand(*n, used_variables_, used_commands_, mode == Mode::Size ? Extra::Number : mode == Mode::Shape ? Extra::Sizes : Extra::None);
         g = std::move(n);
     }
     return *g;
@@ -147,7 +156,7 @@ Grammar& OccuVoiceEngine::list(Recognizer& r, Mode mode) {
 // Makes one list while there is no request, so that the user does not wait for it after the words.
 void OccuVoiceEngine::prepare(Recognizer& r) {
     readWords();
-    for (Mode m : {Mode::Command, Mode::Size, Mode::Value, Mode::Number, Mode::Name})
+    for (Mode m : {Mode::Command, Mode::Size, Mode::Shape, Mode::Value, Mode::Number, Mode::Name})
         if (!grammars_[int(m)]) { list(r, m); return; }
     lists_ready_ = true;
 }

@@ -257,6 +257,10 @@ struct LidScrews {
     double nutWidth = 0, nutHeight = 0, nutAt = 0;   // A slot for a nut in each post, nutAt below the lid. nutWidth 0: no nut
     bool automatic = true; std::vector<V2> at;       // The places in the axes of the plane
 };
+struct PostShape { LidScrews screw = {}; double height = 0, foot = 0, angle = 0; };   // foot: how much wider the post is at its bottom. angle: turns the slots of the nuts
+// One post at each point, and the holes that the solid gets after it has the posts (screw_post.cpp)
+void screwPosts(const std::vector<V2>& at, const gp_Ax3& plane, const PostShape& q, TopoDS_Shape& posts, TopoDS_Shape& cuts);
+bool lineContact(const TopoDS_Shape& s);   // True if two parts of a solid touch only at a line. A printer cannot make this.
 struct LidClips {   // Arms on the lid that bend. Each one has a hook, and the box has an opening for it. (clips.cpp)
     double width = 0, length = 0, thickness = 1.5, hook = 0.6;   // width 0: no clips. length 0: 12 mm, or less in a low box. hook: how far it goes into the wall
     bool hidden = false, automatic = true; std::vector<V2> at;   // hidden: the opening does not go through the wall.

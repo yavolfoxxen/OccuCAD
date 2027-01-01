@@ -25,7 +25,7 @@ public:
     // `last` is false for a request that gives an early result. The engine ignores such a request when it is busy.
     void request(int id, const godot::String& mode, const godot::PackedFloat32Array& samples, int rate, bool last);
     void clear();  // Removes the requests that did not start.
-    // Gives the next result, or an empty Dictionary. Fields: id, last, ok, words, text, command, name, expr, expr2, ms.
+    // Gives the next result, or an empty Dictionary. Fields: id, last, ok, words, text, command, name, expr, expr2, expr3, sizes, ms.
     godot::Dictionary take_result();
 protected:
     static void _bind_methods();
@@ -48,7 +48,7 @@ private:
     std::string error_;
     std::atomic<int> state_{LOADING};
     // Only the second thread uses these.
-    std::unique_ptr<occuvoice::Grammar> grammars_[5];
+    std::unique_ptr<occuvoice::Grammar> grammars_[6];
     std::vector<std::string> used_variables_;
     occuvoice::Commands used_commands_;
     bool lists_ready_ = false;  // All lists agree with the used words.

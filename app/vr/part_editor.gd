@@ -12,6 +12,7 @@ const BoltTool := preload("bolt_tool.gd")
 const WrapTool := preload("wrap_tool.gd")
 const HingeTool := preload("hinge_tool.gd")
 const GridBoxTool := preload("grid_box_tool.gd")
+const PostTool := preload("post_tool.gd")
 const PipeTool := preload("pipe_tool.gd")
 const FillTool := preload("fill_tool.gd")
 const HolePlaces := preload("hole_places.gd")
@@ -52,6 +53,7 @@ var reach := 0.25            # Length of the visible ray, in metres.
 var spoken := ""             # Size from a voice command, such as "extrude ten". The first size step uses it.
 
 var spoken2 := ""            # Second spoken size.
+var spoken3 := ""            # Third spoken size, only for a box.
 var chamfer_type := 0        # A number of CHAMFERS
 var loft_type := 0           # A number of LOFTS
 var op := "new"              # Add, cut or new solid.
@@ -67,7 +69,7 @@ var _to_face := false        # The user holds A in a pad or a pocket: the shape 
 var places := HolePlaces.new()  # The positions of "Hole" on a face
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
-var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new(), "same_hole": SameHole.new()}   # Tool -> its object (solid_tool.gd)
+var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new(), "same_hole": SameHole.new(), "screw_post": PostTool.new()}   # Tool -> its object (solid_tool.gd)
 var _used := {}
 var _later := {}              # Features after the marker of the history. They have no effect.
 var pins := Pins.new()
@@ -646,6 +648,7 @@ func cancel() -> void:
 	sources.clear()
 	spoken = ""
 	spoken2 = ""
+	spoken3 = ""
 	tool = "select"
 	step = 0
 	data = {}

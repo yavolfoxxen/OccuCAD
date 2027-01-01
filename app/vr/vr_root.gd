@@ -1194,8 +1194,8 @@ func _on_table(id: String) -> void:
 
 
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
-func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "") -> void:
-	spoken.voice_command(text, id, name_, expr, expr2)
+func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "", expr3: String = "") -> void:
+	spoken.voice_command(text, id, name_, expr, expr2, expr3)
 
 # --- Each frame ---
 
@@ -1282,6 +1282,7 @@ func frame(dt: float) -> void:
 	right.update(dt)
 	_toast_t -= dt
 	view.keep_stick = active != 0 and _mode() == null and main.low   # It selects the snap.
+	clay.update_display()
 	var two := view.update(main, off, dt)
 	_pose_hand_panel()
 	if off.low_down:
@@ -1491,6 +1492,8 @@ func _show_prompt(dt: float) -> void:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
+		if voice != null and c == 0 and not keypad.visible and not sketch.size_names().is_empty():
+			hint = sketch.size_hint()
 	var mode := _mode()
 	if added_mode() != null:
 		hint = mode.hint() if mode.has_method("hint") else "Hold B for the %s tools" % mode.NAME

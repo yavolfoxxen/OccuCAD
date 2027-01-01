@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# The positions of "Hole" on a flat face: one hole, one at each corner, or some on a circle. The pointer sets the distance for all of them.
+# The positions of "Hole" and "Screw post" on a flat face: one hole, one at each corner, or some on a circle. The pointer sets the distance for all of them.
 # The sketch of the holes gets guide lines and one dimension, so that one number changes all positions later.
 extends RefCounted
 
@@ -40,14 +40,18 @@ func turn(x: int, y: int) -> void:
 		number = clampi(number + y, 2, MOST)
 	else:
 		return
-	part.ui.toast(text())
+	part.ui.toast(say(text()))
 	part.ui.tick(0.3)
 
 func text() -> String:
 	return "%d holes on a circle" % number if mode == "circle" else NAMES[mode] if mode in modes() or _info.is_empty() else "One hole, because this face has no corners"
 
+## "Screw post" uses the same positions.
+func say(t: String) -> String:
+	return t if part.tool != "screw_post" else t.replace("hole", "post").replace("Hole", "Post")
+
 func how() -> String:
-	return "  Thumbstick left or right: %s.%s" % [text().to_lower(), " Up or down: the number." if mode == "circle" else ""]
+	return "  Thumbstick left or right: %s.%s" % [say(text()).to_lower(), " Up or down: the number." if mode == "circle" else ""]
 
 ## Changes the position below the pointer (`_find_spot()` in part_pick.gd) into the positions of all holes.
 ## Adds `all` (the positions) and `plan` (what `sketch()` needs). exact: the pointer before the snap.
@@ -72,7 +76,7 @@ func change(h: Dictionary, exact: Vector2) -> Dictionary:
 			if c == near:
 				at = all[-1]
 		plan.merge({"distance": d, "corners": _info["corners"]})
-		h["text"] = "%d holes\n%s from the edges" % [all.size(), U.length(d)]
+		h["text"] = say("%d holes\n%s from the edges") % [all.size(), U.length(d)]
 	else:
 		var middle := Vector2.ZERO   # The center of the face is the origin of the sketch.
 		var edge := 0
@@ -89,7 +93,7 @@ func change(h: Dictionary, exact: Vector2) -> Dictionary:
 			all.append(middle + Vector2.from_angle(a + TAU * i / number) * r)
 		at = all[0]
 		plan.merge({"center": middle, "edge": edge, "radius": r, "angle": a, "number": number})
-		h["text"] = "%d holes\nCircle %s" % [number, U.length(r * 2.0)]
+		h["text"] = say("%d holes\nCircle %s") % [number, U.length(r * 2.0)]
 	var t: Transform3D = SketchView.frame(h)
 	h["at"] = [at.x, at.y]
 	h["p"] = t * Vector3(at.x, at.y, 0.0)

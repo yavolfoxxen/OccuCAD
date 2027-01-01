@@ -25,6 +25,8 @@ run "parts_$S" "$B/core_parts" "$S" 4 30 &
 run "mix_$S" "$B/core_mix" "$S" 8 &
 wait
 # The tests that simulate the hands, the controllers or the voice do not run (decision of the project owner, 2027-01-01).
-for t in $(cat scripts/direct_tests.txt); do run "$(basename "$t")" "$G" --headless --path app -s "res://$t.gd" & done
+# The app tests run at the same time. Each one has its own folder for user://, because they write the same automatic file.
+rm -rf "$O/user"
+for t in $(cat scripts/direct_tests.txt); do XDG_DATA_HOME=$(mkdir -p "$O/user/$(basename "$t")"; cd "$O/user/$(basename "$t")"; pwd) run "$(basename "$t")" "$G" --headless --path app -s "res://$t.gd" & done
 wait
 [ ! -e "$O/failed" ]

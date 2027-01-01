@@ -25,7 +25,7 @@ func _voice(dt: float) -> void:
 	if ui.off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
 		_talk = true
 		_field = VoiceFields.find(ui)   # The pointer can move while the user speaks.
-		ui.voice.start_listening(VoiceFields.mode(ui.keypad, _field))
+		ui.voice.start_listening(VoiceFields.mode(ui.keypad, _field, VoiceFields.sizes(ui)))
 	elif _talk and not ui.off.trigger_held:
 		_talk = false
 		ui.voice.stop_listening()
@@ -59,13 +59,21 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 				_:
 					ui.keypad.enter(value["expr"], true)
 		return
+	if mode == "shape" and value["id"] == "sizes":
+		ui._toast_t = 0.0
+		if VoiceFields.use_sizes(ui, _field, value["sizes"]):
+			if ui._toast_t <= 0.0:
+				ui.toast("\"%s\"" % text)
+		elif ui._toast_t <= 0.0:   # If not, the sketch told the reason.
+			ui.toast("The app cannot use these sizes now.", true)
+		return
 	if mode == "size" and value["id"] == "value":
 		if VoiceFields.use(ui.keypad, _field, value["expr"]):
 			ui.toast("\"%s\"%s" % [text, ". Say \"okay\", or push OK." if ui.keypad.blocks() or ui.keypad.visible and ui.keypad.confirm else ""])
 		elif not _field.is_valid():   # If not, the tool told the reason.
 			ui.toast("There is no number to change now.", true)
 		return
-	if not mode in ["command", "size"]:
+	if not mode in ["command", "size", "shape"]:
 		if ui.keypad.visible:
 			if ui.keypad.free:   # The voice module gives a name, such as "part_two".
 				text = text.replace("_", " ")
@@ -73,10 +81,10 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 			ui.keypad.enter(text, true)
 		return
 	var v: Dictionary = value if value is Dictionary else {"id": _phrases().get(text.to_lower(), "")}
-	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")), str(v.get("expr2", "")))
+	voice_command(text, str(v.get("id", "")), str(v.get("name", "")), str(v.get("expr", "")), str(v.get("expr2", "")), str(v.get("expr3", "")))
 
 ## A spoken command does the same as a selection on the wheel. expr is the size, if the user said one.
-func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "") -> void:
+func voice_command(text: String, id: String, name_: String, expr: String, expr2: String = "", expr3: String = "") -> void:
 	if ui.keypad.visible and ui.keypad.optional:
 		if id == "ok" or (id == "dimension" and expr != ""):   # "okay", or "size twenty"
 			if expr != "":
@@ -127,6 +135,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper", "lid"]
 				ui.part.spoken = expr if uses else ""
 				ui.part.spoken2 = expr2 if uses else ""
+				ui.part.spoken3 = expr3 if uses else ""
 				ui.action(id)
 			else:
 				ui.action(id)
@@ -137,7 +146,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 					ui.keypad.key("ok")
 				elif ui.sketch.tool == id and (SketchEditor.SPOKEN_SIZE.has(id) or id in SketchEditor.CORNERS):
 					ui.sketch.spoken = U.pad_input(expr, "mm")
-					ui.sketch.spoken2 = U.pad_input(expr2, "mm")
+					ui.sketch.spoken2 = expr2 if id == "line" else U.pad_input(expr2, "mm")   # A line has an angle.
 				else:
 					uses = false
 			if expr != "" and not uses:

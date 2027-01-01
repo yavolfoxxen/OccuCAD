@@ -63,6 +63,13 @@ int main() {
         {"offset three by four", "?"}, {"circle three by four", "?"}, {"box forty by", "?"}, {"box by forty", "?"}, {"box height five", "?"},
         {"box one by two by three", "?"}};
     for (const auto& t : d) { Command x; same(t[0], wordsToCommand(t[0], v2, t2, x) ? x.id + "|" + x.expr + "|" + x.expr2 : "?", t[1]); }
+    const Commands t3 = {{"box", "box"}, {"cylinder", "cylinder"}};
+    const char* d3[][2] = {{"box sixty by forty by twenty", "60|40|20"}, {"make a box two by three by four inches", "2 in|3 in|4 in"},
+        {"box two millimeters by three by four inches", "2 mm|3|4 in"}, {"box width by three by height", "width|3|height"}, {"box sixty by forty", "60|40|"},
+        {"box sixty", "60||"}, {"box width sixty depth forty height twenty", "60|40|20"}, {"box length sixty by width forty and height twenty", "60|40|20"},
+        {"box width sixty height twenty", "60||20"}, {"box depth forty and width sixty", "60|40|"}, {"box height twenty width sixty", "60||20"}, {"box ten and a half by width divided by two by four", "10.5|width / 2|4"},
+        {"box one by two by three by four", "?"}, {"box one by two by", "?"}, {"box height five", "?"}, {"cylinder one by two by three", "?"}};
+    for (const auto& t : d3) { Command x; same(t[0], wordsToCommand(t[0], v2, t3, x) ? x.expr + "|" + x.expr2 + "|" + x.expr3 : "?", t[1]); }
     const char* h[][2] = {{"set antenna to for", "antenna,4"}, {"new variable gizmo is width over too", "gizmo,width / 2"},
         {"variable table equals one hundred", "table,100"}, {"set the bolt count two to three", "boltCount2,3"},
         {"set to three", "?"}, {"please go to three", "?"}, {"set antenna to hello", "?"}, {"set", "?"}, {"", "?"}};
@@ -81,6 +88,29 @@ int main() {
     for (const auto& t : n) {
         const Understood u = understand(t.mode, {t.words, t.words, t.loss}, v, k);
         same(t.words, u.ok ? u.command.id + "," + u.command.expr : "?", t.want);
+    }
+    const char* z[][2] = {{"ten millimeters forty five degrees", "=10 mm|angle=45"}, {"ten forty five degrees", "=10|angle=45"}, {"five forty five degrees", "=5|angle=45"},
+        {"twenty five forty five degrees", "=25|angle=45"}, {"ten millimeters at an angle of forty five", "=10 mm|angle=45"}, {"length ten angle minus thirty", "length=10|angle=-30"},
+        {"ten millimeters minus forty five degrees", "=10 mm|angle=-45"}, {"ten millimeters at ninety degrees", "=10 mm|angle=90"}, {"angle sixty and length ten inches", "angle=60|length=10 in"},
+        {"one hundred twenty degrees", "angle=120"}, {"forty by twenty", "=40|=20"}, {"two by three inches", "=2 in|=3 in"}, {"two millimeters by three inches", "=2 mm|=3 in"},
+        {"forty millimeters twenty millimeters", "=40 mm|=20 mm"}, {"width forty height twenty", "width=40|height=20"}, {"depth twenty width forty", "height=20|width=40"}, {"width by height", "=width|=height"},
+        {"radius ten", "radius=10"}, {"radius", "=radius"}, {"diameter twenty five millimeters", "diameter=25 mm"}, {"twenty", "=20"}, {"ten and a half", "=10.5"}, {"ten and a half by width divided by two", "=10.5|=width / 2"},
+        {"thirty by ninety degrees by eight", "=30|angle=90|=8"}, {"an inch and a half at twenty two point five degrees", "=1.5 in|angle=22.5"}, {"width plus five forty five degrees", "=width + 5|angle=45"},
+        {"two fifty", "=250"}, {"ten twenty", "?"}, {"one by two by three by four", "?"}, {"forty by", "?"}, {"by forty", "?"}, {"length thirty degrees", "?"}, {"angle", "?"}, {"", "?"}, {"hello", "?"}};
+    for (const auto& t : z) {
+        std::vector<Size> s;
+        std::string got;
+        if (!wordsToSizes(t[0], v2, s)) got = "?";
+        for (const auto& x : s) got += (got.empty() ? "" : "|") + x.name + "=" + x.expr;
+        same(t[0], got, t[1]);
+        const Understood u = understand(Mode::Shape, {t[0], t[0], 0}, v2, k);
+        same(t[0], u.ok ? u.command.id : "?", s.empty() ? "?" : "sizes");
+    }
+    struct { const char *words, *want; } y[] = {{"circle", "circle||"}, {"undo", "undo||"}, {"line ten millimeters forty five degrees", "line|10 mm|45"}, {"line length ten angle thirty", "line|10|30"},
+        {"line ten", "line|10|"}, {"line forty five degrees", "?"}, {"line ten by twenty", "?"}, {"line radius ten", "?"}, {"set width to forty", "var.set|40|"}};
+    for (const auto& t : y) {
+        const Understood u = understand(Mode::Shape, {t.words, t.words, 0}, v, k);
+        same(t.words, u.ok ? u.command.id + "|" + u.command.expr + "|" + u.command.expr2 : "?", t.want);
     }
     std::printf(failed ? "%d tests failed\n" : "All phrase tests passed\n", failed);
     return failed != 0;

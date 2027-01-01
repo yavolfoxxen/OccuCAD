@@ -13,25 +13,26 @@ const Choice := preload("surface_choice.gd")
 const LidTool := preload("lid_tool.gd")
 const HingeTool := preload("hinge_tool.gd")
 const GridBoxTool := preload("grid_box_tool.gd")
+const PostTool := preload("post_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
-const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height in units", "spaces_x": "Spaces in X", "spaces_y": "Spaces in Y", "floor": "Floor", "grid": "Size of one cell", "unit": "Height of one unit", "magnet_diameter": "Diameter of a magnet", "magnet_depth": "Depth of a magnet", "size": "Size of one shape", "depth": "Depth", "border": "Border", "lip": "Height of the edge", "clip_width": "Width of a clip", "clip_length": "Length of a clip", "clip_thickness": "Thickness of a clip", "clip_hook": "Size of the hook", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
+const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height in units", "spaces_x": "Spaces in X", "spaces_y": "Spaces in Y", "floor": "Floor", "grid": "Size of one cell", "unit": "Height of one unit", "magnet_diameter": "Diameter of a magnet", "magnet_depth": "Depth of a magnet", "size": "Size of one shape", "depth": "Depth", "border": "Border", "lip": "Height of the edge", "clip_width": "Width of a clip", "clip_length": "Length of a clip", "clip_thickness": "Thickness of a clip", "clip_hook": "Size of the hook", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "foot": "Foot: wider at the bottom", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
-const SIZES_OF := {"hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
+const SIZES_OF := {"screw_post": {"height": "Height of the posts", "nut_angle": "Turn of the nuts"}, "hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
 	"nut": {"diameter": "Diameter of the thread", "width": "Width of the nut", "height": "Height of the nut", "clearance": "Gap of this thread"}, "thread": {"clearance": "Gap of this thread"}, "boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"border": "5", "count": "5", "length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"foot": "1.5", "border": "5", "count": "5", "length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"clearance": "0.2", "distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
 const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
-const OPTIONS_OF := {"grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
+const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
 	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
@@ -168,6 +169,8 @@ func feature_rows() -> Array:
 		rows = rows.slice(0, sizes_at) + [[{"text": "Type", "w": 0.4}, {"id": "lid_kind", "text": PartEditor.LIDS[f.get("kind", "edge")], "w": 0.6}]] + LidTool.rows(f) + rows.slice(sizes_at)   # The type is more important than the sizes.
 	if f.get("type") == "grid_box":
 		rows = rows.slice(0, sizes_at) + GridBoxTool.rows(f) + rows.slice(sizes_at)
+	if f.get("type") == "screw_post":
+		rows = rows.slice(0, sizes_at) + PostTool.rows(f) + rows.slice(sizes_at)
 	if f.get("type") == "hinge":
 		rows.append_array(HingeTool.rows(f))
 	if f.get("type") == "pins":
@@ -222,16 +225,17 @@ func feature_rows() -> Array:
 			{"id": "copy:linear3d", "text": "Line", "w": 0.13, "align": 1}, {"id": "copy:path3d", "text": "Path", "w": 0.13, "align": 1}, {"id": "copy:points3d", "text": "Points", "w": 0.15, "align": 1}])
 	return [title, rows, foot]
 
-## The screw sizes for a hole or a lid
+## The screw sizes for a hole, a lid or a post
 func screw_rows() -> Array:
 	var rows: Array = []
 	var foot: Array = []
 	var title := ""
 	title = "Screw size of the hole"
-	var lid: bool = ui.part.want() != "diameter" and LidTool.has_screws(ui._feature(ui._shown))
+	var f: Dictionary = ui._feature(ui._shown)
+	var lid: bool = ui.part.want() != "diameter" and (LidTool.has_screws(f) or f.get("type") == "screw_post")
 	if lid:
-		title = "Screw size of the lid"
-		rows = LidTool.screws(_screws(), U.length)
+		title = "Screw size of the lid" if f["type"] == "lid" else "Screw size of the posts"
+		rows = (LidTool if f["type"] == "lid" else PostTool).screws(_screws(), U.length)
 	for s: Dictionary in [] if lid else _screws():
 		rows.append([{"text": s["screw"], "w": 0.14}, {"id": "screw:%s:normal" % s["screw"], "text": "Screw " + U.length(s["normal"]), "w": 0.3},
 			{"id": "screw:%s:thread" % s["screw"], "text": "Thread " + U.length(s["thread"]), "w": 0.28}, {"id": "screw:%s:insert" % s["screw"], "text": "Insert " + U.length(s["insert"]) if float(s["insert"]) > 0.0 else "", "w": 0.28}])
@@ -262,7 +266,7 @@ func press(k: String, a: String) -> void:
 			else:
 				var f: Dictionary = ui._feature(ui._shown)
 				var cmd := {"cmd": "feature.edit", "feature": ui._shown, "screw": name_}
-				if f["type"] != "lid":
+				if f["type"] == "hole":
 					cmd.merge(_fit(f, a.get_slice(":", 1)))
 				if str(f.get("screw", "")) == "":   # Keep the type of the head.
 					cmd["head"] = "countersink" if f.get("countersink", false) else "counterbore" if str(f.get("head_diameter", "")) != "" else "none"
@@ -536,6 +540,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return GridBoxTool.more_sizes(f)
 		"lid":
 			return LidTool.more_sizes(f)
+		"screw_post":
+			return PostTool.more_sizes(f)
 		"pins":
 			return ["pin_angle"] if f.get("shape", "round") != "round" else []
 		"sweep":

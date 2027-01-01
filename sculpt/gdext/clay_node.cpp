@@ -57,7 +57,7 @@ occuclay::Mesh fewer(Clay& k, int64_t most, Dictionary& d) {
     return std::move(m);
 }
 constexpr int64_t kLargest = 256 << 20;         // Bytes of the data without compression
-constexpr int kUpload = 30000;                  // Triangles that go to the graphics processor in one frame. If there is more, the next frame continues.
+constexpr int kUpload = 30000;                  // Triangles that go to the graphics processor in one frame, or half of this number for new clay. If there is more, the next frame continues.
 }
 
 VrClay::VrClay() : clay_([] { const int n = OS::get_singleton() ? OS::get_singleton()->get_processor_count() : 4; return std::max(1, std::min(n / 2, 3)); }()) {   // Some processors stay free for the display.
@@ -208,12 +208,12 @@ Dictionary VrClay::run(const Dictionary& c) {
         return add(cmd, [q](Clay& k) { occuclay::Hollow h = k.hollow; if (!(h.wall > 0)) throw occuclay::Error("Make the sculpture hollow first."); h.holes.push_back(q); k.setHollow(h); return good(); });
     }
     if (cmd == "hole.remove") { const int n = int(num("number", -1)); return add(cmd, [n](Clay& k) { occuclay::Hollow h = k.hollow; if (n < 0 || size_t(n) >= h.holes.size()) throw occuclay::Error("The opening does not exist."); h.holes.erase(h.holes.begin() + n); k.setHollow(h); return good(); }); }
-    if (cmd == "inside") return add(cmd, [this](Clay& k) {
-        const occuclay::Inside i = k.inside(); Dictionary d = good();
+    if (cmd == "inside") { const size_t most = size_t(std::max(0.f, num("most", 0))); return add(cmd, [this, most](Clay& k) {
+        occuclay::Inside i = k.inside(); occuclay::thin(i.mesh, most); Dictionary d = good();
         d["closed"] = int64_t(i.closed); d["unused"] = int64_t(i.unused); d["space"] = i.empty; d["version"] = int64_t(version_);
         if (!i.mesh.tri.empty()) d["mesh"] = arrays(i.mesh);
         return d;
-    });
+    }); }
     if (cmd == "loose") return add(cmd, [](Clay& k) { const size_t n = k.removeLoose(); Dictionary d = good(); d["count"] = int64_t(n); return d; });
     if (cmd == "load") {                        // The text from "data"
         const String s = c.get("data", "");
@@ -257,24 +257,25 @@ Dictionary VrClay::run(const Dictionary& c) {
         });
     }
     if (cmd == "combine") {                     // The final combination. parts: {id, path (PLY), solid, how}. The clay of this node has no effect on it.
-        std::vector<occuclay::Part> parts; std::vector<std::string> paths; const Array l = c.get("parts", Array()); const String folder = c.get("folder", ""); const bool shown = c.get("show", false);
+        std::vector<occuclay::Part> parts; std::vector<std::string> paths; const Array l = c.get("parts", Array()); const String folder = c.get("folder", ""); const bool shown = c.get("show", false); const size_t most = size_t(std::max(0.f, num("most", 0)));
         for (int64_t i = 0; i < l.size(); ++i) {
             const Dictionary q = l[i]; const String how = q.get("how", ""); occuclay::Part p; p.id = int(q.get("id", 0)); p.solid = q.get("solid", true); p.separate = how == ""; p.how = how == "cut" ? Join::Cut : how == "common" ? Join::Common : Join::Add;
             parts.push_back(std::move(p)); paths.push_back(String(q.get("path", "")).utf8().get_data());
         }
         const std::string to = folder.utf8().get_data();
-        return add(cmd, [parts, paths, to, shown](Clay& k) {
+        return add(cmd, [parts, paths, to, shown, most](Clay& k) {
             std::vector<occuclay::Part> p = parts;
             for (size_t i = 0; i < p.size(); ++i) p[i].mesh = occuclay::readPly(paths[i]);
             occuclay::Combination r = occuclay::combine(p, k.stop, k.progress);
             Array objects; int n = 0;
+            size_t all = 0; for (const occuclay::Object& o : r.objects) { if (o.changed) all += o.mesh.tri.size() / 3; else for (const auto& q : p) if (q.id == o.parts[0]) all += q.mesh.tri.size() / 3; }
             for (occuclay::Object& o : r.objects) {
                 Dictionary d; Array ids; for (int i : o.parts) ids.push_back(i);
                 d["parts"] = ids; d["changed"] = o.changed;
                 if (!o.changed) for (const auto& q : p) if (q.id == o.parts[0]) o.mesh = q.mesh;
                 d["triangles"] = int64_t(o.mesh.tri.size() / 3);
                 if (o.changed && !to.empty()) { const std::string path = to + "/occucad_object_" + std::to_string(n++) + ".ply"; occuclay::writePly(o.mesh, path); d["path"] = text(path); }
-                if (shown) { occuclay::sharpNormals(o.mesh, 35); d["mesh"] = arrays(o.mesh); }
+                if (shown) { if (all > most) occuclay::thin(o.mesh, size_t(double(most) * double(o.mesh.tri.size() / 3) / double(all))); occuclay::sharpNormals(o.mesh, 35); d["mesh"] = arrays(o.mesh); }
                 objects.push_back(d);
             }
             Array unused; for (int i : r.unused) unused.push_back(i);
@@ -300,27 +301,52 @@ Dictionary VrClay::get_state() {
 
 void VrClay::clear_views() {
     RenderingServer* rs = RenderingServer::get_singleton();
-    if (rs) for (auto& v : views_) { rs->free_rid(v.second.instance); rs->free_rid(v.second.mesh); }
+    if (rs) for (auto& v : views_) remove(v.second);
     views_.clear();
+}
+
+void VrClay::remove(View& v) {
+    RenderingServer* rs = RenderingServer::get_singleton();
+    rs->free_rid(v.instance);
+    for (RID m : v.mesh) rs->free_rid(m);
 }
 
 void VrClay::show(const occuclay::Piece& p) {
     RenderingServer* rs = RenderingServer::get_singleton();
     const auto it = views_.find(p.key);
-    if (p.mesh.tri.empty()) { if (it != views_.end()) { rs->free_rid(it->second.instance); rs->free_rid(it->second.mesh); views_.erase(it); } return; }
+    if (p.mesh.tri.empty()) { if (it != views_.end()) { remove(it->second); views_.erase(it); } return; }
     View v;
-    if (it != views_.end()) { v = it->second; rs->mesh_clear(v.mesh); }
+    if (it != views_.end()) { v = it->second; for (RID m : v.mesh) rs->mesh_clear(m); }
     else {
-        v.mesh = rs->mesh_create(); v.instance = rs->instance_create();
-        rs->instance_set_base(v.instance, v.mesh);
+        for (RID& m : v.mesh) m = rs->mesh_create();
+        v.instance = rs->instance_create();
+        rs->instance_set_base(v.instance, v.mesh[0]);
         rs->instance_geometry_set_cast_shadows_setting(v.instance, RenderingServer::SHADOW_CASTING_SETTING_OFF);
         if (is_inside_tree()) { rs->instance_set_scenario(v.instance, get_world_3d()->get_scenario()); rs->instance_set_transform(v.instance, get_global_transform()); }
         rs->instance_set_visible(v.instance, is_visible_in_tree());
         if (material_.is_valid()) rs->instance_geometry_set_material_override(v.instance, material_->get_rid());
-        views_[p.key] = v;
     }
-    const Array a = arrays(p.mesh);
-    rs->mesh_add_surface_from_arrays(v.mesh, RenderingServer::PRIMITIVE_TRIANGLES, a);
+    for (int l = 0; l < occuclay::kLevels; ++l) {
+        const occuclay::Mesh& m = l ? p.less[l - 1] : p.mesh;
+        v.triangles[l] = m.tri.size() / 3;
+        if (!m.tri.empty()) rs->mesh_add_surface_from_arrays(v.mesh[l], RenderingServer::PRIMITIVE_TRIANGLES, arrays(m));
+    }
+    if (!v.triangles[v.level]) { v.level = 0; rs->instance_set_base(v.instance, v.mesh[0]); }
+    v.lo = v.hi = p.mesh.pos[0];
+    for (V3 q : p.mesh.pos) { v.lo = {std::min(v.lo.x, q.x), std::min(v.lo.y, q.y), std::min(v.lo.z, q.z)}; v.hi = {std::max(v.hi.x, q.x), std::max(v.hi.y, q.y), std::max(v.hi.z, q.z)}; }
+    views_[p.key] = v;
+}
+
+int64_t VrClay::look(const Vector3& eye, const Vector3& forward, int64_t most) {
+    if (!is_visible_in_tree() || views_.empty()) return 0;
+    const Transform3D t = get_global_transform().affine_inverse(); const Vector3 f = t.basis.xform(forward);
+    if (!eye.is_finite() || !f.is_finite() || f.is_zero_approx()) return 0;
+    float step; { std::lock_guard<std::mutex> l(m_); step = facts_.step; }
+    std::vector<occuclay::Group> g; std::vector<View*> v; g.reserve(views_.size()); v.reserve(views_.size());
+    for (auto& q : views_) { occuclay::Group a{q.second.lo, q.second.hi, {}, q.second.level}; std::copy(std::begin(q.second.triangles), std::end(q.second.triangles), a.triangles); g.push_back(a); v.push_back(&q.second); }
+    const size_t all = occuclay::chooseLevels(g, v3(t.xform(eye)), v3(f.normalized()), step, size_t(std::max<int64_t>(0, most)));
+    for (size_t i = 0; i < g.size(); ++i) if (g[i].level != v[i]->level) { v[i]->level = g[i].level; RenderingServer::get_singleton()->instance_set_base(v[i]->instance, v[i]->mesh[g[i].level]); }
+    return int64_t(all);
 }
 
 void VrClay::set_material(const Ref<Material>& m) {
@@ -334,7 +360,7 @@ void VrClay::poll() {
     {
         std::lock_guard<std::mutex> l(m_);
         size_t n = 0;
-        for (auto it = pieces_.begin(); it != pieces_.end() && n < kUpload * 3;) { n += it->second.mesh.tri.size(); now.push_back(std::move(it->second)); it = pieces_.erase(it); }
+        for (auto it = pieces_.begin(); it != pieces_.end() && n < kUpload * 3;) { n += it->second.mesh.tri.size() * (views_.count(it->first) ? 1 : 2); now.push_back(std::move(it->second)); it = pieces_.erase(it); }
         done.swap(results_);
     }
     for (const auto& p : now) show(p);
@@ -359,6 +385,7 @@ void VrClay::_notification(int what) {
 void VrClay::_bind_methods() {
     ClassDB::bind_method(D_METHOD("exec", "command"), &VrClay::exec);
     ClassDB::bind_method(D_METHOD("get_state"), &VrClay::get_state);
+    ClassDB::bind_method(D_METHOD("look", "eye", "forward", "most"), &VrClay::look);
     ClassDB::bind_method(D_METHOD("wait"), &VrClay::wait);
     ClassDB::bind_method(D_METHOD("set_material", "material"), &VrClay::set_material);
     ClassDB::bind_method(D_METHOD("get_material"), &VrClay::get_material);

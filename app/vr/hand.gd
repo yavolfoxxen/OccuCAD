@@ -2,6 +2,8 @@
 # The state of one controller. The tests write the same values, so a headset is not necessary for them.
 extends RefCounted
 
+const Steady := preload("steady_pull.gd")
+
 var valid := false
 var aim := Transform3D.IDENTITY      # -Z is the pointer direction.
 var grip := Transform3D.IDENTITY
@@ -43,12 +45,14 @@ var _wait := 0.0
 var _pos := Vector3.ZERO
 var _dir := Vector3.ZERO
 var _seen := false
+var _steady := Steady.new()
 
 func update(dt: float) -> void:
 	var t := trigger > (0.4 if trigger_held else 0.6)
 	trigger_down = t and not trigger_held
 	trigger_up = trigger_held and not t
 	trigger_held = t
+	aim = _steady.pose(aim, trigger, trigger_down, dt)
 	squeeze_held = squeeze > (0.4 if squeeze_held else 0.6)
 	low_down = low and not _low
 	low_up = _low and not low
@@ -106,6 +110,7 @@ func shift(t: Transform3D) -> void:
 	grip = t * grip
 	_pos = t * _pos
 	_dir = t.basis * _dir
+	_steady.clear()
 
 static func _alpha(speed: float, cutoff: float, gain: float, dt: float) -> float:
 	var r := TAU * (cutoff + gain * speed) * dt

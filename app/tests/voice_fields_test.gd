@@ -38,7 +38,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["pad", "table", "shape", "tools", "polygon", "copies", "dimension", "mesh", "part", "answers"]:
+	for t: String in ["pad", "table", "shape", "tools", "polygon", "copies", "dimension", "mesh", "part", "answers", "sizes", "draw"]:
 		sh = PadShell.new()
 		ui = sh
 		sh.cad = ClassDB.instantiate("VrCad")
@@ -240,6 +240,22 @@ func t_part() -> void:
 	check(p.pad.get("title", "") == "Length", "the pull opens the pad for its length: %s" % [p.pad])
 	p.part.step = 0
 	check(not p.part.number_field().is_valid(), "the selection of a sketch has no number")
+	p.part.cancel()
+	# A box with three spoken sizes, and one without its second size
+	for s: Array in [["60", "40", "20"], ["60", "", "20"]]:
+		p.part.spoken = s[0]
+		p.part.spoken2 = s[1]
+		p.part.spoken3 = s[2]
+		p.pad = {}
+		p.part.action("box")
+		p.part._take({"kind": "place", "p": Vector3(100, 0, 0), "body": 0, "top": false})
+		if s[1] == "":
+			check(p.part.want() == "y" and p.pad.get("title", "") == "Size Y", "the app asks for the missing size: %s %s" % [p.part.want(), p.pad])
+			p.answer("15")
+		check(p.part.tool == "select" and p.pad.is_empty(), "the box is complete")
+		var f: Dictionary = p.state["features"][-1]
+		check([f["type"], f["x"], f["y"], f["z"]] == ["box", "60", s[1] if s[1] != "" else "15", "20"], "the sizes of the box: %s" % f)
+	check(p.part.spoken + p.part.spoken2 + p.part.spoken3 == "", "no size stays for the next tool")
 	p.queue_free()
 
 
@@ -276,5 +292,64 @@ func t_answers() -> void:
 	check(v.keypad.visible and v.keypad.confirm, "a command operates in the mode size")
 	v.spoken._on_voice("size", "okay", {"id": "ok", "name": "", "expr": "", "expr2": ""})
 	check(w.call() == "80", "okay accepts the variable: %s" % w.call())
+	v.spoken._on_voice("command", "box sixty by forty by twenty", {"id": "box", "name": "", "expr": "60", "expr2": "40", "expr3": "20"})
+	check(v.part.tool == "box" and [v.part.spoken, v.part.spoken2, v.part.spoken3] == ["60", "40", "20"], "the tool gets three sizes")
 	v.queue_free()
 	cad.queue_free()
+
+
+## An editor with a shape in progress. It keeps the sizes that it gets.
+class ShapeEditor extends RefCounted:
+	var names: Array = ["length", "angle"]
+	var got: Array = []
+	func size_names() -> Array:
+		return names
+	func use_sizes(list: Array) -> bool:
+		got = list
+		return true
+
+
+class ShapeShell extends PadShell:
+	var shape := ShapeEditor.new()
+	func editor() -> Object:
+		return shape
+
+
+func t_sizes() -> void:
+	var s := ShapeShell.new()
+	for n: Node in [s.keypad, s.table]:
+		s.add_child(n)
+	var mode_now := func() -> String: return VoiceFields.mode(s.keypad, VoiceFields.find(s), VoiceFields.sizes(s))
+	var both := [{"name": "", "expr": "10 mm"}, {"name": "angle", "expr": "45"}]
+	var one := [{"name": "", "expr": "20"}]
+	check(mode_now.call() == "shape" and VoiceFields.use_sizes(s, Callable(), both) and s.shape.got == both, "a shape in progress gets its sizes: %s" % [s.shape.got])
+	check(VoiceFields.use_sizes(s, Callable(), one) and s.shape.got == one, "a shape in progress gets one size")
+	var got: Array[String] = []
+	s.offer("Length", "5", func(e: String) -> void: got.append(e))
+	check(mode_now.call() == "shape" and VoiceFields.use_sizes(s, Callable(), one) and got == ["20"], "after a line, one number is for the open pad: %s" % [got])
+	s.offer("Length", "5", func(e: String) -> void: got.append(e))
+	s.shape.got = []
+	check(VoiceFields.use_sizes(s, Callable(), both) and s.shape.got == both and not s.keypad.visible, "two sizes are for the next line")
+	s.ask("Height", "5", func(_e: String) -> void: pass)
+	check(mode_now.call() == "value", "a pad that waits for a value has priority")
+	s.keypad.close()
+	s.shape.names = []
+	s.shape.got = []
+	check(mode_now.call() == "command" and not VoiceFields.use_sizes(s, Callable(), both) and s.shape.got.is_empty(), "without a shape, the sizes have no effect")
+	s.free()
+
+
+## The full way from the voice module to the sketch, without speech
+func t_draw() -> void:
+	ed.set_tool("line")
+	check(mode() == "command" and VoiceFields.sizes(sh).is_empty(), "before the first point, only commands")
+	ed._place(at(0, 0))
+	ed.cursor = at(9, 0)
+	var both := [{"name": "", "expr": "10 mm"}, {"name": "angle", "expr": "45"}]
+	check(VoiceFields.mode(sh.keypad, VoiceFields.find(sh), VoiceFields.sizes(sh)) == "shape" and VoiceFields.use_sizes(sh, VoiceFields.find(sh), both), "a line with a length and an angle")
+	check(sizes("distance") == ["10 mm"] and sizes("angle") == ["45"], "the dimensions of the line: %s %s" % [sizes("distance"), sizes("angle")])
+	ed._place(at(30, 7))
+	check(sh.keypad.visible and sh.keypad.optional, "after the next line, the pad for its length is open")
+	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), [{"name": "", "expr": "25"}]) and sizes("distance").has("25") and ed.view.lines.size() == 2, "one number is for this pad")
+	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), both) and ed.view.lines.size() == 3 and not sh.keypad.visible, "two sizes are for the next line")
+	check(ui.errors.is_empty(), "no errors: %s" % [ui.errors])

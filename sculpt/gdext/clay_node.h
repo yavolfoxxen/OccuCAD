@@ -18,6 +18,7 @@ public:
     Dictionary get_state();
     void set_material(const Ref<Material>& m);
     Ref<Material> get_material() const { return material_; }
+    int64_t look(const Vector3& eye, const Vector3& forward, int64_t most);   // Selects the triangles for the display. The display must not get more than it can draw.
     void wait();                        // Until all commands are complete. For tests, and before the app saves the part.
     void _notification(int what);
 protected:
@@ -26,13 +27,14 @@ private:
     using Job = std::function<Dictionary(occuclay::Clay&)>;
     struct Item { String name; Job job; bool stroke = false; std::vector<occuclay::Pose> poses; };   // stroke: positions of the brush. More positions can come until the thread takes the item.
     struct Facts { bool can_undo = false, can_redo = false, empty = true, drawing = false; float step = 1, touch = 1e9f; size_t triangles = 0; occuclay::V3 lo, hi; bool whole = false; uint64_t version = 0; occuclay::Hollow hollow; bool mask = false; };
-    struct View { RID mesh, instance; };
+    struct View { RID mesh[occuclay::kLevels], instance; occuclay::V3 lo, hi; size_t triangles[occuclay::kLevels] = {}; int level = 0; };
     Dictionary run(const Dictionary& cmd);
     Dictionary add(const String& name, Job job);
     void loop();
     void poll();
     void show(const occuclay::Piece& p);
     void clear_views();
+    void remove(View& v);
     Facts facts() const;                // Only on the thread of the clay
     occuclay::Clay clay_;
     uint64_t version_ = 0;              // Goes up with each change of the clay

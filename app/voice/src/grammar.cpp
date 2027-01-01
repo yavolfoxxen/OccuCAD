@@ -239,6 +239,23 @@ P expression(Grammar& g, const std::vector<std::string>& names) {
                           g.alt(value), g.opt(g.word("squared"))});
     return g.chain(term, g.any({"plus", "minus", "times", "multiplied by", "divided by", "over"}));
 }
+// "forty five degrees", "at minus thirty degrees", "angle forty five"
+P angle(Grammar& g, const std::vector<std::string>& names) {
+    std::vector<std::string> digit = kDigit;
+    digit.insert(digit.end(), kZero.begin(), kZero.end());
+    const P degrees = g.seq({g.opt(g.any({"minus", "negative"})), g.alt({below1000(g), g.word("zero")}),
+                             g.opt(g.seq({g.word("point"), g.repeat(g.any(digit))})), g.any({"degrees", "degree"})});
+    return g.alt({g.seq({g.opt(g.any({"and", "at"})), degrees}),
+                  g.seq({g.any({"angle", "and angle", "at angle", "angle of", "an angle of", "at an angle of"}), expression(g, names)})});
+}
+// One to three sizes for the shape that the user draws. wordsToSizes() in phrases.cpp reads them.
+P sizeList(Grammar& g, const std::vector<std::string>& v) {
+    const auto named = [&] { return g.seq({g.any(sizeNames()), expression(g, v)}); };
+    const auto item = [&] { return g.alt({expression(g, v), named()}); };
+    const auto more = [&] { return g.alt({g.seq({g.any({"by", "and"}), item()}), named(), angle(g, v)}); };
+    const P length = g.seq({below1000(g), g.opt(g.seq({g.word("point"), g.repeat(g.any(kDigit))})), unit(g)});   // The unit divides two numbers.
+    return g.alt({g.seq({item(), g.opt(more()), g.opt(more())}), g.seq({length, expression(g, v)}), angle(g, v)});
+}
 P newName(Grammar& g) {
     const P w = g.any(nameWords());
     const P more = g.any(nameWords()), last = g.any(nameWords());
@@ -252,7 +269,7 @@ void buildValue(Grammar& g, const std::vector<std::string>& v) {
     g.finish(g.alt({expression(g, v), g.phrase("o k"), g.word("okay"), g.seq({g.word("cancel"), g.opt(g.noise())})}));
 }
 void buildName(Grammar& g) { g.finish(newName(g)); }
-void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vector<std::pair<std::string, std::string>>& commands, bool number) {
+void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vector<std::pair<std::string, std::string>>& commands, Extra extra) {
     std::vector<P> all, plain, noValue, tool;
     std::vector<std::vector<P>> sized(sizeRules().size());
     for (const auto& c : commands) {
@@ -285,16 +302,27 @@ void buildCommand(Grammar& g, const std::vector<std::string>& v, const std::vect
         std::vector<P> sizes = {size(first)};
         if (!second.empty()) {
             const auto joint = [&] { return g.opt(g.any({"by", "and"})); };
+            if (second[0] == "angle") {
+                sizes.push_back(g.seq({g.opt(g.any(first)), expression(g, v), angle(g, v)}));
+                addTools(sized[i], sizes);
+                continue;
+            }
             sizes.push_back(g.seq({expression(g, v), g.word("by"), expression(g, v)}));
             sizes.push_back(g.seq({size(first), joint(), size(second)}));
             sizes.push_back(g.seq({size(second), joint(), size(first)}));
+            if (const auto& third = sizeRules()[i].third; !third.empty()) {
+                sizes.push_back(g.seq({expression(g, v), g.word("by"), expression(g, v), g.word("by"), expression(g, v)}));
+                sizes.push_back(g.seq({size(first), g.opt(g.seq({joint(), size(second)})), joint(), size(third)}));
+                sizes.push_back(g.seq({size(third), joint(), size(first)}));
+            }
         }
         addTools(sized[i], sizes);
     }
     const P target = v.empty() ? newName(g) : g.alt({variable(g, v), newName(g)});
     all.push_back(g.seq({g.opt(g.any({"set", "make", "new variable", "variable"})), target,
                          g.any({"equals", "equal to", "to", "is"}), expression(g, v)}));
-    if (number) all.push_back(expression(g, v));
+    if (extra == Extra::Number) all.push_back(expression(g, v));
+    if (extra == Extra::Sizes) all.push_back(sizeList(g, v));
     g.finish(g.alt(all));
 }
 }

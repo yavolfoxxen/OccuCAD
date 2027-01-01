@@ -232,22 +232,123 @@ private:
 }
 const std::vector<SizeRule>& sizeRules() {
     static const std::vector<SizeRule> v = {
-        {{"rect", "rect_center", "box"}, {{"width", ""}, {"length", ""}}, {"height", "depth", "width"}},
-        {{"slot"}, {{"length", ""}}, {"width"}},
-        {{"cylinder"}, {{"radius", ""}, {"diameter", " / 2"}}, {"height", "length"}},
-        {{"chamfer"}, {{"size", ""}}, {"size"}},
-        {{"sphere"}, {{"radius", ""}, {"diameter", " / 2"}}, {}},
-        {{"circle", "hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {}}};
+        {{"rect", "rect_center"}, {{"width", ""}, {"length", ""}}, {"height", "depth", "width"}, {}},
+        {{"box"}, {{"width", ""}, {"length", ""}}, {"depth", "width"}, {"height"}},
+        {{"slot"}, {{"length", ""}}, {"width"}, {}},
+        {{"line"}, {{"length", ""}}, {"angle"}, {}},   // The angle has degrees: "line ten forty five degrees".
+        {{"cylinder"}, {{"radius", ""}, {"diameter", " / 2"}}, {"height", "length"}, {}},
+        {{"chamfer"}, {{"size", ""}}, {"size"}, {}},
+        {{"sphere"}, {{"radius", ""}, {"diameter", " / 2"}}, {}, {}},
+        {{"circle", "hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {}, {}}};
+    return v;
+}
+const std::vector<std::string>& sizeNames() {
+    static const std::vector<std::string> v = {"length", "width", "height", "depth", "radius", "diameter", "distance", "angle"};
     return v;
 }
 namespace {
-// Reads the sizes after a tool name. `expr2` stays empty if the user said one size.
+bool isNumber(const std::string& s) { return !s.empty() && s.find_first_not_of("-.0123456789") == std::string::npos; }
+// "two by three inches": the unit of the last number is for all numbers.
+void shareUnit(const std::string& last, const std::vector<std::string*>& others) {
+    const size_t space = last.find(' ');
+    if (space == std::string::npos || !isNumber(last.substr(0, space)) || last.find_first_not_of("abcdefghijklmnopqrstuvwxyz", space + 1) != std::string::npos) return;
+    for (const auto* o : others) if (!isNumber(*o)) return;
+    for (auto* o : others) *o += last.substr(space);
+}
+// One size. A name is not necessary.
+bool readSize(const Words& w, size_t b, size_t e, const std::vector<std::string>& vars, Size& out) {
+    const auto value = [&](size_t from) {
+        std::string s;
+        for (size_t i = from; i < e; ++i) s += (i > from ? " " : "") + w[i];
+        return wordsToExpr(s, vars, out.expr);
+    };
+    out.name.clear();
+    if (!value(b)) {
+        if (b + 1 >= e || std::find(sizeNames().begin(), sizeNames().end(), w[b]) == sizeNames().end() || !value(b + 1)) return false;
+        out.name = w[b] == "depth" ? "height" : w[b];
+    }
+    size_t at = out.expr.find(" deg");
+    if (at == std::string::npos) return true;
+    if (out.name.empty()) {
+        // "ten minus forty five degrees" is a length and a negative angle. "five forty five degrees" is not 545 degrees.
+        if (out.expr.find(" + ") != std::string::npos || out.expr.find(" - ") != std::string::npos) return false;
+        if (isNumber(out.expr.substr(0, at)) && std::abs(std::stod(out.expr)) > 360) return false;
+    } else if (out.name != "angle") return false;
+    out.name = "angle";
+    for (; at != std::string::npos; at = out.expr.find(" deg")) out.expr.erase(at, 4);
+    return true;
+}
+bool hasUnit(const Words& w, size_t e) {
+    static const std::vector<std::string> units = {"millimeter", "millimetre", "centimeter", "centimetre", "meter", "metre", "inch", "inche", "foot", "feet", "thou"};
+    std::string u = w[e - 1];
+    if (u.back() == 's') u.pop_back();
+    return std::find(units.begin(), units.end(), u) != units.end();
+}
+bool readSizeList(const Words& w, size_t b, size_t count, const std::vector<std::string>& vars, std::vector<Size>& out) {
+    Size s;
+    if (count == 1) {
+        if (!readSize(w, b, w.size(), vars, s)) return false;
+        out.push_back(s);
+        return true;
+    }
+    for (size_t i = b + 1; i < w.size(); ++i) {
+        if (!readSize(w, b, i, vars, s)) continue;
+        const bool joint = w[i] == "by" || w[i] == "and" || w[i] == "at";
+        const size_t old = out.size();
+        out.push_back(s);
+        // Without a word between them, two numbers can sound like one. Then a unit, a name or degrees must divide them.
+        if (readSizeList(w, i + joint, count - 1, vars, out) && (joint || hasUnit(w, i) || !out[old + 1].name.empty())) return true;
+        out.resize(old);
+    }
+    return false;
+}
+}
+bool wordsToSizes(const std::string& words, const std::vector<std::string>& vars, std::vector<Size>& out) {
+    Words w = split(words);
+    for (size_t i = 0; i < w.size(); ++i) {   // "at an angle of forty five" is "angle forty five".
+        if (w[i] != "angle") continue;
+        if (i + 1 < w.size() && w[i + 1] == "of") w.erase(w.begin() + long(i) + 1);
+        if (i > 0 && w[i - 1] == "an") w.erase(w.begin() + long(--i));
+        if (i > 0 && w[i - 1] == "at") w.erase(w.begin() + long(--i));
+    }
+    for (size_t count = 1; count <= 3; ++count) {
+        out.clear();
+        if (!w.empty() && readSizeList(w, 0, count, vars, out)) {
+            std::vector<std::string*> lengths;
+            bool named = false;
+            for (auto& s : out) if (s.name != "angle") { lengths.push_back(&s.expr); named = named || !s.name.empty(); }
+            if (!named && lengths.size() > 1) {
+                const std::string last = *lengths.back();
+                lengths.pop_back();
+                shareUnit(last, lengths);
+            }
+            return true;
+        }
+    }
+    out.clear();
+    return false;
+}
+namespace {
+// Reads the sizes after a tool name. A size that the user did not say stays empty.
 bool readSizes(const std::string& id, const Words& w, const std::vector<std::string>& vars, Command& c) {
     const auto value = [&](size_t b, size_t e, std::string& out) {
         std::string s;
         for (size_t i = b; i < e; ++i) s += (i > b ? " " : "") + w[i];
         return wordsToExpr(s, vars, out);
     };
+    if (id == "line") {
+        std::string s;
+        for (const auto& x : w) s += x + " ";
+        std::vector<Size> z;
+        if (!wordsToSizes(s, vars, z) || z.size() > 2) return false;
+        for (const auto& x : z) {
+            std::string& to = x.name == "angle" ? c.expr2 : c.expr;
+            if (!to.empty() || (!x.name.empty() && x.name != "angle" && x.name != "length")) { c.expr.clear(); c.expr2.clear(); return false; }
+            to = x.expr;
+        }
+        if (c.expr.empty()) c.expr2.clear();   // A direction without a length is not sufficient.
+        return !c.expr.empty();
+    }
     if (value(0, w.size(), c.expr)) return true;
     const SizeRule* rule = nullptr;
     for (const auto& r : sizeRules()) if (std::find(r.ids.begin(), r.ids.end(), id) != r.ids.end()) rule = &r;
@@ -262,26 +363,38 @@ bool readSizes(const std::string& id, const Words& w, const std::vector<std::str
         }
         return false;
     };
-    const auto second = [&](size_t b, size_t e) {  // "height thirty"
-        for (const auto& s : rule->second) if (b < e && w[b] == s && value(b + 1, e, c.expr2)) return true;
+    const auto named = [&](const std::vector<std::string>& names, size_t b, size_t e, std::string& out) {  // "height thirty"
+        for (const auto& s : names) if (b < e && w[b] == s && value(b + 1, e, out)) return true;
         return false;
     };
+    const auto second = [&](size_t b, size_t e) { return named(rule->second, b, e, c.expr2); };
+    const auto third = [&](size_t b, size_t e) { return named(rule->third, b, e, c.expr3); };
+    const auto after = [&](size_t i) { return w[i] == "by" || w[i] == "and" ? i + 1 : i; };
     if (first(0, w.size())) return true;
     for (size_t i = 1; i + 1 < w.size(); ++i) {
-        const size_t next = w[i] == "by" || w[i] == "and" ? i + 1 : i;
+        const size_t next = after(i);
         if (w[i] == "by" && !rule->second.empty() && value(0, i, c.expr) && value(next, w.size(), c.expr2)) {
-            // "two by three inches": the unit is for the two numbers.
-            const auto number = [](const std::string& s) { return !s.empty() && s.find_first_not_of("-.0123456789") == std::string::npos; };
-            const size_t space = c.expr2.find(' ');
-            if (space != std::string::npos && number(c.expr) && number(c.expr2.substr(0, space)) &&
-                c.expr2.find_first_not_of("abcdefghijklmnopqrstuvwxyz", space + 1) == std::string::npos) c.expr += c.expr2.substr(space);
+            shareUnit(c.expr2, {&c.expr});
             return true;
         }
         if (first(0, i) && second(next, w.size())) return true;
         if (second(0, i) && first(next, w.size())) return true;
+        c.expr2.clear();
+        if (first(0, i) && third(next, w.size())) return true;
+        if (third(0, i) && first(next, w.size())) return true;
+        for (size_t j = i + 1; !rule->third.empty() && j + 1 < w.size(); ++j) {
+            const size_t last = after(j);
+            if (w[i] == "by" && w[j] == "by" && value(0, i, c.expr) && value(next, j, c.expr2) && value(last, w.size(), c.expr3)) {
+                shareUnit(c.expr3, {&c.expr, &c.expr2});
+                return true;
+            }
+            if (first(0, i) && second(next, j) && third(last, w.size())) return true;
+        }
+        c.expr3.clear();
     }
     c.expr.clear();
     c.expr2.clear();
+    c.expr3.clear();
     return false;
 }
 }
@@ -319,7 +432,7 @@ bool wordsToCommand(const std::string& words, const std::vector<std::string>& va
         if (p.size() <= best || from + p.size() > w.size() || !std::equal(p.begin(), p.end(), w.begin() + long(from))) continue;
         size_t at = from + p.size();
         if (at < w.size() && w[at] == "tool") ++at;
-        Command found{k.second, "", "", ""};
+        Command found{k.second, "", "", "", ""};
         const Words rest(w.begin() + long(at), w.end());
         if (!rest.empty() && (!takesValue(k.second) || !readSizes(k.second, rest, vars, found))) continue;
         best = p.size();
@@ -340,7 +453,7 @@ bool wordsToCommand(const std::string& words, const std::vector<std::string>& va
         std::string expr, id = wordsToName(name);
         for (const auto& v : vars) for (const auto& f : spokenForms(v)) if (f == name) id = v;
         if (id.empty() || !wordsToExpr(rest, vars, expr)) return false;
-        c = {"var.set", id, expr, ""};
+        c = {"var.set", id, expr, "", ""};
         return true;
     }
     return false;

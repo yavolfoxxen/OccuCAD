@@ -46,18 +46,27 @@ Positions and lengths are in millimetres, in the space of the node.
 | `hollow` | `wall` | The thickness of the wall. It must be two steps or more. 0 fills the clay and removes the openings. |
 | `hole` | `point`, `direction` (into the clay), `radius` | Adds an opening. The radius must be 1.5 steps or more. |
 | `hole.remove` | `number` | Removes an opening. The first one has the number 0. |
-| `inside` | | The surface with the empty space: `mesh` (for an `ArrayMesh`), `space` (false if the wall is too thick), `closed` (the number of empty spaces without an opening), `unused` (the openings that find no empty space) and `version` |
+| `inside` | `most` | The surface with the empty space: `mesh` (for an `ArrayMesh`), `space` (false if the wall is too thick), `closed` (the number of empty spaces without an opening), `unused` (the openings that find no empty space) and `version` |
 | `point` | `from`, `direction` | Finds the surface on this line. This command has no signal. `get_state()` has the result. |
 | `loose` | | Keeps only the largest piece. `count` is the number of pieces that it removed. |
 | `data` | | `data`: the clay as text for the part file. `format`: 2 if the clay has an empty space or a mask, or 1. `version`: see `get_state()`. |
 | `load` | `data` | Reads this text again |
 | `write` | `path`, `most` | Writes a PLY file with triangles. `most` is the largest number of triangles. If it is necessary, the file gets a lower resolution. The result has `closed` (see `inside`). Hollow clay with a lower resolution is full, and `full` is then true. |
 | `mesh` | `most` | Gives the surface as `points` (each point one time), `sizes` (the number of corners of each face, always 3) and `corners` (the point numbers, counterclockwise from outside). `closed` and `full` are the same as for `write`. |
-| `combine` | `parts` (Array of `id`, `path`, `solid`, `how`), `folder`, `show` | The final combination, see below |
+| `combine` | `parts` (Array of `id`, `path`, `solid`, `how`), `folder`, `show`, `most` | The final combination, see below |
 | `undo`, `redo` | | The clay has its own list of steps |
 | `cancel` | | Stops the slow command. The clay is then as before. |
 
 `get_state()` gives `busy`, `waiting`, `command`, `progress` (0 to 1), `can_undo`, `can_redo`, `empty`, `step`, `triangles`, `touch` (the distance from the brush to the surface, negative if the brush touches the clay), `version` (it goes up with each change), `mask` (true if there is a mask), `wall`, `holes` (an Array with `point`, `direction` and `radius`), `hit`, `point` and `normal` (the result of the command `point`) and `box`.
+
+With `most`, the `mesh` in the result of `inside` and `combine` has a maximum of approximately `most` triangles. It is only for the display.
+
+`look(eye, forward, most) -> int` selects the triangles of the display, and gives their number in the view. `app/sculpt/clay_display.gd` calls it 10 times each second:
+
+- Each group of 64 steps has three levels: all triangles, 1/4 and 1/16 of them. Levels 1 and 2 use each second or fourth value of the grid.
+- A group gets a higher level if its triangles are smaller than a pixel. If the view still has more than `most` triangles, the groups that are far from the eye get a higher level first.
+- The limit for all sculptures is 250 000 triangles. If the picture has less than 45 frames per second for 2 seconds, the limit decreases, to a minimum of 50 000. It stays until the app stops.
+- The clay, the files and the final part always have all triangles.
 
 If `load` cannot read the data, for example from a newer version, it gives an error. The app then does not edit this sculpture, and the part keeps the data.
 
@@ -116,7 +125,7 @@ We measured these times on a PC with one thread. A Quest 2 is possibly four time
 | Empty space, ball of 100 mm with 566 000 triangles | 3 to 4 s |
 | Combination of a box and clay with 377 000 triangles | 3.6 s |
 
-- The app does not make the clay finer if it then has more than 600 000 triangles.
+- The app does not make the clay finer if it then has more than 600 000 triangles. A stroke has no such limit. With more than approximately 4 million triangles, also the highest level of the display is more than the limit.
 - The surface can use a maximum of 32 000 blocks (16 x 16 x 16 steps each). Approximately 256 MB of clay data is the limit of a part file. If a change of all the clay (for example "Finer", "Solid to clay" or "Smooth all") makes more blocks, the app gives an error and the clay stays as it was. A stroke of a brush does not examine this limit.
 - The memory has only the blocks near the surface. The air near a stroke needs no blocks.
 - The library divides a long movement of the brush into parts. Thus the memory for one movement stays small.

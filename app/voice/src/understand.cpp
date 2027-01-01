@@ -32,7 +32,7 @@ bool newVariable(const std::string& free, const std::vector<std::string>& vars, 
         if (!wordsToExpr(value, vars, expr)) continue;
         std::string id = wordsToName(name);
         for (const auto& v : vars) for (const auto& f : spokenForms(v)) if (f == name) id = v;
-        out = {"var.set", id, expr, ""};
+        out = {"var.set", id, expr, "", ""};
         return !id.empty();
     }
     return false;
@@ -84,19 +84,24 @@ Understood understand(Mode mode, const Heard& h, const std::vector<std::string>&
         const bool oneWord = h.words.find(' ') == std::string::npos;
         u.ok = h.loss <= (oneWord && (id == "ok" || id == "delete") ? kMaxLossStrict : isAction(id) ? kMaxLossAction : !u.command.expr.empty() ? kMaxLoss : oneWord ? kMaxLossToolWord : kMaxLossTool);
         u.text = h.words;
-    } else if (mode != Mode::Command && !h.words.empty() && wordsToExpr(h.words, vars, u.command.expr)) {
+    } else if (mode == Mode::Shape && !h.words.empty() && wordsToSizes(h.words, vars, u.sizes)) {
+        u.command.id = kSizesId;
+        u.ok = h.loss <= kMaxLoss;
+        u.text = h.words;
+    } else if (mode != Mode::Command && mode != Mode::Shape && !h.words.empty() && wordsToExpr(h.words, vars, u.command.expr)) {
         u.command.id = kValueId;
         u.ok = h.loss <= kMaxLoss;
         u.text = h.words;
     }
     // The words without a grammar are better for a name that is not in the list of words.
     Command c;
-    if ((mode == Mode::Command || mode == Mode::Size) && (!u.ok || h.loss > kMaxLossNewName) && newVariable(h.free, vars, c)) {
+    if ((mode == Mode::Command || mode == Mode::Size || mode == Mode::Shape) && (!u.ok || h.loss > kMaxLossNewName) && newVariable(h.free, vars, c)) {
         u.command = c;
         u.ok = true;
         u.words = u.text = h.free;
     }
     if (!u.ok) { u.words = h.free; u.text.clear(); }
+    if (u.command.id != kSizesId) u.sizes.clear();
     return u;
 }
 bool readCommands(const std::string& text, Commands& out) {

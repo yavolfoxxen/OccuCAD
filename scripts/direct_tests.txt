@@ -9,12 +9,14 @@ tests/pipe_tool_test
 tests/gap_tool_test
 tests/joint_test
 tests/sketch_tools_test
+tests/sketch_sizes_test
 tests/voice_fields_test
 tests/start_test
 cloud/test/cloud_node_test
 sculpt/test/clay_keep_test
 sculpt/test/clay_hollow_test
 sculpt/test/clay_mask_test
+sculpt/test/clay_display_test
 photo/test/photo_tools_test
 tests/posture_test
 tests/lid_tool_test
@@ -28,7 +30,9 @@ tests/thumbstick_test
 tests/pull_release_test
 tests/lesson_test
 tests/hole_places_test
+tests/post_tool_test
 tests/same_hole_test
 tests/autosave_retry_test
 tests/recover_parts_test
 tests/controller_labels_test
+tests/steady_pull_test
