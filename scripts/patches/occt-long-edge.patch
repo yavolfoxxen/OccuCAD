@@ -1,0 +1,14 @@
+diff --git a/src/IntStart/IntStart_SearchOnBoundaries.gxx b/src/IntStart/IntStart_SearchOnBoundaries.gxx
+index 59bac003..10f683ff 100644
+--- a/src/IntStart/IntStart_SearchOnBoundaries.gxx
++++ b/src/IntStart/IntStart_SearchOnBoundaries.gxx
+@@ -639,7 +639,8 @@ void BoundedArc (const TheArc& A,
+               parap1 = (Abs(parap1) < 1.e9) ? parap1 : ((parap1 >= 0.) ? 1.e9 : -1.e9);
+               para   = (Abs(para) < 1.e9) ? para : ((para >= 0.) ? 1.e9 : -1.e9);
+ 
+-              Standard_Integer aNbNodes = RealToInt(Ceiling((parap1 - para)/aTol));
++              // A very long edge has too many nodes: 1e+7 mm gives 1e+11.
++              Standard_Integer aNbNodes = RealToInt(Min(Ceiling((parap1 - para)/aTol), 100000.));
+ 
+               Standard_Real    aVal     = RealLast();
+               Standard_Real aValMax = 0.;

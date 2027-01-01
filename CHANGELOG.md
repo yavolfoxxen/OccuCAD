@@ -13,6 +13,8 @@ The newest version is first. No version has had a test in a headset.
 - Correction: "Symmetric" with two points at the same place showed false conflicts after you opened the part (#359).
 - New tool "Printed hinge": joins a box and its lid, or two sides of a divided solid, with a hinge that needs no assembly (#361).
 - New tool "Grid box": makes storage boxes and plates for the Gridfinity system, with spaces and holes for magnets (#364).
+- Correction: rarely, "Shell" calculated without end (#365).
+- Correction: a new shape near a bolt with a thread, but not in contact with it, could need some minutes. Now it needs approximately 2 seconds.
 
 ## 0.12.0 (2027-01-01)
 
