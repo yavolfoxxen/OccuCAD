@@ -234,11 +234,26 @@ class Connection(unittest.TestCase):
         self.assertIn("no touch in the log", out)
         out = analyze.summary(analyze.examine({"app-log.txt": text + "2027-01-01T10:00:20  Thumb pad: first touch, left hand\n"}))
         self.assertIn("left hand touched at 10:00:20", out)
+        self.assertNotIn("Buttons touched", out)
+        out = analyze.summary(analyze.examine({"app-log.txt": text + "".join(f"2027-01-01T10:00:21  Button: first touch without a push, {b}\n" for b in ("left trigger", "left high"))}))
+        self.assertIn("| left | trigger, B or Y | thumbstick, A or X |", out)
+        self.assertIn("| right |  | trigger, thumbstick, A or X, B or Y |", out)
         self.assertIn("Install a later version", say(start % "0.12.0"))
         self.assertEqual(say(start % "0.13.0"), "")
         source = HERE / "../app/vr/controller_check.gd"
         if source.exists():   # It comes with pull request 377.
             self.assertIn('"Controllers: %s. Left: %s. Right: %s" % ["found" if valid else "no position"', source.read_text(encoding="utf-8"))
+
+    def test_trigger(self):
+        text = "2027-01-01T10:00:00  Start of version 0.15.0 on Quest 2, OpenXR on\n"
+        self.assertNotIn("pull of the trigger", analyze.summary(analyze.examine({"app-log.txt": text})))
+        text += "".join(f"2027-01-01T10:00:0{n}  Trigger movement: {a} mm in the sketch, {b} mm in the headset\n" for n, a, b in ((1, "0.50", "1.00"), (2, "2.00", "4.00"), (3, "5.00", "10.00")))
+        out = analyze.summary(analyze.examine({"app-log.txt": text}))
+        self.assertIn("| In the sketch | 2.0 | 5.0 | 1 |", out)
+        self.assertIn("| In the headset | 4.0 | 10.0 | 2 |", out)
+        source = HERE / "../app/vr/sketch_editor.gd"
+        if source.exists():
+            self.assertIn('"Trigger movement: %.2f mm in the sketch, %.2f mm in the headset"', source.read_text(encoding="utf-8"))
 
     def test_commands_and_errors(self):
         text = """2027-01-01T10:00:00  Start of version 0.10.0 on Quest 2, OpenXR on

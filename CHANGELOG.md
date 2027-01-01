@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "OccuCAD diagnostics" 1.9.0: the report shows which buttons the headset sees, and how far the pointer moves during a pull of the trigger (#398).
 - Correction: if the automatic save could not write the file, the app did not try again until the part changed. Now the app tries again automatically.
 - Correction: when a variable got a new name, the app changed numeric values of features into text and rounded them. Now the numeric values stay the same.
 - A pull in a sketch with hundreds of connected curves is much quicker. One step needed 11 seconds on a PC in a random sketch, and now 0.3 seconds. One step has a time limit, and the sketch then follows your hand in more steps (#433).
