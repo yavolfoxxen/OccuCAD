@@ -1821,6 +1821,12 @@ static void largeSketch() {   // A plate with 40 slots. One step of a pull was 2
         for (const char* e : {"22", "20", "22"}) { ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", e}}); NEAR(gap(), std::stod(e), 1e-6); }
     }
 }
+static void shortParallel() {   // Two sides of a polygon that touch cannot be parallel. The solver made them 0.03 mm long, and accepted them.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "arc_slot"}, {"construction", true}, {"points", {{-15, -5}, {-15, 25}, {20, 20}}}, {"radius", 4}}); ok(s, {{"cmd", "sketch.drag"}, {"geo", 4}, {"pos", 3}, {"to", {30, -30}}});
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "polygon"}, {"sides", 6}, {"points", {{5.336055794623002, 4.309605012662523}, {-25, 0}}}, {"refs", {{{"geo", 2}, {"kind", 4}, {"pos", 3}}, nullptr}}});
+    const json old = sk(s, k)["geos"]; CHECK(!err(s, {{"cmd", "sketch.constrain"}, {"type", "parallel"}, {"a", {{"geo", 13}, {"pos", 0}}}, {"b", {{"geo", 12}, {"pos", 0}}}}).empty()); CHECK(sk(s, k)["geos"] == old);
+}
 static void largeOffset() {   // An offset of all curves of a pattern connects all of them. With 50 slots, it needed 25 s on a PC.
     Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const json ids = ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{100, 0}, {110, 0}}}, {"radius", "2"}})["ids"];
     ok(s, {{"cmd", "sketch.polar"}, {"ids", ids}, {"center", {0, 0}}, {"count", 50}, {"angle", 360}}); const json old = sk(s, k); json all = json::array(); for (auto& g : old["geos"]) all.push_back(g["id"]);
@@ -4447,7 +4453,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"sparse matrices", sparseMatrices}, {"large sketch", largeSketch}, {"large offset", largeOffset}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"sparse matrices", sparseMatrices}, {"large sketch", largeSketch}, {"large offset", largeOffset}, {"short parallel", shortParallel}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},

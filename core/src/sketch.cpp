@@ -1017,6 +1017,11 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         if (s.type == Geo::Ellipse) { for (int i : {1, 2}) if (std::hypot(*s.k[i].x - *s.k[0].x, *s.k[i].y - *s.k[0].y) < 1e-6) { res.error = "An ellipse has no size"; return res; } }
         else for (size_t i = 1; i < s.k.size(); ++i) if (std::hypot(*s.k[i].x - *s.k[i - 1].x, *s.k[i].y - *s.k[i - 1].y) < 1e-6) { res.error = "A spline has two points at the same position"; return res; }
     }
+    // planegcs divides the error of a direction by the lengths at the start. Thus the error of two lines that became very short is small, also if the direction is not correct.
+    for (auto& k : cons) if (k.type == Con::Parallel || k.type == Con::Perpendicular) if (GCS::Line *m = line(k.a), *n = line(k.b); m && n) {
+        const double x = *m->p2.x - *m->p1.x, y = *m->p2.y - *m->p1.y, u = *n->p2.x - *n->p1.x, w = *n->p2.y - *n->p1.y;
+        if (std::fabs(k.type == Con::Parallel ? x * w - y * u : x * u + y * w) > 1e-3 * std::hypot(x, y) * std::hypot(u, w)) { res.error = "The solver found no solution"; return res; }
+    }
     for (auto& g : geos) {
         Slot& s = slot[g.id];
         switch (g.type) {
