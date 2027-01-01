@@ -121,6 +121,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 				ui.toast("No command agrees with \"%s\"." % text, true)
 				return
 			ui._toast_t = 0.0
+			ui.finish_for(id)   # For example "extrude ten" in a sketch
 			var uses := true
 			if ui.active == 0:
 				uses = PartEditor.STEPS.get(id, []).any(func(k: String) -> bool: return k == "pull" or PartEditor.ASK.has(k)) or id in ["move_faces", "split", "taper", "lid"]

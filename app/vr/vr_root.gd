@@ -28,6 +28,7 @@ const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
+const PartOffers := preload("part_offers.gd")
 const Lessons := preload("lessons.gd")
 const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
@@ -278,7 +279,9 @@ func _build() -> void:
 	lesson.ui = self
 	room.ui = self
 	lesson.pressed.connect(func(id: String) -> void:
-		if id == "lessons":
+		if id == "skip":
+			lesson.skip()
+		elif id == "lessons":
 			action(id)
 		else:
 			lesson.stop(id == "back"))
@@ -494,7 +497,13 @@ func _favorite(id: String) -> void:
 	toast("%s is a favorite on the hand panel." % Actions.label(id) if mine.is_favorite(m, id) else "%s is not a favorite now." % Actions.label(id))
 	_save_settings()
 
+## Closes the sketch if this tool of the part can use it immediately, for example "Pad" for a closed shape.
+func finish_for(id: String) -> void:
+	if active != 0 and added_mode() == null and id in PartOffers.after_sketch(sketch.view, true):
+		action("finish_sketch")
+
 func action(id: String) -> void:
+	finish_for(id)
 	tick(0.5)
 	sketch.drop()   # A command during a pull is a different undo step.
 	part.drop()

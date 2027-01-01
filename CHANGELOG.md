@@ -5,9 +5,19 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## Not released
 
 - "Lid" has a fourth type: "With clips". The lid gets arms with hooks, and the box gets openings for them, so the box closes without screws. The app puts the clips at two opposite walls, and you can move them. The table shows how much an arm stretches (#429). An older app cannot open a part with clips.
+
+## 0.15.0 (2027-01-01)
+
 - For "Remove faces", one face of a hole, a pocket, a letter or a shape of a pattern is sufficient. The full shape goes if the app cannot close the solid without only this face. Before, this was an error. It is immediate if you select all faces of the shape (#405).
 - "Fill with pattern" is quicker for openings in a round wall: approximately 1.5 times, and up to 4 times on the inner face of a tube (#419).
 - "Shell" gives its error immediately for a solid with very many curved faces. Before, it could calculate for 40 seconds first (#419).
+- "Hole" on a flat face: move the thumbstick left or right for a hole at each corner, or for holes on a circle. One dimension moves all of them (#427).
+- "Pad", "Pocket", "Revolve" and "Hole" operate directly in a sketch with a closed shape. They close the sketch. The hand panel shows them after the shape, and you can also say "extrude ten" (#423).
+- The first lesson makes the hole directly on the plate, without a second sketch (#422).
+- "Skip" in a lesson: the app does the step for you. A complete lesson does not go back to an earlier step (#421).
+- The lesson tells you if your thumb hides the hand panel (#420).
+- Correction: "Lid" on some grid boxes stopped the app. Now the lid shows an error, and the grid box does not change.
+- The log writes how far the pointer moves on the sketch plane when the user pulls the trigger from 10 % to 60 % (#398).
 
 ## 0.14.0 (2027-01-01)
 
