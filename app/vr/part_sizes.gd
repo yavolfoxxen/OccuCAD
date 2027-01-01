@@ -75,6 +75,7 @@ func _ask_chamfer(v: String) -> void:
 		var turn: bool = part.chamfer_type == 2
 		ui.ask("Angle from the first face" if turn else "Second size of the chamfer", "30" if turn else e, func(q: String) -> void:
 			part.data["angle" if turn else "radius2"] = q
+			part.data.erase("radius2" if turn else "angle")   # The user can say the other one first.
 			part._advance(), "\u00b0" if turn else "mm", part.cancel), "mm", part.cancel)
 	ui.keypad.add_extra("Type: %s" % part.CHAMFERS[part.chamfer_type].to_lower(), func() -> void:
 		part.chamfer_type = (part.chamfer_type + 1) % part.CHAMFERS.size()

@@ -365,3 +365,12 @@ func t_draw() -> void:
 	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), [{"name": "", "expr": "25"}]) and sizes("distance").has("25") and ed.view.lines.size() == 2, "one number is for this pad")
 	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), both) and ed.view.lines.size() == 3 and not sh.keypad.visible, "two sizes are for the next line")
 	check(ui.errors.is_empty(), "no errors: %s" % [ui.errors])
+	# The user pushed the thumbstick in, and the pad for the width is open.
+	sh.keypad.close()
+	ed.set_tool("rect")
+	ed._place(at(100, 0))
+	ed.cursor = at(110, 10)
+	ed.next()
+	check(VoiceFields.mode(sh.keypad, VoiceFields.find(sh), VoiceFields.sizes(sh)) == "pad_sizes", "the pad of a shape accepts all sizes")
+	var box := [{"name": "", "expr": "40"}, {"name": "", "expr": "20"}]
+	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), box) and not sh.keypad.blocks() and sizes("distance").has("40") and sizes("distance").has("20"), "a width and a height at the pad: %s" % [sizes("distance")])

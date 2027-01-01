@@ -12,7 +12,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["line", "angles", "chain", "tangent", "rect", "circle", "sides", "slot", "rect3", "arcs", "ellipse", "copies_of", "text", "refuse", "before", "label"]:
+	for t: String in ["line", "angles", "chain", "tangent", "rect", "circle", "sides", "slot", "rect3", "arcs", "ellipse", "copies_of", "text", "refuse", "before", "label", "stopped"]:
 		ui = Shell.new()
 		ui.cad = ClassDB.instantiate("VrCad")
 		ui.add_child(ui.cad)
@@ -150,7 +150,7 @@ func t_slot() -> void:
 	check(exprs("distance") == ["30"] and exprs("radius") == ["(8)/2"] and constraints("vertical").size() > 0, "the sizes of the slot")
 	clear()
 	check(say("slot", [Vector2(0, 0)], ["30"], Vector2(9, 0)) and ed.placed.size() == 2 and ed.size_names() == ["width"], "the length only: the width is next")
-	check(use([["radius", "4"]]) and exprs("radius") == ["((4)*2)/2"], "then the width: %s" % [exprs("radius")])
+	check(use([["radius", "4"]]) and exprs("radius") == ["(8)/2"], "then the width: %s" % [exprs("radius")])
 
 
 func t_rect3() -> void:
@@ -247,3 +247,15 @@ func t_label() -> void:
 		var text_at: Vector2 = ed.view._dimension(U.Ribbons.new(), "angle", refs, 1.0, Color.WHITE, null, 1) - x
 		var turn := absf(rad_to_deg(text_at.angle_to(Vector2.from_angle(deg_to_rad(v)))))
 		check(absf(minf(turn, 180.0 - turn) - absf(v) * 0.5) < 0.1, "%d: the text is in the middle of the angle, %s" % [v, turn])
+
+
+## Undo and B between two sizes
+func t_stopped() -> void:
+	say("line", [Vector2(0, 0)], ["20", ["angle", "30"]], Vector2(5, 5))
+	ui.exec({"cmd": "undo"})
+	check(ed.placed.is_empty() and ed.size_names().is_empty() and not use(["10"]), "after Undo, no line is in progress")
+	check(say("line", [Vector2(0, 0)], ["20", ["angle", "30"]], Vector2(5, 5)) and ed.view.lines.size() == 1, "a new line after that")
+	ed.back()
+	check(ed.size_names().is_empty(), "B stops the chain")
+	check(say("slot", [Vector2(0, 0)], ["30"], Vector2(9, 0)) and ed.back() and ed.size_names() == ["length", "width", "angle"], "B goes back to the length of a slot")
+	check(use(["25", "8"]) and exprs("distance").has("25") and not exprs("distance").has("30"), "the slot has only the new length: %s" % [exprs("distance")])

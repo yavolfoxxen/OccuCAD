@@ -73,6 +73,8 @@ static func hole(l: Object, n: int) -> Array:
 		return [n + 1, "Point to the large top face, near a corner. Pull the trigger.", "trigger", []]
 	if ui.table.visible and ui._table_kind == "screws":
 		return [n + 2, "The table has the usual screws. Push \"Screw\" in the row \"M5\".", "trigger", []]
+	if part.want() == "diameter" and ui.can_speak():
+		return [n + 2, "Type the diameter, or hold the trigger of the second hand and say it: \"%s\". Then push OK." % ("zero point two" if U.inches else "five"), "trigger", []]
 	if part.want() == "diameter":
 		return [n + 2, "Type the diameter and push OK. For a screw, push \"Screw size\" on the number pad.", "trigger", []]
 	return [n + 3, "The hole goes through the full plate. Pull the trigger to accept it.", "trigger", []]

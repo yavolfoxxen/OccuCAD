@@ -60,7 +60,7 @@ func _choose(id: int, areas: Array) -> void:
 ## Starts the selection of areas. feature: the finished feature that gets them. then: the tool that continues after it.
 func _open_areas(id: int, areas: Array, feature: int = 0, then: String = "") -> void:
 	var was: String = part.op
-	var words := [part.spoken, part.spoken2, part.saying.said.duplicate()]
+	var words := [part.spoken, part.spoken2, part.saying.all()]
 	if feature == 0:
 		part.cancel()
 	part.sel.clear()
@@ -119,7 +119,7 @@ func _areas_done() -> void:
 		return
 	var then: String = part.data.get("then", "")
 	var was: String = part.data.get("op", part.op)
-	var words := [part.spoken, part.spoken2, part.saying.said.duplicate()]
+	var words := [part.spoken, part.spoken2, part.saying.all()]
 	part.cancel()
 	_choose(id, at)
 	part.select_sketch(id)

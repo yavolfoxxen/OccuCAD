@@ -29,6 +29,8 @@ func run() -> void:
 	t_words()
 	t_pad()
 	await s.ready_()
+	t_areas()
+	await s.ready_()
 	await t_hole()
 	await t_edges()
 	t_solids()
@@ -97,6 +99,26 @@ func t_pad() -> void:
 	base = int(last()["id"])
 
 
+## The user says the sizes, and then selects one of two shapes.
+func t_areas() -> void:
+	var id := int(s.exec({"cmd": "sketch.begin", "plane": "XY"})["sketch"])
+	for x: int in [200, 230]:
+		s.exec({"cmd": "sketch.add", "kind": "rect", "points": [[x, 0], [x + 20, 20]]})
+	s.exec({"cmd": "sketch.add", "kind": "line", "points": [[200, 50], [220, 50]]})
+	s.exec({"cmd": "sketch.close"})
+	s.part.action("pad")
+	check(use([["length", "8"], ["angle", "4"]]), "the sizes before the sketch")
+	s.part._take({"kind": "sketch", "id": id})
+	check(s.part.tool == "areas", "a sketch with an open line asks for the shapes: %s" % s.part.tool)
+	s.part.picks.append(s.part.area_pick._area(id, 0))
+	s.part.next()
+	check([last()["type"], last().get("length"), last().get("taper")] == ["pad", "8", "4"], "the pad has the sizes: %s" % last())
+	s.exec({"cmd": "undo"})
+	# Only open ends: the app offers a wall.
+	s.exec({"cmd": "undo"})
+	s.part.cancel()
+
+
 func t_hole() -> void:
 	base = s.part.bodies.keys()[0]
 	var top := face(10)
@@ -112,12 +134,20 @@ func t_hole() -> void:
 	s.part._take(spot(face(10), 20, 5))
 	check(s.part.size_pad() and s.pad["title"] == "Diameter of the hole", "the pad asks for the diameter")
 	check(use([["depth", "4"]]) and s.pad.get("title") == "Diameter of the hole", "with the depth, it asks again for the diameter: %s" % [s.pad])
-	check(use([["radius", "3"]]) and [last()["diameter"], last()["length"]] == ["(3)*2", "4"], "a radius: %s" % last())
+	check(use([["radius", "3"]]) and [last()["diameter"], last()["length"]] == ["6", "4"], "a radius: %s" % last())
 	await s.ready_()
 	s.part.action("hole")
 	s.part._take(spot(face(10), 30, 5))
 	s.answer("4")
 	check(s.part.want() == "pull" and s.part.side == 2 and use(["7"]) and last()["length"] == "7" and not last().get("through", false), "during the pull: %s" % last())
+	await s.ready_()
+	# The table of the screws is open. A spoken depth must not open the number pad behind it.
+	s.part.action("hole")
+	s.part._take(spot(face(10), 35, 25))
+	s.table["visible"] = true
+	s._table_kind = "screws"
+	check(use([["depth", "3"]]) and s.pad.is_empty() and s.table["visible"] and s.part.saying.said.get("pull") == "3", "the table stays open, and the depth waits")
+	check(use([["diameter", "4"]]) and not s.table["visible"] and last()["diameter"] == "4" and last()["length"] == "3", "a diameter closes the table: %s" % last())
 	await s.ready_()
 	s.part.action("screw_post")
 	s.part._take(spot(face(10), 30, 20))

@@ -227,6 +227,8 @@ func _plate_sketch() -> Array:
 		return [3, "Hold %s. Move the hand to \"Box\", then to \"Corner box\". Release %s." % [_key("B"), _key("B")], "B", ["rect"]]
 	if sk.placed.is_empty():
 		return [3, "Point to the grid. Pull the trigger to set the first corner.", "trigger", []]
+	if ui.can_speak():
+		return [3, "Hold the trigger of the second hand and say \"%s\". Or pull the trigger at the opposite corner." % ("two by one" if U.inches else "forty by thirty"), "trigger", []]
 	return [3, "Push the thumbstick in to type the size. As an alternative, pull the trigger at the opposite corner.", "stick", []]
 
 ## The user makes the hole with a sketch. This is not necessary, but it is also correct.

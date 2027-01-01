@@ -98,8 +98,16 @@ static func match_sizes(slots: Array, list: Array, lengths: Array = []) -> Varia
 						form = SAME[slots[i]][n] if same and n != "" else "%s"
 			if at < 0:
 				return null
-			out[at] = form % (str(k["expr"]) if slots[at] == "angle" or not lengths.is_empty() and not lengths[at] else U.pad_input(str(k["expr"]), "mm"))
+			out[at] = _change(form, str(k["expr"]) if slots[at] == "angle" or not lengths.is_empty() and not lengths[at] else U.pad_input(str(k["expr"]), "mm"))
 	return out
+
+static func _change(form: String, e: String) -> String:
+	if form == "%s":
+		return e
+	var n := e.get_slice(" ", 0)
+	if n.is_valid_float() and (n == e or e.trim_prefix(n + " ") in ["mm", "cm", "in", "m"]):   # "radius 3 mm" becomes "6 mm".
+		return U.num(n.to_float() * (2.0 if form.ends_with("2") and "*" in form else 0.5), 6) + e.substr(n.length())
+	return form % e
 
 static func words(slots: Array) -> String:
 	var l := slots.duplicate()
