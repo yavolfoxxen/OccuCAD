@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include "gap.h"
 #include "plate.h"
 #include <functional>
 #include <optional>
@@ -198,6 +199,7 @@ const std::map<std::string, std::vector<const char*>> kExprs = {
     {"pipe", {"diameter", "wall", "bend"}},
     {"pad", {"length", "length2", "gap", "gap2", "thin", "taper"}}, {"pocket", {"length", "length2", "gap", "gap2", "thin", "taper"}}, {"rib", {"thickness"}}, {"revolve", {"angle", "angle2"}}, {"groove", {"angle", "angle2"}}, {"box", {"x", "y", "z"}},
     {"cylinder", {"radius", "height"}}, {"sphere", {"radius"}}, {"hole", {"diameter", "length", "head_diameter", "head_depth", "insert_diameter", "nut_width", "nut_depth", "nut_gap", "nut_angle", "nut_offset", "nut_slot"}}, {"cone", {"radius", "radius2", "height"}}, {"torus", {"radius", "radius2"}}, {"sweep", {"twist", "scale_end"}}, {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle"}},
+    {"boolean", {"clearance"}},
     {"fillet", {"radius"}}, {"chamfer", {"radius", "radius2", "angle"}}, {"shell", {"thickness"}}, {"draft", {"angle"}}, {"move_faces", {"distance", "radius"}}, {"helix", {"pitch", "height", "turns"}}, {"thread", {"pitch", "length"}}, {"polar", {"count", "angle"}}, {"linear", {"count", "step"}}, {"path_pattern", {"count", "step"}}, {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}}, {"place", {"distance", "angle", "x", "y"}}, {"scale", {"factor", "x", "y", "z"}}, {"split", {"distance"}}, {"pins", {"pin_size", "pin_depth", "pin_gap", "pin_angle"}}, {"sketch", {"offset", "angle"}}, {"import", {"scale", "rx", "ry", "rz"}}};
 const std::map<std::string, std::string> kNames = {{"pipe", "Pipe"}, {"rib", "Rib"}, {"pad", "Pad"}, {"pocket", "Pocket"}, {"revolve", "Revolve"}, {"groove", "Groove"}, {"sweep", "Sweep"},
     {"loft", "Loft"}, {"hole", "Hole"}, {"box", "Box"}, {"cylinder", "Cylinder"}, {"sphere", "Sphere"}, {"cone", "Cone"}, {"torus", "Torus"}, {"gear", "Gear"}, {"boolean", "Boolean"}, {"import", "Import"}, {"mesh", "Mesh"},
@@ -221,6 +223,13 @@ static void setValues(Feature& f, const json& set) {   // An empty text gives th
         const std::string e = text(json{{"x", x}}, "x"); if (e.empty()) o.erase(k); else o[k] = e;
     }
     if (o.empty()) f.p.erase("set"); else f.p["set"] = o;
+}
+double reach(const TopoDS_Shape& a, const TopoDS_Shape& b) {   // The size of a box around the two solids
+    Vec3 l, h, m, n; bounds(a, l, h); bounds(b, m, n); return std::hypot(std::max(h.x, n.x) - std::min(l.x, m.x), std::max(h.y, n.y) - std::min(l.y, m.y), std::max(h.z, n.z) - std::min(l.z, m.z));
+}
+Vec3 wayOf(const std::string& k) {   // "x", "-x" and so on
+    const bool back = k.size() == 2 && k[0] == '-'; const size_t i = k.empty() ? 3 : std::string("xyz").find(k.back()); if (k.size() != (back ? 2u : 1u) || i > 2) bad("The direction must be x, y, z, -x, -y or -z");
+    Vec3 v{0, 0, 0}; (i == 0 ? v.x : i == 1 ? v.y : v.z) = back ? -1 : 1; return v;
 }
 bool toFace(const json& p) { return p.contains("to_sig") || p.contains("to_sig2"); }   // A pad or a pocket that stops at a face
 // The lower and the upper end of a pad, along the normal of its sketch
@@ -333,7 +342,7 @@ const Feature* Document::find(int id) const { for (auto& f : features) if (f.id 
 size_t Document::visible() const { if (marker) for (size_t i = 0; i < features.size(); ++i) if (features[i].id == marker) return i + 1; return features.size(); }
 void Document::show(size_t n) { n = std::max<size_t>(n, 1); marker = n < features.size() ? features[n - 1].id : 0; }
 void Document::insert(const Feature& f) { const size_t n = visible(); features.insert(features.begin() + (std::ptrdiff_t)n, f); if (marker) show(n + 1); }
-// Version 9 (after app 0.10.0): a sculpture with an empty space or a mask (a data format of 2 or more), an inserted part with its features, or the features in kNew9.
+// Version 9 (after app 0.10.0): a sculpture with an empty space or a mask (a data format of 2 or more), an inserted part with its features, a combination with a gap or a direction, or the features in kNew9.
 static const std::set<std::string> kNew9 = {
     "pins",
     "pipe",
@@ -342,6 +351,8 @@ static const std::set<std::string> kNew9 = {
 static int fileVersion(const Document& d) {
     for (auto& f : d.features) if (kNew9.count(f.type)) return 9;
     for (auto& s : d.sculptures) if (s.format > 1) return 9;
+    // Version 9: one line for each type or field
+    for (auto& f : d.features) if (f.type == "boolean" && (f.p.contains("clearance") || f.p.contains("exit"))) return 9;
     for (auto& f : d.features) if (f.part) return 9;
     for (auto& f : d.features) for (auto* k : {"path_sigs", "twist", "scale_end", "orientation"}) if (f.p.contains(k)) return 8;
     if (!d.sculptures.empty()) return 7;   // An older app would remove the sculptures.
@@ -688,8 +699,10 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     if (f.type == "sketch") return;
     if (f.type == "boolean") {
         int a = bodyOf("body"), b = num(p, "body2"); if (!s.bodies.count(b) || a == b) bad("Select two different bodies");
-        std::string op = text(p, "op", "add");
-        combine(s.bodies.at(b), op == "cut" ? '-' : op == "intersect" ? '&' : '+', a);
+        std::string op = text(p, "op", "add"); TopoDS_Shape tool = s.bodies.at(b);
+        if (p.contains("clearance")) tool = withGap(tool, value(p, "clearance", vars));
+        if (p.contains("exit")) tool = openWay(tool, wayOf(text(p, "exit")), reach(s.bodies.at(a), tool));
+        combine(tool, op == "cut" ? '-' : op == "intersect" ? '&' : '+', a);
         if (!flag(p, "keep")) s.bodies.erase(b);
         return;
     }
@@ -2629,6 +2642,7 @@ void Session::checkFeature(const Feature& f) {
         for (auto* n : {"factor", "x", "y", "z"}) if (f.p.contains(n)) if (const double q = value(f.p, n, v); !(q >= 1e-3 && q <= 1000)) bad("The scale must be from 0.001 to 1000");
     }
     if (f.type == "place" && !f.p.contains("own_sigs")) bad("Select two faces or edges");
+    if (f.type == "boolean") { if ((f.p.contains("clearance") || f.p.contains("exit")) && text(f.p, "op", "add") != "cut") bad("Only a cut can have a gap"); if (f.p.contains("exit")) wayOf(text(f.p, "exit")); if (f.p.contains("clearance") && !(value(f.p, "clearance", v) >= 0)) bad("The gap must be zero or more"); }
     if (f.type == "polar") want({"count"});
     if (f.type == "gear") { want({"module", "teeth", "height"}); const GearShape g = gearOf(f.p, v); const GearSize q = gearSize(g); if (!g.internal && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
     if (f.type == "linear") want({"count", "step"});
@@ -2783,6 +2797,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (!f.p.contains("nut")) for (auto* k : kNut) f.p.erase(k);
             if (text(f.p, "fit") != "insert") for (auto* k : {"insert", "insert_diameter"}) f.p.erase(k); else if (c.contains("fit") && !c.contains("length") && !flag(c, "through")) for (auto* k : {"length", "through"}) f.p.erase(k);
         }
+        if (f.type == "boolean") for (auto* k : {"clearance", "exit"}) if (f.p.contains(k) && f.p[k].is_string() && (text(f.p, k).empty() || text(f.p, k) == "0" || text(f.p, k) == "0 in")) f.p.erase(k);   // No gap: older apps can read it.
         if (f.type == "loft" && c.contains("sketches")) {   // Two sketches use the older form, which older apps can read.
             const std::vector<int> l = ints(c, "sketches"); f.p.erase("sketches"); f.p.erase("more"); if (l.size() < 2) bad("A loft needs two sketches or more"); if (std::set<int>(l.begin(), l.end()).size() != l.size()) bad("A loft can use each sketch only one time");
             f.p["sketch"] = l[0]; f.p["sketch2"] = l[1]; if (l.size() > 2) f.p["more"] = std::vector<int>(l.begin() + 2, l.end()); else if (!c.contains("closed")) f.p.erase("closed");

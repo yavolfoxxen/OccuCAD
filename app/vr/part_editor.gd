@@ -19,7 +19,7 @@ const STEPS := {
 	"angle_sketch": ["plane", "hinge", "tilt"], "model_plane": ["guide"], "points_sketch": ["corner1", "corner2", "corner3"],
 	"fillet": ["edge?", "radius"], "chamfer": ["edge?", "radius"], "shell": ["face?", "thickness"],
 	"draft": ["face?", "neutral", "angle"], "thread": ["face?", "pitch"], "remove_faces": ["face?"], "move_faces": ["face?"], "helix": ["sketch", "line", "pitch", "turns"],
-	"join": ["body", "body2"], "subtract": ["body", "body2"], "common": ["body", "body2"],
+	"join": ["body", "body2"], "subtract": ["body", "body2", "clearance"], "common": ["body", "body2"],
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"], "points3d": ["places", "base"],
 	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "pins": ["pin"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
 	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"], "wall": ["sketch_any", "thin", "pull"], "rib": ["sketch_any", "thickness"],
@@ -73,6 +73,7 @@ const ASK := {
 	"angle": ["Angle", "360", "\u00b0"], "x": ["Size X", "20", "mm"], "y": ["Size Y", "20", "mm"], "z": ["Size Z", "20", "mm"],
 	"radius2": ["Radius at the top", "5", "mm"], "offset": ["Distance from the plane", "20", "mm"], "tilt": ["Angle of the plane", "45", "\u00b0"],
 	"thin": ["Thickness of the wall", "2", "mm"], "diameter": ["Diameter of the hole", "5", "mm"], "radius": ["Radius", "", "mm"], "height": ["Height", "20", "mm"], "thickness": ["Wall thickness", "2", "mm"],
+	"clearance": ["Gap around the second solid. 0 = no gap", "0", "mm"],
 	"count": ["Number of copies, with the first", "4", ""], "step": ["Distance between copies", "20", "mm"],
 	"bend": ["Radius of the corners. 0: sharp corners", "", "mm"], "wall": ["Wall. 0 makes a pipe without a hole", "0", "mm"],
 	"pitch": ["Pitch: distance between two turns", "5", "mm"], "turns": ["Number of turns", "5", ""],
@@ -83,6 +84,7 @@ const THROUGH := 2
 const TWO_LENGTHS := 3       # The user pulls the two directions, one after the other.
 const OPS := ["new", "add", "cut"]
 const LINK_NAME := {"new": "Independent copy", "follow": "The copy follows the first sketch"}   # For "Copy sketch"
+const WAYS := {"": "Closed on all sides", "z": "Open up", "-z": "Open down", "x": "Open to the X side", "-x": "Open away from X", "y": "Open to the Y side", "-y": "Open away from Y"}   # For "Subtract"
 const COPY_NAME := {"add": "Join", "new": "New solid"}   # The copies of a mirror or a pattern.
 const OP_NAME := {"new": "New solid", "add": "Add", "cut": "Cut"}
 ## The user selects add, cut or new solid for these tools.
@@ -1543,12 +1545,26 @@ func _advance() -> void:
 			v = "8"
 		elif tool == "thread":
 			v = U.num(_pitch(data["body"], data["faces"][0]), 3)
+		elif w == "clearance":
+			v = ui.last_gap
 		var t: String = "Radius of the tube" if tool == "torus" and w == "radius2" else "Thickness of the gear" if tool == "gear" and w == "height" else "Diameter of the pipe" if tool == "pipe" and w == "diameter" else a[0]
-		ui.ask(t, v if tool == "thread" or w == "bend" else U.start_value(v, a[2]), func(e: String) -> void:
+		ui.ask(t, v if tool == "thread" or w in ["bend", "clearance"] else U.start_value(v, a[2]), func(e: String) -> void:
 			data[w] = e
 			_advance(), a[2], cancel)
+		if w == "clearance":
+			_ask_keep()
 		if w == "diameter" and tool == "hole":
 			ui.keypad.add_extra("Screw size", ui._show_table.bind("screws"))
+
+## The purple key selects if the second solid stays. The user then sees the two parts together.
+func _ask_keep() -> void:
+	ui.keypad.add_extra("Second solid: %s" % ("stays" if data.get("keep", false) else "removed"), func() -> void:
+		data["keep"] = not data.get("keep", false)
+		var typed: String = ui.keypad.text
+		ui.ask(ASK["clearance"][0], typed, func(e: String) -> void:
+			data["clearance"] = e
+			_advance(), ASK["clearance"][2], cancel)
+		_ask_keep())
 
 ## The purple key changes the type of the chamfer. For two types, the pad then asks for the second value.
 func _ask_chamfer(v: String) -> void:
@@ -1715,6 +1731,8 @@ func _finish() -> void:
 		"join", "subtract", "common":
 			d["type"] = "boolean"
 			d["op"] = {"join": "add", "subtract": "cut", "common": "intersect"}[t]
+			if t == "subtract":
+				ui.remember_gap(str(d["clearance"]))
 		"mirror3d", "polar3d", "linear3d", "path3d", "points3d":   # Without "step", the copies divide the full path.
 			d["type"] = {"mirror3d": "mirror", "polar3d": "polar", "linear3d": "linear", "path3d": "path_pattern", "points3d": "point_pattern"}[t]
 			if from.size() > 1:
@@ -1753,7 +1771,7 @@ func _finish() -> void:
 	elif r.get("ok", false):
 		ui.toast("%s: complete." % Actions.label(t))
 		ui.tick(0.6)
-		if t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
+		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "sweep", "sweep_cut"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 

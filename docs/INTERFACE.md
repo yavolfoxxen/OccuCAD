@@ -260,7 +260,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `gear` | `plane`, `at`, `down`, `module`, `teeth`, `height`, and optionally `pressure`, `backlash`, `angle`, `internal`, `bore`, `rim`. See "Gears". |
 | `mesh` | `mesh` (Dictionary), and optionally `smooth` (0 to 3). `op` can also be `replace`. See "Meshes". |
 | `import` | `scale`, `rx`, `ry`, `rz` (degrees), `at`. Only the command `import` can make this feature. `feature.edit` can change it. An inserted part also has `set`. |
-| `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`) |
+| `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`). Only for `cut`: `clearance` (the gap around `body2`, on all sides, 0 or more) and `exit` (`x`, `y`, `z`, `-x`, `-y` or `-z`: the space continues in this direction out of `body`; "" removes it) |
 | `fillet` | `body`, `edges` (Array of edge numbers), `radius` |
 | `chamfer` | `body`, `edges`, `radius`. For two sizes, also `radius2`. For a size and an angle, also `angle` in degrees, from the first face. `flip` (bool) gives the first size to the other face. "" removes `radius2` or `angle`, and a new one replaces the other. The core selects the first face: the face that most of the edges share, then a flat face, then the face that points up. `feature.handle` gives the direction into the first face, and with `side` = 2 the direction into the second face. |
 | `shell` | `body`, `faces`, `thickness` |

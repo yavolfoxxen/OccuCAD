@@ -16,6 +16,7 @@ The newest version is first. No version has had a test in a headset.
 - "Shell" on a solid with a cone could calculate for some minutes. Now it needs less than one second on a PC, and "Undo" stops it (#294).
 - New tool: "Pipe" makes a pipe, a cable or a bent wire through points in space. A sketch is not necessary. The corners are round or sharp, or the pipe is one smooth curve. A point on a corner or at the centre of a round edge follows the solid. "Change points" moves, adds and removes points later (#305). An older app cannot open a part with a pipe.
 - "Sweep" and "Path pattern" can use a pipe as their path (#305).
+- "Subtract" can leave a gap around the second solid, for parts that go into each other. The space can be open to one side, and the second solid can stay. An older app cannot open a part that uses a gap (#297).
 
 ## 0.10.0 (2026-12-31)
 

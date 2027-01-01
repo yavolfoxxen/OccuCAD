@@ -155,7 +155,12 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - "Add a gear that fits" asks for the number of teeth of a second gear, and puts it at the correct distance with its teeth in the correct direction. A change of a variable changes the two gears. If you type a new number in one gear, change the other gear too.
 - **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, make the hole a little larger. A long thread needs some seconds.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
-- **Subtract:** the first solid stays. The app removes the second solid from it.
+- **Subtract:** the first solid stays. The app removes the second solid from it. Then the app asks for the gap around the second solid.
+  - For parts that go into each other, type the gap, for example 0.2 mm for a 3D print. The gap is the same on all sides. The app remembers it for the next time. Type 0 for no gap.
+  - The purple key "Second solid" selects if the second solid stays in the part.
+  - With a gap, the table of the feature opens. Push the button of "The space is" to open the space to one side, so that the second solid can go in. For example, "Open up" continues the space to the top.
+  - A variable or a calculation is possible for the gap. To examine the result, use "Examine fit".
+  - The second solid can also be a mesh. For clay, use "Make solid from clay" first. For a scan, make a surface and a mesh first. Then the gap has flat triangles.
 - **Position of a solid:** the pointer finds corners, the middle of an edge, and the centre of a face or of a round edge. A text shows which one. At all other places, the solid goes to the grid. The table of the solid in the history has the position X, Y and Z. You can type variables there.
 - **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, push A and do not select a new position. Holes and fillets that you add later stay on the solid.
 - **Put on solid:** this tool turns and moves a solid until it sits on a different solid. Select a flat face of the solid that moves. Then select a flat face of the other solid. The solid moves immediately. For a bolt or a hole, select two round faces or round edges, and the two axes agree. Then:
