@@ -21,3 +21,4 @@ tests/lid_tool_test
 tests/tables_test
 tests/part_tools_test
 tests/input_names_test
+tests/start_time_test

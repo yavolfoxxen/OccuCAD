@@ -160,6 +160,7 @@ var photo := PhotoTools.new()         # Measures in these pictures, and has the 
 var transfer := Transfer.new()   # Files from and to the folder Download
 var _bar: MeshInstance3D
 var _placed := false
+var _frame_at := 0         # Time of the last frame in microseconds. 0: the app was not active.
 var _here := false         # The headset gave the position of the head, and the room is around the user.
 var _warm: Node3D          # Refer to Shaders.warm()
 var _warm_n := 3           # Frames with these materials
@@ -1195,6 +1196,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
 		transfer.resumed()
+		_frame_at = 0
 	if scan != null and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		scan.keep_copy()
 		clay.keep_copy()
@@ -1220,7 +1222,8 @@ func _process(dt: float) -> void:
 		_warm.visible = _warm_n > 0
 	var t := Time.get_ticks_usec()
 	frame(dt)
-	frame_times.update(dt, (Time.get_ticks_usec() - t) / 1000.0)
+	frame_times.update((t - _frame_at) / 1.0e6 if _frame_at > 0 else dt, (Time.get_ticks_usec() - t) / 1000.0)   # After a long stop, dt is too short.
+	_frame_at = t
 
 ## The front is where the user looks at the start, after a reset of the view, or after a long push of the menu button.
 func _follow_posture(dt: float) -> void:
