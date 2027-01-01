@@ -125,7 +125,7 @@ func steps(taken: Dictionary) -> Array:
 			taken[key(found)] = true
 			part.hover = found
 			part._draw(Vector3(20, 15, 300), Vector3.FORWARD, Vector3(0, 0, 300))
-			log_.append("    drawn: %s" % [[part._over, part._face_mesh].map(func(m: ArrayMesh) -> Array: return [m.get_surface_count(), text(m.get_aabb().position), text(m.get_aabb().size)])])
+			log_.append("    drawn: %s %s" % [[part._over, part._face_mesh].map(func(m: ArrayMesh) -> Array: return [m.get_surface_count(), text(m.get_aabb().position), text(m.get_aabb().size), range(m.get_surface_count()).map(func(i: int) -> int: return hash(m.surface_get_arrays(i)))]), part._ghost.visible])
 			part._click()
 		if w.ends_with("?") and part.want() == w and (w != "sketches?" or part.picks.size() > 1 or found == null) or found == null:
 			part.next()
@@ -238,6 +238,7 @@ func display() -> void:
 		part.sel.clear()
 		part.hover = h
 		part._draw(o, d, o)
+		log_.append("  drawn %s" % [[part._over, part._face_mesh].map(func(m: ArrayMesh) -> Array: return range(m.get_surface_count()).map(func(i: int) -> int: return hash(m.surface_get_arrays(i))))])
 		part._click()
 		log_.append("  %s | %s | %s | %s" % [part.prompt(), part.facts(), part.suggestions(), v.Actions.LIST.keys().filter(part.can)])
 
