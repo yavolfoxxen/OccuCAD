@@ -1766,6 +1766,13 @@ static void crossedThreads() {   // A join of a right-hand and a left-hand threa
         const auto start = std::chrono::steady_clock::now(); const int m = ok(s, {{"cmd", "feature.add"}, {"type", "mirror"}, {"body", b}, {"plane", "XZ"}})["feature"]; CHECK(s.wait()->errors.count(m)); CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 10);
         ok(s, {{"cmd", "feature.edit"}, {"feature", m}, {"plane", "XY"}}); noErrors(s);   // The two threads touch only at the ends, or they are not at the same place.
     }
+    // Two bolts with the same pitch: one turn higher, not a full turn higher, and turned. The result is a good solid, or an error.
+    TopoDS_Shape a; { Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "bolt"}, {"op", "new"}, {"diameter", "8"}, {"length", "12"}})["feature"]; a = s.wait()->bodies.at(b).shape; }
+    for (auto [up, turn, op] : {std::tuple{1.25, 0., '+'}, {3., 0., '-'}, {0., 90., '+'}, {0., 0., '+'}}) {
+        gp_Trsf m, t; m.SetTranslation(gp_Vec(0, 0, up)); t.SetRotation(gp::OZ(), turn * PI / 180); std::string e; TopoDS_Shape r;
+        try { r = boolean(a, a.Moved(m * t), op); } catch (const KernelError& q) { e = q.text; }
+        CHECK(e.empty() ? BRepCheck_Analyzer(r).IsValid() : e == "The threads of the two solids do not fit together");
+    }
 }
 static void threadedShell() {   // "Shell" on a solid with a thread (#353). Before, each of these gave an error, some after 30 s.
     auto ends = [](const TopoDS_Shape& s, int sign) { TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m); int best = 0; double most = -1e9; for (int i = 1; i <= m.Extent(); ++i) if (const FaceInfo q = faceInfo(s, i); q.planar && q.normal.z * sign > 0.9 && q.origin.z * sign > most) { most = q.origin.z * sign; best = i; } return best; };

@@ -19,6 +19,7 @@ const NEXT := {   # One entry on each line. This prevents git conflicts.
 	"A pin comes out of the solid. Move the pin or make it smaller": "Open the table of the pins, or push \"Set or remove pins\".",
 	"Two pins are too near to each other": "Push \"Set or remove pins\" and remove one of them, or use a smaller size.",
 	"Pins need a split that keeps the two sides and has a flat cut": "Open the table of the split and set \"Sides\" to \"Keep the two sides\".",
+	"The threads of the two solids do not fit together": "Move one solid, or use a gap for the thread. For a longer thread, change the length of the bolt.",
 	"Two threads with a different pitch or direction are at the same place": "Use \"New solid\", a different plane, or the same pitch for the two threads.",
 	"This face touches a thread. Remove the thread first": "Select one face of the thread and push \"Remove faces\", or delete the thread in the history.",
 	"The shape is longer than the way around the face. Make it smaller, or move it to the middle": "Edit the sketch. The origin of a sketch on this face is its middle.",

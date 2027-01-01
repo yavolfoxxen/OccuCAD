@@ -1206,6 +1206,7 @@ static bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 }
 bool overlaps(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     if (!boxesMeet(a, b)) return false;
+    if (threadsCross(a, b) == 2) return true;
     try { return volume(boolean(a, b, '&')) > 1e-7 * volume(b); } catch (const KernelError&) { return false; }
 }
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b) {
@@ -1243,7 +1244,7 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         TopTools_ListOfShape args, tools; args.Append(a);
         for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(e.Current());
         if (op != '&') joinNear(tools);
-        if (threadsCross(a, b)) fail("Two threads with a different pitch or direction are at the same place");
+        const int threads = threadsCross(a, b); if (threads == 2) fail("Two threads with a different pitch or direction are at the same place");
         BRepAlgoAPI_BooleanOperation* o;
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
         o = op == '+' ? (BRepAlgoAPI_BooleanOperation*)&f : op == '-' ? (BRepAlgoAPI_BooleanOperation*)&c : &m;
@@ -1269,6 +1270,8 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         // Some faces are not valid after UnifySameDomain. Then the divided faces stay. Only the new faces need the examination.
         TopExp::MapShapes(o->Shape(), TopAbs_FACE, old);
         for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next()) if (!old.Contains(e.Current()) && !BRepCheck_Analyzer(e.Current()).IsValid()) { r = o->Shape(); break; }
+        // Threads of the same pitch can have the same surfaces, but not the same borders. Then OpenCASCADE gives an incorrect solid.
+        if (threads && ((op != '-' && !hasSolid(r)) || !BRepCheck_Analyzer(r).IsValid())) fail("The threads of the two solids do not fit together");
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
         return r;
     });

@@ -303,19 +303,22 @@ std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s) {
     return out;
 }
 // Each side of one thread crosses all turns of the other thread. OpenCASCADE then calculates for more than a minute (#358).
-bool threadsCross(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+int threadsCross(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    int found = 0;
     auto curved = [](const TopoDS_Shape& s) { for (TopExp_Explorer e(s, TopAbs_FACE); e.More(); e.Next()) if (const auto t = BRepAdaptor_Surface(TopoDS::Face(e.Current()), false).GetType(); t == GeomAbs_BSplineSurface || t == GeomAbs_BezierSurface || t == GeomAbs_OtherSurface) return true; return false; };
-    if (!curved(a) || !curved(b)) return false;
-    const auto p = threadsOf(a); if (p.empty()) return false;
+    if (!curved(a) || !curved(b)) return 0;
+    const auto p = threadsOf(a); if (p.empty()) return 0;
     const auto q = threadsOf(b);
     for (auto& x : p) for (auto& y : q) {
         const gp_Dir d = x.axis.Direction(); if (!d.IsParallel(y.axis.Direction(), 1e-4) || gp_Lin(x.axis).Distance(y.axis.Location()) > 0.01) continue;
-        if (std::fabs(x.pitch - y.pitch) <= 0.05 * std::max(std::fabs(x.pitch), std::fabs(y.pitch))) continue;
         if (std::max(x.top, x.groove.root) < std::min(y.top, y.groove.root) || std::max(y.top, y.groove.root) < std::min(x.top, x.groove.root)) continue;
         const double at = gp_Vec(x.axis.Location(), y.axis.Location()).Dot(gp_Vec(d)), way = d.Dot(y.axis.Direction()) > 0 ? 1 : -1, m = at + way * y.groove.from, n = at + way * y.groove.to;
-        if (std::min(m, n) < x.groove.to - 0.01 && std::max(m, n) > x.groove.from + 0.01) return true;
+        if (std::min(m, n) < x.groove.to - 0.01 && std::max(m, n) > x.groove.from + 0.01) {
+            if (std::fabs(x.pitch - y.pitch) > 0.05 * std::max(std::fabs(x.pitch), std::fabs(y.pitch))) return 2;
+            found = 1;
+        }
     }
-    return false;
+    return found;
 }
 TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces) {
     if (faces.empty()) fail("Select one face or more");

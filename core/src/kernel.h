@@ -118,7 +118,7 @@ TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const 
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);
 struct ThreadRing { gp_Ax1 axis; bool hole = false; double top = 0, pitch = 0; struct Part { double root = 0, from = 1e300, to = -1e300; } groove, full; };   // pitch: divided by 2 pi, with a minus for a left-hand thread. root: the radius at the bottom. from, to: the ends along the axis. "full" also contains the smooth part of the cylinder and its chamfers.
 std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s);
-bool threadsCross(const TopoDS_Shape& a, const TopoDS_Shape& b);   // Two threads with different pitches or directions are at the same place.
+int threadsCross(const TopoDS_Shape& a, const TopoDS_Shape& b);   // 2: two threads with different pitches or directions are at the same place. 1: two threads with the same pitch.
 TopoDS_Shape threadShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, const std::vector<ThreadRing>& threads);   // The hollow space does not follow the threads.
 TopoDS_Shape prismShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, bool* thick = nullptr);   // Null if the solid does not have the same outline at each height, or if the function does not work
 bool curvedWalls(const TopoDS_Shape& s);   // True if a face is not a plane, a cylinder, a cone, a ball or a ring
