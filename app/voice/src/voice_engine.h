@@ -33,6 +33,9 @@ private:
     struct Job { int id; occuvoice::Mode mode; std::vector<float> samples; int rate; bool last; };
     struct Answer { int id; bool last; occuvoice::Understood u; double ms; };
     void run(godot::String folder, int threads);
+    void readWords();
+    occuvoice::Grammar& list(occuvoice::Recognizer& r, occuvoice::Mode mode);
+    void prepare(occuvoice::Recognizer& r);
     void answer(occuvoice::Recognizer& r, Job job);
     std::thread worker_;
     mutable std::mutex lock_;
@@ -41,8 +44,12 @@ private:
     std::deque<Answer> answers_;
     std::vector<std::string> variables_;
     occuvoice::Commands commands_;
-    bool words_changed_ = true, stop_ = false, busy_ = false;
+    bool variables_changed_ = true, commands_changed_ = true, stop_ = false, busy_ = false;
     std::string error_;
     std::atomic<int> state_{LOADING};
-    std::unique_ptr<occuvoice::Grammar> grammars_[5];  // Only the second thread uses these.
+    // Only the second thread uses these.
+    std::unique_ptr<occuvoice::Grammar> grammars_[5];
+    std::vector<std::string> used_variables_;
+    occuvoice::Commands used_commands_;
+    bool lists_ready_ = false;  // All lists agree with the used words.
 };
