@@ -14,6 +14,7 @@ The newest version is first. No version has had a test in a headset.
 - New tool "Printed hinge": joins a box and its lid, or two sides of a divided solid, with a hinge that needs no assembly (#361).
 - New tool "Grid box": makes storage boxes and plates for the Gridfinity system, with spaces and holes for magnets (#364).
 - "Remove faces" is quicker for a solid with many faces, and gives its error earlier if the app cannot close the solid (#370).
+- Correction: rarely, the app stopped when it joined two solids, for example an extrusion with a draft angle (#374).
 
 ## 0.12.0 (2027-01-01)
 

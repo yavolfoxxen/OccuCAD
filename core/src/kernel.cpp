@@ -1257,8 +1257,8 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op) {
         struct Edge { Handle(BRep_TEdge) edge; BRep_ListOfCurveRepresentation data; };
         std::vector<Edge> edges; TopTools_IndexedMapOfShape map, old; TopExp::MapShapes(o->Shape(), TopAbs_EDGE, map);
         for (int i = 1; i <= map.Extent(); ++i) { Edge k; k.edge = Handle(BRep_TEdge)::DownCast(map(i).TShape()); for (auto& c : k.edge->Curves()) k.data.Append(c->Copy()); edges.push_back(k); }
-        ShapeUpgrade_UnifySameDomain u(o->Shape(), true, true, false); u.Build();
-        TopoDS_Shape r = u.Shape();
+        ShapeUpgrade_UnifySameDomain u(o->Shape(), true, true, false); TopoDS_Shape r;
+        try { u.Build(); r = u.Shape(); } catch (const Standard_Failure&) { for (auto& k : edges) k.edge->ChangeCurves() = k.data; r = o->Shape(); }   // The divided faces stay.
         auto lost = [](const Edge& k) {
             for (auto& c : k.data) if (c->IsCurveOnSurface()) {
                 bool found = false; for (auto& n : k.edge->Curves()) found |= n->IsCurveOnSurface(c->Surface(), c->Location()) && n->PCurve() == c->PCurve() && n->IsCurveOnClosedSurface() == c->IsCurveOnClosedSurface() && (!c->IsCurveOnClosedSurface() || n->PCurve2() == c->PCurve2());
