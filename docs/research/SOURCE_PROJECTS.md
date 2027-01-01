@@ -136,6 +136,8 @@ FreeCAD icons do not all have the same license. Many are LGPL, and some are CC-B
 | [Dune 3D](https://github.com/dune3d/dune3d) | GPL-3.0 | Same reason |
 | [CAD Sketcher](https://github.com/hlorus/CAD_Sketcher) | GPL-3.0 | Same reason |
 | [OpenSCAD](https://github.com/openscad/openscad) | GPL, with a CGAL exception | Same reason |
+| [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) | AGPL-3.0 | Same reason, also for other slicers from the same source |
+| [Blender](https://projects.blender.org/blender/blender) and its add-ons | GPL (general knowledge, not read) | Same reason |
 | CloudCompare, MeshLab, VCGlib | GPL | Same reason |
 | Efficient RANSAC (original code of Schnabel and Wahl) | Research use only | This is not a FOSS license. |
 | Onshape, Fusion, Inventor, SolidWorks, Shapr3D, Plasticity, Rhino, Gravity Sketch, Tinkercad | Not FOSS | We cannot use the code, icons, sounds or text. |
