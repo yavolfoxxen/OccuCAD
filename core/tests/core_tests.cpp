@@ -1959,6 +1959,16 @@ static void patternedShell() {   // "Shell" after a pattern or a wrapped shape o
         const double r = k == "raised" ? 18 : 17; NEAR(vol(s), full - PI * r * r * (r + 20), full * 1e-3);   // The wall is thicker by the depth of a cut.
     }
 }
+static void tubeOpenings() {   // Openings in a tube, from the outside and from the inside (#419). From the outside, the openings become narrower.
+    for (int inside : {0, 1}) {
+        Session s; auto add = [&](json p) { p["cmd"] = "feature.add"; const int id = ok(s, p)["feature"]; noErrors(s); return id; };
+        const int b = add({{"type", "cylinder"}, {"op", "new"}, {"radius", "20"}, {"height", "40"}}); add({{"type", "cylinder"}, {"op", "cut"}, {"body", b}, {"radius", "18"}, {"height", "40"}});
+        const TopoDS_Shape q = s.wait()->bodies.at(b).shape; int face = 0; for (int i = 1; i <= 4; ++i) if (auto f = faceInfo(q, i); f.kind == "cylinder" && std::fabs(f.area - 2 * PI * (inside ? 18 : 20) * 40) < 1) face = i;
+        CHECK(face > 0); const double full = vol(s); add({{"type", "fill"}, {"body", b}, {"faces", {face}}, {"shape", "honeycomb"}, {"size", "7"}, {"wall", "2"}, {"border", "3"}, {"through", true}});
+        auto r = s.wait(); const int n = r->now.begin()->second.is_null() ? 0 : [&] { int k = 0; for (auto& [i, x] : r->now) if (x.contains("shapes")) k = x["shapes"]; return k; }();
+        const double one = std::sqrt(3.0) / 2 * 49 * 2; CHECK(n > 20); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); NEAR(full - vol(s), n * one, 0.2 * n * one);
+    }
+}
 static void gearShell() {   // A solid with many curved walls that has the same outline at each height (#337). The old method needed 7 s and gave an error.
     for (auto [teeth, bore, wall] : {std::tuple{"12", "0", 1.5}, std::tuple{"8", "0", 1.0}, std::tuple{"16", "8", 2.0}}) {
         Session s; const int g = ok(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"module", "2"}, {"teeth", teeth}, {"height", "10"}, {"bore", bore}, {"op", "new"}})["feature"]; const TopoDS_Shape before = s.wait()->bodies.at(g).shape; const double full = volume(before);
@@ -4567,7 +4577,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"pattern sources", patternSources},
         {"reuse moved", reuseMoved},
         {"mixed features", mixedFeatures},
-        {"patterned shell", patternedShell},
+        {"patterned shell", patternedShell}, {"tube openings", tubeOpenings},
         {"speed", speed},
     };
     if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }

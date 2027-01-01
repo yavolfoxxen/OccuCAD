@@ -478,7 +478,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         return;
     }
     // Solid features
-    TopoDS_Shape t; char op = f.type == "pocket" || f.type == "groove" || f.type == "hole" ? '-' : '+';
+    TopoDS_Shape t; bool apart = false; char op = f.type == "pocket" || f.type == "groove" || f.type == "hole" ? '-' : '+';
     std::string o = text(p, "op"); bool fresh = false;
     if (o == "new") fresh = true; else if (o == "cut") op = '-'; else if (o == "intersect") op = '&'; else if (o == "add") op = '+';
     if (f.type == "rib") { op = '+'; fresh = false; if (s.bodies.empty()) bad("A rib needs a solid"); }
@@ -586,13 +586,14 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (p.contains("face_sigs")) {
             std::vector<EdgeSig> e = refSigs(p, "face_sigs", body, s.moves); if (!findItems(s.bodies.at(body), e, true)) bad("A face was not found. Select the faces again");
             s.now["face_sigs"] = json::array({sig(e[0])});
-            if (!faceInfo(s.bodies.at(body), e[0].index).planar) {   // A round face
+            if (const FaceInfo on = faceInfo(s.bodies.at(body), e[0].index); !on.planar) {   // A round face
+                apart = op == '-' && on.kind == "cylinder";
                 const bool through = flag(p, "through"); const double L = through ? 0 : value(p, "depth", vars); if (!through && std::fabs(L) < 1e-3) bad("The depth must not be zero");
                 int n = 0; t = fillRound(s.bodies.at(body), e[0].index, fillOf(p, vars), std::fabs(L), op == '-', &n); s.now["shapes"] = n;
             } else { a = fillPlane(s.bodies.at(body), e[0].index); area = subFace(s.bodies.at(body), e[0].index); }
         } else { a = plane("sketch"); area = profileOf(p, sk("sketch"), a, vars, &s.now); }
         if (t.IsNull()) {
-        int n = 0; const FillShape one = fillOf(p, vars); const TopoDS_Shape shapes = fillFace(area, a, one, &n); s.now["shapes"] = n;
+        apart = op == '-'; int n = 0; const FillShape one = fillOf(p, vars); const TopoDS_Shape shapes = fillFace(area, a, one, &n); s.now["shapes"] = n;
         const double L = flag(p, "through") ? across(a.Location()) : value(p, "depth", vars); if (std::fabs(L) < 1e-3) bad("The depth must not be zero");
         const double to = flag(p, "reversed") ? L : -L;
         t = one.kind == FillShape::Grip && !flag(p, "through") ? narrow(shapes, a, to, gripEnd(one, L)) : extrude(shapes, flag(p, "reversed") ? a.Direction() : a.Direction().Reversed(), 0, L);
@@ -644,7 +645,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     if (!fresh && flag(p, "auto_body")) s.now["body"] = body;
     if (fresh || replaces) s.bodies[body] = t;
     else {
-        TopoDS_Shape old = s.bodies.at(body); combine(t, op, body);
+        TopoDS_Shape old = s.bodies.at(body); s.bodies[body] = boolean(old, t, op, apart);
         if (op == '-' && !removes(old, s.bodies.at(body)) && !overlaps(old, t)) bad("The cut removes no material. Change the direction or the solid");
     }
     s.tools[f.id] = {{t}, op, body, {}, line};
