@@ -264,7 +264,7 @@ The field has the name `clearance`, because `gap` is the distance before a face 
 
 ## Remove and move faces
 
-`core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code.
+`core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code. It cannot make one side of a thread longer: it calculates for minutes and then gives an error. Thus `threadAt()` finds all faces that turn around the same axis with the same pitch, and the app removes them together, which is quick. A face that touches a thread gives an error immediately.
 
 OpenCASCADE can also move single faces (`BRepOffset_MakeOffset`). But in our tests it failed for each solid that has a round edge, and one time it gave an incorrect solid without an error. Thus the core tries these methods in this order:
 

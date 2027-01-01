@@ -883,7 +883,7 @@ static TopoDS_Shape threadTool(const TopoDS_Shape& s, int face, double pitch, do
         const bool o0 = open(v0, -1), o1 = open(v1, 1);
         // Start at an open end. If the two ends are the same, start at the upper end.
         bool top = o0 != o1 ? o1 : (std::fabs(z.Z()) > 1e-6 ? z.Z() > 0 : std::fabs(z.Y()) > 1e-6 ? z.Y() > 0 : z.X() > 0); if (other) top = !top;
-        const bool full = length <= 0 || length >= all - 1e-6; const double half = gap > 0 ? halfAt(start) : wide / 2;
+        const bool full = length <= 0 || length >= all - 1e-6; const double half = halfAt(start);
         double lo = v0, hi = v1; if (!full) (top ? lo : hi) = top ? v1 - length : v0 + length;
         const double from = lo - (o0 && (full || !top) ? run : 0), to = hi + (o1 && (full || top) ? run : 0);   // The part of the cylinder that gets a different diameter for the gap
         lo += o0 && (full || !top) ? -run : half; hi += o1 && (full || top) ? run : -half;

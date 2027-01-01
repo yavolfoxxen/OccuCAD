@@ -842,10 +842,23 @@ static void helixes() {   // A helix and a thread
         ok(s, {{"cmd", "save"}, {"path", "th.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "th.vrcad"}}); NEAR(vol(z), vol(s), 1e-6); noErrors(z); }
         ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"pitch", "9"}}); CHECK(error(s, t) == "The pitch is too large for this cylinder"); ok(s, {{"cmd", "feature.edit"}, {"feature", t}, {"pitch", "0.05"}}); CHECK(!error(s, t).empty());
     }
+    {   // "Remove faces" on one face of a thread removes the full thread. A face beside the thread gives an error immediately.
+        struct Case { const char *length, *gap; double left; };   // left: the volume after it. 0: the rod below the groove is thinner than before.
+        for (auto& q : std::vector<Case>{{"", "0", 160 * PI}, {"5", "0", 160 * PI}, {"", "0.15", 0}}) {
+            Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "10"}})["feature"];
+            ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {round(s, b, 4)}}, {"pitch", "1.25"}, {"length", q.length}, {"clearance", q.gap}}); noErrors(s); const double v = vol(s);
+            TopTools_IndexedMapOfShape m; TopExp::MapShapes(s.wait()->bodies.at(b).shape, TopAbs_FACE, m); int side = 0, flat = 0;
+            for (int i = 1; i <= m.Extent(); ++i) { const int k = faceSig(s.wait()->bodies.at(b).shape, i).kind; if (k == 14) side = i; if (k == 11) flat = i; }
+            const auto t = std::chrono::steady_clock::now(); ok(s, {{"cmd", "feature.add"}, {"type", "remove_faces"}, {"body", b}, {"faces", {side}}}); noErrors(s);
+            if (q.left > 0) NEAR(vol(s), q.left, 1e-3); else CHECK(vol(s) > v + 50);
+            ok(s, {{"cmd", "undo"}}); s.wait(); const int f = ok(s, {{"cmd", "feature.add"}, {"type", "remove_faces"}, {"body", b}, {"faces", {flat}}})["feature"]; CHECK(error(s, f).find("touches a thread") != std::string::npos); NEAR(vol(s), v, 1e-3);
+            CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() < 30);
+        }
+    }
     {   // A bolt: the thread does not cut the head.
         Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "8"}, {"height", "5"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "10"}, {"at", {0, 0, 5}}}); const double all = vol(s); NEAR(all, 480 * PI, 1e-3);
         ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {round(s, b, 4)}}, {"pitch", "1.25"}}); noErrors(s); const double v = vol(s); CHECK(v < all - 7 * groove(4, 1.25, true) && v > all - 8 * groove(4, 1.25, true)); CHECK(round(s, b, 8) != 0);
-        auto r = s.wait(); double head = 0; { TopoDS_Shape cut = boolean(r->bodies.at(b).shape, makeBox(basePlane("XY"), 40, 40, 5), '&'); head = volume(cut); } NEAR(head, 320 * PI, 0.01);
+        auto r = s.wait(); double head = 0; { TopoDS_Shape cut = boolean(r->bodies.at(b).shape, makeBox(basePlane("XY"), 40, 40, 5), '&'); head = volume(cut); } NEAR(head, 320 * PI, 1e-4);
     }
     {   // An inner thread, through a plate. The hole gets larger.
         Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "20"}, {"y", "20"}, {"z", "10"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3.4"}, {"height", "10"}, {"op", "cut"}}); const double all = vol(s);
