@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- The automatic save comes after 30 seconds at the latest, also if the part changes without a pause (#490).
 - Sculptures: the app also saves the clay each 2 minutes if you work without a pause (#488). No person tested this in a headset.
 
 ## 0.19.0 (2027-01-01)
