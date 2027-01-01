@@ -1423,6 +1423,7 @@ static TopoDS_Shape generalShell(const TopoDS_Shape& s, const std::vector<int>& 
 }
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t) {
     const bool curved = t > 0 && curvedWalls(s); bool thick = false;
+    if (curved) if (const auto q = threadsOf(s); !q.empty()) return threadShell(s, open, t, q);
     if (curved) { if (TopoDS_Shape r = prismShell(s, open, t, &thick); !r.IsNull()) return r; if (thick) fail("The wall is too thick for this solid. Use a thinner wall"); }
     try { return generalShell(s, open, t); } catch (const KernelError&) { if (curved || t <= 0) throw; if (auto* q = stopNow(); q && q->ask()) throw; if (TopoDS_Shape r = prismShell(s, open, t); !r.IsNull()) return r; throw; }
 }

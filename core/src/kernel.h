@@ -110,6 +110,9 @@ TopoDS_Shape roundFaces(const TopoDS_Shape& s, const std::vector<int>& faces, do
 Vec3 faceOut(const TopoDS_Shape& s, int face);   // The direction out of the solid at the middle of a face
 TopoDS_Shape needClean(const TopoDS_Shape& before, const TopoDS_Shape& r, const char* text);   // Gives the error "text" if the solid is not correct or cuts itself.
 TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& openFaces, double t);
+struct ThreadRing { gp_Ax1 axis; bool hole = false; double top = 0; struct Part { double root = 0, from = 1e300, to = -1e300; } groove, full; };   // root: the radius at the bottom. from, to: the ends along the axis. "full" also contains the smooth part of the cylinder and its chamfers.
+std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s);
+TopoDS_Shape threadShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, const std::vector<ThreadRing>& threads);   // The hollow space does not follow the threads.
 TopoDS_Shape prismShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, bool* thick = nullptr);   // Null if the solid does not have the same outline at each height, or if the function does not work
 bool curvedWalls(const TopoDS_Shape& s);   // True if a face is not a plane, a cylinder, a cone, a ball or a ring
 TopoDS_Shape smallerArea(const TopoDS_Shape& area, double border);   // The area without its border. The result can have some faces or none.

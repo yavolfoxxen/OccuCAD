@@ -274,6 +274,34 @@ TopoDS_Shape roundFaces(const TopoDS_Shape& s, const std::vector<int>& faces, do
     if (!(radius > 1e-6)) fail("The radius must be more than zero");
     try { return change(s, faces, 0, radius, kNoRadius); } catch (const Standard_Failure&) { fail(kNoRadius); }
 }
+std::vector<ThreadRing> threadsOf(const TopoDS_Shape& s) {
+    const Solid m(s); std::set<int> done; std::vector<ThreadRing> out;
+    for (int i = 1; i <= m.faces.Extent(); ++i) {
+        if (done.count(i)) continue;
+        const BRepAdaptor_Surface a(m.face(i), false); if (a.GetType() != GeomAbs_Cylinder) continue;
+        const Screw q = threadAt(m, {i}); if (q.faces.empty()) continue;
+        done.insert(q.faces.begin(), q.faces.end()); done.insert(q.tops.begin(), q.tops.end());
+        const TopoDS_Face top = m.face(*q.tops.begin()); const gp_Cylinder c = BRepAdaptor_Surface(top, false).Cylinder(); ThreadRing r; r.axis = c.Axis(); r.hole = isHole(top); r.top = r.groove.root = r.full.root = c.Radius();
+        auto add = [&](int k, ThreadRing::Part& to) {
+            for (TopExp_Explorer e(m.faces(k), TopAbs_EDGE); e.More(); e.Next()) {
+                const TopoDS_Edge edge = TopoDS::Edge(e.Current()); if (BRep_Tool::Degenerated(edge)) continue;
+                const BRepAdaptor_Curve l(edge);
+                for (int j = 0; j <= 16; ++j) {
+                    const gp_Pnt p = l.Value(l.FirstParameter() + (l.LastParameter() - l.FirstParameter()) * j / 16); const double d = gp_Lin(r.axis).Distance(p), h = gp_Vec(r.axis.Location(), p).Dot(gp_Vec(r.axis.Direction()));
+                    to.root = r.hole ? std::max(to.root, d) : std::min(to.root, d); to.from = std::min(to.from, h); to.to = std::max(to.to, h);
+                }
+            }
+        };
+        for (int k : q.faces) { add(k, r.groove); add(k, r.full); }
+        std::set<int> all = q.faces; all.insert(q.tops.begin(), q.tops.end()); for (int k : q.tops) add(k, r.full);
+        for (int k : std::set<int>(all)) m.around(k, [&](const TopoDS_Edge&, int j) {
+            const BRepAdaptor_Surface b(m.face(j), false); if (all.count(j) || b.GetType() != GeomAbs_Cone || !b.Cone().Axis().Direction().IsParallel(r.axis.Direction(), 1e-6) || gp_Lin(r.axis).Distance(b.Cone().Location()) > 1e-5) return;
+            all.insert(j); add(j, r.full);
+        });
+        out.push_back(r);
+    }
+    return out;
+}
 TopoDS_Shape removeFaces(const TopoDS_Shape& s, const std::vector<int>& faces) {
     if (faces.empty()) fail("Select one face or more");
     try {
