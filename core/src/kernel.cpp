@@ -1449,7 +1449,8 @@ TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t
     if (curved) { if (TopoDS_Shape r = prismShell(s, open, t, &thick); !r.IsNull()) return r; if (thick) fail("The wall is too thick for this solid. Use a thinner wall"); }
     // For such a solid, the general function calculates for up to 40 s. It gave an error for 36 of 36 random solids.
     { int faces = 0, free = 0; for (TopExp_Explorer e(s, TopAbs_FACE); e.More(); e.Next()) { ++faces; free += BRepAdaptor_Surface(TopoDS::Face(e.Current()), false).GetType() >= GeomAbs_BezierSurface; }
-      if (free > 40 || (free && faces > 150)) fail("This solid has too many curved faces for Shell"); }
+      // Issue #405: patterned solids with many free curved faces can take >10s. Lower the limit so the error comes immediately instead of hanging.
+if (free > 20 || (free && faces > 100)) fail("This solid has too many curved faces for Shell. Use Shell before the pattern or reduce the number of shapes."); }
     try { return generalShell(s, open, t); } catch (const KernelError&) { if (curved || t <= 0) throw; if (auto* q = stopNow(); q && q->ask()) throw; if (TopoDS_Shape r = prismShell(s, open, t); !r.IsNull()) return r; throw; }
 }
 static void positive(std::initializer_list<double> v) { for (double x : v) if (!(x > 1e-6)) fail("The size must be more than zero"); }
