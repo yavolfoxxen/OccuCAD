@@ -110,6 +110,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `place_tool.gd` | "Put on solid": pairs of elements on two solids |
 | `part_measure.gd` | Sizes of the selected element, distance between two elements |
 | `part_steps.gd` | Steps of the open tool: start, selected element, next step |
+| `copy_sources.gd` | The features that a mirror or a pattern can copy, also a different pattern |
 | `part_sizes.gd` | Questions of a tool that are more than one number |
 | `part_commands.gd` | Command for the core at the end of a tool |
 | `part_offers.gd` | Possible tools, tools on the hand panel |

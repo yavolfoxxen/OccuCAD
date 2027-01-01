@@ -30,6 +30,7 @@ const SolidSizes := preload("solid_sizes.gd")
 const PartOffers := preload("part_offers.gd")
 const PartPrompt := preload("part_prompt.gd")
 const PartSteps := preload("part_steps.gd")
+const CopySources := preload("copy_sources.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -458,7 +459,7 @@ func hide_solids(l: Array[int]) -> void:
 ## Starts a mirror or a pattern of these features.
 func copy(t: String, l: Array[int]) -> void:
 	ui.table.visible = false
-	sources = l.duplicate()
+	sources = CopySources.full(ui, l)
 	_chosen = true
 	ui.action(t)
 	_chosen = false
@@ -472,10 +473,10 @@ func _copied() -> Array[int]:
 		var id := _made(s) if s["kind"] == "face" else 0
 		if id != 0 and not id in out and can_copy(ui._feature(id)):
 			out.append(id)
-	return out
+	return CopySources.full(ui, out)
 
 static func can_copy(f: Dictionary) -> bool:
-	return not f.is_empty() and not f.get("type") in ["sketch", "fillet", "chamfer", "shell", "boolean", "mirror", "polar", "linear", "path_pattern", "point_pattern", "draft", "thread", "transform", "place", "split", "lid", "pins", "hinge", "scale", "remove_faces", "move_faces"]
+	return CopySources.can(f)
 
 ## The feature that made a face or an edge, or 0.
 func _made(s: Dictionary) -> int:
@@ -644,7 +645,7 @@ func change_base(id: int) -> void:
 		return
 	sel.clear()
 	_no_arrows()
-	sources.assign(f.get("sources", [f["source"]] if int(f.get("source", 0)) != 0 else []).map(func(i: Variant) -> int: return int(i)))
+	sources = CopySources.of(f)
 	tool = "points3d"
 	step = 1
 	op = f.get("op", "add")
