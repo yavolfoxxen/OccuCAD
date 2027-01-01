@@ -9,6 +9,7 @@ tests/pipe_tool_test
 tests/gap_tool_test
 tests/joint_test
 tests/sketch_tools_test
+tests/sketch_sizes_test
 tests/voice_fields_test
 tests/start_test
 cloud/test/cloud_node_test

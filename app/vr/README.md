@@ -91,6 +91,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `posture.gd` | Sit, stand or lie down: the position of the room around the user |
 | `view_control.gd` | Position, turn and size of the model. Locked view. |
 | `sketch_editor.gd` | Snap, sketch tools, selection, constraints |
+| `sketch_sizes.gd` | The sizes that the user says while a shape is in progress. A new drawing tool needs an entry in `SIZES`. |
 | `letters.gd` | The shapes of the letters for the tool "Text" |
 | `../photo/photo_tools.gd` | Measures in these pictures: ruler, perspective, edges, second plane, and the table "Picture" |
 | `../photo/photo_part.gd` | The outline and the holes of one part in a picture, with corners that the user can move |

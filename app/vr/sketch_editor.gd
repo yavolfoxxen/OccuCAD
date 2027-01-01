@@ -9,6 +9,7 @@ const SketchView := preload("sketch_view.gd")
 const Letters := preload("letters.gd")
 const PartOffers := preload("part_offers.gd")
 const TriggerMove := preload("trigger_move.gd")
+const SketchSizes := preload("sketch_sizes.gd")
 const AppLog := preload("res://app_log.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
@@ -131,6 +132,7 @@ var _drag_refs: Array[Dictionary] = []   # Curves and points that move together.
 var _grab := Vector2.ZERO        # From the pointer to the first point of the pulled curve
 var _box: Variant = null        # Second corner of the box that selects many elements.
 var _trigger_move := TriggerMove.new()
+var _sizes := SketchSizes.new(self)
 var _clock := 0.0
 var _pull_t := -1.0             # Time and element of the last selection. A fast second pull selects the chain.
 var _pull_ref := {}
@@ -1592,50 +1594,29 @@ func _arc_slot_width(p: Vector2) -> float:
 
 ## The user set the start of a shape and said its size before. Make the shape in the direction of +X.
 func _use_spoken() -> void:
-	if spoken == "" or placed.size() != 1:
+	if spoken == "" or placed.size() != 1 or not SPOKEN_SIZE.has(tool):
 		return
-	var e := spoken
-	var a: Vector2 = placed[0]["p"]
-	if tool == "circle":
-		spoken = ""
-		_sized(e, func(v: float) -> Vector2: return a + Vector2(v * 0.5, 0), [["diameter", 0]])
-	elif tool == "line":
-		spoken = ""
-		_sized(e, func(v: float) -> Vector2: return a + Vector2(v, 0), [["distance", 0]])
-	elif tool in ["rect", "rect_center", "slot"]:
-		var t := tool
-		var h := spoken2
-		var make := func(s: String) -> void:
-			var y := _value(s)
-			if y <= 0.0:
-				ui.toast("The size must be more than 0.", true)
-			elif t == "slot":
-				_spoken_slot(a, e, s, y)
-			else:
-				var k := 0.5 if t == "rect_center" else 1.0
-				_sized(e, func(v: float) -> Vector2: return a + Vector2(v, y) * k, [["distance", 0], ["distance", 1, s]])
-		spoken = ""
-		spoken2 = ""
-		if h != "":
-			make.call(h)
-		else:
-			ui.ask("Width of the slot" if t == "slot" else "Height", U.start_value("10", "mm"), make)
+	var l := [{"name": "", "expr": spoken}]
+	if spoken2 != "":
+		l.append({"name": "angle" if tool == "line" else "", "expr": spoken2})
+	spoken = ""
+	spoken2 = ""
+	cursor = {"p": placed[0]["p"], "ref": null, "kind": 0}   # No direction from the pointer: the shape goes to +X.
+	use_sizes(l)
+	if tool == "slot" and placed.size() == 2:
+		next()   # It asks for the width.
 
-## Makes a slot from its length between the centres and its full width.
-func _spoken_slot(a: Vector2, e: String, w: String, y: float) -> void:
-	var v := _value(e)
-	if v <= 0.0:
-		return
-	_typed = true
-	_last_ids = []   # If the core refuses the shape, the sizes must not go to the shape before it.
-	ui.exec({"cmd": "group.begin", "name": "Slot"}, true)
-	_place({"p": a + Vector2(v, 0), "ref": null, "kind": 0})
-	_place({"p": a + Vector2(v, y * 0.5), "ref": null, "kind": 0})
-	if _last_ids.size() > 1:
-		ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": int(_last_ids[0]), "pos": 0}, "expr": e})
-		ui.exec({"cmd": "sketch.constrain", "type": "radius", "a": {"geo": int(_last_ids[1]), "pos": 0}, "expr": "(%s)/2" % w})
-	ui.exec({"cmd": "group.end"}, true)
-	_typed = false
+## The names of the sizes that the user can say for the shape in progress, in the usual sequence. See sketch_sizes.gd.
+func size_names() -> Array:
+	return _sizes.names()
+
+## Tells the user which sizes to say. Empty if no shape is in progress.
+func size_hint() -> String:
+	return _sizes.hint()
+
+## Uses spoken sizes for the shape in progress: a list of {name, expr}. The name can be empty. Gives false if the shape cannot use them.
+func use_sizes(list: Array) -> bool:
+	return _sizes.use(list)
 
 func _value(e: String) -> float:
 	var r: Dictionary = ui.exec({"cmd": "eval", "expr": e})
@@ -1857,10 +1838,13 @@ func _commit() -> void:
 	if ok:
 		for q in placed:   # The sizes that the user typed
 			for k: Array in q.get("sizes", []):
-				var c := {"cmd": "sketch.constrain", "type": k[0], "a": {"geo": int(_last_ids[k[1]]), "pos": k[3] if k.size() > 3 else 0}, "expr": k[2]}
+				if k[0] == "direction":
+					_sizes.direct(int(_last_ids[k[1]]), k[2])
+					continue
+				var c := {"type": k[0], "a": {"geo": int(_last_ids[k[1]]), "pos": k[3] if k.size() > 3 else 0}, "expr": k[2]}
 				if k.size() > 4:
-					c["b"] = {"geo": int(_last_ids[k[4]]), "pos": k[3]}
-				ui.exec(c)
+					c["b"] = {"geo": int(_last_ids[k[4]]), "pos": k[5] if k.size() > 5 else k[3]}
+				_add_size(c)
 	ui.exec({"cmd": "group.end"}, true)
 	if not ok:
 		placed.pop_back()

@@ -449,7 +449,7 @@ func _new_mark(k: Dictionary, id: int, t: String, dim: bool, w: float, c: Color)
 		return m
 	if dim:
 		m.lines = U.Ribbons.new()
-		var at := _dimension(m.lines, t, m.refs, w, c, m)
+		var at := _dimension(m.lines, t, m.refs, w, c, m, -1 if formula(k)["kind"] == "inner" else 1)
 		m.tags.append({"id": id, "type": t, "p": at, "text": _dimension_text(k, t)})
 		_write(m)
 		return m
@@ -505,7 +505,8 @@ func _dimension_text(k: Dictionary, t: String) -> String:
 	return txt
 
 ## Draws the lines of a dimension. Gives the position of the text. m gets the side of the dimension.
-func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: Color, m: Mark = null) -> Vector2:
+## same: for an angle with an axis. 1: the angle between the two directions, -1: the other angle, 0: not known.
+func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: Color, m: Mark = null, same: int = 0) -> Vector2:
 	var g := int(refs[0]["geo"])
 	var thin := w * 0.55
 	if t == "radius" or t == "diameter":
@@ -529,6 +530,11 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 			return middle_of(refs[0])
 		var d1 := (((l1[0] + l1[1]) * 0.5) - x as Vector2).normalized()
 		var d2 := (((l2[0] + l2[1]) * 0.5) - x as Vector2).normalized()
+		if same != 0 and (g < 0) != (int(refs[1]["geo"]) < 0):   # An axis goes in the two directions. Show the side that agrees with the value.
+			if g < 0:
+				d1 = l1[1] * (1.0 if d2.dot(l2[1] - l2[0]) >= 0.0 else -1.0) * same
+			else:
+				d2 = l2[1] * (1.0 if d1.dot(l1[1] - l1[0]) >= 0.0 else -1.0) * same
 		r.path(U.arc_points(x, w * 20, d1.angle(), d1.angle_to(d2)), thin, c)
 		var d := d1 + d2
 		return x + (d.normalized() if d.length() > 0.01 else d1.orthogonal()) * w * 34
