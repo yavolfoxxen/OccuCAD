@@ -7,6 +7,7 @@ extends RefCounted
 const U := preload("res://vr/util.gd")
 const SketchPicture := preload("res://vr/sketch_picture.gd")
 const PhotoSizes := preload("photo_sizes.gd")
+const Dims := preload("photo_dims.gd")
 const PhotoPart := preload("photo_part.gd")
 const SHEETS := [["A4 paper", 297.0, 210.0], ["Letter paper", 279.4, 215.9], ["Bank card", 85.6, 53.98]]
 const C_EDGE := Color(1.0, 0.62, 0.15)
@@ -33,6 +34,7 @@ var detail := 1            # Of DETAILS
 var _stamp := -1           # The picture that the node has
 var _size := Vector2i.ZERO # Its size in pixels
 var _asked := ""           # The stamp and the detail of the last "edges"
+var dims := 0             # The dimensions that the last copy got from the real sizes
 var _scaled := -1          # The picture that got its correct size. The table then shows the next step.
 var _sheet := Vector2.ZERO # The size of the sheet that the user selected: longer side, shorter side
 var _done := {}            # Command -> the function for its result
@@ -237,8 +239,11 @@ func copy_curves(list: Array, name_: String, then := Callable()) -> Array:
 					ui.exec({"cmd": "sketch.constrain", "type": "coincident", "a": {"geo": k[1], "pos": k[2]}, "b": {"geo": g, "pos": e[1]}}, true)
 					break
 			ends.append([e[0], g, e[1]])
-	if then.is_valid() and ids.size() == list.size():
-		then.call(ids)
+	dims = 0
+	if ids.size() == list.size():
+		if then.is_valid():
+			then.call(ids)
+		dims = Dims.apply(ids, list, sizes.list(), m, ui)
 	ui.exec({"cmd": "group.end"}, true)
 	ui.sync()
 	return ids
@@ -312,6 +317,11 @@ func _fit(q: Dictionary, distance: String) -> void:
 	if ui.exec({"cmd": "picture.fit", "how": "size", "a": U.arr(m * (q["a"] as Vector2)), "b": U.arr(m * (q["b"] as Vector2)), "distance": distance}).get("ok", false):
 		has_scale()
 		ui.toast("The picture has the correct size, for surfaces at the height of the ruler.")
+
+## False: nobody set the scale of this picture.
+func scale_known() -> bool:
+	var p := picture()
+	return _scaled == int(p.get("stamp", -1)) or absf(maxf(p["width"], p["height"]) - sizes.START) > 1e-6 or sizes.list(p).any(func(s: Dictionary) -> bool: return s["use"])
 
 ## The picture has its correct size. The table opens again for the next step.
 func has_scale() -> void:

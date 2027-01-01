@@ -11,7 +11,7 @@ No person has tested the module in a headset. The direct tests calculate photos 
 | `photo/src/` | The library in C++. It does not use Godot or a different library. `edges.cpp` has the edges, `part.cpp` the outline and the holes of a part, `ruler.cpp` the rulers, `plane.cpp` the sheets and the perspective, and `image.cpp` the brightness and the data of a JPG file. |
 | `photo/gdext/` | The class `VrPhoto`: commands for Godot |
 | `photo/tests/` | Tests of the library. `photo_tests bench` measures the time, and `photo_tests sweep 0 50` tries 50 random rulers. |
-| `app/photo/` | The table "Picture", the questions to the user, and the edges on the plane (`photo_tools.gd`). The sizes that the user can correct (`photo_sizes.gd`). The outline of a part, and the corners that the user moves (`photo_part.gd`). The constraints for this outline (`photo_straight.gd`). |
+| `app/photo/` | The table "Picture", the questions to the user, and the edges on the plane (`photo_tools.gd`). The sizes that the user can correct (`photo_sizes.gd`). The outline of a part, and the corners that the user moves (`photo_part.gd`). The constraints for this outline (`photo_straight.gd`). The real sizes as dimensions (`photo_dims.gd`). |
 
 The core keeps the picture and its position, but it does not read the picture. If the library is not in the app, the table still has the functions of the core.
 

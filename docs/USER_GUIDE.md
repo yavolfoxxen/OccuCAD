@@ -525,7 +525,7 @@ Push "sizes" in the table of "Picture" to see the list. There you can change or 
 3. To copy an edge, select "Picture edges" on the wheel. Point to an orange edge and pull the trigger. It becomes a line, an arc or a circle of the sketch.
 4. To copy the full outline, push the thumbstick in. The app connects its ends.
 
-The copies have no dimensions. Add the exact sizes, because a photo is never fully accurate. Shadows and reflections also give edges.
+Only your real sizes become dimensions. Add the other exact sizes, because a photo is never fully accurate. Shadows and reflections also give edges.
 
 ### Find the outline of a part
 
@@ -539,7 +539,9 @@ This tool finds the full outline and the round holes of one part in the photo.
 6. To ignore a hole, point to it and pull the trigger. It becomes grey.
 7. Push the thumbstick in. The app copies the outline and the holes into the sketch, in one undo step. Almost horizontal and vertical lines become exact. If the part is turned in the photo, its lines become parallel or perpendicular to the longest line. Holes of almost the same size become equal.
 
-If the app does not find the part, it gives you the frame, and you can move its corners to the part. If the outline is not correct, set a new frame that is nearer to the part. If a line must not be straight, delete its constraint. The copies have no dimensions, so add the exact sizes.
+If the app does not find the part, it gives you the frame, and you can move its corners to the part. If the outline is not correct, set a new frame that is nearer to the part. If a line must not be straight, delete its constraint.
+
+If you gave real sizes in the photo, they become dimensions of the copied lines and holes. Measure between corners or centres, or measure a full circle. Add the other exact sizes yourself. If nobody set the scale of the photo, the app asks before it makes the copy.
 
 ### Photo from an angle
 
