@@ -2,8 +2,9 @@
 
 The newest version is first. No version has had a test in a headset.
 
-## Not released
+## 0.10.0 (2026-12-31)
 
+- Correction: an export during the work on a sculpture did not have the changes of the last 20 seconds. Also rarely, "Finish sculpture" and "Save" lost the last stroke.
 - Correction: if a typed size gave no shape, for example because it was too small, the app put this size on the shape before it.
 - Correction: a line with a typed length did not stay parallel or perpendicular to the line of the guide.
 - If the sketch sets a size already, "Dimension" between two points, and the sizes of a box, a slot, an ellipse and a text, now give a reference and not an error.
@@ -19,7 +20,6 @@ The newest version is first. No version has had a test in a headset.
 - "Sweep", "Sweep cut" and "Path pattern" can follow the edges of a solid, for example for the groove of a seal. One pull selects all edges that continue smoothly. "Change path" selects a different path later (#240).
 - A sweep can have a twist and a different scale at its end. You select if the shape turns with the path, keeps its direction, or stays upright (#240). An older app cannot open a part that uses these paths or options.
 - "Repair the mesh": if the app cannot import an STL, OBJ, PLY or 3MF file because it has holes or too many triangles, the message has a button that opens the file in the mesh tools. Before, the app told you to use a PC (#277).
-- Correction: an export during the work on a sculpture did not have the changes of the last 20 seconds. Also rarely, "Finish sculpture" and "Save" lost the last stroke.
 - Correction: an import now closes an open scan, sculpture or mesh first. Before, a DXF file could open a sketch at the same time as a sculpture. Also, "Edit" of a scan now closes the mesh tools.
 - Correction: "My tools" keeps the last used tools after a new start of the app.
 - Correction: "Make solid from clay" hid the sculpture, also if the app could not make the solid because it still read a different file.
@@ -39,6 +39,7 @@ The newest version is first. No version has had a test in a headset.
 - Clay uses much less memory: a long stroke used approximately 560 MB, and now it uses 30 MB. Undo and the part file are also smaller.
 - Clay has a maximum size. Before, a very large clay could use all memory of the headset, or the app could not save it. Now you get an error, and the clay stays as it was.
 - The mesh tools are quicker for faces with many corners. A face with 200 corners is approximately 30 times quicker.
+- Correction: the import of an OBJ or PLY file keeps the shape of faces with corners that go into the face, for example an L.
 
 ## 0.9.0 (2026-12-31)
 
