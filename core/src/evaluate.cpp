@@ -278,7 +278,14 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             ChamferSize z; z.first = r; z.flip = flag(p, "flip"); if (p.contains("angle")) { z.angle = value(p, "angle", vars); if (z.angle == 0) bad("The angle must be from 1 to 179 degrees"); } else z.second = value(p, "radius2", vars);
             std::vector<Vec3> sides; if (p.contains("now") && p["now"].contains("sides")) for (auto& q : p["now"]["sides"]) sides.push_back(movedDir({q.at(0), q.at(1), q.at(2)}, refMove(p, "sides", b, s.moves)));
             s.bodies[b] = chamfer(s.bodies.at(b), e, z, sides); json l = json::array(); for (auto& q : sides) l.push_back({q.x, q.y, q.z}); s.now["sides"] = l;
-        } else s.bodies[b] = f.type == "fillet" ? fillet(s.bodies.at(b), e, r) : chamfer(s.bodies.at(b), e, r);
+        } else {
+            const TopoDS_Shape solid = s.bodies.at(b); auto make = [&](double x) { return f.type == "fillet" ? fillet(solid, e, x) : chamfer(solid, e, x); };
+            try { s.bodies[b] = make(r); }
+            catch (const KernelError& q) {   // Tell the largest size, so that the user does not search for it.
+                if (r <= 0) throw; const double most = largestSize(r, 1.5, make); if (most <= 0) throw;
+                char t[80]; std::snprintf(t, sizeof t, ". The largest size that works is approximately %g mm", most); bad(q.text.substr(0, q.text.find(". Use a smaller")) + t);
+            }
+        }
         s.now["edge_sigs"] = now;
         return;
     }

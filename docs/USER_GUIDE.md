@@ -1017,6 +1017,7 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | You cannot find the model, or the panels are behind you | Look where you want to work and hold the menu button. To see the full model, open the wheel. Select "Data", then "View", then "Fit view". |
 | A tool is dim on the wheel | The tool needs something first. Point to it, and the text below the wheel tells you what. |
 | You cannot find a tool | Push "Help", then "Tools". You can also say the name of the tool. |
+| A fillet or a chamfer is too large | Open its table. The red text tells the largest size that works. Push "Use" below it. |
 | The import of an STL file gives an error | Push "Repair the mesh". See [Import](#import). |
 | A mesh has an error in the history | Edit the mesh. The hand panel shows the problem. Usually, "Close holes" or "Outside" corrects it. |
 | "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
