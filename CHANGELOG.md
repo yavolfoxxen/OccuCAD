@@ -2,6 +2,12 @@
 
 The newest version is first. No version has had a test in a headset.
 
+## Not released
+
+- Correction: an STL, 3MF, OBJ or PLY file could have a small hole at the edge of a flat face. Then a program for a 3D printer asks for a repair.
+- Joins and cuts are quicker for a solid with many faces, for example with a gear: approximately half of the time on a PC (#141).
+- "Remove faces" is more than two times quicker for a solid with many faces.
+
 ## 0.9.0 (2026-12-31)
 
 - "My tools": the hand panel has a row with your favorites and the last used tools. One push starts a tool. To make a favorite, point to a tool on the wheel and push the thumbstick in.

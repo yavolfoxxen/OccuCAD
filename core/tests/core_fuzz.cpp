@@ -78,6 +78,7 @@ int main(int n, char** a) {
                 c = {{"cmd", "feature.add"}, {"type", "split"}, {"body", pick(bo)}, {"keep", R(3) ? "both" : "front"}}; const int m = R(4);
                 if (m == 0) c["sketch"] = pick(sk); else { c["distance"] = ex(); if (m == 1) { c["plane_body"] = pick(bo); c["plane_face"] = 1 + R(8); } else if (m == 2) c["plane_sketch"] = pick(sk); else c["plane"] = R(2) ? "XY" : "YZ"; }
             }
+            if (k == 30 && !R(3)) { c = {{"cmd", "feature.add"}, {"type", "scale"}, {"body", pick(bo)}}; const char* at[] = {"center", "origin", "corner"}; const char* size[] = {"2", "0.5", "w/10", "1.5", "0", "-1"}; c["fixed"] = at[R(3)]; c["corner"] = {X(), X(), X()}; if (R(3)) c["factor"] = size[R(6)]; else { c["x"] = size[R(6)]; c["z"] = size[R(4)]; } }
             if (k == 27 && !bo.empty() && R(2)) {   // A solid on a solid
                 json l = json::array(); for (int j = R(3); j >= 0; --j) l.push_back({{R(3) ? "face" : "edge", 1 + R(9)}, {R(3) ? "to_face" : "to_edge", 1 + R(9)}, {"flip", !R(3)}});
                 c = {{"cmd", "feature.add"}, {"type", "place"}, {"body", pick(bo)}, {"to_body", pick(bo)}, {"pairs", l}}; for (auto* n : {"distance", "angle", "x"}) if (!R(3)) c[n] = ex();
