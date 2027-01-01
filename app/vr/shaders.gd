@@ -86,6 +86,15 @@ static func warm() -> Node3D:
 		m.roughness = 0.55
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
 		all.append(m)
+	for f: String in ["clay", "inside"]:   # The sculpture, refer to sculpt_editor.gd.
+		var m := ShaderMaterial.new()
+		m.shader = load("res://sculpt/%s.gdshader" % f)
+		all.append(m)
+	var brush := StandardMaterial3D.new()
+	brush.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	brush.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	brush.cull_mode = BaseMaterial3D.CULL_DISABLED
+	all.append(brush)
 	var top := Node3D.new()
 	for m in all:
 		var n := MeshInstance3D.new()

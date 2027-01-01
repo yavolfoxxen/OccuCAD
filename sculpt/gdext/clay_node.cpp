@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "clay_node.h"
 #include "../src/combine.h"
+#include <chrono>
 #include <cstring>
 #include <gdextension_interface.h>
 #include <godot_cpp/classes/file_access.hpp>
@@ -56,7 +57,7 @@ occuclay::Mesh fewer(Clay& k, int64_t most, Dictionary& d) {
     return std::move(m);
 }
 constexpr int64_t kLargest = 256 << 20;         // Bytes of the data without compression
-constexpr int kUpload = 60000;                  // Triangles that go to the graphics processor in one frame. If there is more, the next frame continues.
+constexpr int kUpload = 30000;                  // Triangles that go to the graphics processor in one frame. If there is more, the next frame continues.
 }
 
 VrClay::VrClay() : clay_([] { const int n = OS::get_singleton() ? OS::get_singleton()->get_processor_count() : 4; return std::max(1, std::min(n / 2, 3)); }()) {   // Some processors stay free for the display.
@@ -94,13 +95,14 @@ void VrClay::loop() {
         const occuclay::Hollow was = clay_.hollow;
         busy_ = true; running_ = it.name.utf8().get_data(); clay_.progress = 0;
         l.unlock();
-        Dictionary r; std::string error; float touch = 1e9f;
+        Dictionary r; std::string error; float touch = 1e9f; const auto start = std::chrono::steady_clock::now();
         try {
             if (it.stroke) { for (const Pose& p : it.poses) clay_.move(p); touch = clay_.touch(it.poses.back().at) - it.poses.back().radius; r = good(); }
             else r = it.job(clay_);
         } catch (const std::exception& e) { error = e.what(); if (error.empty()) error = "The command did not work."; }
         if (!error.empty()) r = fail(text(error));
         std::vector<occuclay::Piece> p = clay_.changed();
+        r["ms"] = int64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
         if (!p.empty() || !(clay_.hollow == was)) ++version_;
         Facts f = facts();
         if (!f.drawing) f.whole = clay_.bounds(f.lo, f.hi);
@@ -129,6 +131,14 @@ void VrClay::wait() {
 // --- Commands ---
 
 Dictionary VrClay::exec(const Dictionary& c) {
+    const String cmd = c.get("cmd", "");        // For the log. These two come in each frame, so they have no signal.
+    if (cmd != "point" && cmd != "stroke.move") emit_signal("command_started", cmd);
+    const Dictionary r = run(c);
+    if (!r["ok"]) emit_signal("command_failed", cmd, r["error"]);
+    return r;
+}
+
+Dictionary VrClay::run(const Dictionary& c) {
     const String cmd = c.get("cmd", "");
     const auto num = [&](const char* k, double v) { return float(double(c.get(k, v))); };
     if (cmd == "stroke.move") {                 // It comes in each frame, so it has no result.
@@ -328,7 +338,10 @@ void VrClay::poll() {
         done.swap(results_);
     }
     for (const auto& p : now) show(p);
-    for (const auto& r : done) emit_signal("finished", r.first, r.second);
+    for (const auto& r : done) {
+        if (!r.second["ok"]) emit_signal("command_failed", r.first, r.second["error"]);
+        emit_signal("finished", r.first, r.second);
+    }
 }
 
 void VrClay::_notification(int what) {
@@ -350,6 +363,8 @@ void VrClay::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_material", "material"), &VrClay::set_material);
     ClassDB::bind_method(D_METHOD("get_material"), &VrClay::get_material);
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "material", PROPERTY_HINT_RESOURCE_TYPE, "Material"), "set_material", "get_material");
+    ADD_SIGNAL(MethodInfo("command_started", PropertyInfo(Variant::STRING, "name")));
+    ADD_SIGNAL(MethodInfo("command_failed", PropertyInfo(Variant::STRING, "name"), PropertyInfo(Variant::STRING, "error")));
     ADD_SIGNAL(MethodInfo("finished", PropertyInfo(Variant::STRING, "command"), PropertyInfo(Variant::DICTIONARY, "result")));
 }
 }

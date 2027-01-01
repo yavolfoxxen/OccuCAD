@@ -4,6 +4,7 @@
 extends RefCounted
 
 const U := preload("res://vr/util.gd")
+const AppLog := preload("res://app_log.gd")
 const LIST := {
 	"mesh_point": {"label": "Points", "icon": [["l", 1.2,6.6, 4,1.4, 6.8,6.6, 1.2,6.6], ["d", 1.2,6.6], ["d", 4,1.4], ["d", 6.8,6.6]], "hint": "Selects points."},
 	"mesh_edge": {"label": "Edges", "icon": [["l", 1.2,6.6, 4,1.4], ["l", 1.6,6.8, 4.2,1.8], ["l", 4,1.4, 6.8,6.6, 1.2,6.6]], "hint": "Selects edges."},
@@ -176,6 +177,7 @@ func setup() -> void:
 	if node != null or not available():
 		return
 	node = ClassDB.instantiate("VrMesh")
+	AppLog.watch(node, "mesh")
 	root = Node3D.new()
 	root.name = "MeshEditor"
 	ui.model.add_child(root)
