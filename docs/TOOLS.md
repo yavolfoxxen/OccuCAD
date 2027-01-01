@@ -165,7 +165,9 @@ To stop a tool, push B or say "cancel".
 | Support faces | Colors the faces that need support on a 3D printer, and shows their area. | Select the print side first. Then push the button on the hand panel or in the table "Solids". | Combine > Print > Support faces | "support faces", "support", "overhang", "show overhangs" |
 | Weight | Shows the weight of the visible solids, and a mark at their common centre of gravity. | Select a material for each solid in the table "Solids" first. Without materials, the mark is for solids of the same density. Start the tool again to hide the mark. | Combine > Print > Weight | "weight", "weigh", "mass", "centre of gravity" |
 | Examine fit | Shows where solids overlap, and where the gap between them is too small. A list gives the two names and the volume or the gap. The part does not change. | Select two solids or more. Without a selection, the tool examines all visible solids. Push "Smallest gap" to type a distance, for example 0.2 mm. Push a row to see only this pair. Push "Stop" to stop the calculation, and "Complete" to remove the colors. | Combine > Print > Examine fit | "examine fit", "check fit", "overlap", "interference" |
+| Find thin walls | Shows walls that are too thin for a 3D printer, on solids, meshes and sculptures. A list gives the smallest wall of each object. The part does not change. | Select the solids. Without a selection, the tool examines all visible solids and sculptures. Push "Smallest wall" to type the limit. The start value is 0.8 mm. Push a row to move the view to the thinnest place. Push "Stop" to stop the calculation, and "Complete" to remove the colors. | Combine > Print > Find thin walls | "find thin walls", "check walls", "too thin" |
 | Support angle | Changes the limit for "Support faces". A face with a smaller angle to the printer needs support. | Push "Support angle" on the hand panel while "Support faces" is on. | | "support angle", "overhang angle" |
+| Print plate | Shows the visible solids and sculptures on the plate of the printer, and tells if they fit. The model does not move. The part file keeps the places, and the STL, 3MF and OBJ files use them. See "Tools for the print plate". | Select the print side of each solid first. Then start the tool. | Combine > Print > Print plate | "print plate", "print bed", "build plate", "plate", "arrange for printing" |
 
 ### Copy
 
@@ -390,3 +392,18 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Select more | Adds the adjacent elements to the selection. | Select > Select more | "select more" |
 | Select less | Removes the elements at the border of the selection. | Select > Select less | "select less" |
 | Invert selection | Selects all elements that were not selected. | Select > Invert selection | "invert selection" |
+
+## Tools for the print plate
+
+These tools are on the wheel while the print plate is open. To move a solid, point to it, hold the trigger and pull. Hold A for steps of 5 mm. Move the thumbstick left or right to turn it by 15 degrees. The thick line is the front of the plate.
+
+| Tool | What it does | How to use it | Say |
+|---|---|---|---|
+| Arrange | Puts all solids and their copies on the plate, without overlaps. It turns a solid by 90 degrees if this is better. | A solid that does not fit goes next to the plate and is red. | "arrange", "auto arrange" |
+| Copies | Sets how many times a solid is printed. 0 takes it off the plate. | Select a solid on the plate. The maximum is 100 copies of one solid, and 200 objects on the plate. | "copies", "number of copies" |
+| Turn 90° | Turns the selected solid on the plate. | Select a solid on the plate. | "turn", "rotate" |
+| Distance | Sets the smallest distance between two solids for "Arrange". | Type the distance. The app keeps it. | "distance", "gap" |
+| Printer size | Opens a table with the size of the printer, and a list of the solids with their copies. | Select a usual size, or push "Width", "Depth" or "Height" to type it. The app keeps the size. | "printer size", "bed size", "plate size" |
+| Take off | Takes the selected copy off the plate. The part keeps the solid. | Select a solid on the plate. To bring it back, use the list in "Printer size". | "take off", "remove" |
+| Export plate | Opens the table "Export". | Push STL, 3MF or OBJ. | "export plate", "export" |
+| Finish plate | Goes back to the part. | | "finish plate", "finish", "done" |

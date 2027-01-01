@@ -676,10 +676,14 @@ func can(t: String) -> bool:
 			return not sketches.is_empty() and not bodies.is_empty()
 		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "scale", "weight":
 			return not bodies.is_empty()
+		"print_plate":
+			return not bodies.is_empty() or not ui.clay.listed().is_empty()
 		"model_plane":
 			return not bodies.is_empty() or not sketches.is_empty()
 		"join", "subtract", "common", "place", "fit_check":
 			return bodies.size() > 1
+		"thin_walls":
+			return ui.thin.on or not ui.thin.solids().is_empty() or not ui.thin.clays().is_empty()
 		"edit_mesh":
 			return true
 		"edit_sketch":
@@ -718,6 +722,8 @@ func suggestions() -> Array[String]:
 		out.append_array(["supports", "support_limit"])
 	if tool == "select" and ui.fits.on and sel.is_empty():   # To the list, which also ends the check.
 		out.append("fit_check")
+	if tool == "select" and ui.thin.on and sel.is_empty():
+		out.append("thin_walls")
 	if want() == "edge?":
 		out.append_array(["all_edges"] if picks.is_empty() else ["smooth_edges", "all_edges"])
 	if tool == "areas" and not data.has("feature") and not picks.is_empty():

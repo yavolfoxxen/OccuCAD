@@ -103,6 +103,7 @@ TopoDS_Shape makeSphere(const gp_Ax3& p, double r);
 TopoDS_Shape makeCone(const gp_Ax3& p, double r1, double r2, double h);
 TopoDS_Shape makeTorus(const gp_Ax3& p, double r1, double r2);
 double diagonal(const TopoDS_Shape& s);
+inline double displayAccuracy(double size) { return std::max(size > 500 ? 0.5 : size > 10 ? size / 1000 : 0.01, size / 10000); }   // mm. For the triangles that the user sees.
 double volume(const TopoDS_Shape& s);                              // Quick. With splines, the error can be 0.3 %.
 bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after);  // True if a cut clearly made the solid smaller. Quick: it measures only the faces that changed.
 double exactVolume(const TopoDS_Shape& s, Vec3* center = nullptr);   // For a measurement. The error is below 0.01 %. center: the centre of gravity

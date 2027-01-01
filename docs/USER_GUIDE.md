@@ -110,7 +110,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Print plate, Support faces, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -200,6 +200,34 @@ Use this before you print parts that go together.
 6. Push "Complete" to remove the colors.
 
 For a part with many solids, this can take some time. You can continue to work, or push "Stop". If you change the part, the app examines it again. To open the list again, push "Examine fit" on the hand panel.
+
+## Put the solids on the print plate
+
+Use this to print more than one solid at the same time, or to see if a solid fits in your printer.
+
+1. Select the flat bottom face of each solid, and push "Print side". Without this, a solid keeps the direction that it has in the model.
+2. Open the wheel. Select "Combine", "Print", then "Print plate". You can also say "print plate".
+3. The first time, a table asks for the size of your printer. Push a size, for example 220 x 220 x 250, or type the width, the depth and the height. Then push "Show the plate".
+4. The app puts all visible solids and sculptures on the plate. To move a solid, point to it, hold the trigger and pull. To turn it, move the thumbstick left or right. "Arrange" puts all solids on the plate again.
+5. To print a solid more than one time, select it and push "Copies".
+6. A red solid does not fit: it is too high, it is outside the plate, or it touches a different solid. Point to it to read the reason and its size.
+7. Push "Export plate", then 3MF, STL or OBJ. The file has these places. Push "Finish plate" to go back to the part.
+
+The model does not move. The part file keeps the places. In the table "Export", the first row lets you export without the print plate. A file with only one solid does not use the places.
+
+If you hide a solid, it is not on the plate. A new solid gets a free place, and the others stay.
+## Find walls that are too thin
+
+Use this before you print. A 3D printer cannot make a wall that is thinner than the line of its nozzle.
+
+1. To examine only some solids, select a face of each one. To examine all visible solids, meshes and sculptures, select nothing.
+2. Open the wheel. Select "Combine", "Print", then "Find thin walls". You can also say "find thin walls".
+3. The start value for the smallest wall is 0.8 mm. This is two lines of a nozzle with 0.4 mm. To change it, push "Smallest wall" and type a different value.
+4. The areas that are too thin are red. The list shows the smallest wall of each object.
+5. Push a row. The view moves to the thinnest place of this object, and a mark shows it.
+6. Push "Complete" to remove the colors.
+
+A sharp edge is not an error if the angle between its two faces is more than 30 degrees. Push "Stop" to stop a long calculation. If you change the part, the app examines it again. To open the list again, push "Find thin walls" on the hand panel.
 
 ## See the inside of a solid
 

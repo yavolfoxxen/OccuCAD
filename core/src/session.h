@@ -5,6 +5,7 @@
 #include "expr.h"
 #include "formats.h"
 #include "fit.h"
+#include "thin.h"
 #include "kernel.h"
 #include "nlohmann/json.hpp"
 #include <array>
@@ -62,6 +63,7 @@ struct Document {
     json solids = json::object();
     std::vector<Sculpture> sculptures;
     std::vector<Picture> pictures;   // One or none for each sketch
+    json plate = json::object();     // The print plate: the id of a solid or a sculpture, and the places of its copies, [[x, y, angle], ...]
     size_t visible() const;       // The number of visible features
     void show(size_t n);          // Puts the marker after n features
     void insert(const Feature& f);   // Puts a new feature at the marker
@@ -130,6 +132,8 @@ public:
     struct RayHit { int edge = 0; Vec3 p; double angle = 0; };
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
     std::vector<float> fitTriangles(int pair) const { return fit_.triangles(pair); }   // For "fit.state": x y z for each corner
+    std::vector<float> plateTriangles(int id) const;   // For "plate.objects": x y z for each corner. The object is on its print side, and its center is at X = Y = 0.
+    std::vector<float> thinTriangles(int object) const { return thin_.triangles(object); }   // For "thin.state"
     MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
     struct Undo { Document doc; int active; std::string liveKey; std::string name; };   // name: what the step changed
@@ -158,6 +162,7 @@ private:
     bool group_ = false, groupUsed_ = false;
     std::vector<Undo> groupRedo_;          // For group.cancel: the Redo steps, the open sketch and the view at group.begin
     int groupActive_ = 0, groupView_ = 0;
+    ThinCheck thin_;                       // "Find thin walls". It has its own thread.
     FitCheck fit_;                         // "Examine fit". It has its own thread.
     // Worker thread
     std::thread worker_;
@@ -190,6 +195,11 @@ private:
     json inputs(int feature);
     json faceHandle(int body, int face);
     json sculptureCmd(const std::string& op, const json& c);
+    // The print plate
+    struct PlateObject { int id = 0; std::string name, color; bool gone = false; TriMesh mesh; Vec3 lo, hi; };   // gone: the print side is gone. lo, hi: the box
+    std::vector<PlateObject> plate_;       // The result of the last "plate.objects"
+    gp_Trsf printTurn(int id, const TopoDS_Shape& s) const;   // The turn that puts the print side of a solid down
+    json plateCmd(const std::string& op, const json& c);
     json pictureCmd(const std::string& op, const json& c);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars(int before = 0);   // Also the named sizes of the sketches before this feature.
