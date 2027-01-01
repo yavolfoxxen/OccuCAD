@@ -10,6 +10,7 @@ const Advice := preload("advice.gd")
 const Keypad := preload("keypad.gd")
 const FillTool := preload("fill_tool.gd")
 const LidTool := preload("lid_tool.gd")
+const HingeTool := preload("hinge_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
 const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "border": "Border", "lip": "Height of the edge", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
@@ -19,10 +20,10 @@ const SIZES := {"size": "Size of one shape", "depth": "Depth. Minus: raised", "b
 	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
-const SIZES_OF := {"bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
+const SIZES_OF := {"hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
 	"nut": {"diameter": "Diameter of the thread", "width": "Width of the nut", "height": "Height of the nut", "clearance": "Gap of this thread"}, "thread": {"clearance": "Gap of this thread"}, "boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"border": "5", "count": "5", "length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"clearance": "0.2", "distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
@@ -33,7 +34,7 @@ const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "s
 
 const BUTTONS := ["solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "bolt_head", "bolt_start", "bolt_nut",
-	"second_gear", "percent", "each_axis", "fixed", "exit", "lid_kind", "lid_fit", "lid_head", "pin_shape", "pin_on",
+	"second_gear", "percent", "each_axis", "fixed", "exit", "hinge_space", "lid_kind", "lid_fit", "lid_head", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
 	"plane_turn", "plane_over", "release", "plane_tool", "copy", "mesh_level"]
@@ -74,7 +75,7 @@ func feature_rows() -> Array:
 	var more_rows: Array = []
 	for s: String in _more_sizes(f):
 		if not _feature_sizes(f).has(s):
-			more_rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": "From the table" if s in ["insert_diameter", "nut_width", "nut_depth"] else "0.2 mm" if s == "nut_gap" else U.length(float(f["usual"][s])) if f.get("usual", {}).has(s) else "20\u00b0" if s == "pressure" else "2.5 modules" if s == "rim" else "Not used", "w": 0.5, "col": U.C_DIM}])
+			more_rows.append([{"text": _size_name(f, s), "w": 0.5}, {"id": "size:" + s, "text": "Automatic: %d" % int(f.get("parts", 0)) if s == "count" else "From the table" if s in ["insert_diameter", "nut_width", "nut_depth"] else "0.2 mm" if s == "nut_gap" else U.length(float(f["usual"][s])) if f.get("usual", {}).has(s) else "20\u00b0" if s == "pressure" else "2.5 modules" if s == "rim" else "Not used", "w": 0.5, "col": U.C_DIM}])
 	if f.get("type") != "hole":   # In a hole, the type of the screw and of the nut is first.
 		rows.append_array(more_rows)
 	var flips: Array = f.get("flips", [])
@@ -157,6 +158,8 @@ func feature_rows() -> Array:
 		rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
 	if f.get("type") == "lid":
 		rows = rows.slice(0, sizes_at) + [[{"text": "Type", "w": 0.4}, {"id": "lid_kind", "text": PartEditor.LIDS[f.get("kind", "edge")], "w": 0.6}]] + LidTool.rows(f) + rows.slice(sizes_at)   # The type is more important than the sizes.
+	if f.get("type") == "hinge":
+		rows.append_array(HingeTool.rows(f))
 	if f.get("type") == "pins":
 		var pins: Dictionary = PartEditor.Pins.SHAPES
 		rows.append([{"text": "Shape", "w": 0.4}, {"id": "pin_shape", "text": pins[f.get("shape", "round")], "w": 0.6}])
@@ -271,6 +274,8 @@ func press(k: String, a: String) -> void:
 			ui.exec(cmd)
 		"insert":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "insert": "long" if ui._feature(ui._shown).get("insert") == "short" else "short"})
+		"hinge_space":
+			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "touch": not ui._feature(ui._shown).get("touch", false)})
 		"unset":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, a: ""})
 		"turn_over":
@@ -492,6 +497,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return ["angle"] + (["length"] if f.get("shape") == "slot" else [])
 		"place":
 			return ["distance", "angle", "x", "y"]
+		"hinge":
+			return ["border", "count"]
 		"lid":
 			return ["post", "post_depth"] if LidTool.has_screws(f) else []
 		"pins":

@@ -657,12 +657,17 @@ json Session::featureCmd(const std::string& op, const json& c) {
                 const TopoDS_Shape& q = op == "edit" ? solidBefore(*r, f.id, num(f.p, "body")) : it->second.shape; if (!faceInfo(q, i).planar) bad("Select a flat face"); f.p["neutral_sig"] = sig(faceSig(q, i));
             }
         }
-        if (c.contains("edges") && (f.type == "fillet" || f.type == "chamfer")) {
+        if (c.contains("edges") && (f.type == "fillet" || f.type == "chamfer" || f.type == "hinge")) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
             auto it = r->bodies.find(b); if (op != "edit" && it == r->bodies.end()) bad("The body does not exist");
             json e = json::array(); for (auto& q : itemSigs(op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape, ints(c, "edges"), false)) e.push_back(sig(q));
             if (e.empty()) bad("Select one edge or more"); f.p["edge_sigs"] = e; f.p["body"] = b; if (f.p.contains("now")) for (auto* k : {"edge_sigs", "sides"}) f.p["now"].erase(k);
+            if (f.type == "hinge") {   // The core finds the second solid.
+                if (e.size() > 1) bad("Select one straight edge"); std::map<int, TopoDS_Shape> all; for (auto& [id, x] : r->bodies) if (id != b) all[id] = op == "edit" ? solidBefore(*r, f.id, id) : x.shape;
+                if (const int mate = hingeMate(op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape, e[0].at("i"), all)) f.p["body2"] = mate; else bad("Select an edge where the two solids touch");
+            }
         }
+        if (f.type == "hinge") { for (auto [k, d] : {std::pair{"diameter", "6"}, {"clearance", "0.3"}}) if (!f.p.contains(k) || text(f.p, k).empty()) f.p[k] = d; for (auto* k : {"border", "count"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k); if (!flag(f.p, "touch")) f.p.erase("touch"); }
         if (f.type == "chamfer") {   // One size, two sizes, or a size and an angle. An empty text removes a value.
             for (auto* k : {"radius2", "angle"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
             if (f.p.contains("radius2") && f.p.contains("angle")) f.p.erase(c.contains("angle") ? "radius2" : "angle");
@@ -672,7 +677,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
     if (op == "add") {
         Feature f; f.type = text(c, "type"); if (!kNames.count(f.type) || f.type == "sketch" || f.type == "import") bad("Unknown feature: " + f.type);
         f.id = doc_.nextId++; int n = 1; for (auto& x : doc_.features) n += x.type == f.type; f.name = kNames.at(f.type) + " " + std::to_string(n);
-        fields(f); if ((f.type == "fillet" || f.type == "chamfer") && !f.p.contains("edge_sigs")) bad("Select one edge or more");
+        fields(f); if ((f.type == "fillet" || f.type == "chamfer" || f.type == "hinge") && !f.p.contains("edge_sigs")) bad("Select one edge or more");
         if (kSolid.count(f.type) && !num(f.p, "body") && text(f.p, "op") != "new") { f.p.erase("body"); f.p["auto_body"] = true; }
         checkFeature(f);
         if (f.type == "split" || f.type == "lid") if (const std::string b = std::to_string(num(f.p, "body")); doc_.solids.contains(b) && doc_.solids[b].contains("color")) doc_.solids[std::to_string(f.id)] = {{"color", doc_.solids[b]["color"]}};   // The two sides have the same color.

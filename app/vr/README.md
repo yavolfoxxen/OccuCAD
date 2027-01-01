@@ -129,6 +129,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. |
 | `solid_table.gd` | The tables of the solids: names, colors, materials and weight |
 | `history_table.gd` | The history: the sequence of the features, and the place for new features |
+| `hinge_tool.gd` | "Printed hinge": the command and its row in the table |
 | `wrap_tool.gd` | "Wrap": the height with a minus for a cut, and the face of a sketch that already touches it |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |

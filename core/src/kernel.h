@@ -179,6 +179,10 @@ EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
 struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
+// A hinge that a printer makes together with the two solids (hinge.cpp). "edge" of "a" must be beside an edge of "b".
+struct HingeSpec { double diameter = 6, gap = 0.3, border = 0; int parts = 0; bool space = true; };   // parts: 0 is automatic. space: removes the layer of "b" that touches "a".
+void makeHinge(TopoDS_Shape& a, int edge, TopoDS_Shape& b, const HingeSpec& s, int* parts = nullptr);
+int hingeMate(const TopoDS_Shape& a, int edge, const std::map<int, TopoDS_Shape>& others);   // The solid with the longest edge beside this edge, or 0
 // Bolts and nuts (bolt.cpp). Sizes in mm. width: across the flat sides, or the diameter of a round head. length: without the head. gap: how much smaller the thread of a bolt is, or how much larger that of a nut.
 struct BoltShape { double diameter = 6, pitch = 1, length = 20, width = 10, head = 4, nut = 5.2, gap = 0; bool round = false, chamfer = true, left = false; };
 double coarsePitch(double diameter);

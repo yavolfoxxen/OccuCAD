@@ -64,6 +64,8 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"hinge":
 			var a: Variant = _find_axis(o, d, part.PLANE_AXES[part.data["plane"]].keys()) if part.data.has("plane") else null
 			return a if a != null else _find_edge(o, d, int(part.data.get("body", 0)))
+		"hinge_edge":
+			return _find_edge(o, d, 0)
 		"corner", "corner1", "corner2", "corner3":
 			return _find_corner(o, d, int(part.data.get("body", 0)))
 		"at", "to":

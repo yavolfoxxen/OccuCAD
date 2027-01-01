@@ -269,6 +269,19 @@ Use this for a part that is larger than your printer. The pins keep the two piec
 
 If a pin comes out of the solid, the feature shows an error. Make the pin smaller, or move it. To change the pins later, open the history.
 
+## Make a hinge in one print
+
+"Printed hinge" joins two solids along an edge, for example a box and its lid. You do not need a screw or a pin, and you do not assemble the parts.
+
+1. Make a lid, or divide a solid with "Split solid". The two solids must touch at a straight outer edge.
+2. Open the wheel. Select "Edges", "Faces", then "Printed hinge". You can also say "printed hinge".
+3. Point to the edge and pull the trigger. The table shows the sizes. The start values are a diameter of 6 mm and a gap of 0.3 mm.
+4. If the round parts do not turn after the print, use a larger gap.
+
+Each hinge turns to the outer side of the edge. The app removes a thin layer between the two solids, so that they do not join during the print. If you print them open, set "Space between the solids" to "No". To see the movement before the print, use "Joint" and select a round part as the axis.
+
+Print the two solids together in one file, and do not move them apart.
+
 ## Move parts on a hinge or a slide
 
 Use this to see if a mechanism operates before you print it, for example a lid on a box.

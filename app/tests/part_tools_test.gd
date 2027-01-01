@@ -185,6 +185,9 @@ func one(t: String, id := 0) -> Dictionary:
 		await settle()
 	if t == "areas":
 		part.select_sketch(sketch({"plane": "XY"}, [{"kind": "rect", "points": [[80, -60], [100, -40]]}, {"kind": "circle", "points": [[86, -50]], "radius": "3"}]))
+	if t == "printed_hinge":
+		ex({"cmd": "feature.add", "type": "split", "body": ids["box"], "plane": "YZ", "distance": "20", "keep": "both"})
+		await settle()
 	if t == "pins":
 		ex({"cmd": "feature.add", "type": "split", "body": ids["box"], "plane": "YZ", "distance": "20", "keep": "both"})
 		await settle()

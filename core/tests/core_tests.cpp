@@ -57,6 +57,8 @@
 #include <csignal>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
 #endif
@@ -4146,6 +4148,39 @@ static void roundFills() {
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"depth", "1"}}); noErrors(s); valid(s, b); NEAR(vol(s, b), 6000 - q, 1e-3);
     }
 }
+static void hinges() {
+    auto edge = [](Session& s, int b, double y, double z) { const TopoDS_Shape q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_EDGE, m); for (int i = 1; i <= m.Extent(); ++i) { const EdgeSig e = edgeSig(q, i); if (std::fabs(e.mid.y - y) < 1e-6 && std::fabs(e.mid.z - z) < 1e-6 && std::fabs(e.dir.x) > 0.99) return i; } return 0; };
+    auto overlap = [](const TopoDS_Shape& a, const TopoDS_Shape& b, const gp_Trsf& t) { BRepAlgoAPI_Common c(a, BRepBuilderAPI_Transform(b, t, true).Shape()); GProp_GProps g; BRepGProp::VolumeProperties(c.Shape(), g); return g.Mass(); };
+    auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
+    auto state = [](Session& s, int f) { s.wait(); const json st = s.state(); for (auto& x : st["features"]) if (x["id"] == f) return x; return json(); };
+    // kind 0: a box and its lid, 1: a box with a split, 2: two flat plates
+    for (int kind = 0; kind < 3; ++kind) {
+        Session s; const double high = kind == 2 ? 4 : 20; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", std::to_string(high)}})["feature"]; noErrors(s);
+        int top = 0; { const auto& q = s.wait()->bodies.at(a).shape; for (int i = 1; i <= 6; ++i) if (faceInfo(q, i).normal.z > 0.9) top = i; }
+        const int b = ok(s, kind == 0 ? json{{"cmd", "feature.add"}, {"type", "lid"}, {"plane_body", a}, {"plane_face", top}, {"distance", "5"}} : json{{"cmd", "feature.add"}, {"type", "split"}, {"body", a}, {"plane", kind == 1 ? "XY" : "XZ"}, {"distance", kind == 1 ? "6" : "0"}})["feature"]; noErrors(s);
+        const double y = kind == 2 ? 0 : 20, z = kind == 0 ? 15 : kind == 1 ? 6 : 4; const int e = edge(s, a, y, z); CHECK(e > 0);
+        const int h = ok(s, {{"cmd", "feature.add"}, {"type", "hinge"}, {"body", a}, {"edges", {e}}, {"diameter", "5"}})["feature"]; noErrors(s); const json st = state(s, h); CHECK(st["body2"] == b && st["parts"] == 7 && st["clearance"] == "0.3");
+        auto turns = [&](double gap) {
+            auto r = s.wait(); const TopoDS_Shape A = r->bodies.at(a).shape, B = r->bodies.at(b).shape; CHECK(BRepCheck_Analyzer(A).IsValid() && BRepCheck_Analyzer(B).IsValid());
+            double best = 1e9; for (int way : {1, -1}) { double sum = 0; for (double w : {0., 2., 30., 90., 140., 179.}) { gp_Trsf t; t.SetRotation(gp_Ax1(gp_Pnt(0, y, z), gp_Dir(1, 0, 0)), way * w * PI / 180); sum += overlap(A, B, t); } best = std::min(best, sum); } CHECK(best < 1e-6);
+            for (const gp_Vec& v : {gp_Vec(1, 0, 0), gp_Vec(-1, 0, 0), gp_Vec(0, 0.7, 0.7), gp_Vec(0, 0.7, -0.7)}) { gp_Trsf t; t.SetTranslation(v * (gap * 2)); CHECK(overlap(A, B, t) > 0.1); }   // The cones hold the two solids.
+        };
+        turns(0.3);
+        auto edit = [&](json c) { c["cmd"] = "feature.edit"; c["feature"] = h; ok(s, c); };
+        edit({{"count", "4"}, {"border", "5"}, {"clearance", "0.2"}, {"diameter", "6"}}); noErrors(s); CHECK(state(s, h)["parts"] == 4); turns(0.2);
+        const double v = vol(s, a) + vol(s, b); edit({{"touch", true}}); noErrors(s); CHECK(vol(s, a) + vol(s, b) > v + 10);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "80"}}); noErrors(s); edit({{"count", ""}, {"border", ""}, {"touch", false}}); noErrors(s); CHECK(state(s, h)["parts"] == 7);
+        edit({{"count", "50"}}); CHECK(error(s, h) == "The edge is too short for this hinge. Use fewer parts or a smaller diameter"); edit({{"count", ""}, {"clearance", "2"}}); CHECK(error(s, h) == "The gap must be from 0.05 mm to a sixth of the diameter"); edit({{"clearance", ""}}); noErrors(s);
+        ok(s, {{"cmd", "save"}, {"path", "hinge.vrcad"}}); std::ifstream in("hinge.vrcad"); CHECK(json::parse(in)["version"] == 11); Session t; ok(t, {{"cmd", "load"}, {"path", "hinge.vrcad"}}); noErrors(t); NEAR(vol(t, b), vol(s, b), 1e-3); std::remove("hinge.vrcad");
+        ok(s, {{"cmd", "feature.delete"}, {"feature", h}}); noErrors(s); int free = 0; { const auto& q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_EDGE, m); for (int i = 1; i <= m.Extent(); ++i) { const EdgeSig g = edgeSig(q, i); if (std::fabs(g.dir.x) > 0.99 && std::fabs(g.mid.y + 20) < 1e-6 && std::fabs(g.mid.z - (kind == 2 ? 4 : 20)) < 1e-6) free = i; } }
+        if (free) CHECK(s.exec({{"cmd", "feature.add"}, {"type", "hinge"}, {"body", b}, {"edges", {free}}})["error"] == "Select an edge where the two solids touch");
+        CHECK(!s.exec({{"cmd", "feature.add"}, {"type", "hinge"}, {"body", a}})["ok"].get<bool>());
+    }
+    {   // The hinge has no space to turn in a corner.
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "20"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "20"}, {"z", "10"}, {"at", {0, 10, 10}}, {"body", a}, {"op", "cut"}}); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "20"}, {"z", "10"}, {"at", {0, 10, 10}}, {"op", "new"}})["feature"]; noErrors(s);
+        const int e = edge(s, b, 0, 10); CHECK(e > 0); const int h = ok(s, {{"cmd", "feature.add"}, {"type", "hinge"}, {"body", b}, {"edges", {e}}})["feature"]; CHECK(error(s, h) == "The hinge has no free space to turn. Select an outer edge");
+    }
+}
 static void pipes() {
     auto error = [](Session& s, int f) { auto r = s.wait(); auto i = r->errors.find(f); return i == r->errors.end() ? std::string() : i->second; };
     auto valid = [](Session& s, int b) { auto r = s.wait(); auto i = r->bodies.find(b); CHECK(i != r->bodies.end() && BRepCheck_Analyzer(i->second.shape).IsValid() && !crossesItself(i->second.shape)); };
@@ -4303,6 +4338,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"tight sweeps", tightSweeps},
     {"wrap", wraps},
         {"fill of round faces", roundFills},
+        {"printed hinges", hinges},
         {"pipes", pipes},
         {"fills", fills},
         {"large radius", largeRadius},

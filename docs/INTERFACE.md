@@ -262,6 +262,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `scale` | `body`, and `factor` or `x`, `y`, `z` (0.001 to 1000). Optionally `fixed` and `corner`. See "Change the scale". |
 | `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face` (and optionally `plane_face2`, as in `mirror`), or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
 | `lid` | `plane_body` with `plane_face`: the flat face around the opening, or the top of a closed solid. Optionally `kind`, `thickness`, `lip`, `lip_width`, `lip_gap`, `snap` and `distance`. For screws: `screw`, `post_fit`, `head`, `post`, `post_depth` and `places`. See "A lid". |
+| `hinge` | `body` and `edges` (one straight edge beside an edge of a different solid). Optionally `diameter`, `clearance`, `border`, `count` and `touch`. See "A printed hinge". |
 | `pins` | `split` (the id of the split), `places` ("auto" or a list of `[x, y]` in mm on the cut face). Optionally `shape`, `on`, `pin_size`, `pin_depth`, `pin_gap` and `pin_angle`. See "Pins between two sides". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
@@ -443,6 +444,16 @@ If the plane or the line does not divide the solid, the feature shows an error. 
 - `places` is in the axes of the plane. With "auto", the core selects two to four places that are far from each other, or one or two dovetails. Each one has a wall of a quarter of its size, and 1 mm or more. The places follow a change of the solid.
 
 A pin that comes out of the solid, two pins that touch, and a cut face that is too small for "auto" give an error. `feature.edit` with `places` adds, moves and removes pins.
+
+#### A printed hinge
+
+`hinge` puts round parts on an edge. They belong to `body` and to the second solid in turn. The core finds the second solid (`body2`): its edge is parallel, and the distance is 1 mm or less.
+
+- `diameter` is the diameter of the round parts (6 mm), and `clearance` is the gap around them and between them (0.3 mm).
+- `border` is the distance from the two ends of the edge (0). `count` is the number of round parts. Without `count`, the core selects an odd number from 3 to 21. The state gives this number as `parts`.
+- The core removes a layer with the thickness `clearance` from the second solid, where it touches the first one. With `touch` (true), this layer stays.
+
+An edge with no free space beside it, an edge that is too short, and a hinge that divides a solid give an error.
 
 #### A solid that moved
 
