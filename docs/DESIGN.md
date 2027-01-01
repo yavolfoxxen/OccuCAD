@@ -264,6 +264,10 @@ For the gap, the core makes fine triangles of the two solids and divides large t
 - **Sharp edges:** near each edge, the distance between the two faces goes to zero. The limit is an angle of 30 degrees between the faces. A chamfer of 45 degrees or the thread of a screw (60 degrees) is thus not an error, but the point of a needle is. At 30 degrees and a limit of 0.8 mm, a red line can be at most 1.4 mm wide.
 - A rough surface can have opposite triangles with a larger angle. The colors then have small holes, but the other triangles show the wall.
 
+## Examine a boolean
+
+If many faces are at the same place, OpenCASCADE can leave single faces or closed shells without a volume in the result. In a closed solid, each edge is two times in the faces. `withoutLoose()` removes the faces that do not obey this rule, and the shells without a volume (#401).
+
 ## Subtract with a gap
 
 `withGap` in `core/src/gap.cpp` makes the second solid larger. It uses the offset of OpenCASCADE (`BRepOffset`). First it continues the faces until they touch. If that does not work, it puts round faces at the edges. OpenCASCADE can give an incorrect result without an error, so the app measures the distance to the initial solid. If no result is correct, the app moves the points of a mesh, and the space has flat triangles.
@@ -274,7 +278,7 @@ The field has the name `clearance`, because `gap` is the distance before a face 
 
 ## Remove and move faces
 
-`core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code. It cannot make one side of a thread longer: it calculates for minutes and then gives an error. Thus `threadAt()` finds all faces that turn around the same axis with the same pitch, and the app removes them together, which is quick. A face that touches a thread gives an error immediately.
+`core/src/direct.cpp` changes a solid without its history. `BRepAlgoAPI_Defeaturing` of OpenCASCADE removes faces. FreeCAD uses the same function, but we did not copy its code. It cannot make one side of a thread longer: it calculates for minutes and then gives an error. Thus `threadAt()` finds all faces that turn around the same axis with the same pitch, and the app removes them together, which is quick. A face that touches a thread gives an error immediately. An inclined line of a wrapped shape also makes a screw surface. Thus one side must turn more than 60 degrees, or it is not a thread (#399).
 
 OpenCASCADE can also move single faces (`BRepOffset_MakeOffset`). But in our tests it failed for each solid that has a round edge, and one time it gave an incorrect solid without an error. Thus the core tries these methods in this order:
 
@@ -284,6 +288,8 @@ OpenCASCADE can also move single faces (`BRepOffset_MakeOffset`). But in our tes
 4. **Offset of OpenCASCADE.** Only for a solid that has no smooth edges.
 
 The core examines each result. An error is better than an incorrect solid.
+
+OpenCASCADE uses the display mesh of a solid in some calculations, for example to find its size. Thus `removeFaces()` uses a copy without a mesh, and the result does not change after you open the part again (#402).
 
 To remove a face, OpenCASCADE makes the adjacent faces much larger and cuts them with each other. Before, two later steps cut all the pieces with each other again, which needed most of the time. `occt-quick-remove.patch` changes this (#370):
 

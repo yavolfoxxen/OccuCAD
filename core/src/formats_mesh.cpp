@@ -2,6 +2,7 @@
 // Mesh files: STL, OBJ, PLY, 3MF and GLB. This is our own code from the public descriptions of the formats, but not the reading of the Huffman codes (see inflate).
 #include "formats.h"
 #include "mesh.h"
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRep_Builder.hxx>
@@ -354,7 +355,8 @@ TopoDS_Shape meshSolid(const TriMesh& raw) {
         TopoDS_Shape r = solids.size() == 1 ? TopoDS_Shape(solids[0].first) : TopoDS_Shape(all);
         // Triangles on one plane become one face.
         ShapeUpgrade_UnifySameDomain u(r, true, true, false); u.SetAngularTolerance(1e-4); u.SetLinearTolerance(1e-4); u.Build(); TopoDS_Shape q = u.Shape();
-        return !q.IsNull() && std::fabs(volume(q) - volume(r)) < 1e-4 * std::fabs(volume(r)) ? q : r;
+        // Rarely, the union of the faces has an incorrect border. Then the triangles stay.
+        return !q.IsNull() && std::fabs(volume(q) - volume(r)) < 1e-4 * std::fabs(volume(r)) && BRepCheck_Analyzer(q).IsValid() ? q : r;
     } catch (const Standard_Failure&) { fail("The app cannot make a solid from this mesh"); }
 }
 // A mesh with a normal in each corner, for a viewer. A sculpture has no sharp edges.
