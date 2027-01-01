@@ -126,7 +126,8 @@ double exactVolume(const TopoDS_Shape& s, Vec3* center = nullptr);   // For a me
 void bounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi);      // Quick. The box can be larger than the solid, and it uses the triangles of the display if they are there. Thus do not use it for a position in the part.
 void exactBounds(const TopoDS_Shape& s, Vec3& lo, Vec3& hi); // For a size that the user sees
 // quickFlat: flat faces get their triangles from the "ear" method. false is only for tests.
-Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true);
+Mesh tessellate(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // It changes the edges of "s". Use ownEdges(s) if a different thread can read "s".
+TopoDS_Shape ownEdges(const TopoDS_Shape& s);   // A copy with its own faces and edges. The curves and the surfaces are not copied.
 FaceInfo faceInfo(const TopoDS_Shape& s, int face);
 // Projects an edge onto a sketch plane. The result has one line, arc, circle or spline.
 Geometry projectEdge(const TopoDS_Shape& s, int edge, const gp_Ax3& plane);
