@@ -126,11 +126,13 @@ class Analysis(unittest.TestCase):
     def test_voice_level(self):
         text = ("2027-01-01T10:00:00  Voice: the microphone is on after 95 ms\n2027-01-01T10:00:02  Voice: the microphone is off after 20 ms\n"
                 "2027-01-01T10:00:02  Voice: 120 ms for 1.6 s of sound, mode command, accepted\n2027-01-01T10:00:02  Voice: loudest 0.0312, noise 0.0011, longest frame 14 ms\n"
-                "2027-01-01T10:00:09  Voice: 5 ms for 1.8 s of sound, mode command, refused\n2027-01-01T10:00:09  Voice: loudest 0.0020, noise 0.0011, longest frame 15 ms\n")
+                "2027-01-01T10:00:09  Voice: 5 ms for 1.8 s of sound, mode command, refused\n2027-01-01T10:00:09  Voice: loudest 0.0020, noise 0.0011, longest frame 15 ms\n"
+                "2027-01-01T10:00:09  Voice: refused with 0 words\n2027-01-01T10:00:10  Voice: a frame of 80 ms after the answer\n2027-01-01T10:00:10  Voice: a frame of 40 ms after the answer\n")
         s, = analyze.app_log(text)
         self.assertEqual([(m["on"], m["ms"]) for m in s["microphone"]], [(True, 95), (False, 20)])
         self.assertEqual([(v["loudest"], v["noise"], v["frame"], analyze._weak(v)) for v in s["voice"]], [(0.0312, 0.0011, 14, False), (0.002, 0.0011, 15, True)])
         self.assertEqual(s["other"], [])
+        self.assertEqual([(v.get("words"), v.get("after")) for v in s["voice"]], [(None, None), (0, 80)])
         out = analyze.summary(analyze.examine({"app-log.txt": text}))
         self.assertIn("too weak: 1 of 2", out)
         self.assertIn("usually 95 ms", out)
@@ -220,6 +222,9 @@ class Connection(unittest.TestCase):
         out = analyze.summary(analyze.examine({"app-log.txt": text}))
         self.assertIn("got no position of a controller", out)
         self.assertIn("## Controllers", out)
+        self.assertIn("no touch in the log", out)
+        out = analyze.summary(analyze.examine({"app-log.txt": text + "2027-01-01T10:00:20  Thumb pad: first touch, left hand\n"}))
+        self.assertIn("left hand touched at 10:00:20", out)
         self.assertIn("Install a later version", say(start % "0.12.0"))
         self.assertEqual(say(start % "0.13.0"), "")
         source = HERE / "../app/vr/controller_check.gd"

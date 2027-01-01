@@ -31,10 +31,13 @@ ERROR = re.compile(r"((?:SCRIPT |SHADER )?ERROR|WARNING)(?:, (\d+) times)?: (.*?
 MARK = re.compile(r"Last command before the stop: (\S+)")   # In the log of the next start
 MICROPHONE = re.compile(r"Voice: the microphone is (on|off) after (\d+) ms")
 LEVEL = re.compile(r"Voice: loudest ([\d.]+), noise ([\d.]+), longest frame (\d+) ms")   # About the sound of the line before it
+AFTER = re.compile(r"Voice: a frame of (\d+) ms after the answer")
+WORDS = re.compile(r"Voice: refused with (\d+) words?")
 WEAK, NEAR_NOISE = 0.0015, 2   # The voice library finds no speech below these limits: loudest sound, and loudest sound / noise.
 LOADED = re.compile(r"Time of the start: (.*)")
 # app/vr/controller_check.gd
 CONTROLLERS = re.compile(r"Controllers: (found|no position)\. Left: (.*)\. Right: (.*)")
+PAD = re.compile(r"Thumb pad: first touch, (left|right) hand")
 HAND = re.compile(r'type "([^"]*)", positions "([^"]*)"')
 NO_CONTROLLERS = (0, 12, 0)   # Up to this version, the app used incorrect names for the positions, and no controller operates. The first test build of 0.13.0 has the correction.
 LAST = 15               # Commands before a stop
@@ -52,7 +55,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": []})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -82,11 +85,20 @@ def app_log(text):
             now["frames"].append(dict(zip(("fps", "slow", "count", "longest", "draw_calls", "mb"), map(int, f.groups())), time=time))
         elif DETAILS.match(words):
             now["details"].append({"time": time, "text": words.strip()})
+        elif f := PAD.match(words):
+            now["pads"].append({"time": time, "hand": f[1]})
         elif f := MICROPHONE.match(words):
             now["microphone"].append({"time": time, "on": f[1] == "on", "ms": int(f[2])})
         elif f := LEVEL.match(words):
             if now["voice"]:
                 now["voice"][-1].update(loudest=float(f[1]), noise=float(f[2]), frame=int(f[3]))
+        elif f := AFTER.match(words):
+            if now["voice"]:
+                v = now["voice"][-1]
+                v["after"] = max(v.get("after", 0), int(f[1]))
+        elif f := WORDS.match(words):
+            if now["voice"]:
+                now["voice"][-1]["words"] = int(f[1])
         elif f := SOLIDS.match(words):
             now["solids"].append({"time": time, "ms": int(f[1])})
         elif f := VOICE.match(words):
@@ -397,6 +409,8 @@ def summary(r, missing=()):
     hands = [c for s in r["sessions"] for c in s["controllers"]]
     if hands:
         o += ["## Controllers", ""] + _table(["Time", "State", "Left", "Right"], [[c["time"], "found" if c["found"] else "no position", _hand_text(c["left"]), _hand_text(c["right"])] for c in hands[-20:]])
+        pads = r["sessions"][-1]["pads"]
+        o += ["Thumb pad, newest start: " + (", ".join(f"{p['hand']} hand touched at {p['time'][11:]}" for p in pads) or "no touch in the log") + ".", ""]
     voice = [v for s in r["sessions"] for v in s["voice"] if "loudest" in v]
     if voice:
         o += ["## Voice", ""]
@@ -405,8 +419,8 @@ def summary(r, missing=()):
             if ms:
                 o += [f"- Time until the microphone is {name}: usually {statistics.median(ms):.0f} ms, maximum {max(ms)} ms"]
         o += [f"- Sounds that were too weak: {sum(map(_weak, voice))} of {len(voice)}", ""]
-        o += _table(["Time", "Sound (s)", "Answer (ms)", "Result", "Loudest", "Noise", "Longest frame (ms)"],
-                    [[v["time"], v["sound"], v["ms"], "accepted" if v["accepted"] else "too weak" if _weak(v) else "refused", v["loudest"], v["noise"], v["frame"]] for v in voice[-40:]])
+        o += _table(["Time", "Sound (s)", "Answer (ms)", "Result", "Words", "Loudest", "Noise", "Longest frame (ms)", "Longest frame after the answer (ms)"],
+                    [[v["time"], v["sound"], v["ms"], "accepted" if v["accepted"] else "too weak" if _weak(v) else "refused", v.get("words", ""), v["loudest"], v["noise"], v["frame"], v.get("after", "")] for v in voice[-40:]])
     if r["headset_frames"]:
         o += ["## Frame data of the headset", "", "The system writes one line each second. A stale frame is a picture that the headset showed again, because the next one was late.", ""]
         rows = []

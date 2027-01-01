@@ -132,7 +132,7 @@ class Window(tk.Tk):
     def _table(t, rows):
         if len(rows) < 2:
             return
-        wide = len(rows[0]) > 6    # Many short columns: turn the table, so that it fits in the window.
+        wide = rows[0][0] == "Start" and len(rows[0]) > 6    # Many columns: turn the table of the starts, so that it fits in the window.
         if wide:
             rows = [list(c) for c in zip(*[rows[0]] + rows[1:5])]
         size = [max(len(r[c]) for r in rows) for c in range(len(rows[0]))]
