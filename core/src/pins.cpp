@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Pins between the two sides of a split. The cut face is at Z = 0 of the plane, and the front side is above it.
+#include "fit.h"
 #include "kernel.h"
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -9,12 +12,16 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Builder.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListOfShape.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include "stop.h"
 #include <algorithm>
 #include <cmath>
+#include <memory>
 namespace vrcad {
 namespace {
 constexpr double kSlope = 15 * 3.14159265358979323846 / 180;   // The sides of a dovetail go outward by this angle.
@@ -34,8 +41,25 @@ struct Flat {   // The cut face in the axes of the plane
     bool in(V2 p) const { bool r = false; for (auto& [a, b] : lines) if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y)) r = !r; return r; }
     double edge(V2 p) const { double best = 1e300; for (auto& [a, b] : lines) { const double x = b.x - a.x, y = b.y - a.y, l = x * x + y * y, t = l > 0 ? std::clamp(((p.x - a.x) * x + (p.y - a.y) * y) / l, 0.0, 1.0) : 0; best = std::min(best, std::hypot(p.x - a.x - t * x, p.y - a.y - t * y)); } return best; }
 };
+// Is a point in the solid? The exact test is slow beside a helix. Thus for a solid with free curves, triangles give the answer for a point that is not near the surface.
+class Inside {
+    static constexpr double kNear = 0.15, kFine = 0.02;   // mm
+    BRepClass3d_SolidClassifier exact_; Mesh mesh_;
+public:
+    explicit Inside(const TopoDS_Shape& s) : exact_(s) {
+        TopTools_IndexedMapOfShape e; TopExp::MapShapes(s, TopAbs_EDGE, e); bool free = false;
+        for (int i = 1; i <= e.Extent() && !free; ++i) if (const TopoDS_Edge& k = TopoDS::Edge(e(i)); !BRep_Tool::Degenerated(k)) free = BRepAdaptor_Curve(k).GetType() > GeomAbs_Parabola;
+        if (!free) return;
+        try { mesh_ = tessellate(BRepBuilderAPI_Copy(s, true, false).Shape(), kFine); if (mesh_.bvh.nodes.empty()) buildBvh(mesh_); } catch (const KernelError&) { mesh_ = Mesh(); }   // A copy, because triangles can change the result of a later step
+    }
+    bool operator()(const gp_Pnt& p) {
+        const Vec3 q{p.X(), p.Y(), p.Z()}; if (!mesh_.bvh.nodes.empty() && meshDistance(mesh_, q, kNear) >= kNear) return insideMesh(mesh_, q);
+        exact_.Perform(p, 1e-6); return exact_.State() == TopAbs_IN;
+    }
+};
 struct Maker {
     const PinSpec& s; gp_Ax3 a; const TopoDS_Shape &front, &back; Flat flat; double c = std::cos(s.angle), n = std::sin(s.angle), wall = std::max(1.0, s.size / 4);
+    mutable std::unique_ptr<Inside> test[2] = {};   // The front and the back
     gp_Pnt at(V2 p, double z) const { return a.Location().Translated(gp_Vec(a.XDirection()) * p.x + gp_Vec(a.YDirection()) * p.y + gp_Vec(a.Direction()) * z); }
     V2 turned(V2 o, double u, double v) const { return {o.x + u * c - v * n, o.y + u * n + v * c}; }   // u: the direction of a dovetail or of the side of a square
     double reach() const { return s.shape == PinSpec::Square ? (s.size / 2 + s.gap) * std::sqrt(2.0) : s.size / 2 + s.gap; }   // The radius around the hole
@@ -56,7 +80,7 @@ struct Maker {
     TopoDS_Shape all(const std::vector<V2>& p, int side, double gap) const { TopoDS_Compound k; BRep_Builder b; b.MakeCompound(k); for (auto& q : p) b.Add(k, shape(q, side, gap)); return k; }
     // True if the hole has material around it.
     bool deep(V2 p, int side) const {
-        BRepClass3d_SolidClassifier in(side > 0 ? front : back); auto inside = [&](V2 q, double z) { in.Perform(at(q, side * z), 1e-6); return in.State() == TopAbs_IN; }; const double h = s.depth + s.gap;
+        auto& in = test[side > 0 ? 0 : 1]; if (!in) in = std::make_unique<Inside>(side > 0 ? front : back); auto inside = [&](V2 q, double z) { return (*in)(at(q, side * z)); }; const double h = s.depth + s.gap;
         if (s.shape != PinSpec::Dovetail) {
             for (double z : {h * 0.35, h * 0.7, h + 1e-3}) { if (!inside(p, z)) return false; for (int i = 0; i < 8; ++i) { const double t = s.angle + i * std::acos(-1.0) / 4, r = s.shape == PinSpec::Square && i % 2 == 0 ? s.size / 2 + s.gap : reach(); if (!inside({p.x + r * std::cos(t) * 1.001, p.y + r * std::sin(t) * 1.001}, z)) return false; } }
             return true;

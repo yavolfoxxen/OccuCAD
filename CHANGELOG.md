@@ -4,6 +4,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Pins" is much quicker on a solid with a thread. One example needed 28 seconds on a PC, and now it needs one second.
+- "Shell" and "Lid" on a closed solid give their error immediately for a solid with more than 1,500 round faces. Before, they calculated for two minutes first (#405).
 - Voice: while a tool for solids is in progress, you can say its sizes in one phrase, for example "diameter five depth twelve" for a hole. Say them before you select the position, at the number pad or during the pull. The app asks only for the sizes that you did not say (#461). No person tested this in a headset.
 - Voice: more tools accept the names of their sizes, for example "hole diameter five depth twelve" or "shell thickness two" (#461). No person tested this in a headset.
 - Voice: the app needs less time for the first answer after you open a sketch or change a variable.

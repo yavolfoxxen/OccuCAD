@@ -7,6 +7,7 @@
 #include <mutex>
 #include <thread>
 namespace vrcad {
+bool insideMesh(const Mesh& m, Vec3 p);   // The mesh must be closed and have its tree.
 double meshDistance(const Mesh& m, Vec3 p, double limit);   // The distance from a point to the surface, or "limit" if it is larger
 struct FitPart { int body = 0; TopoDS_Shape shape; };
 struct FitPair {

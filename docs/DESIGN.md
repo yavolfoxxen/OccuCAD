@@ -243,7 +243,7 @@ With different factors, OpenCASCADE makes splines from all faces and edges (`BRe
 
 ## Pins between two sides
 
-`core/src/pins.cpp` makes each pin and its hole as two simple shapes with different sizes. An offset of a finished pin is not necessary. The pins are a feature of their own, not fields of the split: loose pins are a new solid and need an id, and the user can hide or delete the pins without a change of the split.
+`core/src/pins.cpp` makes each pin and its hole as two simple shapes with different sizes. The test if a place has sufficient material is slow beside a helix. Thus triangles of a copy give the answer for a point that is 0.15 mm or more from the surface. An offset of a finished pin is not necessary. The pins are a feature of their own, not fields of the split: loose pins are a new solid and need an id, and the user can hide or delete the pins without a change of the split.
 
 The evaluator keeps the plane of each flat split and the solid before it (`Cut`). Thus the cut face does not change if later features change the two sides. If a side moved after the split, the core moves it back, adds the pins, and moves it again.
 
