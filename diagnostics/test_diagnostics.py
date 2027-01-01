@@ -163,6 +163,7 @@ class Connection(unittest.TestCase):
 2027-01-01T11:00:00  Start of version 0.10.0 on Quest 2, OpenXR on
 2027-01-01T11:00:02  Command: undo
 2027-01-01T11:00:03  Pause
+2027-01-01T11:00:03  Command: save
 2027-01-01T12:00:00  Start of version 0.10.0 on Quest 2, OpenXR on
 """
         s = analyze.app_log(text)
@@ -173,6 +174,13 @@ class Connection(unittest.TestCase):
         self.assertEqual(len([p for p in r["problems"] if "without a pause" in p and '"import"' in p]), 1)
         out = analyze.summary(r)
         self.assertIn("This fillet is too large", out)
+        # The report comes directly after the stop, and nobody started the app again.
+        one = text[:text.index("2027-01-01T11")]
+        count = lambda **more: len(analyze.stopped(analyze.examine({"app-log.txt": one, **{k + ".txt": v for k, v in more.items()}})))
+        self.assertEqual(count(memory="Applications Memory Usage (in Kilobytes):"), 0)
+        self.assertEqual(count(memory="No process found for: io.github.occucad"), 1)
+        end = "ApplicationExitInfo #0:\n timestamp=2027-01-01 10:00:07.000 pid=1\n reason=%s\n"
+        self.assertEqual((count(exits=end % "5 (CRASH)"), count(exits=end % "10 (USER REQUESTED)")), (1, 0))
         self.assertIn("hand.gd:12", out)
 
 
