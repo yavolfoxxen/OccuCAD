@@ -2,14 +2,11 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.19.0 (2027-01-01)
 
 - After a stop of the app, the restored part cannot have the name of a different part. Before, "Save" could then replace that part (#486).
 - The table of an import puts the solid on the origin, with the selected flat face at the bottom (#485). No person tested this in a headset.
 - The text of "Remove faces" tells that one face of a hole or a letter is sufficient (#484).
-
-## 0.19.0 (2027-01-01)
-
 - "Pins" is much quicker on a solid with a thread. One example needed 28 seconds on a PC, and now it needs one second.
 - "Shell" and "Lid" on a closed solid give their error immediately for a solid with more than 1,500 round faces. Before, they calculated for two minutes first (#405).
 - Voice: while a tool for solids is in progress, you can say its sizes in one phrase, for example "diameter five depth twelve" for a hole. Say them before you select the position, at the number pad or during the pull. The app asks only for the sizes that you did not say (#461). No person tested this in a headset.
