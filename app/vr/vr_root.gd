@@ -30,6 +30,8 @@ const HandLabels := preload("hand_labels.gd")
 const Supports := preload("supports.gd")
 const Weight := preload("weight.gd")
 const FitCheck := preload("fit_check.gd")
+const PlateEditor := preload("plate_editor.gd")
+const ThinWalls := preload("thin_walls.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
@@ -102,6 +104,8 @@ var section := Section.new()
 var supports := Supports.new()
 var weight := Weight.new()
 var fits := FitCheck.new()
+var plate := PlateEditor.new()   # The print plate. It is an added mode.
+var thin := ThinWalls.new()
 var magnifier := Magnifier.new()
 var wheel := Wheel.new()
 var keypad := Keypad.new()
@@ -194,6 +198,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 			_swap()
 		hand_labels.on = c.get_value("hand", "labels", true)
 		frame_times.on = c.get_value("hand", "frame_times", false)
+		plate.read(c)
 		help.times = frame_times.on
 		lessons_done = c.get_value("lessons", "done", [])
 		if first:
@@ -216,6 +221,11 @@ func _build() -> void:
 	weight.setup()
 	fits.ui = self
 	fits.setup()
+	plate.ui = self
+	plate.setup()
+	add_mode(plate)
+	thin.ui = self
+	thin.setup()
 	magnifier.ui = self
 	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
@@ -606,6 +616,14 @@ func action(id: String) -> void:
 			else:
 				weight.on = not weight.on
 				toast(weight.hint() if weight.on else "The mark of the centre of gravity is hidden.")
+		"print_plate":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif weight.solids().is_empty() and clay.listed().is_empty():
+				toast("Make a solid first. The plate shows only visible solids.", true)
+			else:
+				part.cancel()
+				plate.start()
 		"fit_check":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -616,6 +634,16 @@ func action(id: String) -> void:
 				part.cancel()
 				fits.start(l)
 				_show_table("fits")
+		"thin_walls":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif thin.solids().is_empty() and thin.clays().is_empty():
+				toast("Make a solid or a sculpture first, or show a hidden one.", true)
+			else:
+				var l := part.selected_solids()
+				part.cancel()
+				thin.start(l)
+				_show_table("thin")
 		"import":
 			_show_table("imports")
 		"save":
@@ -693,6 +721,8 @@ func action(id: String) -> void:
 				show_side(ViewCube.SIDES[id])
 		_ when ScanEditor.LIST.has(id):
 			toast("This command is for a scan. Open a scan in the Files panel first.", true)
+		_ when PlateEditor.LIST.has(id):
+			toast("This command is for the print plate. Start the tool Print plate first.", true)
 		_ when MeshEditor.LIST.has(id):
 			toast("This command is for a mesh. Start the tool Mesh first.", true)
 		_ when SculptEditor.LIST.has(id):
@@ -1017,6 +1047,7 @@ func _on_state(st: Dictionary) -> void:
 			scan.attach(_path(_linked()["file"]), _linked())
 			view.least = 0.0002
 	mesh.load_state()
+	plate.load_state()
 	if table.visible:
 		_show_table(_table_kind, false)
 	if voice != null and voice.has_method("set_variables"):
@@ -1161,6 +1192,7 @@ func _save_settings() -> void:
 	c.set_value("hand", "frame_times", frame_times.on)
 	c.set_value("units", "inches", U.inches)
 	c.set_value("lessons", "done", lessons_done)
+	plate.save(c)
 	mine.save(c)
 	c.save(SETTINGS)
 
@@ -1414,6 +1446,17 @@ func _show_table(kind: String, place: bool = true) -> void:
 					{"text": fits.result(p), "w": 0.4, "col": U.C_BAD if p["kind"] == "overlap" else U.C_TEXT}])
 			foot = [{"id": "fit_gap", "text": "Smallest gap: %s" % ("not used" if fits._gap() <= 0.0 else U.length(fits._gap())), "w": 0.45, "align": 1},
 				{"id": "fit_stop", "text": "Stop", "w": 0.2, "align": 1} if fits.running() else {"id": "fit_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "fit_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
+		"thin":
+			title = "Find thin walls"
+			for l: String in hand_panel._wrap(thin.text(), 730.0, 28):
+				rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
+			for i in thin.objects().size():
+				var o: Dictionary = thin.objects()[i]
+				var found: bool = o["kind"] in ["thin", "good"]
+				rows.append([{"id": "thin_go:%d" % i if found else "", "text": thin.name_of(o), "w": 0.5, "bg": U.C_ON if thin.chosen == i else U.C_KEY, "off": not found},
+					{"text": thin.result(o), "w": 0.5, "col": U.C_BAD if o["kind"] == "thin" else U.C_TEXT}])
+			foot = [{"id": "thin_limit", "text": "Smallest wall: %s" % U.length(thin.limit_mm()), "w": 0.45, "align": 1},
+				{"id": "thin_stop", "text": "Stop", "w": 0.2, "align": 1} if thin.running() else {"id": "thin_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "thin_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
 		"screws":
 			title = "Screw size of the hole"
 			for s: Dictionary in _screws():
@@ -1477,13 +1520,21 @@ func _show_table(kind: String, place: bool = true) -> void:
 				if part.can("print_side"):
 					var down: bool = part.is_print_side()
 					rows.push_front([{"text": "Selected face at the bottom, for a printer", "w": 0.7}, {"id": "bside", "text": "Yes" if down else "No", "w": 0.3, "align": 1, "bg": Color("20734a") if down else U.C_KEY}])
-				elif not with_side.is_empty():
+				elif not with_side.is_empty() and not _plate_used():
 					rows.push_front([{"text": "STL, 3MF and OBJ: the print side is at the bottom.", "w": 0.7, "col": U.C_ACCENT}, {"id": "solids", "text": "Solids", "w": 0.3, "align": 1}])
+				if not state.get("plate", {}).is_empty():
+					rows.push_front([{"text": "STL, 3MF and OBJ: places and copies of the print plate" if _which_now() == 0 else "The places of the print plate are only for a file with all solids.", "w": 0.7, "col": U.C_ACCENT}, {"id": "plate_use", "text": "Yes" if _plate_used() else "No", "w": 0.3, "align": 1, "bg": Color("20734a") if _plate_used() else U.C_KEY, "off": _which_now() != 0}])
+				elif part.bodies.size() + clay.listed().size() > 1:
+					rows.push_front([{"text": "Put the solids on the plate of your printer first", "w": 0.7}, {"id": "print_plate", "text": "Print plate", "w": 0.3, "align": 1, "off": added_mode() != null}])
 			foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
 			if active == 0 and part.bodies.size() + clay.listed().size() > 1:
 				foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
 			if not info.is_empty():
 				foot.append({"text": "%s, %s" % [info["size"], _solids_text(info["solids"])], "w": 0.56, "col": U.C_TEXT if info["solids"] == 1 else U.C_ACCENT})
+		"plate":
+			title = "Print plate"
+			rows = plate.rows()
+			foot = [{"id": "plate:end", "text": "Show the plate", "w": 0.4, "align": 1, "bg": Color("20734a")}]
 		"file":
 			title = _shown_file
 			rows = [[{"id": "open:" + _shown_file, "text": "Open", "w": 1.0}], [{"id": "frename", "text": "Rename", "w": 1.0}],
@@ -2125,6 +2176,10 @@ func _selected_body() -> int:
 func _which_now() -> int:
 	return 0 if part.bodies.size() + clay.listed().size() < 2 or (_which == 1 and _selected_body() == 0) else _which
 
+## The next STL, 3MF or OBJ file uses the places of the print plate.
+func _plate_used() -> bool:
+	return plate.use and _which_now() == 0 and not state.get("plate", {}).is_empty()
+
 ## The files of one export: [name, solid]. Solid 0 is all solids.
 func _export_files(n: String, type: String) -> Array:
 	var w := _which_now() if type != "dxf" else 0
@@ -2168,7 +2223,7 @@ func _objects_for(cmd: Dictionary, objects: Array, only: int) -> void:
 		if o["path"] == "":
 			skip.erase(int(o["body"]))
 		else:
-			meshes.append({"path": o["path"], "name": o["name"], "color": o["color"], "body": o["body"]})
+			meshes.append({"path": o["path"], "name": o["name"], "color": o["color"], "body": o["body"], "id": int(o["parts"][0])})
 	cmd.merge({"skip": skip, "meshes": meshes})
 
 static func _solids_text(n: int) -> String:
@@ -2193,7 +2248,10 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 	var write := func(r: Dictionary) -> void:   # r: the final part with the sculptures, or {}
 		for f: Array in files:
 			var cmd := {"cmd": "export", "path": _path(f[0])}
-			if not r.is_empty():
+			if _plate_used() and type in ["stl", "3mf", "obj"]:   # Only the objects that the plate shows
+				cmd["plate"] = true
+				cmd.merge(plate.command(r))
+			elif not r.is_empty():
 				_objects_for(cmd, r["objects"], f[1])
 			elif type == "dxf" and _export_sketch() != 0:
 				cmd["sketch"] = _export_sketch()
@@ -2468,6 +2526,14 @@ func _on_table(id: String) -> void:
 		"weight":
 			action("weight")
 			_show_table("solids", false)
+		"plate":
+			plate.pressed(a)
+		"plate_use":
+			plate.use = not plate.use
+			_show_table("exports", false)
+		"print_plate":
+			table.visible = false
+			action("print_plate")
 		"fit_pair":
 			fits.choose(int(a))
 		"fit_gap":
@@ -2483,6 +2549,22 @@ func _on_table(id: String) -> void:
 			fits.again()
 		"fit_end":
 			fits.end()
+			table.visible = false
+		"thin_go":
+			thin.choose(int(a))
+		"thin_limit":
+			ask("Smallest permitted wall", U.pad_value(thin.limit, "mm"), func(e: String) -> void:
+				var v: Dictionary = cad.exec({"cmd": "eval", "expr": e})
+				if not v.get("ok", false) or float(v["value"]) < 0.01 or float(v["value"]) > 100.0:
+					toast("Type a thickness from %s to %s." % [U.length(0.01), U.length(100.0)], true)
+					return
+				thin.limit = e)
+		"thin_stop":
+			thin.stop()
+		"thin_again":
+			thin.again()
+		"thin_end":
+			thin.end()
 			table.visible = false
 		"bhide":
 			if part.is_hidden(int(a)):
@@ -2762,7 +2844,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 				sketch.next()
 			elif mesh.active:
 				mesh.accept()
-			elif not clay.active:
+			elif added_mode() == null:
 				part.next()
 		"cancel":
 			_back(main.grip.origin)
@@ -2920,12 +3002,13 @@ func frame(dt: float) -> void:
 		_mode_changed()
 	part.show_mode(-1 if clay.hides_part() or (added_mode() != null and added_mode() != clay) else active)
 	mesh.show()
-	clay.show_with(scan.active)
+	clay.show_with(scan.active or plate.active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
 	supports.update()
 	weight.update()
 	fits.update()
+	thin.update()
 	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:
 		_capture = false

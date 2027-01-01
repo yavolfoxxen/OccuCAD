@@ -45,6 +45,8 @@ The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and face
 | One thread for each sculpture | The display never waits for the clay. |
 | Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
 | The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
+| The grid always has the full clay. The empty space is only a thickness and a list of openings | The empty space follows each change of the surface, and the user can fill the clay again. The app calculates the empty space for a view and for a file. |
+| The empty space uses the distance to the corners of the surface | The grid has distances only up to 4 steps. A wall can have more steps. |
 | Manifold for the combination, not OpenCASCADE | OpenCASCADE is much too slow for 100 000 faces. Manifold always gives a closed surface. |
 | Manifold is only in the library of the sculptures | Its license is Apache-2.0. OpenCASCADE has the LGPL 2.1 only. See [LICENSE_RULES.md](research/LICENSE_RULES.md). |
 
@@ -198,6 +200,15 @@ With different factors, OpenCASCADE makes splines from all faces and edges (`BRe
 `core/src/fit.cpp` has its own thread, because an overlap of large solids can take many seconds, and the thread for the features must stay free. OpenCASCADE calculates the overlap (`BRepAlgoAPI_Common`). An average thickness of less than 0.0002 mm comes from tolerances, and is a touch.
 
 For the gap, the core makes fine triangles of the two solids and divides large triangles until each part is near or far. An exact distance (`BRepExtrema_DistShapeShape`) for each place is too slow. The core uses it one time for each pair, only for the number in the list.
+
+## Find thin walls
+
+`core/src/thin.cpp` sends a ray from the centre of each triangle into the object. The ray stops at the first face where it goes out. The length is the thickness of the wall. The idea is from the 3D Print Toolbox of Blender, but we did not read or copy its code.
+
+- **Large triangles** are divided, because a thin place can be below only a part of a face. A piece has a side of half the limit or more. An object gets approximately 150,000 pieces or less, so a hole in a large part can have a thin place that is smaller than a piece. In a box of 200 x 200 x 50 mm, a piece has a side of approximately 1.5 mm.
+- **Smaller pieces** are necessary if the opposite face is inclined and the thickness is near the limit, or near the smallest wall until now.
+- **Sharp edges:** near each edge, the distance between the two faces goes to zero. The limit is an angle of 30 degrees between the faces. A chamfer of 45 degrees or the thread of a screw (60 degrees) is thus not an error, but the point of a needle is. At 30 degrees and a limit of 0.8 mm, a red line can be at most 1.4 mm wide.
+- A rough surface can have opposite triangles with a larger angle. The colors then have small holes, but the other triangles show the wall.
 
 ## Remove and move faces
 

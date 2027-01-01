@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "session.h"
+#include "plate.h"
 #include <iterator>
 #include <gp_Vec.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -1574,6 +1575,50 @@ static void examineFit() {   // Overlaps and small gaps (#236)
         ok(s, {{"cmd", "fit.start"}, {"gap", 1}}); ok(s, {{"cmd", "fit.stop"}}); ok(s, {{"cmd", "fit.start"}}); ok(s, {{"cmd", "fit.stop"}, {"clear", true}}); CHECK(ok(s, {{"cmd", "fit.state"}})["pairs"].empty()); ok(s, {{"cmd", "fit.start"}});   // The session can end while the thread operates.
     }
 }
+static void thinWalls() {   // Walls that are too thin for a 3D printer (#299)
+    auto add = [](Session& s, json c) { c["cmd"] = "feature.add"; if (!c.contains("op")) c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
+    auto box = [&](Session& s, const char* x, const char* y, const char* z) { return add(s, {{"type", "box"}, {"x", x}, {"y", y}, {"z", z}}); };
+    auto find = [](Session& s, json c) { CHECK(s.wait()->errors.empty()); c["cmd"] = "thin.start"; if (!c.contains("limit")) c["limit"] = "0.8"; ok(s, c); json r; for (int i = 0; i < 12000; ++i) { r = ok(s, {{"cmd", "thin.state"}}); if (!r["running"].get<bool>()) break; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } CHECK(r["running"] == false && r["progress"] == 1 && r["objects"].size() == r["total"]); return r["objects"]; };
+    auto area = [](const std::vector<float>& v) { double a = 0; for (size_t i = 0; i + 8 < v.size(); i += 9) { gp_Vec q(v[i + 3] - v[i], v[i + 4] - v[i + 1], v[i + 5] - v[i + 2]), w(v[i + 6] - v[i], v[i + 7] - v[i + 1], v[i + 8] - v[i + 2]); a += q.Crossed(w).Magnitude() / 2; } return a; };
+    auto refuse = [](Session& s, const json& c, const char* text) { auto r = s.exec(c); CHECK(r["ok"] == false && r["error"].get<std::string>().find(text) != std::string::npos); };
+    const double pi = std::acos(-1.0);
+    {   // A plate of 0.5 mm is red on its two large faces. Plates of 0.8 mm and 1 mm are not.
+        Session s; refuse(s, {{"cmd", "thin.start"}, {"limit", 0.8}}, "no visible solid");
+        const int a = box(s, "40", "30", "0.5"), b = box(s, "40", "30", "1"), c = box(s, "40", "30", "0.8"); json o = find(s, json::object()); CHECK(o.size() == 3);
+        CHECK(o[0]["id"] == a && o[0]["kind"] == "thin" && o[0]["solid"] == true); NEAR(o[0]["wall"].get<double>(), 0.5, 1e-5); NEAR(o[0]["area"].get<double>(), 2400, 1e-2); NEAR(area(s.thinTriangles(0)), 2400, 1e-2); CHECK(s.thinTriangles(0).size() <= 9 * 8); NEAR(std::fabs(o[0]["n"][2].get<double>()), 1, 1e-9);
+        CHECK(o[1]["id"] == b && o[1]["kind"] == "good" && s.thinTriangles(1).empty()); NEAR(o[1]["wall"].get<double>(), 1, 1e-5); CHECK(o[2]["id"] == c && o[2]["kind"] == "good"); CHECK(s.thinTriangles(9).empty());
+        CHECK(find(s, {{"bodies", {b}}}).size() == 1); CHECK(find(s, {{"limit", "1.2"}})[1]["kind"] == "thin"); const json was = s.state(); find(s, json::object()); CHECK(s.state() == was);   // It does not change the part.
+        ok(s, {{"cmd", "solid.set"}, {"body", a}, {"hidden", true}}); CHECK(find(s, json::object()).size() == 2);
+        refuse(s, {{"cmd", "thin.start"}, {"limit", 0}}, "from 0.01"); refuse(s, {{"cmd", "thin.start"}, {"limit", 1}, {"bodies", {999}}}, "does not exist"); refuse(s, {{"cmd", "thin.start"}, {"limit", 1}, {"bodies", json::array()}}, "no visible solid");
+        CHECK(find(s, {{"bodies", json::array()}, {"files", {{{"id", 7}, {"path", "no_such_file.ply"}}}}})[0]["kind"] == "unknown");
+        ok(s, {{"cmd", "thin.start"}, {"limit", 1}}); ok(s, {{"cmd", "thin.stop"}}); ok(s, {{"cmd", "thin.start"}, {"limit", 1}}); ok(s, {{"cmd", "thin.stop"}, {"clear", true}}); CHECK(ok(s, {{"cmd", "thin.state"}})["objects"].empty()); ok(s, {{"cmd", "thin.start"}, {"limit", 1}});   // The session can end while the thread operates.
+    }
+    {   // A solid cone: the sides meet at 90 degrees, and that is a sharp edge. With 15 degrees, the point is too thin to print.
+        Session s; add(s, {{"type", "cone"}, {"radius", "10"}, {"radius2", "0"}, {"height", "10"}}); json o = find(s, json::object()); CHECK(o[0]["kind"] != "thin");
+        Session q; add(q, {{"type", "cone"}, {"radius", "2"}, {"radius2", "0"}, {"height", "15"}}); o = find(q, json::object()); CHECK(o[0]["kind"] == "thin" && o[0]["at"][2].get<double>() > 13);
+    }
+    {   // A tube with a wall of 0.8 mm is good, and with 0.7 mm it is thin. A thin floor is thin only below the pocket.
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {10, 0}}}}); const json in = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {9.2, 0}}}}); (void)in; ok(s, {{"cmd", "sketch.close"}});
+        add(s, {{"type", "pad"}, {"sketch", k}, {"length", "20"}}); json o = find(s, json::object()); CHECK(o[0]["kind"] == "good"); NEAR(o[0]["wall"].get<double>(), 0.8, 0.011); o = find(s, {{"limit", 0.9}}); CHECK(o[0]["kind"] == "thin"); NEAR(o[0]["area"].get<double>(), 2 * pi * 19.2 * 20, 30);
+        Session v; const int out = add(v, {{"type", "sphere"}, {"radius", "10"}}); add(v, {{"type", "sphere"}, {"radius", "9.2"}, {"op", "cut"}, {"body", out}}); CHECK(find(v, json::object())[0]["kind"] == "good"); CHECK(find(v, {{"limit", 0.85}})[0]["kind"] == "thin");
+        Session q; const int b = box(q, "20", "20", "10"), c = ok(q, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(q, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {5, 0}}}}); ok(q, {{"cmd", "sketch.close"}}); ok(q, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", c}, {"length", "9.4"}, {"reversed", true}, {"body", b}});
+        o = find(q, json::object()); CHECK(o[0]["kind"] == "thin"); NEAR(o[0]["wall"].get<double>(), 0.6, 1e-5); NEAR(o[0]["area"].get<double>(), 2 * 25 * pi, 8);
+    }
+    {   // A sculpture with very many triangles: a hollow ball with a wall of 0.5 mm. The colors have fewer triangles, but they are on the full surface.
+        const int n = 250; std::vector<float> v; std::vector<int> t; for (int k = 0; k < 2; ++k) { const int o = (int)v.size() / 3; const double r = k ? 29.5 : 30;
+            for (int i = 0; i <= n; ++i) for (int j = 0; j < 2 * n; ++j) { const double a = pi * i / n, b = pi * j / n; for (double x : {r * std::sin(a) * std::cos(b), r * std::sin(a) * std::sin(b), r * std::cos(a)}) v.push_back((float)x); }
+            for (int i = 0; i < n; ++i) for (int j = 0; j < 2 * n; ++j) { const int p = o + i * 2 * n + j, q = o + i * 2 * n + (j + 1) % (2 * n); int x[6] = {p, p + 2 * n, q + 2 * n, p, q + 2 * n, q}; if (k) { std::swap(x[1], x[2]); std::swap(x[4], x[5]); } t.insert(t.end(), x, x + 6); } }
+        { std::ofstream f("ball.ply", std::ios::binary); f << "ply\nformat binary_little_endian 1.0\nelement vertex " << v.size() / 3 << "\nproperty float x\nproperty float y\nproperty float z\nelement face " << t.size() / 3 << "\nproperty list uchar int vertex_indices\nend_header\n"; f.write((const char*)v.data(), (std::streamsize)v.size() * 4); for (size_t i = 0; i < t.size(); i += 3) { f.put(3); f.write((const char*)&t[i], 12); } }
+        Session s; json o = find(s, {{"bodies", json::array()}, {"files", {{{"id", 3}, {"path", "ball.ply"}}}}}); const double all = 4 * pi * (900 + 29.5 * 29.5); CHECK(o[0]["kind"] == "thin"); NEAR(o[0]["wall"].get<double>(), 0.5, 1e-3); NEAR(o[0]["area"].get<double>(), all, all * 0.01);
+        const auto c = s.thinTriangles(0); CHECK(c.size() / 9 <= 100000 && c.size() / 9 > 20000); NEAR(area(c), all, all * 0.06); std::remove("ball.ply");
+    }
+    {   // A hole near a side: the wall is thin only on a narrow line. Then the same solid as a file with triangles, also with all triangles in the opposite direction.
+        Session s; const int b = box(s, "60", "60", "10"), c = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{26.25, 0}, {29.25, 0}}}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", c}, {"through", true}, {"reversed", true}, {"body", b}});
+        json o = find(s, json::object()); CHECK(o[0]["kind"] == "thin"); NEAR(o[0]["wall"].get<double>(), 0.75, 0.011); NEAR(o[0]["at"][0].get<double>(), 29.6, 0.45); const double real = o[0]["area"]; CHECK(real > 5 && real < 40);
+        ok(s, {{"cmd", "export"}, {"path", "thin.ply"}}); std::ifstream f("thin.ply", std::ios::binary); std::string d((std::istreambuf_iterator<char>(f)), {}); const size_t h = d.find("end_header\n") + 11, faces = std::stoul(d.substr(d.find("element face") + 13)), at = d.size() - 13 * faces; CHECK(at > h); for (size_t i = 0; i < faces; ++i) for (int q = 0; q < 4; ++q) std::swap(d[at + 13 * i + 5 + q], d[at + 13 * i + 9 + q]); std::ofstream("turned.ply", std::ios::binary) << d;
+        o = find(s, {{"bodies", json::array()}, {"files", {{{"id", 7}, {"path", "thin.ply"}}, {{"id", 8}, {"path", "turned.ply"}}}}}); CHECK(o.size() == 2); for (auto& q : o) { CHECK(q["kind"] == "thin" && q["solid"] == false); NEAR(q["wall"].get<double>(), 0.75, 0.05); NEAR(q["area"].get<double>(), real, 10); }
+    }
+}
 static void cutLines() {   // The lines where the sketch plane cuts a solid (#237)
     auto body = [](Session& s, json c) { c["cmd"] = "feature.add"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
     auto type = [](Session& s, int k, const char* t) { s.wait(); int n = 0; const json q = sk(s, k); for (auto& g : q["geos"]) n += g["type"] == t; return n; };
@@ -2274,6 +2319,8 @@ static void sculptures() {
     ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"name", "Handle"}}); ok(s, {{"cmd", "sculpture.set"}, {"sculpture", a}, {"hidden", true}}); const int b = ok(s, {{"cmd", "sculpture.set"}, {"data", "QUJD"}})["sculpture"]; CHECK(a != b && s.state()["sculptures"][0]["hidden"] == true && s.state()["sculptures"][0]["stamp"] == stamp);
     ok(s, {{"cmd", "save"}, {"path", path}}); { std::ifstream f(path); CHECK(json::parse(f)["version"] == 7); } Session z; ok(z, {{"cmd", "load"}, {"path", path}}); CHECK(n(z) == 2 && z.state()["sculptures"][0]["name"] == "Handle" && z.state()["sculptures"][0]["hidden"] == true); CHECK(ok(z, {{"cmd", "sculpture.get"}, {"sculpture", b}})["data"] == "QUJD");
     for (json c : {json{{"data", ""}}, json{{"data", "a b"}}, json{{"data", 5}}, json{{"name", "x"}}, json{{"sculpture", 99}, {"data", "QUJD"}}, json{{"sculpture", a}, {"color", "red"}}}) { c["cmd"] = "sculpture.set"; err(s, c); } err(s, {{"cmd", "sculpture.get"}}); err(s, {{"cmd", "sculpture.delete"}, {"sculpture", 99}}); CHECK(n(s) == 2);
+    { const std::string p = "clay9.vrcad"; Session t; const int i = ok(t, {{"cmd", "sculpture.set"}, {"data", "QUJD"}, {"format", 2}})["sculpture"]; auto version = [&] { ok(t, {{"cmd", "save"}, {"path", p}}); std::ifstream f(p); return json::parse(f)["version"].get<int>(); }; CHECK(version() == 9); ok(t, {{"cmd", "sculpture.set"}, {"sculpture", i}, {"name", "Hollow"}}); CHECK(version() == 9);
+      Session u; ok(u, {{"cmd", "load"}, {"path", p}}); ok(u, {{"cmd", "save"}, {"path", p}}); { std::ifstream f(p); const json j = json::parse(f); CHECK(j["version"] == 9 && j["sculptures"][0]["format"] == 2); } ok(t, {{"cmd", "sculpture.set"}, {"sculpture", i}, {"data", "QUJD"}}); CHECK(version() == 7); err(t, {{"cmd", "sculpture.set"}, {"data", "QUJD"}, {"format", 0}}); err(t, {{"cmd", "sculpture.set"}, {"data", "QUJD"}, {"format", "2"}}); }
     ok(s, {{"cmd", "sculpture.delete"}, {"sculpture", a}}); CHECK(n(s) == 1); ok(s, {{"cmd", "undo"}}); CHECK(n(s) == 2);
     { std::ofstream f(ply); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n10 0 0\n0 10 0\n0 0 10\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
     const json m = {{{"path", ply}, {"name", "Handle"}, {"color", "#c08060"}}}; auto volumeOf = [](const std::string& p, const std::string& f) { double v = 0; for (auto& t : readMesh(readFile(p), f)) for (size_t i = 0; i < t.tri.size(); i += 3) { auto &a = t.pos[t.tri[i]], &b = t.pos[t.tri[i + 1]], &c = t.pos[t.tri[i + 2]]; v += (a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)) / 6; } return v; };
@@ -2286,6 +2333,44 @@ static void sculptures() {
     ok(s, {{"cmd", "export"}, {"path", "clay_out.stl"}, {"meshes", w}, {"skip", {body}}}); { double lo = 1e9, hi = -1e9; for (auto& t : readMesh(readFile("clay_out.stl"), "stl")) for (auto& p : t.pos) { lo = std::min(lo, p.z); hi = std::max(hi, p.z); } NEAR(lo, 0, 1e-5); NEAR(hi, 30, 1e-4); }
     ok(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "cut"}, {"replaces", {body}}}); ok(s, {{"cmd", "save"}, {"path", path}}); Session y; ok(y, {{"cmd", "load"}, {"path", path}}); for (const json all = y.state(); auto& x : all["sculptures"]) if (x["id"] == b) CHECK(x["how"] == "cut" && x["replaces"] == json({body})); err(s, {{"cmd", "sculpture.set"}, {"sculpture", b}, {"how", "melt"}});
     for (std::string f : {"stl", "3mf", "obj", "ply", "glb"}) std::remove(("clay_out." + f).c_str()); std::remove(path.c_str()); std::remove(ply.c_str());
+}
+static void printPlate() {   // Places on the plate of a printer
+    {   // Boxes without an overlap, in the plate
+        std::vector<PlateBox> b; for (int i = 0; i < 24; ++i) b.push_back({i, 20. + i % 5 * 9, 15. + i % 3 * 20}); int out = -1; auto p = arrangePlate(b, {}, 300, 300, 5, out); CHECK(out == 0);
+        auto size = [&](size_t i) { return p[i].angle == 90 ? V2{b[i].d, b[i].w} : V2{b[i].w, b[i].d}; }; double lo = 1e9, hi = -1e9;
+        for (size_t i = 0; i < b.size(); ++i) {
+            const V2 s = size(i); CHECK(p[i].x - s.x / 2 > -1e-6 && p[i].x + s.x / 2 < 300 + 1e-6 && p[i].y - s.y / 2 > -1e-6 && p[i].y + s.y / 2 < 300 + 1e-6); lo = std::min(lo, p[i].x - s.x / 2); hi = std::max(hi, p[i].x + s.x / 2);
+            for (size_t k = 0; k < i; ++k) { const V2 q = size(k); CHECK(std::max(std::fabs(p[i].x - p[k].x) - (s.x + q.x) / 2, std::fabs(p[i].y - p[k].y) - (s.y + q.y) / 2) > 5 - 1e-6); }
+        }
+        CHECK(about(lo + hi, 300));   // In the middle
+        p = arrangePlate({{1, 50, 210}, {2, 300, 10}, {3, 50, 50}}, {}, 220, 220, 5, out); CHECK(out == 1 && p[1].x - 150 > 220); p = arrangePlate({{1, 100, 20}}, {}, 30, 120, 5, out); CHECK(out == 0 && p[0].angle == 90 && about(p[0].x, 15) && about(p[0].y, 60));
+        p = arrangePlate({{1, 40, 40}}, {{20, 20, 40, 40}}, 100, 100, 5, out); CHECK(out == 0 && about(p[0].x, 65) && about(p[0].y, 20));
+        std::vector<PlateBox> many(200, {1, 90, 80}); arrangePlate(many, {}, 220, 220, 1, out); CHECK(out == 196);
+        auto h = convexOutline({{0, 0}, {5, 0}, {10, 0}, {10, 10}, {5, 5}, {0, 10}, {0, 0}}); CHECK(h.size() == 4);
+    }
+    Session s; auto boxOf = [&](double x, double y, double z, double at) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", std::to_string(x)}, {"y", std::to_string(y)}, {"z", std::to_string(z)}, {"at", {at, 0, 0}}, {"op", "new"}})["feature"].get<int>(); };
+    const int a = boxOf(10, 20, 30, 0), b = boxOf(40, 20, 5, 100); noErrors(s); const std::string A = std::to_string(a), B = std::to_string(b); int side = 0;
+    for (int f = 1; f <= 6; ++f) if (ok(s, {{"cmd", "face_info"}, {"body", a}, {"face", f}})["normal"][0].get<double>() > 0.9) side = f;
+    ok(s, {{"cmd", "solid.set"}, {"body", a}, {"print_face", side}}); s.wait();
+    json o = ok(s, {{"cmd", "plate.objects"}})["objects"]; CHECK(o.size() == 2); const json& p = o[0]["id"] == a ? o[0] : o[1]; CHECK(about(p["size"][0], 30) && about(p["size"][1], 20) && about(p["size"][2], 10) && p["outline"].size() == 4 && p["side_gone"] == false);
+    { auto t = s.plateTriangles(a); CHECK(t.size() == 12 * 9); double lo = 1e9, hi = -1e9, x = 0; for (size_t i = 0; i < t.size(); i += 3) { lo = std::min<double>(lo, t[i + 2]); hi = std::max<double>(hi, t[i + 2]); x = std::max<double>(x, t[i]); } NEAR(lo, 0, 1e-4); NEAR(hi, 10, 1e-4); NEAR(x, 15, 1e-4); CHECK(s.plateTriangles(99).empty()); }
+    CHECK(s.state()["plate"].empty()); CHECK(ok(s, {{"cmd", "plate.arrange"}, {"width", 220}, {"depth", 220}, {"copies", {{A, 3}}}})["outside"] == 0); CHECK(s.state()["plate"][A].size() == 3 && s.state()["plate"][B].size() == 1); CHECK(s.state()["undo_name"] == "Arrange the print plate");
+    const json was = s.state()["plate"]; ok(s, {{"cmd", "plate.set"}, {"objects", {{B, {{20, 10, 0}, {100, 50, 90}}}}}}); CHECK(s.state()["plate"][A] == was[A] && s.state()["plate"][B].size() == 2); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["plate"] == was); ok(s, {{"cmd", "redo"}});
+    auto box = [&](const std::string& f, bool plate) { ok(s, {{"cmd", "export"}, {"path", f}, {"plate", plate}}); Session q; ok(q, {{"cmd", "import"}, {"path", f}}); noErrors(q); auto i = ok(q, {{"cmd", "part_info"}}); std::remove(f.c_str()); return std::array<double, 7>{i["min"][0], i["min"][1], i["min"][2], i["max"][0], i["max"][1], i["max"][2], i["solids"]}; };
+    ok(s, {{"cmd", "plate.set"}, {"objects", {{A, json::array({{50, 60, 90}})}}}}); for (std::string f : {"plate.stl", "plate.3mf", "plate.obj"}) { auto q = box(f, true); CHECK(q[6] == 3 && about(q[0], 0) && about(q[1], 0) && about(q[2], 0) && about(q[3], 110) && about(q[4], 75) && about(q[5], 10)); }
+    CHECK(box("plate.3mf", false)[6] == 2);   // Without the places: one line, as before
+    ok(s, {{"cmd", "export"}, {"path", "plate.3mf"}, {"plate", true}}); { auto z = readZip(fileText("plate.3mf")); CHECK(z["3D/3dmodel.model"].find("(2)") != std::string::npos); } std::remove("plate.3mf");
+    // A new solid gets a place, and the others stay.
+    const int d = boxOf(10, 10, 10, 200); noErrors(s); ok(s, {{"cmd", "plate.objects"}}); const json then = s.state()["plate"]; ok(s, {{"cmd", "plate.arrange"}, {"width", 220}, {"depth", 220}, {"only_new", true}}); CHECK(s.state()["plate"][std::to_string(d)].size() == 1 && s.state()["plate"][A] == then[A] && s.state()["plate"][B] == then[B]);
+    ok(s, {{"cmd", "save"}, {"path", "plate.vrcad"}}); { Session z; ok(z, {{"cmd", "load"}, {"path", "plate.vrcad"}}); CHECK(z.state()["plate"] == s.state()["plate"]); }
+    { json j = json::parse(fileText("plate.vrcad")); for (json bad : {json(3), json{{"x", json::array()}}, json{{"1", 3}}, json{{"1", {{1, 2}}}}, json{{"1", {{1, 2, 1e9}}}}}) { j["plate"] = bad; std::ofstream("plate.vrcad") << j.dump(); Session z; err(z, {{"cmd", "load"}, {"path", "plate.vrcad"}}); } } std::remove("plate.vrcad");
+    // A sculpture on the plate. A solid without a copy is not in the file.
+    { std::ofstream f("plate.ply"); f << "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 4\nproperty list uchar int vertex_indices\nend_header\n0 0 5\n10 0 5\n0 10 5\n0 0 15\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"; }
+    const json m = {{{"path", "plate.ply"}, {"name", "Clay"}, {"id", 77}}}; o = ok(s, {{"cmd", "plate.objects"}, {"meshes", m}, {"skip", {d}}})["objects"]; CHECK(o.size() == 3 && o[2]["id"] == 77 && o[2]["name"] == "Clay" && about(o[2]["size"][2], 10));
+    ok(s, {{"cmd", "plate.set"}, {"objects", {{"77", json::array({{30, 40, 0}})}, {A, json::array()}, {B, json::array()}}}}); ok(s, {{"cmd", "export"}, {"path", "plate.stl"}, {"plate", true}, {"meshes", m}, {"skip", {d}}});
+    { Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9}; for (auto& t : readMesh(fileText("plate.stl"), "stl")) for (auto& q : t.pos) { lo = {std::min(lo.x, q.x), std::min(lo.y, q.y), std::min(lo.z, q.z)}; hi = {std::max(hi.x, q.x), std::max(hi.y, q.y), std::max(hi.z, q.z)}; } CHECK(about(lo.x, 25) && about(hi.x, 35) && about(lo.y, 35) && about(lo.z, 0) && about(hi.z, 10)); }
+    err(s, {{"cmd", "export"}, {"path", "plate.stl"}, {"plate", true}, {"skip", {d}}}); err(s, {{"cmd", "plate.arrange"}, {"width", 0}, {"depth", 5}}); err(s, {{"cmd", "plate.arrange"}, {"width", 200}, {"depth", 200}, {"copies", {{A, 101}}}}); err(s, {{"cmd", "plate.set"}, {"objects", {{"a", json::array()}}}}); err(s, {{"cmd", "plate.melt"}});
+    ok(s, {{"cmd", "plate.clear"}}); CHECK(s.state()["plate"].empty()); std::remove("plate.stl"); std::remove("plate.ply");
 }
 static void pictures() {   // A picture below the lines of a sketch
     Session s; err(s, {{"cmd", "picture.set"}, {"data", "QUJD"}}); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"], o = k; err(s, {{"cmd", "picture.set"}, {"width", 50}}); err(s, {{"cmd", "picture.get"}}); CHECK(s.state()["pictures"].empty());
@@ -3571,6 +3656,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},
         {"examine fit", examineFit},
+        {"thin walls", thinWalls},
         {"chamfer with two sizes", twoSizeChamfer},
         {"cut lines", cutLines},
         {"nuts and inserts", nutsAndInserts},
@@ -3595,6 +3681,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"damaged", damaged},
         {"limits", limits},
         {"sculptures", sculptures},
+        {"print plate", printPlate},
         {"pictures", pictures},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},

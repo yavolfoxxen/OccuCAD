@@ -55,7 +55,7 @@ template <class F> void Clay::change(const F& f) {
     } catch (...) {
         stepping_ = false;
         for (auto& [k, b] : Blocks(std::move(now_.old))) put(k, b);
-        step = now_.step; origin = now_.origin; allChanged();
+        step = now_.step; origin = now_.origin; hollow = now_.hollow; allChanged();
         throw;
     }
     endStep();
@@ -258,13 +258,27 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
     });
     repair(edge);
 }
-void Clay::resample(float s) { if (!(s > 0)) throw Error("The step must be more than 0."); change([&] { rebuild(s, origin, M3(), V3(), 1); }); }
+void Clay::resample(float s) { if (!(s > 0)) throw Error("The step must be more than 0."); change([&] { rebuild(s, origin, M3(), V3(), 1); checkWall(hollow); }); }
 void Clay::place(const M3& turn, V3 shift, float scale) {
     if (!(scale > 0) || !std::isfinite(scale + shift.x + shift.y + shift.z)) throw Error("The position is not correct.");
     change([&] {
         if (std::fabs(turn.x.x - 1) + std::fabs(turn.y.y - 1) + std::fabs(turn.z.z - 1) < 1e-6f) { origin = origin * scale + shift; step *= scale; allChanged(); }   // Only the grid moves. No detail goes away.
         else rebuild(step * scale, turn * origin * scale + shift, turn, shift, scale);
+        for (Hole& h : hollow.holes) { h.at = turn * h.at * scale + shift; h.into = turn * h.into; }   // The wall and the openings keep their size.
+        checkWall(hollow);
     });
+}
+void Clay::checkWall(const Hollow& h) const {
+    if (h.wall > 0 && h.wall < 1.999f * step) throw Error("The wall is too thin for the grid of the clay. Use finer clay or a thicker wall.");
+    for (const Hole& q : h.holes) if (q.radius < 1.499f * step) throw Error("The opening is too small for the grid of the clay. Use finer clay or a larger opening.");
+}
+void Clay::setHollow(const Hollow& h) {
+    const auto good = [](V3 p) { return std::fabs(p.x) + std::fabs(p.y) + std::fabs(p.z) < 1e9f; };
+    if (!(h.wall >= 0 && h.wall < 1e6f) || h.holes.size() > 200) throw Error("The wall is not correct.");
+    for (const Hole& q : h.holes) if (!good(q.at) || !(std::fabs(q.into.length() - 1) < 1e-2f) || !(q.radius > 0 && q.radius < 1e6f)) throw Error("The opening is not correct.");
+    checkWall(h);
+    if (h.wall / step > 120) throw Error("The wall is too thick for this resolution. Use less fine clay.");
+    change([&] { hollow = h; if (!(h.wall > 0)) hollow.holes.clear(); });
 }
 
 // --- Loose pieces ---
@@ -333,6 +347,7 @@ bool Clay::bounds(V3& lo, V3& hi) const {
 
 // --- File data ---
 // "OCLY", version, step, origin, number of blocks, number of full blocks, the keys, then the values.
+// Version 2 has parts after that: a name of four letters, the number of bytes, and the data. "HOLL": the wall, and 7 numbers for each opening.
 // Each value is the difference from the value that its neighbours predict. All low bytes come first, then all high bytes. Thus the data compresses well.
 
 namespace {
@@ -352,7 +367,7 @@ std::vector<uint8_t> Clay::save() const {
     for (auto& [k, b] : blocks) (b == full() ? solid : part).push_back(k);
     std::sort(part.begin(), part.end()); std::sort(solid.begin(), solid.end());
     std::vector<uint8_t> o{'O', 'C', 'L', 'Y'};
-    push(o, uint32_t(1)); push(o, step); push(o, origin.x); push(o, origin.y); push(o, origin.z); push(o, uint32_t(part.size())); push(o, uint32_t(solid.size()));
+    push(o, uint32_t(format())); push(o, step); push(o, origin.x); push(o, origin.y); push(o, origin.z); push(o, uint32_t(part.size())); push(o, uint32_t(solid.size()));
     for (Key k : part) push(o, k);
     for (Key k : solid) push(o, k);
     const size_t at = o.size(), n = part.size() * kN * kNN;
@@ -363,6 +378,10 @@ std::vector<uint8_t> Clay::save() const {
         for (int i = 0; i < kN * kNN; ++i) v[i] = (b.v[i] + (1 << (kDrop - 1))) >> kDrop;
         for (int i = 0; i < kN * kNN; ++i, ++w) { const int d = v[i] - predict(v, i % kN, i / kN % kN, i / kNN); const uint32_t z = d < 0 ? uint32_t(-d) * 2 - 1 : uint32_t(d) * 2; o[w] = uint8_t(z); o[w + n] = uint8_t(z >> 8); }
     }
+    if (hollow.wall > 0) {
+        o.insert(o.end(), {'H', 'O', 'L', 'L'}); push(o, uint32_t(4 + hollow.holes.size() * 28)); push(o, hollow.wall);
+        for (const Hole& h : hollow.holes) for (float v : {h.at.x, h.at.y, h.at.z, h.into.x, h.into.y, h.into.z, h.radius}) push(o, v);
+    }
     return o;
 }
 void Clay::load(const uint8_t* p, size_t size) {
@@ -370,10 +389,10 @@ void Clay::load(const uint8_t* p, size_t size) {
     if (size < 32 || std::memcmp(p, "OCLY", 4)) bad();
     const auto get = [&](size_t at, auto& v) { std::memcpy(&v, p + at, sizeof v); };
     uint32_t version, np, ns; float s; V3 o; get(4, version); get(8, s); get(12, o.x); get(16, o.y); get(20, o.z); get(24, np); get(28, ns);
-    if (version != 1) throw Error("A newer version of the app made this sculpture.");
+    if (version < 1 || version > 2) throw Error("A newer version of the app made this sculpture.");
     if (!(s > 1e-6f && s < 1e6f) || !(std::fabs(o.x) + std::fabs(o.y) + std::fabs(o.z) < 1e9f)) bad();
     const size_t n = size_t(np) * kN * kNN;
-    if (np > 200000 || ns > 2000000 || size != 32 + (size_t(np) + ns) * 8 + 2 * n) bad();
+    if (np > 200000 || ns > 2000000 || size < 32 + (size_t(np) + ns) * 8 + 2 * n || (version == 1 && size != 32 + (size_t(np) + ns) * 8 + 2 * n)) bad();
     Blocks m; size_t at = 32, r = 32 + (size_t(np) + ns) * 8;
     for (uint32_t b = 0; b < np; ++b, at += 8) {
         Key k; get(at, k); int v[kN * kNN]; auto q = std::make_shared<Block>();
@@ -384,6 +403,16 @@ void Clay::load(const uint8_t* p, size_t size) {
         m[k] = q;
     }
     for (uint32_t b = 0; b < ns; ++b, at += 8) { Key k; get(at, k); m[k] = full(); }
-    clear(); step = s; origin = o; blocks = std::move(m); allChanged();
+    Hollow hole;
+    for (at = 32 + (size_t(np) + ns) * 8 + 2 * n; at < size;) {
+        uint32_t bytes; if (size - at < 8) bad(); get(at + 4, bytes); if (size - at - 8 < bytes) bad();
+        if (std::memcmp(p + at, "HOLL", 4)) throw Error("A newer version of the app made this sculpture.");
+        if (bytes < 4 || (bytes - 4) % 28 || bytes > 4 + 200 * 28) bad();
+        get(at + 8, hole.wall); hole.holes.resize((bytes - 4) / 28);
+        for (size_t i = 0; i < hole.holes.size(); ++i) { Hole& h = hole.holes[i]; float v[7]; get(at + 12 + i * 28, v); for (float x : v) if (!(std::fabs(x) < 1e9f)) bad(); h = {{v[0], v[1], v[2]}, {v[3], v[4], v[5]}, v[6]}; if (!(std::fabs(h.into.length() - 1) < 1e-2f) || !(h.radius >= 1.4f * s && h.radius < 1e6f)) bad(); }
+        if (!(hole.wall >= 1.9f * s && hole.wall <= 130 * s)) bad();
+        at += 8 + bytes;
+    }
+    clear(); step = s; origin = o; blocks = std::move(m); hollow = std::move(hole); allChanged();
 }
 }

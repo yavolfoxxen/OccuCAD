@@ -110,7 +110,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Cut | Pocket, Hole, Revolve cut, Sweep cut |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Move faces, Remove faces |
-| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Support faces, Examine fit |
+| Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid. In "Print": Print side, Final part, Weight, Print plate, Support faces, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
 | Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room. |
 
@@ -200,6 +200,34 @@ Use this before you print parts that go together.
 6. Push "Complete" to remove the colors.
 
 For a part with many solids, this can take some time. You can continue to work, or push "Stop". If you change the part, the app examines it again. To open the list again, push "Examine fit" on the hand panel.
+
+## Put the solids on the print plate
+
+Use this to print more than one solid at the same time, or to see if a solid fits in your printer.
+
+1. Select the flat bottom face of each solid, and push "Print side". Without this, a solid keeps the direction that it has in the model.
+2. Open the wheel. Select "Combine", "Print", then "Print plate". You can also say "print plate".
+3. The first time, a table asks for the size of your printer. Push a size, for example 220 x 220 x 250, or type the width, the depth and the height. Then push "Show the plate".
+4. The app puts all visible solids and sculptures on the plate. To move a solid, point to it, hold the trigger and pull. To turn it, move the thumbstick left or right. "Arrange" puts all solids on the plate again.
+5. To print a solid more than one time, select it and push "Copies".
+6. A red solid does not fit: it is too high, it is outside the plate, or it touches a different solid. Point to it to read the reason and its size.
+7. Push "Export plate", then 3MF, STL or OBJ. The file has these places. Push "Finish plate" to go back to the part.
+
+The model does not move. The part file keeps the places. In the table "Export", the first row lets you export without the print plate. A file with only one solid does not use the places.
+
+If you hide a solid, it is not on the plate. A new solid gets a free place, and the others stay.
+## Find walls that are too thin
+
+Use this before you print. A 3D printer cannot make a wall that is thinner than the line of its nozzle.
+
+1. To examine only some solids, select a face of each one. To examine all visible solids, meshes and sculptures, select nothing.
+2. Open the wheel. Select "Combine", "Print", then "Find thin walls". You can also say "find thin walls".
+3. The start value for the smallest wall is 0.8 mm. This is two lines of a nozzle with 0.4 mm. To change it, push "Smallest wall" and type a different value.
+4. The areas that are too thin are red. The list shows the smallest wall of each object.
+5. Push a row. The view moves to the thinnest place of this object, and a mark shows it.
+6. Push "Complete" to remove the colors.
+
+A sharp edge is not an error if the angle between its two faces is more than 30 degrees. Push "Stop" to stop a long calculation. If you change the part, the app examines it again. To open the list again, push "Find thin walls" on the hand panel.
 
 ## See the inside of a solid
 
@@ -635,6 +663,14 @@ Start with large shapes and a large brush. When the shape is correct, select "Fi
 
 To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
 
+To print with less material, make the sculpture hollow:
+
+1. Select "Hollow" on the wheel in "Solids". Type the thickness of the wall, for example 2 mm. The app shows a cut through the clay. Hold the trigger to move the cut.
+2. For a resin printer, select "Hole for resin". Type the diameter. Point to the clay and pull the trigger for each opening. Two openings are better than one, because air must go in when the resin goes out.
+3. Select "Show the wall" to examine the result. If an empty space has no opening, a text tells you that resin stays inside.
+
+You can continue to shape the clay. The wall keeps its thickness, and the app calculates the empty space again when it is necessary. Select "Hollow" again to fill the clay. "Final part" and the exported files contain the empty space. "Make solid from clay" gives a full solid if the clay has more than 4000 triangles.
+
 To combine sculptures and solids:
 
 1. Open the history. Each sculpture has a row. Push the button after "Edit" to select its function: "Join", "Cut", "Intersect" or "Separate".
@@ -687,6 +723,7 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
 | The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
 | A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
+| A text tells that resin stays inside | The sculpture is hollow and has no opening. Edit the sculpture and select "Hole for resin". For a printer without resin, an opening is not necessary. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Push the menu button, then "Show the frame times", and work for one minute. The numbers then go into the log also. Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times, calculation times, the names of the commands and errors. It does not contain part names, files or spoken words. The app does not send it. |
 | The hand panel shows "The app calculates the solid" | The last feature is slow. Wait, or push "Undo" to stop it. After 2 minutes, the app stops it and shows an error. Use a simpler shape. |

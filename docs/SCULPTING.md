@@ -8,7 +8,7 @@ No person has tested the module in a headset. The limits for the Quest 2 are est
 
 | Folder | Contents |
 |---|---|
-| `sculpt/src/` | The library in C++. It does not use Godot. `clay.cpp` has the brushes and undo, `full.cpp` the functions for the full clay, `mesh.cpp` the surface, and `combine.cpp` the final combination. |
+| `sculpt/src/` | The library in C++. It does not use Godot. `clay.cpp` has the brushes and undo, `full.cpp` the functions for the full clay, `hollow.cpp` the empty space, `mesh.cpp` the surface, and `combine.cpp` the final combination. |
 | `sculpt/gdext/` | The node `VrClay`: commands and display |
 | `sculpt/tests/` | Tests of the library. `clay_tests bench` measures the speed. |
 | `app/sculpt/` | The sculpt mode for the headset (`sculpt_editor.gd`), the shader and the tests |
@@ -37,16 +37,33 @@ Each stroke is one undo step. It keeps only the blocks that changed.
 | `smooth` | `times` | Makes all of the clay smooth |
 | `resolution` | `step` | Changes the size of the grid |
 | `place` | `transform` | Moves, turns and scales the clay. The scale is the same in all directions. |
+| `hollow` | `wall` | The thickness of the wall. It must be two steps or more. 0 fills the clay and removes the openings. |
+| `hole` | `point`, `direction` (into the clay), `radius` | Adds an opening. The radius must be 1.5 steps or more. |
+| `hole.remove` | `number` | Removes an opening. The first one has the number 0. |
+| `inside` | | The surface with the empty space: `mesh` (for an `ArrayMesh`), `space` (false if the wall is too thick), `closed` (the number of empty spaces without an opening), `unused` (the openings that find no empty space) and `version` |
+| `point` | `from`, `direction` | Finds the surface on this line. This command has no signal. `get_state()` has the result. |
 | `loose` | | Keeps only the largest piece. `count` is the number of pieces that it removed. |
-| `data` | | `data`: the clay as text for the part file. `version`: see `get_state()`. |
+| `data` | | `data`: the clay as text for the part file. `format`: 2 if the clay has an empty space, or 1. `version`: see `get_state()`. |
 | `load` | `data` | Reads this text again |
-| `write` | `path`, `most` | Writes a PLY file with triangles. `most` is the largest number of triangles. If it is necessary, the file gets a lower resolution. |
-| `mesh` | `most` | Gives the surface as `points` (each point one time), `sizes` (the number of corners of each face, always 3) and `corners` (the point numbers, counterclockwise from outside) |
+| `write` | `path`, `most` | Writes a PLY file with triangles. `most` is the largest number of triangles. If it is necessary, the file gets a lower resolution. The result has `closed` (see `inside`). Hollow clay with a lower resolution is full, and `full` is then true. |
+| `mesh` | `most` | Gives the surface as `points` (each point one time), `sizes` (the number of corners of each face, always 3) and `corners` (the point numbers, counterclockwise from outside). `closed` and `full` are the same as for `write`. |
 | `combine` | `parts` (Array of `id`, `path`, `solid`, `how`), `folder`, `show` | The final combination, see below |
 | `undo`, `redo` | | The clay has its own list of steps |
 | `cancel` | | Stops the slow command. The clay is then as before. |
 
-`get_state()` gives `busy`, `waiting`, `command`, `progress` (0 to 1), `can_undo`, `can_redo`, `empty`, `step`, `triangles`, `touch` (the distance from the brush to the surface, negative if the brush touches the clay), `version` (it goes up with each change) and `box`.
+`get_state()` gives `busy`, `waiting`, `command`, `progress` (0 to 1), `can_undo`, `can_redo`, `empty`, `step`, `triangles`, `touch` (the distance from the brush to the surface, negative if the brush touches the clay), `version` (it goes up with each change), `wall`, `holes` (an Array with `point`, `direction` and `radius`), `hit`, `point` and `normal` (the result of the command `point`) and `box`.
+
+If `load` cannot read the data, for example from a newer version, it gives an error. The app then does not edit this sculpture, and the part keeps the data.
+
+## Hollow clay
+
+The grid always contains the full clay. The clay also keeps the thickness of the wall and the openings. The library calculates the empty space when it is necessary: for `inside`, `write` and `mesh`. Thus the empty space follows all changes of the surface.
+
+1. For each value deeper than 2 steps, the library finds the distance to the nearest corner of the surface. In a test with an organic shape, the error of the wall was less than 0.3 steps.
+2. Each opening is a cylinder. 17 lines through it find the start of the empty space and the wall on the other side. The cylinder stops between them.
+3. An empty space with less than 64 cubes of the grid is not useful, and the clay stays full there.
+
+A change of the size does not change the thickness of the wall or the diameter of the openings. If the wall is then thinner than two steps, the command gives an error and changes nothing.
 
 ## The final combination
 
@@ -81,6 +98,8 @@ We measured these times on a PC with one thread. A Quest 2 is possibly four time
 | One brush movement, 147 000 triangles, brush radius 20 steps | 2 to 8.5 ms |
 | One brush movement, 377 000 triangles, brush radius 32 steps | 7 to 28 ms |
 | Finer clay | 0.8 to 2.2 s |
+| Empty space, ball of 100 mm with 141 000 triangles | 0.8 to 1.5 s |
+| Empty space, ball of 100 mm with 566 000 triangles | 3 to 4 s |
 | Combination of a box and clay with 377 000 triangles | 3.6 s |
 
 - The app does not make the clay finer if it then has more than 600 000 triangles.

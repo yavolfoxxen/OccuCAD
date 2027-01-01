@@ -9,6 +9,90 @@ func check(ok: bool, text: String) -> void:
 		fails += 1
 		printerr("FAIL ", text)
 
+## The parts of the interface that "Find thin walls" uses. Only data, without hands.
+class Stub extends Node3D:
+	class Part:
+		var bodies := {}
+		func solid_name(id: int) -> String:
+			return "Solid %d" % id
+	class Clay:
+		var replaced := {}
+		var views := {}
+		var viewing := false
+		func listed() -> Array:
+			return views.keys().map(func(i: int) -> Dictionary: return _data(i))
+		func _data(i: int) -> Dictionary:
+			return {"id": i, "name": "Clay", "stamp": 1}
+		func _result(n: Node, cmd: String) -> Dictionary:
+			var a: Array = await n.finished
+			while a[0] != cmd:
+				a = await n.finished
+			return a[1]
+	class Section:
+		func active() -> bool:
+			return false
+	var cad: Node
+	var model := Node3D.new()
+	var part := Part.new()
+	var clay := Clay.new()
+	var section := Section.new()
+	var view: RefCounted = preload("res://vr/view_control.gd").new()
+	var table := {"visible": false}
+	var _table_kind := ""
+	var state := {}
+	var active := 0
+	var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.5, 0))
+	var said: Array = []
+	func _mode() -> Variant:
+		return null
+	func eye() -> Vector3:
+		return head.origin
+	func toast(t: String, _bad: bool = false) -> void:
+		said.append(t)
+
+## The tool with a solid of 10 mm and a sculpture. It calls the functions directly.
+func thin_tool(cad: Node, body: int) -> void:
+	var ui := Stub.new()
+	ui.cad = cad
+	root.add_child(ui)
+	ui.add_child(ui.model)
+	ui.view.root = ui.model
+	ui.part.bodies[body] = {"solid": true, "mesh": cad.body_mesh(body)}
+	if ClassDB.class_exists("VrClay"):
+		var n: Node = ClassDB.instantiate("VrClay")
+		ui.model.add_child(n)
+		n.call("exec", {"cmd": "ball", "radius": 10.0})
+		ui.clay.views[7] = {"node": n}
+	var thin: RefCounted = load("res://vr/thin_walls.gd").new()
+	thin.ui = ui
+	thin.setup()
+	thin.limit = "12"
+	thin.start([])
+	check(thin.running(), "the tool starts")
+	for i in 2000:
+		await process_frame
+		thin.update()
+		if not thin.running():
+			break
+	check(thin.objects().size() == 1 + ui.clay.views.size() and ui.said.is_empty(), "objects of the tool %s %s" % [thin.state, ui.said])
+	check(thin.result(thin.objects()[0]) == "Too thin: 10 mm" and thin.name_of(thin.objects()[0]) == "Solid %d" % body, "row " + thin.result(thin.objects()[0]))
+	if thin.objects().size() > 1:
+		var o: Dictionary = thin.objects()[1]
+		check(o["kind"] == "good" and absf(o["wall"] - 20.0) < 1.0 and thin.name_of(o) == "Clay", "sculpture " + str(o))
+	check(thin._files.is_empty() and thin._mesh.get_surface_count() == 1 and thin.text().begins_with("Red:"), "colors")
+	thin.choose(0)
+	ui.view.finish()
+	var at: Vector3 = ui.model.transform * thin.U.v3(thin.objects()[0]["at"])
+	var side: Vector3 = (ui.model.transform.basis * thin.U.v3(thin.objects()[0]["n"])).normalized()
+	check(at.distance_to(Vector3(0, 1.2, -0.65)) < 0.001 and side.dot(Vector3(0, 0, 1)) > 0.99, "view %s %s" % [at, side])
+	thin.start([body])
+	check(thin.clays().is_empty() and thin.solids() == [body], "only the selected solid")
+	thin.stop()
+	check(thin.stopped, "stop")
+	thin.end()
+	check(not thin.on and thin.objects().is_empty(), "end")
+	ui.queue_free()
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -64,5 +148,17 @@ func run() -> void:
 			break
 		OS.delay_msec(5)
 	check(absf(volume - 972.0) < 0.01, "volume %s" % volume)
+	# Walls that are too thin: the same commands as in app/vr/thin_walls.gd
+	check(cad.exec({"cmd": "thin.start", "bodies": [body], "files": [], "limit": "12"}).get("total", 0) == 1, "thin.start")
+	var found := {"running": true}
+	for i in 400:
+		found = cad.exec({"cmd": "thin.state"})
+		if not found.get("running", false):
+			break
+		OS.delay_msec(5)
+	var one: Dictionary = found["objects"][0] if found.get("objects", []).size() == 1 else {}
+	check(one.get("kind", "") == "thin" and absf(one["wall"] - 10.0) < 0.001 and cad.thin_triangles(0).size() >= 12 and cad.thin_triangles(1).is_empty(), "thin.state " + str(found))
+	check(cad.exec({"cmd": "thin.stop", "clear": true}).ok and cad.exec({"cmd": "thin.state"})["objects"].is_empty(), "thin.stop")
+	await thin_tool(cad, body)
 	print("cad_node_test: ", "OK" if fails == 0 else str(fails) + " failures")
 	quit(1 if fails else 0)
