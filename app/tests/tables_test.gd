@@ -58,6 +58,7 @@ func run() -> void:
 	_variants(v)
 	await _print(v)
 	await _next_hole(v)
+	await _origin(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -223,3 +224,32 @@ func _next_hole(v: Node) -> void:
 	v._on_table("next_hole")
 	var f: Dictionary = v.state["features"][-1]
 	check(int(f["body"]) == base and f.get("fit", "") == "thread" and int(f["sketch"]) == sk, "the hole for the thread: %s" % f)
+
+
+## An import goes to the origin, with the selected face at the bottom.
+func _origin(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "40", "y": "30", "z": "10", "at": [200, 50, 7]})
+	await _ready_(v)
+	var path := OS.get_user_data_dir().path_join("origin_test.brep")
+	check(v.exec({"cmd": "export", "path": path}).get("ok", false), "the file")
+	v.exec({"cmd": "new"})
+	var id := int(v.exec({"cmd": "import", "path": path})["feature"])
+	await _ready_(v)
+	DirAccess.remove_absolute(path)
+	check(v.exchange._is_far(id), "the solid is far from the origin")
+	v._shown = id
+	v._show_table("feature")
+	v._on_table("to_zero")
+	await _ready_(v)
+	var m: Dictionary = v.cad.exec({"cmd": "measure", "body": id})
+	check(Vector3(m["min"][0], m["min"][1], m["min"][2]).distance_to(Vector3(-20, -15, 0)) < 1e-3 and not v.exchange._is_far(id), "on the origin: %s" % [m["min"]])
+	for n in range(1, 7):
+		if absf(float(v.cad.exec({"cmd": "face_info", "body": id, "face": n})["area"]) - 300.0) < 0.01:
+			v.part.sel.assign([{"kind": "face", "body": id, "n": n, "p": Vector3.ZERO}])
+			break
+	check(v.exchange.zero_row(id)[1]["text"] == "The selected face down", "the text of the button")
+	v._on_table("to_zero")
+	await _ready_(v)
+	m = v.cad.exec({"cmd": "measure", "body": id})
+	check(absf(m["max"][2] - 40.0) < 1e-3 and absf(m["min"][2]) < 1e-3, "the face is at the bottom: %s" % [m["max"]])

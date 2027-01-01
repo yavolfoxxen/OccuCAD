@@ -10,7 +10,7 @@ const AUTOSAVE_RETRY := 5.0
 const AUTOSAVE_RETRY_MOST := 30.0
 ## This file exists while the app calculates the restored document. If it exists at the start, that document stopped the app.
 const RESTORE_MARK := "user://restore.mark"
-## Name of the part in the automatic file.
+## Name of the part in the automatic file. Empty: the name is not certain. Then "Save" asks for a name and cannot replace a different part.
 const AUTOSAVE_NAME := "user://autosave.name"
 const LOG_TIME := 30.0
 const AppLog := preload("res://app_log.gd")
@@ -24,6 +24,7 @@ var _changed := false
 var _save_check := false   # A save in a different thread has not given its result.
 var _save_check_time := 0.0
 var _save_retry := 0.0     # The time before the next save, if the last save did not work
+var _name := ""            # The name for the save in progress
 var _vr: Node
 var _lost := []          # File and reason, if the last part did not open.
 var _log := AppLog.new()
@@ -86,7 +87,7 @@ func _start_interface(dir: String, voice: Node) -> void:
 	_step("add the interface")
 	vr.call("setup", cad, voice)
 	_vr = vr
-	vr.connect("part_saved", _save_name)
+	vr.connect("part_saved", _name_changed)
 	vr.connect("save_needed", _autosave)
 	_show_restored(vr)
 	_step("prepare the interface")
@@ -259,6 +260,10 @@ func _autosave(background := true) -> void:
 	if _vr != null and _vr.get("importing") != 0:
 		_save_timer = AUTOSAVE_DELAY
 		return
+	# The file and its name must agree after each stop of the app. Thus the old name goes away before the save, and the new name comes after it.
+	_name = str(_vr.call("part_name")) if _vr != null else ""
+	if _name != _kept_name():
+		_keep_name("")
 	var r: Dictionary = cad.exec({"cmd": "save", "path": ProjectSettings.globalize_path(AUTOSAVE), "background": background})
 	if r.get("last_error", "") != "" and _save_retry == 0.0:
 		push_warning("Autosave: " + str(r.last_error))
@@ -266,10 +271,10 @@ func _autosave(background := true) -> void:
 		_save_check = false
 		_retry_save(str(r.error))
 	else:
-		_save_name()
 		_save_check = background and cad.has_method("save_status")
 		_save_check_time = 0.5
 		if not _save_check:
+			_keep_name(_name)
 			if cad.has_method("save_status"):
 				cad.call("save_status")   # The file now has the current part. An earlier error does not need a new save.
 			_save_retry = 0.0
@@ -285,6 +290,7 @@ func _read_save_status() -> void:
 	if s.error != "":
 		_retry_save(str(s.error))
 	else:
+		_keep_name(_name)
 		_save_retry = 0.0
 
 
@@ -300,7 +306,21 @@ func _retry_save(error: String) -> void:
 	_save_timer = _save_retry if _save_timer <= 0.0 else minf(_save_timer, _save_retry)
 
 
-func _save_name() -> void:
+## The open part has a different name, or it is a different part. The automatic file possibly has the part before, so its name stays until the next save.
+func _name_changed() -> void:
+	if cad.calculating() > 0.0:
+		_changed = true   # The save comes after the calculation.
+	else:
+		_autosave()
+
+
+static func _kept_name() -> String:
+	return FileAccess.get_file_as_string(AUTOSAVE_NAME) if FileAccess.file_exists(AUTOSAVE_NAME) else ""
+
+
+static func _keep_name(n: String) -> void:
+	if n == _kept_name() and FileAccess.file_exists(AUTOSAVE_NAME):
+		return
 	var f := FileAccess.open(AUTOSAVE_NAME, FileAccess.WRITE)
-	if f != null and _vr != null:
-		f.store_string(_vr.call("part_name"))
+	if f != null:
+		f.store_string(n)

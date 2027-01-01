@@ -21,7 +21,7 @@ const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "ob
 const DRAWINGS := ["dxf", "svg"]   # These files go into a sketch.
 const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 
-const BUTTONS := ["fsend", "pick", "imports", "exports", "import", "export", "which"]
+const BUTTONS := ["to_zero", "fsend", "pick", "imports", "exports", "import", "export", "which"]
 
 var ui: Node3D
 var _clay_file := ""        # The triangles of the clay that become a solid.
@@ -94,6 +94,8 @@ func press(k: String, a: String) -> void:
 			_pick_file()
 		"imports", "exports":
 			ui._show_table(k)
+		"to_zero":
+			to_zero(ui._shown)
 		"import":
 			_import(a)
 		"export":
@@ -282,7 +284,7 @@ func _import_end(error: String) -> void:
 		ui.tick(0.9, 0.12)
 		return
 	ui.fit()
-	ui.toast("The solid is in the part. The sculpture is hidden." if _import_type == "clay" else "The import is complete.")
+	ui.toast("The solid is in the part. The sculpture is hidden." if _import_type == "clay" else "The import is complete." + (" To put it on the origin, select it and push \"Edit sizes\"." if _is_far(id) else ""))
 	if _import_type == "vrcad":   # Here the user types the position and the sizes.
 		ui._shown = id
 		ui._show_table("feature")
@@ -295,6 +297,31 @@ func _import_end(error: String) -> void:
 				_fit_next = true
 		ui.message("Select the unit of the file", "This type of file has no unit. With millimetres, the size is %s x %s x %s mm. You can change the scale later in the history." % [U.num(size.x), U.num(size.y), U.num(size.z)],
 			[["Millimetre", func() -> void: ui.table.visible = false, Color("20734a")], ["Inch", set_.bind("25.4")], ["Metre", set_.bind("1000")]])
+
+## The selected flat face of this import, or 0
+func _bottom(id: int) -> int:
+	var l: Array = ui.part.sel
+	return int(l[0]["n"]) if l.size() == 1 and l[0]["kind"] == "face" and int(l[0]["body"]) == id and ui.part.pick._is_flat(id, l[0]["n"]) else 0
+
+## The row that puts an import on the origin: its middle on the Z axis, and its lowest point on the XY plane
+func zero_row(id: int) -> Array:
+	return [{"text": "Put on the origin", "w": 0.5}, {"id": "to_zero", "text": "The selected face down" if _bottom(id) != 0 else "The lowest point down", "w": 0.5, "align": 1}]
+
+func to_zero(id: int) -> void:
+	var face := _bottom(id)
+	if ui.exec({"cmd": "import.zero", "feature": id}.merged({"body": id, "face": face} if face != 0 else {})).get("ok", false):
+		ui.toast("The solid is on the origin.")
+		_fit_next = true
+
+## True: the import is not near the origin.
+func _is_far(id: int) -> bool:
+	var m: Dictionary = ui.cad.exec({"cmd": "measure", "body": id})
+	if not m.get("ok", false):
+		return false
+	var lo := U.v3(m["min"])
+	var hi := U.v3(m["max"])
+	var c := (lo + hi) * 0.5
+	return Vector3(c.x, c.y, lo.z).length() > (hi - lo).length()
 
 ## The sketch for a DXF file: the open sketch or the selected one. 0: there is no such sketch.
 func _export_sketch() -> int:

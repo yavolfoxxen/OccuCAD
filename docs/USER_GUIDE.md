@@ -473,7 +473,7 @@ An imported solid has no sizes. You can change its faces directly. The two tools
 2. Pull the arrow, or push the thumbstick in to type the distance. The adjacent faces become longer or shorter. For a hole or a cylinder, the arrow changes the radius.
 3. Push B to stop. If you did not move the face, the app removes the step.
 
-To remove a hole, a round edge or a text, select all its faces and push "Remove faces". For a thread, one face is sufficient. The app closes the solid. If this is not possible, the solid does not change, and the panel shows the reason.
+To remove a hole, a pocket, a raised shape, a letter or a thread, select one of its faces and push "Remove faces". The app finds the other faces. You can also select one face of each of more shapes, for example of each letter. For a round edge, or a shape that crosses the border of a face, select all its faces. The app closes the solid. If this is not possible, the solid does not change, and the panel shows the reason.
 
 ## Size after a shape
 
@@ -787,6 +787,8 @@ The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.st
 4. STL, OBJ and PLY files have no unit. The app shows the size and asks for the unit: millimetre, inch or metre.
 
 The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). You can also use the solid with other tools, for example Fillet or Subtract.
+
+If the solid is far from the origin or has an incorrect direction, select the flat face that must be at the bottom. Push "Edit sizes", then "The selected face down". The middle of the solid is then on the Z axis, and this face is on the XY plane. Without a selected flat face, the button is "The lowest point down", and the solid does not turn.
 
 - A file with triangles must have a closed surface and a maximum of 20,000 triangles. If not, repair it in the app. See below.
 - A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch. A message tells you if the app cannot read some curves.

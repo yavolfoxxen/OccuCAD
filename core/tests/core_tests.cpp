@@ -786,6 +786,21 @@ static void internalLine() {
     int faces = 0; for (TopExp_Explorer e(u.Shape(), TopAbs_FACE); e.More(); e.Next()) ++faces;
     CHECK(faces == 1);
 }
+static void importOnOrigin() {   // The middle on the Z axis, the lowest point on the XY plane, and a selected face at the bottom
+    { Session m; ok(m, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}, {"at", {120, -15, 7}}}); m.wait(); ok(m, {{"cmd", "export"}, {"path", "far.brep"}}); }
+    Session s; const int b = ok(s, {{"cmd", "import"}, {"path", "far.brep"}, {"rx", "30"}, {"rz", "20"}})["feature"]; noErrors(s);
+    auto box = [&](double x, double y, double z) { Vec3 lo, hi; exactBounds(s.wait()->bodies.at(b).shape, lo, hi); NEAR(lo.x, -x / 2, 1e-5); NEAR(hi.x, x / 2, 1e-5); NEAR(lo.y, -y / 2, 1e-5); NEAR(hi.y, y / 2, 1e-5); NEAR(lo.z, 0, 1e-5); NEAR(hi.z, z, 1e-5); };
+    auto area = [&](double a) { auto r = s.wait(); for (int i = 1; i <= 6; ++i) if (std::fabs(faceInfo(r->bodies.at(b).shape, i).area - a) < 1e-3) return i; return 0; };
+    auto bottom = [&] { auto r = s.wait(); for (int i = 1; i <= 6; ++i) if (auto q = faceInfo(r->bodies.at(b).shape, i); q.normal.z < -1 + 1e-9) return q.area; return 0.0; };
+    for (double a : {1200.0, 400.0, 300.0}) { const int f = area(a); CHECK(f); ok(s, {{"cmd", "import.zero"}, {"feature", b}, {"body", b}, {"face", f}}); noErrors(s); NEAR(bottom(), a, 1e-3); NEAR(vol(s), 12000, 1e-3); }
+    for (auto* k : {"rx", "ry", "rz"}) ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {k, k[1] == 'y' ? "90" : "0"}});   // Each direction, also with a turn of 90 degrees about Y
+    for (int i = 1; i <= 6; ++i) { const double a = faceInfo(s.wait()->bodies.at(b).shape, i).area; ok(s, {{"cmd", "import.zero"}, {"feature", b}, {"body", b}, {"face", i}}); noErrors(s); NEAR(bottom(), a, 1e-3); }
+    for (auto* k : {"rx", "ry", "rz"}) ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {k, "0"}}); ok(s, {{"cmd", "import.zero"}, {"feature", b}}); noErrors(s); box(40, 30, 10);
+    // A later movement stays.
+    ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", b}, {"rx", "90"}, {"dx", "5"}}); noErrors(s); const int f = area(400); ok(s, {{"cmd", "import.zero"}, {"feature", b}, {"body", b}, {"face", f}}); noErrors(s);
+    ok(s, {{"cmd", "history.marker"}, {"feature", b}}); NEAR(bottom(), 400, 1e-3); ok(s, {{"cmd", "history.marker"}, {"feature", 0}});
+    const int cube = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "1"}, {"y", "1"}, {"z", "1"}})["feature"]; CHECK(s.exec({{"cmd", "import.zero"}, {"feature", cube}})["ok"] == false);
+}
 static void directEdits() {   // Remove faces and move faces, also of an imported solid (#234)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
     auto rounds = [](Session& s, int b, double r) { auto q = s.wait(); json n = json::array(); for (int i = 1; i <= 60; ++i) try { EdgeSig e = faceSig(q->bodies.at(b).shape, i); if (e.kind == 12 && std::fabs(e.radius - r) < 1e-6) n.push_back(i); } catch (const KernelError&) { break; } return n; };
@@ -4683,6 +4698,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"corners and planes", cornersAndPlanes},
         {"drafts", drafts},
         {"direct edits", directEdits},
+        {"import on the origin", importOnOrigin},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},

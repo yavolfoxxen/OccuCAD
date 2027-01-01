@@ -2,6 +2,12 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- After a stop of the app, the restored part cannot have the name of a different part. Before, "Save" could then replace that part (#486).
+- The table of an import puts the solid on the origin, with the selected flat face at the bottom (#485). No person tested this in a headset.
+- The text of "Remove faces" tells that one face of a hole or a letter is sufficient (#484).
+
 ## 0.19.0 (2027-01-01)
 
 - "Pins" is much quicker on a solid with a thread. One example needed 28 seconds on a PC, and now it needs one second.

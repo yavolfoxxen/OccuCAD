@@ -295,6 +295,7 @@ LidClips lidClips(const json& p, const std::map<std::string, double>& vars);
 // ---------------------------------------------------------------- inserted.cpp
 // The values that the user changed in an inserted part, with the variables of the open part
 std::map<std::string, double> setOf(const json& p, const std::map<std::string, double>& vars);
+json importZero(const Feature& f, const std::map<std::string, double>& vars, const Vec3* down);   // import_zero.cpp
 void setValues(Feature& f, const json& set);
 std::shared_ptr<Inserted> readPart(const std::string& path);
 // ---------------------------------------------------------------- pictures.cpp

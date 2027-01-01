@@ -204,6 +204,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
 | `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `material` (a name), `density` (in g/cm³, 0 to 100), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
+| `import.zero` | `feature`, and optional: `body` and `face` (flat) | Changes `at` of an import: its middle goes on the Z axis, and its lowest point on the XY plane. With a face, it also changes `rx`, `ry` and `rz`, so that this face is at the bottom. Later movements stay. |
 | `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. An inserted part also keeps each value of `set` whose name is still in the file. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
 | `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `format` (the format of `data`: 1 without this field), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. If `format` is 2 or more, the part file gets version 9, so that an older app does not open it. |
@@ -565,7 +566,7 @@ A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE c
 
 `remove_faces` and `move_faces` operate on each solid, also on an import.
 
-- `remove_faces`: select all faces of a hole, a round edge or a text. If a different program wrote a round hole as two halves, one half is sufficient. If one face belongs to a thread, the feature removes the full thread. A face that touches a thread gives an error: remove the thread first. If the adjacent faces cannot close the solid, the feature has an error, and the solid does not change.
+- `remove_faces`: one face of a hole, a pocket or a letter is sufficient. Its border must be an inner border of the face around it. For other shapes and for a round edge, select all faces. If a different program wrote a round hole as two halves, one half is sufficient. If one face belongs to a thread, the feature removes the full thread. A face that touches a thread gives an error: remove the thread first. If the adjacent faces cannot close the solid, the feature has an error, and the solid does not change.
 - `move_faces` with `distance`: each face moves out of the solid, or into it if the value is negative. The adjacent faces become longer or shorter. Round edges at the face move with it. A cylinder or a ball gets a larger or a smaller radius. 0 is permitted and changes nothing.
 - `move_faces` with `radius`: all selected faces must be cylinders, round holes or balls. They get this radius.
 - `feature.edit` with `radius` removes `distance`, and the opposite.
