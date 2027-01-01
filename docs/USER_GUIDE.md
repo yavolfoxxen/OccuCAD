@@ -498,7 +498,7 @@ The headset asks for permission to use the microphone the first time. If voice d
 | When | Say |
 |---|---|
 | The number pad is open | A value: "twelve point five", "one and three eighths inches", "an inch and a half", "width divided by two". Then say "okay" or push OK. Say "cancel" to stop. |
-| You point to a number in a table, to the arrow of a feature or to a dimension | Only the number: "twenty". The number pad opens and shows it. Say "okay" or push OK. |
+| You point to a number in a table, to the arrow of a feature or to a dimension. Or you selected a line, a circle or two elements in a sketch | Only the number: "twenty". The number pad opens and shows it. Say "okay" or push OK. |
 | You pull a length, or you draw a shape after its first point | Only the number: "twenty". Then say "okay". The number of sides or copies operates in the same way. |
 | The letter pad is open | A name: "wall thickness", or the words of a text |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |

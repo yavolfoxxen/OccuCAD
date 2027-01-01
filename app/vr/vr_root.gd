@@ -3016,8 +3016,13 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 	if mode == "value":   # The number pad is open.
 		if keypad.blocks() and not keypad.name_mode:
 			match str(value["id"]):
-				"ok", "cancel":
-					keypad.key(value["id"])
+				"cancel":
+					keypad.key("cancel")
+				"ok":
+					var title: String = keypad.title
+					if not keypad.accepts():
+						toast("The value for \"%s\" is not correct. Say it again." % title, true)
+					keypad.key("ok")
 				_:
 					keypad.enter(value["expr"], true)
 		return

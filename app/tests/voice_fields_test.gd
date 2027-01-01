@@ -90,9 +90,9 @@ func t_pad() -> void:
 
 
 func t_table() -> void:
-	for id: String in ["size:length", "place:1", "pipe_at:0:2", "value:wall", "pvar:w", "percent", "density", "plate:x", "plate:copies:4", "joint:angle0:3", "joint:value:2", "pic:width"]:
+	for id: String in ["size:length", "place:1", "pipe_at:0:2", "value:wall", "pvar:w", "percent", "density", "plate:x", "plate:copies:4", "joint:angle0:3", "joint:value:2", "pic:width", "pic_real:2", "screw:"]:
 		check(VoiceFields.is_number(id), "%s opens the number pad" % id)
-	for id: String in ["", "close", "sizes:4", "name:size", "plate:size:2", "plate:more:1", "plate", "joint:flip:2", "pic:turn", "option:through", "drop:value"]:
+	for id: String in ["", "close", "sizes:4", "name:size", "plate:size:2", "plate:more:1", "plate", "joint:flip:2", "pic:turn", "option:through", "drop:value", "screw:M3:normal"]:
 		check(not VoiceFields.is_number(id), "%s does not open the number pad" % id)
 	sh.table.show_rows("Table", [[{"id": "size:length", "text": "20 mm", "w": 0.5}, {"id": "drop:w", "text": "Delete", "w": 0.5}]], [])
 	var item := func(id: String) -> int: return sh.table.items.find(sh.table.find(id))
@@ -194,6 +194,17 @@ func t_dimension() -> void:
 	check(say("35"), "a number changes the selected dimension")
 	sh.keypad.cancel()
 	check(sizes("distance") == ["30"], "cancel keeps the value")
+	var new := line(Vector2(0, 20), Vector2(10, 20))
+	ed.selection.assign([{"geo": new, "pos": 0}])
+	check(say("45") and sh.keypad.visible, "a number makes a dimension for the selected line")
+	sh.keypad.key("ok")
+	check(sizes("distance") == ["30", "45"], "the line has the new dimension: %s" % [sizes("distance")])
+	ed.selection.assign([{"geo": new, "pos": 0}])
+	check(say("50") and sh.keypad.title == "New value", "a second number changes this dimension: %s" % sh.keypad.title)
+	sh.keypad.key("ok")
+	check(sizes("distance") == ["30", "50"], "the line has the new value: %s" % [sizes("distance")])
+	ed.selection.assign([{"geo": -1, "pos": 0}])
+	check(mode() == "command", "an axis has no number")
 	ui.exec({"cmd": "sketch.constrain", "type": "horizontal", "a": {"geo": g, "pos": 0}})
 	for c: Dictionary in constraints("horizontal"):
 		ed.selection.assign([{"constraint": int(c["id"])}])
@@ -251,6 +262,10 @@ func t_answers() -> void:
 	check(v.keypad.text == "60", "a second number replaces the first one")
 	v._on_voice("value", "okay", {"id": "ok", "name": "", "expr": "", "expr2": ""})
 	check(not v.keypad.visible and w.call() == "60", "okay changes the variable: %s" % w.call())
+	v._on_voice("size", "one over zero", number.call("1 / 0"))
+	v._on_voice("value", "okay", {"id": "ok", "name": "", "expr": "", "expr2": ""})
+	check(v.keypad.visible and w.call() == "60" and "Say it again" in v._toast, "okay does not accept an incorrect value, and the user sees the reason")
+	v.keypad.cancel()
 	v._on_voice("size", "seventy", number.call("70"))
 	v._on_voice("value", "cancel", {"id": "cancel", "name": "", "expr": "", "expr2": ""})
 	check(not v.keypad.visible and w.call() == "60", "cancel keeps the value: %s" % w.call())

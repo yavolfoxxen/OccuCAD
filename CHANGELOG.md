@@ -4,7 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
-- Voice: you can say only a number. Point to a number in a table, to the arrow of a feature or to a dimension, and say "twenty". It also operates during a pull, and after the first point of a shape. The number pad shows the number. Then say "okay" or "cancel" (#334).
+- Voice: you can say only a number. Point to a number in a table, to the arrow of a feature or to a dimension, and say "twenty". For a selected line or circle, the number makes its dimension. It also operates during a pull, and after the first point of a shape. The number pad shows the number. Then say "okay" or "cancel" (#334).
 - Voice: for the size of a new shape, "twenty" is sufficient. "Size twenty" also operates.
 
 ## 0.11.0 (2027-01-01)

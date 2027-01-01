@@ -1345,7 +1345,14 @@ func number_field() -> Callable:
 		for k: Dictionary in view.data.get("constraints", []):
 			if int(k["id"]) == cid and k["type"] in SketchView.DIMS:
 				return edit_constraint.bind(cid)
-		return Callable()
+		var r := fit("dimension")   # The selected elements get a new dimension. An axis has no length.
+		if r.is_empty() or (r.size() == 1 and int(r[0]["geo"]) < 0):
+			return Callable()
+		if r.size() == 1:   # A line or a circle that has its dimension
+			for k: Dictionary in view.data.get("constraints", []):
+				if k["type"] in ["distance", "diameter", "radius"] and not k.get("reference", false) and int(k.get("b", {}).get("geo", 0)) == 0 and int(k["a"]["geo"]) == int(r[0]["geo"]):
+					return edit_constraint.bind(int(k["id"]))
+		return _ask_dimension.bind(r)
 	if not _dim.is_empty():
 		return func() -> void: _ask_distance(_dim_kind(cursor["p"]), _dim)
 	if tool == "polygon":   # The thumbstick changes these two numbers.
