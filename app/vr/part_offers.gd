@@ -26,7 +26,7 @@ func can(t: String) -> bool:
 			return part.sketches.size() > 1
 		"change_plane", "copy_sketch", "wall":
 			return not part.sketches.is_empty()
-		"rib":
+		"rib", "wrap":
 			return not part.sketches.is_empty() and not part.bodies.is_empty()
 		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
 			return not part.bodies.is_empty()
@@ -110,6 +110,8 @@ func suggestions() -> Array[String]:
 		"sketch":
 			if part._lost_sketch(part.sel[0]["id"]) != 0:   # First the plane. The other tools do not operate without it.
 				return ["change_plane", "edit_sketch", "copy_sketch", "delete"]
+			if can("wrap") and ui._feature(part.sel[0]["id"]).get("plane_kind", "") == "tangent":
+				out.append("wrap")
 			out.append_array(["pad", "pocket", "hole", "revolve", "areas", "edit_sketch", "delete"] if (part.sketches[part.sel[0]["id"]] as SketchView).closed else ["wall", "rib", "areas", "hole", "edit_sketch", "delete"])
 			out.append_array(["change_plane", "copy_sketch"])
 		"face":

@@ -432,5 +432,11 @@
 		"features": [
 			"{body: 3, id: 8, length: 12, name: Pad 1, op: add, reversed: false, sketch: 4, suppressed: false, symmetric: false, thin: 2, thin_side: both, type: pad}"
 		]
+	},
+	"wrap": {
+		"asked": [
+			"stopped at wrapped"
+		],
+		"features": []
 	}
 }

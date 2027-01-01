@@ -74,6 +74,7 @@ const LIST := {
 	"groove": {"label": "Revolve cut", "icon": [["l", 4,0.6, 4,7.4], ["a", 4,4,3, 30,330], ["l", 5.4,2.6, 7.2,2.6]]},
 	"sweep": {"label": "Sweep", "icon": [["c", 1.9,6,1.2], ["l", 1.9,6, 2.4,3.6, 4,2.4, 7.2,2]]},
 	"pipe": {"label": "Pipe", "icon": [["l", 1,6.6, 1,3.4, 1.8,2.4, 5,2.4], ["l", 2.8,6.6, 2.8,4.6, 3.2,4.2, 5,4.2], ["c", 6,3.3,1.1]]},
+	"wrap": {"label": "Wrap", "icon": [["l", 1.4,1.4, 1.4,6.6], ["l", 6.6,1.4, 6.6,6.6], ["l", 1.4,1.4, 4,2.2, 6.6,1.4], ["l", 1.4,6.6, 4,7.4, 6.6,6.6], ["l", 3,5.6, 4,3.2, 5,5.6], ["l", 3.4,4.7, 4.6,4.7]]},
 	"fill_pattern": {"label": "Fill with pattern", "icon": [["l", 0.8,0.8, 7.2,0.8, 7.2,7.2, 0.8,7.2, 0.8,0.8], ["c", 2.6,2.6,0.8], ["c", 5.4,2.6,0.8], ["c", 4,4.9,0.8]]},
 	"edit_points": {"label": "Change points", "icon": [["l", 1,6.6, 2.4,2.6, 5,4.6, 7,1.2], ["d", 1,6.6], ["d", 2.4,2.6], ["d", 5,4.6], ["d", 7,1.2]]},
 	"sweep_cut": {"label": "Sweep cut", "icon": [["c", 1.9,6,1.2], ["l", 1.9,6, 2.4,3.6, 4,2.4, 7.2,2], ["l", 5,6, 7.2,6]]},
@@ -198,7 +199,7 @@ const WHEEL_SKETCH := [
 ]
 const WHEEL_PART := [
 	"new_sketch",
-	["Add", "pad", [["Pad", "pad", ["pad", "wall", "rib"]], "revolve", ["Sweep", "sweep", ["sweep", "pipe", "", ""]], "helix", "loft"]],
+	["Add", "pad", [["Pad", "pad", ["pad", "wall", "rib"]], "revolve", ["Sweep", "sweep", ["sweep", "pipe", "wrap", ""]], "helix", "loft"]],
 	["Cut", "pocket", [["Pocket", "pocket", ["pocket", "fill_pattern", "", ""]], "hole", "groove", "sweep_cut"]],
 	["Solid", "box", ["box", "cylinder", "sphere", "cone", ["More", "torus", ["torus", "insert_part", "edit_mesh", "", "sculpture", "", "gear", "bolt"]]]],
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "lid", "move_faces", "", "remove_faces", ""]], "draft"]],
@@ -281,6 +282,10 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"groove": "groove",
 	"trace": "sweep",
 	"follow path": "sweep",
+	"wrap text": "wrap",
+	"wrap sketch": "wrap",
+	"text on a cylinder": "wrap",
+	"emboss": "wrap",
 	"fill pattern": "fill_pattern",
 	"fill face": "fill_pattern",
 	"honeycomb": "fill_pattern",

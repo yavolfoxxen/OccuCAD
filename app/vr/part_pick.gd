@@ -108,6 +108,10 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 				return q
 			var f := _face_of(h) if not h.is_empty() else {}
 			return f if not f.is_empty() and f["n"] > 0 and _is_flat(f["body"], f["n"]) else null
+		"wrapped":
+			var h := _find_body(o, d)
+			var f := _face_of(h) if not h.is_empty() else {}
+			return f if not f.is_empty() and f["n"] > 0 and _is_round(f["body"], f["n"]) else null
 		"rim":
 			var h := _find_body(o, d)
 			var f := _face_of(h) if not h.is_empty() else {}
@@ -570,6 +574,9 @@ func edge_at(main: Variant) -> Variant:
 	return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]} if e > 0 else null
 
 ## Examines all triangles of a face. The result stays until the solid changes.
+func _is_round(body: int, face: int) -> bool:
+	return not _is_flat(body, face) and ui.cad.exec({"cmd": "face_info", "body": body, "face": face}).get("kind", "") in ["cylinder", "cone"]
+
 func _is_flat(body: int, face: int) -> bool:
 	var b: Dictionary = part.bodies[body]
 	if not b.has("flat"):
