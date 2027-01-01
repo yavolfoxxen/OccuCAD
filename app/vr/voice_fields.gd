@@ -2,8 +2,6 @@
 # Finds the number that the user can change now with a spoken number. Nothing else is necessary: no tool name and no open number pad.
 extends RefCounted
 
-const U := preload("util.gd")
-
 ## The cells of a table that open the number pad. A new cell with a number must be in this list.
 ## The list has the start of the id, to the last ":". "screw:" is a full id: the other cells of that table select a screw.
 const CELLS := ["size", "place", "pipe_at", "value", "pvar", "percent", "density", "second_gear", "fit_gap", "thin_limit", "screw:",
@@ -64,6 +62,5 @@ static func use_sizes(ui: Node, field: Callable, list: Array) -> bool:
 	if not ui.keypad.visible or not one:
 		if not sizes(ui).is_empty():
 			ui.keypad.close()
-			return ui.editor().use_sizes(list.map(func(s: Dictionary) -> Dictionary:
-				return {"name": s["name"], "expr": s["expr"] if s["name"] == "angle" else U.pad_input(s["expr"], "mm")}))
+			return ui.editor().use_sizes(list)
 	return one and use(ui.keypad, field, list[0]["expr"])

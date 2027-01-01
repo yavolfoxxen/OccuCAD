@@ -620,7 +620,7 @@ The headset asks for permission to use the microphone the first time. If voice d
 |---|---|
 | The number pad is open | A value: "twelve point five", "one and three eighths inches", "an inch and a half", "width divided by two". Then say "okay" or push OK. Say "cancel" to stop. |
 | You point to a number in a table, to the arrow of a feature or to a dimension. Or you selected a line, a circle or two elements in a sketch | Only the number: "twenty". The number pad opens and shows it. Say "okay" or push OK. |
-| You draw a shape in a sketch, after its first point | The sizes: "ten millimeters forty five degrees" for a line, "forty by twenty" for a box, "radius ten" for a circle. The app completes the shape. Undo removes it. |
+| You draw a shape in a sketch, after its first point | The sizes: "ten millimeters forty five degrees" for a line, "forty by twenty" for a box, "radius ten" for a circle. The app completes the shape. Undo removes it. The hand panel tells which sizes you can say. The table below this one has all shapes. |
 | You pull a length | Only the number: "twenty". Then say "okay". The number of sides or copies operates in the same way. |
 | The letter pad is open | A name: "wall thickness", or the words of a text |
 | No pad is open | A tool from the wheel: "line", "revolve", "round pattern" |
@@ -631,6 +631,26 @@ The headset asks for permission to use the microphone the first time. If voice d
 | No pad is open | "again" to start the last tool again |
 | The pad for the size of a new shape is open | Only the number: "twenty". The shape gets this size immediately. Also all commands. |
 | No pad is open | "undo", "redo", "okay", "cancel", "lock view", "unlock view" |
+
+The sizes that you can say after the first point of a shape:
+
+| Shape | Sizes, in the usual sequence |
+|---|---|
+| Line | Length, angle |
+| Tangent arc, Centre arc | Radius, angle |
+| Corner box, Centre box | Width, height |
+| Box at an angle, Slot | Length, width, angle |
+| Centre circle | Diameter |
+| Ellipse | First radius, second radius, angle |
+| Curved slot | Radius, angle, width |
+| Polygon | Radius with its unit. A number without a unit is the number of sides. |
+| Text | Height, angle |
+| Copy, Line pattern | Distance, angle |
+| Turn | Angle |
+
+- With a name, the sequence is free: "height twenty width forty". You can also say the radius of a circle.
+- The angle of a line starts at the horizontal direction. A positive angle turns to the left. For an arc, it is the length of the arc in degrees.
+- A size that you do not say comes from the pointer. If you say only the width of a box, the app asks for the height.
 
 Look at each value before you accept it. [The voice document](../app/voice/README.md) has more examples and the test results.
 

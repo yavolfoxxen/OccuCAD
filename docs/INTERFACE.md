@@ -718,7 +718,7 @@ VR interface: `app/vr/vr_root.tscn`, root script with `func setup(cad: Node, voi
 Voice: `app/voice/voice_input.tscn`, root script with:
 
 - `func is_available() -> bool`
-- `func start_listening(mode: String) -> void`. Modes: `number`, `name`, `command`, `value`, `size`.
+- `func start_listening(mode: String) -> void`. Modes: `number`, `name`, `command`, `value`, `size`, `shape`.
 - `func stop_listening() -> void`
 - signal `partial(text: String)`
 - signal `result(mode: String, text: String, value: Variant)`. For `number`, `text` is an `expr` text for the core.
