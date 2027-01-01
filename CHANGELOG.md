@@ -2,12 +2,17 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## 0.18.0 (2027-01-01)
+## Not released
 
 - Voice: while a tool for solids is in progress, you can say its sizes in one phrase, for example "diameter five depth twelve" for a hole. Say them before you select the position, at the number pad or during the pull. The app asks only for the sizes that you did not say (#461). No person tested this in a headset.
-- Voice: while you draw a shape, hold the trigger of the second hand and say its sizes. Say "ten millimeters forty five degrees" after the first point of a line, or "forty by twenty" for a box. You can also say "line ten millimeters forty five degrees" before the first point (#457). No person tested this in a headset. The app completes the shape and adds the dimensions. This operates for 14 tools, and the hand panel tells which sizes you can say.
 - Voice: more tools accept the names of their sizes, for example "hole diameter five depth twelve" or "shell thickness two" (#461). No person tested this in a headset.
 - Voice: the app needs less time for the first answer after you open a sketch or change a variable.
+- Corrections for spoken sizes: the number pad of a shape accepts all sizes of the shape (#464). A spoken depth does not open a pad behind the table of the screws (#465). A sketch with open ends keeps the spoken sizes (#466).
+- The help and the first two lessons tell that you can say the sizes. The app shows these texts only if voice operates (#467).
+
+## 0.18.0 (2027-01-01)
+
+- Voice: while you draw a shape, hold the trigger of the second hand and say its sizes. Say "ten millimeters forty five degrees" after the first point of a line, or "forty by twenty" for a box. You can also say "line ten millimeters forty five degrees" before the first point (#457). No person tested this in a headset. The app completes the shape and adds the dimensions. This operates for 14 tools, and the hand panel tells which sizes you can say.
 - The arc of an angle dimension with the X or Y axis shows the same angle as its text. Before, it showed the other side for some lines.
 - Voice: you can say the three sizes of a solid box, for example "box sixty by forty by twenty". The app then asks only for the position. "Box width sixty height twenty" now uses the height for Z, and the app asks for the depth (#446). No person tested this in a headset.
 - New tool "Screw post": posts for a circuit board or a cover, with the correct hole for a screw, a heat-set insert or a nut. Make one post, a post at each corner of a face, or posts on a circle. One dimension moves all of them (#440). An older app cannot open a part with this tool.
