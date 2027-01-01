@@ -5,7 +5,7 @@ extends SceneTree
 
 const LidTool := preload("res://vr/lid_tool.gd")
 const Pins := preload("res://vr/pins.gd")
-const KINDS := ["edge", "snap", "screws"]
+const KINDS := ["edge", "snap", "screws", "clips"]
 
 
 ## The parts of the interface that the tool for the places uses
@@ -144,6 +144,24 @@ func run() -> void:
 	pins.read(id, [5])
 	check(str(f.get("error", "")).begins_with("Two screws are too near") and not pins.face.is_empty() and pins.places.size() == 2, "the places stay after an error")
 	f = await push(id, "lid_kind")
-	check(not f.has("kind") and not f.has("screw") and str(f.get("error", "")) == "", "the type after screws is an edge")
+	check(f["kind"] == "clips" and not f.has("screw") and str(f.get("error", "")) == "", "the type after screws is clips: " + str(f.get("error", "")))
+	check(LidTool.rows(f).map(func(l: Array) -> String: return l[1]["text"]) == ["Through the wall", "Automatic: 2", "1.5 % when the lid closes"], "the rows of the clips: " + str(LidTool.rows(f)))
+	check(LidTool.more_sizes(f) == ["clip_length"] and LidTool.places_button(f) == "Set or remove clips", "the sizes and the button of the clips")
+	f = await push(id, "lid_open")
+	check(f.get("clip_hidden", false) and LidTool.rows(f)[0][1]["text"] == "Hidden in the wall", "the openings are hidden")
+	pins.read(id, [6])
+	check(pins.item(id) == "clip" and pins.places.size() == 2, "the tool finds the two clips")
+	h = pins.find(id, pins.frame * Vector3(27, 4, 100), z)
+	pins.flip(id, h)
+	f = await lid(id)
+	pins.read(id, [7])
+	check(str(f.get("error", "")) == "" and pins.places.size() == 3 and pins.places[2].is_equal_approx(Vector2(28, 4)), "the new clip goes to the wall: " + str(pins.places))
+	pins.set_places(id, [pins.places[2]])
+	await lid(id)
+	pins.read(id, [8])
+	pins.flip(id, {"n": 0})
+	check(ui.said.begins_with("One clip is necessary"), "the last clip stays")
+	f = await push(id, "lid_kind")
+	check(not f.has("kind") and not f.has("clip_width") and not f.has("screw") and str(f.get("error", "")) == "", "the type after clips is an edge")
 	print("lid_tool_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)

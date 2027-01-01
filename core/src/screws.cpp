@@ -23,6 +23,14 @@ HoleSize screwHole(const json& p) {
     else if (head != "none") bad("Unknown head: " + head);
     return h;
 }
+LidClips lidClips(const json& p, const std::map<std::string, double>& vars) {
+    LidClips q; q.width = value(p, "clip_width", vars, "8"); if (!(q.width >= 2 && q.width <= 1000)) bad("The width of a clip must be from 2 to 1000 mm");
+    q.thickness = value(p, "clip_thickness", vars, "1.5"); if (!(q.thickness >= 0.5 && q.thickness <= 20)) bad("The thickness of a clip must be from 0.5 to 20 mm");
+    q.hook = value(p, "clip_hook", vars, "0.6"); if (!(q.hook >= 0.2 && q.hook <= 5)) bad("The hook of a clip must be from 0.2 to 5 mm");
+    q.hidden = flag(p, "clip_hidden");
+    if (p.contains("clip_length") && !((q.length = value(p, "clip_length", vars)) > 0)) bad("The length of a clip must be more than zero");
+    q.automatic = !p.contains("places") || !p["places"].is_array(); if (!q.automatic) for (auto& x : p["places"]) q.at.push_back({x.at(0), x.at(1)}); return q;
+}
 LidScrews lidScrews(const json& p, const std::map<std::string, double>& vars) {
     const Screw& s = screwOf(p); const double size = std::atof(s.name + 1); const std::string fit = text(p, "post_fit", "thread"), head = text(p, "head", "none"); LidScrews q;
     auto up = [](double x) { return std::ceil(x * 10 - 1e-9) / 10; }; const double wall = std::max(1.6, size * 0.4); q.through = s.normal;

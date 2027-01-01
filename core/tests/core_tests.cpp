@@ -2863,6 +2863,45 @@ static void lidScrewsTest() {   // A lid with screws (#321)
         const int f = ok(s, {{"cmd", "feature.add"}, {"type", "lid"}, {"body", a}, {"plane_body", a}, {"plane_face", top(s, a)}, {"kind", "screws"}, {"post_fit", "insert"}})["feature"]; good(s, a); good(s, f); CHECK(feature(s, f)["screws"] == 4);
     }
 }
+static void lidClipsTest() {   // A lid with clips (#429)
+    auto good = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return exactVolume(r->bodies.at(b).shape); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); const std::string e = r->errors.count(f) ? r->errors.at(f) : "no error"; if (e.find(text) == std::string::npos) std::printf("  %s: %s\n", text, e.c_str()); CHECK(e.find(text) != std::string::npos); };
+    auto up = [](Session& s, int b, Vec3 n) { auto q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int out = 0; double best = -1e300; for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar && f.normal.x * n.x + f.normal.y * n.y + f.normal.z * n.z > 0.9999) if (const double h = f.origin.x * n.x + f.origin.y * n.y + f.origin.z * n.z; h > best) best = h, out = i; return out; };
+    auto in = [](Session& s, int b, double x, double y, double z) { BRepClass3d_SolidClassifier c(s.wait()->bodies.at(b).shape); c.Perform(gp_Pnt(x, y, z), 1e-7); return c.State() == TopAbs_IN; };
+    auto edit = [](Session& s, int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); }; auto feature = [](Session& s, int f) { s.wait(); const json st = s.state(); for (auto& x : st["features"]) if (x["id"] == f) return json(x); return json(); };
+    // The closed lid touches nothing. A lid that goes up by 0.05 mm is free, because the hooks have a play of half the gap. At 0.5 mm, the hooks hold it.
+    auto holds = [](Session& s, int box, int lid, gp_Dir n) { auto r = s.wait(); const TopoDS_Shape a = r->bodies.at(box).shape, b = r->bodies.at(lid).shape; auto at = [&](double d) { gp_Trsf t; t.SetTranslation(gp_Vec(n) * d); return overlaps(a, BRepBuilderAPI_Transform(b, t, true).Shape()); }; CHECK(!overlaps(a, b)); CHECK(!at(0.05)); CHECK(at(0.5)); };
+    auto boxOf = [&](Session& s, const char* x, const char* y, const char* z, const char* wall) { const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", x}, {"y", y}, {"z", z}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {up(s, a, {0, 0, 1})}}, {"thickness", wall}}); return a; };
+    auto lid = [&](Session& s, int a, Vec3 n, json more = json::object()) { json c = {{"cmd", "feature.add"}, {"type", "lid"}, {"body", a}, {"plane_body", a}, {"plane_face", up(s, a, n)}, {"kind", "clips"}}; c.update(more); return (int)ok(s, c)["feature"]; };
+    {   // 60 x 40 x 30 mm, wall 2 mm
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}}); const int a = boxOf(s, "w", "40", "30", "2"); const double open = good(s, a); const int f = lid(s, a, {0, 0, 1}); json q = feature(s, f); CHECK(q["clips"] == 2 && q["usual"]["clip_length"] == 12.0);
+        // Hook 0.6 + 0.2, lead-in 1.2, flat part 0.4. The arm bends over 12 - 2.4 mm.
+        NEAR(q["bend"].get<double>(), 150 * 1.5 * 0.6 / (9.6 * 9.6), 1e-9); const double tall = 9.6 + 0.1 - (12 - 1.2 * 0.25 + 0.2); NEAR(good(s, a), open - 2 * 8.4 * 2 * -tall, 1e-6);
+        const double edge = (55.6 * 35.6 - 52.6 * 32.6) * 4 - 2 * 10 * 1.5 * 4, arm = 1.5 * 12 + 0.8 * (1.2 / 2 + 0.4 + 0.8 / 2); NEAR(good(s, f), 60 * 40 * 2 + edge + 2 * 8 * arm, 1e-6); holds(s, a, f, {0, 0, 1});
+        const json i = ok(s, {{"cmd", "pins.info"}, {"feature", f}}); CHECK(i["places"].size() == 2); for (auto& p : i["places"]) { NEAR(p[0].get<double>(), 0, 1e-6); NEAR(std::fabs(p[1].get<double>()), 18, 1e-6); }
+        edit(s, f, {{"clip_hidden", true}}); CHECK(in(s, a, 0, 19.5, 20 - 0.5) && !in(s, a, 0, 18.5, 20 - 0.5)); good(s, a); holds(s, a, f, {0, 0, 1}); edit(s, f, {{"clip_hook", "1.5"}}); error(s, f, "too thin for a hidden"); edit(s, f, {{"clip_hidden", false}, {"clip_hook", "0.6"}}); CHECK(!in(s, a, 0, 19.5, 20 - 0.5)); CHECK(!feature(s, f).contains("clip_hidden"));
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "170"}}); good(s, a); CHECK(feature(s, f)["clips"] == 6); holds(s, a, f, {0, 0, 1}); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "60"}});
+        edit(s, f, {{"places", {{25.0, 3.0}, {-25.0, 3.0}, {1.0, 15.0}}}}); good(s, f); holds(s, a, f, {0, 0, 1}); { const json p = ok(s, {{"cmd", "pins.info"}, {"feature", f}})["places"]; CHECK(p.size() == 3 && feature(s, f)["clips"] == 3); NEAR(p[0][0].get<double>(), 28, 1e-6); NEAR(p[0][1].get<double>(), 3, 1e-6); NEAR(p[2][1].get<double>(), 18, 1e-6); }   // Each clip goes to the nearest wall.
+        edit(s, f, {{"places", {{0.0, 18.0}, {4.0, 18.0}}}}); error(s, f, "Two clips"); CHECK(ok(s, {{"cmd", "pins.info"}, {"feature", f}})["places"][1][0] == 4.0); edit(s, f, {{"places", "auto"}}); good(s, f);
+        edit(s, f, {{"clip_length", "29"}}); error(s, f, "too low"); edit(s, f, {{"clip_length", "4"}}); error(s, f, "too short"); edit(s, f, {{"clip_length", ""}}); edit(s, f, {{"clip_hook", "2.5"}}); error(s, f, "too thin for the hook"); edit(s, f, {{"clip_hook", "0.6"}, {"lip_gap", "0"}}); good(s, f); { auto r = s.wait(); CHECK(!overlaps(r->bodies.at(a).shape, r->bodies.at(f).shape)); } edit(s, f, {{"lip_gap", "0.2"}});
+        for (const char* k : {"clip_width", "clip_length", "clip_thickness"}) CHECK(s.exec({{"cmd", "feature.edit"}, {"feature", f}, {k, "0"}})["ok"] == false); CHECK(s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"places", json::array()}})["ok"] == false);
+        json j; ok(s, {{"cmd", "save"}, {"path", "clips.vrcad"}}); std::ifstream("clips.vrcad") >> j; CHECK(j["version"] == 12); { Session z; ok(z, {{"cmd", "load"}, {"path", "clips.vrcad"}}); NEAR(good(z, a), good(s, a), 1e-6); NEAR(good(z, f), good(s, f), 1e-6); } std::remove("clips.vrcad");
+        edit(s, f, {{"places", {{0.0, 18.0}}}}); edit(s, f, {{"kind", "screws"}}); good(s, f); q = feature(s, f); CHECK(q["screws"] == 4 && !q.contains("clip_width") && !q.contains("bend")); edit(s, f, {{"kind", "clips"}}); CHECK(feature(s, f)["clips"] == 2 && !feature(s, f).contains("screw")); edit(s, f, {{"kind", "edge"}}); NEAR(good(s, a), open, 1e-6); CHECK(!feature(s, f).contains("clip_width") && !feature(s, f).contains("places"));
+    }
+    {   // A closed solid that is turned. The lid is hollow too.
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "40"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dx", "50"}, {"rx", "30"}, {"rz", "20"}}); const double k = PI / 180; const gp_Vec n = gp_Vec(0, -std::sin(30 * k), std::cos(30 * k)).Rotated(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 20 * k);
+        const int f = lid(s, a, {n.X(), n.Y(), n.Z()}, {{"distance", "10"}}); good(s, a); good(s, f); CHECK(feature(s, f)["clips"] == 2); holds(s, a, f, gp_Dir(n)); ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", a}, {"dx", "30"}}); good(s, a);
+    }
+    {   // Five sides: no opposite walls, thus one clip at each wall
+        Session s; const int k = profile(s, "XY", {{"kind", "polygon"}, {"points", {{0, 0}, {25, 0}}}, {"sides", 5}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "25"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {up(s, a, {0, 0, 1})}}, {"thickness", "2"}});
+        const int f = lid(s, a, {0, 0, 1}); good(s, a); good(s, f); CHECK(feature(s, f)["clips"] == 5); holds(s, a, f, {0, 0, 1});
+    }
+    {   // No straight wall, a low box, and a post that is in the way of an arm
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "30"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {up(s, a, {0, 0, 1})}}, {"thickness", "2"}}); error(s, lid(s, a, {0, 0, 1}), "straight wall");
+        Session t; const int b = boxOf(t, "60", "40", "10", "2"), g = lid(t, b, {0, 0, 1}); good(t, g); NEAR(feature(t, g)["usual"]["clip_length"].get<double>(), 7.7, 0.01); CHECK(feature(t, g)["bend"].get<double>() > 4); edit(t, b, {{"z", "6"}}); error(t, g, "too low");
+        Session u; const int c = boxOf(u, "60", "40", "30", "2"); ok(u, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "add"}, {"body", c}, {"x", "4"}, {"y", "4"}, {"z", "26"}, {"at", {0, 16.5, 0}}}); good(u, c); const int h = lid(u, c, {0, 0, 1}, {{"clip_length", "10"}}); error(u, h, "hits the box");
+    }
+}
 static void lidTest() {   // A lid for a box (#303)
     auto vol = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return volume(r->bodies.at(b).shape); };
     auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); const std::string e = r->errors.count(f) ? r->errors.at(f) : "no error"; if (e.find(text) == std::string::npos) std::printf("  %s: %s\n", text, e.c_str()); CHECK(e.find(text) != std::string::npos); };
@@ -4639,6 +4678,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"joints", jointsTest},
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
+        {"lid with clips", lidClipsTest},
         {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},

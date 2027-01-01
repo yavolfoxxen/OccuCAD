@@ -360,10 +360,11 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         LidSpec q; q.thickness = value(p, "thickness", vars, "2"); q.lip = value(p, "lip", vars, "4"); q.width = value(p, "lip_width", vars, "1.5"); q.gap = value(p, "lip_gap", vars, "0.2");
         if (p.contains("distance") && !((q.depth = value(p, "distance", vars)) > 0)) bad("The distance of the cut must be more than zero");
         if (text(p, "kind", "edge") == "snap" && !((q.ridge = value(p, "snap", vars, "0.4")) > 0)) bad("The size of the snap must be from 0.1 to 5 mm");
-        const bool screws = text(p, "kind", "edge") == "screws"; if (screws) { q.screws = lidScrews(p, vars); q.move = moveOf(s.moves, b); }
-        Lidded r; auto keep = [&] { if (screws && !r.opening.IsNull()) s.cuts[f.id] = {b, r.plane, extrude(r.opening, r.plane.Direction(), -1, 1), moveOf(s.moves, b)}; };
-        try { makeLid(s.bodies.at(b), i, q, r); } catch (const KernelError&) { keep(); throw; } keep();   // The user can also move a screw that gives an error.
-        if (screws) { json at = json::array(); for (auto& x : r.at) at.push_back({x.x, x.y}); s.now["places"] = at; } s.bodies[b] = r.box; s.bodies[f.id] = r.lid; s.tools[f.id] = {{r.lid}, '+', f.id, {}}; if (auto m = s.moves.find(b); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second);
+        const bool screws = text(p, "kind", "edge") == "screws"; const bool clips = text(p, "kind", "edge") == "clips"; if (screws) q.screws = lidScrews(p, vars); if (clips) q.clips = lidClips(p, vars); if (screws || clips) q.move = moveOf(s.moves, b);
+        Lidded r; auto keep = [&] { if ((screws || clips) && !r.opening.IsNull()) s.cuts[f.id] = {b, r.plane, extrude(r.opening, r.plane.Direction(), -1, 1), moveOf(s.moves, b)}; };
+        try { makeLid(s.bodies.at(b), i, q, r); } catch (const KernelError&) { keep(); throw; } keep();   // The user can also move a screw or a clip that gives an error.
+        if (clips) { s.now["clip_length"] = r.length; s.now["bend"] = r.bend; }
+        if (screws || clips) { json at = json::array(); for (auto& x : r.at) at.push_back({x.x, x.y}); s.now["places"] = at; } s.bodies[b] = r.box; s.bodies[f.id] = r.lid; s.tools[f.id] = {{r.lid}, '+', f.id, {}}; if (auto m = s.moves.find(b); m != s.moves.end()) s.moves[f.id] = gp_Trsf(m->second);
         return;
     }
     if (f.type == "pins") {   // Pins and holes between the two sides of a split. The sides can move after the split.
