@@ -40,6 +40,9 @@ const DRAW := {
 	"spline": ["Set the first point.", "Set the next point.", "Set the next point. Push the thumbstick in to complete, or select the first point to close the curve."],
 	"point": ["Set the point."],
 	"text": ["Set the start of the text.", "Set the end of the text."],
+	"picture_size": ["Set the first of two points of the picture with a known distance.", "Set the second point. Then type the distance."],
+	"picture_move": ["Set a point of the picture.", "Set the new position of this point, for example the origin."],
+	"picture_level": ["Set the start of a line that must be horizontal or vertical.", "Set the end of the line."],
 	"linear2d": ["Set the first point of the direction, for example a point of the elements.", "Set the position of the next copy. Thumbstick up or down: number of copies."],
 	"copy2d": ["Set a point of the elements.", "Set the new position of this point."],
 	"turn2d": ["Set the centre.", "Set a point on the elements.", "Turn the elements to the new position."],
@@ -48,6 +51,7 @@ const DRAW := {
 const COPIES := ["linear2d", "copy2d", "turn2d"]
 ## Similar tools. The thumbstick changes between them before the first point.
 const VARIANTS := [["circle", "circle3", "ellipse"], ["rect", "rect_center", "polygon", "slot", "rect3", "arc_slot"], ["arc3", "arc_center", "spline"]]
+const ON_PICTURE := {"picture_size": "size", "picture_move": "move", "picture_level": "level"}   # They change the picture, not the lines.
 const CORNERS := ["corner", "cut_corner"]   # They use one corner, or all corners of the selection.
 const CUTS := ["trim", "extend"]   # The thumbstick also changes between these two.
 const TURNS := ["arc_center", "arc_slot"]   # The third point sets an angle. It can be more than 180 degrees.
@@ -174,6 +178,9 @@ func changed() -> void:
 		elif int(s["geo"]) < 0 or view.lines.has(s["geo"]):
 			left.append(s)
 	selection = left
+	# Undo or "Delete" removed the elements that the tool copies, or the picture that it moves.
+	if (tool in COPIES + ["mirror2d", "polar2d"] and _geos().is_empty()) or (ON_PICTURE.has(tool) and ui.pictures.of(ui.active).is_empty()):
+		set_tool("select")
 	# A command can remove the element below the pointer, for example Trim on a full line.
 	if hover is Dictionary and int(hover.get("geo", 0)) > 0 and not view.lines.has(int(hover["geo"])):
 		hover = null
@@ -284,7 +291,7 @@ func _snap(p: Vector2, main: Variant, step: float) -> void:
 		_pick = 0
 		group = "All"
 		_pinned = false
-	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan"]:
+	if (not auto_snap and not held) or (_drag and not _pulls_point()) or tool in ["trim", "extend", "spline_points", "project", "fit_scan", "picture_size", "picture_level"] or (tool == "picture_move" and placed.is_empty()):   # The lines of a picture are not in the sketch.
 		hits.clear()
 		_lock_axis()
 		return
@@ -585,6 +592,8 @@ func can(t: String) -> bool:
 		return _text_selected() != 0
 	if t == "delete":
 		return not selection.is_empty()
+	if ON_PICTURE.has(t):
+		return not ui.pictures.of(ui.active).is_empty()
 	return true
 
 func _geos() -> Array:
@@ -639,6 +648,15 @@ func action(t: String) -> void:
 					if ui.exec({"cmd": "sketch.offset", "ids": g, "distance": e}).get("ok", false):
 						selection.clear()
 						_dirty = true)
+		"picture_size", "picture_move", "picture_level":
+			var p: Dictionary = ui.pictures.of(ui.active)
+			if p.is_empty():
+				ui.toast(ui.need(t), true)
+				return
+			if p["hidden"]:
+				ui.exec({"cmd": "picture.set", "hidden": false})
+			selection.clear()
+			set_tool(t)
 		"mirror2d", "polar2d", "linear2d", "copy2d", "turn2d":
 			if _geos().is_empty():
 				ui.toast("First, select the elements to turn." if t == "turn2d" else "First, select the elements to copy.", true)
@@ -733,7 +751,7 @@ func _ask_height(geo: int, optional: bool) -> void:
 	if ratio <= 0.0:
 		return
 	var done := func(e: String) -> void:
-		ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": {"geo": geo, "pos": 0}, "expr": _height("(" + e, ratio)})
+		_add_size({"type": "distance", "a": {"geo": geo, "pos": 0}, "expr": _height("(" + e, ratio)})
 	var now := U.expr(_length({"geo": geo}) / ratio)
 	if optional:
 		ui.offer("Height of the letters", now, done)
@@ -741,6 +759,13 @@ func _ask_height(geo: int, optional: bool) -> void:
 		ui.ask("Height of the letters", now, done)
 	selection.clear()
 	_dirty = true
+
+## Adds a dimension with a value. If the sketch sets this size already, the dimension is a reference.
+func _add_size(cmd: Dictionary) -> void:
+	cmd["cmd"] = "sketch.constrain"
+	cmd["or_reference"] = true
+	if ui.exec(cmd).get("reference", false):
+		ui.toast("The sketch already sets this size. The app shows it as a reference, in parentheses.")
 
 ## Connects the open ends that are almost at the same position.
 func _connect_ends() -> void:
@@ -845,7 +870,7 @@ func _ask_distance(t: String, r: Array) -> void:
 		a = r[1]
 		b = r[0]
 	ui.ask(Actions.label(t) if t != "distance" else "Distance", U.expr(_dim_value(t, r)), func(e: String) -> void:
-		ui.exec({"cmd": "sketch.constrain", "type": t, "a": a, "b": b, "expr": e}))
+		_add_size({"type": t, "a": a, "b": b, "expr": e}))
 	_dim = []
 	_dim_type = ""
 	selection.clear()
@@ -883,6 +908,9 @@ func _apply(t: String, r: Array) -> void:
 	if t == "dimension" and r.size() == 2 and letter(r[0]) == "P" and letter(r[1]) == "P":
 		_dim = r.duplicate()
 		_dim_type = ""
+		return
+	if t == "dimension" and r.size() == 1 and int(r[0].get("geo", 0)) < 0:
+		ui.toast("An axis has no length. Select a second element.", true)
 		return
 	if t == "dimension" and letter(r[0]) == "E":
 		_ask_ellipse(int(r[0]["geo"]), false)
@@ -980,9 +1008,7 @@ func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0, refere
 		return
 	var done := func(e: String) -> void:
 		cmd["expr"] = SketchView.INNER + e + ")" if inner else e
-		cmd["or_reference"] = true
-		if ui.exec(cmd).get("reference", false):
-			ui.toast("The sketch already sets this size. The app shows it as a reference, in parentheses.")
+		_add_size(cmd)
 	if start > 0.0:
 		value = start
 	if optional:
@@ -1002,7 +1028,7 @@ func _ask_ellipse(geo: int, optional: bool) -> void:
 		var title := "First radius of the ellipse" if pos == 1 else "Second radius of the ellipse"
 		var value := U.expr((view.point_of(c) as Vector2).distance_to(view.point_of(e)))
 		var done := func(t: String) -> void:
-			ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": c, "b": e, "expr": t})
+			_add_size({"type": "distance", "a": c, "b": e, "expr": t})
 			then.call()
 		if optional:
 			ui.offer(title, value, done)
@@ -1453,6 +1479,7 @@ func _spoken_slot(a: Vector2, e: String, w: String, y: float) -> void:
 	if v <= 0.0:
 		return
 	_typed = true
+	_last_ids = []   # If the core refuses the shape, the sizes must not go to the shape before it.
 	ui.exec({"cmd": "group.begin", "name": "Slot"}, true)
 	_place({"p": a + Vector2(v, 0), "ref": null, "kind": 0})
 	_place({"p": a + Vector2(v, y * 0.5), "ref": null, "kind": 0})
@@ -1474,7 +1501,11 @@ func _sized(e: String, at: Callable, dims: Array) -> void:
 	_typed = true
 	ui.exec({"cmd": "group.begin", "name": Actions.label(tool)}, true)
 	var level: int = cursor["kind"] if cursor["kind"] in [HORIZONTAL, VERTICAL] else 0
-	_place({"p": at.call(v), "ref": null, "kind": level})
+	var c := {"p": at.call(v), "ref": null, "kind": level}
+	if tool == "line" and not _arc and cursor.has("guide"):   # The line stays parallel or perpendicular.
+		c["guide"] = cursor["guide"]
+	_last_ids = []   # If the core refuses the shape, the sizes must not go to the shape before it.
+	_place(c)
 	for k: Array in dims:
 		if _last_ids.size() > k[1]:
 			ui.exec({"cmd": "sketch.constrain", "type": k[0], "a": {"geo": int(_last_ids[k[1]]), "pos": 0}, "expr": k[2] if k.size() > 2 else e})
@@ -1494,14 +1525,14 @@ func _offer_size() -> void:
 		_ask_ellipse(int(_last_ids[0]), true)
 	elif _last_tool in ["slot", "arc_slot"] and _last_ids.size() > 1:
 		var end := {"geo": int(_last_ids[1]), "pos": 0}
-		ui.offer("Width of the slot", U.expr(view.radius_of(end["geo"]) * 2.0), func(e: String) -> void: ui.exec({"cmd": "sketch.constrain", "type": "radius", "a": end, "expr": "(%s)/2" % e}))
+		ui.offer("Width of the slot", U.expr(view.radius_of(end["geo"]) * 2.0), func(e: String) -> void: _add_size({"type": "radius", "a": end, "expr": "(%s)/2" % e}))
 	elif _last_tool in ["rect", "rect_center", "rect3"] and _last_ids.size() > 1:
 		var h := {"geo": int(_last_ids[1]), "pos": 0}
 		ui.offer("Width", U.expr(_length(g)), func(e: String) -> void:
-			ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": g, "expr": e})
+			_add_size({"type": "distance", "a": g, "expr": e})
 			if view.lines.has(h["geo"]):
 				ui.offer("Height", U.expr(_length(h)), func(t: String) -> void:
-					ui.exec({"cmd": "sketch.constrain", "type": "distance", "a": h, "expr": t})))
+					_add_size({"type": "distance", "a": h, "expr": t})))
 
 func _length(r: Dictionary) -> float:
 	return _line(r)[0].distance_to(_line(r)[1])
@@ -1587,7 +1618,23 @@ func _turn(angle: String) -> void:
 func _has_constraint(t: String, geo: int) -> bool:
 	return view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] == t and int(k["a"]["geo"]) == geo)
 
+## The two points of the picture are complete.
+func _fit_picture() -> void:
+	var cmd := {"cmd": "picture.fit", "sketch": ui.active, "how": ON_PICTURE[tool], "a": U.arr(placed[0]["p"]), "b": U.arr(placed[1]["p"])}
+	var now: float = (placed[0]["p"] as Vector2).distance_to(placed[1]["p"])
+	set_tool("select")
+	if cmd["how"] != "size":
+		ui.exec(cmd)
+		return
+	ui.ask("Distance between the two points", U.expr(now), func(e: String) -> void:
+		cmd["distance"] = e
+		if ui.exec(cmd).get("ok", false) and ui.active == cmd["sketch"]:
+			ui.fit())   # The size on the display can be very different now.
+
 func _commit() -> void:
+	if ON_PICTURE.has(tool):
+		_fit_picture()
+		return
 	if tool == "text" and _text.is_empty():   # The user closed the pad.
 		set_tool("select")
 		return
@@ -1866,6 +1913,9 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(U.spline_points(PackedVector2Array(pts), closes), _w, g)
 					if closes:
 						info = "Close the curve"
+				"picture_size", "picture_move", "picture_level":
+					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
+					info = "%s\u00b0" % U.num(rad_to_deg((c - a).angle()), 1) if tool == "picture_level" else U.length(a.distance_to(c), 2)
 				"linear2d", "copy2d":
 					r.path(PackedVector2Array([a, c]), _w * 0.6, U.C_SNAP, 0, true)
 					info = U.length(a.distance_to(c), 2)

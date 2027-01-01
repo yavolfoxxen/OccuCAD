@@ -142,6 +142,11 @@ static func type_of(path: String) -> String:
 	var t := d.get_string_from_ascii()
 	if d.size() >= 84 and size == 84 + 50 * d.decode_u32(80):
 		return "stl"
+	var head := d.slice(0, 12).hex_encode()
+	if head.begins_with("ffd8ff") or head.begins_with("89504e47"):
+		return "jpg" if head.begins_with("ff") else "png"
+	if head.begins_with("52494646") and head.ends_with("57454250"):
+		return "webp"
 	for k: Array in [["ISO-10303-21", "step"], ["LASF", "las"], ["ply", "ply"], ["solid", "stl"], ["DBRep_DrawableShape", "brep"], ["CASCADE Topology", "brep"], ["{", "vrcad"], ["PK", "3mf"]]:
 		if t.strip_edges(true, false).begins_with(k[0]):
 			return "laz" if k[1] == "las" and d.size() > 104 and d[104] & 0x80 else k[1]

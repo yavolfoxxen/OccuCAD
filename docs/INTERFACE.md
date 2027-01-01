@@ -212,6 +212,10 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. |
 | `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
 | `sculpture.delete` | `sculpture` | Deletes the sculpture |
+| `picture.set` | `data` (the bytes of a JPG or WebP file as Base64 text, maximum 16 MB), `x` and `y` (the center), `width`, `height`, `angle` (degrees), `strength` (0.05 to 1), `hidden`, `sketch` | Adds or changes the picture on the plane of a sketch. Only a new picture must have `data`. Without `sketch`, this and the next commands use the open sketch. A sketch has one picture or none. |
+| `picture.fit` | `how`, `a` and `b` (two points on the plane), `distance` (only for "size") | "size": the distance from `a` to `b` becomes `distance`, and `a` stays. "move": the point at `a` goes to `b`. "level": the line from `a` to `b` becomes horizontal or vertical. |
+| `picture.get` | | `data` of the picture. This command does not change the part. |
+| `picture.delete` | | Deletes the picture |
 | `face.handle` | `body`, `face` | The arrow that pulls a face. See "Pull a face". |
 | `feature.delete` | `feature`, `with_dependents` | Without `with_dependents`, the command fails if other features use this feature. |
 | `feature.rename` | `feature`, `name` | |
@@ -454,6 +458,7 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
   "solids": {"1": {"name", "color", "hidden", "print_face"}},   # only the solids and the fields that have a value. The key is the body.
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary
   "sculptures": [{"id", "name", "color", "hidden", "how", "replaces", "stamp"}],   # "stamp" is different after each change of the data
+  "pictures": [{"sketch", "x", "y", "width", "height", "angle", "strength", "hidden", "stamp"}],
   "show_before": int,                        # the feature of `feature.show_before`, or 0
   "variables": [{"name", "expr", "value"}],
   "sizes": [{"name", "value", "sketch", "constraint"}],   // the reference dimensions with a name

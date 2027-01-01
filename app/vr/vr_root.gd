@@ -19,6 +19,7 @@ const MyTools := preload("my_tools.gd")
 const Section := preload("section.gd")
 const Magnifier := preload("magnifier.gd")
 const Picture := preload("picture.gd")
+const SketchPicture := preload("sketch_picture.gd")
 const Transfer := preload("transfer.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
@@ -62,7 +63,7 @@ const EXPORTS := {"step": "Exact solids, for other CAD programs", "stl": "Triang
 	"brep": "Exact solids, for FreeCAD", "obj": "Triangles, for 3D programs", "ply": "Triangles, for scan programs", "glb": "Triangles, for viewers and web pages", "dxf": "Lines of one sketch, for a laser cutter"}
 const EXACT := ["step", "iges", "brep"]   # These files cannot contain a sculpture.
 const FILE_TYPES := ["vrcad", "step", "stl", "3mf", "iges", "brep", "obj", "ply", "glb", "dxf", "svg"]
-const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "obj", "ply", "dxf", "svg"]
+const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "obj", "ply", "dxf", "svg", "jpg", "jpeg", "png", "webp"]
 const DRAWINGS := ["dxf", "svg"]   # These files go into a sketch.
 const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 ## These commands do not change the part.
@@ -141,6 +142,7 @@ var _lost_switch := false  # The list was too long, so the oldest step is not in
 var _which := 0           # The solids of an export: see WHICH.
 var _dirty := false        # The part has changes that are not in its file.
 var _picture := Picture.new()
+var pictures := SketchPicture.new()   # On the planes of the sketches
 var transfer := Transfer.new()   # Files from and to the folder Download
 var _pictures := {}        # Path -> [time of the file, texture]
 var _shown_file := ""      # File in the table of one file.
@@ -236,6 +238,7 @@ func _build() -> void:
 	cube.chosen.connect(show_side)
 	table.pressed.connect(_on_table)
 	table.picture = _picture_of
+	pictures.ui = self
 	add_child(_picture)
 	hand_panel.pressed.connect(_on_hand_panel)
 	hand_panel.set_priority(40)
@@ -631,6 +634,11 @@ func action(id: String) -> void:
 			else:
 				part.cancel()
 				section.toggle()
+		"picture":
+			if active == 0:
+				toast("This command is for a sketch. Open a sketch first.", true)
+			else:
+				_show_table("picture")
 		"sketch_cut":
 			if active == 0:
 				toast("This command is for a sketch. Open a sketch first.", true)
@@ -917,13 +925,19 @@ func _repeats() -> bool:
 
 func fit() -> void:
 	if active != 0:
-		var r: Rect2 = sketch.view.bounds()
-		if sketch.view.lines.is_empty():   # A new sketch on a scan
+		var r := _sketch_box()
+		if sketch.view.lines.is_empty() and not r.has_area():   # A new sketch on a scan
 			r = scan.near_box()
 		view.face_plane(r.get_center(), maxf(r.size.x, r.size.y) * 1.25, head)
 	else:
 		var b := _bounds()
 		view.fit(b.get_center(), b.get_longest_axis_size(), head)
+
+## The box around the open sketch and its picture
+func _sketch_box() -> Rect2:
+	var r: Rect2 = sketch.view.bounds()
+	var p := SketchPicture.box(pictures.of(active))
+	return r if not p.has_area() else p if sketch.view.lines.is_empty() else r.merge(p)
 
 func _bounds() -> AABB:
 	if added_mode() != null:
@@ -953,7 +967,7 @@ func show_side(side: Vector3) -> void:
 func _toggle_lock() -> void:
 	view.locked = not view.locked
 	if view.locked and active != 0:
-		var c: Vector2 = sketch.view.bounds().get_center()
+		var c := _sketch_box().get_center()
 		view.face_plane(c, 0.0, head)
 	toast("The view is locked." if view.locked else "The view is free.")
 
@@ -968,6 +982,7 @@ func _on_state(st: Dictionary) -> void:
 	active = int(st.get("active_sketch", 0))
 	clay.load_state(st)
 	part.load_state(st)
+	pictures.load_state(st)
 	if importing != 0 and _feature(importing).is_empty():   # The user removed the import.
 		importing = 0
 	if active != 0 and part.sketches.has(active):
@@ -978,7 +993,7 @@ func _on_state(st: Dictionary) -> void:
 			part.cancel()
 			sketch.begin(active)
 			view.locked = true
-			var r: Rect2 = sketch.view.bounds()
+			var r := _sketch_box()
 			view.face_plane(r.get_center(), maxf(maxf(r.size.x, r.size.y) * 1.25, 120.0), head)
 		sketch.changed()
 	else:
@@ -1409,13 +1424,30 @@ func _show_table(kind: String, place: bool = true) -> void:
 					{"text": _date(f["time"]), "w": 0.26, "col": U.C_DIM}, {"id": "file:" + f["name"], "text": "More", "w": 0.15, "align": 1}])
 			foot = [{"id": "save", "text": "Save", "w": 0.17, "bg": Color("20734a"), "align": 1}, {"id": "save_as", "text": "Save as", "w": 0.21, "align": 1}, {"id": "imports", "text": "Import", "w": 0.19, "align": 1},
 				{"id": "exports", "text": "Export", "w": 0.19, "align": 1}, {"id": "clear", "text": "New part", "w": 0.24, "align": 1}]
+		"picture":
+			title = "Picture below the sketch"
+			var p: Dictionary = pictures.of(active)
+			if p.is_empty():
+				for l: String in hand_panel._wrap("Put a photo or a plan on the plane of the sketch, and draw over it. The file can be a JPG, PNG or WebP picture." if active != 0 else "Open a sketch first.", 730.0, 28):
+					rows.append([{"text": l, "w": 1.0}])
+				foot = [{"id": "imports", "text": "Select a file", "w": 0.4, "align": 1, "bg": Color("20734a"), "off": active == 0}]
+			else:
+				rows.append([{"text": "Size", "w": 0.3}, {"id": "pic:size", "text": "From a distance that you know", "w": 0.7, "bg": Color("20734a")}])
+				rows.append([{"text": "Width", "w": 0.3}, {"id": "pic:width", "text": U.length(float(p["width"]), 2), "w": 0.7}])
+				rows.append([{"text": "Position", "w": 0.3}, {"id": "pic:move", "text": "Move a point of the picture", "w": 0.7}])
+				rows.append([{"text": "Direction", "w": 0.3}, {"id": "pic:level", "text": "Make a line straight", "w": 0.45}, {"id": "pic:turn", "text": "Turn 90\u00b0", "w": 0.25, "align": 1}])
+				var cells: Array = [{"text": "Strength", "w": 0.3}]
+				for s: int in [25, 50, 75, 100]:
+					cells.append({"id": "pic_strength:%d" % s, "text": "%d %%" % s, "w": 0.175, "align": 1, "on": absf(float(p["strength"]) * 100.0 - s) < 1.0, "bg": U.C_KEY})
+				rows.append(cells)
+				foot = [{"id": "pic:hide", "text": "Show" if p["hidden"] else "Hide", "w": 0.22, "align": 1}, {"id": "imports", "text": "Different file", "w": 0.3, "align": 1}, {"id": "pic:delete", "text": "Delete", "w": 0.22, "align": 1, "bg": Color("4a3340")}]
 		"imports":
 			title = "Import a file"
 			for f in _import_files():
 				var saved: bool = f["type"] == "vrcad"
 				rows.append([{"picture": f["name"], "w": 0.11} if saved else {"text": str(f["type"]).to_upper(), "w": 0.11, "col": U.C_DIM}, {"id": "import:" + f["name"], "text": f["name"].get_basename() if saved else f["name"], "w": 0.61}, {"text": _date(f["time"]), "w": 0.28, "col": U.C_DIM}])
 			if rows.is_empty():
-				for l: String in hand_panel._wrap("There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY or DXF file to the folder of the parts on the headset.", 730.0, 28):
+				for l: String in hand_panel._wrap("There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
 					rows.append([{"text": l, "w": 1.0}])
 			foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 			if transfer.available():
@@ -1626,6 +1658,9 @@ func _import(f: String, shape: Variant = null) -> void:
 	if importing != 0:
 		toast("The app still reads the last file.", true)
 		return
+	if t in SketchPicture.TYPES:
+		_import_picture(f)
+		return
 	if active != 0 and not t in DRAWINGS:
 		toast("Complete the sketch first.", true)
 		return
@@ -1651,6 +1686,47 @@ func _import(f: String, shape: Variant = null) -> void:
 		return
 	_import_type = t
 	importing = int(r["feature"])
+
+## Puts a picture on the plane of the open sketch, or on a new sketch.
+func _import_picture(f: String) -> void:
+	var file := SketchPicture.read(_path(f))
+	if file.is_empty():
+		message("The app cannot read this picture", "The file \"%s\" is damaged, or it has a different type than its name. Save it as a JPG or PNG file." % f, [["Close", func() -> void: table.visible = false]])
+		return
+	if not _leave_mode():
+		return
+	part.cancel()
+	exec({"cmd": "group.begin", "name": "Picture"}, true)
+	if active == 0:
+		exec({"cmd": "sketch.begin", "plane": "XY"})
+		sync()
+	var ok: bool = active != 0 and exec(SketchPicture.command(active, file, pictures.of(active))).get("ok", false)
+	exec({"cmd": "group.end"}, true)
+	if ok:
+		sync()
+		fit()
+		_show_table("picture")
+
+## The buttons of the table for the picture.
+func _change_picture(what: String) -> void:
+	var p: Dictionary = pictures.of(active)
+	if p.is_empty():
+		return
+	match what:
+		"size", "move", "level":
+			table.visible = false
+			action("picture_" + what)
+		"width":
+			var ratio: float = float(p["height"]) / float(p["width"])
+			ask("Width of the picture", U.expr(float(p["width"])), func(e: String) -> void:
+				var v: float = cad.exec({"cmd": "eval", "expr": e}).get("value", 0.0)
+				exec({"cmd": "picture.set", "width": v, "height": v * ratio}))
+		"turn":
+			exec({"cmd": "picture.set", "angle": float(p["angle"]) + 90.0})
+		"hide":
+			exec({"cmd": "picture.set", "hidden": not p["hidden"]})
+		"delete":
+			exec({"cmd": "picture.delete"})
 
 ## Copies files of the app to Download/OccuCAD.
 func _send_files(names: Array) -> void:
@@ -2590,6 +2666,10 @@ func _on_table(id: String) -> void:
 			_ask_changes(func() -> void: _open_part(a))
 		"imports", "exports":
 			_show_table(k)
+		"pic":
+			_change_picture(a)
+		"pic_strength":
+			exec({"cmd": "picture.set", "strength": a.to_float() / 100.0})
 		"import":
 			_import(a)
 		"export":
