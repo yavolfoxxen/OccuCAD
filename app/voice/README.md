@@ -114,6 +114,8 @@ There is no test with sound for the modes `value` and `size`. Only the text rule
 
 One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. On the headset, the module writes the time of each answer to the log of the app. It does not write the spoken words.
 
+In the first log from a Quest 2 (version 0.12.0), an answer needed 114 to 163 ms for 1.6 to 3.1 seconds of sound. The first answer after the start needed 319 ms. The log cannot show if the words were correct.
+
 ## Model selection
 
 | Model | Decision |
