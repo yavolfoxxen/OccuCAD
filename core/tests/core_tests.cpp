@@ -165,6 +165,11 @@ static void splines() {
         CHECK(s.trim(w, {38, 19})); p = s.geo(w)->at(End); NEAR(std::hypot(k.at(k.nearest(p)).x - p.x, k.at(k.nearest(p)).y - p.y), 0, 1e-7); auto q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty());
         auto h = s.snap({28, 9}, 3, SnapOnCurve, 0); CHECK(!h.empty() && h[0].ref.geo == s.geos[0].id);
     }
+    {   // The part of the last session is the start of the history (#382). A usual "load" is an undo step.
+        Session s; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}}); ok(s, {{"cmd", "save"}, {"path", "first.vrcad"}});
+        Session q; ok(q, {{"cmd", "load"}, {"path", "first.vrcad"}, {"first", true}}); CHECK(q.state()["can_undo"] == false); err(q, {{"cmd", "undo"}}); NEAR(vol(q), 1000, 1e-6);
+        ok(q, {{"cmd", "load"}, {"path", "first.vrcad"}}); CHECK(q.state()["can_undo"] == true); ok(q, {{"cmd", "undo"}}); NEAR(vol(q), 1000, 1e-6);
+    }
     {   // The solid uses the same curve as the sketch. A saved file keeps the end directions.
         Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; auto line = [&](V2 a, V2 b) { return ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{a.x, a.y}, {b.x, b.y}}}})["ids"][0].get<int>(); };
         int l = line({0, 0}, {10, 0}), c = ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{10, 0}, {15, 8}, {25, 4}, {30, 12}, {42, 5}}}})["ids"][0]; line({20, 30}, {20, -10}); line({0, 0}, {0, 30}); line({0, 30}, {20, 30});

@@ -109,7 +109,7 @@ func _restore() -> void:
 		push_warning("The app did not restore the last document, because it stopped the app before.")
 		return
 	FileAccess.open(RESTORE_MARK, FileAccess.WRITE).close()
-	var r: Dictionary = cad.exec({"cmd": "load", "path": ProjectSettings.globalize_path(AUTOSAVE)})
+	var r: Dictionary = cad.exec({"cmd": "load", "path": ProjectSettings.globalize_path(AUTOSAVE), "first": true})
 	if not r.ok:
 		# Keep the damaged file. A person can possibly repair it.
 		DirAccess.rename_absolute(AUTOSAVE, AUTOSAVE + ".damaged")

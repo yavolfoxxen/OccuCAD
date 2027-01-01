@@ -209,6 +209,10 @@ json Session::exec(const json& c) {
         }
         before = doc_;
         json r = dispatch(c); syncCopies();
+        if (cmd == "load" && flag(c, "first")) {   // The part of the last session is the start of the history.
+            undo_.clear(); redo_.clear(); group_ = groupUsed_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); view_ = 0;
+            submit(); r["ok"] = true; return r;
+        }
         // One movement of the hand is one undo step.
         std::string key = flag(c, "live") ? cmd + text(c, "geo") + "/" + text(c, "pos") + (c.contains("refs") ? c["refs"].dump() : "") + "/" + text(c, "feature") + "/" + text(c, "constraint") + "/" + text(c, "name") + "/" + text(c, "sculpture") : "";
         const bool first = group_ ? !groupUsed_ : key.empty() || key != liveKey_;
