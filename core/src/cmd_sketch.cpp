@@ -271,6 +271,12 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         std::map<int, int> made; auto r = s.copy(ints(c, "ids"), pt(c.at("delta")), &made); if (r.empty()) bad("Select curves"); out["ids"] = r;
         const Ref b = ref(c, "base"); if (const json hit = c.value("ref", json()); b.pos != Edge && made.count(b.geo) && hit.is_object()) join({made[b.geo], b.pos}, hit, 0);
     } else if (op == "turn") { if (!s.turn(ints(c, "ids"), pt(c.at("center")), value(c, "angle", v))) bad("Select curves that can move"); }
+    else if (op == "scale") {   // "factor", or the new distance from the center to the point "from"
+        const V2 o = pt(c.at("center")); double f;
+        if (c.contains("from")) { const V2 p = pt(c["from"]); const double d = std::hypot(p.x - o.x, p.y - o.y); if (d < 1e-6) bad("The points are too near or on one line"); f = value(c, "distance", v) / d; } else f = value(c, "factor", v);
+        if (!(f > 0)) bad("The sizes must be more than zero");
+        if (!s.scale(c.contains("ids") ? ints(c, "ids") : std::vector<int>{}, o, f)) bad("Select curves that can move");
+    }
     else if (op == "extend") { if (!s.extend(num(c, "geo"), pt(c.at("point")))) bad("There is no curve in this direction, or this curve cannot be longer"); }
     else if (op == "offset") { auto r = s.offset(ints(c, "ids"), value(c, "distance", v), text(c, "distance"), &wish); if (r.empty()) bad("The offset does not work with these curves. Use a smaller distance"); out["ids"] = r; }
     else if (op == "project") {

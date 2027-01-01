@@ -4,6 +4,7 @@ The newest version is first. No version has had a test in a headset.
 
 ## Not released
 
+- "Scale" in a sketch: draw a shape without exact sizes, or import an SVG file. Then set two points and type their real distance. All other sizes follow. You can also type a factor (#366).
 - "Wrap" puts a text or a shape of a sketch on a cylinder, a cone or in a round hole, raised or cut. The height is equal at all points. It is in "Add", then "Sweep" (#350). An older app cannot open a part with this feature.
 - "Shell" operates on a solid with a thread, for example a bottle neck, a bolt or a nut. The hollow space does not follow the thread. Before, the app calculated for 1 to 30 seconds and then gave an error (#353).
 - A join of two threads that cross, for example "Mirror" of a bolt through its own axis, gives an error quickly. Before, it could calculate for more than a minute. Two threads with the same pitch that do not fit also give an error, and not an incorrect solid (#358).

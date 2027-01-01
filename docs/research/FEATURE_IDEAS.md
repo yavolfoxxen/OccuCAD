@@ -88,6 +88,8 @@ On 2026-12-31, we compared `docs/TOOLS.md` and the source of the core with the c
 - ruled surfaces, cross sections, compounds and mesh conversion
 - the shaft wizard and the sprocket
 
+A second comparison of the Sketcher on 2027-01-01 found two more functions. "Scale" is **in the app** ([issue 366](https://github.com/yavolfoxxen/OccuCAD/issues/366)). "Split" is [issue 367](https://github.com/yavolfoxxen/OccuCAD/issues/367).
+
 ## Third list: for parts that come from a 3D printer
 
 On 2027-01-01, we compared version 0.10.0 with more parts of FreeCAD (Assembly, TechDraw, Draft), with Shapelab, Adobe Medium, Gravity Sketch, the 3D Print Toolbox of Blender, and PrusaSlicer. We read pages about these programs, and we did not use them. The most useful function is first. Each issue has the steps of the user.

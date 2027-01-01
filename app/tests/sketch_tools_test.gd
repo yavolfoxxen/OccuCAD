@@ -91,7 +91,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["size_of_wrong_shape", "typed_guide", "known_size", "axis", "axis_mark", "copies", "picture"]:
+	for t: String in ["size_of_wrong_shape", "typed_guide", "known_size", "axis", "axis_mark", "scale", "copies", "picture"]:
 		ui = Shell.new()
 		ui.cad = ClassDB.instantiate("VrCad")
 		ui.add_child(ui.cad)
@@ -190,6 +190,27 @@ func t_axis_mark() -> void:
 	check(d.x > 0.0 and d.y > 0.0 and d.angle() > Vector2(40, 60).angle(), "the angle to the Y axis is at %s" % a)
 	var b: Vector2 = ed.view._dimension(preload("res://vr/util.gd").Ribbons.new(), "angle", [{"geo": -2, "pos": 0}, {"geo": g, "pos": 0}] as Array[Dictionary], 0.01, Color.WHITE)
 	check(a.distance_to(b) < 1e-3, "the sequence of the lines: %s %s" % [a, b])
+
+
+## One typed size changes the full sketch, or only the selection.
+func t_scale() -> void:
+	var g := line(Vector2(5, 0), Vector2(25, 0))
+	var h := line(Vector2(5, 20), Vector2(25, 20))
+	var x := func(l: int) -> float: return (ed.view.lines[l] as PackedVector2Array)[-1].x
+	ed.selection.clear()
+	ed.action("scale2d")
+	check(ed.tool == "scale2d", "the tool starts without a selection")
+	ed._place(at(5, 0))
+	ed._place(at(25, 0))
+	ui.answer("50")
+	check(absf(x.call(g) - 55.0) < 1e-3 and absf(x.call(h) - 55.0) < 1e-3, "all lines are longer: %s %s %s" % [x.call(g), x.call(h), ui.errors])
+	check(ed.tool == "select", "the tool stops after the change")
+	ed.selection = [{"geo": h, "pos": 0}]
+	ed.action("scale2d")
+	ed._place(at(5, 50))
+	ed.next()
+	ui.answer("0.5")
+	check(absf(x.call(g) - 55.0) < 1e-3 and absf(x.call(h) - 30.0) < 1e-3, "only the selected line changes: %s %s %s" % [x.call(g), x.call(h), ui.errors])
 
 
 ## The elements to copy are gone. Then the tool stops.

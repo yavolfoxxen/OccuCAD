@@ -44,6 +44,7 @@ const LIST := {
 	"copy2d": {"label": "Copy", "icon": [["l", 1,3.4, 4.6,3.4, 4.6,7, 1,7, 1,3.4], ["l", 3.2,2.2, 3.2,1, 7,1, 7,4.8, 5.8,4.8]]},
 	"linear2d": {"label": "Line pattern", "icon": [["c", 1.6,5,1], ["c", 4,5,1], ["c", 6.4,5,1], ["l", 1,2, 7,2], ["l", 5.8,1, 7,2, 5.8,3]]},
 	"turn2d": {"label": "Turn", "icon": [["d", 1.4,6.6], ["l", 1.4,6.6, 7,6.6], ["l", 1.4,6.6, 5.2,2.4], ["a", 1.4,6.6,4, -44,0]]},
+	"scale2d": {"label": "Scale", "icon": [["l", 0.8,4.4, 3.6,4.4, 3.6,7.2, 0.8,7.2, 0.8,4.4], ["l", 0.8,3, 0.8,0.8, 7.2,0.8, 7.2,7.2, 5,7.2], ["l", 3.8,4.2, 6,2], ["l", 4.6,2, 6,2, 6,3.4]]},
 	"corner": {"label": "Round corner", "icon": [["l", 1,1, 1,4], ["a", 4,4,3, 90,180], ["l", 4,7, 7,7]]},
 	"cut_corner": {"label": "Cut corner", "icon": [["l", 1,1, 1,3.6, 4.4,7, 7,7], ["l", 1,5.4, 1,7, 2.6,7]]},
 	"offset": {"label": "Offset", "icon": [["l", 1,7, 1,1, 7,1], ["l", 3.4,7, 3.4,3.4, 7,3.4]]},
@@ -194,7 +195,7 @@ const WHEEL_SKETCH := [
 		["More", "symmetric", ["coincident", "point_on", "midpoint", "symmetric", "lock", "distance_x", "distance_y", "select_all"]]]],
 	"dimension",
 	"finish_sketch",
-	["Change", "trim", ["trim", ["Corner", "corner", ["corner", "cut_corner"]], "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", "turn2d"]], ["Model", "project", ["project", "cut_lines", "sketch_cut", ""]], "construction", "delete"]],
+	["Change", "trim", ["trim", ["Corner", "corner", ["corner", "cut_corner"]], "offset", "mirror2d", ["Copy", "copy2d", ["linear2d", "copy2d", "polar2d", ["Turn", "turn2d", ["turn2d", "scale2d"]]]], ["Model", "project", ["project", "cut_lines", "sketch_cut", ""]], "construction", "delete"]],
 	["Box", "rect", ["rect", ["Centre box", "rect_center", ["rect_center", "rect3"]], "polygon", ["Slot", "slot", ["slot", "arc_slot"]]]],
 	["Curve", "arc3", ["arc3", "extend", ["Spline", "spline", ["spline", "spline_points"]], ["Picture", "picture", ["picture", "picture_edges", "picture_sizes", "picture_part"]], "arc_center", "fit_scan", "point", "text"]],
 ]
@@ -523,7 +524,7 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 }
 
 ## Words that have this function only in a sketch.
-const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d",
+const IN_SKETCH := {"repeat": "linear2d", "rotate": "turn2d", "scale": "scale2d", "resize": "scale2d", "change scale": "scale2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d",
 	"fillet": "corner", "round edge": "corner", "chamfer": "cut_corner", "bevel": "cut_corner"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.

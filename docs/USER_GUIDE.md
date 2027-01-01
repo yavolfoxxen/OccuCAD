@@ -108,7 +108,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points. In "Picture": Picture, Picture edges, Measure picture |
 | Dimension | Length, distance, diameter, radius or angle |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
-| Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. |
+| Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. In "Turn": Turn, Scale. |
 | Finish sketch | Closes the sketch |
 
 Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and back.
@@ -116,6 +116,8 @@ Before the first point, move the thumbstick left or right to change between simi
 To make one corner round, start "Round corner", and select the corner point or its two lines. To make all corners round in one step, select the lines first, for example with "Select all". One radius then sets all of them. "Cut corner" operates in the same way.
 
 To copy or turn elements, select them first. The hand panel then also shows "Copy", "Line pattern" and "Turn". The app shows the result before you pull the trigger. In a line pattern, all copies follow the first shape, and one dimension sets the distance. To make a sketch without this connection, use "Copy".
+
+"Scale" gives a sketch its real size. Draw the shape without exact sizes, or import it. Start "Scale" and set two points of a size that you know. Then type the real distance. All elements and dimensions change by the same factor, and the first point stays. To change only some elements, select them first. For a factor, set the first point and push the thumbstick in.
 
 ### In the part
 

@@ -128,6 +128,8 @@ struct Sketch {
     std::vector<int> copy(const std::vector<int>& ids, V2 delta, std::map<int, int>* made = nullptr);
     // Turns the curves around a point. The constraints between them stay correct. A constraint to a different curve goes away if it is not correct now.
     bool turn(const std::vector<int>& ids, V2 center, double degrees);
+    // Makes the curves larger or smaller, from a center. The dimensions between them get new values. Without ids: all curves.
+    bool scale(const std::vector<int>& ids, V2 center, double factor);
     // Finds the part that extend() adds: from the end of the curve that is near p to the next curve.
     struct Extension { bool found = false; int pos = 0, other = 0; V2 to; Geometry part; };
     Extension extension(int id, V2 p) const;

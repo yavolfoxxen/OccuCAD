@@ -1762,6 +1762,31 @@ static void curvedShells() {   // Solids with one random curved wall, and some w
         if (!s.IsNull()) { CHECK(BRepCheck_Analyzer(s).IsValid()); CHECK(std::fabs(exactVolume(s) - (all - area * (both ? h : h - wall))) < 0.006 * all + 0.5); }
     }
 }
+static void sketchScale() {   // All curves and dimensions get a new size.
+    auto P = [](int g, int p) { return json{{"geo", g}, {"pos", p}}; };
+    auto find = [](const json& l, int id) { for (auto& g : l) if (g["id"] == id) return g; return json(); };
+    {
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; auto add = [&](json c) { c["cmd"] = "sketch.add"; return ok(s, c)["ids"]; };
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "8"}});
+        const json r = add({{"kind", "rect"}, {"points", {{2, 3}, {22, 13}}}}); add({{"kind", "circle"}, {"points", {{30, 5}, {34, 5}}}}); add({{"kind", "arc3"}, {"points", {{40, 0}, {50, 1}, {44, 6}}}});
+        add({{"kind", "spline"}, {"points", {{0, 20}, {9, 26}, {17, 21}, {30, 29}}}}); add({{"kind", "spline"}, {"points", {{0, 40}, {9, 46}, {3, 52}, {0, 40}}}}); add({{"kind", "ellipse"}, {"points", {{60, 10}, {68, 12}, {59, 14}}}});
+        const int a = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", P(r[0], 0)}, {"expr", "20"}})["constraint"], b = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", P(r[1], 0)}, {"expr", "w+2"}})["constraint"];
+        const json old = sk(s, k); ok(s, {{"cmd", "sketch.scale"}, {"center", {2, 3}}, {"from", {22, 3}}, {"distance", "50"}}); const json now = sk(s, k);
+        CHECK(now["dof"] == old["dof"]); CHECK(now["constraints"].size() == old["constraints"].size()); CHECK(find(now["constraints"], a)["expr"] == "50"); NEAR(find(now["constraints"], b)["value"], 25, 1e-9);
+        CHECK(old["geos"].size() == 9); double most = 0; for (auto& g : old["geos"]) { const json n = find(now["geos"], g["id"]), &u = g["line"], &v = n["line"]; CHECK(u.size() == v.size() && u.size() > 1);
+            for (size_t i = 0; i < std::min(u.size(), v.size()); ++i) most = std::max({most, std::fabs(2 + (u[i][0].get<double>() - 2) * 2.5 - v[i][0].get<double>()), std::fabs(3 + (u[i][1].get<double>() - 3) * 2.5 - v[i][1].get<double>())}); }
+        CHECK(most < 1e-5); ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["geos"] == old["geos"]);
+        CHECK(err(s, {{"cmd", "sketch.scale"}, {"center", {0, 0}}, {"factor", "0"}}) == "The sizes must be more than zero"); CHECK(!err(s, {{"cmd", "sketch.scale"}, {"center", {2, 3}}, {"from", {2, 3}}, {"distance", "5"}}).empty());
+    }
+    {   // One of two connected lines, and dimensions from the axes
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; auto line = [&](json p, json q) { return ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {p, q}}})["ids"][0].get<int>(); };
+        const int a = line({10, 0}, {20, 0}), b = line({20, 0}, {20, 8}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", P(a, 2)}, {"b", P(b, 1)}});
+        const int d = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance_x"}, {"a", P(-1, 1)}, {"b", P(a, 1)}, {"expr", "10"}})["constraint"]; const size_t n = sk(s, k)["constraints"].size();
+        ok(s, {{"cmd", "sketch.scale"}, {"ids", {b}}, {"center", {20, 0}}, {"factor", "3"}}); json now = sk(s, k); CHECK(now["constraints"].size() == n); NEAR(find(now["geos"], b)["line"][1][1], 24, 1e-9); NEAR(find(now["geos"], a)["line"][1][0], 20, 1e-9);
+        ok(s, {{"cmd", "sketch.scale"}, {"center", {0, 0}}, {"factor", "2"}}); now = sk(s, k); CHECK(find(now["constraints"], d)["expr"] == "20"); NEAR(find(now["geos"], a)["line"][1][0], 40, 1e-9);
+        ok(s, {{"cmd", "sketch.scale"}, {"center", {40, 0}}, {"factor", "2"}}); now = sk(s, k); CHECK(find(now["constraints"], d).is_null()); NEAR(find(now["geos"], a)["line"][0][0], 0, 1e-9); CHECK(now["constraints"].size() == n - 1);
+    }
+}
 static void sketchResults() {   // Faults that sketch_fuzz found (#357, #359)
     auto P = [](int g, int p) { return json{{"geo", g}, {"pos", p}}; };
     {   // Two points at the same place on their mirror line. Before, the next calculation told that all constraints are in conflict.
@@ -4293,7 +4318,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"crossed threads", crossedThreads},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"crossed threads", crossedThreads},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},
