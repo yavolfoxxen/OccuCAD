@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- Voice: while you draw a shape, hold the trigger of the second hand and say its sizes. Say "ten millimeters forty five degrees" after the first point of a line, or "forty by twenty" for a box. You can also say "line ten millimeters forty five degrees" before the first point (#457). No person tested this in a headset.
 - Voice: you can say the three sizes of a solid box, for example "box sixty by forty by twenty". The app then asks only for the position. "Box width sixty height twenty" now uses the height for Z, and the app asks for the depth (#446). No person tested this in a headset.
 
 ## 0.17.0 (2027-01-01)

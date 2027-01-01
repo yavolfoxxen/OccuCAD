@@ -2,6 +2,8 @@
 # Finds the number that the user can change now with a spoken number. Nothing else is necessary: no tool name and no open number pad.
 extends RefCounted
 
+const U := preload("util.gd")
+
 ## The cells of a table that open the number pad. A new cell with a number must be in this list.
 ## The list has the start of the id, to the last ":". "screw:" is a full id: the other cells of that table select a screw.
 const CELLS := ["size", "place", "pipe_at", "value", "pvar", "percent", "density", "second_gear", "fit_gap", "thin_limit", "screw:",
@@ -27,10 +29,19 @@ static func find(ui: Node) -> Callable:
 	var e: Variant = ui.editor()
 	return e.number_field() if e != null and e.has_method("number_field") else Callable()
 
-## The mode for the voice module. field: the result of find()
-static func mode(keypad: Variant, field: Callable) -> String:
+## The names of the sizes that the shape in progress can use, for example ["length", "angle"]. Empty if there is no such shape.
+static func sizes(ui: Node) -> Array:
+	if ui.keypad.blocks() or (ui.table.visible and ui.table.hover >= 0):
+		return []
+	var e: Variant = ui.editor()
+	return e.size_names() if e != null and e.has_method("size_names") else []
+
+## The mode for the voice module. field: the result of find(). names: the result of sizes()
+static func mode(keypad: Variant, field: Callable, names: Array = []) -> String:
 	if keypad.blocks():
 		return "name" if keypad.name_mode else "value"
+	if not names.is_empty():
+		return "shape"
 	return "size" if keypad.visible or field.is_valid() else "command"
 
 ## Uses a number that the user said without a tool. Gives false if there is no number to change.
@@ -45,3 +56,14 @@ static func use(keypad: Variant, field: Callable, expr: String) -> bool:
 	if now:
 		keypad.key("ok")
 	return true
+
+## Uses the sizes that the user said for the shape in progress. Gives false if nothing used them.
+## After a line, the pad for its length is open and the next line is in progress. Then one number is for the pad.
+static func use_sizes(ui: Node, field: Callable, list: Array) -> bool:
+	var one: bool = list.size() == 1 and list[0]["name"] == ""
+	if not ui.keypad.visible or not one:
+		if not sizes(ui).is_empty():
+			ui.keypad.close()
+			return ui.editor().use_sizes(list.map(func(s: Dictionary) -> Dictionary:
+				return {"name": s["name"], "expr": s["expr"] if s["name"] == "angle" else U.pad_input(s["expr"], "mm")}))
+	return one and use(ui.keypad, field, list[0]["expr"])

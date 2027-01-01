@@ -5,9 +5,11 @@
 #include "recognizer.h"
 namespace occuvoice {
 // Value: a number, "okay" or "cancel", for an open number pad. Size: all commands, and also a number alone.
-enum class Mode { Number, Name, Command, Value, Size };
+// Shape: all commands, and also one to three sizes for the shape that the user draws.
+enum class Mode { Number, Name, Command, Value, Size, Shape };
 constexpr const char* kValueId = "value";  // The command id for a number without a tool.
-struct Understood { bool ok = false; std::string words, text; Command command; };
+constexpr const char* kSizesId = "sizes";  // The command id for the sizes of a shape.
+struct Understood { bool ok = false; std::string words, text; Command command; std::vector<Size> sizes; };
 Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& variables, const Commands& commands);
 bool isAction(const std::string& commandId);  // True for commands that do something immediately, such as "undo".
 bool takesValue(const std::string& commandId); // True for tools that can use a spoken value, such as "extrude ten".
