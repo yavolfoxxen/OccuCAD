@@ -5,6 +5,7 @@ The newest version is first. No version has had a test in a headset.
 ## Not released
 
 - "Split" in a sketch divides a line or a curve at a point. The two parts stay connected, so you can pull the new point to make a corner (#367).
+- "Wrap" and "Fill with pattern": select "Raised" or "Cut" on the number pad, and type a size more than zero (#372). Older files give the same solid.
 
 ## 0.13.0 (2027-01-01)
 
