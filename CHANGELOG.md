@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- For "Remove faces", one face of a hole, a pocket, a letter or a shape of a pattern is sufficient. The full shape goes if the app cannot close the solid without only this face. Before, this was an error. It is immediate if you select all faces of the shape (#405).
 - "Fill with pattern" is quicker for openings in a round wall: approximately 1.5 times, and up to 4 times on the inner face of a tube (#419).
 - "Shell" gives its error immediately for a solid with very many curved faces. Before, it could calculate for 40 seconds first (#419).
 - "Pad", "Pocket", "Revolve" and "Hole" operate directly in a sketch with a closed shape. They close the sketch. The hand panel shows them after the shape, and you can also say "extrude ten" (#423).

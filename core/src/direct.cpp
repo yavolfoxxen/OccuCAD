@@ -347,9 +347,13 @@ TopoDS_Shape removeFaces(const TopoDS_Shape& solid, const std::vector<int>& face
         // OpenCASCADE cannot extend one side of a thread. It calculates for minutes and then gives an error. All sides together are quick.
         if (const Screw q = threadAt(m, on); q.touches) fail(kThread); else { for (int i : q.tops) on.erase(i); on.insert(q.faces.begin(), q.faces.end()); }
         if ((int)on.size() >= m.faces.Extent()) fail(kOpen);
+        // All faces of a full shape need no calculation.
+        bool all = false; const TopoDS_Shape whole = withoutShapes(s, on, &all); if (!whole.IsNull() && all) return whole;
         BRepAlgoAPI_Defeaturing d; d.SetShape(s); for (int i : on) d.AddFaceToRemove(m.faces(i)); d.SetRunParallel(true); Progress g; d.Build(g.range());
-        if (!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed))) fail(kOpen);
-        return checked(s, d.Shape(), kOpen);
+        const bool done = !(!d.IsDone() || d.HasErrors() || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) || d.HasWarning(STANDARD_TYPE(BOPAlgo_AlertRemoveFeaturesFailed)));
+        if (auto* q = stopNow(); whole.IsNull() || (q && q->ask())) { if (!done) fail(kOpen); return checked(s, d.Shape(), kOpen); }
+        if (done) try { return checked(s, d.Shape(), kOpen); } catch (const KernelError&) {}
+        return whole;   // Only after an error of OpenCASCADE: its result has priority, or a saved part could change.
     } catch (const Standard_Failure&) { fail(kOpen); }
 }
 }

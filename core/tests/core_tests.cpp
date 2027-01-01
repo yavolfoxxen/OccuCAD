@@ -1969,6 +1969,20 @@ static void tubeOpenings() {   // Openings in a tube, from the outside and from 
         const double one = std::sqrt(3.0) / 2 * 49 * 2; CHECK(n > 20); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); NEAR(full - vol(s), n * one, 0.2 * n * one);
     }
 }
+static void removeShape() {   // "Remove faces" on one face removes the full shape, if the solid stays open without this face (#405).
+    Session s; auto add = [&](json p) { p["cmd"] = "feature.add"; const int id = ok(s, p)["feature"]; noErrors(s); return id; };
+    const int b = add({{"type", "cylinder"}, {"op", "new"}, {"radius", "20"}, {"height", "40"}}); const double plain = vol(s);
+    const int f = add({{"type", "fill"}, {"body", b}, {"faces", {1}}, {"shape", "honeycomb"}, {"size", "8"}, {"wall", "3"}, {"border", "3"}, {"depth", "1"}}); int n = 0; const json st = s.state(); for (auto& x : st["features"]) if (x["id"] == f) n = x["shapes"];
+    CHECK(n > 20);
+    const double one = (plain - vol(s)) / n; const TopoDS_Shape q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape F; TopExp::MapShapes(q, TopAbs_FACE, F); const int faces = F.Extent();
+    bool all = false; int in = 0, can = 0, bottoms = 0; for (int i = 1; i <= faces; ++i) if (auto x = faceInfo(q, i); x.kind == "cylinder" && x.area < 70) { ++bottoms; if (!withoutShapes(q, {i}, &all).IsNull()) { ++can; in = i; CHECK(!all); } }
+    std::printf("  %d shapes, %d parts of a bottom, %d of them can go\n", n, bottoms, can); CHECK(can > 0.8 * n); CHECK(withoutShapes(q, {1}, &all).IsNull());
+    add({{"type", "remove_faces"}, {"body", b}, {"faces", {in}}}); NEAR(vol(s), plain - (n - 1) * one, 1e-2 * one); CHECK(BRepCheck_Analyzer(s.wait()->bodies.at(b).shape).IsValid()); TopTools_IndexedMapOfShape G; TopExp::MapShapes(s.wait()->bodies.at(b).shape, TopAbs_FACE, G); CHECK(G.Extent() == faces - 7);
+    ok(s, {{"cmd", "save"}, {"path", "shape.vrcad"}}); Session t; ok(t, {{"cmd", "load"}, {"path", "shape.vrcad"}}); noErrors(t); NEAR(vol(t, b), vol(s, b), 1e-6); std::remove("shape.vrcad");
+    // A hole through a plate
+    Session h; const int p = ok(h, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "10"}})["feature"]; ok(h, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "10"}, {"op", "cut"}, {"body", p}}); noErrors(h);
+    const TopoDS_Shape plate = h.wait()->bodies.at(p).shape; for (int i = 1; i <= 7; ++i) if (faceInfo(plate, i).kind == "cylinder") { const TopoDS_Shape w = withoutShapes(plate, {i}, &all); CHECK(all); CHECK(!w.IsNull()); if (!w.IsNull()) NEAR(volume(w), 16000, 1e-6); }
+}
 static void gearShell() {   // A solid with many curved walls that has the same outline at each height (#337). The old method needed 7 s and gave an error.
     for (auto [teeth, bore, wall] : {std::tuple{"12", "0", 1.5}, std::tuple{"8", "0", 1.0}, std::tuple{"16", "8", 2.0}}) {
         Session s; const int g = ok(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"module", "2"}, {"teeth", teeth}, {"height", "10"}, {"bore", bore}, {"op", "new"}})["feature"]; const TopoDS_Shape before = s.wait()->bodies.at(g).shape; const double full = volume(before);
@@ -4585,7 +4599,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"pattern sources", patternSources},
         {"reuse moved", reuseMoved},
         {"mixed features", mixedFeatures},
-        {"patterned shell", patternedShell}, {"tube openings", tubeOpenings},
+        {"patterned shell", patternedShell}, {"tube openings", tubeOpenings}, {"remove a shape", removeShape},
         {"speed", speed},
     };
     if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }
