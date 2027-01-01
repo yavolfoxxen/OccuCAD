@@ -463,7 +463,7 @@ func press(k: String, a: String) -> void:
 		"copy":
 			ui.part.copy(a, [ui._shown] as Array[int])
 		"mesh_level":
-			ui.MeshEditor.set_smooth(self, ui._shown, (int(ui._feature(ui._shown).get("smooth", 0)) + 1) % 4)
+			ui.MeshEditor.set_smooth(ui, ui._shown, (int(ui._feature(ui._shown).get("smooth", 0)) + 1) % 4)
 
 static func _feature_sizes(f: Dictionary) -> Array:
 	return SIZES.keys().filter(func(k: String) -> bool:
