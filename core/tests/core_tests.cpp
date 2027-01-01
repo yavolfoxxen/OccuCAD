@@ -1769,6 +1769,30 @@ static void curvedShells() {   // Solids with one random curved wall, and some w
         if (!s.IsNull()) { CHECK(BRepCheck_Analyzer(s).IsValid()); CHECK(std::fabs(exactVolume(s) - (all - area * (both ? h : h - wall))) < 0.006 * all + 0.5); }
     }
 }
+static void sketchSplit() {   // The shape stays, and the new point can move.
+    auto P = [](int g, int p) { return json{{"geo", g}, {"pos", p}}; };
+    auto find = [](const json& l, int id) { for (auto& g : l) if (g["id"] == id) return g; return json(); };
+    struct Case { json add; V2 at; int more; };   // more: new free movements
+    for (const Case& q : {Case{{{"kind", "line"}, {"points", {{0, 0}, {30, 10}}}}, {12, 4}, 2}, Case{{{"kind", "arc3"}, {"points", {{0, 0}, {12, 9}, {20, 0}}}}, {12, 9}, 1}, Case{{{"kind", "spline"}, {"points", {{0, 0}, {9, 6}, {17, 1}, {30, 9}}}}, {13, 4}, -1}}) {
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; json c = q.add; c["cmd"] = "sketch.add"; const int g = ok(s, c)["ids"][0]; const json old = sk(s, k);
+        const json ids = ok(s, {{"cmd", "sketch.split"}, {"geo", g}, {"point", {q.at.x, q.at.y}}})["ids"]; CHECK(ids.size() == 2 && ids[0] == g); const json now = sk(s, k); if (q.more >= 0) CHECK(now["dof"] == old["dof"].get<int>() + q.more);
+        const json w = find(old["geos"], g)["line"]; double most = 0;   // Each point of the parts is on the old curve.
+        for (auto& id : ids) for (auto& p : find(now["geos"], id)["line"]) { double d = 1e300; for (size_t i = 1; i < w.size(); ++i) { const V2 a{w[i - 1][0], w[i - 1][1]}, b{w[i][0], w[i][1]}; const double x = b.x - a.x, y = b.y - a.y, px = p[0], py = p[1], t = std::clamp(((px - a.x) * x + (py - a.y) * y) / (x * x + y * y), 0., 1.); d = std::min(d, std::hypot(px - a.x - t * x, py - a.y - t * y)); } most = std::max(most, d); }
+        CHECK(most < 0.02); ok(s, {{"cmd", "sketch.drag"}, {"geo", g}, {"pos", 2}, {"to", {q.at.x + 1, q.at.y + 2}}});
+        CHECK(!err(s, {{"cmd", "sketch.split"}, {"geo", ids[1]}, {"point", {q.at.x + 1, q.at.y + 2}}}).empty());
+    }
+    {   // Half of an ellipse
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const int g = ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {10, 0}, {0, 6}}}})["ids"][0]; CHECK(!err(s, {{"cmd", "sketch.split"}, {"geo", g}, {"point", {0, 6}}}).empty());
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{-20, 1}, {20, 1}}}}); ok(s, {{"cmd", "sketch.trim"}, {"geo", g}, {"point", {0, -6}}}); const int dof = sk(s, k)["dof"];
+        const int n = ok(s, {{"cmd", "sketch.split"}, {"geo", g}, {"point", {3, 6}}})["ids"][1]; CHECK(sk(s, k)["dof"] == dof + 1); ok(s, {{"cmd", "sketch.drag"}, {"geo", n}, {"pos", 10}, {"to", {-3, 6}}}); ok(s, {{"cmd", "sketch.drag"}, {"geo", n}, {"pos", 1}, {"to", {12, 0}}});
+    }
+    {   // One side of a box gets a corner. The box keeps its sizes.
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"]; const json r = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {20, 10}}}})["ids"];
+        ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", P(r[2], 0)}, {"expr", "20"}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", P(r[1], 0)}, {"expr", "10"}}); const int dof = sk(s, k)["dof"];
+        const int n = ok(s, {{"cmd", "sketch.split"}, {"geo", r[2]}, {"point", {10, 10}}})["ids"][1]; CHECK(sk(s, k)["dof"] == dof + 2); ok(s, {{"cmd", "sketch.drag"}, {"geo", n}, {"pos", 1}, {"to", {10, 15}}});
+        ok(s, {{"cmd", "sketch.close"}}); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "2"}})["feature"]; NEAR(vol(s, b), 2 * 250, 1e-6);
+    }
+}
 static void sketchScale() {   // All curves and dimensions get a new size.
     auto P = [](int g, int p) { return json{{"geo", g}, {"pos", p}}; };
     auto find = [](const json& l, int id) { for (auto& g : l) if (g["id"] == id) return g; return json(); };
@@ -4365,7 +4389,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell}, {"sketch results", sketchResults}, {"sketch scale", sketchScale}, {"sketch split", sketchSplit}, {"crossed threads", crossedThreads}, {"near threads", nearThreads}, {"long edge", longEdge},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},

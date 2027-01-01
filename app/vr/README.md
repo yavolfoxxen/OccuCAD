@@ -132,7 +132,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `history_table.gd` | The history: the sequence of the features, and the place for new features |
 | `grid_box_tool.gd` | "Grid box": its questions, its command and its rows in the table |
 | `hinge_tool.gd` | "Printed hinge": the command and its row in the table |
-| `wrap_tool.gd` | "Wrap": the height with a minus for a cut, and the face of a sketch that already touches it |
+| `wrap_tool.gd` | "Wrap": the height, and the face of a sketch that already touches it |
+| `surface_choice.gd` | "Raised" or "Cut" for "Wrap" and "Fill with pattern" |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |

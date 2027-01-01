@@ -91,7 +91,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["size_of_wrong_shape", "typed_guide", "known_size", "axis", "axis_mark", "scale", "copies", "picture"]:
+	for t: String in ["size_of_wrong_shape", "typed_guide", "known_size", "axis", "axis_mark", "scale", "split", "copies", "picture"]:
 		ui = Shell.new()
 		ui.cad = ClassDB.instantiate("VrCad")
 		ui.add_child(ui.cad)
@@ -211,6 +211,23 @@ func t_scale() -> void:
 	ed.next()
 	ui.answer("0.5")
 	check(absf(x.call(g) - 55.0) < 1e-3 and absf(x.call(h) - 30.0) < 1e-3, "only the selected line changes: %s %s %s" % [x.call(g), x.call(h), ui.errors])
+
+
+## A line gets a new point, and the user can pull it.
+func t_split() -> void:
+	var g := line(Vector2(0, 0), Vector2(30, 0))
+	ed.action("split2d")
+	check(ed.tool == "split2d", "the tool starts")
+	ed.cut(g, Vector2(10, 0.2))
+	check(ui.errors.is_empty() and ed.view.lines.size() == 2 and ed.tool == "select", "two lines: %s %s" % [ed.view.lines.size(), ui.errors])
+	check((ed.view.lines[g] as PackedVector2Array)[-1].distance_to(Vector2(10, 0)) < 1e-3, "the new point is on the line")
+	check(constraints("coincident").size() == 1, "the two parts are connected")
+	for tool: String in ["trim", "extend"]:
+		ed.set_tool(tool)
+		var h := line(Vector2(0, 50), Vector2(30, 50))
+		line(Vector2(20, 40), Vector2(20, 60))
+		ed.cut(h, Vector2(25, 50))
+		check(ed.tool == tool, "%s stays on" % tool)
 
 
 ## The elements to copy are gone. Then the tool stops.

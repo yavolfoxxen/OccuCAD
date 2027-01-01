@@ -40,6 +40,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"reference": "Shows a size, but does not control it.",
 	# Sketch: change
 	"trim": "Removes a part of a curve between two crossings.",
+	"split2d": "Divides a line or a curve. Then pull the new point.",
 	"extend": "Makes a line or an arc longer, to the next curve.",
 	"corner": "Rounds a corner of the sketch.",
 	"cut_corner": "Cuts a corner of the sketch at an angle.",

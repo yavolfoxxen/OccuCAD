@@ -155,7 +155,7 @@
 			"Size of one shape = 8",
 			"Wall between the shapes = 2",
 			"Border without shapes = 3",
-			"Depth. Minus: raised shapes. 0: through all = 2"
+			"Depth. 0: through all = 2"
 		],
 		"features": [
 			"{body: 1, border: 3, depth: 2, id: 8, name: Fill 1, shape: honeycomb, shapes: 3, size: 8, suppressed: false, type: fill, wall: 2}",
