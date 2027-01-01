@@ -129,12 +129,6 @@ void VrClay::wait() {
 // --- Commands ---
 
 Dictionary VrClay::exec(const Dictionary& c) {
-    const String cmd = c.get("cmd", ""); emit_signal("command_started", cmd);   // Before the work, for the log
-    const Dictionary r = run(c);
-    if (!bool(r.get("ok", false))) emit_signal("command_failed", cmd, r.get("error", ""));
-    return r;
-}
-Dictionary VrClay::run(const Dictionary& c) {
     const String cmd = c.get("cmd", "");
     const auto num = [&](const char* k, double v) { return float(double(c.get(k, v))); };
     if (cmd == "stroke.move") {                 // It comes in each frame, so it has no result.
@@ -356,8 +350,6 @@ void VrClay::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_material", "material"), &VrClay::set_material);
     ClassDB::bind_method(D_METHOD("get_material"), &VrClay::get_material);
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "material", PROPERTY_HINT_RESOURCE_TYPE, "Material"), "set_material", "get_material");
-    ADD_SIGNAL(MethodInfo("command_started", PropertyInfo(Variant::STRING, "name")));
-    ADD_SIGNAL(MethodInfo("command_failed", PropertyInfo(Variant::STRING, "name"), PropertyInfo(Variant::STRING, "error")));
     ADD_SIGNAL(MethodInfo("finished", PropertyInfo(Variant::STRING, "command"), PropertyInfo(Variant::DICTIONARY, "result")));
 }
 }

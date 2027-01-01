@@ -22,7 +22,6 @@ public:
     void _notification(int what);
 protected:
     static void _bind_methods();
-    Dictionary run(const Dictionary& cmd);
 private:
     using Job = std::function<Dictionary(occuclay::Clay&)>;
     struct Item { String name; Job job; bool stroke = false; std::vector<occuclay::Pose> poses; };   // stroke: positions of the brush. More positions can come until the thread takes the item.

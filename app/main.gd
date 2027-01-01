@@ -77,7 +77,6 @@ func _start_interface(dir: String, voice: Node) -> void:
 		vr.set("files_dir", dir)
 	add_child(vr)
 	_step("add the interface")
-	vr.get("mode_log").set("log_", _log)
 	vr.call("setup", cad, voice)
 	_vr = vr
 	vr.connect("part_saved", _save_name)
