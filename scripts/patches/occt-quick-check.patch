@@ -1,0 +1,64 @@
+diff --git a/src/BRepCheck/BRepCheck_Face.cxx b/src/BRepCheck/BRepCheck_Face.cxx
+index 3b2d62fd..d2e5724f 100644
+--- a/src/BRepCheck/BRepCheck_Face.cxx
++++ b/src/BRepCheck/BRepCheck_Face.cxx
+@@ -332,6 +332,46 @@ BRepCheck_Status BRepCheck_Face::ClassifyWires(const Standard_Boolean Update)
+   BRep_Builder         B;
+   TopExp_Explorer      exp1, exp2;
+   TopTools_ListOfShape theListOfShape;
++
++  // Changed by the OccuCAD contributors on 2027-01-01: on a plane, a wire cannot be inside a wire if their boxes do not touch.
++  // This removes almost all classifications of a face with many holes. Other surfaces can be periodic, thus they have no boxes.
++  DataMapOfShapeBox2d aWireBoxes;
++  if (Nbwire > 2
++      && BRepAdaptor_Surface(TopoDS::Face(myShape), Standard_False).GetType() == GeomAbs_Plane)
++  {
++    for (exp1.Init(myShape.Oriented(TopAbs_FORWARD), TopAbs_WIRE); exp1.More(); exp1.Next())
++    {
++      Bnd_Box2d        aBox;
++      Standard_Boolean isKnown = Standard_True;
++      for (exp2.Init(exp1.Current(), TopAbs_EDGE); exp2.More() && isKnown; exp2.Next())
++      {
++        Standard_Real              aFirst, aLast;
++        const Handle(Geom2d_Curve) aCurve =
++          BRep_Tool::CurveOnSurface(TopoDS::Edge(exp2.Current()),
++                                    TopoDS::Face(myShape),
++                                    aFirst,
++                                    aLast);
++        isKnown = !aCurve.IsNull() && !Precision::IsInfinite(aFirst) && !Precision::IsInfinite(aLast);
++        if (isKnown)
++        {
++          const Geom2dAdaptor_Curve aC(aCurve);
++          BndLib_Add2dCurve::Add(aC,
++                                 Max(aFirst, aC.FirstParameter()),
++                                 Min(aLast, aC.LastParameter()),
++                                 Precision::Confusion(),
++                                 aBox);
++        }
++      }
++      if (isKnown && !aBox.IsVoid())
++      {
++        // The classifier uses a polygon and a tolerance.
++        Standard_Real aX1, aY1, aX2, aY2;
++        aBox.Get(aX1, aY1, aX2, aY2);
++        aBox.Enlarge(0.01 * (aX2 - aX1 + aY2 - aY1));
++        aWireBoxes.Bind(exp1.Current(), aBox);
++      }
++    }
++  }
+   for (exp1.Init(myShape.Oriented(TopAbs_FORWARD), TopAbs_WIRE); exp1.More(); exp1.Next())
+   {
+ 
+@@ -358,6 +398,12 @@ BRepCheck_Status BRepCheck_Face::ClassifyWires(const Standard_Boolean Update)
+       const TopoDS_Wire& wir2 = TopoDS::Wire(exp2.Current());
+       if (!wir2.IsSame(wir1))
+       {
++        const Bnd_Box2d* aBox1 = aWireBoxes.Seek(wir1);
++        const Bnd_Box2d* aBox2 = aWireBoxes.Seek(wir2);
++        if (aBox1 != NULL && aBox2 != NULL && aBox1->IsOut(*aBox2))
++        {
++          continue;
++        }
+ 
+         if (IsInside(wir2, WireBienOriente, FClass2d, newFace))
+         {
