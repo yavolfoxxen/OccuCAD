@@ -1413,6 +1413,9 @@ func number_field() -> Callable:
 		return _ask_dimension.bind(r)
 	if not _dim.is_empty():
 		return func() -> void: _ask_distance(_dim_kind(cursor["p"]), _dim)
+	if tool == "picture_sizes":   # The number of a size in the picture, below the pointer
+		var n: int = ui.photo.sizes.label_at(cursor["p"], _radius() * 2.0) if not cursor.is_empty() and ui.photo.sizes.from == null else -1
+		return ui.photo.sizes.ask.bind(n) if n >= 0 else Callable()
 	if tool == "polygon":   # The thumbstick changes these two numbers.
 		return _ask_number.bind("Number of sides", "sides", 3, 24)
 	if tool == "linear2d" and placed.is_empty():

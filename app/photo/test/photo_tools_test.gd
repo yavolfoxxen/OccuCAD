@@ -202,6 +202,11 @@ func sizes() -> void:
 	ui.photo.update(0.3)
 	check(s._labels.size() == 3 and s._labels[0].visible and s._labels[0].text == s.text(l[0]), "the numbers are on the picture")
 	check(s.draw(SketchView.U.Ribbons.new(), (l[0]["a"] + l[0]["b"]) * 0.5, 0.1, 1.0) != "", "the number can be selected")
+	# A spoken number goes to the size below the pointer.
+	ui.sketch.cursor = {"p": ((l[0]["a"] + l[0]["b"]) * 0.5)}
+	check(ui.sketch.number_field().is_valid(), "a spoken number goes to this size")
+	ui.sketch.cursor = {"p": Vector2(5, 5)}
+	check(not ui.sketch.number_field().is_valid(), "no size is below the pointer")
 	# The trigger on a number opens the pad. A small change corrects all sizes at once.
 	s.click((l[0]["a"] + l[0]["b"]) * 0.5, 1.0)
 	check(ui.pad.get("title", "").begins_with("Real size"), "the pad for the real size")
