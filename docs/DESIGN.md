@@ -330,6 +330,8 @@ OpenCASCADE can make an incorrect shell without an error if the wall is too thic
 
 The general function for a shell compares all pairs of walls in 3D. A gear with 12 teeth needed 7 s and gave an error, because the inner walls of a tooth meet. Thus `hollow.cpp` has a second method for a solid with the same outline at each height: the hollow space is a pad of the smaller outline. The core uses it first if a wall is a spline, and after an error of the general function for all other walls. 140 older parts with a shell have the same volumes as before.
 
+**Solids with a thread.** The general function gave an error for each of them, after 1 to 30 s. Thus `thread_shell.cpp` cuts the threads off to the bottom of their grooves. The hollow space of this smooth solid is then cut from the original solid. It does not follow the thread. Sometimes OpenCASCADE cannot make the step at the end of a thread. Then the full cylinder gets the radius of the groove, and the wall is thicker beside the thread.
+
 **Smaller outline.** `inset.cpp` makes it for "Shell", "Lid" and "Fill with pattern". `BRepOffsetAPI_MakeOffset` of OpenCASCADE has the same function. But a random test found that it can stop the app, and that it refuses or damages many spline outlines. Our function moves each edge, and adds an arc at each outer corner. Then it cuts the moved edges where they cross, and removes the parts that are too near to the old outline. Lines stay lines, and circles stay circles. It needs 2 to 4 ms. The test "curved shells" compares the result with a calculation on a grid.
 
 `volume()` is not exact for spline walls (error to 1 %). `exactVolume()` is exact, but needs up to 1 s. Thus `hollow.cpp` calculates the volume from the areas of the flat ends.

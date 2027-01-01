@@ -1760,6 +1760,22 @@ static void curvedShells() {   // Solids with one random curved wall, and some w
         if (!s.IsNull()) { CHECK(BRepCheck_Analyzer(s).IsValid()); CHECK(std::fabs(exactVolume(s) - (all - area * (both ? h : h - wall))) < 0.006 * all + 0.5); }
     }
 }
+static void threadedShell() {   // "Shell" on a solid with a thread (#353). Before, each of these gave an error, some after 30 s.
+    auto ends = [](const TopoDS_Shape& s, int sign) { TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m); int best = 0; double most = -1e9; for (int i = 1; i <= m.Extent(); ++i) if (const FaceInfo q = faceInfo(s, i); q.planar && q.normal.z * sign > 0.9 && q.origin.z * sign > most) { most = q.origin.z * sign; best = i; } return best; };
+    for (auto [r, h, pitch, wall, length] : {std::tuple{15., 20., "3", 4., ""}, {15., 20., "3", 1., ""}, {30., 30., "4", 5., ""}, {15., 40., "3", 2., "12"}, {5., 20., "2", 1., ""}}) {
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "new"}, {"radius", std::to_string(r)}, {"height", std::to_string(h)}})["feature"]; TopTools_IndexedMapOfShape m; TopExp::MapShapes(s.wait()->bodies.at(b).shape, TopAbs_FACE, m); int side = 0;
+        for (int i = 1; i <= m.Extent(); ++i) if (BRepAdaptor_Surface(TopoDS::Face(m(i))).GetType() == GeomAbs_Cylinder) side = i;
+        ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {side}}, {"pitch", pitch}, {"length", length}}); noErrors(s); const TopoDS_Shape full = s.wait()->bodies.at(b).shape; const auto q = threadsOf(full); CHECK(q.size() == 1); if (q.size() != 1) continue;
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", b}, {"faces", {ends(full, 1)}}, {"thickness", std::to_string(wall)}})["feature"]; noErrors(s); const double in = q[0].groove.root - 0.002 - wall, space = PI * in * in * (h - wall), is = exactVolume(full) - exactVolume(s.wait()->bodies.at(b).shape);
+        NEAR(is, space, 0.001 * space); CHECK(BRepCheck_Analyzer(s.wait()->bodies.at(b).shape).IsValid());
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"faces", {ends(full, 1), ends(full, -1)}}}); noErrors(s); NEAR(exactVolume(full) - exactVolume(s.wait()->bodies.at(b).shape), PI * in * in * h, 0.001 * space);   // A tube
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"thickness", std::to_string(r)}}); CHECK(s.wait()->errors.count(f));
+    }
+    for (const char* type : {"bolt", "nut"}) {
+        Session s; json j = {{"cmd", "feature.add"}, {"type", type}, {"op", "new"}, {"diameter", "20"}, {"length", type[0] == 'b' ? "40" : "16"}, {"clearance", "0.2"}}; const int b = ok(s, j)["feature"]; const TopoDS_Shape full = s.wait()->bodies.at(b).shape;
+        ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", b}, {"faces", {ends(full, 1)}}, {"thickness", "1"}}); noErrors(s); const TopoDS_Shape is = s.wait()->bodies.at(b).shape; CHECK(BRepCheck_Analyzer(is).IsValid() && exactVolume(is) < 0.7 * exactVolume(full));
+    }
+}
 static void gearShell() {   // A solid with many curved walls that has the same outline at each height (#337). The old method needed 7 s and gave an error.
     for (auto [teeth, bore, wall] : {std::tuple{"12", "0", 1.5}, std::tuple{"8", "0", 1.0}, std::tuple{"16", "8", 2.0}}) {
         Session s; const int g = ok(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"module", "2"}, {"teeth", teeth}, {"height", "10"}, {"bore", bore}, {"op", "new"}})["feature"]; const TopoDS_Shape before = s.wait()->bodies.at(g).shape; const double full = volume(before);
@@ -4176,7 +4192,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"old parts", oldParts},
         {"closed export", closedExport},
         {"solid looks", solidLooks},
-        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells},
+        {"thin shell", thinShell}, {"gear shell", gearShell}, {"curved shells", curvedShells}, {"threaded shell", threadedShell},
         {"place solids", placeSolids},
         {"split solids", splitSolids},
         {"scale solids", scaleSolids},

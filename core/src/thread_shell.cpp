@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// "Shell" on a solid with threads. OpenCASCADE cannot move the sides of a thread: it calculates for some seconds and then gives an error.
+// Thus the threads become smooth rings at the bottom of their grooves, and this smooth solid gives the hollow space.
+#include "kernel.h"
+#include "stop.h"
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <Standard_Failure.hxx>
+#include <TopExp.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Pln.hxx>
+#include <cmath>
+namespace vrcad {
+namespace {
+constexpr double kGap = 0.002;   // The ring is a small distance larger than the groove, because a boolean with surfaces that touch is slow.
+TopoDS_Shape smoothThread(const TopoDS_Shape& s, const ThreadRing& q, const ThreadRing::Part& p) {
+    const double in = q.hole ? q.top - kGap : p.root - kGap, out = q.hole ? p.root + kGap : q.top + kGap; if (!(in > 0.01)) throw KernelError{"Shell did not work. Use a thinner wall"};
+    const gp_Ax2 a(q.axis.Location().Translated(gp_Vec(q.axis.Direction()) * p.from), q.axis.Direction()); const double h = p.to - p.from;
+    const TopoDS_Shape full = BRepPrimAPI_MakeCylinder(a, out, h).Solid();
+    return boolean(s, q.hole ? full : boolean(full, BRepPrimAPI_MakeCylinder(a, in, h).Solid(), '-'), '-');
+}
+// The same face after the change of the threads: the face itself, or the nearest face on the same plane.
+int faceIn(const TopoDS_Shape& smooth, const TopoDS_Shape& s, int face) {
+    TopTools_IndexedMapOfShape a, b; TopExp::MapShapes(s, TopAbs_FACE, a); TopExp::MapShapes(smooth, TopAbs_FACE, b); if (face < 1 || face > a.Extent()) throw KernelError{"The face does not exist"};
+    if (const int k = b.FindIndex(a(face))) return k;
+    const FaceInfo f = faceInfo(s, face); int best = 0; double least = 1e300; if (!f.planar) throw KernelError{"Select a flat face to open. This solid has a thread"};
+    for (int i = 1; i <= b.Extent(); ++i) {
+        const FaceInfo q = faceInfo(smooth, i); if (!q.planar || q.normal.x * f.normal.x + q.normal.y * f.normal.y + q.normal.z * f.normal.z < 1 - 1e-9) continue;
+        const gp_Vec d(q.origin.x - f.origin.x, q.origin.y - f.origin.y, q.origin.z - f.origin.z); if (std::fabs(d.Dot(gp_Vec(f.normal.x, f.normal.y, f.normal.z))) > 1e-5) continue;
+        if (d.Magnitude() < least) { least = d.Magnitude(); best = i; }
+    }
+    if (!best) throw KernelError{"Select a flat face to open. This solid has a thread"};
+    return best;
+}
+}
+TopoDS_Shape threadShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, const std::vector<ThreadRing>& threads) {
+    // First, the wall has the same thickness everywhere. OpenCASCADE often cannot make the small steps and chamfers at the ends of a thread. Then the full cylinder gets the radius of the groove, and the wall is thicker beside the thread.
+    for (bool full : {false, true}) try {
+        TopoDS_Shape smooth = s; for (auto& q : threads) {
+            ThreadRing::Part p = full ? q.full : q.groove; if (p.from - q.full.from < t) p.from = q.full.from; if (q.full.to - p.to < t) p.to = q.full.to;   // No steps that are shorter than the wall
+            smooth = smoothThread(smooth, q, p);
+        }
+        std::vector<int> at; for (int i : open) at.push_back(faceIn(smooth, s, i));
+        const TopoDS_Shape space = boolean(smooth, shell(smooth, at, t), '-'), r = boolean(s, space, '-');
+        if (!BRepCheck_Analyzer(r).IsValid() || std::fabs(exactVolume(s) - exactVolume(space) - exactVolume(r)) > 1e-4 * exactVolume(s)) throw KernelError{"Shell did not work. Use a thinner wall"};
+        return r;
+    } catch (const KernelError&) { auto* q = stopNow(); if (full || (q && q->ask())) throw; } catch (const Standard_Failure&) { if (full) break; }
+    throw KernelError{"Shell did not work. Use a thinner wall"};
+}
+}
