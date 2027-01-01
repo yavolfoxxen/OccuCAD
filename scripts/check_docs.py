@@ -37,7 +37,7 @@ def need(names, doc, what):
 
 
 # Commands, feature types, constraints and shapes of the core
-core = read("core/src/session.cpp")
+core = "".join(read(f"core/src/{f}") for f in ("session_util.h", "session.cpp", "cmd_sketch.cpp", "cmd_feature.cpp", "state.cpp"))   # The sequence is important for block().
 main = block(core, "json Session::dispatch(", "json Session::sketchCmd(")
 sketch = block(core, "json Session::sketchCmd(", "void Session::checkFeature(")
 feature = block(core, "json Session::featureCmd(", "json Session::state(")

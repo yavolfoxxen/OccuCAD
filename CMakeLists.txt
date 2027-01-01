@@ -23,7 +23,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/direct.cpp
     core/src/gap.cpp
     core/src/gear.cpp
-  core/src/bolt.cpp
+    core/src/bolt.cpp
     core/src/expr.cpp
     core/src/sketch.cpp
     core/src/spline.cpp
@@ -50,6 +50,16 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/pipe.cpp
     core/src/fill.cpp
     core/src/session.cpp
+    core/src/session_util.cpp
+    core/src/document.cpp
+    core/src/evaluate.cpp
+    core/src/screws.cpp
+    core/src/inserted.cpp
+    core/src/pictures.cpp
+    core/src/state.cpp
+    core/src/cmd_sketch.cpp
+    core/src/cmd_feature.cpp
+    core/src/cmd_table.cpp
 )
 target_include_directories(vrcad_core PUBLIC core/src)
 target_include_directories(vrcad_core SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR} third_party/nlohmann third_party/earcut)

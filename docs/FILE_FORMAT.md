@@ -1,6 +1,6 @@
 # The `.vrcad` file format
 
-A `.vrcad` file is one JSON object in UTF-8. The code is in `documentToJson` and `documentFromJson` in `core/src/session.cpp`.
+A `.vrcad` file is one JSON object in UTF-8. The code is in `documentToJson` and `documentFromJson` in `core/src/document.cpp`.
 
 The file contains the steps to make the part. It does not contain solids, because the core calculates them again. It contains the clay of each sculpture and the points of each mesh.
 

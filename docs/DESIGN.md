@@ -13,7 +13,7 @@ app/main.gd            |                              |-- expr:    expressions a
                                                       +-- session: document, commands, undo, history
 ```
 
-`core/` does not use Godot. Thus the tests can run on a PC in less than one second.
+`core/` does not use Godot. Thus the tests can run on a PC in approximately two minutes.
 
 The point cloud module (`cloud/`, `app/cloud/`) is a separate library with its own node and its own undo steps. [Point clouds](POINT_CLOUDS.md) describes it.
 
@@ -22,6 +22,32 @@ The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its
 The photo module (`photo/`, `app/photo/`) measures in photos. It is also a separate library with its own node. [Photos](PHOTOS.md) describes it.
 
 The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and faces. It does not use Godot or OpenCASCADE. The core uses it for the feature `mesh`, and the node `VrMesh` uses it for the display. [Mesh editing](MESH_EDITING.md) describes it.
+
+### Files of the session
+
+Each file in `core/src/` has one function group. The session has these files:
+
+| File | Content |
+|---|---|
+| `session.h` | The document and the class `Session`. All other code uses only this file. |
+| `session.cpp` | The threads, the undo steps, and the general commands |
+| `document.cpp` | The version of the file, and how the core reads and writes it |
+| `evaluate.cpp` | `Evaluator`: it calculates the solids from the features |
+| `inserted.cpp` | A saved part in the open part |
+| `screws.cpp` | The sizes of screws, nuts and bolts |
+| `cmd_sketch.cpp` | The commands `sketch.*` |
+| `cmd_feature.cpp` | The commands `feature.*`, and the checks of a feature |
+| `cmd_table.cpp` | The commands for the print plate, the joints and the sculptures |
+| `pictures.cpp` | The pictures on the sketches |
+| `state.cpp` | The state for the interface, and the search for the place where the user points |
+| `session_util.h`, `session_util.cpp` | The functions and the tables that two or more of these files use. Only these files include it. |
+
+To add a feature:
+
+1. Put its geometry in a new file, for example `core/src/lid.cpp`. Put the declaration in `kernel.h`. This file does not know the document.
+2. Add its type to the tables in `session_util.h`. Each table has one line for each type, so two new features cause no conflict.
+3. Add its calculation in `evaluate.cpp` and its checks in `cmd_feature.cpp`.
+4. If an older app cannot open the new data, add it to the tables of the file version in `document.cpp`.
 
 ## Decisions
 
