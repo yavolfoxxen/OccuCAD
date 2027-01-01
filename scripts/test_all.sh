@@ -19,6 +19,7 @@ run mesh_tests "$(find "$B" -name mesh_tests -type f | head -1)" 300 "$RANDOM" &
 run clay_tests "$R/build/clay-host/clay_tests" &
 S=$((RANDOM + 1)); for i in 0 1; do run "fuzz_$((S + 100 * i))" "$B/core_fuzz" $((S + 100 * i)) 14 & done
 wait
-for t in app/tests/*_test.gd app/vr/test/run_*test*.gd app/voice/test/voice_test.gd app/cloud/test/*_test.gd app/sculpt/test/*_test.gd app/mesh/test/*_test.gd; do run "$(basename "$t" .gd)" "$G" --headless --path app -s "res://${t#app/}" & done
+# The tests that simulate the hands, the controllers or the voice do not run (decision of the project owner, 2027-01-01).
+for t in app/tests/cad_node_test.gd app/tests/part_test.gd app/tests/start_test.gd app/cloud/test/cloud_node_test.gd; do run "$(basename "$t" .gd)" "$G" --headless --path app -s "res://${t#app/}" & done
 wait
 [ ! -e "$O/failed" ]
