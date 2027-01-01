@@ -70,7 +70,7 @@ int main(int n, char** a) {
             f.body = f.last = addFeature({{"type", "pad"}, {"sketch", k}, {"length", "t"}, {"op", "new"}}); f.bodies = {f.body}; f.base = [](const Vars& v) { return v.at("l") * 120 * v.at("t"); }; m.all.push_back(f); };
         begin(); doing = "plate"; newPlate(); end(); check(s, "start");
         for (step = 0; step < steps && !broken; ++step) {
-            const auto t0 = std::chrono::steady_clock::now(); Family& f = m.all[(size_t)R((int)m.all.size())]; const int k = R(32); doing.clear(); on = 0;
+            const auto t0 = std::chrono::steady_clock::now(); Family& f = m.all[(size_t)R((int)m.all.size())]; const int k = R(34); doing.clear(); on = 0;
             auto take = [&] { const int c = f.free.back(); f.free.pop_back(); return c; }; std::function<json(double, double)> to;
             const bool open = f.plate && !f.free.empty(); const Size taper = R(2) ? Size{R(3) ? 1.0 : -1.0, 0, "g"} : Size{0, 0, ""};
             auto before = [&] { if (!f.moved) return; json st = s.state(); int last = 0; for (auto& q : st["features"]) { if (q["id"] == f.moved) break; last = q["id"]; } run({{"cmd", "history.marker"}, {"feature", last}}); s.wait(); };   // The new feature goes before the features that move the solid.
@@ -122,6 +122,12 @@ int main(int n, char** a) {
             else if (k == 28) {   // Many changes without a wait: each one stops the calculation before it.
                 doing = "stopped calculations"; for (int j = 3 + R(6); j; --j) { if (R(4)) { undo.push_back(m); auto it = range.begin(); std::advance(it, R((int)range.size())); setVar(it->first, U(it->second.first, it->second.second)); } else if (undo.size() > 3) { run({{"cmd", "undo"}}); m = undo.back(); undo.pop_back(); } std::this_thread::sleep_for(std::chrono::microseconds(R(3) ? R(60000) : 0)); } }
             else if (k == 29 && f.items.size() > 1) { doing = "change a length"; Part& p = f.items[(size_t)R((int)f.items.size())]; if (p.kind.empty() || p.changed || p.kind == "hole") continue; bool child = false; for (auto& q : f.items) child = child || q.parent == p.id; if (child) continue; undo.push_back(m); Part& w = p; (void)w; run({{"cmd", "feature.suppress"}, {"feature", p.id}, {"on", true}}); auto d = p.delta; p.delta = [](const Vars&) { return 0.0; }; p.changed = true; p.kind.clear(); }
+            else if (k > 31) {   // A saved part with its own sizes. Its names are the same as the names in this part, with different values.
+                if (m.all.size() > 5) continue; doing = "inserted part"; const std::string name = file + "i.vrcad";
+                { Session o; auto add = [&](json c) { if (json q = o.exec(c); q["ok"] != true) fault("inserted part: " + q.dump()); }; for (auto [n, e] : {std::pair{"l", "40"}, std::pair{"h", "l / 4"}, std::pair{"t", "3"}}) add({{"cmd", "var.set"}, {"name", n}, {"expr", e}});
+                  add({{"cmd", "feature.add"}, {"type", "box"}, {"x", "l"}, {"y", "30"}, {"z", "h + t"}}); add({{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"radius", "h / 2"}, {"height", "h + t"}, {"at", {"l / 8", "0", "0"}}}); add({{"cmd", "save"}, {"path", name}}); }
+                begin(); Family q; q.x0 = 400.0 * (double)m.all.size(); const Size l = size(20, 50), z = size(2, 9); const bool both = R(2); json c = {{"cmd", "import"}, {"path", name}, {"at", {q.x0, 0, 0}}, {"set", {{"l", l.text()}}}}; q.body = run(c).value("feature", 0); if (both) run({{"cmd", "feature.edit"}, {"feature", q.body}, {"set", {{"t", z.text()}}}}); end();
+                q.bodies = {q.body}; q.factor = [](const Vars&) { return 1.0; }; q.base = [=](const Vars& v) { const double x = l.at(v), h = x / 4; return (x * 30 - PI * h * h / 4) * (h + (both ? z.at(v) : 3)); }; m.all.push_back(q); }
             else if (k > 29) { doing = "sculpture"; undo.push_back(m); std::string data; for (int j = 4 * (1 + R(2000)); j; --j) data += (char)('A' + R(26)); json c = {{"cmd", "sculpture.set"}, {"data", data}, {"name", "Clay"}};
                 if (!m.clay.empty() && R(2)) { const int id = m.clay.begin()->first; if (R(3)) { c["sculpture"] = id; m.clay[id] = data; run(c); } else { m.clay.erase(id); run({{"cmd", "sculpture.delete"}, {"sculpture", id}}); } } else m.clay[run(c).value("sculpture", 0)] = data; }
             else continue;
@@ -136,7 +142,7 @@ int main(int n, char** a) {
         }
         if (getenv("KEEP")) s.exec({{"cmd", "save"}, {"path", "/tmp/part_keep" + std::to_string(seed) + ".vrcad"}});
         if (!broken) { doing = "undo all"; while (s.exec({{"cmd", "undo"}})["ok"] == true) {} s.wait(); if (!s.state()["features"].empty()) fault("undo did not remove all features"); }
-        for (const char* x : {".vrcad", ".stl", ".3mf", ".step", ".obj", ".brep", ".ply"}) std::remove((file + x).c_str());
+        for (const char* x : {"i.vrcad", ".vrcad", ".stl", ".3mf", ".step", ".obj", ".brep", ".ply"}) std::remove((file + x).c_str());
     }
     rusage u{}; getrusage(RUSAGE_SELF, &u); std::printf("%ld commands, %ld checks, %d faults, slowest step %.0f ms, largest memory %ld MB\n", done, checks, bad, worst, u.ru_maxrss / 1024);
     if (getenv("USED")) for (auto& [k, c] : used) std::printf("%5d %6.0f ms %s\n", c, slow[k], k.c_str());

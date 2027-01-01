@@ -106,7 +106,6 @@ TopoDS_Shape readSolids(const std::string& path) {
     const std::string e = extensionOf(path);
     try {
         if (e == "stl" || e == "obj" || e == "ply" || e == "3mf") { std::vector<TopoDS_Shape> v; for (auto& m : readMesh(readFile(path), e)) v.push_back(meshSolid(m)); return compound(v); }
-        if (e == "vrcad") return readPart(path);
         if (e == "brep") { return solidsOf(readBrep(readFile(path))); }
         readFile(path);   // Checks the size and the access.
 #ifdef VRCAD_STEP

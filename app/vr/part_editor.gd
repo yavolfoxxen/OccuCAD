@@ -733,7 +733,7 @@ func can(t: String) -> bool:
 			return ui.thin.on or not ui.thin.solids().is_empty() or not ui.thin.clays().is_empty()
 		"pins":
 			return pins.split_of(selected_solids(), _pulled) != 0
-		"edit_mesh":
+		"edit_mesh", "insert_part":
 			return true
 		"edit_sketch":
 			return _target_sketch() != 0

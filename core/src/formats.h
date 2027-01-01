@@ -14,7 +14,6 @@ std::string readFile(const std::string& path);
 void writeFile(const std::string& path, const std::string& data);
 // Makes solids from a file. The extension of the path tells the format.
 TopoDS_Shape readSolids(const std::string& path);
-TopoDS_Shape readPart(const std::string& path);                   // The solids of a part file of this app. It is in session.cpp.
 // Writes "stl", "step", "iges", "brep", "3mf", "obj", "ply" or "glb".
 struct NamedMesh { std::string name, color; TriMesh mesh; };       // A sculpture. Its triangles must share their corners.
 void writeSolids(const Named& bodies, const std::string& format, const std::string& path, const Colors& colors = {}, const std::vector<NamedMesh>& meshes = {});   // meshes: only for triangle formats
