@@ -79,7 +79,7 @@ Understood understand(Mode mode, const Heard& h, const std::vector<std::string>&
         u.ok = h.loss <= (u.command.id == "ok" ? kMaxLossStrict : kMaxLossAction);
         u.text = h.words;
     } else if (mode != Mode::Value && !h.words.empty() && wordsToCommand(h.words, vars, commands, u.command)) {
-        // A noise can sound like "okay", and "delete" removes work. The user can easily undo an incorrect tool, so its limit is larger.
+        // A noise can sound like "okay", and "delete" removes work. Undo removes an incorrect tool, so its limit is larger.
         const std::string& id = u.command.id;
         const bool oneWord = h.words.find(' ') == std::string::npos;
         u.ok = h.loss <= (oneWord && (id == "ok" || id == "delete") ? kMaxLossStrict : isAction(id) ? kMaxLossAction : !u.command.expr.empty() ? kMaxLoss : oneWord ? kMaxLossToolWord : kMaxLossTool);

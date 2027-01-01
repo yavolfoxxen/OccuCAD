@@ -299,7 +299,7 @@ func finish() -> void:
 	root.visible = false
 	hover = {}
 	for id: int in ui.part.bodies:
-		ui.part._paint(id)
+		ui.part.display._paint(id)
 	ui.show_info(null, "", "")
 
 ## The document changed: an edit, Undo, Redo or a different part.

@@ -32,31 +32,31 @@ func t_receive_files() -> void:
 		var first := "%s.%s" % [name, e.to_upper()]
 		var second := "%s_1.%s" % [name, e]
 		var third := "%s_2.%s" % [name, e]
-		write(ui._path(first), "first")
-		write(ui._path(second), "second")
+		write(ui.part_files._path(first), "first")
+		write(ui.part_files._path(second), "second")
 		var source := down.path_join("%s.%s" % [name, ext])
 		write(source, "new file")
-		ui._receive_file(source)
+		ui.exchange._receive_file(source)
 		for i in 200:
 			if not ui.transfer.busy:
 				break
 			await create_timer(0.01).timeout
 		check(not ui.transfer.busy, "the copy of %s has an end" % ext)
-		check(FileAccess.get_file_as_string(ui._path(first)) == "first", "the first %s file stays" % ext)
-		check(FileAccess.get_file_as_string(ui._path(second)) == "second", "the second %s file stays" % ext)
-		check(FileAccess.get_file_as_string(ui._path(third)) == "new file", "the new %s file gets a free name" % ext)
+		check(FileAccess.get_file_as_string(ui.part_files._path(first)) == "first", "the first %s file stays" % ext)
+		check(FileAccess.get_file_as_string(ui.part_files._path(second)) == "second", "the second %s file stays" % ext)
+		check(FileAccess.get_file_as_string(ui.part_files._path(third)) == "new file", "the new %s file gets a free name" % ext)
 
 		var unique := down.path_join("%s_unique.%s" % [name, ext])
 		write(unique, "unique")
-		ui._receive_file(unique)
+		ui.exchange._receive_file(unique)
 		for i in 200:
 			if not ui.transfer.busy:
 				break
 			await create_timer(0.01).timeout
-		check(FileAccess.get_file_as_string(ui._path("%s_unique.%s" % [name, e])) == "unique", "a %s file with a free name keeps that name" % ext)
+		check(FileAccess.get_file_as_string(ui.part_files._path("%s_unique.%s" % [name, e])) == "unique", "a %s file with a free name keeps that name" % ext)
 
-	write(ui._path("before_lesson_1.vrcad"), "saved")
-	check(ui._free_name("before_lesson") == "before_lesson_2", "the other free names stay the same")
+	write(ui.part_files._path("before_lesson_1.vrcad"), "saved")
+	check(ui.part_files._free_name("before_lesson") == "before_lesson_2", "the other free names stay the same")
 	for d: String in [ui.files_dir, down]:
 		for f in DirAccess.get_files_at(d):
 			DirAccess.remove_absolute(d.path_join(f))

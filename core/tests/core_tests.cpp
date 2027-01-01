@@ -120,7 +120,7 @@ static void splines() {
         Sketch s; int l = s.addLine({0, 0}, {10, 0}), k = s.addSpline(P), a = s.addArc({42, 0}, 5, 0, PI / 2);
         for (auto c : {Con::Horizontal, Con::Lock}) s.addConstraint(c, {l, c == Con::Lock ? Start : Edge});
         auto q = s.solve({}); int dof = q.dof; s.addConstraint(Con::Tangent, {l, End}, {k, Start}); s.addConstraint(Con::Tangent, {k, End}, {a, End});
-        q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(q.dof, dof - 4, 0);   // Two points join. Two directions are new, and two angles fix them.
+        q = s.solve({}); CHECK(q.ok); CHECK(q.redundant.empty()); NEAR(q.dof, dof - 4, 0);   // Two points join. Two directions are new, and two angles lock them.
         SplineCurve c(*s.geo(k)); NEAR(c.d1(0).y, 0, 1e-7); CHECK(c.d1(0).x > 0); auto& g = *s.geo(a);
         CHECK(inner(c.d1(c.end()), {std::sin(g.v[4]), -std::cos(g.v[4])}) > 1 - 1e-9);
         s.addConstraint(Con::Angle, {l, Edge}, {}, {}, "30"); s.cons.erase(s.cons.begin()); q = s.solve({}); CHECK(q.ok); c = SplineCurve(*s.geo(k)); NEAR(std::atan2(c.d1(0).y, c.d1(0).x) * 180 / PI, 30, 1e-6);
@@ -811,7 +811,7 @@ static void directEdits() {   // Remove faces and move faces, also of an importe
         int g = ok(z, {{"cmd", "feature.add"}, {"type", "move_faces"}, {"body", x}, {"faces", {faceAt(z, x, {0, 0, 1}, 10)}}, {"distance", "5"}})["feature"]; noErrors(z); NEAR(vol(z), want(15), 1e-3);
         ok(z, {{"cmd", "feature.edit"}, {"feature", g}, {"distance", "-5"}}); noErrors(z); NEAR(vol(z), want(5), 1e-3); ok(z, {{"cmd", "feature.edit"}, {"feature", x}, {"z", "20"}}); noErrors(z); NEAR(vol(z), want(15), 1e-3);
     }
-    {   // Two sides at the same time, a chamfered hole in a solid with round edges, a round hole that is written as two halves, and a ball
+    {   // Two sides at the same time, a chamfered hole in a solid with round edges, a round hole from two halves, and a ball
         const TopoDS_Shape box = makeBox(gp_Ax3(gp_Pnt(20, 15, 0), gp_Dir(0, 0, 1)), 40, 30, 10); auto at = [&](const TopoDS_Shape& q, Vec3 n) { int best = 0; double top = -1e9; for (int i = 1;; ++i) try { FaceInfo k = faceInfo(q, i); const double d = k.origin.x * n.x + k.origin.y * n.y + k.origin.z * n.z; if (k.planar && k.normal.x * n.x + k.normal.y * n.y + k.normal.z * n.z > 1 - 1e-9 && d > top) { top = d; best = i; } } catch (const KernelError&) { return best; } };
         auto pin = [](double x, double y, double z, double r, double h2) { return makeCylinder(gp_Ax3(gp_Pnt(x, y, z), gp_Dir(0, 0, 1)), r, h2); }; auto roundFace = [](const TopoDS_Shape& q, int kind, double r) { std::vector<int> n; for (int i = 1;; ++i) try { EdgeSig e = faceSig(q, i); if (e.kind == kind && std::fabs(e.radius - r) < 1e-6) n.push_back(i); } catch (const KernelError&) { return n; } };
         const double v0 = volume(box); NEAR(volume(moveFaces(box, {at(box, {1, 0, 0}), at(box, {0, 1, 0})}, 5)), 45 * 35 * 10, 1e-3); NEAR(volume(moveFaces(box, {1, 2, 3, 4, 5, 6}, 1)), 42 * 32 * 12, 1e-3);

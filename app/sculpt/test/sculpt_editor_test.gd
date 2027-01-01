@@ -229,7 +229,7 @@ func brushes() -> void:
 	ui.table.visible = false
 
 func with_solids() -> void:
-	ui._file = "part"
+	ui.part_files._file = "part"
 	cad.exec({"cmd": "new"})
 	var plate: int = cad.exec({"cmd": "feature.add", "type": "box", "x": "60", "y": "60", "z": "20", "op": "new"})["feature"]
 	await solid("plate")
@@ -255,7 +255,7 @@ func with_solids() -> void:
 		ui._show_table("exports")
 		press_item(ui.table, "export:stl")
 		if ui.table.visible and ui._table_kind == "message":   # The file is from the last export. This session made it, so there must be no question.
-			check(false, "no question: %s" % ui._message)
+			check(false, "no question: %s" % ui.questions._message)
 		await wait_for(func() -> bool: return not ui.clay.working, "the export is complete")
 		near(stl_volume(ui.files_dir.path_join("part.stl")), how[1], 0.01, "volume with \"%s\"" % how[0])
 		ui.table.visible = false
@@ -278,13 +278,13 @@ func with_solids() -> void:
 	press_item(ui.table, "clay_how:" + id)
 	press_item(ui.table, "clay_how:" + id)
 	check(clays()[0]["how"] == "", "separate")
-	ui._which = 2
-	ui._export("stl")
+	ui.exchange._which = 2
+	ui.exchange._export("stl")
 	await wait_for(func() -> bool: return not ui.clay.working, "the second export is complete")
 	near(stl_volume(ui.files_dir.path_join("part_Sculpture_1.stl")), 2.0 * half, 0.01, "file of the sculpture")
 	near(stl_volume(ui.files_dir.path_join("part_%s.stl" % ui.part.solid_name(plate).replace(" ", "_"))), 72000.0, 0.001, "file of the solid")
-	ui._which = 0
-	ui._export("step")
+	ui.exchange._which = 0
+	ui.exchange._export("step")
 	check(FileAccess.file_exists(ui.files_dir.path_join("part.step")), "a STEP file has only the solids: " + ui._toast)
 	# A solid that cuts the clay, with a space around it
 	ui.action("history")
@@ -301,7 +301,7 @@ func with_solids() -> void:
 			break
 		await process_frame
 		frames()
-	var clay_file: String = ui._clay_file
+	var clay_file: String = ui.exchange._clay_file
 	check(ui.part.bodies.size() == 2 or clay_file != "" and FileAccess.file_exists(clay_file), "the file stays until the core reads it")
 	await wait_for(func() -> bool: return ui.part.bodies.size() == 2 and ui.importing == 0, "the clay is a solid: " + ui._toast)
 	check(clay_file != "" and not FileAccess.file_exists(clay_file), "then the app deletes the file")
@@ -326,7 +326,7 @@ func with_solids() -> void:
 	var v := clay_volume()
 	ui.action("clay_done")
 	ready()
-	ui._export("stl")
+	ui.exchange._export("stl")
 	await wait_for(func() -> bool: return not ui.clay.working, "export of the copy")
 	near(stl_volume(ui.files_dir.path_join("part.stl")), v, 0.001, "the file has the clay, but not the solid below it")
 	ui.table.visible = false
@@ -349,7 +349,7 @@ func saved() -> void:
 	ui._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	var p: String = ui.files_dir.path_join("sculpted.vrcad")
 	check(cad.exec({"cmd": "save", "path": p}).get("ok", false) and ui.clay.active, "a pause keeps the clay, and the mode continues")
-	ui._new_part()
+	ui.part_files._new_part()
 	frames()
 	check(not ui.clay.active and clays().is_empty() and ui.clay.views.is_empty(), "a new part has no sculpture")
 	cad.exec({"cmd": "load", "path": p})
@@ -358,9 +358,9 @@ func saved() -> void:
 	ready()
 	near(clay_volume(), v, 0.0001, "the file has the sculpture")
 	await shot("sculpt_loaded")
-	ui.voice_command("smooth", ui._phrases().get("smooth", ""), "", "")
+	ui.voice_command("smooth", ui.spoken._phrases().get("smooth", ""), "", "")
 	check(ui.clay.tool == "clay_smooth", "a spoken tool")
-	ui.voice_command("done", ui._phrases().get("done", ""), "", "")
+	ui.voice_command("done", ui.spoken._phrases().get("done", ""), "", "")
 	ready()
 	check(not ui.clay.active, "a spoken end")
-	check(ui._phrases().get("smooth", "") != "clay_smooth", "the words of the part after that")
+	check(ui.spoken._phrases().get("smooth", "") != "clay_smooth", "the words of the part after that")

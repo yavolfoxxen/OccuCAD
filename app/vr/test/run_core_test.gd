@@ -128,7 +128,7 @@ func run() -> void:
 	await solid("pad")
 	check(absf(volume() - 28000) < 10, "volume of the plate is %f" % volume())
 	var plate: int = st()["features"].filter(func(f: Dictionary) -> bool: return f["type"] == "pad")[0]["id"]
-	check(ui.part._faces_of(plate).size() == 6 and ui.part._sketch_of(plate) != 0, "the core tells the faces of the pad: %d" % ui.part._faces_of(plate).size())
+	check(ui.part.preview._faces_of(plate).size() == 6 and ui.part._sketch_of(plate) != 0, "the core tells the faces of the pad: %d" % ui.part.preview._faces_of(plate).size())
 	# A hole near one corner.
 	side_view()
 	aim3(Vector3(5, 3, 10))
@@ -507,7 +507,7 @@ func run() -> void:
 	check(ui.part.hover != null and ui.part.hover.get("id") == open_id and ui.part.hover.has("open"), "Pad marks the open sketch: %s" % [ui.part.hover])
 	pull()
 	# Pad offers a wall along the open lines (issue 233).
-	check(ui.part.tool == "select" and ui.table.visible and "2 open ends" in ui._message["text"], "Pad offers a wall for the open sketch")
+	check(ui.part.tool == "select" and ui.table.visible and "2 open ends" in ui.questions._message["text"], "Pad offers a wall for the open sketch")
 	press_item(ui.table, "answer:2")
 	check(not ui.table.visible and ui.part.tool == "select", "Cancel closes the question")
 	ui.part.select_sketch(open_id)
@@ -685,9 +685,9 @@ func run() -> void:
 	ui.sync()
 	await solid("box with a hole")
 	ui.part.action("select")
-	var found: Array[Dictionary] = ui.part._all_on_ray(Vector3(1, -200, 10), Vector3(0, 1, 0), "face?")
+	var found: Array[Dictionary] = ui.part.pick._all_on_ray(Vector3(1, -200, 10), Vector3(0, 1, 0), "face?")
 	check(found.size() == 3 or found.size() == 4, "faces on the ray: %s" % [found])
-	check(ui.part._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
+	check(ui.part.pick._all_hits(Vector3(1, -200, 10), Vector3(0, 1, 0)).size() == 4, "4 surfaces on the ray")
 	await change_elements()
 	await planes()
 	await pull_faces()
@@ -1417,7 +1417,7 @@ func reference_sizes() -> void:
 	type("diag")
 	check(text.call(id) == "(diag = 50)", "a reference with a name: %s" % text.call(id))
 	await shot("reference")
-	check(ui._names().is_empty() and ui.state["sizes"].size() == 1, "this sketch cannot use its own result")
+	check(ui.questions._names().is_empty() and ui.state["sizes"].size() == 1, "this sketch cannot use its own result")
 	# A dimension becomes a reference, and back
 	var d: int = st()["sketches"].values()[0]["constraints"].filter(func(k: Dictionary) -> bool: return k["expr"] == "40")[0]["id"]
 	pick.call(d)
@@ -1435,7 +1435,7 @@ func reference_sizes() -> void:
 	check(refs.call().size() == 2, "a reference for the selected line")
 	ui.action("finish_sketch")
 	frames()
-	check(ui._names().size() == 1, "a feature can use the name")
+	check(ui.questions._names().size() == 1, "a feature can use the name")
 	ui.action("variables")
 	await shot("reference_table")
 	ui.table.visible = false
@@ -1731,7 +1731,7 @@ func planes() -> void:
 	ui.sync()
 	await solid("box for the planes")
 	var body_: int = ui.part.bodies.keys()[0]
-	check(ui.part._corners(body_).size() == 8, "a box has 8 corners: %s" % [ui.part._corners(body_)])
+	check(ui.part.pick._corners(body_).size() == 8, "a box has 8 corners: %s" % [ui.part.pick._corners(body_)])
 	var box: AABB = ui.part.bounds()
 	var top := box.end.z
 	# Around the X axis of the base plane.
@@ -1749,9 +1749,9 @@ func planes() -> void:
 	ui.sync()
 	# Around an edge of the top face.
 	var face := 0
-	for h: Dictionary in ui.part._all_hits(Vector3(box.get_center().x, box.get_center().y, top + 50.0), Vector3(0, 0, -1)):
+	for h: Dictionary in ui.part.pick._all_hits(Vector3(box.get_center().x, box.get_center().y, top + 50.0), Vector3(0, 0, -1)):
 		if face == 0:
-			face = ui.part._face_of(h)["n"]
+			face = ui.part.pick._face_of(h)["n"]
 	var edge := int(ui.cad.pick_edge(body_, Vector3(box.position.x, box.get_center().y, top), 0.5))
 	check(face > 0 and edge > 0, "the top face and its edge")
 	ui.part.sel.assign([{"kind": "face", "body": body_, "n": face, "p": Vector3.ZERO}])
@@ -1770,7 +1770,7 @@ func planes() -> void:
 	ui.view.finish()
 	ui.action("points_sketch")
 	var picked: Array[Vector3] = []
-	for c: Vector3 in ui.part._corners(body_):
+	for c: Vector3 in ui.part.pick._corners(body_):
 		if picked.size() == 3:
 			break
 		aim3(c)
@@ -1883,8 +1883,8 @@ func shape_planes() -> void:
 func pick_face(from: Vector3, d: Vector3) -> void:
 	ui.part.sel.clear()
 	ui.part.handle.clear()
-	var h: Dictionary = ui.part._all_hits(from, d)[0]
-	ui.part.sel.assign([ui.part._face_of(h)])
+	var h: Dictionary = ui.part.pick._all_hits(from, d)[0]
+	ui.part.sel.assign([ui.part.pick._face_of(h)])
 	ui.right.aim = Transform3D(Basis.looking_at(Vector3(0, 1, 0.01)), Vector3(0, 1.0, 0.5))
 	frames()
 
@@ -1984,7 +1984,7 @@ func files() -> void:
 	ui.exec({"cmd": "new"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new"})
 	await solid("box for the files")
-	ui._save_as("cube")
+	ui.part_files._save_as("cube")
 	var saves := [0]
 	ui.save_needed.connect(func() -> void: saves[0] += 1)
 	for t: String in ["step", "iges", "brep", "3mf", "stl", "obj", "ply", "glb"]:
@@ -1995,7 +1995,7 @@ func files() -> void:
 			stick(Vector2(0, -1))
 		press_item(ui.table, "export:" + t)
 		check(FileAccess.file_exists(ui.files_dir.path_join("cube." + t)), "export of " + t)
-	check(ui._files().size() == 1, "a PLY file with triangles is not a scan: %s" % [ui._files()])
+	check(ui.part_files._files().size() == 1, "a PLY file with triangles is not a scan: %s" % [ui.part_files._files()])
 	for t: String in ["step", "iges", "brep", "3mf", "stl", "obj", "ply"]:
 		ui.exec({"cmd": "new"})
 		ui.action("files")
@@ -2007,7 +2007,7 @@ func files() -> void:
 			if ui.importing == 0:
 				break
 		check(ui.importing == 0 and absf(volume() - 6000.0) < 1.0, "import of %s: %f" % [t, volume()])
-		check((ui.table.visible and ui._table_kind == "message") == ui.MESHES.has(t), "a question about the unit only for a mesh: " + t)
+		check((ui.table.visible and ui._table_kind == "message") == ui.exchange.MESHES.has(t), "a question about the unit only for a mesh: " + t)
 	check(saves[0] == 7, "the app saves the part before each import")
 	await shot("import_unit")
 	press_item(ui.table, "answer:1")
@@ -2034,13 +2034,13 @@ func files() -> void:
 	f.store_string("solid bad")
 	f.close()
 	var n: int = st()["features"].size()
-	ui._import("bad.stl")
+	ui.exchange._import("bad.stl")
 	for i in 300:
 		await process_frame
 		if ui.importing == 0:
 			break
 	check(ui._table_kind == "message" and ui.table.visible and st()["features"].size() == n + 1, "a message for a bad file")
-	print("  message: ", ui._message["text"])
+	print("  message: ", ui.questions._message["text"])
 	await shot("import_error")
 	press_item(ui.table, "answer:0")
 	check(st()["features"].size() == n, "remove the bad import")
@@ -2051,7 +2051,7 @@ func files() -> void:
 	ui.exec({"cmd": "save", "path": other})
 	ui.exec({"cmd": "new"})
 	ui.table.visible = false
-	ui._import("cube.stl")
+	ui.exchange._import("cube.stl")
 	check(ui.importing == 1, "the import is feature 1")
 	ui.exec({"cmd": "load", "path": other})
 	check(ui.importing == 0, "a different part forgets the import")
@@ -2074,7 +2074,7 @@ func files() -> void:
 	for i in 2:
 		ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "at": [i * 30, 0, 0], "op": "new"})
 	await solid("two solids for the export")
-	ui._file = "pair"
+	ui.part_files._file = "pair"
 	ui._show_table("exports")
 	press_item(ui.table, "which")
 	check(ui.table.find("which")["text"] == "One file for each", "without a selection, the next type is one file for each solid")
@@ -2083,18 +2083,18 @@ func files() -> void:
 	check(have.has("pair_Box_1.stl") and have.has("pair_Box_2.stl") and not have.has("pair.stl"), "two files: %s" % [have])
 	var second: int = ui.part.bodies.keys()[1]
 	ui.part.sel.assign([{"kind": "face", "body": second, "n": 1, "p": Vector3.ZERO}])
-	ui._which = 1
+	ui.exchange._which = 1
 	ui._show_table("exports")
 	check(ui.table.find("which")["text"] == "Selected solid", "the selected solid")
 	press_item(ui.table, "export:brep")
 	have = DirAccess.get_files_at(ui.files_dir)
 	check(have.has("pair_Box_2.brep") and not have.has("pair_Box_1.brep"), "one file: %s" % [have])
 	ui.part.sel.clear()
-	ui._which = 0
+	ui.exchange._which = 0
 	ui.table.visible = false
-	ui._file = ""
+	ui.part_files._file = ""
 	ui.exec({"cmd": "new"})
-	ui._import(dxf)
+	ui.exchange._import(dxf)
 	check(ui.active != 0 and ui.sketch.view.lines.size() == 4, "import of a DXF file makes a sketch: %d" % ui.sketch.view.lines.size())
 	check(not ui._toast.contains("did not import"), "all curves came in: " + ui._toast)
 	# A file with two items that the core cannot read.
@@ -2104,9 +2104,9 @@ func files() -> void:
 	var g := FileAccess.open(ui.files_dir.path_join("part_skip.dxf"), FileAccess.WRITE)
 	g.store_string(text_.left(at) + "0\n3DSOLID\n8\n0\n0\n3DSOLID\n8\n0\n" + text_.substr(at))
 	g.close()
-	ui._import("part_skip.dxf")
+	ui.exchange._import("part_skip.dxf")
 	check(ui._toast.ends_with("The app did not import 2 curves.") and ui._toast_bad, "the number of curves that did not come in: " + ui._toast)
-	ui._import("cube.step")
+	ui.exchange._import("cube.step")
 	check(ui.importing == 0, "a solid cannot come into an open sketch")
 	ui.action("finish_sketch")
 	for x in DirAccess.get_files_at(ui.files_dir):
@@ -2117,11 +2117,11 @@ func names() -> void:
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
 	ui.table.visible = false
 	ui.keypad.visible = false
-	ui._save_as("b_part")
+	ui.part_files._save_as("b_part")
 	ui.exec({"cmd": "new"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "20", "z": "30", "op": "new"})
 	await solid("box")
-	ui._save_as("a_part")
+	ui.part_files._save_as("a_part")
 	ui._on_table("open:b_part")
 	await solid("open")
 	var v := volume()
@@ -2208,7 +2208,7 @@ func lesson() -> void:
 	check(absf(volume() - (16000.0 - PI * 62.5)) < 5.0, "volume of the plate with a hole: %f" % volume())
 	press_item(ui.lesson, "back")
 	await solid("part after the lesson")
-	check(absf(volume() - 6000.0) < 1.0 and ui._dirty and not ui.lesson.on, "the part before the lesson is open: %f" % volume())
+	check(absf(volume() - 6000.0) < 1.0 and ui.part_files._dirty and not ui.lesson.on, "the part before the lesson is open: %f" % volume())
 	check(not DirAccess.get_files_at(ui.files_dir).has("before_lesson_1.vrcad"), "the copy is gone")
 	ui.action("undo")
 	await solid("undo after the lesson")
@@ -2236,8 +2236,8 @@ func marker() -> void:
 
 ## The number of the face at this point of the model.
 func face_at(p: Vector3, from: Vector3) -> int:
-	var h: Dictionary = ui.part._find_body(p + from * 50.0, -from)
-	return int(ui.part._face_of(h)["n"]) if not h.is_empty() else 0
+	var h: Dictionary = ui.part.pick._find_body(p + from * 50.0, -from)
+	return int(ui.part.pick._face_of(h)["n"]) if not h.is_empty() else 0
 
 ## Draft, thread and helix (issues 25 and 26).
 func draft_and_thread() -> void:
@@ -2564,7 +2564,7 @@ func cancel_pad() -> void:
 		ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "10", "at": [i * 30, 0, 0], "op": "new"})
 	ui.exec({"cmd": "undo"})
 	await solid("one box")
-	ui._dirty = false
+	ui.part_files._dirty = false
 	ui._shown = int(st()["features"][0]["id"])
 	ui._show_table("feature")
 	press_item(ui.table, "size:z")
@@ -2573,7 +2573,7 @@ func cancel_pad() -> void:
 	check(st()["features"][0]["z"] == "30", "the model shows the new value")
 	ui.keypad.key("cancel")
 	frames()
-	check(st()["features"][0]["z"] == "10" and st()["can_redo"] and not ui._dirty and ui._live.is_empty(), "the old value and Redo come back: %s" % st()["features"][0])
+	check(st()["features"][0]["z"] == "10" and st()["can_redo"] and not ui.part_files._dirty and ui.questions._live.is_empty(), "the old value and Redo come back: %s" % st()["features"][0])
 	ui.table.visible = false
 	ui.action("redo")
 	await solid("Redo after Cancel")
@@ -2816,7 +2816,7 @@ func positions() -> void:
 	check(ui.part.hover != null and ui.part.hover.get("text", "") == "Corner" and ui.part.hover["body"] == small, "a corner of the small box: %s" % [ui.part.hover])
 	pull()
 	aim3(Vector3(-20, 20, 10))
-	check(ui.part.want() == "to" and ui.part._ghost.visible and ui.part._ghost.position.is_equal_approx(Vector3(-25, -5, -10)), "the lines show the new position: %s" % ui.part._ghost.position)
+	check(ui.part.want() == "to" and ui.part.preview._ghost.visible and ui.part.preview._ghost.position.is_equal_approx(Vector3(-25, -5, -10)), "the lines show the new position: %s" % ui.part.preview._ghost.position)
 	await shot("move_ghost")
 	pull()
 	await solid("a moved solid")
@@ -2824,7 +2824,7 @@ func positions() -> void:
 	check(move["type"] == "transform" and move["dx"] == "-25" and move["dy"] == "-5" and move["dz"] == "-10", "the distances: %s" % [move])
 	check(ui.part.bodies[small]["mesh"].get_aabb().position.is_equal_approx(Vector3(-20, 10, 0)), "the new place: %s" % ui.part.bodies[small]["mesh"].get_aabb())
 	frames(2)
-	check(ui.table.visible and ui._shown == int(move["id"]) and not ui.table.find("size:rz").is_empty() and ui.table.find("copy:mirror3d").is_empty() and not ui.part._ghost.visible, "the table has the distances and the angles")
+	check(ui.table.visible and ui._shown == int(move["id"]) and not ui.table.find("size:rz").is_empty() and ui.table.find("copy:mirror3d").is_empty() and not ui.part.preview._ghost.visible, "the table has the distances and the angles")
 	await shot("move_table")
 	press_item(ui.table, "size:rz")
 	ui.keypad.text = "45"
@@ -2899,7 +2899,7 @@ func pattern_axes() -> void:
 	await solid("a plate with a boss and a hole")
 	var three: Array = st()["features"].map(func(f: Dictionary) -> int: return int(f["id"]))
 	var plate_id: int = three[0]
-	var face_of := func(id: int) -> Dictionary: return {"kind": "face", "body": plate_id, "n": ui.part._faces_of(id)[0][1], "p": Vector3.ZERO}
+	var face_of := func(id: int) -> Dictionary: return {"kind": "face", "body": plate_id, "n": ui.part.preview._faces_of(id)[0][1], "p": Vector3.ZERO}
 	ui.part.sel.assign([face_of.call(three[2])])
 	check(ui.part.suggestions().has("copy_feature") and ui.part.suggestions().size() <= 7, "the hand panel can copy the feature: %s" % [ui.part.suggestions()])
 	ui.action("linear3d")
@@ -2926,7 +2926,7 @@ func pattern_axes() -> void:
 	ui.table.visible = false
 	# A main axis is still available, and the last element of the selection is the axis.
 	ui.action("polar3d")
-	aim3(Vector3(0, 0, ui.part._axis_length() * 0.7))
+	aim3(Vector3(0, 0, ui.part.pick._axis_length() * 0.7))
 	check(ui.part.hover != null and ui.part.hover["kind"] == "axis", "the Z axis: %s" % [ui.part.hover])
 	ui.action("cancel")
 
@@ -3001,11 +3001,11 @@ func solid_looks() -> void:
 	ui._show_table("exports")
 	check(ui.table.find("export:dxf").get("off", true) == false, "a flat face can be a DXF file")
 	await shot("export_face")
-	ui._file = "plate"
+	ui.part_files._file = "plate"
 	press_item(ui.table, "export:dxf")
 	check(FileAccess.get_file_as_string(ui.files_dir.path_join("plate.dxf")).count("LINE") >= 4, "the DXF file has the outline")
 	ui._show_table("exports")
-	ui._which = 1
+	ui.exchange._which = 1
 	press_item(ui.table, "export:stl")
 	var made := DirAccess.get_files_at(ui.files_dir)
 	check(made.size() == 2, "the STL file: %s" % [made])
@@ -3020,7 +3020,7 @@ func solid_looks() -> void:
 					low = minf(low, z)
 					high = maxf(high, z)
 			check(absf(low) < 1e-3 and absf(high - 40.0) < 1e-3, "the plate stands on its side: %s to %s" % [low, high])
-	ui._which = 0
+	ui.exchange._which = 0
 	ui._show_table("solids")
 	press_item(ui.table, "bprint:%d" % a)
 	check(not part.look(a).has("print_face"), "no print side")
@@ -3031,7 +3031,7 @@ func solid_looks() -> void:
 	aim3(Vector3(5, 5, 20))
 	pull()
 	aim3(Vector3(20, 20, 10))
-	check(part.want() == "to" and part._ghost.visible, "the lines show the copy")
+	check(part.want() == "to" and part.preview._ghost.visible, "the lines show the copy")
 	pull()
 	await solid("a copied solid")
 	var c := int(st()["features"][-1]["id"])
@@ -3063,13 +3063,13 @@ func solid_looks() -> void:
 ## A saved part in the open part.
 func saved_part() -> void:
 	ui.exec({"cmd": "new"})
-	ui._file = ""
+	ui.part_files._file = ""
 	ui.exec({"cmd": "var.set", "name": "h", "expr": "8"})
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "h", "op": "new"})
 	await solid("a part for the library")
-	ui._save_as("knob")
+	ui.part_files._save_as("knob")
 	ui.exec({"cmd": "new"})
-	ui._file = ""
+	ui.part_files._file = ""
 	ui.exec({"cmd": "var.set", "name": "h", "expr": "3"})
 	ui._show_table("imports")
 	check(ui.table.find("import:knob.vrcad").get("text", "") == "knob", "the list has the saved part")
@@ -3083,11 +3083,11 @@ func saved_part() -> void:
 	check(ui.table.visible and ui._table_kind == "feature" and not ui.table.find("place:0").is_empty() and not ui.table.find("reload").is_empty(), "the table has the position and \"Read again\"")
 	await shot("saved_part")
 	# The saved part changes.
-	ui._save_as("open_one")
-	ui._open_part("knob")
+	ui.part_files._save_as("open_one")
+	ui.part_files._open_part("knob")
 	ui.exec({"cmd": "var.set", "name": "h", "expr": "15"})
-	ui._save_as("knob")
-	ui._open_part("open_one")
+	ui.part_files._save_as("knob")
+	ui.part_files._open_part("open_one")
 	await solid("the open part again")
 	check(is_equal_approx(box_of(id).size.z, 8.0), "the open part keeps the old solid")
 	ui._shown = id
@@ -3110,7 +3110,7 @@ func downloads() -> void:
 	var down := OS.get_user_data_dir().path_join("download_%d" % OS.get_process_id())
 	ui.transfer.folder = down.path_join("OccuCAD")
 	ui.exec({"cmd": "new"})
-	ui._file = "peg"
+	ui.part_files._file = "peg"
 	ui.exec({"cmd": "feature.add", "type": "box", "x": "10", "y": "10", "z": "4", "op": "new"})
 	await solid("a part for the download")
 	ui._show_table("exports")
@@ -3119,7 +3119,7 @@ func downloads() -> void:
 	await shot("to_download")
 	press_item(ui.table, "answer:0")
 	check(await copied(), "the copy has an end")
-	check(FileAccess.get_md5(down.path_join("OccuCAD/peg.stl")) == FileAccess.get_md5(ui.files_dir.path_join("peg.stl")) and ui._message["title"] == "The copy is complete", "the file is in Download")
+	check(FileAccess.get_md5(down.path_join("OccuCAD/peg.stl")) == FileAccess.get_md5(ui.files_dir.path_join("peg.stl")) and ui.questions._message["title"] == "The copy is complete", "the file is in Download")
 	# A copy that does not work keeps the file that is there.
 	var TC: GDScript = ui.transfer.get_script()
 	var destination := down.path_join("OccuCAD/kept.vrcad")
@@ -3154,22 +3154,22 @@ func downloads() -> void:
 	await solid("an import from Download")
 	check(FileAccess.file_exists(ui.files_dir.path_join("my knob.stl")) and st()["features"].size() == 1 and st()["features"][0]["type"] == "import", "the import: %s" % [st()["features"]])
 	# No file, a different type, no selector, no answer
-	ui._receive_file("")
+	ui.exchange._receive_file("")
 	check(ui._toast == "No file is selected.", "no file")
 	FileAccess.open(down.path_join("a.pdf"), FileAccess.WRITE).store_string("text")
-	ui._receive_file(down.path_join("a.pdf"))
-	check(ui._message["title"] == "The app cannot read this file", "a type that the app cannot read")
-	ui._receive_file(down.path_join("lost.stl"))
+	ui.exchange._receive_file(down.path_join("a.pdf"))
+	check(ui.questions._message["title"] == "The app cannot read this file", "a type that the app cannot read")
+	ui.exchange._receive_file(down.path_join("lost.stl"))
 	check(await copied(), "the end of a bad copy")
-	check(ui._message["title"] == "The copy did not work" and not FileAccess.file_exists(ui.files_dir.path_join("lost.stl")), "a lost file")
+	check(ui.questions._message["title"] == "The copy did not work" and not FileAccess.file_exists(ui.files_dir.path_join("lost.stl")), "a lost file")
 	ui.transfer.show_selector = func(_b: Callable) -> int: return ERR_UNAVAILABLE
-	ui._pick_file()
-	check(ui._message["title"] == "The file selector does not open" and not ui.transfer.picking, "no selector")
+	ui.exchange._pick_file()
+	check(ui.questions._message["title"] == "The file selector does not open" and not ui.transfer.picking, "no selector")
 	ui.transfer.show_selector = func(_b: Callable) -> int: return OK
-	ui._pick_file()
+	ui.exchange._pick_file()
 	ui.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	ui.frame(5.0)
-	check(ui.table.visible and ui._message["title"] == "There is no file from the selector", "no answer from the selector")
+	check(ui.table.visible and ui.questions._message["title"] == "There is no file from the selector", "no answer from the selector")
 	ui.transfer._picked(false, PackedStringArray(), 0)
 	check(not ui.transfer.picking and ui._toast == "No file is selected.", "a late answer")
 	var T: GDScript = ui.transfer.get_script()
@@ -3196,9 +3196,9 @@ func frame_cost() -> void:
 		ui.exec({"cmd": "feature.add", "type": "box", "x": "8", "y": "8", "z": "8", "op": "new", "at": [12 * i, 0, 0]})
 	await solid("three boxes")
 	var part: RefCounted = ui.part
-	var lines := func() -> int: return part._edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() if part._edges.mesh.get_surface_count() > 0 else 0
+	var lines := func() -> int: return part.display._edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() if part.display._edges.mesh.get_surface_count() > 0 else 0
 	check(lines.call() == 3 * 24, "one mesh has the edges of all solids: %d" % lines.call())
-	check(part.is_edges(part._edges) and part._edges.get_parent() == ui.model, "the edges move with the model")
+	check(part.is_edges(part.display._edges) and part.display._edges.get_parent() == ui.model, "the edges move with the model")
 	var one: int = part.bodies.keys()[1]
 	ui.exec({"cmd": "solid.set", "body": one, "hidden": true})
 	frames()
@@ -3320,7 +3320,7 @@ func cut_at_sketch() -> void:
 	frames()
 	var s: RefCounted = ui.section
 	check(s.active() and s.hides(Vector3(15, 15, 5)) and not s.hides(Vector3(15, 15, -5)) and not s.hides(Vector3(15, 15, 0)), "the material near the user is hidden")
-	check(ui.part._other[0] != null, "the solids have the material with the cut")
+	check(ui.part.display._other[0] != null, "the solids have the material with the cut")
 	cad.exec({"cmd": "sketch.add", "kind": "rect", "points": [[-15, -15], [15, 15]]})
 	frames(2)
 	await shot("cut_at_sketch")
@@ -3336,7 +3336,7 @@ func cut_at_sketch() -> void:
 	check(ui.sketch._edge == null or not s.hides(ui.sketch._edge["p"]), "Model edges finds only visible edges")
 	ui.action("finish_sketch")
 	frames()
-	check(not s.active() and not s.in_sketch and ui.part._other[0] == null, "the view is normal after the sketch")
+	check(not s.active() and not s.in_sketch and ui.part.display._other[0] == null, "the view is normal after the sketch")
 	open_sketch()
 	check(not s.active(), "a new sketch shows the full solid")
 	ui.action("section")
@@ -3580,8 +3580,8 @@ func put_on() -> void:
 	check(absf(box_of(b).position.z - box_of(a).end.z - 2.0) < 1e-3, "2 mm between the faces: %s" % box_of(b))
 	# A pair that is not possible: the last position comes back.
 	var good := box_of(b)
-	part._next_pair(flat.call(b, Vector3.RIGHT))
-	part._next_pair(flat.call(a, Vector3.BACK))
+	part.placing._next_pair(flat.call(b, Vector3.RIGHT))
+	part.placing._next_pair(flat.call(a, Vector3.BACK))
 	await solid("a second pair")
 	await solid("the last position")
 	check(part.want() == "place?" and str(st()["features"][-1].get("error", "")) == "" and part.data["pairs"].size() == part.data["good"].size(), "no error stays: %s" % [st()["features"][-1]])
@@ -3680,7 +3680,7 @@ func full_task() -> void:
 	ui.files_dir = OS.get_user_data_dir().path_join("task_files_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(ui.files_dir)
 	ui.transfer.folder = ui.files_dir.path_join("Download")
-	ui._new_part()
+	ui.part_files._new_part()
 	ui.action("select")
 	await solid("an empty part")
 	side_view()
@@ -3744,7 +3744,7 @@ func full_task() -> void:
 	check(ui.keypad.visible, "the name of the part")
 	ui.keypad.key("ok")
 	frames()
-	check(ui._files().size() == 1 and not ui._changed(), "the part is saved")
+	check(ui.part_files._files().size() == 1 and not ui.part_files._changed(), "the part is saved")
 	ui.table.visible = false
 	ui.transfer.folder = ""
 

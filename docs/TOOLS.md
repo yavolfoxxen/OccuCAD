@@ -210,7 +210,7 @@ To stop a tool, push B or say "cancel".
 
 "Mirror", "Round pattern", "Line pattern", "Path pattern" and "Point pattern" copy the full last solid. To copy only one feature or more, select a face of each feature first. The app then asks what to copy. The table of a feature also has buttons for this.
 
-The copies join the solid. To make a new solid from them, move the thumbstick up or down before the last step, or change the row "Copies" in the table of the feature.
+The copies join the solid. To make a new solid from them, move the thumbstick up or down before the last step. As an alternative, change the row "Copies" in the table of the feature.
 
 ## Controls and functions
 
@@ -235,7 +235,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Size after a shape | Shows the size of a new line, circle, ellipse, arc or box, so that you can change it. | Automatic. Type the size, or ignore the pad and continue. | "size twenty" |
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
 | Move elements | Moves a point, a line or all selected elements of a sketch. A point connects to the point or line where you release it. The edge of a circle or an arc changes the radius. | Without a tool, pull the element with the trigger | |
-| Measure one element | Shows the length and the diameter of an edge, or the area and the diameter of a face and the volume of its solid, on the hand panel. | Select one edge or one face | |
+| Measure one element | Shows the sizes on the hand panel. For an edge: length and diameter. For a face: area, diameter and the volume of its solid. | Select one edge or one face | |
 | Measure between two elements | Shows the shortest distance and the angle. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
 | Reference | Makes a dimension that only shows its size, in parentheses, for example "(12.5)". It does not control the sketch. The same command makes the dimension control the sketch again. | Select a dimension, a line, a circle or two elements. Push "Reference" on the hand panel, or say the name. If the sketch already sets a size, "Dimension" makes a reference automatically. | "reference", "reference dimension", "show size" |
@@ -252,7 +252,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Or select a face of the feature and say "select solid". Point to the solid and pull the trigger. | "select solid" |
 | Smooth edges | Adds the edges that continue smoothly from the selected edges. | Select an edge in Fillet, Chamfer or "Change edges". Push "Smooth edges" on the hand panel. | "smooth edges", "tangent edges", "edge chain" |
 | All edges | Selects all sharp edges of the solid. | Start Fillet or Chamfer. Push "All edges" on the hand panel. Pull the trigger on an edge to remove it. | "all edges", "select all edges" |
-| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, the open faces of a shell, or the faces of a draft, a thread, "Remove faces" or "Move faces". The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
+| Change edges, Change faces | Changes the edges of a finished fillet or chamfer, or the open faces of a shell. Also changes the faces of a draft, a thread, "Remove faces" or "Move faces". The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
 | Change sections | Changes the sketches of a finished loft. | Select a face of the loft, or open its table. Push "Change sections". Select sketches to add or remove them, and push A. The table also moves and removes sections. | "change sections", "sections of the loft" |
 | Change path | Changes the path of a finished sweep or path pattern. | Select a face of the feature, or open its table. Push "Change path". Select a sketch. Or add and remove edges, and push A. | "change path", "select the path" |
 | Change points | Changes the points of a finished pipe. | Select a face of the pipe, or open its table. Push "Change points". Pull a point to move it. Pull the trigger on the line for a new point. Push the thumbstick in on a point to remove it. Push the thumbstick in at a free place to accept. | "change points", "points of the pipe", "move the points" |

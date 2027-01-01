@@ -2,33 +2,7 @@
 
 Version 1. The CAD core thread owns the interface. Tell that thread if you need a change. [FILE_FORMAT.md](FILE_FORMAT.md) has the format of the saved files.
 
-## Choices
-
-| Item | Choice |
-|---|---|
-| App type | Native OpenXR app for Quest 2. No web page. No PC. |
-| Engine | Godot 4.8 stable, Compatibility renderer (OpenGL ES 3) |
-| Headset plug-in | Godot OpenXR Vendors 5.2.1 |
-| Language of the interface and voice modules | GDScript with static types |
-| Language of the CAD core | C++23, supplied to Godot as a GDExtension |
-| Solver | planegcs from FreeCAD 26.3 |
-| Geometry engine | OpenCASCADE 7.9.3 |
-| Processor type | arm64-v8a, Android API 29 or higher |
-| Text style | ASD-STE100, also for text in the app |
-
-## Folders
-
-| Folder | Owner | Contents |
-|---|---|---|
-| `core/`, `gdext/`, `scripts/`, `third_party/` | CAD core | C++ code and build scripts |
-| `app/` | CAD core | Godot project, start scene, export settings |
-| `app/vr/` | VR interface | Controllers, wheels, panels, sketch view, model view |
-| `app/voice/` | Voice | Microphone, speech to text, number parser |
-| `docs/` | Documentation | User guide, design, build steps, decisions. The CAD core thread also changes the documents of the core. |
-| `docs/research/`, `app/licenses/` | Research | Feature ideas, source projects, license texts (they go into the APK) |
-
-The source is in the OccuCAD repository. Change files only in your own folder.
-Each module must run without the other modules. Use a fake `VrCad` object for tests.
+Each module must run without the other modules. Use a fake `VrCad` object for tests. [CONTRIBUTING.md](../CONTRIBUTING.md#folders) has the folders and owners, and [BUILD.md](BUILD.md#preparation) has the versions.
 
 ## Units and axes
 
@@ -52,7 +26,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `bodies_edges(bodies: PackedInt32Array) -> ArrayMesh` | The same for some solids, in one surface. Thus the edges of all solids need one draw call. |
 | `pick_face(body: int, triangle: int) -> int` | Changes a triangle number to a face number. Gives 0 if there is no face. |
 | `pick_edge(body: int, point: Vector3, radius: float) -> int` | Gives the nearest edge number, or 0. |
-| `support_faces(body: int, print_face: int, limit: float) -> Dictionary` | Finds the triangles that need support on a 3D printer, with `print_face` at the bottom. `limit` is the angle to the printer in degrees. Gives `triangles` (PackedVector3Array, 0.02 mm in front of the face) and `area`. A triangle that is less than 1 degree flatter than the limit is not in the result, because the triangles of a round face are not exact. |
+| `support_faces(body: int, print_face: int, limit: float) -> Dictionary` | Finds the triangles that need support on a 3D printer, with `print_face` at the bottom. `limit` is the angle to the printer in degrees. Gives `triangles` (PackedVector3Array, 0.02 mm in front of the face) and `area`. The triangles of a round face are not exact. Thus a triangle less than 1 degree below the limit is not in the result. |
 | `pick_ray(body: int, from: Vector3, dir: Vector3) -> Dictionary` | Finds the nearest triangle of a solid on a ray. Gives an empty dictionary if there is none. If not, it gives `position`, `normal` (it points out of the solid), `triangle` and `face`. Use this, and do not make a `TriangleMesh` from `body_mesh`: that stops the picture for some frames. |
 | `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
 | `calculating() -> float` | The seconds since the last change of the solids, or 0 if the result is ready. A new command stops the calculation. An export waits 5 seconds or less for the solids, and `sketch.project` 2 seconds. Then they give an error, and the user can try again. |
@@ -182,7 +156,7 @@ Kinds for `sketch.add` and the points that they use:
 | `slot` | center 1, center 2. `radius` gives half of the width. |
 | `text` | start and end of the base line. Also send `text` (the words) and `outline`. |
 
-Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular). If the `ref` has `body` and `edge`, the core first copies the edge as a guide line, or uses the copy that the sketch already has. The number `edge` is for the solid before the sketch. Thus use the `ref` as it is, and do not use the number for other commands.
+Send the `ref` of the used snap hit in `refs`. The core then adds the correct constraint (coincident, point on curve, tangent or perpendicular). If the `ref` has `body` and `edge`, the core first copies the edge as a guide line. If the sketch has this copy already, the core uses it. The number `edge` is for the solid before the sketch. Thus use the `ref` as it is, and do not use the number for other commands.
 
 Constraint types: `coincident`, `point_on`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `equal`, `symmetric`, `distance`, `distance_x`, `distance_y`, `radius`, `diameter`, `angle`, `lock`, `rotated`, `shifted`. A `distance` can also have two circles or arcs with a common center (position 0): it is the difference of the radii. `rotated` connects a copy of a round pattern to its initial curve: `a` is the curve, `b` the copy, `c` the center and `value` the angle. Only `sketch.polar` makes it. `shifted` connects a copy of a line pattern to its initial curve: `a` is the curve, `b` the copy, `c` the guide line and `value` the number of steps. Only `sketch.linear` makes it.
 
@@ -242,7 +216,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `feature.suppress` | `feature`, `on` | |
 | `feature.move` | `feature`, `before` (feature id, or 0 for the end) | Changes the position in the history. A sketch must stay after the solids of its copied model edges. |
 
-`camera` is the position of the camera above the picture: [x, y, distance]. `x` and `y` go from the center along the sides of the picture, and the unit of the three values is the width of the picture. Thus they stay correct when the picture moves, turns or gets a different size. A distance of 0 means that the position is not known. New `data` without `camera` removes the old position. `sizes` is the list of the sizes that the user measures: `at` ([x, y, x, y]: two points from the center, x in widths and y in heights of the picture), and optionally `circle`, `real` (the real size in mm) and `use` (the scale uses it). The core only keeps the list. New `data` without `sizes`, and `picture.copy`, remove it.
+`camera` is the position of the camera above the picture: [x, y, distance]. `x` and `y` go from the center along the sides of the picture. The unit of the three values is the width of the picture. Thus they stay correct when the picture moves, turns or gets a different size. A distance of 0 means that the position is not known. New `data` without `camera` removes the old position. `sizes` is the list of the sizes that the user measures: `at` ([x, y, x, y]: two points from the center, x in widths and y in heights of the picture), and optionally `circle`, `real` (the real size in mm) and `use` (the scale uses it). The core only keeps the list. New `data` without `sizes`, and `picture.copy`, remove it.
 
 If the position is known, `picture.copy`, and `feature.edit` with `offset`, change the size of the picture for the new height of the plane.
 
@@ -292,9 +266,13 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
 
-**A path of edges.** `path_edges` is an Array of edge numbers of the solid `path_body`, in each sequence. The edges must make one line without branches. The line can be closed, and it can be not flat. Use `edge_group` to find the edges that continue smoothly. The path follows the solid when a size changes. `path` removes the edges, and `path_edges` removes the sketch. In the state, `path_count` is the number of edges. `feature.show_before` gives `path_edges` and `path_body`. A path that is not flat turns the copies of `path_pattern` only as much as the path turns.
+#### A path of edges
 
-**A pattern that fills a face.** A `fill` puts equal shapes in a flat area and cuts them from the solid. These are its fields:
+`path_edges` is an Array of edge numbers of the solid `path_body`, in each sequence. The edges must make one line without branches. The line can be closed, and it can be not flat. Use `edge_group` to find the edges that continue smoothly. The path follows the solid when a size changes. `path` removes the edges, and `path_edges` removes the sketch. In the state, `path_count` is the number of edges. `feature.show_before` gives `path_edges` and `path_body`. A path that is not flat turns the copies of `path_pattern` only as much as the path turns.
+
+#### A pattern that fills a face
+
+A `fill` puts equal shapes in a flat area and cuts them from the solid. These are its fields:
 
 - `shape`: `honeycomb` (if you do not give it), `round`, `slot` or `diamond`.
 - `size` (expr): the distance between two parallel sides of a honeycomb cell or a diamond, the diameter of a round hole, or the width of a slot. `length` (expr) is the full length of a slot. Without it, the length is 4 times the width.
@@ -306,7 +284,9 @@ All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `exp
 
 `faces` removes `sketch`, and `sketch` removes `faces`. A `fill` has no `op`. The maximum is 3000 shapes. In the state, `shapes` is the number of shapes.
 
-**A pipe through points.** `points` is an Array of 2 to 200 items. Each item is one of these:
+#### A pipe through points
+
+`points` is an Array of 2 to 200 items. Each item is one of these:
 
 - `[x, y, z]` or `{"at": [x, y, z]}`: a position. Each value is a number or an `expr` text.
 - `{"corner": [x, y, z], "body": int}`: the corner of the solid at this position. The point follows the corner.
@@ -317,7 +297,9 @@ Without `smooth`, the pipe has straight parts. `bend` makes the corners round an
 With `sketch`, the origin of the sketch goes to the start of the path, and its Y direction points up. If the path starts vertically, the Y direction of the sketch points to the Y axis.
 In the state, `points` has for each point its three values, `"corner"` or `"center"`. Use `pipe.line` to get the positions. `path` of a `sweep` or a `path_pattern` can be the id of a pipe. They then use the line of the pipe.
 
-**The movement of the shape.** These fields of `sweep` are optional. An empty text removes `twist` and `scale_end`.
+#### The movement of the shape
+
+These fields of `sweep` are optional. An empty text removes `twist` and `scale_end`.
 
 - `twist` (degrees): the shape turns around the path. The full angle is at the end. A path with a corner cannot have a twist. On a closed path, the twist must be a full turn, for example 360.
 - `scale_end` (0.01 to 100): the size at the end, if the size at the start is 1. The path does not change its position. Thus also the distance between the shape and the path changes. Not for a closed path. A path with a corner can have it only with `fixed`.
@@ -325,7 +307,9 @@ In the state, `points` has for each point its three values, `"corner"` or `"cent
 
 The start of the path is the end that is nearest to the shape.
 
-**Meshes.** The feature `mesh` makes a solid from points and flat faces that the user edits. `mesh` has these fields:
+#### Meshes
+
+The feature `mesh` makes a solid from points and flat faces that the user edits. `mesh` has these fields:
 
 - `points`: an Array of `[x, y, z]`, or an Array of numbers with 3 numbers for each point
 - `sizes`: the number of corners of each face
@@ -335,16 +319,26 @@ The start of the path is the end that is nearest to the shape.
 `smooth` divides each face and makes the surface round (Catmull-Clark). Each level has 4 times more faces. The mesh must be closed. If not, the feature gets an error that tells the problem, and the core keeps the mesh. The solid can have a maximum of 20 000 triangles. It is an exact solid with flat faces, so all later features can use it.
 With `op` = `replace`, the mesh takes the place of the solid `body`. If the user stops the feature, the first solid comes back. To change a mesh, send `feature.edit` with a new `mesh`. The node `VrMesh` has the tools. See [MESH_EDITING.md](MESH_EDITING.md).
 
-**Join or new solids.** `mirror`, `polar`, `linear`, `path_pattern` and `point_pattern` join the copies to the same solid. With `op` = `new`, the copies make a new solid, and its id is the id of the feature. Copies that do not touch stay separate pieces of this one body. If all sources are cuts, there is an error. To join again, set `op` to `add`.
+#### Join or new solids
 
-**Joints.** A joint moves one solid (`body`) on a different one (`to`). The movement is only for the view: the core does not keep the angles, and the solids, the measurements and the exports stay at the normal positions. The interface sends its values with `joint.move` and gets the positions. Each solid has one joint or none, and the core refuses a closed chain. The axis follows the solid `on` when the part changes. If the solid of a joint does not exist, the joint is not in the state. With `gear`, the angle of the second joint is `ratio` times the angle of this joint. All joints stay in their limits, also those that turn together. `touch` uses the triangles of the display and its own thread, which always takes the newest positions. It ignores a depth of less than 0.05 mm, and solids that do not move in relation to each other.
+`mirror`, `polar`, `linear`, `path_pattern` and `point_pattern` join the copies to the same solid. With `op` = `new`, the copies make a new solid, and its id is the id of the feature. Copies that do not touch stay separate pieces of this one body. If all sources are cuts, there is an error. To join again, set `op` to `add`.
 
-**The print plate.** `plate` in the state has the places: the id of a solid or a sculpture, and a list of `[x, y, angle]` with one item for each copy. `x` and `y` are the centre of the box around the turned object, in mm from the front left corner of the plate. The angle is in degrees. The places are only for the files STL, 3MF and OBJ, and the model does not move. They are in the part file, and each change is an undo step. `export` uses them only with `"plate": true`. An object that has no place then goes to the right of the others, and an object with an empty list is not in the file. The size of the printer is a setting of the interface, not of the part.
+#### Joints
 
-**The look and the print side of a solid.** The core only stores `material` and `density`. The weight in grams is `volume * density / 1000`. `solid.set` and `solid.show` do not change the shape. The core does not hide a solid: the interface reads `hidden` from the state. A hidden solid stays in all exports. The files 3MF, GLB and STEP contain the names and the colors. The file OBJ contains the names.
+A joint moves one solid (`body`) on a different one (`to`). The movement is only for the view: the core does not keep the angles, and the solids, the measurements and the exports stay at the normal positions. The interface sends its values with `joint.move` and gets the positions. Each solid has one joint or none, and the core refuses a closed chain. The axis follows the solid `on` when the part changes. If the solid of a joint does not exist, the joint is not in the state. With `gear`, the angle of the second joint is `ratio` times the angle of this joint. All joints stay in their limits, also those that turn together. `touch` uses the triangles of the display and its own thread, which always takes the newest positions. It ignores a depth of less than 0.05 mm, and solids that do not move in relation to each other.
+
+#### The print plate
+
+`plate` in the state has the places: the id of a solid or a sculpture, and a list of `[x, y, angle]` with one item for each copy. `x` and `y` are the centre of the box around the turned object, in mm from the front left corner of the plate. The angle is in degrees. The places are only for the files STL, 3MF and OBJ, and the model does not move. They are in the part file, and each change is an undo step. `export` uses them only with `"plate": true`. An object without a place then goes to the right of the others. An object with an empty list is not in the file. The size of the printer is a setting of the interface, not of the part.
+
+#### The look and the print side of a solid
+
+The core only stores `material` and `density`. The weight in grams is `volume * density / 1000`. `solid.set` and `solid.show` do not change the shape. The core does not hide a solid: the interface reads `hidden` from the state. A hidden solid stays in all exports. The files 3MF, GLB and STEP contain the names and the colors. The file OBJ contains the names.
 `print_face` is the face that goes on the printer. The core keeps the face when a size changes or the solid moves. The files STL, 3MF and OBJ then have this face at Z = 0, and the face points down. The model does not move. If the export contains two solids or more, they are in a line with 5 mm between them. With `plate`, they are at their places on the print plate. If the face is gone, `print_face` is 0 in the state, and these exports give an error.
 
-**Gears.** `gear` makes a solid with straight teeth. All values except `internal` are `expr` texts.
+#### Gears
+
+`gear` makes a solid with straight teeth. All values except `internal` are `expr` texts.
 
 - `module` (mm) and `teeth` (6 to 400) give the pitch diameter: `module` x `teeth`. Two gears turn together if they have the same `module` and `pressure`. The distance between their centers is half of the sum of the two pitch diameters. For an internal gear, it is half of the difference.
 - `pressure` (degrees, default 20, 10 to 35) is the pressure angle.
@@ -355,11 +349,17 @@ With `op` = `replace`, the mesh takes the place of the solid `body`. If the user
 
 An empty text removes an optional value. In the state, `pitch_diameter`, `tip_diameter` and `root_diameter` (mm) show the result. If the first gear has a tooth at the angle 0, a second gear on the X axis fits with `angle` = 180 + 180 / `teeth`. An internal gear around the first one fits with 180 / `teeth`.
 
-**One copy at each point.** `point_pattern` uses the same points as `hole`: points, model points and the centers of circles, but not guide points. The first shape is at the point `base`, and each other point gets a copy. The copies do not turn. Without `base`, the core selects the first point and keeps its id. If a later change deletes this point, the feature shows "The point of the first shape is lost", and the copies do not move without a message. `feature.edit` with `base` corrects it. Two points at one position give one copy. The sketch must have 2 to 500 points.
+#### One copy at each point
 
-**The axis of a pattern.** `axis_edge` is a straight edge or a round edge. `axis_face` is a cylinder, a cone or a different round face. The core finds the edge or the face again when the part changes, so the copies follow it. In `get_state()`, `axis_edge`, `axis_face` and `plane_face` are only `true`, because the number can change. For `feature.edit`, the numbers are those of the solid before the feature. `axis` or `plane` replaces the edge or the face.
+`point_pattern` uses the same points as `hole`: points, model points and the centers of circles, but not guide points. The first shape is at the point `base`, and each other point gets a copy. The copies do not turn. Without `base`, the core selects the first point and keeps its id. If a later change deletes this point, the feature shows "The point of the first shape is lost", and the copies do not move without a message. `feature.edit` with `base` corrects it. Two points at one position give one copy. The sketch must have 2 to 500 points.
 
-**A solid on a solid.** `place` moves `body` until its faces or axes agree with those of `to_body`. `pairs` has one to three items. Each item has `face` or `edge` of `body`, `to_face` or `to_edge` of `to_body`, and optionally `flip` (true). An item is two flat faces, or two axes. An axis comes from a round face, a round edge or a straight edge.
+#### The axis of a pattern
+
+`axis_edge` is a straight edge or a round edge. `axis_face` is a cylinder, a cone or a different round face. The core finds the edge or the face again when the part changes, so the copies follow it. In `get_state()`, `axis_edge`, `axis_face` and `plane_face` are only `true`, because the number can change. For `feature.edit`, the numbers are those of the solid before the feature. `axis` or `plane` replaces the edge or the face.
+
+#### A solid on a solid
+
+`place` moves `body` until its faces or axes agree with those of `to_body`. `pairs` has one to three items. Each item has `face` or `edge` of `body`, `to_face` or `to_edge` of `to_body`, and optionally `flip` (true). An item is two flat faces, or two axes. An axis comes from a round face, a round edge or a straight edge.
 
 - The first pair, flat faces: the two faces look at each other, and their middles agree. `x` and `y` (mm) then move the solid along the face.
 - The first pair, axes: the solid turns by the smallest angle. For two round edges, the centers also agree. If not, the solid does not move along the axis.
@@ -370,18 +370,25 @@ An empty text removes an optional value. In the state, `pitch_diameter`, `tip_di
 
 The solid follows when a size of one of the two solids changes. In the state, `pair_count` is the number of pairs. `rest` (mm) is there if the pairs do not agree fully, for example if the distance between the holes is different.
 
-**Change the scale.** `scale` makes `body` larger or smaller. Each factor can be an expression. `factor` in `feature.edit` removes `x`, `y` and `z`, and one of these removes `factor`.
+#### Change the scale
+
+`scale` makes `body` larger or smaller. Each factor can be an expression. `factor` in `feature.edit` removes `x`, `y` and `z`, and one of these removes `factor`.
 
 - `fixed` tells which point does not move: `"center"` (the centre of the box around the solid, the default), `"origin"` or `"corner"`. For a corner, send `corner` ([x, y, z]). The core uses the nearest corner of the solid before the scale, and finds it again after a change.
 - With one factor, the shape stays exact, and references of later features follow it. `feature.handle` and `face.handle` give the correct `scale`.
 - With different factors, flat faces stay flat, straight edges stay straight, and all other faces and edges become splines. `feature.handle` and `face.handle` give an error for the features before this scale.
 
-**Examine the fit.** `fit.start` compares each two solids on its own thread. It does not change the part. Read `fit.state` some times in each second until `running` is false. A new `fit.start` stops the calculation before it. If the solids change, the result stays that of the old solids. Each item of `pairs` has `a` and `b` (the bodies), `kind`, `volume` in mm³, `gap` in mm, and `at` (a point in the overlap or in the smallest gap):
+#### Examine the fit
+
+`fit.start` compares each two solids on its own thread. It does not change the part. Read `fit.state` some times in each second until `running` is false. A new `fit.start` stops the calculation before it. If the solids change, the result stays that of the old solids. Each item of `pairs` has `a` and `b` (the bodies), `kind`, `volume` in mm³, `gap` in mm, and `at` (a point in the overlap or in the smallest gap):
 
 - `"overlap"`: the two solids have a common volume. Solids that only touch have no overlap.
 - `"gap"`: the smallest distance is less than `gap`. It is 0 if the solids touch. The distance is exact for simple faces. For splines or a large number of faces, it comes from triangles, and the error is approximately 10 % of `gap`.
+- `"unknown"`: OpenCASCADE cannot compare the two solids.
 
-**Find thin walls.** `thin.start` examines each object on its own thread. It does not change the part. Use it in the same way as `fit.start`. Delete the files only after `running` is false. Each item of `objects` has `id`, `solid` (false for a file), `kind`, `wall` (the smallest wall in mm), `area` (mm² of the faces at thin walls, on the two sides), `at` (a point on a face at the smallest wall) and `n` (the direction out of the object at this point):
+#### Find thin walls
+
+`thin.start` examines each object on its own thread. It does not change the part. Use it in the same way as `fit.start`. Delete the files only after `running` is false. Each item of `objects` has `id`, `solid` (false for a file), `kind`, `wall` (the smallest wall in mm), `area` (mm² of the faces at thin walls, on the two sides), `at` (a point on a face at the smallest wall) and `n` (the direction out of the object at this point):
 
 - `"thin"`: a wall is thinner than `limit`.
 - `"good"`: no wall is thinner than `limit`.
@@ -389,22 +396,25 @@ The solid follows when a size of one of the two solids changes. In the state, `p
 - `"unknown"`: the calculation was not possible, for example because the file is damaged.
 
 A wall is between two faces with an angle of 30 degrees or less between them. At a larger angle, the place is a sharp edge and not an error. The permitted error is 2 % of `limit`, because triangles are not exact on round faces. Thus a tube with a wall of 0.8 mm is good if `limit` is 0.8 mm.
-- `"unknown"`: OpenCASCADE cannot compare the two solids.
 
-**A lid.** `lid` makes a new solid, and its id is the id of the feature. `body` is the box. It is always the same as `plane_body`. The lid gets the color of the box.
+#### A lid
+
+`lid` makes a new solid, and its id is the id of the feature. `body` is the box. It is always the same as `plane_body`. The lid gets the color of the box.
 
 - Without `distance`, the face must have an opening. The lid is a plate with the outline of the face and the `thickness`. An edge goes into each opening: `lip` is its height, `lip_width` its width, and `lip_gap` the distance to the wall on each side. An opening that is too small for the edge, for example the hole of a screw, gets no edge.
 - With `distance`, a plane at this distance below the face divides the solid, and the top part becomes the lid. If the cut shows no hollow space, the two parts become hollow, and `thickness` is the wall. If `feature.add` has no `distance` and the face has no opening, the core sets a quarter of the height.
-- `kind` is `edge` (the start value), `snap` or `screws`. With `snap`, the edge has a ridge that goes into the wall by the size `snap`, and the box gets a groove with the same gap.
-- With `screws`, the box gets a post for each screw, from the plane of the lid down to the box, and the lid gets a hole. `screw` is a name from `screw_sizes` (M3 is the start value). `post_fit` is the hole in the post: `thread` (the start value), `insert` (a heat-set insert) or `nut` (a slot for a nut, which opens to the middle of the box). `head` is `none` (on the lid, the start value), `counterbore` or `countersink`. `post` (the diameter) and `post_depth` (the depth of the hole) are optional expressions. Without them, the core calculates them from the table of the screws. A different `kind` removes all these fields.
+- `kind` is `edge` (the start value), `snap` or `screws`. With `snap`, the edge has a ridge that goes into the wall by the size `snap`. The box gets a groove with the same gap.
+- With `screws`, the box gets a post for each screw, from the plane of the lid down to the box. The lid gets a hole. `screw` is a name from `screw_sizes` (M3 is the start value). `post_fit` is the hole in the post: `thread` (the start value), `insert` (a heat-set insert) or `nut` (a slot for a nut, which opens to the middle of the box). `head` is `none` (on the lid, the start value), `counterbore` or `countersink`. `post` (the diameter) and `post_depth` (the depth of the hole) are optional expressions. Without them, the core calculates them from the table of the screws. A different `kind` removes all these fields.
 - `places` is "auto" (the start value) or a list of 1 to 100 items `[x, y]` in mm, in the axes of the plane. With "auto", the core puts the screws near the corners of the largest opening, or four of them in a round opening. They follow a change of the box. In the state, `usual` has the values of `post` and `post_depth` that the core uses, and `screws` is the number of screws. `pins.info` with the id of the lid gives the plane, the opening and the places, also if a place gives an error.
-- The core gives an error if a screw is not in an opening, if it is too near to the outside or to a different screw, if a post does not touch the box, or if the box or the lid is too thin for the screw.
-- The start values are 2, 4, 1.5, 0.2 and 0.4 mm. The state has all sizes. The core gives an error if the edge hits the box, if the wall is too thin for the snap, or if no opening has space for the edge.
+- These conditions give an error: a screw is not in an opening, or is too near to the outside or to a different screw. A post does not touch the box. The box or the lid is too thin for the screw.
+- The start values are 2, 4, 1.5, 0.2 and 0.4 mm. The state has all sizes. These conditions give an error: the edge hits the box, the wall is too thin for the snap, or no opening has space for the edge.
 - `feature.handle` gives the arrow of `distance`, or of `thickness` if there is no cut.
 - An outline with lines and arcs needs less than 0.1 s on a PC. An ellipse or a spline needs 3 to 5 s, because the walls and the edge are almost parallel.
 - The edge goes straight down. The core looks for parts of the box below it every 0.3 mm along its outline.
 
-**Divide a solid.** `split` divides `body` into two solids. The front side becomes a new solid, and its id is the id of the feature. `body` keeps the back side. The new solid gets the color of `body`.
+#### Divide a solid
+
+`split` divides `body` into two solids. The front side becomes a new solid, and its id is the id of the feature. `body` keeps the back side. The new solid gets the color of `body`.
 
 - `plane` ("XY", "XZ" or "YZ"), `plane_sketch` (the plane of a sketch), or a flat face (`plane_body`, `plane_face`): the front is on the side of the normal. `distance` (mm) moves the plane along the normal. `feature.handle` gives an arrow for it.
 - `sketch`: closed shapes, or one connected line. The front is in the closed shapes, or to the left of the line. The ends of the line go straight on, so they can be in the solid.
@@ -412,7 +422,9 @@ A wall is between two faces with an angle of 30 degrees or less between them. At
 
 If the plane or the line does not divide the solid, the feature shows an error. `face_info` gives the feature that made the face, also before the split.
 
-**Pins between two sides.** `pins` adds pins and holes to the two sides of a `split`. The split must have a plane or a flat face, and it must keep the two sides. The sides can move before or after the pins.
+#### Pins between two sides
+
+`pins` adds pins and holes to the two sides of a `split`. The split must have a plane or a flat face, and it must keep the two sides. The sides can move before or after the pins.
 
 - `shape` is `round` (default), `square` or `dovetail`. A dovetail goes through the full solid, and its two sides go outward by 15 degrees. Thus it holds without glue, and the two sides slide together.
 - `on` is the side with the pins: `back` (default) or `front`. The other side gets the holes. With `loose`, the two sides get holes, and the pins are a new solid. Its id is the id of the feature.
@@ -421,9 +433,13 @@ If the plane or the line does not divide the solid, the feature shows an error. 
 
 A pin that comes out of the solid, two pins that touch, and a cut face that is too small for "auto" give an error. `feature.edit` with `places` adds, moves and removes pins.
 
-**A solid that moved.** Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
+#### A solid that moved
 
-**Inclined sides.** `taper` is the angle between the sides of a pad or a pocket and the normal of the sketch. The shape at the sketch does not change.
+Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
+
+#### Inclined sides
+
+`taper` is the angle between the sides of a pad or a pocket and the normal of the sketch. The shape at the sketch does not change.
 
 - With a positive angle, the shape becomes smaller away from the sketch. A hole in the shape becomes larger. Thus the walls become thinner, as for a part that comes out of a mold. A negative angle does the opposite.
 - With a second direction or `symmetric`, the shape becomes smaller in the two directions.
@@ -432,7 +448,9 @@ A pin that comes out of the solid, two pins that touch, and a cut face that is t
 - If the sides touch before the end, the feature shows an error with the largest possible length.
 - `taper` = "" or 0 makes straight sides again.
 
-**Loft.** `sketches` gives all sections in sequence. To add, remove or move a section, send `feature.edit` with the full new Array. `get_state` gives `sketches` for each loft.
+#### Loft
+
+`sketches` gives all sections in sequence. To add, remove or move a section, send `feature.edit` with the full new Array. `get_state` gives `sketches` for each loft.
 
 - The first or the last sketch can have only one point (and guide lines). The loft then ends in this point. The other sketches must have one closed shape without holes.
 - Without `smooth`, the surfaces between two sketches are straight. With `smooth`, they are curves through all sketches.
@@ -440,9 +458,13 @@ A pin that comes out of the solid, two pins that touch, and a cut face that is t
 - If the number of shapes or holes is different, the error gives the name of the sketch.
 - Each sketch can be in the loft only one time.
 
-**Closed shapes.** Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, all sketches must have the same number of shapes and holes.
+#### Closed shapes
 
-**Selected areas of a sketch.** The curves of a sketch divide the plane into areas. Two circles that overlap give three areas, and a line across a box gives two. `sketch.areas` gives an Array `areas`. Each item has:
+Shapes in one sketch that overlap become one shape. A shape in a different shape is a hole. For a `loft`, all sketches must have the same number of shapes and holes.
+
+#### Selected areas of a sketch
+
+The curves of a sketch divide the plane into areas. Two circles that overlap give three areas, and a line across a box gives two. `sketch.areas` gives an Array `areas`. Each item has:
 
 - `at`: a point `[x, y]` in the area
 - `size`: the area in mm²
@@ -454,7 +476,7 @@ A pin that comes out of the solid, two pins that touch, and a cut face that is t
 
 `pad`, `pocket`, `revolve`, `groove`, `helix`, `sweep` and `fill` accept `areas`: an Array with one point `[x, y]` for each area. Use `at`. `feature.add` and `feature.edit` find the area at each point, and the core then keeps the area, not the point. An empty Array selects all shapes. A new `sketch` also removes the selection. Areas with a common line become one shape. In the state, `area_count` is the number of selected areas. If an area is gone after a change of the sketch, the feature shows an error.
 
-**Files of other programs.**
+#### Files of other programs
 
 | End of the path | `export` | `import` | Contents |
 |---|---|---|---|
@@ -470,7 +492,9 @@ A pin that comes out of the solid, two pins that touch, and a cut face that is t
 
 `import` makes a feature of the type `import`. The command itself only makes sure that the file exists and that this build can read its type. The worker thread then reads the file, and a problem becomes the error of the feature. The document keeps the solid, so the original file is not necessary after that. All solids of a file are one body. The field `file` in the state has the name of the file, without the folder.
 
-**Inserted parts.** `import` of a `.vrcad` file keeps the full saved part in the feature, but not its clay, pictures, scan and hidden solids. The command reads the file immediately, so an error in the file is the answer of the command.
+#### Inserted parts
+
+`import` of a `.vrcad` file keeps the full saved part in the feature, but not its clay, pictures, scan and hidden solids. The command reads the file immediately, so an error in the file is the answer of the command.
 
 - `set` gives variables of the saved part a different value in this insert: `{"cmd": "import", "path": "/…/plate.vrcad", "set": {"width": "2 * w"}}`. A value is an expression with the variables of the **open** part. `feature.edit` with `set` changes only the names that it contains. The text `""` gives the value of the saved part again.
 - The variables of the saved part do not become variables of the open part. Equal names make no problem. `var.rename` also changes the expressions in `set`, and `var.delete` refuses a variable that they use.
@@ -490,9 +514,13 @@ OBJ and PLY files can have faces with more than three corners. The core divides 
 
 A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE can stop the app if a complete file has incorrect data. Thus the interface must save the part before it sends `import`.
 
-**Change the edges of a feature.** `feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell, draft, thread, `remove_faces`, `move_faces`). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
+#### Change the edges of a feature
 
-**Change a solid without sizes.** `remove_faces` and `move_faces` operate on each solid, also on an import.
+`feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell, draft, thread, `remove_faces`, `move_faces`). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
+
+#### Change a solid without sizes
+
+`remove_faces` and `move_faces` operate on each solid, also on an import.
 
 - `remove_faces`: select all faces of a hole, a round edge or a text. If a different program wrote a round hole as two halves, one half is sufficient. If one face belongs to a thread, the feature removes the full thread. A face that touches a thread gives an error: remove the thread first. If the adjacent faces cannot close the solid, the feature has an error, and the solid does not change.
 - `move_faces` with `distance`: each face moves out of the solid, or into it if the value is negative. The adjacent faces become longer or shorter. Round edges at the face move with it. A cylinder or a ball gets a larger or a smaller radius. 0 is permitted and changes nothing.
@@ -502,21 +530,35 @@ A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE c
 
 If `face.handle` gives an error because no size moves the face, the interface can offer `move_faces`. Send `feature.add` with `distance` = 0 for a flat face, or with the present radius for a round face. Then get the arrow with `feature.handle`, and send `feature.edit` with `live` during the movement. After that, `face.handle` finds the new size itself.
 
-**Pull a face.** `face.handle` finds the size that moves a flat face, a cylinder or a sphere. The result has `feature`, `origin`, `direction` (a unit vector), `value` (the present size), `expr` (its text), `scale`, `edit` and `field`. If the user pulls the face by `d` mm in `direction`, the new size is `value + scale * d`. To change it, send `edit` with the new size in `field`. Add `"live": true` during the movement. The size can be a field of the feature, a dimension in its sketch, or a variable. If `expr` contains a formula, the new size replaces it, so ask the user first. If no size moves the face, the command gives an error with the reason.
+#### Pull a face
+
+`face.handle` finds the size that moves a flat face, a cylinder or a sphere. The result has `feature`, `origin`, `direction` (a unit vector), `value` (the present size), `expr` (its text), `scale`, `edit` and `field`. If the user pulls the face by `d` mm in `direction`, the new size is `value + scale * d`. To change it, send `edit` with the new size in `field`. Add `"live": true` during the movement. The size can be a field of the feature, a dimension in its sketch, or a variable. If `expr` contains a formula, the new size replaces it, so ask the user first. If no size moves the face, the command gives an error with the reason.
 
 The largest size and the largest coordinate are 1,000,000 mm. A solid that is larger than 5 m gets less accurate triangles.
 
-**The marker in the history.** The core calculates only the features up to the marker. `feature.add` and `sketch.begin` put the new feature at the marker, and the marker moves behind it. A new feature can use only features before the marker. An export contains only the visible part, because the file must agree with what the user sees. Save keeps all features and the marker. The marker is an undo step. If the user puts the marker on the last feature, it becomes 0. If the open sketch is after the marker, the core closes it. If you delete the feature of the marker, the marker moves to the feature before it.
+#### The marker in the history
 
-**Threads.** A thread has the ISO shape with 60 degrees. On a cylinder, the radius of the cylinder is the outer radius of the thread. In a hole, the radius of the hole is the inner radius of the thread. Thus an M8 bolt has a cylinder of 8 mm, and its nut has a hole of 6.65 mm. Without `length`, the thread uses the full face. To remove `length`, send an empty text. The thread starts at the open end. If the two ends are open, it starts at the upper end. `reversed` starts at the other end. The thread stops before a head or the bottom of a hole. Each 10 turns need approximately 0.6 s on a PC, and more on the headset. With `clearance`, each surface of the thread moves into the material by this distance.
+The core calculates only the features up to the marker. `feature.add` and `sketch.begin` put the new feature at the marker, and the marker moves behind it. A new feature can use only features before the marker. An export contains only the visible part, because the file must agree with what the user sees. Save keeps all features and the marker. The marker is an undo step. If the user puts the marker on the last feature, it becomes 0. If the open sketch is after the marker, the core closes it. If you delete the feature of the marker, the marker moves to the feature before it.
 
-**Bolts and nuts.** `width` is the distance between two flat sides, or the diameter of a round head. `height` is that of the head or of the nut. Without `pitch`, `width` or `height`, the core uses [a table](research/SCREW_SIZES.md), and an empty text removes the value. In the state, `usual` has the values of `pitch`, `width` and `height` that the core uses. `clearance` is the gap of this thread only, so a bolt and its nut each get half of the full gap. The head is on the base plane.
+#### Threads
 
-**More than one feature.** `mirror` and the patterns accept `sources`, a list of feature ids, in place of `source`. The copies use the order of the history, so a hole also cuts the copies of its boss. The core changes a list with one id to `source`.
+A thread has the ISO shape with 60 degrees. On a cylinder, the radius of the cylinder is the outer radius of the thread. In a hole, the radius of the hole is the inner radius of the thread. Thus an M8 bolt has a cylinder of 8 mm, and its nut has a hole of 6.65 mm. Without `length`, the thread uses the full face. To remove `length`, send an empty text. The thread starts at the open end. If the two ends are open, it starts at the upper end. `reversed` starts at the other end. The thread stops before a head or the bottom of a hole. Each 10 turns need approximately 0.6 s on a PC, and more on the headset. With `clearance`, each surface of the thread moves into the material by this distance.
 
-**Pattern along a path.** The source is the first copy, and `count` includes it. The path starts at the end that is nearest to the source. If the path is closed, it starts at the nearest point. `reversed` uses the other end or the other direction. Without `step`, the copies divide the full path. To remove `step`, send an empty text. If the path is too short for `count` and `step`, the feature shows an error. The copies turn with the path. With `keep_direction`, they do not turn.
+#### Bolts and nuts
 
-**The solid that changes.** For all features that make a shape (also a box or a cylinder), `body` is optional. If you do not give it, the core selects the solid:
+`width` is the distance between two flat sides, or the diameter of a round head. `height` is that of the head or of the nut. Without `pitch`, `width` or `height`, the core uses [a table](research/SCREW_SIZES.md), and an empty text removes the value. In the state, `usual` has the values of `pitch`, `width` and `height` that the core uses. `clearance` is the gap of this thread only, so a bolt and its nut each get half of the full gap. The head is on the base plane.
+
+#### More than one feature
+
+`mirror` and the patterns accept `sources`, a list of feature ids, in place of `source`. The copies use the order of the history, so a hole also cuts the copies of its boss. The core changes a list with one id to `source`.
+
+#### Pattern along a path
+
+The source is the first copy, and `count` includes it. The path starts at the end that is nearest to the source. If the path is closed, it starts at the nearest point. `reversed` uses the other end or the other direction. Without `step`, the copies divide the full path. To remove `step`, send an empty text. If the path is too short for `count` and `step`, the feature shows an error. The copies turn with the path. With `keep_direction`, they do not turn.
+
+#### The solid that changes
+
+For all features that make a shape (also a box or a cylinder), `body` is optional. If you do not give it, the core selects the solid:
 
 1. The solid of the face, if the sketch is on a face.
 2. If not, the solid that the shape touches. If the shape touches more than one, the feature shows an error, and nothing changes. Then send `feature.edit` with `body`.
@@ -527,9 +569,13 @@ For all other features, the core uses the last body if there is no `body`. It th
 The state gives the body that the core selected in `body`.
 A cut that removes no material shows an error.
 
-**Up to a face.** `to_face` is the number of a flat face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`. `gap` is an `expr` for the distance that stays before the face, for example 0.2. A negative value goes into the face.
+#### Up to a face
 
-**Nuts and inserts.** A `hole` can have a pocket with six sides for a nut. All sizes are `expr` texts in mm, and "" removes a value:
+`to_face` is the number of a flat face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`. `gap` is an `expr` for the distance that stays before the face, for example 0.2. A negative value goes into the face.
+
+#### Nuts and inserts
+
+A `hole` can have a pocket with six sides for a nut. All sizes are `expr` texts in mm, and "" removes a value:
 
 - `nut`: `end` or `start` of the hole. "" removes the pocket. If the hole goes `through`, `end` is the point where it leaves the solid.
 - `nut_width` (across the flat sides) and `nut_depth`: without them, the table of the `screw` gives the sizes. A hole without `screw` must have them.
@@ -540,7 +586,9 @@ A cut that removes no material shows an error.
 
 A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hole is for a heat-set insert. `insert` is `long` (if you do not give it) or `short`. Without `length` and `through`, the hole is 1 mm deeper than the insert. `insert_diameter` replaces the diameter of the table. To change from `insert` to a different `fit`, also give `length` or `through`. The command `screw_sizes` gives `nut`, `nut_depth`, `insert`, `insert_outside`, `insert_short` and `insert_long` for each screw. A length of 0 means that the table has no such insert.
 
-**Two directions.** A pad or a pocket can have a second end on the other side of the sketch. Give one of these fields:
+#### Two directions
+
+A pad or a pocket can have a second end on the other side of the sketch. Give one of these fields:
 
 - `length2`: an `expr`. A negative value moves the start away from the sketch. The two lengths together must be more than 0.
 - `through2` (true): only for a pocket.
@@ -627,6 +675,8 @@ If the voice module needs a native library, supply the arm64 `.so` files, the `.
 
 ### Tables of the VR interface
 
+A table belongs to the file that owns its data. This file has one function that gives `[title, rows, buttons at the bottom]`, the list `BUTTONS`, and `press(k, a)` for the buttons. For a new table, add one line to `_tables` in `vr_root.gd`, and add the object to `_owners`. `_show_table()` and `_on_table()` then use them. `fit_check.gd` is the smallest example.
+
 `app/vr/feature_table.gd` has the table of one feature. For a new feature, change only this file:
 
 - `SIZES` gives the names of the sizes, `SIZES_OF` gives a different name for one type of feature, and `_more_sizes()` gives the optional sizes. `usual` in the state gives the value that the core uses for an optional size.
@@ -636,7 +686,7 @@ If the voice module needs a native library, supply the arm64 `.so` files, the `.
 
 ### Modes of the VR interface
 
-The app is always in exactly one mode: the part, a sketch, or an added mode such as the scan mode. **The mode that is open gets all inputs.** The wheel, the hand panel, Undo and Redo (X and Y), B and the voice always operate in the same way, but the tools are the tools of the mode. A new mode must obey these rules, so that the user learns the controls one time:
+The app is always in exactly one mode: the part, a sketch, or an added mode such as the scan mode. **The mode that is open gets all inputs.** The wheel, the hand panel, Undo and Redo (X and Y), B and the voice always operate in the same way. Only the tools are different. A new mode must obey these rules, so that the user learns the controls one time:
 
 1. The wheel has 8 items or less. A group has 8 items or less, and there are at most three steps to a tool. Put the usual tools in the first step.
 2. The tool that ends the mode is at the bottom of the wheel, directly or in the group there. The hand panel always shows it as a favorite.

@@ -31,7 +31,7 @@ const OPTIONS := {"partial": "Parts of shapes at the border", "smooth": "Smooth"
 const OPTIONS_OF := {"pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
 	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
-const BUTTONS := ["screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
+const BUTTONS := ["solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "bolt_head", "bolt_start", "bolt_nut",
 	"second_gear", "percent", "each_axis", "fixed", "exit", "lid_kind", "lid_fit", "lid_head", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
@@ -56,7 +56,7 @@ func feature_rows() -> Array:
 			var e := str(v["expr"])
 			var val := U.num(float(v["value"]))
 			rows.append([{"text": v["name"], "w": 0.5}, {"id": "pvar:" + str(v["name"]), "text": e if e == val else "%s = %s" % [e, val], "w": 0.28 if v["changed"] else 0.5}] + ([{"id": "pback:" + str(v["name"]), "text": "Back", "w": 0.22, "align": 1}] if v["changed"] else []))
-		if ui.can_repair(int(f["id"]), str(f.get("error", ""))):
+		if ui.exchange.can_repair(int(f["id"]), str(f.get("error", ""))):
 			rows.append([{"id": "repair", "text": "Repair the mesh", "w": 1.0, "align": 1, "bg": Color("20734a")}])
 	if f.has("pitch_diameter"):
 		rows.append([{"text": "Pitch diameter", "w": 0.5}, {"text": U.length(float(f["pitch_diameter"])), "w": 0.5, "col": U.C_ACCENT}])
@@ -228,6 +228,12 @@ func screw_rows() -> Array:
 ## The buttons of these tables. k: the first part of the id, a: the rest
 func press(k: String, a: String) -> void:
 	match k:
+		"solid":
+			ui.table.visible = false
+			ui.part.change_elements(ui._shown, "edit_body")
+		"shapes":
+			ui.table.visible = false
+			ui.part.change_areas(ui._shown)
 		"screws":
 			ui._show_table("screws", false)
 		"screw":
@@ -379,7 +385,7 @@ func press(k: String, a: String) -> void:
 			var sides := PartEditor.KEEP.keys()
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "keep": sides[(sides.find(ui._feature(ui._shown).get("keep", "both")) + 1) % 3]})
 		"reload":
-			ui._read_again(ui._shown)
+			ui.exchange._read_again(ui._shown)
 		"pvar":
 			var part_id: int = ui._shown
 			for v: Dictionary in ui._feature(part_id).get("part_vars", []):
@@ -388,7 +394,7 @@ func press(k: String, a: String) -> void:
 		"pback":   # The value of the saved part again
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "set": {a: ""}})
 		"repair":
-			ui._repair_mesh(ui._shown)
+			ui.exchange._repair_mesh(ui._shown)
 		"full_face":   # With a length, the thread does not use the full face.
 			var tid: int = ui._shown
 			if str(ui._feature(tid).get("length", "")) != "":
@@ -457,7 +463,7 @@ func press(k: String, a: String) -> void:
 		"copy":
 			ui.part.copy(a, [ui._shown] as Array[int])
 		"mesh_level":
-			ui.MeshEditor.set_smooth(self, ui._shown, (int(ui._feature(ui._shown).get("smooth", 0)) + 1) % 4)
+			ui.MeshEditor.set_smooth(ui, ui._shown, (int(ui._feature(ui._shown).get("smooth", 0)) + 1) % 4)
 
 static func _feature_sizes(f: Dictionary) -> Array:
 	return SIZES.keys().filter(func(k: String) -> bool:
