@@ -4,7 +4,7 @@ This module changes speech to numbers, variable names and commands. All the work
 
 ## How it operates
 
-1. `voice_input.gd` reads the microphone.
+1. `voice_input.gd` reads the microphone. `microphone.gd` opens and closes it on a second thread, because Android can need 0.1 seconds for this and the picture must not stop.
 2. The C++ library removes the silence and calculates sound features (`src/fbank.cpp`).
 3. A speech model (28 MB) calculates the probability of each word part. ONNX Runtime runs the model.
 4. A grammar permits only phrases that the app can use (`src/grammar.cpp`). Thus "for" cannot replace "four".
@@ -113,6 +113,8 @@ A phrase with two words or more is usually better than a short word. Prefer long
 There is no test with sound for the modes `value` and `size`. Only the text rules have a test.
 
 One thread of a 2.1 GHz Xeon processor uses 0.02 seconds for each second of speech. On the headset, the module writes the time of each answer to the log of the app. It does not write the spoken words.
+
+In the first log from a Quest 2 (version 0.12.0), an answer needed 114 to 163 ms for 1.6 to 3.1 seconds of sound. The first answer after the start needed 319 ms. The log cannot show if the words were correct.
 
 ## Model selection
 
