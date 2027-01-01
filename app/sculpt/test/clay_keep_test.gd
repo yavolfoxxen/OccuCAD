@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+## The part must get all changes of the clay, also if the app saves the clay at the same time. This test sends commands and has no hands.
+## Run: godot --headless --path app -s sculpt/test/clay_keep_test.gd
+extends SceneTree
+
+class Ui extends Node3D:
+	signal save_needed
+	var cad: Node
+	var model: Node3D
+	var head := Transform3D.IDENTITY
+	var state := {}
+	var active := 0
+	var editor: Object
+	func exec(c: Dictionary, _quiet := false) -> Dictionary:
+		var r: Dictionary = cad.exec(c)
+		if not c.has("live"):   # The same as in vr_root.gd
+			sync()
+		return r
+	func sync() -> void:
+		state = cad.get_state()
+		if editor != null:
+			editor.load_state(state)
+	func toast(_t: String, _bad := false) -> void:
+		pass
+	func show_info(_at: Variant, _a: String, _b: String) -> void:
+		pass
+
+var fails := 0
+
+func check(ok: bool, text: String) -> void:
+	if not ok:
+		fails += 1
+		printerr("FAIL ", text)
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func add_clay(e: Object, x: float) -> void:
+	e.node.call("exec", {"cmd": "stroke.begin", "tool": "clay", "tip": "ball"})
+	for i in 5:
+		e.node.call("exec", {"cmd": "stroke.move", "pose": Transform3D(Basis.IDENTITY, Vector3(x, 0, i * 2.0)), "radius": 12.0, "strength": 0.05})
+	e.node.call("exec", {"cmd": "stroke.end"})
+
+func run() -> void:
+	var ui := Ui.new()
+	ui.cad = ClassDB.instantiate("VrCad")
+	ui.model = Node3D.new()
+	root.add_child(ui)
+	ui.add_child(ui.cad)
+	ui.add_child(ui.model)
+	var e: Object = load("res://sculpt/sculpt_editor.gd").new()
+	e.ui = ui
+	ui.editor = e
+	for how: String in ["finish", "action", "copy"]:
+		e._new(1.0)
+		e.node.call("exec", {"cmd": "ball", "center": Vector3.ZERO, "radius": 30.0})
+		e.node.call("wait")
+		e._enter()
+		e._keep("keep")   # The app saves the clay. The user continues to work.
+		add_clay(e, 34.0)
+		var n: Node = e.node
+		match how:
+			"finish":
+				e.finish()
+			"copy":
+				e.keep_copy()
+			"action":
+				e.action("clay_done")
+				for i in 400:
+					await process_frame
+					if not e.active:
+						break
+					OS.delay_msec(5)
+		check(e.active == (how == "copy"), "%s: the mode" % how)
+		var id: int = e._last
+		var now: AABB = n.call("get_state")["box"]
+		var d: Dictionary = ui.cad.exec({"cmd": "sculpture.get", "sculpture": id})
+		var other: Node = ClassDB.instantiate("VrClay")
+		root.add_child(other)
+		other.call("exec", {"cmd": "load", "data": d.get("data", "")})
+		other.call("wait")
+		var kept: AABB = other.call("get_state")["box"]
+		check(now.end.x > 32.0 and absf(now.end.x - kept.end.x) < 0.01, "%s: the part has the last stroke: %s, %s" % [how, now.end.x, kept.end.x])
+		other.queue_free()
+		if e.active:
+			e.finish()
+	print("clay_keep_test: ", "OK" if fails == 0 else str(fails) + " failures")
+	quit(1 if fails > 0 else 0)

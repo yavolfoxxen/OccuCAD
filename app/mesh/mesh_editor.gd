@@ -279,6 +279,9 @@ func edit(id: int) -> bool:
 		return false
 	active = true
 	tool = "mesh_select"
+	mirror = -1   # These are for the last mesh.
+	soft = 0.0
+	show_part = true
 	node.call("exec", {"cmd": "select.clear"})
 	load_state()
 	if not active:
@@ -579,8 +582,9 @@ func _begin(id: String) -> void:
 	each = false
 	node.call("exec", {"cmd": "keep"})
 	_pull = {"tip": null, "turn": null, "middle": m, "normal": s.get("normal", Vector3.BACK), "value": 0.0, "good": 0.0, "text": ""}
-	if id in ["mesh_turn", "mesh_scale"]:
-		_start_move(m)
+	if id in ["mesh_turn", "mesh_scale"] and not _start_move(m):
+		_pull = {}
+		tool = "mesh_select"
 
 func _start_move(grab: Vector3) -> bool:
 	node.call("exec", {"cmd": "keep"})

@@ -544,7 +544,8 @@ func action(id: String) -> void:
 		clay.stop_view()
 	var mode := mode_name()
 	if can(id) and id in Actions.leaves(_wheel_of(mode)):
-		mine.used(mode, id)
+		if mine.used(mode, id):   # The row stays the same after the next start of the app.
+			_save_settings()
 	if added_mode() != null and not id in _also() and not ViewCube.SIDES.has(id):
 		_mode_action(added_mode(), id)
 		return
@@ -764,10 +765,10 @@ func _sculpt(start: Callable) -> void:
 
 ## The clay becomes a solid with flat faces. The sculpture stays in the part, but it is hidden.
 func import_clay(path: String) -> void:
-	clay.finish(true)
-	if importing != 0:
+	if importing != 0:   # The sculpture stays open.
 		toast("The app still reads the last file.", true)
 		return
+	clay.finish(true)
 	save_needed.emit()
 	var r := exec({"cmd": "import", "path": path})
 	if r.get("ok", false):
@@ -1632,6 +1633,8 @@ func _import(f: String, shape: Variant = null) -> void:
 		message("How do you want to use %s?" % f, "\"One shape\" is best for a logo. You move it and change its size as one object. \"Separate lines\" lets you change each line, but a drawing can have 500 lines or less.",
 			[["One shape", _import.bind(f, true), Color("20734a")], ["Separate lines", _import.bind(f, false)], ["Cancel", func() -> void: table.visible = false]])
 		return
+	if not _leave_mode():   # The user must see the import. A sketch cannot be open together with a scan, a sculpture or a mesh.
+		return
 	part.cancel()
 	save_needed.emit()
 	var was_open := active != 0
@@ -2098,6 +2101,7 @@ func _failed() -> Array:
 
 ## all_: the user knows that the marker hides some features. wrong: the user knows that some features have an error.
 func _export(type: String, all_ := false, wrong := false) -> void:
+	clay.keep_copy()   # The file must have the last changes of the clay.
 	var n := _file if _file != "" else _free_name("part")
 	var files := _export_files(n, type)
 	var face := _export_face()
@@ -2570,6 +2574,8 @@ func _on_table(id: String) -> void:
 			if active != 0:
 				toast("Complete the sketch first.", true)
 			else:
+				mesh.finish()
+				clay.finish()
 				part.cancel()
 				section.stop()
 				table.visible = false
