@@ -3,6 +3,7 @@ tests/part_test
 tests/plate_test
 tests/pipe_tool_test
 tests/gap_tool_test
+tests/joint_test
 tests/sketch_tools_test
 tests/start_test
 cloud/test/cloud_node_test

@@ -190,6 +190,14 @@ PlaceItem placeItem(const TopoDS_Shape& s, const Item& i);
 Placed placeSolid(const std::vector<PlacePair>& pairs, double distance, double angle, double x, double y);
 // ---------------------------------------------------------------- Divide a solid (split.cpp)
 // The two sides of a solid. "front" is on the side of the plane normal, to the left of the line, or in the closed shape.
+struct PinSpec {                                 // Pins between the two sides of a split
+    enum Shape { Round, Square, Dovetail } shape = Round; enum On { Back, Front, Loose } on = Back;   // on: the side that has the pins. Loose: the pins are separate, and the two sides have holes.
+    double size = 5, depth = 5, gap = 0.1, angle = 0;   // mm and radians. gap: the distance between the pin and the hole on each side
+    bool automatic = false; std::vector<V2> at;         // The places in the axes of the plane
+};
+struct Pinned { TopoDS_Shape front, back, loose; std::vector<V2> at; };
+TopoDS_Shape cutFace(const TopoDS_Shape& solid, const gp_Ax3& plane);   // The faces where the plane cuts the solid
+Pinned addPins(const TopoDS_Shape& front, const TopoDS_Shape& back, const TopoDS_Shape& face, const gp_Ax3& plane, const PinSpec& s);
 struct Halves { TopoDS_Shape front, back; };
 Halves splitByPlane(const TopoDS_Shape& s, const gp_Ax3& plane);
 Halves splitByShape(const TopoDS_Shape& s, const TopoDS_Shape& face, const gp_Ax3& plane);

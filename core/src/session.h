@@ -5,6 +5,8 @@
 #include "expr.h"
 #include "formats.h"
 #include "fit.h"
+#include "joints.h"
+#include "touch.h"
 #include "thin.h"
 #include "kernel.h"
 #include "nlohmann/json.hpp"
@@ -63,6 +65,7 @@ struct Document {
     json solids = json::object();
     std::vector<Sculpture> sculptures;
     std::vector<Picture> pictures;   // One or none for each sketch
+    json joints = json::array();     // The joints between solids. The movement is only for the view.
     json plate = json::object();     // The print plate: the id of a solid or a sculpture, and the places of its copies, [[x, y, angle], ...]
     size_t visible() const;       // The number of visible features
     void show(size_t n);          // Puts the marker after n features
@@ -72,6 +75,7 @@ struct Document {
 };
 struct BodyResult { TopoDS_Shape shape; std::shared_ptr<const Mesh> mesh; };
 using Moves = std::map<int, gp_Trsf>;      // body to the sum of its movements (feature "transform")
+struct Cut { int back = 0; gp_Ax3 plane; TopoDS_Shape solid; gp_Trsf move; };   // A flat split: the solid before it, and the movement of this solid at that time
 struct Result {
     std::map<int, BodyResult> bodies;
     std::map<int, std::string> errors;     // feature id to text
@@ -82,6 +86,7 @@ struct Result {
     std::vector<std::pair<int, std::map<int, TopoDS_Shape>>> steps;   // The bodies after each feature
     std::vector<Moves> moves;              // The movements after each feature. The sequence is the same as in "steps".
     std::map<int, std::array<double, 6>> stretched;   // A scale with different factors: the feature, its factors and the point that stays
+    std::map<int, Cut> cuts;               // The flat splits that keep the two sides
     std::map<int, int> partOf;             // A solid that a split made: the solid before the split
     size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;
@@ -97,7 +102,7 @@ public:
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves);
 private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; TopoDS_Shape line = {}; };   // line: the path of a pipe, for a sweep or a pattern.   // more: a pattern of more than one feature.
-    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; };
+    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; };
     std::vector<Step> steps_;
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
@@ -133,6 +138,7 @@ public:
     RayHit pickEdgeRay(int body, Vec3 from, Vec3 dir, double angle);
     std::vector<float> fitTriangles(int pair) const { return fit_.triangles(pair); }   // For "fit.state": x y z for each corner
     std::vector<float> plateTriangles(int id) const;   // For "plate.objects": x y z for each corner. The object is on its print side, and its center is at X = Y = 0.
+    std::vector<float> touchTriangles() const { return touch_.result(true).tri; }   // For "touch.state"
     std::vector<float> thinTriangles(int object) const { return thin_.triangles(object); }   // For "thin.state"
     MeshHit pickRay(int body, Vec3 from, Vec3 dir);   // The nearest triangle of the body on the ray. tri is -1 if there is none.
 private:
@@ -201,6 +207,11 @@ private:
     std::vector<PlateObject> plate_;       // The result of the last "plate.objects"
     gp_Trsf printTurn(int id, const TopoDS_Shape& s) const;   // The turn that puts the print side of a solid down
     json plateCmd(const std::string& op, const json& c);
+    // The joints
+    TouchCheck touch_;                     // Its own thread
+    std::map<int, gp_Ax1> jointAxis_;      // The axes in the newest result. An axis that is gone is not here.
+    std::vector<Joint> joints(const json& all);
+    json jointCmd(const std::string& op, const json& c);
     json pictureCmd(const std::string& op, const json& c);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars(int before = 0);   // Also the named sizes of the sketches before this feature.

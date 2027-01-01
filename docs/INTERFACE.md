@@ -57,6 +57,7 @@ The app makes one node of the class `VrCad`. It is available at `/root/Main/Cad`
 | `pick_edge_ray(body: int, from: Vector3, dir: Vector3, angle: float) -> Dictionary` | Finds the edge that is nearest to a ray. `angle` is the largest distance from the ray, divided by the distance from `from`. Gives `edge` (0 if there is no edge), `point` and `angle`. |
 | `calculating() -> float` | The seconds since the last change of the solids, or 0 if the result is ready. A new command stops the calculation. An export waits 5 seconds or less for the solids, and `sketch.project` 2 seconds. Then they give an error, and the user can try again. |
 | `fit_triangles(pair: int) -> PackedVector3Array` | The triangles of one pair of `fit.state`: the surface of the overlap, or the parts of the faces with a gap that is too small. |
+| `touch_triangles() -> PackedVector3Array` | The parts of the faces that are in a different solid, for the last `touch.state` |
 | `plate_mesh(object: int) -> ArrayMesh` | An object of the last `plate.objects`. It is on its print side, the centre of its box is at X = Y = 0, and its bottom is at Z = 0. |
 | `thin_triangles(object: int) -> PackedVector3Array` | The thin parts of the faces of one object of `thin.state`. They are a small distance in front of the faces, so that the colors are visible. Maximum: 100,000 triangles for each object. If there are more, the function joins small triangles. |
 | `face_triangles(body: int, face: int) -> PackedVector3Array` | Gives the three corners of each triangle of a face. Face 0 is the full body. |
@@ -97,6 +98,13 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `fit.start` | `bodies` (optional: two ids or more; without it, all visible solids), `gap` (optional: the smallest permitted gap in mm, 0 to 100) | `total`: the number of pairs. See "Examine the fit". |
 | `fit.state` | | `running`, `done`, `total`, `pairs` |
 | `fit.stop` | `clear` (optional bool) | Stops the calculation. The pairs until now stay, but not with `clear`. |
+| `pins.info` | `feature` (a `pins` feature or a split) | `split`, `origin`, `x`, `y`, `normal` (the axes of the cut face, where this face is now), `face` (the triangles of the cut face: x and y of each corner) and `places` (the pins, also with "auto") |
+| `joint.set` | `joint` (the id, to change a joint) or `body` (the solid that moves), `to` (the solid that holds it, 0: none), `on` with `face` or `edge` (the solid and the element that give the axis); `kind` (`hinge`, `slide` or `cylinder`), `angle` and `distance` (optional limits: two numbers that contain 0, or an empty list to remove them), `flip` (bool: the opposite direction), `gear` (a second joint that turns with this one, 0: none), `ratio` (0: from the teeth of two gears) | Gives `joint`. See "Joints" |
+| `joint.delete` | `joint` | Deletes a joint. |
+| `joint.axis` | `on`, and `face` or `edge` | `at` and `dir` of the axis, and `flat`. It gives an error if the element has no axis. |
+| `joint.move` | `values` (joint to `[angle, distance]`), and optional `joint` with `angle` or `distance`, and `touch` (bool) | The new `values` in their limits, and `poses`: the solids that are not at their normal position, with 12 numbers (a matrix with 3 rows). With `touch`, the core also looks for solids that go into each other. |
+| `touch.state` | | `serial` (a new number for each result), `running`, and `pairs` of solids. `touch_triangles()` gives the red parts. |
+| `touch.stop` | | Stops the calculation and removes its result. |
 | `plate.objects` | `skip` and `meshes` (optional, the same as for `export`) | The objects of a 3D print, turned to their print sides. `objects` has for each one: `id` (the solid, or the sculpture), `name`, `color`, `size` (X, Y, Z in mm), `outline` (the convex outline from above, with its centre at 0, 0) and `side_gone` (the print side is gone, so the object is not turned). In `meshes`, `id` is the number of a sculpture without a solid. |
 | `plate.arrange` | `width`, `depth`, `gap` (5 if not given), `copies` (optional: id to number, 0 to 100), `only_new` (optional bool) | Puts the objects of the last `plate.objects` on the plate, without overlaps. It uses the boxes around the objects, and turns them by 0 or 90 degrees. With `only_new`, the objects that have a place stay. `outside` is the number of objects that do not fit. They go to the right of the plate. The maximum is 200 objects. |
 | `plate.set` | `objects`: id to a list of `[x, y, angle]` | The places of the copies of some objects. An empty list takes the object off the plate. The others stay. Use `live` and `name` to make one undo step from many commands. |
@@ -270,6 +278,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `place` | `body` (this solid moves), `to_body`, `pairs`, and optionally `distance`, `angle`, `x`, `y`. See "A solid on a solid". |
 | `scale` | `body`, and `factor` or `x`, `y`, `z` (0.001 to 1000). Optionally `fixed` and `corner`. See "Change the scale". |
 | `split` | `body`, and one of these: `plane`, `plane_sketch`, `plane_body` with `plane_face` (and optionally `plane_face2`, as in `mirror`), or `sketch`. Optionally `distance` and `keep`. See "Divide a solid". |
+| `pins` | `split` (the id of the split), `places` ("auto" or a list of `[x, y]` in mm on the cut face). Optionally `shape`, `on`, `pin_size`, `pin_depth`, `pin_gap` and `pin_angle`. See "Pins between two sides". |
 
 All sizes are `expr` texts. `at` is `[x, y, z]`. Each one is a number or an `expr` text. With `down` (true), the shape goes from `at` in the opposite direction of the plane normal. Use it for a cut in a top face: a larger height makes the cut deeper. The first `radius` of a cone stays at `at`.
 `op` is `new`, `add`, `cut` or `intersect`. All solid features accept `op` and `body`.
@@ -306,6 +315,8 @@ The start of the path is the end that is nearest to the shape.
 With `op` = `replace`, the mesh takes the place of the solid `body`. If the user stops the feature, the first solid comes back. To change a mesh, send `feature.edit` with a new `mesh`. The node `VrMesh` has the tools. See [MESH_EDITING.md](MESH_EDITING.md).
 
 **Join or new solids.** `mirror`, `polar`, `linear`, `path_pattern` and `point_pattern` join the copies to the same solid. With `op` = `new`, the copies make a new solid, and its id is the id of the feature. Copies that do not touch stay separate pieces of this one body. If all sources are cuts, there is an error. To join again, set `op` to `add`.
+
+**Joints.** A joint moves one solid (`body`) on a different one (`to`). The movement is only for the view: the core does not keep the angles, and the solids, the measurements and the exports stay at the normal positions. The interface sends its values with `joint.move` and gets the positions. Each solid has one joint or none, and the core refuses a closed chain. The axis follows the solid `on` when the part changes. If the solid of a joint does not exist, the joint is not in the state. With `gear`, the angle of the second joint is `ratio` times the angle of this joint. All joints stay in their limits, also those that turn together. `touch` uses the triangles of the display and its own thread, which always takes the newest positions. It ignores a depth of less than 0.05 mm, and solids that do not move in relation to each other.
 
 **The print plate.** `plate` in the state has the places: the id of a solid or a sculpture, and a list of `[x, y, angle]` with one item for each copy. `x` and `y` are the centre of the box around the turned object, in mm from the front left corner of the plate. The angle is in degrees. The places are only for the files STL, 3MF and OBJ, and the model does not move. They are in the part file, and each change is an undo step. `export` uses them only with `"plate": true`. An object that has no place then goes to the right of the others, and an object with an empty list is not in the file. The size of the printer is a setting of the interface, not of the part.
 
@@ -366,6 +377,15 @@ A wall is between two faces with an angle of 30 degrees or less between them. At
 - `keep` is `both` (default), `front` or `back`. If only one side stays, it keeps the id of `body`.
 
 If the plane or the line does not divide the solid, the feature shows an error. `face_info` gives the feature that made the face, also before the split.
+
+**Pins between two sides.** `pins` adds pins and holes to the two sides of a `split`. The split must have a plane or a flat face, and it must keep the two sides. The sides can move before or after the pins.
+
+- `shape` is `round` (default), `square` or `dovetail`. A dovetail goes through the full solid, and its two sides go outward by 15 degrees. Thus it holds without glue, and the two sides slide together.
+- `on` is the side with the pins: `back` (default) or `front`. The other side gets the holes. With `loose`, the two sides get holes, and the pins are a new solid. Its id is the id of the feature.
+- `pin_size` is the diameter, the side of the square, or the small width of the dovetail. The start value is 5 mm. `pin_depth` is the length in one side (5 mm). `pin_gap` is the distance between the pin and the hole on each side (0.1 mm). Thus a pin of 5 mm has a hole of 5.2 mm. `pin_angle` turns the squares and the dovetails on the cut face (0 degrees). All four are expressions.
+- `places` is in the axes of the plane. With "auto", the core selects two to four places that are far from each other, or one or two dovetails. Each one has a wall of a quarter of its size, and 1 mm or more. The places follow a change of the solid.
+
+A pin that comes out of the solid, two pins that touch, and a cut face that is too small for "auto" give an error. `feature.edit` with `places` adds, moves and removes pins.
 
 **A solid that moved.** Later features and sketches on a face go with the solid when a `transform` or a `place` changes. A sketch that has no face stays at its place. `face_info` and `face.handle` give the feature that made the face, not the feature that moved it.
 
@@ -492,6 +512,7 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
   "marker": int,                             # the last visible feature, or 0 if all features are visible
   "solids": {"1": {"name", "color", "hidden", "print_face"}},   # only the solids and the fields that have a value. The key is the body.
   "plate": {"1": [[x, y, angle], ...]},   # the places on the print plate. Empty if the user did not use it.
+  "joints": [{"id", "body", "to", "kind", "angle", "distance", "flip", "gear", "ratio", "at", "dir", "gone"}],   # Only the fields that have a value. gone: the axis does not exist now.
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary
   "sculptures": [{"id", "name", "color", "hidden", "how", "replaces", "stamp"}],   # "stamp" is different after each change of the data
   "pictures": [{"sketch", "x", "y", "width", "height", "angle", "strength", "hidden", "stamp"}],
