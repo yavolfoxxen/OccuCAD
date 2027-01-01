@@ -109,7 +109,7 @@ class Headset:
     def items(self):
         """The data of a report: file name, and a function that gets the text. One that fails does not stop the others."""
         return [
-            ("app-log.txt", lambda: self.shell(f"cat {FILES}/log.txt")),
+            ("app-log.txt", lambda: self.shell(f"cat {FILES}/log.old.txt 2>/dev/null; cat {FILES}/log.txt")),
             ("logcat.txt", lambda: _run(self.base + LOGCAT + ["-d", "-s"] + TAGS, 90)),
             ("exits.txt", lambda: self.shell(f"dumpsys activity exit-info {PACKAGE}")),
             ("crashes.txt", lambda: self.shell("dumpsys dropbox --print data_app_native_crash; dumpsys dropbox --print data_app_crash; "

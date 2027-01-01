@@ -49,7 +49,7 @@ The same functions in a terminal:
 |---|---|
 | `summary.md` | The problems, each start of the app, frame data, errors and stops. Read this first. |
 | `summary.json` | The same results as data |
-| `raw/app-log.txt` | The log of OccuCAD: frame rate every 30 seconds, slow solids, voice times |
+| `raw/app-log.txt` | The log of OccuCAD: frame rate every 30 seconds, slow solids, voice times, the names of the commands, errors and warnings. It has no part names, no paths and no spoken words |
 | `raw/logcat.txt`, `raw/recording.txt` | The Android log: messages and errors of the engine, the frame data of the headset each second, and stops |
 | `raw/exits.txt` | The last ends of the app and their reasons, from Android |
 | `raw/crashes.txt` | Call lists of stops |

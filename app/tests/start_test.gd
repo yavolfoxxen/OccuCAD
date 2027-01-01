@@ -16,5 +16,31 @@ func _initialize() -> void:
 	var main := root.get_node("Main")
 	main.note("Test line")
 	ok = ok and FileAccess.get_file_as_string("user://log.txt").contains("Test line")
+	ok = ok and test_log(main)
 	print("start_test: ", "OK" if ok else "failure")
 	quit(0 if ok else 1)
+
+
+## The log has commands and errors, but no private text.
+func test_log(main: Node) -> bool:
+	var log_: RefCounted = main._log
+	var path := "user://log_test_%d.txt" % OS.get_process_id()
+	log_.open(path)
+	for i in 30:
+		main.cad.exec({"cmd": "sketch.add"})
+		push_warning("A test warning for \"Secret part\" in /storage/emulated/0/Secret/file.vrcad")
+	main.cad.exec({"cmd": "load", "path": "/storage/Secret/none.vrcad"})
+	var t := FileAccess.get_file_as_string(path)
+	var good := t.count("Command: sketch.add") == 1 and t.count("Command error: sketch.add: ") == 1 and t.contains("Command: load") and not t.contains("Secret")
+	good = good and t.count("A test warning") == 2 and t.contains("WARNING, 10 times: A test warning") and t.contains("start_test.gd")
+	var line := "x".repeat(1000)
+	for i in 520:
+		main.note(line)
+	var old := path.replace(".txt", ".old.txt")
+	good = good and FileAccess.file_exists(old) and FileAccess.get_file_as_bytes(path).size() < 60000
+	log_.open("user://log.txt")
+	if not good:
+		print(t)
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(old)
+	return good

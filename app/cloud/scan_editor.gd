@@ -245,6 +245,7 @@ func attach(path: String, from: Dictionary) -> void:
 		return
 	if FileAccess.file_exists(MARK) and FileAccess.get_file_as_string(MARK) == path:   # Without this, the app could stop at each start.
 		shown = false
+		push_warning("The app did not open the last scan, because it stopped the app before.")
 		ui.toast("The scan %s stopped the app, so it is not visible. To try again, open it from the Files panel." % path.get_file(), true)
 		return
 	var cmd := {"cmd": "load", "path": path}

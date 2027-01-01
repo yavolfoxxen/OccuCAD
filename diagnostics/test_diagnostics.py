@@ -70,7 +70,7 @@ class Analysis(unittest.TestCase):
         """A change of these texts in the headset app must also change this app."""
         main = (HERE / "../app/main.gd").read_text(encoding="utf-8")
         voice = (HERE / "../app/voice/voice_input.gd").read_text(encoding="utf-8")
-        texts = re.findall(r'note\("([^"]*%[^"]*)"', main + voice)
+        texts = re.findall(r'(?:note\(|first := )"([^"]*%[^"]*)"', main + voice)
         filled = [t.replace("%.1f", "1.5").replace("%d", "7").replace("%s", "accepted") for t in texts]
         for pattern in (analyze.START, analyze.FRAMES, analyze.SOLIDS, analyze.VOICE):
             self.assertTrue(any(pattern.match(t) for t in filled), pattern.pattern)
@@ -152,6 +152,28 @@ class Connection(unittest.TestCase):
         j.again()
         self.assertEqual([j.is_new(x) for x in (a, b, c)], [False, False, True])
         self.assertEqual(j.time, "01-01 10:00:00.200")
+
+    def test_commands_and_errors(self):
+        text = """2027-01-01T10:00:00  Start of version 0.10.0 on Quest 2, OpenXR on
+2027-01-01T10:00:02  Command: feature.add
+2027-01-01T10:00:03  Command error: feature.edit: This fillet is too large
+2027-01-01T10:00:04  SCRIPT ERROR: Invalid access (res://vr/hand.gd:12 in _process)
+2027-01-01T10:00:05  SCRIPT ERROR, 10 times: Invalid access (res://vr/hand.gd:12 in _process)
+2027-01-01T10:00:06  Command: import
+2027-01-01T11:00:00  Start of version 0.10.0 on Quest 2, OpenXR on
+2027-01-01T11:00:02  Command: undo
+2027-01-01T11:00:03  Pause
+2027-01-01T12:00:00  Start of version 0.10.0 on Quest 2, OpenXR on
+"""
+        s = analyze.app_log(text)
+        self.assertEqual([x["closed"] for x in s], [False, True, False])
+        self.assertEqual(s[0]["errors"], [{"kind": "SCRIPT ERROR", "text": "Invalid access", "place": "res://vr/hand.gd:12 in _process", "count": 10,
+                                           "first": "2027-01-01 10:00:04", "last": "2027-01-01 10:00:05"}])
+        r = analyze.examine({"app-log.txt": text})
+        self.assertEqual(len([p for p in r["problems"] if "without a pause" in p and '"import"' in p]), 1)
+        out = analyze.summary(r)
+        self.assertIn("This fillet is too large", out)
+        self.assertIn("hand.gd:12", out)
 
 
 if __name__ == "__main__":
