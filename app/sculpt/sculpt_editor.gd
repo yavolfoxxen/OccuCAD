@@ -4,6 +4,7 @@
 extends RefCounted
 
 const U := preload("res://vr/util.gd")
+const AppLog := preload("res://app_log.gd")
 const LIST := {
 	"clay_add": {"label": "Clay", "icon": [["c", 3.2,4.8,2.4], ["l", 6.2,0.9, 6.2,3.5], ["l", 4.9,2.2, 7.5,2.2]], "hint": "Adds clay, or removes it."},
 	"clay_smooth": {"label": "Smooth clay", "icon": [["l", 0.8,5.6, 1.8,4.4, 3,3.6, 4.4,3.4, 5.8,3.8, 7.2,5], ["l", 1,7, 7,7], ["d", 4.4,1.6]], "hint": "Makes the surface smooth."},
@@ -182,6 +183,7 @@ static func phrases() -> Dictionary:
 
 func _make(color: String) -> Dictionary:
 	var n: Node3D = ClassDB.instantiate("VrClay")
+	AppLog.watch(n, "clay")
 	var m := ShaderMaterial.new()
 	m.shader = load("res://sculpt/clay.gdshader")
 	m.set_shader_parameter("color", Color(color))
@@ -391,12 +393,10 @@ func start() -> void:
 		at = Vector3(b.get_center().x, b.get_center().y, b.end.z + r)
 	_new(r / 65.0)
 	_replaces = []
-	node.call("exec", {"cmd": "ball", "center": at, "radius": r})
-	node.call("wait")
+	node.call("exec", {"cmd": "ball", "center": at, "radius": r})   # The user sees the progress. The display must not wait for the clay.
 	_enter()
 	if b.size == Vector3.ZERO:
 		view_box(AABB(at - Vector3.ONE * r, Vector3.ONE * r * 2.0))
-	ui.toast("Hold the trigger to add clay. Push A to remove clay.")
 
 ## New clay with the shape of these solids. The solids do not change.
 func start_from(list: Array) -> void:
@@ -1024,6 +1024,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 				v["bad"] = not r.get("ok", false)
 				if v["bad"] and active and from == node:   # The user opened it before the app read its data. Without this, "Finish" would delete it.
 					_stop()
+	if int(r.get("ms", 0)) > 100:
+		AppLog.write("Clay: %s %d ms" % [cmd, r["ms"]])
 	if from != node or not active:
 		if not r.get("ok", false):
 			ui.toast(str(r.get("error", "")), true)
@@ -1042,6 +1044,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 		ui.tick(0.9, 0.12)
 		return
 	match cmd:
+		"ball":
+			ui.toast("Hold the trigger to add clay. Push A to remove clay.")
 		"inside":
 			_on_inside(r)
 		"write":

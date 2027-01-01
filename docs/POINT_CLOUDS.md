@@ -40,7 +40,7 @@ The module writes `.ply`, `.xyz` and `.pcd`. It does not change the original fil
 
 `exec(cmd: Dictionary) -> Dictionary` has the same form as in the CAD core: the result has `ok`, and `error` if a command does not work. Lengths are in millimetres.
 
-The commands in the first table are slow. They give `started` and operate on a second thread. The signal `progress(value)` gives 0 to 1. The signal `finished(command, result)` gives the result. During this time, only `cancel` operates.
+The commands in the first table are slow. They give `started` and operate on a second thread. The signal `progress(value)` gives 0 to 1. The signal `finished(command, result)` gives the result. During this time, only `cancel` operates. The signals `command_started(name)` and `command_failed(name, error)` are for the log. `pick`, `clip` and `bounds` have no `command_started`.
 
 `mode` is "replace", "add" or "remove". A filter only selects points. Then use `delete`.
 

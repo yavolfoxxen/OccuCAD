@@ -34,14 +34,18 @@ Ref<ArrayMesh> surface(godot::Mesh::PrimitiveType type, const PackedVector3Array
 void VrMesh::_bind_methods() {
     ClassDB::bind_method(D_METHOD("exec", "cmd"), &VrMesh::exec);
     ClassDB::bind_method(D_METHOD("get_state"), &VrMesh::get_state);
+    ADD_SIGNAL(MethodInfo("command_started", PropertyInfo(Variant::STRING, "name")));
+    ADD_SIGNAL(MethodInfo("command_failed", PropertyInfo(Variant::STRING, "name"), PropertyInfo(Variant::STRING, "error")));
     ClassDB::bind_method(D_METHOD("faces_mesh", "smooth", "usual", "selected"), &VrMesh::faces_mesh);
     ClassDB::bind_method(D_METHOD("lines_mesh", "usual", "selected", "open", "sharp"), &VrMesh::lines_mesh);
     ClassDB::bind_method(D_METHOD("points_mesh", "usual", "selected"), &VrMesh::points_mesh);
 }
 Dictionary VrMesh::exec(const Dictionary& c) {
-    const Selection was = sel_;
-    try { Dictionary r = run(c.get("cmd", ""), c); r["ok"] = true; return r; }
-    catch (const std::exception& e) { sel_ = was; Dictionary d; d["ok"] = false; d["error"] = text(e.what()); return d; }
+    const Selection was = sel_; const String cmd = c.get("cmd", "");
+    // For the log. These commands come in each frame, or they only read the mesh, so they have no signal.
+    if (cmd != "pick" && cmd != "selection" && cmd != "get" && cmd != "move.to" && cmd != "loop.lines" && cmd != "bevel.most") emit_signal("command_started", cmd);
+    try { Dictionary r = run(cmd, c); r["ok"] = true; return r; }
+    catch (const std::exception& e) { sel_ = was; Dictionary d; d["ok"] = false; d["error"] = text(e.what()); emit_signal("command_failed", cmd, d["error"]); return d; }
 }
 Edge VrMesh::edge(const Dictionary& c) const {
     const Vector2i e = c.get("edge", Vector2i(-1, -1)); if (e.x < 0 || e.y < 0 || e.x == e.y || std::max(e.x, e.y) >= (int)mesh_.points.size()) throw occumesh::Error("Point to an edge");

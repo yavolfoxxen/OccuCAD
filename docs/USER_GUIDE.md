@@ -529,7 +529,7 @@ In a sketch on a solid, the pointer also goes to the edges, corners and hole cen
 
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
-3. Move the thumbstick up or down to change the type: all, point, tangent, line, scan or grid.
+3. Move the thumbstick up or down to change the type: all, point, tangent, line, scan or grid. While you hold A, you can also use the thumbstick of the second hand for steps 2 and 3.
 4. Pull the trigger to set the point.
 
 A snap also makes the correct constraint. Thus the shape stays correct when a size changes.
@@ -540,7 +540,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 | Green line | The line cannot move. |
 | Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. |
 
-- To move a point or a line, pull it with the trigger. To change the radius of a circle or an arc, pull its edge.
+- To move a point or a line, pull it with the trigger. To stop the pull and put it back, push B. To change the radius of a circle or an arc, pull its edge.
 - To move many elements together, select them. Then pull one of them. The constraints stay correct, so other elements can move too.
 - To connect a point, pull it to a different point or line and release the trigger at the snap mark. The app adds the constraint. One undo removes the movement and the constraint.
 - To change a dimension, select it. Then select it again.

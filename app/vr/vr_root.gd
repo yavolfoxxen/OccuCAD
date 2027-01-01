@@ -1272,6 +1272,7 @@ func frame(dt: float) -> void:
 	left.update(dt)
 	right.update(dt)
 	_toast_t -= dt
+	view.keep_stick = active != 0 and _mode() == null and main.low   # It selects the snap.
 	var two := view.update(main, off, dt)
 	_pose_hand_panel()
 	if off.low_down:
@@ -1360,6 +1361,7 @@ func frame(dt: float) -> void:
 func _wheel(dt: float) -> void:
 	var p := main.grip.origin
 	if wheel.visible:
+		main.muted = true   # A tilt that selects an item must not also change the new tool.
 		if wheel.move(p, main.stick, dt):
 			tick(0.35)
 		if main.click_down:
@@ -1371,7 +1373,9 @@ func _wheel(dt: float) -> void:
 			if not wheel.visible:
 				_b_time = -1.0
 		return
-	if main.high_down:
+	if main.high_down and active != 0 and _mode() == null and sketch.stop_pull():
+		tick(0.3)
+	elif main.high_down:
 		_b_time = 0.0
 		_b_pos = p
 	elif _b_time >= 0.0:

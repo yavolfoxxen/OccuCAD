@@ -24,6 +24,8 @@ A mesh has points, faces and sharp edges. A face is a list of three or more poin
 
 `exec(cmd: Dictionary) -> Dictionary` does the command immediately. The result has `ok`, and `error` if the command did not work. A command with an error changes nothing. Positions and lengths are in millimetres. `kind` is `point`, `edge` or `face`. An edge is a `Vector2i` with two point numbers.
 
+The signals `command_started(name)` and `command_failed(name, error)` are for the log. Commands that come in each frame or only read the mesh (`pick`, `selection`, `get`, `move.to`, `loop.lines`, `bevel.most`) have no `command_started`.
+
 All commands that change the mesh use the selection, and then select their result. With `mirror` (0: X, 1: Y, 2: Z), they also change the other side of the plane through 0.
 
 ### Data and selection

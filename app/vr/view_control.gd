@@ -96,6 +96,8 @@ func bring(centre: Vector3, extent: float, head: Transform3D, was: Basis) -> voi
 	finish()   # The room changed in one step, so a movement of the model would only be a disturbance.
 	_grab = 0
 
+var keep_stick := false     # A tool uses the second thumbstick now.
+
 func update(main: Variant, off: Variant, dt: float) -> bool:
 	if _t < 1.0:
 		_t = minf(1.0, _t + dt / 0.35)
@@ -118,7 +120,7 @@ func update(main: Variant, off: Variant, dt: float) -> bool:
 		apply()
 	elif hands == 0 and _grab > 0 and not locked:
 		_level()
-	elif hands == 0 and off.stick.length() > 0.25:
+	elif hands == 0 and off.stick.length() > 0.25 and not off.muted and not keep_stick:
 		if absf(off.stick.y) > absf(off.stick.x):
 			finish()
 			_scale(exp(off.stick.y * dt * 1.4), _pivot())

@@ -4,6 +4,7 @@
 extends RefCounted
 
 const U := preload("res://vr/util.gd")
+const AppLog := preload("res://app_log.gd")
 const LIST := {
 	"scan_sphere": {"label": "Sphere tool", "icon": [["c", 4,4,3], ["d", 4,4], ["d", 1.6,2.2], ["d", 6.2,5.6]]},
 	"scan_box": {"label": "Box select", "icon": [["l", 1,1, 2.4,1], ["l", 5.6,1, 7,1, 7,2.4], ["l", 7,5.6, 7,7, 5.6,7], ["l", 2.4,7, 1,7, 1,5.6], ["l", 1,2.4, 1,1], ["d", 4,4], ["d", 3,5.2]]},
@@ -144,6 +145,7 @@ func setup() -> void:
 	if not available() or node != null:
 		return
 	node = ClassDB.instantiate("VrCloud")
+	AppLog.watch(node, "scan")
 	node.name = "Scan"
 	node.set("shader", load("res://cloud/points.gdshader"))
 	ui.model.add_child(node)

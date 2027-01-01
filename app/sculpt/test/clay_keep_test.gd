@@ -3,6 +3,13 @@
 ## Run: godot --headless --path app -s sculpt/test/clay_keep_test.gd
 extends SceneTree
 
+class Part extends RefCounted:
+	var bodies := {}
+
+class View extends RefCounted:
+	func fit(_at: Vector3, _size: float, _head: Transform3D) -> void:
+		pass
+
 class Ui extends Node3D:
 	signal save_needed
 	var cad: Node
@@ -11,6 +18,8 @@ class Ui extends Node3D:
 	var state := {}
 	var active := 0
 	var editor: Object
+	var part := Part.new()
+	var view := View.new()
 	func exec(c: Dictionary, _quiet := false) -> Dictionary:
 		var r: Dictionary = cad.exec(c)
 		if not c.has("live"):   # The same as in vr_root.gd
@@ -86,6 +95,15 @@ func run() -> void:
 		other.queue_free()
 		if e.active:
 			e.finish()
+	# The start must not wait for the ball. If the user stops the mode immediately, the part gets the full ball.
+	e.start()
+	check(e.active and e.node.call("get_state")["busy"], "the start does not wait for the ball")
+	e.finish()
+	var all: Array = ui.cad.get_state()["sculptures"]
+	check(not e.active and all.size() == 4, "the part has the new ball")
+	e.node = e.views[int(all[-1]["id"])]["node"]
+	check(absf((e.node.call("get_state")["box"] as AABB).size.x - 80.0) < 1.0, "the ball is complete")
+	e.node = null
 	# Clay that this version cannot read. The user opens it immediately, before the app knows this. The part must keep the data.
 	var odd: Dictionary = ui.exec({"cmd": "sculpture.set", "data": "QUJDREVGR0g=", "name": "Odd", "how": "add"})
 	check(odd.get("ok", false), "the part keeps data that the app cannot read")

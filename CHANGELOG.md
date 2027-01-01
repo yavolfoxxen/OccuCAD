@@ -28,6 +28,13 @@ The newest version is first. No version has had a test in a headset.
 - Correction: the picture could stop for 0.1 seconds when you start or stop to speak (#380). The probable cause was the start of the microphone, and a test in the headset must show that the correction is sufficient.
 - The log has the time to open and close the microphone, the volume and the longest frame for each spoken command. It does not have the words.
 - Correction: Undo directly after the start removed the part of the last session, and the automatic save then lost it (#382).
+- Correction: the picture stopped for 1.5 seconds at the start of a sculpture. The app does not wait for the ball of clay now, and it prepares the clay shaders when the app starts (#386).
+- The log has the commands of the sculptures, the meshes and the scans. It also has the longest stop of the picture at the start of each of these modes (#387).
+- Correction in a sketch: a pulled point does not jump if the grip opens before the trigger (#393).
+- Correction in a sketch: the pointer does not jump when the controller comes near the sketch plane (#394).
+- Correction: a push of the thumbstick does not change the view or the tool at the same time (#395).
+- While you hold A in a sketch, the thumbstick of the second hand also selects the snap (#396).
+- B during a pull in a sketch puts the elements back (#397).
 
 ## 0.12.0 (2027-01-01)
 

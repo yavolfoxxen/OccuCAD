@@ -90,10 +90,19 @@ void VrCloud::finish() {
     result_ = Dictionary();
     if (job_name_ == "load" && error_.empty()) restart_display();
     changed_ = true;
+    if (!r["ok"]) emit_signal("command_failed", job_name_, r["error"]);
     emit_signal("finished", job_name_, r);
 }
 
 Dictionary VrCloud::exec(const Dictionary& c) {
+    const String cmd = c.get("cmd", "");        // For the log. These commands come in each frame, or they only read the scan, so they have no signal.
+    if (cmd != "pick" && cmd != "clip" && cmd != "bounds") emit_signal("command_started", cmd);
+    const Dictionary r = run(c);
+    if (!r["ok"]) emit_signal("command_failed", cmd, r["error"]);
+    return r;
+}
+
+Dictionary VrCloud::run(const Dictionary& c) {
     const String cmd = c.get("cmd", "");
     if (cmd == "cancel") { if (busy_) task_.stop = true; return good(); }
     if (busy_) return fail("Wait until the last command is complete, or cancel it.");
@@ -557,6 +566,8 @@ void VrCloud::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "shader", PROPERTY_HINT_RESOURCE_TYPE, "Shader"), "set_shader", "get_shader");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "budget"), "set_budget", "get_budget");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "point_scale"), "set_point_scale", "get_point_scale");
+    ADD_SIGNAL(MethodInfo("command_started", PropertyInfo(Variant::STRING, "name")));
+    ADD_SIGNAL(MethodInfo("command_failed", PropertyInfo(Variant::STRING, "name"), PropertyInfo(Variant::STRING, "error")));
     ADD_SIGNAL(MethodInfo("progress", PropertyInfo(Variant::FLOAT, "value")));
     ADD_SIGNAL(MethodInfo("finished", PropertyInfo(Variant::STRING, "command"), PropertyInfo(Variant::DICTIONARY, "result")));
     ADD_SIGNAL(MethodInfo("changed"));
