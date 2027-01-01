@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "own_copy.h"
 #include <BRep_Builder.hxx>
+#include <BRep_GCurve.hxx>
 #include <BRep_TEdge.hxx>
 #include <BRep_TFace.hxx>
 #include <BRep_TVertex.hxx>
@@ -16,10 +17,10 @@ const Handle(TopoDS_TShape)& OwnCopies::copy(const TopoDS_Shape& s) {
     TopoDS_Shape plain; plain.TShape(t);   // Without the position and the direction of "s"
     for (TopoDS_Iterator e(plain, false, false); e.More(); e.Next()) { TopoDS_Shape p = e.Value(); p.TShape(copy(e.Value())); parts.push_back(p); n.parts.push_back(p.TShape().get()); }
     const auto type = t->ShapeType(); Handle(BRep_TEdge) edge; Handle(BRep_TFace) face; Handle(BRep_TVertex) vertex;
-    if (type == TopAbs_EDGE) { edge = Handle(BRep_TEdge)::DownCast(t); n.tolerance = edge->Tolerance(); for (auto& c : edge->Curves()) n.data.push_back(c.get()); }
-    else if (type == TopAbs_FACE) { face = Handle(BRep_TFace)::DownCast(t); n.tolerance = face->Tolerance(); n.data = {face->Surface().get(), face->ActiveTriangulation().get()}; }
-    else if (type == TopAbs_VERTEX) { vertex = Handle(BRep_TVertex)::DownCast(t); n.tolerance = vertex->Tolerance(); for (auto& p : vertex->Points()) n.data.push_back(p.get()); }
-    if (auto i = all_.find(t.get()); i != all_.end() && i->second.tolerance == n.tolerance && i->second.data == n.data && i->second.parts == n.parts) { i->second.run = run_; return i->second.to; }
+    if (type == TopAbs_EDGE) { edge = Handle(BRep_TEdge)::DownCast(t); n.tolerance = edge->Tolerance(); for (auto& c : edge->Curves()) { n.data.push_back(c); if (const auto g = Handle(BRep_GCurve)::DownCast(c); !g.IsNull()) { n.ranges.push_back(g->First()); n.ranges.push_back(g->Last()); } } }
+    else if (type == TopAbs_FACE) { face = Handle(BRep_TFace)::DownCast(t); n.tolerance = face->Tolerance(); n.data.push_back(face->Surface()); n.data.push_back(face->ActiveTriangulation()); }
+    else if (type == TopAbs_VERTEX) { vertex = Handle(BRep_TVertex)::DownCast(t); n.tolerance = vertex->Tolerance(); for (auto& p : vertex->Points()) n.data.push_back(p); }
+    if (auto i = all_.find(t.get()); i != all_.end() && i->second.tolerance == n.tolerance && i->second.data == n.data && i->second.ranges == n.ranges && i->second.parts == n.parts) { i->second.run = run_; return i->second.to; }
     n.to = t->EmptyCopy(); TopoDS_Shape r; r.TShape(n.to); BRep_Builder b;
     for (auto& p : parts) b.Add(r, p);
     if (!edge.IsNull()) {

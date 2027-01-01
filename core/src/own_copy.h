@@ -14,7 +14,8 @@ public:
     TopoDS_Shape of(const TopoDS_Shape& s);
     void done();                           // The end of a result: removes the copies that this result did not use.
 private:
-    struct Item { opencascade::handle<TopoDS_TShape> from, to; std::vector<const void*> data, parts; double tolerance = 0; unsigned run = 0; };
+    struct Item { opencascade::handle<TopoDS_TShape> from, to; std::vector<opencascade::handle<Standard_Transient>> data; std::vector<const void*> parts; std::vector<double> ranges; double tolerance = 0;   // "data" holds its objects, so that a new object cannot get the address of an old one.
+        unsigned run = 0; };
     std::unordered_map<const TopoDS_TShape*, Item> all_; unsigned run_ = 1;
     const opencascade::handle<TopoDS_TShape>& copy(const TopoDS_Shape& s);
 };
