@@ -79,8 +79,8 @@ func is_listening() -> bool:
 	return _listening
 
 
-## Modes: "number", "name", "command", "value" (a number, "okay" or "cancel"), "size" (a command, or a number alone)
-## and "shape" (a command, or one to three sizes of the shape that the user draws).
+## Modes: "number", "name", "command", "value" (a number, "okay" or "cancel"), "size" (a command, or a number alone),
+## "shape" (a command, or one to three sizes of the shape or the tool in progress) and "pad_sizes" ("value" and one to three sizes).
 func start_listening(mode: String) -> void:
 	cancel()
 	if _engine == null:
@@ -268,7 +268,7 @@ func _read_results() -> void:
 			failed.emit(TEXT_NO_SPEECH if r.words == "" else TEXT_NOT_CLEAR % r.words)
 			return
 		var value: Variant = null
-		if _mode in ["command", "value", "size", "shape"]:   # The id of a number alone is "value". The id of a list of sizes is "sizes".
+		if _mode in ["command", "value", "size", "shape", "pad_sizes"]:   # The id of a number alone is "value". The id of a list of sizes is "sizes".
 			value = {"id": r.command, "name": r.name, "expr": r.expr, "expr2": r.expr2, "expr3": r.expr3, "sizes": r.sizes}
 		elif _mode == "number":
 			value = _evaluate(r.text)

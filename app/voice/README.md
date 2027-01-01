@@ -39,7 +39,8 @@ The library uses one worker thread. ONNX Runtime uses two threads for the model 
 | `command` | The words | `{"id", "name", "expr", "expr2", "expr3"}`. `expr2` and `expr3` are the second and the third size, or an empty text. |
 | `value` | The words | The same fields. The id is `value` for a number (in `expr`), `ok` or `cancel`. Use this mode while the number pad is open. |
 | `size` | The words | The same as `command`. The id is `value` for a number without a tool. Use this mode if the user can change a number now. |
-| `shape` | The words | The same as `command`. The id is `sizes` for one to three sizes without a tool, and `sizes` has the list. Use this mode while the user draws a shape. |
+| `shape` | The words | The same as `command`. The id is `sizes` for one to three sizes without a tool, and `sizes` has the list. Use this mode while a shape or a tool is in progress. |
+| `pad_sizes` | The words | The same as `value`. The id is `sizes` for a size with a name, or for two or three sizes. Use this mode while the pad of a tool is open. |
 
 Show the result to the user before you use it. Short words can sound almost the same.
 
@@ -65,10 +66,13 @@ Show the result to the user before you use it. Short words can sound almost the 
 | "cylinder diameter twenty height thirty" | id `cylinder`, expr `20 / 2`, expr2 `30` |
 | "line ten millimeters forty five degrees" | id `line`, expr `10 mm`, expr2 `45` (the angle) |
 | "ten millimeters forty five degrees" | only in the mode `shape`: `[{"name": "", "expr": "10 mm"}, {"name": "angle", "expr": "45"}]` |
-| "forty by twenty", "width forty height twenty", "radius ten" | only in the mode `shape`: the sizes in the spoken sequence. The name is empty if the user did not say it. |
+| "hole diameter five depth twelve", "helix pitch five turns three" | id `hole`, expr `5`, expr2 `12`; id `helix`, expr `5`, expr2 `3` |
+| "forty by twenty", "width forty height twenty", "diameter five depth twelve" | only in the modes `shape` and `pad_sizes`: the sizes in the spoken sequence. The name is empty if the user did not say it. |
 | "set wall thickness to two point four" | id `var.set`, name `wall_thickness`, expr `2.4` |
 
 `sizeRules()` in `src/phrases.cpp` has the size words of each tool. `expr` is a width, a length, the radius of a cylinder or a sphere, or the diameter of a circle or a hole.
+
+`sizeNames()` has the names of the sizes that the user can say without a tool.
 
 In the mode `shape`, degrees always give an angle. Between two lengths, the user must say "by", "and", a unit or a name, because "ten twenty" is not clear.
 

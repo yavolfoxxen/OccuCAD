@@ -6,7 +6,8 @@
 namespace occuvoice {
 // Value: a number, "okay" or "cancel", for an open number pad. Size: all commands, and also a number alone.
 // Shape: all commands, and also one to three sizes for the shape that the user draws.
-enum class Mode { Number, Name, Command, Value, Size, Shape };
+// PadSizes: the same as Value, and also one to three sizes, for the pad of a tool.
+enum class Mode { Number, Name, Command, Value, Size, Shape, PadSizes };
 constexpr const char* kValueId = "value";  // The command id for a number without a tool.
 constexpr const char* kSizesId = "sizes";  // The command id for the sizes of a shape.
 struct Understood { bool ok = false; std::string words, text; Command command; std::vector<Size> sizes; };
