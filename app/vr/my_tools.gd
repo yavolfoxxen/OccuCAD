@@ -37,13 +37,16 @@ func tools(mode: String) -> Array:
 func is_favorite(mode: String, id: String) -> bool:
 	return id in _of(mode)["favorites"]
 
-func used(mode: String, id: String) -> void:
+## Gives true if the row changed.
+func used(mode: String, id: String) -> bool:
 	if id in NEVER:
-		return
+		return false
 	var m := _of(mode)
 	_count += 1
 	m["times"][id] = _count
+	var was: Array = m["tools"].duplicate()
 	_put(m, id)
+	return m["tools"] != was
 
 ## Gives false if there is no place for one more favorite.
 func toggle(mode: String, id: String) -> bool:

@@ -486,9 +486,8 @@ func _keep(how: String) -> void:
 func finish(hide := false) -> void:
 	if not active:
 		return
-	var n := node
 	_keep("done")
-	n.call("wait")
+	_wait()
 	if hide and _last != 0:
 		ui.exec({"cmd": "sculpture.set", "sculpture": _last, "hidden": true})
 
@@ -497,11 +496,21 @@ func keep_copy() -> void:
 	if not active or node == null:
 		return
 	_read()
-	if int(state["version"]) == _kept and not state["busy"]:
+	if int(state["version"]) == _kept and not state["busy"] and not _stroke:
 		return
+	if _commit == "keep":   # This data does not have the last strokes.
+		_end_stroke()
+		_wait()
 	_keep("keep")
-	node.call("wait")
+	_wait()
 	ui.save_needed.emit()
+
+## Waits until the part has the clay. _on_data() can ask for the data a second time.
+func _wait() -> void:
+	for i in 3:
+		if _commit == "" or node == null:
+			return
+		node.call("wait")
 
 func _on_data(r: Dictionary) -> void:
 	var how := _commit
@@ -537,6 +546,10 @@ func _on_data(r: Dictionary) -> void:
 		_still = 0.0
 		ui.sync()
 	if how == "done" and active:
+		_read()
+		if int(state["version"]) != _kept or state["busy"]:   # The user changed the clay after the app asked for this data.
+			_keep("done")
+			return
 		_stop()
 		ui.toast("The sculpture is in the part. To change it again, open the history.")
 

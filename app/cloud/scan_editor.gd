@@ -972,6 +972,7 @@ func _on_finished(cmd: String, r: Dictionary) -> void:
 			ui.toast("%s points removed." % _many(r["count"]))
 		"surface":
 			if not active:
+				_to_mesh = false
 				return
 			if _to_mesh:
 				_to_mesh = false
