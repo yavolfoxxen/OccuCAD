@@ -11,7 +11,6 @@ The newest version is first. No version has had a test in a headset.
 - "Fill with pattern" also fills a cylinder, a cone or a round hole, for example with openings in a tube. The new type "Grip" makes a grip for knobs and handles, on round and on flat faces (#355).
 - Correction: a sketch command could accept a result that does not fulfil all constraints, for example two connected points with a distance between them (#357).
 - Correction: "Symmetric" with two points at the same place showed false conflicts after you opened the part (#359).
-- A join of two threads that cross, for example "Mirror" of a bolt through its own axis, gives an error quickly. Before, it could calculate for more than a minute (#358).
 - New tool "Printed hinge": joins a box and its lid, or two sides of a divided solid, with a hinge that needs no assembly (#361).
 - New tool "Grid box": makes storage boxes and plates for the Gridfinity system, with spaces and holes for magnets (#364).
 
