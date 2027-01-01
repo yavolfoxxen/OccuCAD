@@ -350,6 +350,8 @@ func _take(h: Dictionary) -> void:
 
 ## The app used a spoken size, or the user did not say this one.
 func next_size() -> void:
+	if part.spoken != "":
+		part.saying.heard()
 	part.spoken = part.spoken2
 	part.spoken2 = part.spoken3
 	part.spoken3 = ""

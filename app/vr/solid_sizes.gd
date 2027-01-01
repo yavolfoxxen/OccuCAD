@@ -34,6 +34,9 @@ const NOT := ["wrap"]
 var ui: Node3D
 var part: RefCounted
 var said := {}        # The values that wait for their step: field and expression
+var _heard := false    # The user said a size for the tool in progress.
+var _before := 0       # The last feature before this tool
+var _made := 0         # The feature that the spoken sizes made
 var next_said := {}   # The same for the next start of a tool
 
 ## The fields that can get a value now, in the sequence of the steps. Each item: field, word.
@@ -52,6 +55,8 @@ func _fields() -> Array:
 
 ## A tool starts.
 func begin() -> void:
+	_heard = false
+	_before = part.last_feature()
 	said = next_said
 	next_said = {}
 	for f: Array in MORE.get(part.tool, []):   # The user said it before the selection of the shapes.
@@ -62,7 +67,20 @@ func begin() -> void:
 func feature() -> Dictionary:
 	if part.tool != "select":
 		return {}
-	return ui._feature(part.marked if ui.table.visible and part.marked != 0 else part.selected_feature())
+	if ui.table.visible and part.marked != 0:
+		return ui._feature(part.marked)
+	return ui._feature(part.selected_feature() if not part.sel.is_empty() else _last_made() if not ui.table.visible else 0)
+
+func heard() -> void:
+	_heard = true
+
+## The last feature, if spoken sizes made it. The user can say the sizes again, for example if the app understood an incorrect number. Or 0.
+func _last_made() -> int:
+	var l: int = part.last_feature()
+	if _heard and l != _before:
+		_made = l
+		_heard = false
+	return _made if _made != 0 and _made == l else 0
 
 func _feature_fields() -> Array:
 	var f := feature()
@@ -111,6 +129,7 @@ func use(list: Array) -> bool:
 			return false
 	if not done.is_empty():
 		return _edit(done, fields, got)
+	heard()
 	var now: String = part.want()
 	var tell := PackedStringArray()
 	for i: int in got:
@@ -179,4 +198,6 @@ func take(step: String) -> String:
 	return e
 
 func hint() -> String:
+	if part.is_free() and not ui.table.visible and not names().is_empty():
+		return "To correct %s, say the %s again." % [feature().get("name", ""), " or the ".join(names().slice(0, 2))]
 	return Sizes.hint_of(names().slice(0, 3))

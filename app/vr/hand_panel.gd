@@ -24,7 +24,7 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 		tools.append({"id": fits[i], "text": Actions.label(fits[i]), "icon": Actions.icon(fits[i]), "bg": Color("20734a")})
 	row(tools, 16, y, 570, 84, 6)
 	if fits.is_empty() and flags.has("alert"):
-		items.append({"id": "history", "rect": Rect2(16, y, 568, 84), "text": flags["alert"], "size": 24, "col": U.C_BAD, "bg": Color("4a3340")})
+		items.append({"id": "show_error", "rect": Rect2(16, y, 568, 84), "text": flags["alert"], "size": 24, "col": U.C_BAD, "bg": Color("4a3340")})
 	elif fits.is_empty() and flags.has("note") and not flags.get("fact", false):
 		items.append({"id": "history", "rect": Rect2(16, y, 568, 84), "text": flags["note"], "size": 24, "bg": Color("6b4a10")})
 	elif fits.is_empty():

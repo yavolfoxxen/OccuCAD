@@ -12,7 +12,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["line", "angles", "chain", "tangent", "rect", "circle", "sides", "slot", "rect3", "arcs", "ellipse", "copies_of", "text", "refuse", "before", "label", "stopped"]:
+	for t: String in ["line", "angles", "chain", "tangent", "rect", "circle", "sides", "slot", "rect3", "arcs", "ellipse", "copies_of", "text", "refuse", "before", "label", "stopped", "again", "line_again"]:
 		ui = Shell.new()
 		ui.cad = ClassDB.instantiate("VrCad")
 		ui.add_child(ui.cad)
@@ -253,9 +253,41 @@ func t_label() -> void:
 func t_stopped() -> void:
 	say("line", [Vector2(0, 0)], ["20", ["angle", "30"]], Vector2(5, 5))
 	ui.exec({"cmd": "undo"})
-	check(ed.placed.is_empty() and ed.size_names().is_empty() and not use(["10"]), "after Undo, no line is in progress")
+	check(ed.view.lines.is_empty() and ed.placed.size() == 1 and ed.size_names() == ["length", "angle"], "after Undo, the first point stays for a correction")
+	ed.back()
+	check(ed.placed.is_empty() and ed.size_names().is_empty() and not use(["10"]), "B removes it")
 	check(say("line", [Vector2(0, 0)], ["20", ["angle", "30"]], Vector2(5, 5)) and ed.view.lines.size() == 1, "a new line after that")
 	ed.back()
 	check(ed.size_names().is_empty(), "B stops the chain")
 	check(say("slot", [Vector2(0, 0)], ["30"], Vector2(9, 0)) and ed.back() and ed.size_names() == ["length", "width", "angle"], "B goes back to the length of a slot")
 	check(use(["25", "8"]) and exprs("distance").has("25") and not exprs("distance").has("30"), "the slot has only the new length: %s" % [exprs("distance")])
+
+
+## The app understood an incorrect number. The user says the sizes again, and this replaces the shape.
+func t_again() -> void:
+	check(say("rect", [Vector2(5, 5)], ["40", "20"], Vector2(50, 50)), "a box")
+	check(ed.size_names() == ["width", "height"] and ed.size_hint().begins_with("To correct"), "the box can change: %s" % ed.size_hint())
+	check(use([["width", "50"]]), "a new width")
+	check(exprs("distance") == ["20", "50"] and ed.view.lines.size() == 4, "one box, and the height stays: %s, %d" % [exprs("distance"), ed.view.lines.size()])
+	check(use(["60", "30"]) and exprs("distance") == ["30", "60"], "two new sizes: %s" % [exprs("distance")])
+	check(not use([["width", "0"]]) and exprs("distance") == ["30", "60"], "an incorrect size changes nothing: %s" % [exprs("distance")])
+	ui.exec({"cmd": "undo"})
+	check(ed.view.lines.is_empty() and ed.size_names().is_empty(), "one Undo removes the box")
+	check(say("circle", [Vector2(0, 0)], ["10"], Vector2(5, 0)) and use(["12"]) and exprs("diameter") == ["12"], "a circle: %s" % [exprs("diameter")])
+	line(Vector2(100, 0), Vector2(120, 0))
+	check(ed.size_names().is_empty(), "after a different change, the sizes are for a new shape")
+	clear()
+	for q: Array in [["slot", ["30", "8"], ["40"], 1], ["rect3", ["30", "8"], ["20", "10"], 1], ["ellipse", ["20", "10"], ["30"], 1], ["arc_center", ["10", ["angle", "90"]], ["15"], 1], ["polygon", ["10 mm"], ["12 mm"], 1]]:
+		check(say(q[0], [Vector2(0, 0)], q[1], Vector2(20, 5)), "%s: the shape" % q[0])
+		var n: int = ed.view.lines.size()
+		var all: int = constraints().size()
+		check(use(q[2]) and ed.view.lines.size() == n and constraints().size() == all, "%s: the new shape replaces it: %d, %d" % [q[0], ed.view.lines.size(), constraints().size()])
+		clear()
+
+
+func t_line_again() -> void:
+	check(say("line", [Vector2(5, 5)], ["10", ["angle", "0"]], Vector2(50, 5)), "a line")
+	check(use(["20", ["angle", "90"]]), "the next line")
+	ui.exec({"cmd": "undo"})
+	check(ed.view.lines.size() == 1 and ed.placed.size() == 1 and close(ed.placed[0]["p"], Vector2(15, 5)), "Undo brings the start of the second line back: %s" % [ed.placed])
+	check(use(["30", ["angle", "90"]]) and close(ends()[1], Vector2(15, 35)) and exprs("distance") == ["10", "30"], "the correct line: %s" % [ends()])

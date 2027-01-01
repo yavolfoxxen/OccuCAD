@@ -223,6 +223,7 @@ func changed() -> void:
 			continue
 		if not view.lines.has(int(p["ref"]["geo"])):
 			set_tool(tool)
+			_sizes.bring_back()
 			break
 		if int(p["ref"]["pos"]) > 0:   # A new size can move the start of the next line.
 			var q: Variant = view.point_of(p["ref"])
