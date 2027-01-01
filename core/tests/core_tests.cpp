@@ -4031,7 +4031,11 @@ static void wraps() {
         ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"areas", {{9, 2}}}}); noErrors(s); valid(s, b); NEAR(size(s, b), V - ring(PI * 16, 20, 18.5, 20), 1e-2);
         setVar(s, "r", "30"); noErrors(s); valid(s, b); NEAR(size(s, b), PI * 900 * 40 - ring(PI * 16, 30, 28.5, 30), 1e-2);
         CHECK(s.state()["features"].back()["face_count"] == 1); ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"height", "31"}}); CHECK(error(s, f) == "The height goes past the axis. Make it smaller"); ok(s, {{"cmd", "undo"}}); noErrors(s);
-        ok(s, {{"cmd", "save"}, {"path", "wrap.vrcad"}}); std::ifstream in("wrap.vrcad"); CHECK(json::parse(in)["version"] == 10); Session t; ok(t, {{"cmd", "load"}, {"path", "wrap.vrcad"}}); noErrors(t); NEAR(size(t, b), size(s, b), 1e-3); std::remove("wrap.vrcad");
+        ok(s, {{"cmd", "save"}, {"path", "wrap.vrcad"}}); std::ifstream in("wrap.vrcad"); CHECK(json::parse(in)["version"] == 11); Session t; ok(t, {{"cmd", "load"}, {"path", "wrap.vrcad"}}); noErrors(t); NEAR(size(t, b), size(s, b), 1e-3);
+        {   // An inserted part with "Wrap" also needs the new version.
+            Session u; ok(u, {{"cmd", "import"}, {"path", "wrap.vrcad"}}); noErrors(u); ok(u, {{"cmd", "save"}, {"path", "wrap2.vrcad"}}); std::ifstream two("wrap2.vrcad"); CHECK(json::parse(two)["version"] == 11); std::remove("wrap2.vrcad");
+        }
+        std::remove("wrap.vrcad");
         ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"axis", "Z"}, {"sources", {f}}, {"count", "5"}, {"angle", "360"}}); noErrors(s); valid(s, b); NEAR(size(s, b), PI * 900 * 40 - 5 * ring(PI * 16, 30, 28.5, 30), 1e-2);
         CHECK(!err(s, add(s, k, b, round(s, b), "0")).empty()); CHECK(!err(s, add(s, k, b, round(s, b), "1", {{"op", "new"}})).empty()); const int flat = profile(s, "XZ", {{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", "2"}}); ok(s, {{"cmd", "sketch.close"}}); s.wait(); CHECK(err(s, {{"cmd", "feature.add"}, {"type", "wrap"}, {"sketch", flat}, {"height", "1"}}) == "Select a cylinder, a round hole or a cone");
     }
