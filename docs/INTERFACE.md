@@ -732,6 +732,8 @@ The app is always in exactly one mode: the part, a sketch, or an added mode such
 6. B goes back one step. `back()` gives false if there is nothing to stop. The wheel then opens.
 7. The trigger draws or selects. A holds the snap or accepts. A push of the thumbstick opens the number pad or completes a step.
 
+`app/vr/pointer_guard.gd` decides if a panel or the mode gets the pointer. While the user holds the trigger or the grip, the mode keeps it. Thus `free` in `update()` stays true if a stroke crosses a panel.
+
 An added mode is one object. Give it to `add_mode()` in `vr_root.gd` one time. `app/cloud/scan_editor.gd`, `app/sculpt/sculpt_editor.gd` and `app/mesh/mesh_editor.gd` are the examples, and `app/vr/test/mock_mode.gd` is the smallest one.
 
 | Name | Description |
