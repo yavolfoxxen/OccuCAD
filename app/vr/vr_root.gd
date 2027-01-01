@@ -12,6 +12,7 @@ const SketchEditor := preload("sketch_editor.gd")
 const PartEditor := preload("part_editor.gd")
 const Wheel := preload("wheel.gd")
 const Posture := preload("posture.gd")
+const ControllerCheck := preload("controller_check.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -78,6 +79,7 @@ var state := {}
 var model: Node3D
 var view := ViewControl.new()
 var posture := Posture.new()   # The user sits, stands or lies down.
+var controllers := ControllerCheck.new()   # Tells why there is no controller.
 var left := Hand.new()
 var right := Hand.new()
 var main: Hand = right     # The hand that draws.
@@ -289,6 +291,7 @@ func _build() -> void:
 	_prompt = _label(48, 0.00055)
 	_info = _label(44, 0.0004)
 	hand_labels.ui = self
+	controllers.ui = self
 	scan.ui = self
 	clay.ui = self
 	mesh.ui = self
@@ -1201,6 +1204,7 @@ func _process(dt: float) -> void:
 		return
 	if not simulated:
 		_read_controllers(dt)
+		controllers.update(left.valid or right.valid, dt)
 	if not simulated:
 		_follow_posture(dt)
 	if not _placed and (simulated or _here):
@@ -1430,6 +1434,9 @@ func _draw_pointer(o: Vector3, d: Vector3, over: Node3D, hit_at: Vector3) -> voi
 func _show_prompt(dt: float) -> void:
 	var t: String = _toast if _toast_t > 0.0 else "The app reads the file. This can take some time." if importing != 0 else (_mode() if _mode() != null else editor()).prompt()
 	var bad := _toast_t > 0.0 and _toast_bad
+	if controllers.text != "":
+		t = controllers.text
+		bad = true
 	if _prompt.text != t:
 		_prompt.text = t
 	_prompt.modulate = U.C_BAD if bad else U.C_TEXT
@@ -1442,7 +1449,7 @@ func _show_prompt(dt: float) -> void:
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))
 	_prompt.global_transform = Transform3D(U.facing(at, eye()), at)
-	_prompt.visible = not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not hand_panel.visible)
+	_prompt.visible = controllers.text != "" or not keypad.blocks() and (_toast_t > 0.0 or importing != 0 or not hand_panel.visible)
 	var hint := "Hold B for the tools"
 	if active != 0:
 		var n := int(sketch.view.data.get("dof", -1))

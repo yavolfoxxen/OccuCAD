@@ -27,6 +27,10 @@ func run() -> void:
 	root.add_child(v)
 	v.set_process(false)
 	v.setup(cad)
+	v.controllers.update(false, 5.0)   # This computer has no controller.
+	check(v.controllers.text.begins_with("OccuCAD does not find the controllers"), "the text without a controller: " + v.controllers.text)
+	v.controllers.update(true, 0.1)
+	check(v.controllers.text == "", "no text with a controller")
 	var owner_of := {}
 	for o: Object in v._owners:
 		for b: String in o.BUTTONS:
