@@ -322,6 +322,15 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 - If a restored document stops the app, the app does not load it again. The file stays as `autosave.vrcad.stopped`.
 - If the app cannot read the document, the file stays as `autosave.vrcad.damaged`.
 
+## Use while lying down
+
+- The app turns the full room around the head, and not each panel. Thus the sketches, the clay, the meshes, the scans, the print plate, the joints and the lessons need no change, and a new mode cannot forget it.
+- The view goes up by more than 30 degrees, or the head has an angle of more than 45 degrees to one side: the user lies down, and the direction of the view becomes the front. A look down is the look of an upright user to a table, so the vertical direction stays. The limits are estimates.
+- The change is one step without a movement. A movement of the full room can make the user feel sick.
+- The app does not turn the room without a command. If the user sits up or lies down, a text tells to hold the menu button after 4 seconds.
+- The setting "Lying Down Mode" of the headset turns the space of the headset. The view is then horizontal in that space, and our calculation adds nothing. The app does not stop this setting (`com.oculus.app_opt_out_lying_down_mode`). Source: [Meta, Lying Down Mode](https://developers.meta.com/horizon/documentation/native/ps-lying-down-mode/).
+- There is no setting to save, because the app examines the position of the head at each start.
+
 ## Files without a cable
 
 - The app writes to `Download/OccuCAD` with a normal path. Android 11 and later permit this for the files that the app makes, without a permission.

@@ -11,6 +11,7 @@ const SketchView := preload("sketch_view.gd")
 const SketchEditor := preload("sketch_editor.gd")
 const PartEditor := preload("part_editor.gd")
 const Wheel := preload("wheel.gd")
+const Posture := preload("posture.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -74,7 +75,7 @@ const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 const NO_CHANGE := ["eval", "group.begin", "group.end", "group.cancel", "save", "load", "new", "export", "edge_info", "face_info", "measure", "measure_between",
 	"feature.handle", "feature.show_before", "sketch.open", "sketch.close", "sketch.snap", "sketch.guide", "mesh.read"]
 ## These commands also operate in each added mode, for example the scan mode.
-const IN_MODES := ["lock_view", "fit_view", "true_size", "real_room", "files", "variables", "help", "lessons"]
+const IN_MODES := ["lock_view", "fit_view", "true_size", "real_room", "in_front", "files", "variables", "help", "lessons"]
 const SETTINGS := "user://vr_interface.cfg"
 
 ## Folder for the parts. The start scene can change it.
@@ -96,6 +97,7 @@ var voice: Node
 var state := {}
 var model: Node3D
 var view := ViewControl.new()
+var posture := Posture.new()   # The user sits, stands or lies down.
 var left := Hand.new()
 var right := Hand.new()
 var main: Hand = right     # The hand that draws.
@@ -160,6 +162,7 @@ var _talk := false         # The user holds the voice trigger.
 var _level := 0.0
 var _bar: MeshInstance3D
 var _placed := false
+var _here := false         # The headset gave the position of the head, and the room is around the user.
 var _warm: Node3D          # Refer to Shaders.warm()
 var _warm_n := 3           # Frames with these materials
 var _shown := 0            # Feature in the table of sizes.
@@ -237,6 +240,9 @@ func _build() -> void:
 	magnifier.ui = self
 	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
+	var xr := XRServer.find_interface("OpenXR")
+	if xr != null and xr.has_signal("pose_recentered"):   # The user held the Meta button.
+		xr.connect("pose_recentered", posture.reset)
 	for s: String in ["left", "right"]:
 		_nodes[s] = [get_node("XROrigin3D/%sAim" % s.capitalize()), get_node("XROrigin3D/%sGrip" % s.capitalize())]
 		_nodes[s][1].add_child(_controller_mesh())
@@ -559,7 +565,7 @@ func action(id: String) -> void:
 	if not _toast_bad:   # The user must see the text of the new tool.
 		_toast_t = 0.0
 	# A new command stops the number pad, because its value is for the last command.
-	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room"] and not ViewCube.SIDES.has(id):
+	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room", "in_front"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
 	if clay.viewing and not id in IN_MODES and not ViewCube.SIDES.has(id):
 		clay.stop_view()
@@ -717,6 +723,11 @@ func action(id: String) -> void:
 			fit()
 		"true_size":
 			_true_size()
+		"in_front":
+			if simulated:
+				come_in_front()
+			else:
+				posture.soon()
 		"real_room":
 			if not room.show_real(not room.on):
 				toast("This headset cannot show the real room. All other tools operate.", true)
@@ -1017,6 +1028,35 @@ func show_side(side: Vector3) -> void:
 	var to := eye() - c
 	view.turn_about(c, ViewCube.turn_for(side, Vector3(to.x, 0, to.z)) * view.turn.inverse())
 
+## Turns the full room, so that the direction of the view is the front, also if the user lies down. Then it brings the model and
+## the open panels in front of the user.
+func come_in_front() -> void:
+	var was := Posture.level(head.basis)
+	_turn_room()
+	if active != 0:
+		view.finish()
+		view.face_plane(_sketch_box().get_center(), 0.0, head)
+		view.finish()
+	else:
+		var b := _bounds()
+		view.bring(b.get_center(), b.get_longest_axis_size(), head, was)
+	for p: Node3D in [keypad, table, help, lesson]:
+		if p.visible and p.has_meta("place"):
+			var l: Array = p.get_meta("place")
+			_place_panel(p, l[0], l[1], l[2])
+
+func _turn_room() -> void:
+	var origin: Node3D = $XROrigin3D
+	var old := origin.transform
+	var t := posture.set_for(old.affine_inverse() * head)
+	origin.transform = t
+	var by := t * old.affine_inverse()
+	head = by * head
+	left.shift(by)
+	right.shift(by)
+	view.near = posture.reach()
+	view.low = posture.low()
+
 func _toggle_lock() -> void:
 	view.locked = not view.locked
 	if view.locked and active != 0:
@@ -1105,6 +1145,7 @@ func _check(t: String, is_name: bool) -> Dictionary:
 # --- Panels ---
 
 func _place_panel(p: Node3D, dist: float, right_: float, up: float) -> void:
+	p.set_meta("place", [dist, right_, up])
 	if p == table and lesson.on:   # The table must not hide the lesson.
 		right_ += 0.08
 	var fwd := -head.basis.z
@@ -3043,9 +3084,11 @@ func _process(dt: float) -> void:
 		return
 	if not simulated:
 		_read_controllers(dt)
-	if not _placed and (simulated or head.origin.y > 0.3):
+	if not simulated:
+		_follow_posture(dt)
+	if not _placed and (simulated or _here):
 		_placed = true
-		view.pos = head.origin + Vector3(0, -0.4, 0) + (-head.basis.z * Vector3(1, 0, 1)).normalized() * 0.65
+		view.pos = head.origin + Vector3(0, -view.low - 0.1, 0) + (-head.basis.z * Vector3(1, 0, 1)).normalized() * view.near
 		view.apply()
 		if help.visible:
 			_place_panel(help, 0.6, 0.0, -0.08)
@@ -3057,6 +3100,24 @@ func _process(dt: float) -> void:
 	var t := Time.get_ticks_usec()
 	frame(dt)
 	frame_times.update(dt, (Time.get_ticks_usec() - t) / 1000.0)
+
+## At the start, after a reset of the view by the headset, and when the user holds the menu button, the front is where the user looks.
+func _follow_posture(dt: float) -> void:
+	var raw: Transform3D = _cam.transform   # In the space of the headset
+	var free := not (left.trigger_held or right.trigger_held or left.squeeze_held or right.squeeze_held)
+	if posture.due(raw, free, dt):
+		if _here:
+			come_in_front()
+		else:
+			_turn_room()
+		_here = true
+	if posture.held(left.menu or right.menu, dt):
+		help.visible = false   # The start of the push opened it.
+		posture.soon()
+		tick(0.6)
+	if _here and posture.notice(raw, dt):
+		toast("To put everything in front of you, hold the menu button.")
+		_toast_t = 8.0
 
 func _read_controllers(dt: float) -> void:
 	head = _cam.global_transform
@@ -3257,7 +3318,8 @@ func _show_prompt(dt: float) -> void:
 	# This text follows the head slowly and stays above the work area. The hand panel always shows the next step.
 	# Thus this text shows only messages, or the next step if the second controller is off.
 	var fwd := -head.basis.z
-	fwd.y = 0.0
+	if absf(fwd.y) < 0.7 or not posture.changed(($XROrigin3D as Node3D).basis.inverse() * head.basis):   # After a change of the position, the text is where the user looks.
+		fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
 	var want := head.origin + fwd * 0.85 + Vector3.UP * 0.2
 	var at := want if _prompt.position.distance_to(want) > 1.0 else _prompt.position.lerp(want, 1.0 - exp(-dt * 4.0))

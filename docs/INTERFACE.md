@@ -586,6 +586,17 @@ These rules apply to all panels in the headset, also to the panels of the scan m
 
 `text_sizes()` in `app/vr/test/run_tests.gd` examines the hand panel and the colors. The values are from calculations. No person has examined them in a headset.
 
+## Position of the user
+
+The user can sit, stand or lie down, and needs only the space for the hands. This is a requirement. Each panel, tool and mode must obey these rules:
+
+- The Y axis of the scene is the direction to the top of the head, not the vertical direction of the real room. `come_in_front()` in `vr_root.gd` turns the full room (`XROrigin3D`). Thus a new tool can use `Vector3.UP`, `ui.head` and `ui.eye()`, and is then also correct in a bed.
+- Do not use the floor, the height above the floor or the boundary of the headset. Do not read the position of a tracker directly.
+- Use `_place_panel()` for a panel and `view.fit()` or `view.face_plane()` for the model. They know the distance for a user who lies down.
+- No step can need a walk, a turn of the body or a long arm. The pointer, the grips and the thumbstick must be sufficient.
+- No step can need a second person, a table or the real room. "Real room" is an option.
+- The direction "up" of the part is the Z axis of the core. The position of the user does not change it.
+
 ## Module interfaces
 
 VR interface: `app/vr/vr_root.tscn`, root script with `func setup(cad: Node, voice: Node) -> void`. `voice` can be null.

@@ -147,5 +147,5 @@ func off_lines() -> PackedStringArray:
 	l.append("Thumbstick, push in: %s the view" % ("unlock" if ui.view.locked else "lock"))
 	l.append("%s: undo.  %s: redo" % [n[0], n[1]])
 	if ui.off == ui.left:
-		l.append("Menu: help")
+		l.append("Menu: help.  Hold: in front of me")
 	return l

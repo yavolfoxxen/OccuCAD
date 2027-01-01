@@ -173,6 +173,7 @@ const LIST := {
 	"save": {"label": "Save", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,7, 2.4,4.4, 5.6,4.4, 5.6,7]]},
 	"save_as": {"label": "Save as", "icon": [["l", 1,1, 5.8,1, 7,2.2, 7,7, 1,7, 1,1], ["l", 2.4,3.4, 5.6,3.4], ["l", 2.4,5.2, 5.6,5.2]]},
 	"files": {"label": "Files", "icon": [["l", 1,2, 3,2, 3.8,3, 7,3, 7,6.8, 1,6.8, 1,2]]},
+	"in_front": {"label": "In front of me", "icon": [["c", 4,2, 1.2], ["l", 1.4,7.2, 1.4,5.4, 6.6,5.4, 6.6,7.2, 1.4,7.2], ["l", 4,3.2, 4,4.6]]},
 	"lessons": {"label": "Lessons", "icon": [["l", 0.8,3, 4,1.4, 7.2,3, 4,4.6, 0.8,3], ["l", 2.2,3.8, 2.2,6, 4,6.8, 5.8,6, 5.8,3.8], ["l", 7.2,3, 7.2,5.6]]},
 	"help": {"label": "Help", "icon": [["c", 4,4,3.3], ["a", 4,3.2,1.2, 180,400], ["l", 4.6,4.2, 4,5], ["d", 4,6]]},
 }
@@ -198,7 +199,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "lid", "move_faces", "", "remove_faces", ""]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", "joint"]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "print_plate", "supports", "pins", "fit_check", "thin_walls"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "magnifier", "fit_view", "true_size", "real_room", "in_front"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
@@ -482,6 +483,14 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"pass through": "real_room",
 	"show the room": "real_room",
 	"show my room": "real_room",
+	"put in front of me": "in_front",
+	"bring it here": "in_front",
+	"come here": "in_front",
+	"centre the view": "in_front",
+	"reset the view": "in_front",
+	"lying down": "in_front",
+	"i lie down": "in_front",
+	"sitting up": "in_front",
 	"real size": "true_size",
 	"life size": "true_size",
 }
