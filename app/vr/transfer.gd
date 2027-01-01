@@ -101,6 +101,9 @@ static func copy(from: String, to: String) -> bool:
 	a.close()
 	if ok and DirAccess.rename_absolute(temp, to) == OK:
 		return true
+	# The shared memory of the headset can refuse to replace a file. The new copy is complete, so remove the old file first.
+	if ok and FileAccess.file_exists(to) and DirAccess.remove_absolute(to) == OK:
+		return DirAccess.rename_absolute(temp, to) == OK
 	DirAccess.remove_absolute(temp)
 	return false
 

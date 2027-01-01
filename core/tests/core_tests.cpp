@@ -32,7 +32,6 @@
 #include <random>
 #include <set>
 #include <array>
-#include <filesystem>
 #include <random>
 #include <cmath>
 #include <cstring>
@@ -40,6 +39,11 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#ifdef __linux__
+#include <csignal>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 using namespace vrcad;
 static int failed = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; std::printf("  FAIL %s:%d %s\n", __FILE__, __LINE__, #x); } } while (0)
@@ -2236,6 +2240,57 @@ static void mirrored3mf() {
     { Session z; ok(z, {{"cmd", "load"}, {"path", "mirrored.vrcad"}}); noErrors(z); NEAR(vol(z), 35000, 1e-6); }
     std::remove("mirrored.3mf"); std::remove("mirrored.vrcad");
 }
+static void exportFailure() {
+#ifdef __linux__
+    namespace fs = std::filesystem;
+    const fs::path dir = "failed-export-test";
+    fs::remove_all(dir); fs::create_directory(dir);
+    auto put = [](const std::string& p, const std::string& d) { std::ofstream f(p, std::ios::binary); f << d; };
+    auto get = [](const std::string& p) { std::ifstream f(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), {}); };
+    Session s;
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"op", "new"}});
+    int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{0, 0}, {10, 10}}}});
+    s.wait();
+    std::vector<std::string> types = {"stl", "3mf", "obj", "ply", "glb", "brep", "dxf"};
+#ifdef VRCAD_STEP
+    types.push_back("step");
+#endif
+#ifdef VRCAD_IGES
+    types.push_back("iges");
+#endif
+    for (const auto& e : types) {
+        const std::string p = (dir / ("old." + e)).string(), fresh = (dir / ("new." + e)).string();
+        fs::remove(p); put(p, "previous export");
+        struct rlimit old {}; CHECK(getrlimit(RLIMIT_FSIZE, &old) == 0);
+        auto previous = std::signal(SIGXFSZ, SIG_IGN);
+        struct rlimit small = old; small.rlim_cur = 32;
+        const int set = setrlimit(RLIMIT_FSIZE, &small);
+        json a = s.exec({{"cmd", "export"}, {"path", p}, {"sketch", k}});
+        json b = s.exec({{"cmd", "export"}, {"path", fresh}, {"sketch", k}});
+        setrlimit(RLIMIT_FSIZE, &old); std::signal(SIGXFSZ, previous);
+        CHECK(set == 0); CHECK(!a["ok"].get<bool>()); CHECK(!b["ok"].get<bool>());
+        CHECK(get(p) == "previous export"); CHECK(!fs::exists(fresh));
+        CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator()) == 1);
+        fs::permissions(p, fs::perms::owner_read | fs::perms::owner_write);
+        ok(s, {{"cmd", "export"}, {"path", p}, {"sketch", k}});
+        CHECK(get(p).size() > 32);
+        CHECK(fs::status(p).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+        ok(s, {{"cmd", "export"}, {"path", fresh}, {"sketch", k}}); CHECK(get(fresh).size() > 32);
+        fs::remove(p); fs::remove(fresh);
+    }
+    const std::string p = (dir / "target.stl").string(), link = (dir / "link.stl").string();
+    put(p, "previous export"); fs::create_symlink("target.stl", link);
+    ok(s, {{"cmd", "export"}, {"path", link}}); CHECK(fs::is_symlink(link)); CHECK(get(p).size() > 32);
+    if (geteuid() != 0) {
+        fs::permissions(p, fs::perms::owner_read);
+        const std::string before = get(p);
+        err(s, {{"cmd", "export"}, {"path", p}}); CHECK(get(p) == before);
+        fs::permissions(p, fs::perms::owner_read | fs::perms::owner_write);
+    }
+    fs::remove_all(dir);
+#endif
+}
 // Drawings for a sketch
 static void drawings() {
     Session s; int k = ok(s, {{"cmd", "sketch.begin"}})["sketch"];
@@ -3307,6 +3362,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"open pocket", openPocket},
         {"formats", formats},
         {"mirrored 3mf", mirrored3mf},
+        {"export failure", exportFailure},
         {"drawings", drawings},
         {"mirror at a line", mirrorTouch},
         {"copies of edges", edgeCopies},
