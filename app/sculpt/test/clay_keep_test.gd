@@ -95,12 +95,34 @@ func run() -> void:
 		other.queue_free()
 		if e.active:
 			e.finish()
+	# The user works without a stop of 20 seconds. The part must get the clay after 2 minutes, but not during a stroke.
+	e._new(1.0)
+	e.node.call("exec", {"cmd": "ball", "center": Vector3.ZERO, "radius": 30.0})
+	e.node.call("wait")
+	e._enter()
+	var first := -1
+	for i in 40:   # A stroke each 5 seconds
+		add_clay(e, 30.0 + i * 0.1)
+		e.node.call("wait")
+		e._keep_in_time(0.01)
+		e._stroke = true
+		e._keep_in_time(4.0)
+		check(e._commit == "", "no save during a stroke")
+		e._stroke = false
+		e._keep_in_time(0.99)
+		if e._commit != "":
+			first = i * 5
+			break
+	e._wait()
+	check(first >= 110 and first <= 130, "the part has the clay after 2 minutes: %d s" % first)
+	check(e.id != 0 and e._kept == int(e.node.call("get_state")["version"]), "the part has the last version")
+	e.finish()
 	# The start must not wait for the ball. If the user stops the mode immediately, the part gets the full ball.
 	e.start()
 	check(e.active and e.node.call("get_state")["busy"], "the start does not wait for the ball")
 	e.finish()
 	var all: Array = ui.cad.get_state()["sculptures"]
-	check(not e.active and all.size() == 4, "the part has the new ball")
+	check(not e.active and all.size() == 5, "the part has the new ball")
 	e.node = e.views[int(all[-1]["id"])]["node"]
 	check(absf((e.node.call("get_state")["box"] as AABB).size.x - 80.0) < 1.0, "the ball is complete")
 	e.node = null

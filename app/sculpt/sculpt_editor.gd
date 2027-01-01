@@ -115,6 +115,7 @@ const MOST := 600000            # Triangles. With more, the headset probably can
 const FINE := 1.4               # One step of the resolution
 const SOLID_MOST := 4000        # Triangles of a solid for the CAD core. With more, its commands are too slow.
 const KEEP := 20.0              # The part gets the clay after this time without a change, in seconds.
+const KEEP_MOST := 120.0         # If the user does not stop, the part gets the clay after this time, between two strokes.
 const STRAIGHT := 5.0           # The cut plane becomes parallel to a main plane below this angle, in degrees.
 
 var ui: Node
@@ -147,6 +148,7 @@ var _plane: MeshInstance3D      # The cut plane, or the mirror plane
 var _kept := -1                 # Version of the clay that the part has
 var _seen := -1                 # Last version, and the time without a change
 var _still := 0.0
+var _unkept := 0.0              # The time since the first change that the part does not have
 var _commit := ""               # "": no. "keep": the part gets the clay. "done": then the mode stops.
 var _replaces: Array = []       # The solids of the new clay
 var _title := ""               # The name of the new clay, or "" for the usual name
@@ -1086,6 +1088,19 @@ func _read() -> void:
 func _brush_on_clay(at: Vector3, r: float) -> void:
 	(node.get("material") as ShaderMaterial).set_shader_parameter("brush", Vector4(at.x, at.y, at.z, r))
 
+## The part gets the clay after a pause, or after 2 minutes, so that a stop of the app does not lose much work.
+func _keep_in_time(dt: float) -> void:
+	_read()
+	if int(state["version"]) != _seen or _stroke or state["busy"]:
+		_seen = int(state["version"])
+		_still = 0.0
+	else:
+		_still += dt
+	_unkept = _unkept + dt if _seen != _kept else 0.0
+	if _still > (KEEP if _unkept < KEEP_MOST else 0.3):
+		if _seen != _kept and _commit == "" and not state["empty"]:
+			_keep("keep")
+
 func update(main: Variant, free: bool, dt: float) -> void:
 	if viewing and free and main.trigger_down:
 		stop_view()
@@ -1095,14 +1110,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	if not _large and int(state["triangles"]) > MOST * 1.3:
 		_large = true
 		ui.toast("The clay has very many triangles. To make the app faster, select Less fine clay.", true)
-	# The part gets the clay after a pause, so that a stop of the app does not lose much work.
-	if int(state["version"]) != _seen or _stroke or state["busy"]:
-		_seen = int(state["version"])
-		_still = 0.0
-	else:
-		_still += dt
-		if _still > KEEP and _seen != _kept and _commit == "" and not state["empty"]:
-			_keep("keep")
+	_keep_in_time(dt)
 	var o: Vector3 = _slow.pose(main.aim, main.squeeze_held, main.trigger_held or main.trigger_up, free).origin
 	var d: Vector3 = -main.aim.basis.z.normalized()
 	if free and _hold == null and not main.muted:

@@ -130,4 +130,4 @@ We measured these times on a PC with one thread. A Quest 2 is possibly four time
 - The memory has only the blocks near the surface. The air near a stroke needs no blocks.
 - The library divides a long movement of the brush into parts. Thus the memory for one movement stays small.
 - If the thread is too slow for the movement of the hand, it joins some positions of the brush. The clay does not come later and later.
-- The part gets the clay when you select "Finish sculpture", 20 seconds after the last change, and when you take the headset off.
+- The part gets the clay when you select "Finish sculpture", 20 seconds after the last change, and when you take the headset off. If you do not stop for 20 seconds, the part gets the clay between two strokes, each 2 minutes.
