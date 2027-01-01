@@ -552,7 +552,7 @@ A STEP, IGES or BREP file that is not complete gives an error. But OpenCASCADE c
 
 #### Change the edges of a feature
 
-`feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer) or `faces` (shell, draft, thread, `remove_faces`, `move_faces`). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
+`feature.show_before` shows the solids before a feature, and sends `model_changed`. All functions of the node then use these solids and their numbers. Send `feature.edit` with the full new list in `edges` (fillet, chamfer, `hinge`) or `faces` (shell, draft, thread, `remove_faces`, `move_faces`, `fill`, `wrap`). A draft also gives and accepts `neutral_face`. The core then shows the full model again. To stop without a change, send `feature.show_before` with 0. `undo`, `redo`, `new` and `load` also stop it. In this view, all other commands that change or export the part give an error. The view is not an undo step.
 
 #### Change a solid without sizes
 
