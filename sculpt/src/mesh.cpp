@@ -95,13 +95,14 @@ std::vector<Piece> Clay::changed() {
 }
 
 // The blocks have copies of the corners at their sides. Each corner belongs to one cell, so the cell finds the copies.
-Mesh Clay::mesh() const {
+Mesh Clay::mesh() const { return mesh(blocks); }
+Mesh Clay::mesh(const Blocks& from) const {
     std::unordered_set<Key, KeyHash> keys;
-    for (auto& b : blocks) { const I3 c = cellOf(b.first); for (int i = 0; i < 27; ++i) keys.insert(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); }
+    for (auto& b : from) { const I3 c = cellOf(b.first); for (int i = 0; i < 27; ++i) keys.insert(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); }
     std::vector<Key> list(keys.begin(), keys.end()); std::sort(list.begin(), list.end());
     Mesh out; std::unordered_map<Key, uint32_t, KeyHash> cells; BlockMesh m; std::vector<uint32_t> number;
     for (Key k : list) {
-        meshBlock(blocks, k, m); const I3 c = cellOf(k); number.clear();
+        meshBlock(from, k, m); const I3 c = cellOf(k); number.clear();
         for (size_t i = 0; i < m.pos.size(); ++i) {
             const int q = m.cell[i]; const auto r = cells.emplace(keyOf(c.x * kN + q % 17 - 1, c.y * kN + q / 17 % 17 - 1, c.z * kN + q / 289 - 1), uint32_t(out.pos.size()));
             if (r.second) { out.pos.push_back(m.pos[i]); out.normal.push_back(m.normal[i]); }

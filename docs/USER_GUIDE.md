@@ -645,6 +645,14 @@ Start with large shapes and a large brush. When the shape is correct, select "Fi
 
 To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
 
+To print with less material, make the sculpture hollow:
+
+1. Select "Hollow" on the wheel in "Solids". Type the thickness of the wall, for example 2 mm. The app shows a cut through the clay. Hold the trigger to move the cut.
+2. For a resin printer, select "Hole for resin". Type the diameter. Point to the clay and pull the trigger for each opening. Two openings are better than one, because air must go in when the resin goes out.
+3. Select "Show the wall" to examine the result. If an empty space has no opening, a text tells you that resin stays inside.
+
+You can continue to shape the clay. The wall keeps its thickness, and the app calculates the empty space again when it is necessary. Select "Hollow" again to fill the clay. "Final part" and the exported files contain the empty space. "Make solid from clay" gives a full solid if the clay has more than 4000 triangles.
+
 To combine sculptures and solids:
 
 1. Open the history. Each sculpture has a row. Push the button after "Edit" to select its function: "Join", "Cut", "Intersect" or "Separate".
@@ -697,6 +705,7 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
 | The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
 | A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
+| A text tells that resin stays inside | The sculpture is hollow and has no opening. Edit the sculpture and select "Hole for resin". For a printer without resin, an opening is not necessary. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
 | The picture is not smooth, or the app stops | Push the menu button, then "Show the frame times", and work for one minute. The numbers then go into the log also. Copy `log.txt` from the folder above `parts` and send it to the developer. It contains frame times, calculation times, the names of the commands and errors. It does not contain part names, files or spoken words. The app does not send it. |
 | The hand panel shows "The app calculates the solid" | The last feature is slow. Wait, or push "Undo" to stop it. After 2 minutes, the app stops it and shows an error. Use a simpler shape. |

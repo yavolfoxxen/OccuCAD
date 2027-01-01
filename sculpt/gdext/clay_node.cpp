@@ -40,14 +40,16 @@ Array arrays(const occuclay::Mesh& m) {          // For the display
     return a;
 }
 // The surface with not more than this number of triangles. 0: all triangles
-occuclay::Mesh fewer(const Clay& k, int64_t most) {
-    occuclay::Mesh m = k.mesh();
+occuclay::Mesh fewer(Clay& k, int64_t most, Dictionary& d) {
+    occuclay::Inside in = k.inside(); occuclay::Mesh& m = in.mesh; const bool hollow = k.hollow.wall > 0, less = most > 0 && int64_t(m.tri.size() / 3) > most;
+    if (hollow && less) m = k.mesh();           // A lower resolution has no space for the wall.
+    d["closed"] = int64_t(hollow && !less ? in.closed : 0); d["full"] = hollow && less;
     if (most > 0 && int64_t(m.tri.size() / 3) > most) {
         Clay s(1); s.step = k.step; s.origin = k.origin; s.blocks = k.blocks;
         for (int i = 0; i < 8 && int64_t(m.tri.size() / 3) > most; ++i) { s.resample(s.step * std::max(1.1f, std::sqrt(float(m.tri.size() / 3) / float(most)) * 1.03f)); s.forget(); m = s.mesh(); }
     }
     if (m.tri.empty()) throw occuclay::Error("There is no clay.");
-    return m;
+    return std::move(m);
 }
 constexpr int64_t kLargest = 256 << 20;         // Bytes of the data without compression
 constexpr int kUpload = 60000;                  // Triangles that go to the graphics processor in one frame. If there is more, the next frame continues.
@@ -66,7 +68,7 @@ VrClay::~VrClay() {
 // --- The thread of the clay ---
 
 VrClay::Facts VrClay::facts() const {
-    Facts f; f.can_undo = clay_.canUndo(); f.can_redo = clay_.canRedo(); f.empty = clay_.empty(); f.drawing = clay_.drawing(); f.step = clay_.step; f.triangles = clay_.triangles(); f.version = version_;
+    Facts f; f.can_undo = clay_.canUndo(); f.can_redo = clay_.canRedo(); f.empty = clay_.empty(); f.drawing = clay_.drawing(); f.step = clay_.step; f.triangles = clay_.triangles(); f.version = version_; f.hollow = clay_.hollow;
     return f;
 }
 
@@ -76,9 +78,16 @@ void VrClay::loop() {
 #endif
     std::unique_lock<std::mutex> l(m_);
     for (;;) {
-        wake_.wait(l, [this] { return stop_ || !items_.empty(); });
+        wake_.wait(l, [this] { return stop_ || look_ || !items_.empty(); });
         if (stop_) return;
+        if (look_) {                            // The pointer. Only its last position is necessary.
+            const V3 a = from_, d = to_; look_ = false; looking_ = true; l.unlock();
+            V3 p, n; const bool hit = clay_.ray(a, d, p, n);
+            l.lock(); looking_ = false; hit_ = hit; hit_at_ = p; hit_normal_ = n;
+            if (items_.empty()) { idle_.notify_all(); continue; }
+        }
         Item it = std::move(items_.front()); items_.pop_front();
+        const occuclay::Hollow was = clay_.hollow;
         busy_ = true; running_ = it.name.utf8().get_data(); clay_.progress = 0;
         l.unlock();
         Dictionary r; std::string error; float touch = 1e9f;
@@ -88,7 +97,7 @@ void VrClay::loop() {
         } catch (const std::exception& e) { error = e.what(); if (error.empty()) error = "The command did not work."; }
         if (!error.empty()) r = fail(text(error));
         std::vector<occuclay::Piece> p = clay_.changed();
-        if (!p.empty()) ++version_;
+        if (!p.empty() || !(clay_.hollow == was)) ++version_;
         Facts f = facts();
         if (!f.drawing) f.whole = clay_.bounds(f.lo, f.hi);
         l.lock();
@@ -109,7 +118,7 @@ Dictionary VrClay::add(const String& name, Job job) {
 }
 
 void VrClay::wait() {
-    { std::unique_lock<std::mutex> l(m_); idle_.wait(l, [this] { return items_.empty() && !busy_; }); }
+    { std::unique_lock<std::mutex> l(m_); idle_.wait(l, [this] { return items_.empty() && !busy_ && !look_ && !looking_; }); }
     poll();
 }
 
@@ -168,6 +177,25 @@ Dictionary VrClay::exec(const Dictionary& c) {
         const Transform3D t = c.get("transform", Transform3D()); const float s = float(t.basis.get_scale().x); const occuclay::M3 b = turnOf(t.basis); const V3 o = v3(t.origin);
         return add(cmd, [=](Clay& k) { k.place(b, o, s); return good(); });
     }
+    if (cmd == "point") {                       // It comes in each frame, so it has no result. get_state() has the position.
+        const V3 a = v3(c.get("from", Vector3())), b = v3(c.get("direction", Vector3()));
+        if (!std::isfinite(a.x + a.y + a.z + b.x + b.y + b.z)) return fail("The position is not correct.");
+        { std::lock_guard<std::mutex> l(m_); from_ = a; to_ = b; look_ = true; }
+        wake_.notify_one();
+        return good();
+    }
+    if (cmd == "hollow") { const float w = num("wall", 0); return add(cmd, [w](Clay& k) { occuclay::Hollow h = k.hollow; h.wall = w; k.setHollow(h); return good(); }); }
+    if (cmd == "hole") {
+        const occuclay::Hole q{v3(c.get("point", Vector3())), v3(Vector3(c.get("direction", Vector3(0, 0, -1))).normalized()), num("radius", 1)};
+        return add(cmd, [q](Clay& k) { occuclay::Hollow h = k.hollow; if (!(h.wall > 0)) throw occuclay::Error("Make the sculpture hollow first."); h.holes.push_back(q); k.setHollow(h); return good(); });
+    }
+    if (cmd == "hole.remove") { const int n = int(num("number", -1)); return add(cmd, [n](Clay& k) { occuclay::Hollow h = k.hollow; if (n < 0 || size_t(n) >= h.holes.size()) throw occuclay::Error("The opening does not exist."); h.holes.erase(h.holes.begin() + n); k.setHollow(h); return good(); }); }
+    if (cmd == "inside") return add(cmd, [this](Clay& k) {
+        const occuclay::Inside i = k.inside(); Dictionary d = good();
+        d["closed"] = int64_t(i.closed); d["unused"] = int64_t(i.unused); d["space"] = i.empty; d["version"] = int64_t(version_);
+        if (!i.mesh.tri.empty()) d["mesh"] = arrays(i.mesh);
+        return d;
+    });
     if (cmd == "loose") return add(cmd, [](Clay& k) { const size_t n = k.removeLoose(); Dictionary d = good(); d["count"] = int64_t(n); return d; });
     if (cmd == "load") {                        // The text from "data"
         const String s = c.get("data", "");
@@ -188,26 +216,26 @@ Dictionary VrClay::exec(const Dictionary& c) {
             if (int64_t(v.size()) > kLargest) throw occuclay::Error("The sculpture is too large for a file. Use a lower resolution.");
             PackedByteArray a; a.resize(int64_t(v.size())); std::memcpy(a.ptrw(), v.data(), v.size());
             PackedByteArray o; o.resize(8); o.encode_s64(0, int64_t(v.size())); o.append_array(a.compress(FileAccess::COMPRESSION_ZSTD));
-            Dictionary d = good(); d["data"] = Marshalls::get_singleton()->raw_to_base64(o); d["version"] = int64_t(version_);
+            Dictionary d = good(); d["format"] = int64_t(k.format()); d["data"] = Marshalls::get_singleton()->raw_to_base64(o); d["version"] = int64_t(version_);
             return d;
         });
     }
     if (cmd == "write") {                       // A PLY file with all triangles. most: a lower resolution, if there are too many triangles
         const std::string path = String(c.get("path", "")).utf8().get_data(); const int64_t most = int64_t(num("most", 0));
         return add(cmd, [path, most](Clay& k) {
-            const occuclay::Mesh m = fewer(k, most);
+            Dictionary d = good(); const occuclay::Mesh m = fewer(k, most, d);
             occuclay::writePly(m, path);
-            Dictionary d = good(); d["triangles"] = int64_t(m.tri.size() / 3);
+            d["triangles"] = int64_t(m.tri.size() / 3);
             return d;
         });
     }
     if (cmd == "mesh") {                        // The common format of the mesh tools: each point one time, and the corners counterclockwise from outside
         const int64_t most = int64_t(num("most", 0));
         return add(cmd, [most](Clay& k) {
-            const occuclay::Mesh m = fewer(k, most); PackedVector3Array p; PackedInt32Array n, c;
+            Dictionary d = good(); const occuclay::Mesh m = fewer(k, most, d); PackedVector3Array p; PackedInt32Array n, c;
             p.resize(int64_t(m.pos.size())); std::memcpy(p.ptrw(), m.pos.data(), m.pos.size() * sizeof(V3));
             n.resize(int64_t(m.tri.size() / 3)); n.fill(3); c.resize(int64_t(m.tri.size())); std::memcpy(c.ptrw(), m.tri.data(), m.tri.size() * 4);
-            Dictionary d = good(); d["points"] = p; d["sizes"] = n; d["corners"] = c; return d;
+            d["points"] = p; d["sizes"] = n; d["corners"] = c; return d;
         });
     }
     if (cmd == "combine") {                     // The final combination. parts: {id, path (PLY), solid, how}. The clay of this node has no effect on it.
@@ -244,6 +272,8 @@ Dictionary VrClay::get_state() {
     bool slow = false; for (const Item& i : items_) slow |= !i.stroke;
     d["busy"] = busy_ || !items_.empty(); d["waiting"] = slow; d["command"] = text(running_); d["progress"] = double(clay_.progress);
     d["can_undo"] = f.can_undo; d["can_redo"] = f.can_redo; d["empty"] = f.empty; d["step"] = f.step; d["triangles"] = int64_t(f.triangles); d["touch"] = f.touch; d["version"] = int64_t(f.version);
+    Array holes; for (const occuclay::Hole& h : f.hollow.holes) { Dictionary q; q["point"] = g3(h.at); q["direction"] = g3(h.into); q["radius"] = h.radius; holes.push_back(q); }
+    d["wall"] = f.hollow.wall; d["holes"] = holes; d["hit"] = hit_; d["point"] = g3(hit_at_); d["normal"] = g3(hit_normal_);
     d["box"] = f.whole ? AABB(g3(f.lo), g3(f.hi - f.lo)) : AABB();
     return d;
 }

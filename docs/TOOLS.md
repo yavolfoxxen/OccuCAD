@@ -321,8 +321,11 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Cut clay | Cuts the clay at a plane. Move the plane with your hand and pull the trigger. Push A to select the other side. | Shape > Cut clay | "cut clay", "cut" |
 | Smooth clay | Makes the surface below the brush smooth. | Smooth clay | "smooth clay", "smooth" |
 | Add solid to clay | Adds a copy of a solid to the clay. The solid does not change. | Solids > Add solid to clay | "add solid to clay", "add solid" |
+| Hollow | Makes an empty space in the clay. Type the thickness of the wall. Select it again to fill the clay. If the grid of the clay is too large for the wall, the app proposes finer clay. | Solids > Hollow | "hollow", "make hollow" |
 | Cut solid from clay | Cuts the shape of a solid out of the clay. The app asks for the space around the solid, for example 0.2 mm for a printed part. | Solids > Cut solid from clay | "cut solid from clay", "cut solid", "subtract" |
+| Hole for resin | Makes an opening from the outside to the empty space. Type the diameter, point to the clay and pull the trigger for each opening. To remove an opening, point to it and pull the trigger. Push the thumbstick in to change the diameter. | Solids > Hole for resin | "hole for resin", "hole", "opening" |
 | Make solid from clay | Makes a solid with flat faces from the clay. All tools of the part operate on it. The sculpture is then hidden. | Solids > Make solid from clay | "make solid from clay", "make solid" |
+| Show the wall | Cuts the view, so that you see the wall and the empty space. Hold the trigger to move the cut. B goes back. | Solids > Show the wall | "show the wall", "cut view", "wall" |
 | Show the solids | Hides or shows the solids of the part while you sculpt. | Solids > Show the solids | "show the solids", "show solids", "hide solids" |
 | Finish sculpture | Puts the sculpture in the part and closes the sculpt tools. | Finish sculpture | "finish sculpture", "finish", "done" |
 | Move all clay | Moves and turns all of the clay with your hand. | Sculpture > Move all clay | "move all clay", "move sculpture" |
