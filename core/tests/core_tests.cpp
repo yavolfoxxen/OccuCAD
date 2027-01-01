@@ -1335,6 +1335,20 @@ static void oldParts() {   // One part from each old version. The volumes are fr
         for (auto& [k, x] : std::map<std::string, std::string>{{"t", "17.3"}, {"a", "3.3"}, {"h", "6.1"}, {"g", "4"}, {"f", "1.3"}, {"l", "171"}}) ok(s, {{"cmd", "var.set"}, {"name", k}, {"expr", x}});
         same(v.second);
     }
+    // Random parts of core_mix, with the volumes from that version. They have the tools that came later.
+    const std::map<std::string, V> mixed = {
+        {"0.13.0a", {{1, 3553.4667}, {3, 28958.3939}, {4, 17497.3351}}},
+        {"0.13.0b", {{1, 9716.4607}, {3, 19999.6288}, {6, 6487.3002}}},
+        {"0.13.0c", {{1, 9819.6772}, {5, 4388.2395}, {6, 19224.9600}, {7, 8225.7891}}},
+        {"0.13.0d", {{5, 4572.7515}, {7, 13733.5587}}},
+        {"0.14.0a", {{4, 19716.2198}, {6, 5255.7859}, {8, 8954.1866}}},
+        {"0.14.0b", {{1, 3908.2214}, {8, 5370.1583}}},
+        {"0.14.0c", {{1, 7720.8207}, {2, 28874.0744}, {5, 2628.6731}, {8, 20480.6528}, {10, 4094.1400}}},
+        {"0.14.0d", {{1, 6963.8160}, {2, 48106.7031}, {4, 14547.1267}, {6, 2960.3338}}}};
+    for (auto& [name, v] : mixed) {
+        Session s; ok(s, {{"cmd", "load"}, {"path", folder + name + ".vrcad"}}); auto same = [&] { noErrors(s); auto r = s.wait(); CHECK(r->bodies.size() == v.size()); for (auto& [b, x] : v) { CHECK(r->bodies.count(b)); if (r->bodies.count(b)) NEAR(exactVolume(r->bodies.at(b).shape), x, 1e-5 * x); } }; same();
+        ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "1.2"}}); s.wait(); ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "1"}}); same();
+    }
 #endif
 }
 static void closedExport() {   // A rough mesh before the export must not leave its points at the edges of a flat face.
@@ -2861,6 +2875,45 @@ static void lidScrewsTest() {   // A lid with screws (#321)
     {   // A round box
         Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "30"}, {"height", "25"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {top(s, a)}}, {"thickness", "2"}});
         const int f = ok(s, {{"cmd", "feature.add"}, {"type", "lid"}, {"body", a}, {"plane_body", a}, {"plane_face", top(s, a)}, {"kind", "screws"}, {"post_fit", "insert"}})["feature"]; good(s, a); good(s, f); CHECK(feature(s, f)["screws"] == 4);
+    }
+}
+static void screwPostTest() {   // Posts for screws (#440)
+    const double pi = std::acos(-1.0); auto good = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return exactVolume(r->bodies.at(b).shape); };
+    auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); const std::string e = r->errors.count(f) ? r->errors.at(f) : "no error"; if (e.find(text) == std::string::npos) std::printf("  %s: %s\n", text, e.c_str()); CHECK(e.find(text) != std::string::npos); };
+    auto edit = [](Session& s, int f, json c) { c["cmd"] = "feature.edit"; c["feature"] = f; return s.exec(c); }; auto feature = [](Session& s, int f) { s.wait(); const json st = s.state(); for (auto& x : st["features"]) if (x["id"] == f) return json(x); return json(); };
+    auto in = [](Session& s, int b, double x, double y, double z) { BRepClass3d_SolidClassifier c(s.wait()->bodies.at(b).shape); c.Perform(gp_Pnt(x, y, z), 1e-7); return c.State() == TopAbs_IN; };
+    auto face = [](Session& s, int b, Vec3 n) { auto q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); int out = 0; double best = -1e300; for (int i = 1; i <= m.Extent(); ++i) if (auto f = faceInfo(q, i); f.planar) { const double a = f.normal.x * n.x + f.normal.y * n.y + f.normal.z * n.z, h = f.origin.x * n.x + f.origin.y * n.y + f.origin.z * n.z; if (a > 0.99 && h > best) { best = h; out = i; } } return out; };
+    auto points = [&](Session& s, int b, Vec3 n, std::vector<V2> at) { const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", face(s, b, n)}})["sketch"]; for (V2 p : at) ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{p.x, p.y}}}}); ok(s, {{"cmd", "sketch.close"}}); return k; };
+    auto cyl = [&](double d, double h) { return pi * d * d / 4 * h; };
+    {   // A plate of 60 x 40 x 3 mm with four posts
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "3"}, {"op", "new"}})["feature"]; const double plate = good(s, a);
+        const int k = points(s, a, {0, 0, 1}, {{-25, -15}, {25, -15}, {25, 15}, {-25, 15}}), f = ok(s, {{"cmd", "feature.add"}, {"type", "screw_post"}, {"sketch", k}, {"height", "8"}})["feature"];
+        json q = feature(s, f); CHECK(q["screw"] == "M3" && q["body"] == a); double post = q["usual"]["post"], hole = 2.5; CHECK(q["usual"]["post_depth"] == 8.0);   // 3 * 3 mm is more than the post.
+        NEAR(good(s, a), plate + 4 * (cyl(post, 8) - cyl(hole, 8)), 1e-6); CHECK(s.wait()->bodies.size() == 1);
+        edit(s, f, {{"height", "20"}}); NEAR(good(s, a), plate + 4 * (cyl(post, 20) - cyl(hole, 9)), 1e-6); CHECK(!in(s, a, 25, 15, 3 + 11.1) && in(s, a, 25, 15, 3 + 10.9));
+        edit(s, f, {{"foot", "2"}}); const double r = post / 2, cone = pi * 2 / 3 * (r * r + r * (r + 2) + (r + 2) * (r + 2)); NEAR(good(s, a), plate + 4 * (cyl(post, 18) + cone - cyl(hole, 9)), 1e-6); CHECK(in(s, a, 25 - r - 1.8, 15, 3.1) && !in(s, a, 25 - r - 1.8, 15, 3.3));
+        edit(s, f, {{"foot", "20"}}); good(s, a); edit(s, f, {{"foot", "0"}}); CHECK(!feature(s, f).contains("foot"));
+        edit(s, f, {{"post_depth", "22"}}); NEAR(good(s, a), plate + 4 * (cyl(post, 20) - cyl(hole, 22)), 1e-6); edit(s, f, {{"post_depth", ""}});   // The hole goes into the plate.
+        edit(s, f, {{"post_fit", "insert"}, {"screw", "M3"}}); q = feature(s, f); good(s, a); CHECK(q["usual"]["post"].get<double>() > post); const double deep = q["usual"]["post_depth"]; CHECK(deep > 5);
+        edit(s, f, {{"height", std::to_string(deep - 0.5)}}); CHECK(feature(s, f)["usual"]["post_depth"].get<double>() < deep); good(s, a); CHECK(!edit(s, f, {{"height", "2"}})["ok"]);   // A low post gets a short insert.
+        edit(s, f, {{"post_fit", "nut"}, {"height", "10"}}); good(s, a);   // Each slot is open to the middle of the plate.
+        const double x = 25, y = 15, l = std::hypot(x, y), t = (feature(s, f)["usual"]["post"].get<double>() / 2 - 0.3) / l; CHECK(!in(s, a, x - x * t, y - y * t, 13 - 2.4 - 1) && in(s, a, x + x * t, y + y * t, 13 - 2.4 - 1)); edit(s, f, {{"nut_angle", "180"}}); good(s, a); CHECK(in(s, a, x - x * t, y - y * t, 13 - 2.4 - 1) && !in(s, a, x + x * t, y + y * t, 13 - 2.4 - 1));
+        edit(s, f, {{"post_fit", "thread"}, {"nut_angle", ""}, {"height", "8"}}); NEAR(good(s, a), plate + 4 * (cyl(post, 8) - cyl(hole, 8)), 1e-6);
+        for (json c : {json{{"height", "0"}}, json{{"height", "2"}}, json{{"foot", "-1"}}, json{{"foot", "9"}}, json{{"screw", "M7"}}, json{{"post_fit", "glue"}}, json{{"post", "2"}}, json{{"op", "cut"}}}) CHECK(!edit(s, f, c)["ok"]); good(s, a);
+        ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"post", "60"}}); error(s, f, "too near"); ok(s, {{"cmd", "undo"}});
+        json j; ok(s, {{"cmd", "save"}, {"path", "posts.vrcad"}}); std::ifstream("posts.vrcad") >> j; CHECK(j["version"] == 13); { Session z; ok(z, {{"cmd", "load"}, {"path", "posts.vrcad"}}); NEAR(good(z, a), good(s, a), 1e-6); }
+        // A mirror copies the posts and their holes.
+        ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"x", "180"}}); good(s, a); const double wide = good(s, a); ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", f}, {"axis", "X"}, {"count", "2"}, {"step", "60"}}); NEAR(good(s, a), wide + 4 * (cyl(post, 8) - cyl(hole, 8)), 1e-6);
+    }
+    {   // Inside a box, near its walls: the hole stays open, also in the wall. A post that only touches a wall gives a correct solid.
+        for (double d : {0.5, 1.5, 3.1, 3.0, 2.5}) { Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "40"}, {"z", "30"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {face(s, a, {0, 0, 1})}}, {"thickness", "2"}}); good(s, a);
+            auto q = s.wait()->bodies.at(a).shape; int floor = 0; for (int i = 1; i < 12 && !floor; ++i) if (auto f = faceInfo(q, i); f.planar && f.normal.z > 0.99 && f.origin.z < 20) floor = i; const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", a}, {"face", floor}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{28 - d, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+            const int f = ok(s, {{"cmd", "feature.add"}, {"type", "screw_post"}, {"sketch", k}, {"height", "10"}, {"post", "6.2"}})["feature"]; good(s, a); for (double x : {-1.0, 0.0, 1.0}) CHECK(!in(s, a, 28 - d + x, 0, 11)); CHECK(feature(s, f)["error"] == "");
+            TopTools_IndexedDataMapOfShapeListOfShape e; TopExp::MapShapesAndAncestors(s.wait()->bodies.at(a).shape, TopAbs_EDGE, TopAbs_FACE, e); for (int i = 1; i <= e.Extent(); ++i) CHECK(e(i).Extent() <= 2); }
+    }
+    {   // Without a solid, the posts are a new one. The sketch on a base plane, and the other side of it
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{5, 7}}}}); ok(s, {{"cmd", "sketch.close"}});
+        const int f = ok(s, {{"cmd", "feature.add"}, {"type", "screw_post"}, {"sketch", k}, {"height", "12"}, {"screw", "M4"}})["feature"]; const double v = good(s, f); CHECK(in(s, f, 5 + 2.5, 7, 6)); edit(s, f, {{"reversed", true}}); NEAR(good(s, f), v, 1e-6); CHECK(in(s, f, 5 + 2.5, 7, -6));
     }
 }
 static void lidClipsTest() {   // A lid with clips (#429)
@@ -4679,6 +4732,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
         {"lid with clips", lidClipsTest},
+        {"screw posts", screwPostTest},
         {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},
         {"far pull", farPull},

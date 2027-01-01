@@ -90,6 +90,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"torus", {"radius", "radius2"}},
     {"sweep", {"twist", "scale_end"}},
     {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle"}},
+    {"screw_post", {"height", "post", "post_depth", "foot", "nut_angle"}},
     {"grid_box", {"columns", "rows", "units", "spaces_x", "spaces_y", "grid", "unit", "wall", "floor", "magnet_diameter", "magnet_depth"}},
     {"boolean", {"clearance"}},
     {"bolt", {"diameter", "length", "pitch", "width", "height", "clearance"}},
@@ -135,6 +136,7 @@ inline const std::map<std::string, std::string> kNames = {   // One line for eac
     {"cone", "Cone"},
     {"torus", "Torus"},
     {"gear", "Gear"},
+    {"screw_post", "Screw post"},
     {"grid_box", "Grid box"},
     {"boolean", "Boolean"},
     {"import", "Import"},
@@ -249,6 +251,7 @@ inline const std::set<std::string> kSolid = {   // One line for each item. This 
     "cone",
     "torus",
     "gear",
+    "screw_post",
     "grid_box",
     "bolt",
     "nut",
@@ -287,6 +290,7 @@ double insertDepth(const json& p);
 HoleSize screwHole(const json& p);
 // The posts and the holes of a lid with screws. A size that the user did not type comes from the table.
 LidScrews lidScrews(const json& p, const std::map<std::string, double>& vars);
+PostShape postShape(const json& p, const std::map<std::string, double>& vars);
 LidClips lidClips(const json& p, const std::map<std::string, double>& vars);
 // ---------------------------------------------------------------- inserted.cpp
 // The values that the user changed in an inserted part, with the variables of the open part

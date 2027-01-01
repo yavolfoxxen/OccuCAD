@@ -84,6 +84,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"helix": "Makes a spring from a sketch.",
 	"pocket": "Cuts a sketch into the solid.",
 	"hole": "Makes holes for screws, nuts or pins.",
+	"screw_post": "Makes posts for a circuit board or a cover, with the holes for the screws.",
 	"same_hole": "Makes more holes with the sizes of the last hole.",
 	"groove": "Turns a sketch around an axis to cut the solid.",
 	"pipe": "Makes a pipe or a cable through points in space.",

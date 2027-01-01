@@ -103,6 +103,7 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
+    for (auto& f : d.features) if (f.type == "screw_post" || (f.part && fileVersion(f.part->doc()) > 12)) return 13;
     for (auto& f : d.features) if ((f.type == "lid" && text(f.p, "kind", "edge") == "clips") || (f.part && fileVersion(f.part->doc()) > 11)) return 12;
     for (auto& f : d.features) if (f.type == "wrap" || f.type == "hinge" || f.type == "grid_box" || (f.type == "fill" && (text(f.p, "shape") == "grip" || (f.p.contains("face_sigs") && f.p["face_sigs"][0].value("k", 11) != 11))) || (f.part && fileVersion(f.part->doc()) > 10)) return 11;
     for (auto& f : d.features) if (f.type == "lid" && text(f.p, "kind", "edge") == "screws") return 10;
@@ -217,7 +218,7 @@ void sculptureUse(const json& j, Sculpture& s) {
 Document documentFromJson(const json& j, int level) {
     if (level > Inserted::kMostLevels) bad("The part has too many parts in parts");
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 12) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 13) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {

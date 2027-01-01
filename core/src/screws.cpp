@@ -44,4 +44,13 @@ LidScrews lidScrews(const json& p, const std::map<std::string, double>& vars) {
     q.automatic = !p.contains("places") || !p["places"].is_array(); if (!q.automatic) for (auto& x : p["places"]) q.at.push_back({x.at(0), x.at(1)});
     return q;
 }
+PostShape postShape(const json& p, const std::map<std::string, double>& vars) {
+    PostShape q; q.screw = lidScrews(p, vars); q.height = value(p, "height", vars); q.foot = value(p, "foot", vars, "0"); q.angle = value(p, "nut_angle", vars, "0"); const Screw& s = screwOf(p);
+    if (!(q.height >= 1 && q.height <= 1000)) bad("The height of a post must be from 1 to 1000 mm"); if (!(q.foot >= 0 && q.foot <= std::min(q.height, 100.0))) bad("The foot of a post must be from 0 to its height, and 100 mm or less");
+    if (p.contains("post_depth")) return q;   // The user wants this depth, also below the post.
+    double least = std::atof(s.name + 1); LidScrews& k = q.screw;
+    if (k.nutWidth > 0) least = k.nutAt + k.nutHeight; else if (text(p, "post_fit") == "insert") { least = (s.insertShort > 0 ? s.insertShort : s.insertLong) + 1; if (q.height < k.deep - 1e-9) k.deep = least; }
+    if (q.height < least - 1e-9) { char b[120]; std::snprintf(b, sizeof b, "The post is too low for this screw. Use a height of %.4g mm or more", std::ceil(least * 10 - 1e-9) / 10); bad(b); }
+    k.deep = std::min(k.deep, q.height); return q;
+}
 }
