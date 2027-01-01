@@ -224,8 +224,8 @@ func _ask_scan_name(from: String, start: String) -> void:
 			ui.toast("The app cannot rename the file.", true)
 			return
 		ui.scan.file_moved(_path(from), _path(to))
-		if ui._linked().get("file", "") == from:
-			ui.exec(ui._linked().merged({"cmd": "scan.set", "file": to}, true))
+		if ui.links._linked().get("file", "") == from:
+			ui.exec(ui.links._linked().merged({"cmd": "scan.set", "file": to}, true))
 		ui.toast("The new name is %s." % to)
 		ui._show_table("files", false), "", Callable(), true)
 
@@ -263,7 +263,7 @@ func _signature() -> int:
 		a.append(d)
 	for v: Dictionary in ui.state.get("variables", []):
 		a.append([v["name"], str(v["expr"])])
-	a.append(ui._linked())
+	a.append(ui.links._linked())
 	a.append(ui.state.get("sculptures", []))
 	var all: Dictionary = ui.state.get("sketches", {})
 	for k: Variant in all:
@@ -334,7 +334,7 @@ func _new_name() -> String:
 	return _file if _file != "" else _free_name("part")
 
 func _changed() -> bool:
-	return _dirty and not (ui.state.get("features", []).is_empty() and ui.state.get("sculptures", []).is_empty() and ui.state.get("variables", []).is_empty() and ui._linked().is_empty())
+	return _dirty and not (ui.state.get("features", []).is_empty() and ui.state.get("sculptures", []).is_empty() and ui.state.get("variables", []).is_empty() and ui.links._linked().is_empty())
 
 ## "Open" and "New part" remove the part. If it has changes, the user can save them first.
 func _ask_changes(go: Callable) -> void:
@@ -376,7 +376,7 @@ func _open_part(n: String) -> void:
 	var from := _switch_start()
 	if ui.exec({"cmd": "load", "path": _path(n + ".vrcad")}).get("ok", false):
 		_switch_end(from, n)
-		ui.scan.shown = not ui._linked().is_empty()
+		ui.scan.shown = not ui.links._linked().is_empty()
 		ui.table.visible = false
 		ui.fit()
 

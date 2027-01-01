@@ -253,7 +253,7 @@ func _repair_mesh(id: int) -> void:
 		return
 	var open := func(k: float) -> void:
 		r["points"] = r["points"].map(func(p: Array) -> Array: return [p[0] * k, p[1] * k, p[2] * k])
-		ui._sculpt(ui.mesh.start_file.bind(id, f.get_basename(), r))
+		ui.links._sculpt(ui.mesh.start_file.bind(id, f.get_basename(), r))
 	if not f.get_extension().to_lower() in MESHES:
 		open.call(1.0)
 		return

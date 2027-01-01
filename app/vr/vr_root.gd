@@ -46,6 +46,7 @@ const FeatureTable := preload("feature_table.gd")
 const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
 const Questions := preload("questions.gd")
+const ModuleLinks := preload("module_links.gd")
 const VoiceFields := preload("voice_fields.gd")
 
 
@@ -96,6 +97,7 @@ var feature_table := FeatureTable.new()
 var part_files := PartFiles.new()
 var exchange := Exchange.new()
 var questions := Questions.new()
+var links := ModuleLinks.new()
 var help := HelpPanel.new()
 var lesson := Lesson.new()
 var lessons_done: Array = []
@@ -193,6 +195,7 @@ func _build() -> void:
 	part_files.ui = self
 	exchange.ui = self
 	questions.ui = self
+	links.ui = self
 	part.setup()
 	section.ui = self
 	section.setup()
@@ -499,9 +502,9 @@ func action(id: String) -> void:
 			sketch.solid_snap = not sketch.solid_snap
 			toast("The snap finds the edges of the solid." if sketch.solid_snap else "The snap finds only the sketch.")
 		"sculpture":
-			_ask_sculpture()
+			links._ask_sculpture()
 		"edit_mesh":
-			_ask_mesh()
+			links._ask_mesh()
 		"insert_part":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -689,126 +692,27 @@ func _leave_mode() -> bool:
 
 # --- Meshes ---
 
-## A mesh to edit: the selected mesh, a new shape, or a copy of a solid.
-func _ask_mesh() -> void:
-	if active != 0:
-		toast("Complete the sketch first.", true)
-	elif _feature(part.selected_feature()).get("type") == "mesh":
-		_edit_mesh(part.selected_feature())
-	else:
-		_show_table("new_mesh")
-
-func _edit_mesh(id: int) -> void:
-	if active != 0 or scan.active or clay.active:
-		toast("Complete the sketch first." if active != 0 else "Close the scan first." if scan.active else "Select Finish sculpture first.", true)
-	else:
-		_sculpt(mesh.edit.bind(id))
-
-## The solid that a mesh can replace: the solid of the selection, or the only solid. 0: there is none.
-func _solid_for_mesh() -> int:
-	var full := part.bodies.keys().filter(func(b: int) -> bool: return part.bodies[b]["solid"])
-	return _selected_body() if _selected_body() != 0 else int(full[0]) if full.size() == 1 else 0
 
 # --- Sculptures ---
 
-## A new sculpture: a ball of clay, or a copy of a solid.
-func _ask_sculpture() -> void:
-	if active != 0:
-		toast("Complete the sketch first.", true)
-		return
-	var full := part.bodies.keys().filter(func(b: int) -> bool: return part.bodies[b]["solid"])
-	if full.is_empty():
-		_sculpt(clay.start)
-		return
-	var b := _selected_body() if _selected_body() != 0 else int(full[0]) if full.size() == 1 else 0
-	var l := [["Ball of clay", _sculpt.bind(clay.start), Color("20734a")], ["Copy of %s" % part.solid_name(b) if b != 0 else "Copy of all solids", _sculpt.bind(clay.start_from.bind([b] if b != 0 else full))], ["Cancel", func() -> void: table.visible = false]]
-	message("New sculpture", "Start with a ball of clay, or with clay that has the shape of a solid. The solid does not change. To change an old sculpture, open the history.", l)
-
-func _sculpt(start: Callable) -> void:
-	mesh.finish()
-	if lesson.on and lesson.id != "sculpture":
-		lesson.stop(false)
-	part.cancel()
-	part.sel.clear()
-	part._no_arrows()
-	section.stop()
-	table.visible = false
-	start.call()
 
 ## The clay becomes a solid with flat faces. The sculpture stays in the part, but it is hidden.
 func import_clay(path: String) -> void:
-	if importing != 0:   # The sculpture stays open.
-		toast("The app still reads the last file.", true)
-		return
-	clay.finish(true)
-	save_needed.emit()
-	var r := exec({"cmd": "import", "path": path})
-	if r.get("ok", false):
-		exchange._import_type = "clay"
-		exchange._clay_file = path   # The worker of the core reads the file later. _import_end() deletes it.
-		importing = int(r["feature"])
+	links.import_clay(path)
 
-func _on_clay_row(k: String, i: int) -> void:
-	var s: Dictionary = clay._data(i)
-	if s.is_empty():
-		return
-	match k:
-		"clay_edit":
-			if active != 0 or scan.active:
-				toast("Complete the sketch first." if active != 0 else "Close the scan first.", true)
-			else:
-				_sculpt(clay.edit.bind(i))
-		"clay_how":
-			var all: Array = SculptEditor.HOW.keys()
-			exec({"cmd": "sculpture.set", "sculpture": i, "how": all[(all.find(s["how"]) + 1) % all.size()]})
-			_show_table("history", false)
-		"clay_hide":
-			exec({"cmd": "sculpture.set", "sculpture": i, "hidden": not s["hidden"]})
-			_show_table("history", false)
-		"clay_kill":
-			exec({"cmd": "sculpture.delete", "sculpture": i})
-			toast("Delete: complete. Push X to undo.")
-			_show_table("history", false)
-		"clay_name":
-			ask_text("Name of the sculpture", s["name"], func(n: String) -> void:
-				exec({"cmd": "sculpture.set", "sculpture": i, "name": n})
-				_show_table("history", false))
 
 ## Opens a point cloud. The part stays open, but it is not visible.
 func open_scan(path: String) -> void:
-	mesh.finish()
-	clay.finish()
-	if active != 0:
-		toast("Complete the sketch first.", true)
-		return
-	view.least = 0.0002   # A landscape of 1 km must fit in front of the user.
-	if not scan.open(path):
-		if not scan.active:
-			view.least = view.SMALLEST
-		return
-	if lesson.on:
-		lesson.stop(false)
-	part.cancel()
-	part.sel.clear()
-	part._no_arrows()
-	section.stop()
-	table.visible = false
-	_mode_changed()
+	links.open_scan(path)
 
-## The scan that belongs to the part: {file, unit, origin}, or empty.
-func _linked() -> Dictionary:
-	return state.get("scan", {})
 
 ## The part file keeps the name of the visible scan.
 func link_scan() -> void:
-	var l: Dictionary = scan.link()
-	if state.has("scan") and not l.is_empty() and l != _linked():
-		exec(l.merged({"cmd": "scan.set"}))
+	links.link_scan()
 
 ## The user saved the scan in a new file.
 func scan_saved() -> void:
-	if scan.shown or not _linked().is_empty():
-		link_scan()
+	links.scan_saved()
 
 ## An added mode starts or stops. The scan mode also stops if the file has an error.
 func _mode_changed() -> void:
@@ -933,7 +837,7 @@ func _toggle_lock() -> void:
 func _on_state(st: Dictionary) -> void:
 	if st == state:
 		return
-	var scan_was := _linked()
+	var scan_was := links._linked()
 	state = st
 	var was := active
 	active = int(st.get("active_sketch", 0))
@@ -962,11 +866,11 @@ func _on_state(st: Dictionary) -> void:
 			_info.visible = false
 			for id: int in part.sketches:
 				part.sketches[id].set_meta("w", 0.0)
-	if _linked() != scan_was:   # A different part, a new scan, or undo.
-		if _linked().is_empty():
+	if links._linked() != scan_was:   # A different part, a new scan, or undo.
+		if links._linked().is_empty():
 			scan.shown = false
 		elif not scan.active:
-			scan.attach(part_files._path(_linked()["file"]), _linked())
+			scan.attach(part_files._path(links._linked()["file"]), links._linked())
 			view.least = 0.0002
 	mesh.load_state()
 	plate.load_state()
@@ -1149,7 +1053,7 @@ func _show_table(kind: String, place: bool = true) -> void:
 			var all: Array = state.get("features", [])
 			var mark := int(state.get("marker", 0))
 			var later := false
-			var linked := str(_linked().get("file", ""))
+			var linked := str(links._linked().get("file", ""))
 			if not scan.active and (scan.loaded() or linked != ""):
 				rows.append([{"text": "Scan: " + (scan.file.get_file() if scan.loaded() else linked), "w": 0.46}, {"id": "scan_edit", "text": "Edit", "w": 0.15, "off": active != 0 or not scan.loaded()},
 					{"id": "scan_show", "text": "Hide" if scan.shown else "Show", "w": 0.16, "align": 1, "off": not scan.loaded()},
@@ -1306,19 +1210,10 @@ func _show_table(kind: String, place: bool = true) -> void:
 			rows = r[1]
 			foot = r[2]
 		"new_mesh":
-			title = "Mesh"
-			for f: Dictionary in state.get("features", []):
-				if f.get("type") == "mesh" and not f.get("suppressed", false):
-					rows.append([{"id": "mesh_edit:%d" % int(f["id"]), "text": "Edit %s" % f["name"], "w": 1.0}])
-			if _solid_for_mesh() != 0:
-				rows.append([{"id": "mesh_from", "text": "Change %s into a mesh" % part.solid_name(_solid_for_mesh()), "w": 1.0}])
-			elif not part.bodies.is_empty():
-				rows.append([{"text": "To change a solid into a mesh, select one of its faces first.", "w": 1.0, "col": U.C_DIM}])
-			rows.append([{"text": "New mesh:", "w": 1.0, "col": U.C_ACCENT}])
-			for n: String in MeshEditor.SHAPES:
-				if rows[-1].size() == 3 or rows[-1][0].has("col"):
-					rows.append([])
-				rows[-1].append({"id": "mesh_new:" + n, "text": n, "w": 1.0 / 3.0, "align": 1})
+			var r: Array = links.mesh_rows()
+			title = r[0]
+			rows = r[1]
+			foot = r[2]
 		"lessons":
 			title = "Lessons"
 			for l: String in Lessons.LIST:
@@ -1440,6 +1335,9 @@ func _on_table(id: String) -> void:
 		return
 	if k in Questions.BUTTONS:
 		questions.press(k, a)
+		return
+	if k in ModuleLinks.BUTTONS:
+		links.press(k, a)
 		return
 	match k:
 		"close":
@@ -1581,46 +1479,9 @@ func _on_table(id: String) -> void:
 			_move_marker(k)
 		"up", "down":
 			_move_feature(int(a), k == "up")
-		"mesh_edit":
-			_edit_mesh(int(a))
-		"mesh_from":
-			if _solid_for_mesh() != 0:
-				_sculpt(mesh.start_from.bind(_solid_for_mesh()))
-		"mesh_new":
-			table.visible = false
-			ask("Size of the mesh", U.start_value("20", "mm"), func(e: String) -> void:
-				var v := float(cad.exec({"cmd": "eval", "expr": e}).get("value", 0.0))
-				if v > 0.0:
-					_sculpt(mesh.start.bind(MeshEditor.SHAPES[a], v))
-				else:
-					toast("The value must be more than 0.", true))
-		"clay_edit", "clay_how", "clay_hide", "clay_kill", "clay_name":
-			_on_clay_row(k, int(a))
 		"final_part":
 			table.visible = false
 			action("final_part")
-		"scan_show":
-			scan.shown = not scan.shown
-			if scan.shown:
-				view.least = 0.0002
-				link_scan()
-			_show_table("history", false)
-		"scan_drop":
-			exec({"cmd": "scan.set", "file": ""})
-		"scan_edit":
-			if active != 0:
-				toast("Complete the sketch first.", true)
-			else:
-				mesh.finish()
-				clay.finish()
-				part.cancel()
-				section.stop()
-				table.visible = false
-				view.least = 0.0002
-				scan.resume()
-				_mode_changed()
-		"scan":
-			open_scan(ProjectSettings.globalize_path(files_dir.path_join(a)))
 		"pic":
 			photo.press(a)
 		"pic_real":
