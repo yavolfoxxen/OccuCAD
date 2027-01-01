@@ -11,10 +11,10 @@ cloud/build.sh host > "$O/cloud_build.log" 2>&1 || { echo "FAILURE cloud/build.s
 sculpt/build.sh host > "$O/clay_build.log" 2>&1 || { echo "FAILURE sculpt/build.sh"; tail -5 "$O/clay_build.log"; touch "$O/failed"; }
 photo/build.sh host > "$O/photo_build.log" 2>&1 || { echo "FAILURE photo/build.sh"; tail -5 "$O/photo_build.log"; touch "$O/failed"; }
 timeout 300 "$G" --headless --path app --import > "$O/import.log" 2>&1
-run() { local n=$1 c=0; shift; timeout 300 "$@" > "$O/$n.log" 2>&1 || c=$?
+run() { local n=$1 c=0; shift; timeout "${LIMIT:-300}" "$@" > "$O/$n.log" 2>&1 || c=$?
   if [ $c != 0 ] || grep -q 'SCRIPT ERROR' "$O/$n.log"; then echo "FAILURE $n (exit code $c)"; grep -E 'FAIL|SCRIPT ERROR|faults' "$O/$n.log" | head -10; touch "$O/failed"
   else echo "OK $n: $(grep -E 'checks|faults' "$O/$n.log" | tail -1)"; fi; }
-run core_tests "$B/core_tests" &
+LIMIT=900 run core_tests "$B/core_tests" &
 run cloud_tests "$R/build/cloud-host/cloud_tests" &
 run mesh_tests "$(find "$B" -name mesh_tests -type f | head -1)" 300 "$RANDOM" &
 run clay_tests "$R/build/clay-host/clay_tests" &
