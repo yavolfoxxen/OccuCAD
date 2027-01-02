@@ -2,6 +2,7 @@
 // A 2D sketch: geometry, constraints, the solver call and the snap search.
 #pragma once
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 namespace vrcad {
@@ -77,6 +78,7 @@ struct Constraint {
     std::string expr;     // Value of a dimension. It can use variables.
     double value = 0;     // Last result of expr.
     bool reference = false;  // The dimension only shows its value. "expr" is empty, and the solver ignores it.
+    bool weak = false;    // Only for a size that complete() made. The app removes it if it does not agree with a new constraint.
     std::string name;     // Only for a reference: later sketches and features can use its value with this name.
     int side = 0;         // Only during solve(): the side of the line for a point or a circle. 1 left, -1 right, 0 the side in the geometry now.
 };
@@ -145,6 +147,11 @@ struct Sketch {
     void connectEnd(int id, int pos, int other);   // The end is on the curve "other" now. Adds the constraint.
     void freeEnd(int id, int pos, bool copies);    // Removes the constraints that hold this end. copies: keep the constraints of its copies.
     std::vector<int> offset(const std::vector<int>& ids, double d, const std::string& text = "", Wish* wish = nullptr); // Copies closed or open chains at a distance. + is out.
+    Wish independentOf(const Wish& wish, const std::map<std::string, double>& vars) const;   // Those that are not redundant, in the sequence of the list
+    struct Completed { SolveResult result; std::vector<int> constraints, sizes; };
+    // Adds the missing constraints, then the missing sizes. It uses only these curves. Empty: all. The sketch does not move.
+    Completed complete(const std::map<std::string, double>& vars, const std::set<int>& ids, bool constraints, bool sizes);
+    std::vector<int> dropWeak(const Constraint& add, const std::map<std::string, double>& vars);
     SolveResult addWishes(const Wish& wish, const std::map<std::string, double>& vars); // Solves, then adds each constraint that removes a free movement.
     bool trimSpline(const Geometry& o, V2 p);
     bool trimEllipse(const Geometry& o, V2 p);

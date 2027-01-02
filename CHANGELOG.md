@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Complete sketch" adds the constraints and sizes that are missing (#596). No person tested this in a headset.
 - "Dimension" accepts a circle with a line, a point or a second circle. Thumbstick left or right: nearest edge, centre or farthest edge (#598). No person tested this in a headset.
 - "Dimension" of an arc: radius, diameter, angle or length (#598).
 - "Dimension" from a guide line or an axis: distance or diameter, for shapes that turn (#599).

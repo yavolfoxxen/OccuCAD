@@ -4355,6 +4355,55 @@ static void edgeDimsTest() {
     const std::string file = "edge_dims.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 18); } const std::string before = sk(s, k)["geos"].dump(); Session q; ok(q, {{"cmd", "load"}, {"path", file}}); CHECK(sk(q, k)["geos"].dump() == before);
     ok(s, {{"cmd", "sketch.scale"}, {"ids", {plate, hole}}, {"center", {100, 0}}, {"factor", "2"}}); NEAR(value(wall), 20, 1e-6); NEAR(at(hole, 3)[0], 136, 1e-6);
 }
+// "Complete sketch": constraints, then weak sizes. The sketch does not move.
+static void completeTest() {
+    auto key = [&](Session& s, int k) { std::vector<double> v; const json q = sk(s, k); for (auto& g : q["geos"]) for (auto& p : g["points"]) { v.push_back(p["p"][0]); v.push_back(p["p"][1]); } return v; };
+    auto raw = [&](Session& s, const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); };
+    auto clear = [&](Session& s, int k) { const json q = sk(s, k); for (auto& c : q["constraints"]) ok(s, {{"cmd", "sketch.unconstrain"}, {"constraint", c["id"]}}); };
+    auto full = [&](Session& s, int k, size_t cons, size_t sizes) {
+        clear(s, k); const auto was = key(s, k); const json r = ok(s, {{"cmd", "sketch.complete"}}); CHECK(r["dof"] == 0); const auto now = key(s, k); double most = 0; for (size_t i = 0; i < was.size(); ++i) most = std::max(most, std::fabs(was[i] - now[i])); CHECK(most < 2e-3);
+        const json q = sk(s, k); CHECK(q["dof"] == 0 && q["conflicts"].empty() && q["redundant"].empty());
+        if (cons) CHECK(r["constraints"].size() == cons); if (sizes) CHECK(r["sizes"].size() == sizes); if (r["sizes"].size() != sizes || r["constraints"].size() != cons) std::printf("  %zu constraints, %zu sizes\n", r["constraints"].size(), r["sizes"].size()); return r;
+    };
+    {   // A plate with two equal holes: width, height, one diameter, and the positions
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 5}, {60, 35}}}}); raw(s, "circle", {{20, 20}, {23, 20}}); raw(s, "circle", {{50, 20}, {53, 20}});
+        const json r = full(s, k, 10, 8); CHECK(s.exec({{"cmd", "sketch.complete"}})["ok"] == false);
+        // A size of the user removes one weak size. The others stay. A new value makes a weak size a usual size.
+        json q = sk(s, k); int a = 0, b = 0; for (auto& g : q["geos"]) if (g["type"] == "circle") (a ? b : a) = g["id"];
+        const json w = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", a}, {"pos", 3}}}, {"b", {{"geo", b}, {"pos", 3}}}, {"expr", "25"}}); CHECK(w["removed"].size() == 1 && !w.contains("reference")); q = sk(s, k); CHECK(q["dof"] == 0 && q["redundant"].empty());
+        size_t weak = 0; int one = 0; for (auto& c : q["constraints"]) if (c["weak"] == true) { ++weak; one = c["id"]; } CHECK(weak == 7); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", one}, {"expr", "16"}}); q = sk(s, k); weak = 0; for (auto& c : q["constraints"]) weak += c["weak"] == true; CHECK(weak == 6);
+        const std::string file = "weak.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); Session z; ok(z, {{"cmd", "load"}, {"path", file}}); q = sk(z, k); weak = 0; for (auto& c : q["constraints"]) weak += c["weak"] == true; CHECK(weak == 6);
+        for (int i = 0; i < 3; ++i) ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["constraints"].empty());   // One Undo for all of them
+    }
+    {   // A slot with smooth ends, an inclined rectangle, an ellipse and a spline
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{0, 0}, {30, 0}}}, {"radius", "5"}}); full(s, k, 0, 0);
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect3"}, {"points", {{50, 0}, {80, 17}, {70, 40}}}}); full(s, k, 0, 0);
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{-50, 0}, {-30, 4}, {-50, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{0, 50}, {10, 60}, {20, 50}, {30, 55}}}}); full(s, k, 0, 0);
+    }
+    {   // Only constraints, only the selected curves, only sizes
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; const int a = raw(s, "line", {{3, 4}, {13, 4}}), b = raw(s, "line", {{3, 20}, {13, 20}}); clear(s, k);
+        json r = ok(s, {{"cmd", "sketch.complete"}, {"ids", {a}}, {"sizes", false}}); CHECK(r["constraints"].size() == 1 && r["sizes"].empty() && r["dof"] == 7);
+        r = ok(s, {{"cmd", "sketch.complete"}, {"ids", {b}}, {"constraints", false}}); CHECK(r["constraints"].empty() && r["sizes"].size() >= 3);
+    }
+    {   // Random shapes. Each sketch is complete, and it does not move.
+        std::mt19937 m(5); auto n = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(m); }; int done = 0;
+        for (int i = 0; i < 40; ++i) {
+            Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+            for (int j = 0; j < 3; ++j) {
+                const double x = std::round(n(-60, 60)), y = std::round(n(-60, 60)), a = n(5, 30), b = n(5, 30); json p; const char* kind = "rect";
+                switch ((int)n(0, 6)) { case 0: p = {{x, y}, {x + a, y + b}}; break; case 1: kind = "circle"; p = {{x, y}, {x + a, y}}; break; case 2: kind = "rect3"; p = {{x, y}, {x + a, y + b}, {x - b, y + a}}; break; case 3: kind = "arc_center"; p = {{x, y}, {x + a, y}, {x, y + a}}; break; case 4: kind = "polygon"; p = {{x, y}, {x + a, y + b}}; break; default: kind = "line"; p = {{x, y}, {x + a, y + b}}; }
+                json c = {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}}; if (kind == std::string("polygon")) c["sides"] = 6; s.exec(c);
+            }
+            clear(s, k); const auto was = key(s, k); const json r = ok(s, {{"cmd", "sketch.complete"}}); const auto now = key(s, k); double most = 0; for (size_t q = 0; q < was.size(); ++q) most = std::max(most, std::fabs(was[q] - now[q]));
+            if (most > 5e-3) std::printf("  sketch %d moved %g\n", i, most); CHECK(most < 5e-3); const json q = sk(s, k); CHECK(q["conflicts"].empty() && q["redundant"].empty()); done += r["dof"] == 0; if (r["dof"] != 0) std::printf("  sketch %d: %d movements are left\n", i, r["dof"].get<int>());
+        }
+        CHECK(done == 40);
+    }
+    {   // A large sketch is quick.
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; for (int i = 0; i < 12; ++i) for (int j = 0; j < 12; ++j) { ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 20 + 1, j * 20 + 1}, {i * 20 + 11 + i % 3, j * 20 + 12}}}}); }
+        const auto t = std::chrono::steady_clock::now(); const json r = ok(s, {{"cmd", "sketch.complete"}}); const double x = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); CHECK(r["dof"] == 0); CHECK(x < 20); std::printf("  576 lines: %.1f s\n", x); (void)k;
+    }
+}
 // The sides on which a solid can stand. The bottom of a pocket is not one of them.
 static void printSidesTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5228,7 +5277,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

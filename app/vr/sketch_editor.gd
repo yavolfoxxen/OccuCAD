@@ -14,6 +14,7 @@ const TriggerMove := preload("trigger_move.gd")
 const SketchSizes := preload("sketch_sizes.gd")
 const SnapTypes := preload("snap_types.gd")
 const ModelLines := preload("model_lines.gd")
+const CompleteSketch := preload("complete_sketch.gd")
 const AppLog := preload("res://app_log.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
@@ -144,6 +145,7 @@ var _pull_t := -1.0             # Time and element of the last selection. A fast
 var _pull_ref := {}
 var _dim: Array = []            # Elements that wait for the direction or the type of their dimension.
 var kinds := DimensionTypes.new()
+var complete := CompleteSketch.new()
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
 var _edge: Variant = null       # Edge, corner or face of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
@@ -171,6 +173,8 @@ func set_tool(t: String) -> void:
 	spoken2 = ""
 	_dim = []
 	_dim_type = ""
+	if tool == "complete_sketch" and t != tool:
+		view.fresh.clear()
 	tool = t
 	placed.clear()
 	_first = null
@@ -203,6 +207,8 @@ func stop_pull() -> bool:
 
 func changed() -> void:
 	_dirty = true
+	if tool == "complete_sketch":
+		complete.changed()
 	if _dim.any(func(r: Dictionary) -> bool: return int(r["geo"]) > 0 and not view.lines.has(int(r["geo"]))):
 		_dim = []
 	var left: Array[Dictionary] = []
@@ -643,6 +649,8 @@ func suggestions() -> Array[String]:
 			if not next_.is_empty():
 				out.append("finish_sketch")
 				out.append_array(next_)
+		if tool == "select" and placed.is_empty() and not view.lines.is_empty() and int(view.data.get("dof", 0)) > 0:
+			out.append("complete_sketch")
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -659,7 +667,7 @@ func suggestions() -> Array[String]:
 	if _geos().size() > 0:
 		if _geos().size() < 3 or not "corner" in out:   # There is no place for all tools.
 			out.append("construction")
-		out.append_array(["offset", "mirror2d", "copy2d", "linear2d", "turn2d", "scale2d"])
+		out.append_array(["offset", "mirror2d", "copy2d", "linear2d", "turn2d", "scale2d", "complete_sketch"])
 	out.resize(mini(out.size(), HandPanel.MOST - 1))   # The last place is for "Delete".
 	if not _dimension_selected().is_empty():
 		out.append("make_variable")
@@ -709,6 +717,8 @@ func action(t: String) -> void:
 			_select(view.lines.keys())
 		"connect_ends":
 			_connect_ends()
+		"complete_sketch":
+			complete.start()
 		"text":
 			selection.clear()
 			set_tool("text")
@@ -1344,6 +1354,12 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		return
 	if tool == "fit_scan":
 		_fit_scan(main, p)
+		return
+	if tool == "complete_sketch":
+		if main.step.x != 0 and not main.low:
+			complete.next(signi(main.step.x))
+		elif main.trigger_down:
+			complete.keep()
 		return
 	if tool == "picture_sizes":
 		if main.trigger_down:
@@ -2004,6 +2020,9 @@ func back() -> bool:
 			_arc = false
 		_dirty = true
 		return true
+	if tool == "complete_sketch":
+		complete.back()
+		return true
 	if (tool == "picture_sizes" and ui.photo.sizes.back()) or (tool == "picture_part" and ui.photo.part.back()):
 		return true
 	if tool != "select":
@@ -2028,6 +2047,8 @@ func prompt() -> String:
 		if not DimensionTypes.types(view, _dim).is_empty():
 			return "Dimension: %s. Thumbstick left or right: a different type. Pull the trigger." % _kind_name(_dim_kind(Vector2.ZERO)).to_lower()
 		return "Dimension: move above, below or to the side of the points. Pull the trigger."
+	if tool == "complete_sketch":
+		return complete.prompt()
 	if tool == "select":
 		var k := _dimension_selected()
 		if not k.is_empty() and DimensionTypes.others(view, k).size() > 1:

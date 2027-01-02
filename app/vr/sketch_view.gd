@@ -18,6 +18,7 @@ var boxes := {}          # Geometry id -> Rect2 around the line
 var types := {}          # Geometry id -> type
 var fixed := {}          # Geometry id -> true for geometry that cannot move
 var texts := {}          # Geometry id -> {text, lines} for a text. Its line in `lines` is the base line.
+var fresh := {}          # Constraint id -> true for the new ones of "Complete sketch"
 var models := {}         # Geometry id -> true for a copy of an edge or a corner of a solid
 var under: U.Ribbons     # Lines below the sketch: the geometry of the model
 var guides := {}         # Geometry id -> true for construction geometry
@@ -406,7 +407,7 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 		if not dim and not t in ICONS:   # No mark, for example for two points that touch.
 			continue
 		var id := int(k["id"])
-		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else C_REFERENCE if k.get("reference", false) else C_MARK)
+		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else U.C_SNAP if fresh.has(id) else C_REFERENCE if k.get("reference", false) else Color(C_MARK, 0.65) if k.get("weak", false) else C_MARK)
 		var m: Mark = _marks.get(id)
 		if m == null or m.w != w or m.c != c or m.k != k or _stale(m):
 			m = _new_mark(k, id, t, dim, w, c)

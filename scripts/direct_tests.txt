@@ -52,3 +52,4 @@ tests/model_lines_test
 tests/datum_tool_test
 tests/strength_test
 tests/dimension_types_test
+tests/complete_sketch_test

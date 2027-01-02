@@ -370,6 +370,9 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (!any && g && h && (g->type == Geo::Spline || h->type == Geo::Spline)) bad("A spline can only be tangent at its end. Connect the two ends first, or select the end point");
         }
         int id = s.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
+        if (!reference && (!r.ok || r.redundant.size() > oldRedundant)) {   // A size that the app made goes away.
+            Sketch q = *old; if (const auto gone = q.dropWeak(s.cons.back(), v); !gone.empty()) { const int n = q.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); if (const SolveResult z = q.solve(v); z.ok && z.redundant.size() <= oldRedundant) { s = q; id = n; r = z; out["removed"] = gone; } }
+        }
         if (const bool known = r.ok ? r.redundant.size() > oldRedundant : !r.conflicting.empty(); known && dim && flag(c, "or_reference")) {   // The sketch controls this size already.
             if (const auto l = against(r); !l.empty()) out["with"] = l;
             s = *old; id = s.addConstraint(t, ra, rb, ref(c, "c")); s.cons.back().reference = true; r = s.solve(v); out["reference"] = true;
@@ -378,15 +381,21 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (r.redundant.size() > oldRedundant) bad("The sketch already has this constraint");
         now = r;
         out["constraint"] = id;
+    } else if (op == "complete") {
+        std::set<int> ids; if (c.contains("ids")) for (auto& i : c["ids"]) ids.insert(i.get<int>());
+        struct Limit { Limit() { Sketch::mostEquations = 2000; } ~Limit() { Sketch::mostEquations = 0; } } limit;
+        const auto q = s.complete(v, ids, c.value("constraints", true), c.value("sizes", true)); if (!q.result.ok) refuse(q.result);
+        if (q.constraints.empty() && q.sizes.empty()) bad(q.result.dof ? "The app finds no more constraints or sizes" : "The sketch is complete");
+        out["constraints"] = q.constraints; out["sizes"] = q.sizes; out["dof"] = q.result.dof; now = q.result;
     } else if (op == "set_value") {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
-        it->expr = text(c, "expr"); if (it->expr.empty()) bad("Give a value for the dimension");
+        it->expr = text(c, "expr"); it->weak = false; if (it->expr.empty()) bad("Give a value for the dimension");
     } else if (op == "reference") {   // Only shows the size, or controls it again.
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || (it->expr.empty() && !it->reference)) bad("Select a dimension");
         if (const bool on = flag(c, "on"); on != it->reference) {
-            it->reference = on; it->expr.clear(); if (!on) { it->name.clear(); it->expr = s.control(*it); }
+            it->reference = on; it->weak = false; it->expr.clear(); if (!on) { it->name.clear(); it->expr = s.control(*it); }
             SolveResult r = s.solve(v); if (!r.ok) refuse(r); if (!on && r.redundant.size() > oldRedundant) bad("The sketch already has this constraint"); now = r;
         }
     } else if (op == "name_size") {

@@ -159,6 +159,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `r` | Six numbers: geometry and position of `a`, `b` and `c`. [INTERFACE.md](INTERFACE.md#the-vrcad-node) has the positions. |
 | `e` | The expression of a dimension, or an empty text |
 | `v` | The last value |
+| `weak` | `true` for a size of "Complete sketch". An old app ignores it. |
 | `ref`, `n` | Only for a reference dimension: `true`, and its name (optional). `e` is then empty. The solver ignores the dimension. |
 
 | `t` | Type | `t` | Type |

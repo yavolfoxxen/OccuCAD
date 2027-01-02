@@ -705,6 +705,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - To add a dimension to a circle and a second element, select the two. The thumbstick left or right selects the nearest edge, the centre or the farthest edge. Then pull the trigger.
 - An arc can have a radius, a diameter, an angle or a length. A point or a line can have a distance or a diameter to an axis or to a guide line. Use the thumbstick in the same way.
 - To change the type later, select the dimension and push the thumbstick left or right. The shape does not change.
+- "Complete sketch" on the hand panel adds the constraints and sizes that are missing, with the sizes of now. Pull the trigger to keep them, or push B. Then change the sizes that are not correct. If you add a different size, the app removes one of its own sizes.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
 - To select a full chain of lines, pull the trigger two times fast on one of them.
 

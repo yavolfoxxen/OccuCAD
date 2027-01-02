@@ -1830,6 +1830,11 @@ static bool sameCurve(const Geometry& a, const Geometry& b) {
     }
     return false;
 }
+Sketch::Wish Sketch::independentOf(const Wish& wish, const std::map<std::string, double>& vars) const {
+    const int first = nextId; Pick pick{first, {}}; struct Mark { Mark(Pick* p) { tPick = p; } ~Mark() { tPick = nullptr; } } mark(&pick);
+    Sketch z = *this; for (auto& k : wish) z.addConstraint(k.type, k.a, k.b, k.c, k.expr); z.solveOnce(vars, {});
+    Wish out; for (size_t i = 0; i < wish.size(); ++i) if (pick.good.count(first + (int)i)) out.push_back(wish[i]); return out;
+}
 SolveResult Sketch::addWishes(const Wish& wish, const std::map<std::string, double>& vars) {
     SolveResult now = solve(vars); if (!now.ok || wish.empty()) return now;
     // Most wishes are good. Thus try all of them first. Then remove the redundant ones, until the solver finds no more of them.
@@ -1838,8 +1843,7 @@ SolveResult Sketch::addWishes(const Wish& wish, const std::map<std::string, doub
     Wish good = wish; const int first = nextId; int dof = 0;
     if (wish.size() > 8) {   // For many wishes, calculate which of them are good. Then one step is sufficient.
         SolveResult r; Sketch q = test(wish, r); if (r.ok && r.redundant.size() <= now.redundant.size()) { *this = q; return r; }
-        Pick pick{first, {}}; { struct Mark { Mark(Pick* p) { tPick = p; } ~Mark() { tPick = nullptr; } } mark(&pick); Sketch z = *this; for (auto& k : wish) z.addConstraint(k.type, k.a, k.b, k.c, k.expr); z.solveOnce(vars, {}); }
-        Wish some; for (size_t i = 0; i < wish.size(); ++i) if (pick.good.count(first + (int)i)) some.push_back(wish[i]);
+        const Wish some = independentOf(wish, vars);
         SolveResult t; Sketch u = test(some, t); if (t.ok && (!r.ok || t.dof == r.dof) && t.redundant.size() <= now.redundant.size()) { *this = u; return t; }
     }
     for (int n = 0; n < 12 && !good.empty(); ++n) {
