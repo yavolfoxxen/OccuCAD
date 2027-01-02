@@ -180,10 +180,9 @@ Date: 2027-01-02. We compared `docs/TOOLS.md` after version 0.27.0 with CATIA V5
 | 106 | Compare two states of a part | After many steps, the user finds an accidental change before the print. | CATIA, SolidWorks | Our own, OpenCASCADE | [Issue 639](https://github.com/yavolfoxxen/OccuCAD/issues/639) | VR, Core |
 | 107 | Give a part its own rules, and show when a rule is broken | This is important for parts with variables, and for a part that a different person changes. | CATIA, SolidWorks, Inventor | Our own | [Issue 640](https://github.com/yavolfoxxen/OccuCAD/issues/640) | Core, VR |
 
-**Large subjects.** These need a decision of the project owner. The sequence is our recommendation.
+**Large subjects.** The project owner selected mechanisms with closed chains, for example four bars, as the next one: [issue 644](https://github.com/yavolfoxxen/OccuCAD/issues/644), after issue 636. The others need a decision. The sequence is our recommendation.
 
 - **More tools for surfaces** (trim, extend, blends): issue 627 has the first step. Continue after a test of it.
-- **Mechanisms with closed chains**, for example four bars: OndselSolver (LGPL-2.1) can calculate them. It is a good next step after issue 636.
 - **Sheet metal:** useful only for parts that a workshop cuts and bends, or for cardboard.
 - **Drawings with sizes:** useful only for parts that a workshop makes. They need `TKHLR` of OpenCASCADE.
 - **Calculation of the strength:** we do not recommend it. It is slow on the headset, and the strength of a printed part depends on its layers.
