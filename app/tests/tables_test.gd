@@ -73,6 +73,7 @@ func run() -> void:
 	await _delete_sketch(v)
 	_functions(v)
 	_operators(v)
+	_repeat(v)
 	await _hidden_export(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -546,3 +547,18 @@ func _operators(v: Node) -> void:
 			v.keypad.key("k:" + c)
 		check(v.keypad.text == q[2], "%s, then %s: %s" % [q[0], q[1], v.keypad.text])
 		v.keypad.cancel()
+
+
+## The repeat of a held button, and the end of the Undo steps
+func _repeat(v: Node) -> void:
+	var r := preload("res://vr/repeat.gd").new()
+	var n := 0
+	for i in 21:   # 2.1 s: the first repeat after 0.6 s, then each 0.25 s
+		n += int(r.due(true, 0.1))
+	check(n >= 5 and n <= 7, "the number of repeats: %d" % n)
+	check(not r.due(false, 1.0) and not r.due(true, 0.1), "a new push starts again")
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "var.set", "name": "a", "expr": "1"})
+	check(v._has_step("undo") and not v._has_step("redo"), "one more step back, and none forward")
+	v.action("undo")
+	check(v._has_step("redo"), "one step forward")

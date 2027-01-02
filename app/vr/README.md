@@ -144,6 +144,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `error_watch.gd` | The features with an error: the message, and the red button of the hand panel. |
 | `part_variants.gd` | The next free name for "Save as", and the variables of a saved part. |
 | `center_shapes.gd` | "Centre on face": moves selected shapes of a sketch to the middle of the face. |
+| `repeat.gd` | Repeats a function while its button is held: Undo and Redo. |
 | `real_size.gd` | The size of a solid in the table of its scale or its import: a real size gives the factor. |
 | `sketch_dims.gd` | The dimensions of a sketch in the table of its feature. |
 | `feature_table.gd` | The table of one feature: its sizes, options and buttons. Also the screw sizes. |

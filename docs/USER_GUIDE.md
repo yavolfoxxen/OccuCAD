@@ -26,7 +26,7 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | Grip of the two hands, hold | Change the size of the view |
 | Thumbstick | Up or down: size of the view. Left or right, in a free view: turn by 15 degrees. Left or right, in a locked view: lock the direction of the next line. |
 | Thumbstick, push in | Lock or unlock the view |
-| X, Y | Undo, redo |
+| X, Y | Undo, redo. Hold the button to do many steps. |
 | Thumb on the flat pad beside the buttons | Hides the panel of this hand, for example while you sculpt. The panel comes back when the thumb goes away. |
 | Trigger, hold | Speak |
 
@@ -600,7 +600,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - To change a dimension, select it. Then select it again.
 - A size in parentheses, for example "(12.5)", is a reference. It shows a result and does not control the sketch. If the sketch already sets a size, the app makes a reference when you add the dimension. To change a dimension to a reference, or back, select it and push "Reference" on the hand panel.
 - A reference can also have a name. Select it and push "Make variable". Later sketches and features can then use this result, for example the length of an inclined line.
-- To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete the dimension and make it again.
+- To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete it in the table "Variables". The dimension then keeps its value.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
 - To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
