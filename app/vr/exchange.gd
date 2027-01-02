@@ -339,8 +339,8 @@ func _part_info() -> Dictionary:
 	var r: Dictionary = ui.cad.exec(cmd) if not ui.part.bodies.is_empty() else {}
 	if int(r.get("solids", 0)) < 1:
 		return {}
-	var s := (U.v3(r["max"]) - U.v3(r["min"])) / (U.INCH if U.inches else 1.0)
-	return {"solids": int(r["solids"]), "box": U.v3(r["max"]) - U.v3(r["min"]), "size": "%s x %s x %s %s" % [U.num(s.x, 2), U.num(s.y, 2), U.num(s.z, 2), "in" if U.inches else "mm"]}
+	var box := U.v3(r["max"]) - U.v3(r["min"])
+	return {"solids": int(r["solids"]), "box": box, "size": U.box_size(box)}
 
 ## True if a box of this size does not go into the printer, with each of its sides at the bottom.
 static func too_large(box: Vector3, printer: Vector3) -> bool:

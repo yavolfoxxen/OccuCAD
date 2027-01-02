@@ -4,6 +4,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- The table of a scale or an import shows the size of the solid. Type one real size, and the app calculates the factor (#516). No person tested this in a headset.
+- One selected face also shows the full size of its solid along X, Y and Z (#514). No person tested this in a headset.
 - Correction: when the picture was slow, for example with a large sculpture, the app lost parts of the spoken words and refused the command. No person tested this in a headset.
 - Voice: the app understands "delete" better. It also accepts words that sound almost the same, such as "delight", for this and the other one-word commands. You can also say "erase", "delete this", or "remove" in a sketch (#388). No person tested this in a headset.
 - "Same edges" on the hand panel, for "Fillet" and "Chamfer": one edge selects all edges with the same length and direction, for example the four vertical edges of a box (#506). No person tested this in a headset.

@@ -40,16 +40,17 @@ func facts() -> String:
 				var b: Dictionary = ui.cad.exec({"cmd": "measure", "body": s["body"]})
 				if b.get("ok", false):
 					var v := float(b["volume"])
+					out += ", size of the solid %s" % U.box_size(U.v3(b["max"]) - U.v3(b["min"]))
 					var g: float = ui.weight.grams(int(s["body"]))
 					if g > 0.0:
-						out += ", weight of the solid %s (%s)" % [ui.weight.text(g), ui.weight.name_of(part.look(int(s["body"])))]
+						out += ", weight %s (%s)" % [ui.weight.text(g), ui.weight.name_of(part.look(int(s["body"])))]
 					var f: Dictionary = ui._feature(int(s["feature"]))
 					if f.has("pitch_diameter"):
 						out += ", pitch diameter of the gear %s" % U.length(float(f["pitch_diameter"]))
 					if U.inches:
-						out += ", volume of the solid %s in\u00b3" % U.num(v / (U.INCH * U.INCH * U.INCH), 3)
+						out += ", volume %s in\u00b3" % U.num(v / (U.INCH * U.INCH * U.INCH), 3)
 					else:
-						out += ", volume of the solid %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
+						out += ", volume %s" % (U.num(v / 1000.0, 2) + " cm\u00b3" if v >= 1000.0 else U.num(v, 1) + " mm\u00b3")
 			out = out.left(1).to_upper() + out.substr(1)
 		s["facts"] = out
 	return s["facts"]

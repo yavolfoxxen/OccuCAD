@@ -983,7 +983,7 @@ func t_part() -> void:
 	ui.part.back()
 	aim3(Vector3(0, 0, 20))
 	pull()
-	check(ui.part.facts() == "Area 2400 mm\u00b2, volume of the solid 48 cm\u00b3", "area and volume: %s" % ui.part.facts())
+	check(ui.part.facts() == "Area 2400 mm\u00b2, size of the solid 60 x 40 x 20 mm, volume 48 cm\u00b3", "area and volume: %s" % ui.part.facts())
 	var h: RefCounted = ui.part.handle
 	check(h.valid and h.value == 20.0, "a face shows the arrow of its feature")
 	aim3(Vector3(0, 0, 20.0 + 0.7 * h.REACH * h._eye.distance_to(h._tip())))
