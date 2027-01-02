@@ -12,6 +12,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - A long stroke needs less memory.
 - A new sculpture starts above the other visible sculptures, and not inside them.
 - "OccuCAD diagnostics" 1.15.0: the report shows how often the user wanted to undo or redo without a step (#571).
+- Correction: a ball with its centre on the side of a cylinder cuts and joins correctly, for example for a finger grip in a knob. Two balls with a small intersection also join correctly (#568).
 
 ## 0.25.0 (2027-01-02)
 
