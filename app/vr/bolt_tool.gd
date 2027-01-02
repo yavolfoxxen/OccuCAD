@@ -47,3 +47,27 @@ static func nut_for(f: Dictionary) -> Dictionary:
 		if f.has(k):
 			c[k] = f[k]
 	return c
+
+## The edit that gives the nut of a bolt the thread of the bolt. {}: the threads agree, or there is no nut. The nut of a bolt is the first nut after it in the history.
+static func nut_change(features: Array, id: int) -> Dictionary:
+	var bolt := {}
+	for f: Dictionary in features:
+		if int(f["id"]) == id:
+			bolt = f
+		elif bolt.is_empty():
+			continue
+		elif f["type"] == "bolt":
+			return {}
+		elif f["type"] == "nut":
+			var out := {}
+			for k: String in ["diameter", "pitch", "clearance"]:
+				if str(f.get(k, "")) != str(bolt.get(k, "")):
+					out[k] = str(bolt.get(k, ""))
+			if f.get("left", false) != bolt.get("left", false):
+				out["left"] = bolt.get("left", false)
+			if out.is_empty():
+				return {}
+			if out.has("diameter") and f.get("at", []).any(func(v: Variant) -> bool: return str(v).contains(" + 2.5 * (")):   # The nut is still at its first place. A larger bolt needs more space.
+				out["at"] = nut_for(bolt)["at"]
+			return {"cmd": "feature.edit", "feature": int(f["id"])}.merged(out)
+	return {}

@@ -71,6 +71,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/face_lines.cpp
     core/src/same_edges.cpp
     core/src/solid_delete.cpp
+    core/src/print_sides.cpp
     core/src/middle.cpp
     core/src/face_copy.cpp
     core/src/sketch_split.cpp

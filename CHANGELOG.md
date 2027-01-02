@@ -6,6 +6,11 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 - Correction: a chamfer did not work at the edges of a round pad that becomes wider. The app showed "Chamfer did not work".
 - Correction: the selected top edge of a round pad was sometimes lost when many heights changed together. The app showed "An edge was not found".
+- Print plate: "Next side down" puts a different flat side of the selected solid on the plate (#555). No person tested this in a headset.
+- "Bolt and nut": if you change the thread of the bolt, one button in its table changes the nut (#554). No person tested this in a headset.
+- "Examine fit": buttons below the selected pair make space in one of the two solids (#552). No person tested this in a headset.
+- A screw thread on a cylinder with a texture or with large cuts is quicker: 2 s, before 18 s for one test part (#551).
+- "Insert part" puts the saved part on the selected flat face (#550). No person tested this in a headset.
 
 ## 0.23.0 (2027-01-02)
 

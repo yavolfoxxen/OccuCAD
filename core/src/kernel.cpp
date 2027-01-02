@@ -912,8 +912,9 @@ TopoDS_Shape cutThread(const TopoDS_Shape& s, int face, double pitch, double len
         double inside = 1; const TopoDS_Shape t = threadTool(s, face, pitch, length, left, other, gap, shift, inside);
         try {
             const TopoDS_Shape r = boolean(s, t, '-'); const double v = before - volume(r), all = volume(t) * inside;
+            const bool same = best > 1e-6 && std::fabs(v - best) < 1e-5 * best;   // Two starts give the same result. Thus it is correct, and the cylinder has only a small part of its surface, for example because of a texture.
             if (v > best && v < 1.1 * all + 1e-6) { best = v; out = r; if (tool) *tool = t; }
-            if (best > 0.4 * all) break;
+            if (best > 0.4 * all || same) break;
         } catch (const KernelError& e) { if (auto* q = stopNow(); q && q->ask()) throw; error = e.text; }
     }
     if (best < 1e-6) fail(error.empty() ? "The thread did not work. Change the pitch or a size by a small quantity" : error);
