@@ -142,7 +142,7 @@ To stop a tool, push B or say "cancel".
 | Sphere | Makes a solid sphere. | Set the position. Type the radius. | Solid > Sphere | "sphere", "make a sphere" |
 | Cone | Makes a solid cone. | Set the position. Type the radius, the radius at the top and the height. | Solid > Cone | "cone", "make a cone" |
 | Grid box | Makes a storage box with feet for a Gridfinity plate, or the plate. | Set the position. Type the cells in X and Y and the height in units. The purple key selects a box or a plate. The table changes the walls, the spaces, the magnets and the other sizes. | Solid > More > Grid box | "grid box", "storage box", "grid plate", "box with a grid" |
-| Gear | Makes a gear with straight, slanted or herringbone teeth. The teeth can also be inside a ring or on a straight bar (rack). Bevel gears are for axes that cross. A worm turns a gear slowly. | Set the position. Type the module, the number of teeth and the thickness. The table then shows the pitch diameter. It also changes the gap between the teeth, the pressure angle, the slant of the teeth and the middle hole. "Clone" and "Add a gear" make a second gear on a circle around it. An arrow or the angle moves it, and the teeth always fit. | Solid > More > Gear | "gear", "make a gear", "gear wheel", "cog" |
+| Gear | Makes a gear with straight, slanted or herringbone teeth. The teeth can also be inside a ring or on a straight bar (rack). Bevel gears are for axes that cross. A worm turns a gear slowly. | Set the position. Type the module, the number of teeth and the thickness. The table then shows the pitch diameter. It also changes the gap between the teeth, the pressure angle, the slant of the teeth and the middle hole. "Clone" and "Add a gear" make a second gear on a circle around it. An arrow or the angle moves it, and the teeth always fit. Other buttons are "Add a rack", "Add a worm" and, after you type the teeth of a second bevel gear, "Add the second gear". | Solid > More > Gear | "gear", "make a gear", "gear wheel", "cog" |
 | Bolt and nut | Makes a bolt and the nut that fits, with a thread and a gap. The head has six sides or is round. | Set the position. Type the diameter, the length without the head, and the gap. The purple key changes the head. The table changes the pitch and the other sizes. "Add a nut that fits" makes one more nut. | Solid > More > Bolt and nut | "bolt and nut", "bolt", "screw", "make a bolt", "nut and bolt" |
 | Ring | Makes a solid ring. | Set the position. Type the radius and the radius of the tube. | Solid > More > Ring | "ring", "torus", "make a ring" |
 | Insert part | Adds a saved part to the open part, with its own sizes. | Select the saved part in the list. The table then has one row for each variable of that part. Type a value, or an expression with the variables of the open part. "Back" gives the value of the saved part again. | Solid > More > Insert part | "insert part", "insert a part", "add a saved part" |
@@ -177,7 +177,7 @@ To stop a tool, push B or say "cancel".
 | Put on solid | Turns and moves a solid until its face or its axis agrees with that of a different solid. This is a step in the history. | Select a face, a hole or a round edge of the solid that moves. Then select one of the other solid. Move the thumbstick up or down to turn it over, and left or right to turn it by 90 degrees. Push the thumbstick in to type a distance. For a second hole, select the two holes. Push A. | Combine > Move > Put on solid | "put on solid", "put on", "put on a solid", "place solid", "assemble", "align solids" |
 | Joint | Moves solids on a hinge or a slide, and shows in red where they go into each other. The part and the exports keep the normal positions. See "Tools for joints". | Put the solids together first, for example with "Put on solid". Then start the tool. | Combine > Move > Joint | "joint", "hinge", "mechanism", "move joints" |
 | Keep common | Keeps only the volume that is in the two solids. | Select the two solids. | Combine > Keep common | "keep common", "intersect" |
-| Solids | Shows a list of all solids. It hides a solid, shows only one solid, and changes the name, the color and the material. It shows the weight of each solid and of all visible solids. It also sets the print side. | Push the name to change it. Push "Color", "Material", "Hide" or "Only". "Show all" shows all solids again. | Combine > Solids | "solids", "list solids", "color", "material" |
+| Solids | Shows a list of all solids. It hides a solid, shows only one solid, and changes the name, the color and the material. It shows the weight of each solid and of all visible solids. It also sets the print side, and deletes a solid. | Push the name to change it. Push "Color", "Material", "Hide", "Only" or "Delete". "Show all" shows all solids again. | Combine > Solids | "solids", "list solids", "color", "material" |
 | Hide solid | Hides the solids of the selected faces. The part and its features do not change. | Select a face. Then use the wheel: Combine > Hide solid. The table "Solids" also has this button. | Combine > Hide solid | "hide solid" |
 | Print side | Selects the flat face that goes on the 3D printer. STL, 3MF and OBJ files have this face at the bottom. The model does not move. | Select a flat face. For more solids, select one face of each. Push the first row in the Export table, or use the wheel: Combine > Print > Print side. Do it again to remove the print side. | Combine > Print > Print side | "print side", "bed side" |
 | Final part | Shows the result of all solids and sculptures together. The objects stay separate, and you can change them after that. | Select the function of each sculpture in the history first: Join, Cut, Intersect or Separate. Pull the trigger to go back. | Combine > Print > Final part | "final part", "show final part", "show the final part", "combine everything" |
@@ -217,7 +217,7 @@ To stop a tool, push B or say "cancel".
 
 "Save" and "Save as" are buttons of the Files panel and also spoken words ("save", "save file", "save part", "save as"). "Save" writes the file immediately if the part has a name.
 
-"Mirror", "Round pattern", "Line pattern", "Path pattern" and "Point pattern" copy the full last solid. To copy only one feature or more, select a face of each feature first. The app then asks what to copy. The table of a feature also has buttons for this.
+"Mirror", "Round pattern", "Line pattern", "Path pattern" and "Point pattern" copy the full last solid. To copy only one feature or more, select a face of each feature first. The app then asks what to copy. The table of a feature also has buttons for this. The table of a mirror, a pattern or a split solid can also select a new plane, axis or direction.
 
 The copies join the solid. To make a new solid from them, move the thumbstick up or down before the last step. As an alternative, change the row "Copies" in the table of the feature.
 
@@ -226,8 +226,8 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Function | What it does | How to start it | Say |
 |---|---|---|---|
 | Pad or Pocket up to a face | Stops the shape at a flat face. The shape follows the face when the part changes. | While you pull a pad or a pocket, hold A and point to the face. Pull the trigger. | |
-| Undo | Removes the last step. The text tells what the step changed, for example "Undo: Fillet 2". | X on the second hand, or the hand panel | "undo" |
-| Redo | Does the removed step again. | Y on the second hand, or the hand panel | "redo" |
+| Undo | Removes the last step. The text tells what the step changed, for example "Undo: Fillet 2". | X on the second hand, or the hand panel. Hold X for many steps. | "undo" |
+| Redo | Does the removed step again. | Y on the second hand, or the hand panel. Hold Y for many steps. | "redo" |
 | Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
 | Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
 | Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel (on or off) | "solid snap" |
@@ -274,6 +274,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Show all solids | Shows the hidden solids again. | Without a selection, push "Show all solids" on the hand panel. | "show all solids", "show everything" |
 | Read again | Reads the file of an import again after a change of the file. | Open the table of the import in the history. Push "Read again". | |
 | Copy to Download | Copies an exported file or a saved part to `Download/OccuCAD`, so that the browser of the headset can send it. | Push "Copy to Download" after an export. For a saved part, push "More" in the Files panel. | |
+| Export again | Makes the last export again, and copies it to Download. | Open the table "Export". Push the first button, for example "3MF again". It shows after the first copy to Download. | |
 | From Download | Brings a part, a CAD file or a scan from the folder Download into the app. | Files panel: "Import", then "From Download". Select the file. | |
 | From network | Gets a part, a CAD file, a picture or a scan from a PC or a phone in the same network. The headset makes a page for the browser of the other device. | Files panel: "Import", then "From network". Push "Start the page". Type the address in the other browser, and then the code. | |
 | Servers | Gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows. | Files panel: "Import", then "From network". Push "Add a server" and type its address. Push "Connect", select a folder, and push the name of a file. | |
@@ -282,7 +283,9 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Button labels | Shows the function of a button at this time. | Look at the controller and put a finger on the button. For all buttons, look directly at the controller with no finger on a button. To hide the texts, push the menu button, then "Hide the button labels". | |
 | Frame times | Shows the frames per second, the late frames, and the time of the interface and the graphics. The log gets these numbers also. | Push the menu button, then "Show the frame times". | |
 | Inches | Shows and reads sizes in inches. | Push the menu button, then "Show sizes in inches". | |
-| Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. | Type it on the number pad | "width divided by two" |
+| Expressions | Calculates a size from numbers and variables, for example `width / 2 + 3 mm`. It also has functions such as `floor`, `round` and `max`. | Type it on the number pad | "width divided by two" |
+| Voice training | Teaches the app how it hears your voice. Also tells what each tool does. | Push the menu button, then "Voice", then "Voice training". | "voice training", "train my voice" |
+| Did you mean...? | Shows the tools with the nearest meaning if the app does not know your words. | Automatic. Push a tool, or say "okay" for the first one. | |
 | Automatic save | Saves the part, and opens it again at the next start. | Automatic | |
 | Drawing hand | Changes the hand that draws. | Menu button, then "Draw with the left hand" | |
 
@@ -453,7 +456,7 @@ These tools are on the wheel while the joints are open. To move a solid, point t
 | Hinge | A solid turns about an axis. | On the solid that moves, select a hole, a pin, an edge or a flat face. Then select the solid that holds it, or push A if no solid holds it. | "hinge", "make hinge", "new hinge" |
 | Slide | A solid moves along a line. | The same. A flat face gives the direction at a right angle to it. | "slide", "slider" |
 | Hinge and slide | A solid turns and also moves along the axis, for example a pin in a hole. | The same. | "hinge and slide", "cylinder joint" |
-| Turn together | Two solids with joints move together. The app knows the ratio of two gears, or of a gear and a rack, from their teeth. For other solids, you type it. | Select the first solid and then the second one. | "turn together", "connect gears", "gear ratio" |
+| Turn together | Two solids with joints move together. The app knows the ratio of two gears, bevel gears, a worm and its gear, or a gear and a rack, from their teeth. For other solids, you type it. | Select the first solid and then the second one. | "turn together", "connect gears", "gear ratio" |
 | Exact position | Sets the angle or the distance of the selected joint. | Pull a solid first, or push the thumbstick in. 0 is the normal position. | "exact position", "exact angle", "exact distance" |
 | List of joints | Shows all joints. Here you set the limits and the type, and delete a joint. | Push the name of a joint to see its limits. The limits must contain 0. | "list of joints", "joints", "limits" |
 | Put back | Puts all solids back to their normal positions. | | "put back", "reset", "go back" |
